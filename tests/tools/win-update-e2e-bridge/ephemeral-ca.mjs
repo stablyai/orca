@@ -5,6 +5,58 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+/** Parse an X.509 Distinguished Name string (RFC 2253 / PowerShell Subject) into exact RDN map. */
+export function parseSubjectCn(subject) {
+  if (typeof subject !== 'string' || !subject.trim()) {
+    return null
+  }
+  const seq = subject.trim()
+  let quoted = false
+  let key = null
+  let token = ''
+  const result = new Map()
+  for (let i = 0; i <= seq.length; i++) {
+    if (i === seq.length) {
+      if (key !== null) {
+        result.set(key.trim(), token.trim())
+      }
+      break
+    }
+    const ch = seq[i]
+    if (quoted) {
+      if (ch === '"') {
+        quoted = false
+        continue
+      }
+    } else {
+      if (ch === '"') {
+        quoted = true
+        continue
+      }
+      if (ch === '\\' && i + 1 < seq.length) {
+        i++
+        token += seq[i]
+        continue
+      }
+      if (key === null && ch === '=') {
+        key = token
+        token = ''
+        continue
+      }
+      if (ch === ',' || ch === ';' || ch === '+') {
+        if (key !== null) {
+          result.set(key.trim(), token.trim())
+        }
+        key = null
+        token = ''
+        continue
+      }
+    }
+    token += ch
+  }
+  return result.get('CN') ?? null
+}
+
 function resolveOpenSslPath() {
   const candidates = [
     'C:\\Program Files\\Git\\usr\\bin\\openssl.exe',
@@ -234,12 +286,13 @@ export function signWithWrongPublisherCert({
     { encoding: 'utf8', env: { ...process.env, CHK_EXE: destExe } }
   ).trim()
   const verified = JSON.parse(verifyRaw)
-  if (verified.Status !== 'Valid' || !String(verified.Subject ?? '').includes(`CN=${subjectCn}`)) {
+  const actualCn = parseSubjectCn(verified.Subject)
+  if (verified.Status !== 'Valid' || actualCn !== subjectCn) {
     throw new Error(
-      `Wrong-publisher control installer failed chain verification: ${JSON.stringify(verified)}`
+      `Wrong-publisher control installer failed exact CN verification: Status=${verified.Status}, CN='${actualCn}' (expected '${subjectCn}')`
     )
   }
-  return verified
+  return { ...verified, cn: actualCn }
 }
 
 export function installTrustedRootCaWindows(caCrtPath) {

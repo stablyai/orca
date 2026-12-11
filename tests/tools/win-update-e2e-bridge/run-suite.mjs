@@ -10,10 +10,10 @@ import { renderMarkdownReport } from './scenario-runner.mjs'
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 
 const EXPECTED_CASE_COUNTS = {
-  'x64:part-a': 14,
+  'x64:part-a': 15,
   'arm64:part-a': 11,
-  'x64:part-b': 4,
-  'x64:all': 18
+  'x64:part-b': 5,
+  'x64:all': 20
 }
 
 function parseArgs(argv) {

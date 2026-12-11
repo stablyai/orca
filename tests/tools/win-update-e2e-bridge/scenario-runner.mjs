@@ -30,11 +30,12 @@ export function manifestNamesForArch(arch) {
     : { legacy: 'latest.yml', bridge: 'stable.yml', exe: 'orca-windows-setup.exe' }
 }
 
-export function loadManifestText(build, preferredName, fallbackName = null) {
-  const targetPath =
-    build.manifests[preferredName] ?? (fallbackName && build.manifests[fallbackName])
+export function loadManifestText(build, manifestName) {
+  const targetPath = build.manifests[manifestName]
   if (!targetPath || !existsSync(targetPath)) {
-    throw new Error(`Missing manifest ${preferredName} for build ${build.id}`)
+    throw new Error(
+      `Missing manifest '${manifestName}' for build '${build.id}' (no silent alias fallback)`
+    )
   }
   return readFileSync(targetPath, 'utf8')
 }
@@ -47,6 +48,7 @@ export function makeReleaseEntry(build, arch, options = {}) {
     includeBlockmap = true,
     legacyManifestOverride = null,
     bridgeManifestOverride = null,
+    allowAliasSynthesis = false,
     publishedAt = new Date(Date.now() - 30 * 24 * 3600_000).toISOString(),
     prerelease = build.version.includes('-'),
     tagOverride = null,
@@ -60,11 +62,20 @@ export function makeReleaseEntry(build, arch, options = {}) {
     assets[`${exe}.blockmap`] = { filePath: build.blockmapPath }
   }
   if (includeBridge) {
-    const content = bridgeManifestOverride ?? loadManifestText(build, bridge, legacy)
+    let content = bridgeManifestOverride
+    if (content == null) {
+      if (build.manifests[bridge]) {
+        content = loadManifestText(build, bridge)
+      } else if (allowAliasSynthesis) {
+        content = loadManifestText(build, legacy)
+      } else {
+        throw new Error(`Build '${build.id}' lacks '${bridge}' and allowAliasSynthesis is false`)
+      }
+    }
     assets[bridge] = { content }
   }
   if (includeLegacy) {
-    const content = legacyManifestOverride ?? loadManifestText(build, legacy, bridge)
+    const content = legacyManifestOverride ?? loadManifestText(build, legacy)
     assets[legacy] = { content }
   }
   return {
@@ -115,7 +126,7 @@ export function buildFrozenLegacyManifest({
   mkdirSync(outDir, { recursive: true })
   mkdirSync(fromDir, { recursive: true })
 
-  const x64Raw = loadManifestText(bridgeBuild, 'latest.yml', 'stable.yml').replace(
+  const x64Raw = loadManifestText(bridgeBuild, 'latest.yml').replace(
     /^version: .+$/m,
     `version: ${coreVersion}`
   )
@@ -332,6 +343,7 @@ export async function runStandardUpdateFlow({
   caseDir,
   cacheMode = 'cold',
   feedReleases,
+  expectedOfferedVersion = null,
   checkOptions = undefined,
   settingsOverrides = {},
   uiOverrides = {}
@@ -364,13 +376,14 @@ export async function runStandardUpdateFlow({
       `Expected initial running version ${fromBuild.version}, got ${session.runningVersion}`
     )
     const checkRes = await driveUpdaterCheck(session.page, checkOptions)
+    const offeredTarget = expectedOfferedVersion ?? toBuild.version
     assert(
       !checkRes.timedOut && checkRes.status?.state === 'available',
-      `Expected available status for ${toBuild.version}, got ${JSON.stringify(checkRes)}`
+      `Expected available status for ${offeredTarget}, got ${JSON.stringify(checkRes)}`
     )
     assert(
-      checkRes.status.version === toBuild.version,
-      `Expected offered version ${toBuild.version}, got ${checkRes.status.version}`
+      checkRes.status.version === offeredTarget,
+      `Expected offered version ${offeredTarget}, got ${checkRes.status.version}`
     )
     const dlRes = await driveUpdaterDownload(session.page)
     assert(

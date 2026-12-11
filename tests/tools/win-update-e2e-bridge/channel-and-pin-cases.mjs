@@ -10,15 +10,14 @@ import {
   driveUpdaterCheck,
   driveUpdaterDownload,
   launchOrcaForUpdater,
-  readAppLogsFromUserData,
   writeLogExcerpt
 } from './app-updater-driver.mjs'
-import { driveRpcUpdaterCheck, driveRpcUpdaterDownload } from './runtime-rpc-client.mjs'
 import {
   assert,
   assertHopDownloadedExe,
   assertHopFetchedManifest,
   extractUpdaterLogs,
+  loadManifestText,
   makeReleaseEntry,
   manifestNamesForArch,
   runCase,
@@ -223,18 +222,21 @@ export function runTest5bRc({ arch, builds, outDir, proxy, decoyLegacy }) {
   })
 }
 
-export function runTest5cPickerPin({ arch, builds, outDir, proxy, decoyLegacy }) {
+/** Independent renderer IPC picker test 5c: pinned downgrade to older bridge via stable.yml with genuinely divergent latest.yml decoy. */
+export function runTest5cPickerBridgeDowngrade({ arch, builds, outDir, proxy }) {
   const { legacy, bridge, exe } = manifestNamesForArch(arch)
   return runCase({
-    id: 'test-5c-version-picker-pin',
+    id: 'test-5c-picker-downgrade-bridge',
     title:
-      'Version picker + pinned downgrade (stable.yml) + historical pre-bridge pin (404 -> latest.yml on auto-relaunched process)',
+      'Version picker (renderer IPC): pinned downgrade to older bridge via stable.yml (divergent latest.yml decoy)',
     outDir,
     proxy,
     fn: async (caseDir) => {
       const startBuild = builds['bridge-new']
       const olderBridge = builds['bridge-old']
       const preBridgeReal = builds['real-stable']
+      const divergentDecoy = loadManifestText(preBridgeReal, legacy)
+
       await cleanInstallBuild(startBuild)
       assertInstalledPublisherNames(startBuild.publisherName)
       clearUpdaterCache()
@@ -245,7 +247,7 @@ export function runTest5cPickerPin({ arch, builds, outDir, proxy, decoyLegacy })
           makeReleaseEntry(olderBridge, arch, {
             includeBridge: true,
             includeLegacy: true,
-            legacyManifestOverride: decoyLegacy
+            legacyManifestOverride: divergentDecoy
           }),
           makeReleaseEntry(preBridgeReal, arch, {
             tagOverride: preBridgeReal.tag,
@@ -262,7 +264,6 @@ export function runTest5cPickerPin({ arch, builds, outDir, proxy, decoyLegacy })
         logPath: path.join(caseDir, 'main.log'),
         seedProfile: true
       })
-      let hop1 = null
       try {
         const listed = await session.page.evaluate(() =>
           window.api.updater.listBuilds('stable', { force: true })
@@ -274,95 +275,166 @@ export function runTest5cPickerPin({ arch, builds, outDir, proxy, decoyLegacy })
           `Picker missing expected tags (${olderBridge.tag}, ${preBridgeReal.tag}): ${JSON.stringify(tags)}`
         )
 
-        const pinCheck1 = await driveUpdaterCheck(session.page, {
+        const pinCheck = await driveUpdaterCheck(session.page, {
           channel: 'stable',
           targetTag: olderBridge.tag
         })
         assert(
-          !pinCheck1.timedOut &&
-            pinCheck1.status?.state === 'available' &&
-            pinCheck1.status?.version === olderBridge.version,
-          `Pinned downgrade check failed: ${JSON.stringify(pinCheck1)}`
+          !pinCheck.timedOut &&
+            pinCheck.status?.state === 'available' &&
+            pinCheck.status?.version === olderBridge.version,
+          `Pinned downgrade check failed: ${JSON.stringify(pinCheck)}`
         )
-        const pinDl1 = await driveUpdaterDownload(session.page)
+        const pinDl = await driveUpdaterDownload(session.page)
         assert(
-          !pinDl1.timedOut && pinDl1.status?.state === 'downloaded',
-          `Pinned downgrade download failed: ${JSON.stringify(pinDl1)}`
+          !pinDl.timedOut && pinDl.status?.state === 'downloaded',
+          `Pinned downgrade download failed: ${JSON.stringify(pinDl)}`
         )
-        const logs1 = extractUpdaterLogs(session.logLines)
-        const h1ReqEnd = proxy.getRequests().length
-        hop1 = await driveQuitAndInstallAndVerify({
+        const preLogs = extractUpdaterLogs(session.logLines)
+        const verified = await driveQuitAndInstallAndVerify({
           session,
           expectedVersion: olderBridge.version,
           expectedPublishers: olderBridge.publisherName,
           userDataDir,
           markerRepoName: session.markerRepoName
         })
+        await verified.stopRelaunched()
 
-        // Hop 2 runs DIRECTLY on the automatically NSIS-relaunched process via named-pipe RPC.
-        const pinCheck2 = await driveRpcUpdaterCheck(hop1.rpcRuntime.metadata, {
+        const reqs = proxy.getRequests()
+        assertHopFetchedManifest(reqs, {
+          tag: olderBridge.tag,
+          manifestName: bridge,
+          requireUpdaterNoCache: true
+        })
+        assertHopDownloadedExe(reqs, {
+          tag: olderBridge.tag,
+          exeName: exe,
+          minBytes: olderBridge.size
+        })
+        const summary = summarizeProxyTraffic(reqs)
+        assert(
+          !summary.manifestGets.some((m) => m.pathname.endsWith(`/${legacy}`) && m.isUpdaterQuery),
+          `Bridge picker downgrade must read ${bridge}, not ${legacy}: ${JSON.stringify(summary.manifestGets)}`
+        )
+
+        writeLogExcerpt(path.join(caseDir, 'updater-excerpt.log'), preLogs)
+        return {
+          fromVersion: startBuild.version,
+          toVersion: olderBridge.version,
+          listedTags: tags,
+          relaunchedPid: verified.relaunchedPid,
+          relaunchedGraphStatus: verified.relaunchedGraphStatus,
+          relaunchedAliveAfter4s: verified.relaunchedAliveAfter4s,
+          toPublishers: verified.installedPublishers,
+          runningVersionAfter: verified.runningVersion,
+          updaterLogExcerpt: preLogs.slice(-25)
+        }
+      } catch (err) {
+        writeLogExcerpt(
+          path.join(caseDir, 'updater-excerpt.log'),
+          extractUpdaterLogs(session.logLines)
+        )
+        await closeOrcaSession(session)
+        throw err
+      }
+    }
+  })
+}
+
+/** Independent renderer IPC picker test 5d: pinned downgrade to historical pre-bridge tag (HEAD stable.yml 404 -> latest.yml fallback). */
+export function runTest5dPickerHistoricalPreBridge({ arch, builds, outDir, proxy }) {
+  const { legacy, bridge, exe } = manifestNamesForArch(arch)
+  return runCase({
+    id: 'test-5d-picker-historical-pre-bridge',
+    title:
+      'Version picker (renderer IPC): historical pre-bridge pin (HEAD stable.yml 404 -> latest.yml fallback)',
+    outDir,
+    proxy,
+    fn: async (caseDir) => {
+      const startBuild = builds['bridge-old']
+      const preBridgeReal = builds['real-stable']
+      await cleanInstallBuild(startBuild)
+      assertInstalledPublisherNames(startBuild.publisherName)
+      clearUpdaterCache()
+
+      proxy.setScenario({
+        releases: [
+          makeReleaseEntry(startBuild, arch, { includeBridge: true, includeLegacy: true }),
+          makeReleaseEntry(preBridgeReal, arch, {
+            tagOverride: preBridgeReal.tag,
+            includeBridge: false,
+            includeLegacy: true
+          })
+        ]
+      })
+
+      const userDataDir = path.join(caseDir, 'user-data')
+      const session = await launchOrcaForUpdater({
+        userDataDir,
+        proxyUrl: proxy.proxyUrl,
+        logPath: path.join(caseDir, 'main.log'),
+        seedProfile: true
+      })
+      try {
+        const pinCheck = await driveUpdaterCheck(session.page, {
+          channel: 'stable',
           targetTag: preBridgeReal.tag
         })
         assert(
-          !pinCheck2.timedOut &&
-            pinCheck2.status?.state === 'available' &&
-            pinCheck2.status?.version === preBridgeReal.version,
-          `Historical pre-bridge pin check failed on auto-relaunched process: ${JSON.stringify(pinCheck2)}`
+          !pinCheck.timedOut &&
+            pinCheck.status?.state === 'available' &&
+            pinCheck.status?.version === preBridgeReal.version,
+          `Historical pre-bridge renderer IPC picker check failed: ${JSON.stringify(pinCheck)}`
         )
-        const pinDl2 = await driveRpcUpdaterDownload(hop1.rpcRuntime.metadata)
+        const pinDl = await driveUpdaterDownload(session.page)
         assert(
-          !pinDl2.timedOut && pinDl2.status?.state === 'downloaded',
-          `Historical pre-bridge pin download failed: ${JSON.stringify(pinDl2)}`
+          !pinDl.timedOut && pinDl.status?.state === 'downloaded',
+          `Historical pre-bridge picker download failed: ${JSON.stringify(pinDl)}`
         )
-        const hop2 = await driveQuitAndInstallAndVerify({
-          rpcRuntime: hop1.rpcRuntime,
+        const preLogs = extractUpdaterLogs(session.logLines)
+        const verified = await driveQuitAndInstallAndVerify({
+          session,
           expectedVersion: preBridgeReal.version,
           expectedPublishers: preBridgeReal.publisherName,
           userDataDir,
           markerRepoName: session.markerRepoName
         })
-        hop1 = null
-        await hop2.stopRelaunched()
+        await verified.stopRelaunched()
 
-        const h2Reqs = proxy.getRequests().slice(h1ReqEnd)
-        const h2Summary = summarizeProxyTraffic(h2Reqs)
+        const reqs = proxy.getRequests()
+        const summary = summarizeProxyTraffic(reqs)
         assert(
-          h2Summary.manifestHeads.some(
-            (h) => h.pathname.endsWith(`/${bridge}`) && h.status === 404
-          ),
-          `Expected HEAD ${bridge} 404 before historical ${legacy} fallback, saw ${JSON.stringify(h2Summary.manifestHeads)}`
+          summary.manifestHeads.some((h) => h.pathname.endsWith(`/${bridge}`) && h.status === 404),
+          `Expected HEAD ${bridge} 404 before historical ${legacy} fallback, saw ${JSON.stringify(summary.manifestHeads)}`
         )
-        assertHopFetchedManifest(h2Reqs, {
+        assertHopFetchedManifest(reqs, {
           tag: preBridgeReal.tag,
           manifestName: legacy,
           requireUpdaterNoCache: true
         })
-        assertHopDownloadedExe(h2Reqs, {
+        assertHopDownloadedExe(reqs, {
           tag: preBridgeReal.tag,
           exeName: exe,
           minBytes: preBridgeReal.size
         })
 
-        const appLogs = extractUpdaterLogs(readAppLogsFromUserData(userDataDir))
-        writeLogExcerpt(path.join(caseDir, 'updater-excerpt.log'), [
-          '=== Hop 1 (pinned downgrade to bridge) ===',
-          ...logs1,
-          '=== Hop 2 (historical pre-bridge 404 fallback on auto-relaunched process) ===',
-          ...appLogs
-        ])
+        writeLogExcerpt(path.join(caseDir, 'updater-excerpt.log'), preLogs)
         return {
           fromVersion: startBuild.version,
-          toVersion: `${olderBridge.version} -> ${preBridgeReal.version}`,
-          listedTags: tags,
-          relaunchedPid: hop2.relaunchedPid,
-          relaunchedGraphStatus: hop2.relaunchedGraphStatus,
-          relaunchedAliveAfter4s: hop2.relaunchedAliveAfter4s,
-          toPublishers: hop2.installedPublishers,
-          runningVersionAfter: hop2.runningVersion,
-          updaterLogExcerpt: [...logs1.slice(-12), ...appLogs.slice(-15)]
+          toVersion: preBridgeReal.version,
+          relaunchedPid: verified.relaunchedPid,
+          relaunchedGraphStatus: verified.relaunchedGraphStatus,
+          relaunchedAliveAfter4s: verified.relaunchedAliveAfter4s,
+          toPublishers: verified.installedPublishers,
+          runningVersionAfter: verified.runningVersion,
+          updaterLogExcerpt: preLogs.slice(-25)
         }
       } catch (err) {
-        await (hop1 ? hop1.stopRelaunched() : closeOrcaSession(session))
+        writeLogExcerpt(
+          path.join(caseDir, 'updater-excerpt.log'),
+          extractUpdaterLogs(session.logLines)
+        )
+        await closeOrcaSession(session)
         throw err
       }
     }

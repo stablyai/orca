@@ -29,8 +29,8 @@ import {
   runCase
 } from './scenario-runner.mjs'
 
-const PUBLISHER_MISMATCH_RE =
-  /not signed by the application owner|ERR_UPDATER_INVALID_SIGNATURE|Sign verification failed/i
+// Specific owner-mismatch error from NsisUpdater.js (never match generic "Sign verification failed").
+const PUBLISHER_MISMATCH_RE = /not signed by the application owner|ERR_UPDATER_INVALID_SIGNATURE/i
 const CHECKSUM_MISMATCH_RE = /sha512 checksum mismatch|checksum mismatch|ERR_UPDATER_CHECKSUM/i
 
 function buildCustomManifest(templateManifest, { version, exeName, sha512, size }) {
@@ -144,6 +144,70 @@ async function runRefusalCase({
   }
 }
 
+/** Reusable valid-chain wrong-publisher control against any dual-trust client (Azure bridge or real SignPath B). */
+export function runWrongPublisherOnBuildCase({
+  id,
+  title,
+  fromBuild,
+  templateBuild,
+  targetVersion,
+  arch,
+  outDir,
+  proxy
+}) {
+  const { bridge, exe } = manifestNamesForArch(arch)
+  return runCase({
+    id,
+    title,
+    outDir,
+    proxy,
+    fn: async (caseDir) => {
+      const wrongPubExe = path.join(outDir, 'wrong-publisher-control', exe)
+      const wrongPubSig = signWithWrongPublisherCert({
+        srcExe: templateBuild.installerPath,
+        destExe: wrongPubExe,
+        certs: proxy.certs,
+        subjectCn: 'Wrong Publisher E2E Test'
+      })
+      const wrongPubSize = statSync(wrongPubExe).size
+      const wrongPubSha512 = createHash('sha512').update(readFileSync(wrongPubExe)).digest('base64')
+      const baseTemplate = loadManifestText(templateBuild, bridge)
+      const targetTag = `v${targetVersion}`
+      const manifest = buildCustomManifest(baseTemplate, {
+        version: targetVersion,
+        exeName: exe,
+        sha512: wrongPubSha512,
+        size: wrongPubSize
+      })
+      const res = await runRefusalCase({
+        fromBuild,
+        targetTag,
+        targetVersion,
+        expectedManifestName: bridge,
+        expectedExeName: exe,
+        expectedErrorRe: PUBLISHER_MISMATCH_RE,
+        caseDir,
+        proxy,
+        screenshotName: `${id}-refused.png`,
+        feedReleases: [
+          {
+            tag: targetTag,
+            version: targetVersion,
+            prerelease: false,
+            publishedAt: new Date(Date.now() - 10 * 24 * 3600_000).toISOString(),
+            assets: {
+              [exe]: { filePath: wrongPubExe },
+              [bridge]: { content: manifest }
+            }
+          },
+          makeReleaseEntry(fromBuild, arch)
+        ]
+      })
+      return { ...res, toSigner: wrongPubSig.Subject, toSignerCn: wrongPubSig.cn }
+    }
+  })
+}
+
 export async function runNegativeControlCases({ arch, builds, outDir, proxy }) {
   const { legacy, bridge, exe } = manifestNamesForArch(arch)
   const results = []
@@ -173,117 +237,45 @@ export async function runNegativeControlCases({ arch, builds, outDir, proxy }) {
             makeReleaseEntry(realStable, arch, { includeLegacy: true, includeBridge: false })
           ]
         })
-        return { ...res, toSigner: azureBuild.signature.Subject }
+        return {
+          ...res,
+          toSigner: azureBuild.signature.Subject,
+          toSignerCn: azureBuild.signature.cn
+        }
       }
     })
   )
 
-  // Prepare one valid-chain wrong-publisher installer (CN=Wrong Publisher E2E Test, Status=Valid)
-  // chained to the runner's already-installed ephemeral test Root CA.
-  const wrongPubExe = path.join(outDir, 'wrong-publisher-control', exe)
-  const wrongPubSig = signWithWrongPublisherCert({
-    srcExe: builds['azure-latest'].installerPath,
-    destExe: wrongPubExe,
-    certs: proxy.certs,
-    subjectCn: 'Wrong Publisher E2E Test'
-  })
-  const wrongPubSize = statSync(wrongPubExe).size
-  const wrongPubSha512 = createHash('sha512').update(readFileSync(wrongPubExe)).digest('base64')
-  const baseTemplate = loadManifestText(builds['azure-latest'], bridge, legacy)
-
   // Test 3b: Bridge client -> valid-chain wrong-publisher installer (valid SHA-512): MUST REFUSE
   results.push(
-    await runCase({
+    await runWrongPublisherOnBuildCase({
       id: 'test-3b-bridge-rejects-wrong-publisher',
       title: `Negative control: bridge client -> valid wrong-publisher CN via ${bridge} MUST REFUSE`,
+      fromBuild: builds['bridge-old'],
+      templateBuild: builds['azure-latest'],
+      targetVersion: '1.4.904+e2etest',
+      arch,
       outDir,
-      proxy,
-      fn: async (caseDir) => {
-        const fromBuild = builds['bridge-old']
-        const targetVersion = '1.4.904+e2etest'
-        const targetTag = `v${targetVersion}`
-        const manifest = buildCustomManifest(baseTemplate, {
-          version: targetVersion,
-          exeName: exe,
-          sha512: wrongPubSha512,
-          size: wrongPubSize
-        })
-        const res = await runRefusalCase({
-          fromBuild,
-          targetTag,
-          targetVersion,
-          expectedManifestName: bridge,
-          expectedExeName: exe,
-          expectedErrorRe: PUBLISHER_MISMATCH_RE,
-          caseDir,
-          proxy,
-          screenshotName: 'bridge-wrong-publisher-refused.png',
-          feedReleases: [
-            {
-              tag: targetTag,
-              version: targetVersion,
-              prerelease: false,
-              publishedAt: new Date(Date.now() - 10 * 24 * 3600_000).toISOString(),
-              assets: {
-                [exe]: { filePath: wrongPubExe },
-                [bridge]: { content: manifest }
-              }
-            },
-            makeReleaseEntry(fromBuild, arch)
-          ]
-        })
-        return { ...res, toSigner: wrongPubSig.Subject }
-      }
+      proxy
     })
   )
 
   // Test 3c: Azure client -> valid-chain wrong-publisher installer (valid SHA-512): MUST REFUSE
   results.push(
-    await runCase({
+    await runWrongPublisherOnBuildCase({
       id: 'test-3c-azure-rejects-wrong-publisher',
       title: `Negative control: Azure client -> valid wrong-publisher CN via ${bridge} MUST REFUSE`,
+      fromBuild: builds['azure-latest'],
+      templateBuild: builds['azure-latest'],
+      targetVersion: '1.4.905+e2etest',
+      arch,
       outDir,
-      proxy,
-      fn: async (caseDir) => {
-        const fromBuild = builds['azure-latest']
-        const targetVersion = '1.4.905+e2etest'
-        const targetTag = `v${targetVersion}`
-        const manifest = buildCustomManifest(baseTemplate, {
-          version: targetVersion,
-          exeName: exe,
-          sha512: wrongPubSha512,
-          size: wrongPubSize
-        })
-        const res = await runRefusalCase({
-          fromBuild,
-          targetTag,
-          targetVersion,
-          expectedManifestName: bridge,
-          expectedExeName: exe,
-          expectedErrorRe: PUBLISHER_MISMATCH_RE,
-          caseDir,
-          proxy,
-          screenshotName: 'azure-wrong-publisher-refused.png',
-          feedReleases: [
-            {
-              tag: targetTag,
-              version: targetVersion,
-              prerelease: false,
-              publishedAt: new Date(Date.now() - 10 * 24 * 3600_000).toISOString(),
-              assets: {
-                [exe]: { filePath: wrongPubExe },
-                [bridge]: { content: manifest }
-              }
-            },
-            makeReleaseEntry(fromBuild, arch)
-          ]
-        })
-        return { ...res, toSigner: wrongPubSig.Subject }
-      }
+      proxy
     })
   )
 
   // Test 3d: Bridge client -> valid Azure signature with corrupted SHA-512: MUST REFUSE
+  const baseTemplate = loadManifestText(builds['azure-latest'], bridge)
   results.push(
     await runCase({
       id: 'test-3d-bridge-rejects-bad-checksum',
@@ -320,7 +312,11 @@ export async function runNegativeControlCases({ arch, builds, outDir, proxy }) {
             makeReleaseEntry(fromBuild, arch)
           ]
         })
-        return { ...res, toSigner: azureBuild.signature.Subject }
+        return {
+          ...res,
+          toSigner: azureBuild.signature.Subject,
+          toSignerCn: azureBuild.signature.cn
+        }
       }
     })
   )

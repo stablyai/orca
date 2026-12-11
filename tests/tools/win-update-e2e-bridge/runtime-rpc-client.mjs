@@ -220,6 +220,21 @@ export async function waitForAutoRelaunchedRuntime({
       )
     }
 
+    // Wait for deferred updater initialization (main-window-updater.ts) before returning ready for RPC.
+    let updaterSnap
+    try {
+      updaterSnap = await sendRuntimeRpc(meta, 'updater.getStatus', null, 15_000)
+    } catch (err) {
+      lastReason = `updater.getStatus failed on pid ${meta.pid}: ${err.message}`
+      await sleep(750)
+      continue
+    }
+    if (!updaterSnap || updaterSnap.support?.automatic !== true) {
+      lastReason = `updater not initialized yet on pid ${meta.pid}: ${JSON.stringify(updaterSnap?.support)}`
+      await sleep(750)
+      continue
+    }
+
     // Confirm the automatically relaunched process stays healthy for 4 seconds (fail hard on early crash).
     await sleep(4_000)
     if (!isPidAlive(meta.pid)) {
@@ -239,6 +254,7 @@ export async function waitForAutoRelaunchedRuntime({
       pid: meta.pid,
       runtimeId: meta.runtimeId,
       status: recheck,
+      updaterSupport: updaterSnap.support,
       repos,
       aliveAfter4s: true
     }

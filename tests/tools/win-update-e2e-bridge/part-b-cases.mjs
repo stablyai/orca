@@ -20,6 +20,7 @@ import {
   seedWarmUpdaterCache,
   writeLogExcerpt
 } from './app-updater-driver.mjs'
+import { runWrongPublisherOnBuildCase } from './negative-control-cases.mjs'
 import { driveRpcUpdaterCheck, driveRpcUpdaterDownload } from './runtime-rpc-client.mjs'
 import {
   assert,
@@ -258,6 +259,21 @@ export async function runPartBCases({
 
   const results = []
 
+  // Test 3b-signpath: Negative control against the ACTUAL SignPath release-signed test bridge B
+  // (valid-chain wrong publisher CN with valid SHA-512 must be refused with specific owner-mismatch error).
+  results.push(
+    await runWrongPublisherOnBuildCase({
+      id: 'test-3b-signpath-bridge-rejects-wrong-publisher',
+      title: `Negative control: real SignPath bridge B (${spBridge.version}) -> valid wrong-publisher CN via ${bridge} MUST REFUSE`,
+      fromBuild: spBridge,
+      templateBuild: azureLatest,
+      targetVersion: '1.4.906+e2etest',
+      arch,
+      outDir,
+      proxy
+    })
+  )
+
   // Test 6b: Forward rollback from Azure bridge -> higher dual-trust SignPath bridge -> forward update to Azure
   results.push(
     await runCase({
@@ -269,7 +285,7 @@ export async function runPartBCases({
         await cleanInstallBuild(bridgeOld)
         assertInstalledPublisherNames(bridgeOld.publisherName)
         clearUpdaterCache()
-        const decoyLegacy = loadManifestText(bridgeOld, legacy, bridge)
+        const decoyLegacy = loadManifestText(bridgeOld, legacy)
 
         proxy.setScenario({
           releases: [

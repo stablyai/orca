@@ -1,7 +1,7 @@
 // Prepare signed Windows test installers for the controlled E2E feed:
-// verifies Authenticode signatures + timestamps, PE architecture, installed app-update.yml publisherName pins,
-// regenerates .blockmap from signed bytes with CRLF/LF-safe YAML postconditions, preflights strict semver &
-// daemon protocol ordering, and emits catalog.json for run-suite.mjs.
+// verifies exact parsed Authenticode CN + timestamps, PE architecture, installed app-update.yml pins,
+// validates raw signed manifest pairs and audit digests BEFORE adding regenerated blockMapSize,
+// preflights strict SemVer 2.0.0 & daemon protocol ordering, and emits catalog.json for run-suite.mjs.
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -22,6 +22,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import { parseSubjectCn } from './ephemeral-ca.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const GENERATE_BLOCKMAP_SCRIPT = path.join(
@@ -36,6 +37,8 @@ const SEVEN_ZIP = 'C:\\Program Files\\7-Zip\\7z.exe'
 
 export const LEGACY_PUBLISHERS = ['SignPath Foundation']
 export const BRIDGE_PUBLISHERS = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
+export const SIGNPATH_CN = 'SignPath Foundation'
+export const AZURE_CN = 'Lovecast Inc. d/b/a Stably AI'
 
 function parseArgs(argv) {
   const args = {}
@@ -49,34 +52,67 @@ function parseArgs(argv) {
   return args
 }
 
-function parseSemverCore(version) {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
-    String(version ?? '').trim()
-  )
+const SEMVER_RE =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+
+function parseSemver(version) {
+  const m = SEMVER_RE.exec(String(version ?? '').trim())
   if (!m) {
-    throw new Error(`Invalid semver version '${version}'`)
+    throw new Error(`Invalid SemVer 2.0.0 version '${version}'`)
   }
-  return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] ?? '' }
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    pre: m[4] ? m[4].split('.') : []
+  }
 }
 
 export function compareSemver(a, b) {
-  const pa = parseSemverCore(a)
-  const pb = parseSemverCore(b)
+  const pa = parseSemver(a)
+  const pb = parseSemver(b)
   for (const k of ['major', 'minor', 'patch']) {
     if (pa[k] !== pb[k]) {
       return pa[k] - pb[k]
     }
   }
-  if (pa.pre === pb.pre) {
+  if (pa.pre.length === 0 && pb.pre.length === 0) {
     return 0
   }
-  if (!pa.pre) {
+  if (pa.pre.length === 0) {
     return 1
   }
-  if (!pb.pre) {
+  if (pb.pre.length === 0) {
     return -1
   }
-  return pa.pre.localeCompare(pb.pre)
+  const isNum = (id) => /^(0|[1-9]\d*)$/.test(id)
+  const len = Math.max(pa.pre.length, pb.pre.length)
+  for (let i = 0; i < len; i++) {
+    if (i >= pa.pre.length) {
+      return -1
+    }
+    if (i >= pb.pre.length) {
+      return 1
+    }
+    const ai = pa.pre[i]
+    const bi = pb.pre[i]
+    if (ai === bi) {
+      continue
+    }
+    const an = isNum(ai)
+    const bn = isNum(bi)
+    if (an && bn) {
+      return Number(ai) - Number(bi)
+    }
+    if (an) {
+      return -1
+    }
+    if (bn) {
+      return 1
+    }
+    return ai < bi ? -1 : 1
+  }
+  return 0
 }
 
 export function inspectAuthenticode(exePath) {
@@ -96,7 +132,8 @@ export function inspectAuthenticode(exePath) {
     encoding: 'utf8',
     env: { ...process.env, CHK_EXE: exePath }
   }).trim()
-  return JSON.parse(raw)
+  const parsed = JSON.parse(raw)
+  return { ...parsed, cn: parseSubjectCn(parsed.Subject) }
 }
 
 function sha512Base64(filePath) {
@@ -195,21 +232,10 @@ function validateManifestStructure(manifestPath, { exeName, exeSha512, exeSize, 
   return { version, daemonProtocolVersion, parsed }
 }
 
-function updateManifestMetadata(manifestPath, { sha512, size, blockMapSize }) {
+/** Add ONLY blockMapSize to an already-validated signed manifest without altering sha512 or size. */
+function injectBlockMapSizeOnly(manifestPath, { blockMapSize }) {
   let text = readFileSync(manifestPath, 'utf8')
-  const shaRe = /^(\s*)sha512: [^\r\n]+(\r?)$/gm
-  const sizeRe = /^(\s*)size: \d+(\r?)$/gm
   const bmRe = /^(\s*)blockMapSize: \d+(\r?)$/gm
-
-  if ((text.match(shaRe) ?? []).length !== 2) {
-    throw new Error(`Expected 2 sha512 entries in ${manifestPath}`)
-  }
-  if ((text.match(sizeRe) ?? []).length !== 1) {
-    throw new Error(`Expected 1 size entry in ${manifestPath}`)
-  }
-
-  text = text.replace(shaRe, `$1sha512: ${sha512}$2`)
-  text = text.replace(sizeRe, `$1size: ${size}$2`)
   text = bmRe.test(text)
     ? text.replace(bmRe, `$1blockMapSize: ${blockMapSize}$2`)
     : text.replace(/^(\s*size: \d+)(\r?)$/m, `$1$2\n    blockMapSize: ${blockMapSize}$2`)
@@ -239,8 +265,10 @@ function prepareOneBuild({
   exePath,
   manifestDir,
   arch,
-  expectedSignerSubstr,
+  expectedSignerCn,
   expectedPublishers,
+  requireManifestPair = false,
+  expectedAuditDigest = null,
   releaseTagOverride = null,
   regenerateBlockmap = true,
   outDir
@@ -251,9 +279,9 @@ function prepareOneBuild({
       `[prepare-artifacts] ${id} (${exePath}) signature not Valid: ${JSON.stringify(sig)}`
     )
   }
-  if (expectedSignerSubstr && !String(sig.Subject ?? '').includes(expectedSignerSubstr)) {
+  if (expectedSignerCn && sig.cn !== expectedSignerCn) {
     throw new Error(
-      `[prepare-artifacts] ${id} unexpected signer '${sig.Subject}' (expected '${expectedSignerSubstr}')`
+      `[prepare-artifacts] ${id} exact signer CN mismatch: got '${sig.cn}' (Subject='${sig.Subject}'), expected '${expectedSignerCn}'`
     )
   }
   if (!sig.TimeStamper) {
@@ -279,6 +307,60 @@ function prepareOneBuild({
   const legacyManifest = arch === 'arm64' ? 'latest-arm64.yml' : 'latest.yml'
   const bridgeManifest = arch === 'arm64' ? 'stable-arm64.yml' : 'stable.yml'
 
+  const exeSize = statSync(exePath).size
+  const exeSha512 = sha512Base64(exePath)
+  const exeSha256 = sha256Hex(exePath)
+
+  // Verify audit digest BEFORE copying or regenerating anything.
+  if (expectedAuditDigest) {
+    if (expectedAuditDigest.sha256 && expectedAuditDigest.sha256 !== exeSha256) {
+      throw new Error(
+        `[prepare-artifacts] ${id} signed EXE sha256 ${exeSha256} !== audit ${expectedAuditDigest.sha256}`
+      )
+    }
+    if (expectedAuditDigest.sha512 && expectedAuditDigest.sha512 !== exeSha512) {
+      throw new Error(
+        `[prepare-artifacts] ${id} signed EXE sha512 mismatch against signing-audit.json`
+      )
+    }
+    if (expectedAuditDigest.size && expectedAuditDigest.size !== exeSize) {
+      throw new Error(
+        `[prepare-artifacts] ${id} signed EXE size ${exeSize} !== audit ${expectedAuditDigest.size}`
+      )
+    }
+  }
+
+  // Validate RAW signed manifest(s) BEFORE any blockmap regeneration or copy.
+  const requiredNames = requireManifestPair ? [legacyManifest, bridgeManifest] : [legacyManifest]
+  const rawSources = {}
+  let validatedRaw = null
+  for (const name of [legacyManifest, bridgeManifest]) {
+    const src = path.join(manifestDir, name)
+    if (!existsSync(src)) {
+      if (requiredNames.includes(name)) {
+        throw new Error(
+          `[prepare-artifacts] ${id} missing required raw signed manifest ${name} in ${manifestDir}`
+        )
+      }
+      continue
+    }
+    const meta = validateManifestStructure(src, { exeName, exeSha512, exeSize })
+    if (
+      validatedRaw &&
+      (meta.version !== validatedRaw.version ||
+        meta.daemonProtocolVersion !== validatedRaw.daemonProtocolVersion)
+    ) {
+      throw new Error(
+        `[prepare-artifacts] ${id} raw manifest pair mismatch between ${legacyManifest} and ${bridgeManifest}`
+      )
+    }
+    validatedRaw = meta
+    rawSources[name] = src
+  }
+  if (!validatedRaw) {
+    throw new Error(`[prepare-artifacts] No manifest found in ${manifestDir} for ${id}`)
+  }
+
   const buildOut = path.join(outDir, id)
   mkdirSync(buildOut, { recursive: true })
   const destExe = path.join(buildOut, exeName)
@@ -295,52 +377,35 @@ function prepareOneBuild({
   } else if (path.resolve(srcBlockmap) !== path.resolve(destBlockmap)) {
     copyFileSync(srcBlockmap, destBlockmap)
   }
-
-  const exeSize = statSync(destExe).size
   const blockMapSize = statSync(destBlockmap).size
-  const exeSha512 = sha512Base64(destExe)
-  const exeSha256 = sha256Hex(destExe)
 
   const copiedManifests = {}
-  let validatedMeta = null
-  for (const name of [legacyManifest, bridgeManifest]) {
-    const src = path.join(manifestDir, name)
-    if (existsSync(src)) {
-      const dst = path.join(buildOut, name)
-      if (path.resolve(src) !== path.resolve(dst)) {
-        copyFileSync(src, dst)
-      }
-      if (regenerateBlockmap) {
-        updateManifestMetadata(dst, { sha512: exeSha512, size: exeSize, blockMapSize })
-      }
-      const meta = validateManifestStructure(dst, {
-        exeName,
-        exeSha512,
-        exeSize,
-        blockMapSize: regenerateBlockmap ? blockMapSize : undefined
-      })
-      if (validatedMeta && meta.version !== validatedMeta.version) {
-        throw new Error(
-          `[prepare-artifacts] ${id} mismatched manifest versions: ${validatedMeta.version} vs ${meta.version}`
-        )
-      }
-      validatedMeta = meta
-      copiedManifests[name] = dst
+  for (const [name, src] of Object.entries(rawSources)) {
+    const dst = path.join(buildOut, name)
+    if (path.resolve(src) !== path.resolve(dst)) {
+      copyFileSync(src, dst)
     }
-  }
-
-  if (!validatedMeta) {
-    throw new Error(`[prepare-artifacts] No manifest found in ${manifestDir} for ${id}`)
+    if (regenerateBlockmap) {
+      injectBlockMapSizeOnly(dst, { blockMapSize })
+    }
+    // Re-validate post-blockMapSize injection to prove sha512 and size remained exact.
+    validateManifestStructure(dst, {
+      exeName,
+      exeSha512,
+      exeSize,
+      blockMapSize: regenerateBlockmap ? blockMapSize : undefined
+    })
+    copiedManifests[name] = dst
   }
 
   return {
     id,
     arch,
     peMachine: payload.peMachine,
-    version: validatedMeta.version,
-    tag: `v${validatedMeta.version}`,
-    releaseTag: releaseTagOverride ?? `v${validatedMeta.version}`,
-    daemonProtocolVersion: validatedMeta.daemonProtocolVersion,
+    version: validatedRaw.version,
+    tag: `v${validatedRaw.version}`,
+    releaseTag: releaseTagOverride ?? `v${validatedRaw.version}`,
+    daemonProtocolVersion: validatedRaw.daemonProtocolVersion,
     exeName,
     installerPath: destExe,
     blockmapPath: destBlockmap,
@@ -369,7 +434,6 @@ function preflightOrderingAndProtocol(builds) {
   for (let i = 1; i < orderedRoles.length; i++) {
     const prev = builds[orderedRoles[i - 1]]
     const cur = builds[orderedRoles[i]]
-    // ARM64 carry-forward: real-stable (v1.4.306 carrying 1.4.305) may equal skipper-stable (1.4.305).
     const allowEqual = orderedRoles[i - 1] === 'skipper-stable' && orderedRoles[i] === 'real-stable'
     const cmp = compareSemver(cur.version, prev.version)
     if (allowEqual ? cmp < 0 : cmp <= 0) {
@@ -383,6 +447,28 @@ function preflightOrderingAndProtocol(builds) {
       )
     }
   }
+}
+
+function loadAzureAuditMap(azureDir) {
+  const candidates = [
+    path.join(azureDir, 'signing-audit.json'),
+    path.join(path.dirname(azureDir), 'signing-audit.json')
+  ]
+  const auditPath = candidates.find((p) => existsSync(p))
+  if (!auditPath) {
+    throw new Error(`[prepare-artifacts] Missing signing-audit.json beside ${azureDir}`)
+  }
+  const doc = JSON.parse(readFileSync(auditPath, 'utf8'))
+  const byRoleArch = new Map()
+  for (const f of doc.files ?? []) {
+    byRoleArch.set(`${f.arch}/${f.role}`, {
+      sha256: f.postSignSha256,
+      sha512: f.postSignSha512B64,
+      size: f.postSignSize,
+      version: f.version
+    })
+  }
+  return byRoleArch
 }
 
 async function main() {
@@ -417,8 +503,9 @@ async function main() {
       exePath: found[0],
       manifestDir: path.dirname(found[0]),
       arch,
-      expectedSignerSubstr: 'CN=SignPath Foundation',
+      expectedSignerCn: SIGNPATH_CN,
       expectedPublishers: LEGACY_PUBLISHERS,
+      requireManifestPair: false,
       releaseTagOverride: realStableTag,
       regenerateBlockmap: false,
       outDir
@@ -435,8 +522,9 @@ async function main() {
       exePath: found[0],
       manifestDir: path.dirname(found[0]),
       arch,
-      expectedSignerSubstr: 'CN=SignPath Foundation',
+      expectedSignerCn: SIGNPATH_CN,
       expectedPublishers: LEGACY_PUBLISHERS,
+      requireManifestPair: false,
       releaseTagOverride: skipperStableTag,
       regenerateBlockmap: false,
       outDir
@@ -444,6 +532,7 @@ async function main() {
   }
 
   if (azureDir) {
+    const auditMap = loadAzureAuditMap(azureDir)
     const installers = findSignedInstallers(azureDir, exeName)
     if (installers.length === 0) {
       throw new Error(`No ${exeName} installers found under ${azureDir}`)
@@ -451,13 +540,21 @@ async function main() {
     for (const exePath of installers) {
       const dir = path.dirname(exePath)
       const folderName = path.basename(dir)
+      const expectedAuditDigest = auditMap.get(`${arch}/${folderName}`)
+      if (!expectedAuditDigest) {
+        throw new Error(
+          `[prepare-artifacts] No signing-audit.json record for ${arch}/${folderName}`
+        )
+      }
       const prepared = prepareOneBuild({
         id: folderName,
         exePath,
         manifestDir: dir,
         arch,
-        expectedSignerSubstr: 'CN=Lovecast Inc. d/b/a Stably AI',
+        expectedSignerCn: AZURE_CN,
         expectedPublishers: BRIDGE_PUBLISHERS,
+        requireManifestPair: true,
+        expectedAuditDigest,
         regenerateBlockmap: true,
         outDir
       })
@@ -478,7 +575,11 @@ async function main() {
   }
 
   if (signpathBridgeDir) {
-    // Recursively locate installer so both flat layout and nested dist/ layout work cleanly.
+    const auditPath = path.join(signpathBridgeDir, 'rehearsal-audit.json')
+    if (!existsSync(auditPath)) {
+      throw new Error(`[prepare-artifacts] Missing rehearsal-audit.json in ${signpathBridgeDir}`)
+    }
+    const audit = JSON.parse(readFileSync(auditPath, 'utf8'))
     const found = findSignedInstallers(signpathBridgeDir, exeName)
     if (found.length !== 1) {
       throw new Error(
@@ -490,8 +591,10 @@ async function main() {
       exePath: found[0],
       manifestDir: path.dirname(found[0]),
       arch,
-      expectedSignerSubstr: 'CN=SignPath Foundation',
+      expectedSignerCn: SIGNPATH_CN,
       expectedPublishers: BRIDGE_PUBLISHERS,
+      requireManifestPair: true,
+      expectedAuditDigest: { sha256: audit.installerSha256 },
       regenerateBlockmap: false,
       outDir
     })
@@ -509,7 +612,7 @@ async function main() {
   writeFileSync(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8')
   console.log(
     `[prepare-artifacts] wrote ${catalogPath} with builds: ${Object.entries(builds)
-      .map(([k, b]) => `${k}=${b.version}(proto=${b.daemonProtocolVersion})`)
+      .map(([k, b]) => `${k}=${b.version}(proto=${b.daemonProtocolVersion},cn=${b.signature.cn})`)
       .join(', ')}`
   )
 }

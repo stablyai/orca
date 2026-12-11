@@ -1,6 +1,11 @@
 // Part A E2E cases (free — Azure-signed e2etest bridge builds + real SignPath-signed stable from GitHub).
 
-import { runTest5aDelayed, runTest5bRc, runTest5cPickerPin } from './channel-and-pin-cases.mjs'
+import {
+  runTest5aDelayed,
+  runTest5bRc,
+  runTest5cPickerBridgeDowngrade,
+  runTest5dPickerHistoricalPreBridge
+} from './channel-and-pin-cases.mjs'
 import { runNegativeControlCases } from './negative-control-cases.mjs'
 import {
   assert,
@@ -16,7 +21,7 @@ import {
 
 export async function runPartACases({ arch, builds, outDir, proxy }) {
   const { legacy, bridge, exe } = manifestNamesForArch(arch)
-  const decoyLegacy = loadManifestText(builds['bridge-old'], legacy, bridge)
+  const decoyLegacy = loadManifestText(builds['bridge-old'], legacy)
   const results = []
 
   // Test 1: Bridge -> newer bridge via stable*.yml (deliberately stale decoy served as latest*.yml)
@@ -221,47 +226,82 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
     })
   )
 
-  // Test 4d: Warm installer.exe without cached current.blockmap (fetches blockmap(s) over HTTP)
+  // Test 4d: Warm installer.exe without cached current.blockmap using production-shaped core tags
+  // (v1.4.900 -> v1.4.901) so Provider.getBlockMapFiles resolves DISTINCT old and new .blockmap URLs
+  // without +e2etest vs %2B mismatch, requiring 206 ranges and ZERO full 200 GETs.
   results.push(
     await runCase({
       id: 'test-4d-warm-exe-without-cached-blockmap',
-      title: 'Warm installer.exe without cached current.blockmap (HTTP blockmap fetch)',
+      title:
+        'Warm installer.exe without cached current.blockmap (distinct old+new blockmap URLs, 206 only)',
       outDir,
       proxy,
       fn: async (caseDir) => {
+        const oldCoreVer = builds['bridge-old'].version.replace(/\+.*$/, '')
+        const newCoreVer = builds['bridge-new'].version.replace(/\+.*$/, '')
+        const oldCoreTag = `v${oldCoreVer}`
+        const newCoreTag = `v${newCoreVer}`
+        const coreNewManifest = loadManifestText(builds['bridge-new'], bridge).replace(
+          /^version: .+$/m,
+          `version: ${newCoreVer}`
+        )
         const res = await runStandardUpdateFlow({
           proxy,
           fromBuild: builds['bridge-old'],
           toBuild: builds['bridge-new'],
+          expectedOfferedVersion: newCoreVer,
           caseDir,
           cacheMode: 'warm-no-blockmap',
           feedReleases: [
             makeReleaseEntry(builds['bridge-new'], arch, {
+              tagOverride: newCoreTag,
               includeBlockmap: true,
+              bridgeManifestOverride: coreNewManifest,
               legacyManifestOverride: decoyLegacy
             }),
-            makeReleaseEntry(builds['bridge-old'], arch, { includeBlockmap: true })
+            makeReleaseEntry(builds['bridge-old'], arch, {
+              tagOverride: oldCoreTag,
+              includeBlockmap: true
+            })
           ]
         })
-        const summary = summarizeProxyTraffic(proxy.getRequests())
-        assert(
-          summary.blockmapGets.some((b) => b.status === 302 || b.status === 200),
-          `Expected HTTP .blockmap fetch when current.blockmap is uncached, saw ${JSON.stringify(summary.blockmapGets)}`
+        const reqs = proxy.getRequests()
+        const summary = summarizeProxyTraffic(reqs)
+        assertHopFetchedManifest(reqs, {
+          tag: newCoreTag,
+          manifestName: bridge,
+          requireUpdaterNoCache: true
+        })
+        const okBlockmaps = summary.blockmapGets.filter((b) => b.status === 302 || b.status === 200)
+        const sawOldMap = okBlockmaps.some((b) =>
+          b.pathname.includes(`/releases/download/${oldCoreTag}/${exe}.blockmap`)
+        )
+        const sawNewMap = okBlockmaps.some((b) =>
+          b.pathname.includes(`/releases/download/${newCoreTag}/${exe}.blockmap`)
         )
         assert(
-          summary.totalExeBytes > 0,
-          `Expected installer bytes transferred, saw ${JSON.stringify(summary)}`
+          sawOldMap && sawNewMap,
+          `Expected DISTINCT old (${oldCoreTag}) and new (${newCoreTag}) .blockmap GETs, saw ${JSON.stringify(summary.blockmapGets)}`
+        )
+        assert(
+          summary.rangeRequestCount >= 1 && summary.fullRequestCount === 0,
+          `Expected ranged differential transfer with zero full 200 GETs, saw ranges=${summary.rangeRequestCount}, full=${summary.fullRequestCount}`
+        )
+        assert(
+          summary.totalExeBytes > 0 && summary.totalExeBytes < builds['bridge-new'].size,
+          `Expected differential bytes (${summary.totalExeBytes}) < full size (${builds['bridge-new'].size})`
         )
         return res
       }
     })
   )
 
-  // Test 5 (x64): Delayed update setting, RC channel, version picker pin + historical pre-bridge 404 fallback
+  // Test 5 (x64): Delayed update setting, RC channel, and two independent renderer IPC version picker cases
   if (arch === 'x64') {
     results.push(await runTest5aDelayed({ arch, builds, outDir, proxy, decoyLegacy }))
     results.push(await runTest5bRc({ arch, builds, outDir, proxy, decoyLegacy }))
-    results.push(await runTest5cPickerPin({ arch, builds, outDir, proxy, decoyLegacy }))
+    results.push(await runTest5cPickerBridgeDowngrade({ arch, builds, outDir, proxy }))
+    results.push(await runTest5dPickerHistoricalPreBridge({ arch, builds, outDir, proxy }))
   }
 
   // Test 6: Rollback (Part A) — dual-trust bridge -> genuine SignPath stable via pinned stable*.yml
@@ -286,7 +326,8 @@ export async function runPartACases({ arch, builds, outDir, proxy }) {
             makeReleaseEntry(signPathBuild, arch, {
               tagOverride: signPathBuild.tag,
               includeBridge: true,
-              includeLegacy: false
+              includeLegacy: false,
+              allowAliasSynthesis: true
             })
           ]
         })
