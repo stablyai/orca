@@ -22,6 +22,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import { resolve7zaPath } from '../../../config/scripts/archives/seven-zip/resolve-7za-path.mjs'
 import { parseSubjectCn } from './ephemeral-ca.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -127,7 +128,7 @@ export function inspectAuthenticode(exePath) {
     '  Thumbprint = if ($s.SignerCertificate) { $s.SignerCertificate.Thumbprint } else { $null }',
     '  TimeStamper = if ($s.TimeStamperCertificate) { $s.TimeStamperCertificate.Subject } else { $null }',
     '} | ConvertTo-Json -Compress'
-  ].join('; ')
+  ].join('\n')
   const raw = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
     encoding: 'utf8',
     env: { ...process.env, CHK_EXE: exePath }
@@ -164,14 +165,19 @@ function readPeMachine(pePath) {
   }
 }
 
-function inspectInstallerPayload(exePath, expectedArch) {
-  if (!existsSync(SEVEN_ZIP)) {
-    throw new Error(`7-Zip not found at ${SEVEN_ZIP}`)
+async function resolveSevenZip() {
+  if (existsSync(SEVEN_ZIP)) {
+    return SEVEN_ZIP
   }
+  return resolve7zaPath(REPO_ROOT)
+}
+
+async function inspectInstallerPayload(exePath, expectedArch) {
+  const sevenZip = await resolveSevenZip()
   const tmpDir = mkdtempSync(path.join(tmpdir(), 'orca-prep-'))
   try {
     for (const inner of ['resources/app-update.yml', 'Orca.exe']) {
-      execFileSync(SEVEN_ZIP, ['e', '-t7z', '-sccUTF-8', '-y', `-o${tmpDir}`, exePath, inner], {
+      execFileSync(sevenZip, ['e', '-t7z', '-sccUTF-8', '-y', `-o${tmpDir}`, exePath, inner], {
         stdio: 'pipe'
       })
     }
@@ -260,7 +266,7 @@ function findSignedInstallers(rootDir, expectedExeName) {
   return found.sort()
 }
 
-function prepareOneBuild({
+async function prepareOneBuild({
   id,
   exePath,
   manifestDir,
@@ -288,7 +294,7 @@ function prepareOneBuild({
     throw new Error(`[prepare-artifacts] ${id} (${exePath}) is missing a valid timestamp`)
   }
 
-  const payload = inspectInstallerPayload(exePath, arch)
+  const payload = await inspectInstallerPayload(exePath, arch)
   const actualPublishers = Array.isArray(payload.appUpdate?.publisherName)
     ? payload.appUpdate.publisherName
     : payload.appUpdate?.publisherName
@@ -498,7 +504,7 @@ async function main() {
     if (found.length !== 1) {
       throw new Error(`Expected 1 ${exeName} under ${realStableDir}, found ${found.length}`)
     }
-    builds['real-stable'] = prepareOneBuild({
+    builds['real-stable'] = await prepareOneBuild({
       id: 'real-stable',
       exePath: found[0],
       manifestDir: path.dirname(found[0]),
@@ -517,7 +523,7 @@ async function main() {
     if (found.length !== 1) {
       throw new Error(`Expected 1 ${exeName} under ${skipperStableDir}, found ${found.length}`)
     }
-    builds['skipper-stable'] = prepareOneBuild({
+    builds['skipper-stable'] = await prepareOneBuild({
       id: 'skipper-stable',
       exePath: found[0],
       manifestDir: path.dirname(found[0]),
@@ -546,7 +552,7 @@ async function main() {
           `[prepare-artifacts] No signing-audit.json record for ${arch}/${folderName}`
         )
       }
-      const prepared = prepareOneBuild({
+      const prepared = await prepareOneBuild({
         id: folderName,
         exePath,
         manifestDir: dir,
@@ -586,7 +592,7 @@ async function main() {
         `Expected exactly 1 SignPath bridge ${exeName} under ${signpathBridgeDir}, found ${found.length}: ${found.join(', ')}`
       )
     }
-    builds['signpath-bridge'] = prepareOneBuild({
+    builds['signpath-bridge'] = await prepareOneBuild({
       id: 'signpath-bridge',
       exePath: found[0],
       manifestDir: path.dirname(found[0]),
