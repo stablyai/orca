@@ -189,6 +189,25 @@ export function installPluginDesktopFrameServices(
       await shell.openExternal(url)
       return { opened: true }
     },
+    async pickFile(pluginId, scope) {
+      const [{ canConfirmInWindow }, { showSingleFlightOpenDialog }] = await Promise.all([
+        import('../../consent/plugin-action-confirmation'),
+        import('../../../ipc/dialogs/single-flight-open-dialog')
+      ])
+      const window = confirmationWindow(scope, canConfirmInWindow)
+      if (!canConfirmInWindow(window)) {
+        throw new PluginHostCallError('unavailable', 'no Orca window is showing')
+      }
+      await admit(window, pluginId)
+      // admit can wait for an import; the window may have been hidden since.
+      if (!canConfirmInWindow(window)) {
+        throw new PluginHostCallError('unavailable', 'no Orca window is showing')
+      }
+      const { filePaths } = await showSingleFlightOpenDialog({ properties: ['openFile'] }, window)
+      // The dialog may have stayed open while the plugin was disabled or removed.
+      scope.assertActive()
+      return filePaths[0] ?? null
+    },
     async saveFile(pluginId, input, scope) {
       const [
         { normalizeBrowserDownloadFilename },
