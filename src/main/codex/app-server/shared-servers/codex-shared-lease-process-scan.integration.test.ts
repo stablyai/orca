@@ -56,7 +56,7 @@ async function serverForRealScan(pid: number): Promise<CodexSharedServer> {
       return result
     },
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: async () => true
   }
