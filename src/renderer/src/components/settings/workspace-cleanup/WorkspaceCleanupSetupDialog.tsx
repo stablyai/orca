@@ -241,13 +241,13 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
       >
         <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 text-left">
           <DialogTitle>
-            {t('components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup')}
+            {t('workspaceCleanup.setup.title', 'Automatic workspace cleanup')}
           </DialogTitle>
           <DialogDescription>
             <Trans
               i18n={i18n}
               i18nKey="workspaceCleanup.setup.settingsHint"
-              defaults="You can change these anytime in <settingsLink>Settings</settingsLink>."
+              defaults="You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>."
               components={{
                 settingsLink: (
                   <button
