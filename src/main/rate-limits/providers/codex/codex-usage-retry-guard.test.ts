@@ -58,6 +58,15 @@ describe('direct usage GETs', () => {
     expect(credits).toHaveBeenCalledTimes(1)
   })
 
+  it('holds a bearer after three 403s and replays the 403', async () => {
+    const init = bearerInit()
+    const blocked = backend(403)
+    for (let i = 0; i < 4; i++) {
+      expect((await sendGuardedCodexGet(USAGE_URL, init, undefined, blocked)).status).toBe(403)
+    }
+    expect(blocked).toHaveBeenCalledTimes(3)
+  })
+
   it('never counts network errors, 429 or 5xx, and a success clears earlier 401s', async () => {
     const init = bearerInit()
     for (const status of [500, 429, 503, 500]) {
@@ -107,6 +116,15 @@ describe('direct usage GETs', () => {
     await sendGuardedCodexGet(USAGE_URL, init, options, refused)
     expect(refused).toHaveBeenCalledTimes(4)
 
+    // Overlapping Refreshes share one try per home, and one ending does not revoke the other's.
+    await withCodexUsageRetry(async () => {
+      await withCodexUsageRetry(async () => {})
+      await sendGuardedCodexGet(USAGE_URL, init, options, refused)
+      expect(refused).toHaveBeenCalledTimes(5)
+      await withCodexUsageRetry(() => sendGuardedCodexGet(USAGE_URL, init, options, refused))
+    })
+    expect(refused).toHaveBeenCalledTimes(5)
+
     // The WSL-first read leaves the Refresh to the renewal-capable probe.
     await withCodexUsageRetry(() =>
       sendGuardedCodexGet(USAGE_URL, init, { ...options, withoutRefreshRetry: true }, refused)
@@ -146,6 +164,7 @@ describe('app-server probes', () => {
     const offlineKey = `home-c\n${++nextBearer}`
     for (let i = 0; i < 5; i++) {
       await probeWith(offlineKey, 'none')
+      await probeWith(offlineKey, 'unavailable')
     }
     expect(heldCodexProbeReplay(offlineKey, undefined)).toBeUndefined()
   })
@@ -206,8 +225,9 @@ describe('app-server probes', () => {
 })
 
 describe('classifyCodexProbeContact', () => {
-  const upstream401 =
-    'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized; content-type=application/json; body={}'
+  const upstream = (status: string) =>
+    `failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: ${status}; content-type=application/json; body={}`
+  const upstream401 = upstream('401 Unauthorized')
 
   it.each([
     [{ kind: 'ok' }, true, 'ok'],
@@ -216,6 +236,9 @@ describe('classifyCodexProbeContact', () => {
     [{ kind: 'exit' }, false, 'none'],
     [{ kind: 'rpc-error', message: 'error sending request for url' }, true, 'none'],
     [{ kind: 'rpc-error', message: upstream401 }, true, 'refused'],
+    [{ kind: 'rpc-error', message: upstream('429 Too Many Requests') }, true, 'unavailable'],
+    [{ kind: 'rpc-error', message: upstream('503 Service Unavailable') }, true, 'unavailable'],
+    [{ kind: 'rpc-error', message: upstream('403 Forbidden') }, true, 'unknown'],
     [{ kind: 'rpc-error', message: `Codex said: ${upstream401}` }, true, 'unknown'],
     [{ kind: 'exit', message: undefined }, true, 'unknown'],
     [{ kind: 'timeout' }, true, 'unknown']
