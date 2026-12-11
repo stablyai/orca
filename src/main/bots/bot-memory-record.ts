@@ -247,6 +247,8 @@ export function createBotMemoryRecord(
         const later = new Set(
           rows
             .slice(0, index)
+            // Orca holding the record against a write (a line put back or kept out) is no change.
+            .filter(({ by }) => by.kind !== 'kept')
             .flatMap(({ change: { added, removed } }) =>
               [...added, ...removed].map(botMemoryLineKey)
             )
