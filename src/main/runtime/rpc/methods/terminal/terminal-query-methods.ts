@@ -4,7 +4,6 @@ import {
 } from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
@@ -35,7 +34,7 @@ export const TERMINAL_QUERY_METHODS = [
     handler: async (params, { runtime, callerScope }) => {
       // Switch point: main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
+      if (params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false

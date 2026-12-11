@@ -1,7 +1,6 @@
 // Thin runtime overlay over the shared name-based saved partition cache: applies in-memory pty binding generations, held editor views / empty split groups, and transient-tab pruning only on the projection and stream path.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
@@ -93,7 +92,7 @@ export function createPartitionOverlay(
   baseLoad: PartitionLoad,
   store: RuntimeOverlayStore | null
 ): PartitionOverlay {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !store) {
+  if (!store) {
     return emptyOverlay(baseLoad)
   }
   const hasGenerationsIndex = store.getPtyBindingGenerations !== undefined

@@ -1,7 +1,6 @@
 // Incremental cache of worktrees holding serve/SSH-owned PTYs in a WorkspaceSessionState.
 
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 
 type CandidateCacheSlot = {
@@ -48,15 +47,6 @@ export class RuntimeOwnedPtyCandidateCache {
     ) => boolean
   ): ReadonlySet<string> {
     const tabsByWorktree = session.tabsByWorktree ?? {}
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const matching = new Set<string>()
-      for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
-        if (matchesWorktree(worktreeId, tabs)) {
-          matching.add(worktreeId)
-        }
-      }
-      return matching
-    }
     const existing = this.slot
     if (existing) {
       if (
@@ -105,11 +95,6 @@ export class RuntimeOwnedPtyCandidateCache {
     session: WorkspaceSessionState,
     isServeOrSsh: (ptyId: string | null | undefined) => boolean
   ): boolean {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return Object.keys(session.tabsByWorktree ?? {}).some((worktreeId) =>
-        worktreeHasServeOrSshPty(session, worktreeId, isServeOrSsh)
-      )
-    }
     return (
       this.getMatchingWorktrees(session, (worktreeId) =>
         worktreeHasServeOrSshPty(session, worktreeId, isServeOrSsh)
@@ -191,15 +176,6 @@ export class PartitionRuntimeOwnedPtyCandidateCache {
   ): Iterable<string> {
     if (includeAll) {
       return Object.keys(session.tabsByWorktree ?? {})
-    }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const matched: string[] = []
-      for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
-        if (hasCandidate(session, worktreeId, tabs, expiredLeaseTabIdsByWorktree)) {
-          matched.push(worktreeId)
-        }
-      }
-      return matched
     }
     let cache = this.byHostId.get(hostId)
     if (!cache) {

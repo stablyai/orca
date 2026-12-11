@@ -5,7 +5,6 @@ import { placeBotHomeInSnapshot, tabListHomeSessionId } from '../chat/bot-home-s
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { preserveTerminalRetirementProofs } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { stampMobileSnapshotVersion } from '../publication/mobile-session-snapshot-version'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   NonMainSnapshotKeyCache,
@@ -42,7 +41,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     // Only a windowless host places Home; an attached window's own placer already did, and main-owned layouts are not yet covered.
     // A teammate's own workspace has no window placer and places its reader's Home.
     const homeSessionId =
-      (ORCA_LAYOUT_OWNER_IS_MAIN && startedMainTerminalSurfaces(this) !== null) ||
+      startedMainTerminalSurfaces(this) !== null ||
       (windowOwns(worktreeId) && this.hasAuthoritativeWindow())
         ? null
         : tabListHomeSessionId(this.store, worktreeId)
@@ -53,20 +52,20 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         getStructuredAgentSessionHost()?.getSessionTabId(homeSessionId) ?? null
       )
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const merged =
-        startedMainTerminalSurfaces(this)?.withMainOrder(snapshot, projectedOrder) ?? snapshot
-      // Main-order-only rebuilds are no-ops unless occupant/publication/retirement evidence changed.
-      if (
-        existing &&
-        mobileSnapshotIdentityUnchanged(existing, snapshot) &&
-        headlessMobileSnapshotContentUnchanged(existing, merged) &&
-        !headlessMobileSnapshotContentUnchanged(snapshot, merged)
-      ) {
-        return existing
-      }
-      snapshot = merged
+
+    const merged =
+      startedMainTerminalSurfaces(this)?.withMainOrder(snapshot, projectedOrder) ?? snapshot
+    // Main-order-only rebuilds are no-ops unless occupant/publication/retirement evidence changed.
+    if (
+      existing &&
+      mobileSnapshotIdentityUnchanged(existing, snapshot) &&
+      headlessMobileSnapshotContentUnchanged(existing, merged) &&
+      !headlessMobileSnapshotContentUnchanged(snapshot, merged)
+    ) {
+      return existing
     }
+    snapshot = merged
+
     // Rule 4: a list shows only its own terminals and pages, whichever projection made it.
     snapshot = withOwnSurfacesOnly(snapshot, this.ptysById, this)
     snapshot = preserveTerminalRetirementProofs(snapshot, existing)
@@ -187,9 +186,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     for (const worktreeId of blockedRecreatedWorktreeIds) {
       tracker.markNext(worktreeId, this.mobileSessionTabsByWorktree.has(worktreeId))
     }
-    const mainOwned = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
-      : null
+    const mainOwned = startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null
     const mainWrites = mainOwned ? (worktreeId: string) => mainOwned.has(worktreeId) : () => false
     // Track only non-main-owned stored keys when main owns layouts, avoiding an O(N) Set copy on every sync.
     if (!mainOwned) {

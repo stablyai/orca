@@ -18,7 +18,6 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
@@ -69,9 +68,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       })
       const targetPtyIds = collectWorktreePtyIds(
         // Switch point: main's bound terminals too, registered or not.
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? withMainBoundLeaves(this, this.iterBoundLeaves())
-          : this.iterBoundLeaves(),
+        withMainBoundLeaves(this, this.iterBoundLeaves()),
         this.ptysById,
         worktree.id,
         hostFence,
@@ -79,11 +76,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         true
       )
       // Main-bound terminals can survive inventory gaps; only certified exits count them stopped.
-      const mainBound = new Set(
-        [...targetPtyIds].filter(
-          (ptyId) => ORCA_LAYOUT_OWNER_IS_MAIN && mainHoldsTerminal(this, ptyId)
-        )
-      )
+      const mainBound = new Set([...targetPtyIds].filter((ptyId) => mainHoldsTerminal(this, ptyId)))
       const parentTabIds = [
         ...new Set(
           listTabs.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
@@ -182,9 +175,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         : this.getWorktreeHostFence(worktree)
     const ptyIds = collectWorktreePtyIds(
       // Switch point: main's bound terminals too, registered or not.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? withMainBoundLeaves(this, this.iterBoundLeaves())
-        : this.iterBoundLeaves(),
+      withMainBoundLeaves(this, this.iterBoundLeaves()),
       this.ptysById,
       worktree.id,
       hostFence,

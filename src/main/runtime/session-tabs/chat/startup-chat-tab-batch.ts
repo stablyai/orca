@@ -19,11 +19,9 @@ import type {
 } from '../../../persistence/terminal-topology/pane-admission/chat-tab-batch-admission'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   chatTabLayoutCommand,
-  withChatTabChanges,
   type ChatTabChange,
   type ChatTabLayoutCommand
 } from './agent-session-tab-layout'
@@ -33,7 +31,6 @@ import {
 } from './agent-session-tab-layout-queue'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
-import { windowOwns } from '../person/person-workspace-target'
 
 /** Skip opening saved tabs for unregistered repos or deleted folders that store-load purges, avoiding a purge/resurrect loop on every launch. */
 export function filterRestorableStartupChatTabChanges(
@@ -203,33 +200,16 @@ export function applyWindowlessChatTabEntries(
   if (entries.length === 0) {
     return Promise.resolve()
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return host.queue(
-      entries.flatMap(({ worktreeId, changes }) =>
-        changes.map((change) => ({
-          worktreeId,
-          change,
-          ...(eligible ? { eligible: () => eligible(change) } : {})
-        }))
-      )
-    )
-  }
-  for (const { worktreeId, changes } of entries) {
-    const session =
-      windowOwns(worktreeId) && host.hasAuthoritativeWindow() ? null : host.sessionFor(worktreeId)
-    const next =
-      session &&
-      withChatTabChanges(
-        host.hostIdFor(worktreeId),
-        session,
+
+  return host.queue(
+    entries.flatMap(({ worktreeId, changes }) =>
+      changes.map((change) => ({
         worktreeId,
-        eligible ? changes.filter(eligible) : changes
-      )
-    if (next) {
-      host.setSessionFor(worktreeId, next)
-    }
-  }
-  return Promise.resolve()
+        change,
+        ...(eligible ? { eligible: () => eligible(change) } : {})
+      }))
+    )
+  )
 }
 
 /** Build the runtime's serialized chat-tab layout queue with batched partition commits. */

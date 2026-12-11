@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
@@ -36,9 +35,8 @@ type LeafIdentityContext = {
 
 /** Owns leaf bindings and the stopped PTY archives their processless panes can protect. */
 export class TerminalLeafIdentity {
-  private leafRecords: ReadonlyMap<string, MutableLeaf> = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? WorkspacePartitionedMap.empty<MutableLeaf>()
-    : new Map<string, MutableLeaf>()
+  private leafRecords: ReadonlyMap<string, MutableLeaf> =
+    WorkspacePartitionedMap.empty<MutableLeaf>()
   private readonly leafBindings = new Map<string, string>()
   private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, MutableLeaf>()
   readonly bindings: ReadonlyMap<string, string> = this.leafBindings

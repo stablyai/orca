@@ -29,7 +29,6 @@ import { NO_OBSERVING_PROVIDER_REASON } from '../../../../shared/terminal/pty/li
 import { buildControllerTerminalIdentities } from './orca-runtime-build-controller-terminal-identities'
 import { retireOrchestrationAuthorityAbsentFromInventory } from '../../orchestration/terminal-authority/runtime-restored-orchestration-authority-sweep'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
 import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
 
@@ -298,7 +297,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       terminalIdentityByPtyId: controllerIdentityByPtyId,
       queriedHostIds,
       // Switch point: main places live terminals itself and must skip ones being killed.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { exitingPtyIds: exitingPtyIdsOf(sessions) } : {})
+      exitingPtyIds: exitingPtyIdsOf(sessions)
     }
   }
 }

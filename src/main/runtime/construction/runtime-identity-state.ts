@@ -3,7 +3,6 @@ import type * as savedChatOpen from '../agent-session/records/local-agent-sessio
 import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
 import type * as SessionState from './runtime-session-state-types'
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainBindsUnendedTerminal } from '../terminal/surface/main-pane-verdict'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
@@ -151,9 +150,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     stored: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsSnapshot {
     const bumped = { ...stored, snapshotVersion: stored.snapshotVersion + 1 }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return this.storeMobileSessionSnapshot(worktreeId, bumped)
-    }
     this.mobileSessionTabsByWorktree.set(worktreeId, bumped)
     return bumped
   }

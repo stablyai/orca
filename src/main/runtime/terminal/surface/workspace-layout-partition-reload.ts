@@ -4,7 +4,6 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { isTransientEditorContentType } from '../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   loadWorkspaceLayoutParts,
   workspaceKeys
@@ -68,7 +67,7 @@ export function loadWholePartition(
 ): PartitionLoad {
   const { loaded, subsumedByKey } = loadWorkspaceLayoutParts(hostId, session, context)
   // Window-owned builds and legacy surface tombstones keep whole loads.
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
+  if (hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return { loaded }
   }
   const membership = new Map<string, number>()
