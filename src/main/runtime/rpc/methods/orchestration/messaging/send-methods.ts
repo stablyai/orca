@@ -37,6 +37,7 @@ import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worke
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
+import { noteSendOnItem } from './send-item-running-worker'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 
 export const ORCHESTRATION_SEND_METHODS = [
@@ -200,6 +201,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           ? db.getFederatedDispatch(addressedDispatchId)
           : undefined
         assertFollowUpForItem(forItem, !federatedTarget)
+        let itemSentFor: Parameters<typeof noteSendOnItem>[1]
         if (addressedDispatchId && !federatedTarget) {
           // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
           const target = resolveLocalDispatchSendTarget({
@@ -223,6 +225,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             params.run
           )
           addressedDispatchId = resolved.dispatchId
+          itemSentFor = resolved.item
           to = deliverable.to
           messageRunId = deliverable.runId ?? messageRunId
           if (deliverable.warning) {
@@ -285,6 +288,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
         })
+        await noteSendOnItem(runtime, itemSentFor, addressedDispatchId, params)
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
       return sendGroupMessage({

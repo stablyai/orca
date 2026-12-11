@@ -389,6 +389,12 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     db.markWorkerDispatchReady(child.id)
     changes.length = 0
 
+    // A working worker takes `--item` only for an item it is linked to; item 12 is not one.
+    vi.spyOn(runtime.botItems, 'store').mockReturnValue({
+      byNumber: async () => ({ uid: 'item-12', number: 12 }),
+      get: async () => undefined,
+      itemsLinking: async () => []
+    } as unknown as ReturnType<typeof runtime.botItems.store>)
     await expect(
       harness.call(
         'orchestration.send',
@@ -403,7 +409,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       )
     ).rejects.toMatchObject({
       code: 'invalid_argument',
-      message: expect.stringContaining('--item gives a finished worker')
+      message: expect.stringContaining('is not linked to item 12')
     })
     expect(db.getDispatchContextById(child.id)?.progress_note).toBeNull()
     expect(wakes).toEqual([])
