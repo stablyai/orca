@@ -157,6 +157,7 @@ async function stopChat(
       await dropQueuedFollowUpsForDelete(host, sessionId)
     }
   }
+  const retireTabs: (() => Promise<void>)[] = []
   for (const record of records) {
     const { sessionId } = record
     if (
@@ -173,11 +174,15 @@ async function stopChat(
       const closed = await closeStructuredAgentSessionChild(sessionId, {
         runtime,
         chatGone: true,
-        skipBotHandover: true
+        skipBotHandover: true,
+        deferTabRetirement: true
       })
       if (!closed.stopped) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
+      }
+      if (closed.retireTabs) {
+        retireTabs.push(closed.retireTabs)
       }
     }
     if (record.provider === 'codex') {
@@ -200,6 +205,12 @@ async function stopChat(
           return false
         }
       }
+    }
+  }
+  // Retire tabs only once every session and kept run stopped, unless a send reopened the chat meanwhile.
+  if (!records.some(({ sessionId }) => host.hasSession(sessionId))) {
+    for (const retire of retireTabs) {
+      await retire()
     }
   }
   return true

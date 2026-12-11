@@ -786,4 +786,63 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     const stopped = await stopCodexLeaseWriter(reads, lease, turns, 2_000)
     expect(stopped).toBe(false)
   })
+
+  it('forwards serverPid, leaseId, and watcherPid into the server-release process sweep', async () => {
+    const sweepCalls: [number, string, number | undefined][] = []
+    const sweep = async (serverPid: number, leaseId: string, watcherPid?: number) => {
+      sweepCalls.push([serverPid, leaseId, watcherPid])
+      return true
+    }
+
+    const withWatcher = scriptedCodexServer({
+      'kept-root': { parentThreadId: null, runningTurnId: null }
+    })
+    Object.assign(withWatcher.connection, { pid: 6100, watcherPid: 6101 })
+    const server = new CodexSharedServer(
+      { key: 'k-sweep-watcher', launch: launch(), chatEnv: {} },
+      () => {},
+      withWatcher.connect,
+      sweep
+    )
+    await server.ready
+    Object.assign(server.physicalConnection!, { relay: { reattached: true } })
+
+    expect(
+      await stopUnopenedKeptCodexChat(server, {
+        sessionId: 'kept-sweep',
+        workload: 'w-sweep-args',
+        rootThreadIds: ['kept-root']
+      })
+    ).toBe(true)
+
+    const opened = new CodexSharedServerLease(server, {}, 'open-sweep', {}, 'w-open-args', true)
+    server.leases.add(opened)
+    expect(await opened.close()).toBe(true)
+
+    const withoutWatcher = scriptedCodexServer({})
+    Object.assign(withoutWatcher.connection, { pid: 6200 })
+    const plainServer = new CodexSharedServer(
+      { key: 'k-sweep-plain', launch: launch(), chatEnv: {} },
+      () => {},
+      withoutWatcher.connect,
+      sweep
+    )
+    await plainServer.ready
+    const plainLease = new CodexSharedServerLease(
+      plainServer,
+      {},
+      'plain-sweep',
+      {},
+      'w-plain-args',
+      true
+    )
+    plainServer.leases.add(plainLease)
+    expect(await plainLease.close()).toBe(true)
+
+    expect(sweepCalls).toEqual([
+      [6100, 'w-sweep-args', 6101],
+      [6100, 'w-open-args', 6101],
+      [6200, 'w-plain-args', undefined]
+    ])
+  })
 })
