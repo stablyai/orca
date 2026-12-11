@@ -6,7 +6,7 @@ import {
   writeImportedCookies,
   type SourceCookieToWrite
 } from './browser-cookie-import-write'
-import { decodeCookieValueBytes } from './chromium/scan-source-rows'
+import { decodeCookieValueBytes } from './sources/browser-cookie-decryption'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
 
 function makeCookie(
