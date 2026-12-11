@@ -10,6 +10,7 @@ import {
   activityThreadStatusId,
   agentMeta,
   agentSummary,
+  activityStatusLabel,
   agentTitle,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
@@ -32,7 +33,7 @@ export function getActivityThreadGroup(
   if (groupBy === 'status') {
     // The key is the glyph every row in the group draws, so it heads the group too.
     const status = activityThreadStatusId(thread)
-    return { key: status, label: threadAgentStateLabel(thread, t), state: status }
+    return { key: status, label: activityStatusLabel(status, t), state: status }
   }
   if (groupBy === 'project') {
     return thread.repo

@@ -3,6 +3,8 @@ import type { VisibleOrchestrationState } from '@/runtime/agent-orchestration/vi
 export type WorktreeAgentActivitySummary = {
   revision?: number
   hasPermission: boolean
+  /** A waiting pane needs the user's approval (shield), not an answer. */
+  hasApproval: boolean
   hasLiveWorking: boolean
   hasLiveMonitoring: boolean
   /** A fresh failed main agent, also while its subagents run; kept apart from clean done. */

@@ -29,6 +29,8 @@ import {
 } from './agent-status-subagent-snapshot'
 
 export const AGENT_STATUS_STATES = ['working', 'blocked', 'waiting', 'done'] as const
+export type AgentWaitKind = 'approval' | 'question'
+
 export type AgentStatusState = (typeof AGENT_STATUS_STATES)[number]
 export type AgentWorkingMode = 'monitoring'
 
@@ -103,6 +105,8 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  /** Which human wait a 'waiting' row is, when the hook event said; absent draws the question glyph. */
+  waitKind?: AgentWaitKind
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */
@@ -165,6 +169,8 @@ export type AgentStatusPayload = {
   /** JSON string of the AskUserQuestion tool input, captured live. See the
    *  AgentStatusEntry field for semantics. Not truncated like toolInput. */
   interactivePrompt?: string
+  /** Which human wait a 'waiting' row is, when the hook event said; absent draws the question glyph. */
+  waitKind?: AgentWaitKind
   lastAssistantMessage?: string
   /** See the AgentStatusEntry field for semantics. */
   lastAssistantMessageIsToolOutput?: boolean
@@ -203,6 +209,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
     ...(row.toolInput !== undefined ? { toolInput: row.toolInput } : {}),
     ...(row.interactivePrompt !== undefined ? { interactivePrompt: row.interactivePrompt } : {}),
+    ...(row.waitKind !== undefined ? { waitKind: row.waitKind } : {}),
     ...(row.lastAssistantMessage !== undefined
       ? { lastAssistantMessage: row.lastAssistantMessage }
       : {}),
@@ -336,6 +343,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
       obj.interactivePrompt,
       AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH
     ),
+    ...(state === 'waiting' && (obj.waitKind === 'approval' || obj.waitKind === 'question')
+      ? { waitKind: obj.waitKind }
+      : {}),
     lastAssistantMessage: normalizeOptionalMultilineField(
       obj.lastAssistantMessage,
       AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH

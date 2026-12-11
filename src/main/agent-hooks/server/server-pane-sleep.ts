@@ -154,6 +154,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
       toolName: _toolName,
       toolInput: _toolInput,
       interactivePrompt: _interactivePrompt,
+      waitKind: _waitKind,
       subagents: _subagents,
       claudeTaskWakeupPending: _wakeup,
       workingMode: _workingMode,

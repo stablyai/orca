@@ -21725,7 +21725,8 @@
         "idle": "Inactif",
         "unverifiable": "Aucune mise à jour récente",
         "unconfirmed": "Confirmation impossible",
-        "permission": "Attention requise"
+        "permission": "Attention requise",
+        "approval": "Approbation requise"
       },
       "issueComments": {
         "you": "Vous"

@@ -113,6 +113,20 @@ export function isAntigravitySwarmWaitTool(toolName: string | undefined): boolea
   return toolName === 'swarm_wait'
 }
 
+export function antigravityWaitKind(
+  stateName: string,
+  toolName: string | undefined
+): 'approval' | 'question' | undefined {
+  if (stateName !== 'waiting') {
+    return undefined
+  }
+  return toolName === 'ask_permission'
+    ? 'approval'
+    : toolName === 'ask_question'
+      ? 'question'
+      : undefined
+}
+
 /** Recover subagentParent from a child hook on an open run; parent-only fallback stays provisional so an unknown-origin root Stop is not misclassified as child traffic. */
 export function recoverAntigravityChildSubagentParent(
   work: AntigravityChildWork,

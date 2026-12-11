@@ -21768,7 +21768,8 @@
         "idle": "Inaktiv",
         "unverifiable": "Keine aktuelle Meldung",
         "unconfirmed": "Nicht bestätigt",
-        "permission": "Aufmerksamkeit erforderlich"
+        "permission": "Aufmerksamkeit erforderlich",
+        "approval": "Freigabe erforderlich"
       },
       "issueComments": {
         "you": "du"

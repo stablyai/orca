@@ -21803,7 +21803,8 @@
         "idle": "Idle",
         "unverifiable": "No recent update",
         "unconfirmed": "Couldn’t confirm",
-        "permission": "Needs attention"
+        "permission": "Needs attention",
+        "approval": "Needs approval"
       },
       "issueComments": {
         "you": "You"

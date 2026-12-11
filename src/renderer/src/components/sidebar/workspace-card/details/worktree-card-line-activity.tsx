@@ -21,6 +21,10 @@ import {
   rankWorktreeStatus
 } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStore } from '@/store'
+import { agentApprovalLabel } from '@/components/agent/status/AgentStateDot'
+import { selectWorktreeAgentActivitySummary } from '../activity/worktree-agent-activity-summary'
+import { useTranslate } from '@/i18n/use-translate'
 import { worktreeCopyOwnerKey } from '@/store/slices/worktrees/metadata/worktree-copy-review-clear'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -37,7 +41,11 @@ export function WorktreeCardLineActivity({
   workspaceMenuEnabled: boolean
 }): React.JSX.Element | null {
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
+  const t = useTranslate()
   const workspaceStatus = useWorktreeActivityStatus(worktreeId)
+  const workspaceApproval = useAppStore(
+    (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasApproval
+  )
   const hasHostCopies = useAppStateValue((state) => {
     const copies = findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId)
     if (copies.length < 2) {
@@ -51,6 +59,7 @@ export function WorktreeCardLineActivity({
     hasHostCopies && runtimeOwner ? toRuntimeExecutionHostId(runtimeOwner) : executionHostId
   const agents = useWorktreeAgentRows(worktreeId, true, activityHostId)
   let status = workspaceStatus
+  let approval = workspaceApproval
   if (hasHostCopies) {
     // The bare-ID rollup cannot attribute terminal titles or permission to one copy.
     const flags = createAgentPaneActivityFlags()
@@ -60,6 +69,7 @@ export function WorktreeCardLineActivity({
       }
     }
     status = rankWorktreeStatus('active', flags)
+    approval = flags.hasApproval
   }
   if (agents.length === 0 && status !== 'permission') {
     return null
@@ -67,8 +77,12 @@ export function WorktreeCardLineActivity({
   return (
     <WorktreeCardDetailSection data-worktree-card-line-activity="">
       <DetailHeader
-        icon={<StatusIndicator status={status} showTooltip={false} />}
-        label={getWorktreeStatusLabel(status)}
+        icon={<StatusIndicator status={status} approval={approval} showTooltip={false} />}
+        label={
+          status === 'permission' && approval
+            ? agentApprovalLabel(t)
+            : getWorktreeStatusLabel(status)
+        }
       />
       <div
         {...{

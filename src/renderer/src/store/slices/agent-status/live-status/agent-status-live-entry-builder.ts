@@ -5,6 +5,7 @@ import { resolveAgentStatusLiveEntryTiming } from './agent-status-live-entry-tim
 import { resolveAgentStatusLiveEntryMainAgent } from './agent-status-live-entry-main-agent'
 import { resolveAgentStatusLiveEntryStateHistory } from '../../../../../../shared/agent-status/lifecycle/agent-status-live-entry-state-history'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { carryWaitKind } from '../../../../../../shared/agent-status/lifecycle/agent-wait-kind'
 import {
   resolveAgentStatusIdentity,
   shouldSuppressInheritedTerminalStatus
@@ -46,6 +47,17 @@ export function buildAgentStatusLiveEntry(
   if (existing && updatedAt < existing.updatedAt && !timing?.allowOlderTimestamp) {
     return { entry: null, reason: 'stale' }
   }
+  const existingSameOwner =
+    existing !== undefined &&
+    sameAgentStatusTerminalOwner(
+      { connectionId: existing.connectionId ?? null, worktreeId: existing.worktreeId },
+      {
+        connectionId:
+          (routing?.connectionId === undefined ? existing.connectionId : routing.connectionId) ??
+          null,
+        worktreeId: routing?.worktreeId ?? existing.worktreeId
+      }
+    )
   const effectiveTitle = terminalTitle ?? existing?.terminalTitle
   const { history, lastCompletedAssistantMessage, stateObservedAt } =
     resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
@@ -54,20 +66,9 @@ export function buildAgentStatusLiveEntry(
     metadata?.terminalResumeEligible === false && payload.agentType
       ? { agentType: payload.agentType, inheritedFromActivePane: false }
       : resolveAgentStatusIdentity({
-          existing:
-            existing &&
-            sameAgentStatusTerminalOwner(
-              { connectionId: existing.connectionId ?? null, worktreeId: existing.worktreeId },
-              {
-                connectionId:
-                  (routing?.connectionId === undefined
-                    ? existing.connectionId
-                    : routing.connectionId) ?? null,
-                worktreeId: routing?.worktreeId ?? existing.worktreeId
-              }
-            )
-              ? { ...existing, agentPresence: metadata?.paneOwner }
-              : undefined,
+          existing: existingSameOwner
+            ? { ...existing, agentPresence: metadata?.paneOwner }
+            : undefined,
           incoming: payload.agentType,
           incomingSession: metadata?.providerSession?.id,
           now: updatedAt
@@ -214,6 +215,7 @@ export function buildAgentStatusLiveEntry(
     toolName: payload.toolName,
     toolInput: payload.toolInput,
     interactivePrompt: payload.interactivePrompt,
+    waitKind: carryWaitKind(payload, existingSameOwner ? existing : undefined),
     lastAssistantMessage: payload.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,
     ...(lastCompletedAssistantMessage ? { lastCompletedAssistantMessage } : {}),

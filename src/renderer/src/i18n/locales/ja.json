@@ -20917,7 +20917,8 @@
         "idle": "待機中",
         "unverifiable": "最近の更新なし",
         "unconfirmed": "確認できませんでした",
-        "permission": "対応が必要"
+        "permission": "対応が必要",
+        "approval": "承認が必要"
       },
       "issueComments": {
         "you": "あなた"

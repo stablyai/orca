@@ -21771,7 +21771,8 @@
         "idle": "閒置",
         "unverifiable": "無近期更新",
         "unconfirmed": "無法確認",
-        "permission": "需要注意"
+        "permission": "需要注意",
+        "approval": "需要核准"
       },
       "issueComments": {
         "you": "你"

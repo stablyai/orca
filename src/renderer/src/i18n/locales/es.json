@@ -21229,7 +21229,8 @@
         "idle": "Inactivo",
         "unverifiable": "Sin actualización reciente",
         "unconfirmed": "No se pudo confirmar",
-        "permission": "Requiere atención"
+        "permission": "Requiere atención",
+        "approval": "Necesita aprobación"
       },
       "issueComments": {
         "you": "Tú"

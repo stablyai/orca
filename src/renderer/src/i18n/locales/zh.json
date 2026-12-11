@@ -20917,7 +20917,8 @@
         "idle": "空闲",
         "unverifiable": "无近期更新",
         "unconfirmed": "无法确认",
-        "permission": "需要关注"
+        "permission": "需要关注",
+        "approval": "需要批准"
       },
       "issueComments": {
         "you": "你"

@@ -4,12 +4,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { agentApprovalLabel } from '@/components/agent/status/AgentStateDot'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import '../activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 import StatusIndicator from './StatusIndicator'
+import { selectWorktreeAgentActivitySummary } from '../activity/worktree-agent-activity-summary'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { laneStatusWithLineage } from './worktree-card-lineage-lane-status'
 import { useShallow } from 'zustand/react/shallow'
@@ -124,8 +126,9 @@ export function WorktreeCardStatusSlot({
   const liveStatus = laneStatusWithLineage(useWorktreeActivityStatus(worktreeId), lineageStatus)
   const status = statusOverride ?? liveStatus
   // One subscription per card: rows mount by the hundreds, and every listener runs on each store write.
-  const { isSleeping, vmRuntime, vmWaking } = useAppStore(
+  const { isSleeping, vmRuntime, vmWaking, hasApproval } = useAppStore(
     useShallow((state) => ({
+      hasApproval: selectWorktreeAgentActivitySummary(state, worktreeId).hasApproval,
       isSleeping: selectIsSleepingWorktree(state, worktreeId),
       vmRuntime: selectEphemeralVmWorkspaceRuntime(state, worktreeId),
       vmWaking: selectEphemeralVmWorkspaceWaking(state, worktreeId)
@@ -133,7 +136,11 @@ export function WorktreeCardStatusSlot({
   )
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
-  const statusLabel = getWorktreeStatusLabel(status) || status
+  const indicatorProps = { status, approval: hasApproval } as const
+  const statusLabel =
+    status === 'permission' && hasApproval
+      ? agentApprovalLabel(t)
+      : getWorktreeStatusLabel(status) || status
   // Sleeping remains distinct from quiet done/branch/review states; attention keeps its own glyph.
   const canShowSleepingStatus =
     newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
@@ -215,14 +222,14 @@ export function WorktreeCardStatusSlot({
   ) : newCardStyle && showStatus ? (
     <>
       <span className={cn('inline-flex size-5 items-center justify-center', className)}>
-        <StatusIndicator status={status} aria-hidden="true" tooltipSide="right" />
+        <StatusIndicator {...indicatorProps} aria-hidden="true" tooltipSide="right" />
       </span>
       <span className="sr-only">{passiveStatusAnnouncement}</span>
     </>
   ) : (
     <>
       <StatusIndicator
-        status={status}
+        {...indicatorProps}
         aria-hidden="true"
         className={className}
         tooltipSide="right"
@@ -328,7 +335,7 @@ export function WorktreeCardStatusSlot({
                   {branchStatusIcon}
                 </span>
               ) : showStatus ? (
-                <StatusIndicator status={status} aria-hidden="true" showTooltip={false} />
+                <StatusIndicator {...indicatorProps} aria-hidden="true" showTooltip={false} />
               ) : (
                 <span className="sr-only">{actionLabel}</span>
               )
@@ -348,7 +355,7 @@ export function WorktreeCardStatusSlot({
                   </span>
                 ) : (
                   <StatusIndicator
-                    status={status}
+                    {...indicatorProps}
                     aria-hidden="true"
                     showTooltip={false}
                     className="transition-opacity group-hover/unread:opacity-0 group-focus-within/unread:opacity-0"

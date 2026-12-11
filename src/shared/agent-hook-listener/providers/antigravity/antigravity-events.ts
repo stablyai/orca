@@ -18,6 +18,7 @@ import { routeAntigravityConversationHook } from './antigravity-presence-lock'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
   ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+  antigravityWaitKind,
   isAntigravityConversationUuid,
   isAntigravityStopCanceled,
   isAntigravityStopFailed,
@@ -297,6 +298,7 @@ export function normalizeAntigravityEvent(
     agentType: 'antigravity',
     ...(model ? { model } : {}),
     ...snapshot,
+    waitKind: antigravityWaitKind(stateName, snapshot.toolName),
     ...(heldOpenByCommands ? { workingMode: 'monitoring' as const } : {}),
     mainAgent:
       failed || heldOpenByHelpers || heldOpenByCommands

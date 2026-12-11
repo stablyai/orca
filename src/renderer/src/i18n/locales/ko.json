@@ -20917,7 +20917,8 @@
         "idle": "유휴 상태",
         "unverifiable": "최근 업데이트 없음",
         "unconfirmed": "확인할 수 없음",
-        "permission": "주의 필요"
+        "permission": "주의 필요",
+        "approval": "승인 필요"
       },
       "issueComments": {
         "you": "나"
