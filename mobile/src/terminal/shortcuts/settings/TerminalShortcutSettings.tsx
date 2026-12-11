@@ -248,7 +248,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
                     { label: title }
                   ),
                   icon: CircleMinus,
-                  background: colors.textMuted,
+                  background: colors.neutralActionFill,
                   foreground: colors.onAccent,
                   onPress: () =>
                     updateLayout((current) =>
@@ -313,7 +313,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
                       { label: key.label }
                     ),
                     icon: CircleMinus,
-                    background: colors.textMuted,
+                    background: colors.neutralActionFill,
                     foreground: colors.onAccent,
                     onPress: () =>
                       updateCustomKeys((current) =>

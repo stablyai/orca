@@ -219,7 +219,7 @@ function WorktreeListRowComponent({
                 ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
                 : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
               icon: pinned ? PinOff : Pin,
-              background: colors.textMuted,
+              background: colors.neutralActionFill,
               foreground: colors.onAccent,
               onPress: () => onTogglePin(item)
             }

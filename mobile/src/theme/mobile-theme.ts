@@ -134,6 +134,8 @@ function chromeColors(paper: UiColors, dark: boolean) {
     statusAmber: paper.warningText,
     statusAmberText: paper.warningText,
     statusRed: paper.dangerText,
+    // A grey swipe action (Clear, Remove) under white text.
+    neutralActionFill: dark ? paper.borderStrong : paper.mutedForeground,
     // Dark ink on dark mode's light-red, white on light mode's deeper red.
     onStatusRed: dark ? '#450a0a' : '#ffffff'
   }

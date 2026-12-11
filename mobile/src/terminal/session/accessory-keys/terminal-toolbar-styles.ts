@@ -229,7 +229,8 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     width: 36,
     height: 5,
     borderRadius: radii.pill,
-    backgroundColor: colors.inputBorder
+    // 3:1 on the terminal's own ground in both schemes.
+    backgroundColor: colors.textFaint
   },
   padGrabberLocked: {
     opacity: feedback.disabledOpacity
