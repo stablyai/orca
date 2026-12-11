@@ -95,8 +95,8 @@ type Status = {
 }
 type Pages = {
   key: string
-  /** The list read these pages continue. */
-  base: BotItemsListRead
+  /** The rows of the list read these pages continue: a seen-only update keeps them, a new read does not. */
+  baseItems: readonly BotItem[]
   depth: number
   items: BotItem[]
   cursor: string | null
@@ -178,21 +178,15 @@ export function usePhoneBotItems({
 
   const read = cached ?? null
   const noteSeen = useCallback(
-    (seenEventId: string) => {
-      const last = queryClient.getQueryData<BotItemsListRead>(queryKey)
-      if (!last || !laterMark(seenEventId, last.seenEventId)) {
-        return
-      }
-      const next = { ...last, seenEventId }
-      // The same rows and cursor: Closed pages read past it still continue it, so none is read again.
-      setPages((loaded) => (loaded?.base === last ? { ...loaded, base: next } : loaded))
-      queryClient.setQueryData(queryKey, next)
-    },
+    (seenEventId: string) =>
+      queryClient.setQueryData<BotItemsListRead>(queryKey, (last) =>
+        last && laterMark(seenEventId, last.seenEventId) ? { ...last, seenEventId } : last
+      ),
     [queryClient, queryKey]
   )
   const ownPages = pages?.key === key ? pages : null
   const depth = ownPages?.depth ?? 0
-  const upToDate = ownPages !== null && ownPages.base === read
+  const upToDate = ownPages !== null && ownPages.baseItems === read?.items
   // A newer list moves where its first page ends, so the loaded depth is read again from the new end:
   // no closed item is stranded between a stale page and a spent cursor (as the desktop does).
   useEffect(() => {
@@ -209,7 +203,7 @@ export function usePhoneBotItems({
       depth
     ).then((next) => {
       if (generation.current === mine) {
-        setPages(next ? { key, base: read, depth, ...next } : null)
+        setPages(next ? { key, baseItems: read.items, depth, ...next } : null)
       }
     })
   }, [client, read, depth, upToDate, hostKey, botId, chatIds, key])
@@ -226,10 +220,10 @@ export function usePhoneBotItems({
     }
     if (generation.current === mine) {
       setPages((prev) => {
-        const kept = prev?.key === key && prev.base === read ? prev : null
+        const kept = prev?.key === key && prev.baseItems === read.items ? prev : null
         return {
           key,
-          base: read,
+          baseItems: read.items,
           depth: (kept?.depth ?? 0) + 1,
           items: [...(kept?.items ?? []), ...next.items],
           cursor: next.cursor

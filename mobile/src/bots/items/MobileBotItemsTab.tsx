@@ -283,7 +283,7 @@ export function MobileBotItemsTab({
       {heldStreams}
       {/* A kept list while the host is out: its rows are off, and this says why. */}
       {!online ? (
-        <MobileBotSettingsOffline hostName={hostName} client={client} />
+        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
       ) : failed ? (
         <ReadFailed onRetry={items.retry} />
       ) : null}
