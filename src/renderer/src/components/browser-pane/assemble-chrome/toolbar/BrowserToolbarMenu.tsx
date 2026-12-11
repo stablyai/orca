@@ -31,6 +31,7 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { browserCookieImportPageSite } from '@/lib/browser/cookies/browser-cookie-import-page-site'
 
 const NO_PROFILES: BrowserSessionProfile[] = []
 
@@ -93,6 +94,12 @@ export function BrowserToolbarMenu({
   const switchBrowserTabProfile = useAppStore((s) => s.switchBrowserTabProfile)
   const createBrowserSessionProfile = useAppStore((s) => s.createBrowserSessionProfile)
   const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
+  const readPageSite = (): string | null =>
+    browserCookieImportPageSite(
+      useAppStore
+        .getState()
+        .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserPageId)?.url
+    )
   const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const browserCookieTourStepActive = useAppStore(
@@ -358,6 +365,7 @@ export function BrowserToolbarMenu({
                 onFetchDetectedBrowsers: () => void fetchDetectedBrowsers(),
                 browserSessionImportState,
                 pageRoute,
+                readPageSite,
                 pickerOpen: importPickerOpen,
                 onPickerOpenChange: setImportPickerOpen,
                 onImportFromBrowser: (browserFamily, browserProfile) =>

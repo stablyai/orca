@@ -25852,7 +25852,22 @@
         "warning": "已导入，有警告",
         "error": "失败"
       },
-      "cookiesHost": "导入到 {{host}}"
+      "cookiesHost": "导入到 {{host}}",
+      "sites": {
+        "label": "网站",
+        "all": "所有网站",
+        "chosen": "选择…",
+        "search": "在 {{browser}} 中搜索网站",
+        "searchLabel": "搜索网站",
+        "loading": "正在读取网站…",
+        "empty": "{{browser}} 中没有带 Cookie 的网站",
+        "noMatches": "没有匹配的网站",
+        "ssoHint": "通过其他网站（如 Google）登录的网站也需要导入该网站。",
+        "count_other": "已选择 {{count}} 个网站。",
+        "truncated": "显示 {{total}} 个网站中的 {{shown}} 个。搜索以查找更多。",
+        "cap": "最多可选择 {{max}} 个网站。",
+        "cookieCount_other": "{{count}} 个 Cookie"
+      }
     },
     "passkey": {
       "notice": {

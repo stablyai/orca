@@ -833,7 +833,22 @@
       "passwordsFailed": "無法匯入密碼。",
       "passwordsFailedShort": "無法匯入密碼",
       "passwordsUndecryptableCsvHint": "有 {{count}} 筆已儲存的密碼無法解密。請從 {{browser}} 匯出 CSV 後再匯入。",
-      "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。"
+      "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。",
+      "sites": {
+        "label": "網站",
+        "all": "所有網站",
+        "chosen": "選擇…",
+        "search": "在 {{browser}} 中搜尋網站",
+        "searchLabel": "搜尋網站",
+        "loading": "正在讀取網站…",
+        "empty": "{{browser}} 中沒有帶 Cookie 的網站",
+        "noMatches": "沒有相符的網站",
+        "ssoHint": "透過其他網站（如 Google）登入的網站也需要匯入該網站。",
+        "count_other": "已選擇 {{count}} 個網站。",
+        "truncated": "顯示 {{total}} 個網站中的 {{shown}} 個。搜尋以尋找更多。",
+        "cap": "最多可選擇 {{max}} 個網站。",
+        "cookieCount_other": "{{count}} 個 Cookie"
+      }
     },
     "passkey": {
       "notice": {

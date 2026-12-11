@@ -2496,6 +2496,14 @@
       "selectedElements_one": "1 element selected",
       "selectedElements_other": "{{count}} elements selected"
     },
+    "import": {
+      "sites": {
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies",
+        "count_one": "{{count}} site chosen.",
+        "count_other": "{{count}} sites chosen."
+      }
+    },
     "loadFailure": {
       "blockedDescription": "An extension blocked this page. To open it, allow this site in the extension, then retry.",
       "blockedTitle": "{{host}} is blocked",

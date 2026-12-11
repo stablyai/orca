@@ -876,7 +876,24 @@
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
-      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}."
+      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
+      "sites": {
+        "label": "Sites",
+        "all": "All sites",
+        "chosen": "Choose…",
+        "search": "Search sites in {{browser}}",
+        "searchLabel": "Search sites",
+        "loading": "Reading sites…",
+        "empty": "No sites with cookies in {{browser}}",
+        "noMatches": "No matching sites",
+        "ssoHint": "Sites that sign in through another site, like Google, need that site too.",
+        "count_one": "{{count}} site chosen.",
+        "count_other": "{{count}} sites chosen.",
+        "truncated": "Showing {{shown}} of {{total}} sites. Search to find more.",
+        "cap": "You can choose up to {{max}} sites.",
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies"
+      }
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
