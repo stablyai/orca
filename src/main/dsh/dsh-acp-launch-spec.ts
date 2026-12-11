@@ -127,10 +127,14 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
+    // The listing runs in homePath, and DSH loads that directory's .env as well as $DSH_HOME/.env.
     return [
+      join(homePath, '.env'),
+      join(dshHome, '.env'),
       join(dshHome, 'cordis.patch.yml'),
       join(dshHome, '.credentials.yaml'),
       join(dshHome, 'settings.yml'),
+      join(dshHome, 'settings.yaml'),
       join(dshHome, 'storages', 'settings.json'),
       join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
       join(dshHome, 'profiles', 'acp', 'package.json')

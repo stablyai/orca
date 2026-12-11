@@ -176,6 +176,7 @@ function readHistory(
   request: JournalDomainHistoryRequest,
   reader: HistoryReaderForm
 ): AgentSessionHistoryResult {
+  const ownAgent = request.scope === 'own-agent'
   const reset = (
     reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
   ): AgentSessionHistoryResult => ({
@@ -184,7 +185,7 @@ function readHistory(
     page: historyPage(
       db,
       head,
-      { ...request, direction: 'hydrate', fence: undefined, scope: 'every-agent' },
+      { ...request, direction: 'hydrate', fence: undefined, scope: request.scope ?? 'every-agent' },
       reader
     )
   })
@@ -206,13 +207,15 @@ function readHistory(
           forms,
           states,
           ordinals,
-          orderedIds
+          orderedIds,
+          ownAgent
         ),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&
         (reader.presentSubmission === undefined ||
-          reader.presentSubmission === unchangedQueuedImageSubmission)
+          reader.presentSubmission === unchangedQueuedImageSubmission),
+      ownAgent
     )
   }
   const cursor = request.direction === 'before' ? request.cursor : undefined
@@ -262,7 +265,8 @@ function historyPage(
       limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT)
   const { groups, submissions } = materializeJournalDomainHistoryGroups(db, head, window, reader, {
     tailBudget,
-    queuedImages: Boolean(request.reader?.queuedImages)
+    queuedImages: Boolean(request.reader?.queuedImages),
+    bounded: request.reader?.form === 'bounded'
   })
   const items = groups.toReversed().flat()
   const oldest = items[0]?.sequence ?? end

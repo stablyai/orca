@@ -2,8 +2,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotRef } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { useBotGroupMembers } from '@/components/bots/use-bot-group-members'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { BotItemAskState } from '../../../../../shared/bots/bot-item-question-answers'
@@ -24,18 +25,28 @@ function askTagName(state: BotItemAskState, t: Translate): string {
 }
 
 export function NativeChatBotNeedsYouCards({
-  items
+  items,
+  ownerBotId
 }: {
   items: readonly NativeChatBotAskedItem[]
-}): React.JSX.Element | null {
-  const bot = useBotForWorkspace(useNativeChatVisualOwner()?.worktreeId ?? null)
-  if (!bot) {
-    return null
-  }
+  ownerBotId?: string
+}): React.JSX.Element {
+  const worktreeId = useNativeChatVisualOwner()?.worktreeId ?? null
+  const bot = useBotForWorkspace(worktreeId)
+  const group = useBotGroupForWorkspace(bot ? null : worktreeId)
+  const home = bot ?? group
+  const members = useBotGroupMembers(ownerBotId ? group : null)
+  const itemBot = bot ?? members.find((member) => member.id === ownerBotId) ?? null
   return (
     <div className="flex flex-col gap-1.5">
       {items.map((item) => (
-        <NeedsYouCard key={item.questionId ?? item.uid} bot={bot} item={item} />
+        <NeedsYouCard
+          key={item.questionId ?? item.uid}
+          bot={itemBot}
+          home={home}
+          item={item}
+          ownerBotId={ownerBotId}
+        />
       ))}
     </div>
   )
@@ -43,10 +54,14 @@ export function NativeChatBotNeedsYouCards({
 
 function NeedsYouCard({
   bot,
-  item
+  home,
+  item,
+  ownerBotId
 }: {
-  bot: BotRef
+  bot: BotRef | null
+  home: BotRef | null
   item: NativeChatBotAskedItem
+  ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const read = useBotItemAskState(bot, item.uid, item.questionId)
@@ -72,15 +87,17 @@ function NeedsYouCard({
       >
         {botItemQuestionLine(item.question) || item.question}
       </p>
-      <Button
-        type="button"
-        size="xs"
-        variant="outline"
-        className="shrink-0"
-        onClick={() => openBotItem(bot, item.uid)}
-      >
-        {t('components.native-chat.needsYou.open', 'Open')}
-      </Button>
+      {home ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className="shrink-0"
+          onClick={() => openBotItem(home, item.uid, ownerBotId)}
+        >
+          {t('components.native-chat.needsYou.open', 'Open')}
+        </Button>
+      ) : null}
     </div>
   )
 }

@@ -339,29 +339,26 @@ export function ClientHostedBrowserPagePane(props: Props) {
         onReload={() => reload.reloadWebviewOrRecoverGuest(false)}
         remoteRoutedNetwork
       />
-      <div data-contextual-tour-target="client-hosted-browser-controls">
-        <ClientHostedBrowserPageToolbar
-          browserTab={browserTab}
-          workspaceId={workspaceId}
-          worktreeId={worktreeId}
-          runtimeEnvironmentId={runtimeEnvironmentId}
-          isActive={isActive}
-          loading={initialization.loading}
-          webviewRef={webviewRef}
-          reload={reload}
-          addressBarValue={addressBarValue}
-          setAddressBarValue={setAddressBarValue}
-          addressBarEditSession={addressBarEditSession}
-          addressBarInputRef={addressBarInputRef}
-          dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
-          navigateToUrl={navigateToUrl}
-          annotateTools={annotate.tools}
-          onOpenFind={openFind}
-        />
-      </div>
+      <ClientHostedBrowserPageToolbar
+        browserTab={browserTab}
+        workspaceId={workspaceId}
+        worktreeId={worktreeId}
+        runtimeEnvironmentId={runtimeEnvironmentId}
+        isActive={isActive}
+        loading={initialization.loading}
+        webviewRef={webviewRef}
+        reload={reload}
+        addressBarValue={addressBarValue}
+        setAddressBarValue={setAddressBarValue}
+        addressBarEditSession={addressBarEditSession}
+        addressBarInputRef={addressBarInputRef}
+        dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
+        navigateToUrl={navigateToUrl}
+        annotateTools={annotate.tools}
+        onOpenFind={openFind}
+      />
       <div {...sidePanelRoom} className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
-          ref={viewportContainerRef}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
           style={devToolsPageFlex === null ? undefined : { flex: devToolsPageFlex }}
           {...fileDrop}
@@ -369,8 +366,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
           <ClientHostedBrowserPageBox
             scrollerRef={pageBox.scrollerRef}
             contentRef={pageBox.contentRef}
+            elevated={annotate.markupOverlayVisible}
           />
-          {annotate.overlays}
           <ClientHostedBrowserPageOverlays
             browserPageId={browserTab.id}
             isActive={isActive}
@@ -380,24 +377,26 @@ export function ClientHostedBrowserPagePane(props: Props) {
             findOpen={findOpen}
             onCloseFind={() => setFindOpen(false)}
             guestGeneration={pageHostGeneration}
-          />
-          {initialization.showFailureOverlay ? (
-            <ClientHostedBrowserLoadFailure
-              browserTab={browserTab}
-              isActive={isActive}
-              onRetry={() => reload.runReloadTrigger('reload')}
+          >
+            {annotate.overlays}
+            {initialization.showFailureOverlay ? (
+              <ClientHostedBrowserLoadFailure
+                browserTab={browserTab}
+                isActive={isActive}
+                onRetry={() => reload.runReloadTrigger('reload')}
+              />
+            ) : null}
+            <ClientHostedBrowserPageStandIn
+              unavailable={initialization.unavailable}
+              showNewTab={initialization.showNewTab}
+              runtimeEnvironmentId={runtimeEnvironmentId}
+              worktreeId={worktreeId}
+              browserPageId={browserTab.id}
+              reopenUrl={browserTab.url}
+              placementHostClientId={browserHostClientId}
+              onOpenUrl={navigateToUrl}
             />
-          ) : null}
-          <ClientHostedBrowserPageStandIn
-            unavailable={initialization.unavailable}
-            showNewTab={initialization.showNewTab}
-            runtimeEnvironmentId={runtimeEnvironmentId}
-            worktreeId={worktreeId}
-            browserPageId={browserTab.id}
-            reopenUrl={browserTab.url}
-            placementHostClientId={browserHostClientId}
-            onOpenUrl={navigateToUrl}
-          />
+          </ClientHostedBrowserPageOverlays>
         </div>
         {devToolsPageFlex === null ? null : <BrowserDevToolsDock browserPageId={browserTab.id} />}
       </div>

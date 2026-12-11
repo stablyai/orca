@@ -9,7 +9,7 @@ import {
   type BotItemAskState
 } from '../../../../../shared/bots/bot-item-question-answers'
 
-/** Null while unread, and for an older note that names no ask. */
+/** Null while unread or on failure, and for an older note that names no ask. */
 export function useBotItemAskState(
   bot: BotRef | null,
   uid: string,
@@ -24,8 +24,7 @@ export function useBotItemAskState(
       return
     }
     let live = true
-    // One read at a time, as an item view reads: a change during it reads once more after, so an
-    // older read never lands over a newer one.
+    // Coalesce changes during a read and skip its result when a fresh read is queued.
     let running = false
     let again = false
     const read = async (): Promise<void> => {
@@ -34,9 +33,10 @@ export function useBotItemAskState(
         return
       }
       running = true
+      setState(null)
       try {
         const page = await showBotItem({ hostId, id }, uid, { newest: true })
-        if (live) {
+        if (live && !again) {
           setState({ key, value: botItemAskState(page.item, page.events, askId) })
         }
       } catch (error) {

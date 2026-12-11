@@ -13,11 +13,19 @@ import type {
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { CodexUsagePersistedState } from './types'
-import type { AutomationUsageLookupInput } from './codex-automation-run-attribution'
+import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
+import { dailyRowsFrom } from '../usage/reporting/range-query/usage-scope-filters'
+import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import { CODEX_USAGE_SCHEMA_VERSION, codexUsageProvider } from './codex-usage-provider'
 import { resolveCodexAutomationRunUsage } from './codex-automation-run-attribution'
 import { buildRecentSessions } from './codex-usage-session-rows'
-import { buildBreakdown, buildDaily, buildSummary } from './codex-usage-rollup-projections'
+import {
+  buildBreakdown,
+  buildDaily,
+  buildSummary,
+  priceCodexDailyRows
+} from './codex-usage-rollup-projections'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 
@@ -102,6 +110,19 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
     return buildSummary(this.state, scope, range)
   }
 
+  /** Today's spend for the status bar: reads only today's day-sorted rows, never sessions. */
+  async getTodayTotals(): Promise<UsageTodayTotals | null> {
+    await this.refresh(false)
+    // Tracking may turn off while the refresh scan runs.
+    if (!this.state.scanState.enabled) {
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    const rows = dailyRowsFrom(this.state.dailyAggregates, day)
+    const tokens = rows.reduce((sum, row) => sum + row.totalTokens, 0)
+    return { day, tokens, ...priceCodexDailyRows(rows) }
+  }
+
   async getDaily(scope: CodexUsageScope, range: CodexUsageRange): Promise<CodexUsageDailyPoint[]> {
     await this.refresh(false)
     return buildDaily(this.state, scope, range)
@@ -125,7 +146,7 @@ export class CodexUsageStore extends UsageProviderStoreLifecycle<
     return buildRecentSessions(this.state, scope, range, limit)
   }
 
-  async getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationRunUsage> {
+  async getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage> {
     await this.whenLoaded()
     return resolveCodexAutomationRunUsage(input, {
       getState: () => this.state,
