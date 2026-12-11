@@ -33,7 +33,11 @@ export class WslRelayIdleStop {
   /** Re-evaluate after a relay came up, a bridge terminal came or went, or a hook arrived. */
   update(state: WslRelayDistroState): void {
     this.clear(state)
-    if (state.phase !== 'running' || this.deps.livePtyCount(state.distro) > 0) {
+    if (
+      !this.isCurrentState(state) ||
+      state.phase !== 'running' ||
+      this.deps.livePtyCount(state.distro) > 0
+    ) {
       return
     }
     const timer = setTimeout(() => {
@@ -97,11 +101,23 @@ export class WslRelayIdleStop {
     }
   }
 
+  private isCurrentState(state: WslRelayDistroState): boolean {
+    const key = wslHookRelayStateKey(state.distro)
+    return !this.deps.isDisposed() && this.deps.states.get(key) === state
+  }
+
   private async stopIfIdle(state: WslRelayDistroState): Promise<void> {
-    if (state.phase !== 'running' || this.deps.livePtyCount(state.distro) > 0) {
+    if (
+      !this.isCurrentState(state) ||
+      state.phase !== 'running' ||
+      this.deps.livePtyCount(state.distro) > 0
+    ) {
       return
     }
     const verdict = await this.deps.daemonBridgeSessions(state.distro)
+    if (!this.isCurrentState(state)) {
+      return
+    }
     // A session no pane in this run has noted (a hidden or headless one after a relaunch) still
     // needs its hooks; so does one the daemon couldn't vouch for. Look again a window later.
     if (verdict !== 'none') {
@@ -120,10 +136,10 @@ export class WslRelayIdleStop {
 
   /** Detach first: the link's death then reads as superseded, so recovery never restarts it. */
   private stop(state: WslRelayDistroState): void {
-    const key = wslHookRelayStateKey(state.distro)
-    if (this.deps.isDisposed() || this.deps.states.get(key) !== state) {
+    if (!this.isCurrentState(state)) {
       return
     }
+    const key = wslHookRelayStateKey(state.distro)
     const { mux, child } = state
     state.mux = undefined
     this.deps.states.delete(key)
