@@ -169,15 +169,13 @@ describe('findResumableAiVaultSessionPaneInIndex', () => {
     ).toBeNull()
   })
 
-  it('matches OpenCode 2 history to a pane that reports OpenCode', () => {
-    const entry = liveEntry({ agentType: 'opencode' })
-    const state = stateWith({ live: [entry] })
-    expect(findResumable(state, sessionFor('opencode2'))).not.toBeNull()
-    expect(
-      findOriginalAiVaultSessionPaneInIndex(
-        buildAiVaultOriginalPaneIndex(state),
-        sessionFor('opencode2')
-      )
-    ).not.toBeNull()
+  it('resolves the same OpenCode pane for OpenCode 2 history in Jump and Resume', () => {
+    const index = buildAiVaultOriginalPaneIndex(
+      stateWith({ live: [liveEntry({ agentType: 'opencode' })] })
+    )
+    const session = sessionFor('opencode2')
+    const resumeTarget = findResumableAiVaultSessionPaneInIndex(index, session)
+    expect(resumeTarget).toEqual({ paneKey: PANE, worktreeId: WORKTREE, tabId: TAB, leafId: LEAF })
+    expect(findOriginalAiVaultSessionPaneInIndex(index, session)).toEqual(resumeTarget)
   })
 })
