@@ -1,7 +1,7 @@
 // A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
 // and its setup checks. Editable only with `configure`, as the server decided.
 import React, { useEffect, useRef, useState } from 'react'
-import { Cloud, GitBranch } from 'lucide-react'
+import { GitBranch, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
 import { useTranslate } from '@/i18n/use-translate'
@@ -80,7 +80,7 @@ export function CloudBotSettingsPanel({
       />
       <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
         <SettingsInsetRow
-          icon={<Cloud />}
+          icon={<Server />}
           title={ORCA_CLOUD_LABEL}
           detail={t(
             'cloudBots.settings.runsOnDetail',

@@ -33,7 +33,6 @@ import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
-import { CloudBotsSidebarButton } from '../cloud-bots/CloudBotsSidebarButton'
 import { CloudBotsSidebarGroup, useCloudBotsSidebar } from '../cloud-bots/CloudBotsSidebarGroup'
 import { botErrorMessage } from './bot-presentation'
 
@@ -296,7 +295,6 @@ export function SidebarBotsSection({
                   onToggleSearch={search.toggleOpen}
                 />
               ) : null}
-              <CloudBotsSidebarButton sidebar={cloudBots} />
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}

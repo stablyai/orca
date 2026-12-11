@@ -239,7 +239,7 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
 
 /** A paired server's bot: a glyph on its second line, the server's name in its tooltip, so the
  *  line keeps its width for what the bot is doing. */
-function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
+export function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
   const t = useTranslate()
   const tip = t('bots.row.runsOn', 'Runs on {{host}}', { host: label })
   return (

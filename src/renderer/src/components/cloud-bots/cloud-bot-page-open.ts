@@ -4,8 +4,7 @@ import { useSyncExternalStore } from 'react'
 export type CloudBotPageView = 'runs' | 'needs-you' | 'settings'
 
 export type CloudBotPageRequest = {
-  /** Null for the team's cloud bots list. */
-  botId: string | null
+  botId: string
   view: CloudBotPageView
   /** A run to show in place of the list. */
   runId?: string

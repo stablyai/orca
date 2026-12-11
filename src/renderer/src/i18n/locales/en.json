@@ -37257,17 +37257,12 @@
       "environmentSecretsHint": "Environments with secret env vars can’t be used by bots."
     },
     "page": {
-      "title": "Orca Cloud bots",
-      "listDescription": "Bots that run on Orca Cloud while your computer is off",
       "runs": "Runs",
       "needsYouCount": "Needs you ({{count}})",
       "needsYou": "Needs you",
       "settings": "Settings",
-      "paused": "Paused",
-      "empty": "No cloud bots yet. Make one with New bot → Orca Cloud.",
-      "loadFailed": "Couldn’t load cloud bots.",
-      "bots": "Bots",
-      "descriptionHarness": "Works in {{repo}} on Orca Cloud with {{agent}}"
+      "botFallback": "Bot",
+      "worksIn": "Works in {{repo}} with {{agent}}"
     },
     "runs": {
       "loadFailed": "Couldn’t load runs.",
@@ -37420,7 +37415,6 @@
     },
     "cancel": "Cancel",
     "sidebar": {
-      "open": "Orca Cloud bots",
       "draft": "Setup not finished",
       "pausedSetup": "Paused: setup checks",
       "paused": "Paused",
@@ -37430,7 +37424,6 @@
       "needsYouLabel_one": "{{count}} item needs you",
       "needsYouLabel_other": "{{count}} items need you",
       "group": "Orca Cloud bots",
-      "title": "Orca Cloud",
       "loadFailed": "Couldn’t load cloud bots.",
       "pausedAgentLogin": "Paused: needs an agent login"
     },

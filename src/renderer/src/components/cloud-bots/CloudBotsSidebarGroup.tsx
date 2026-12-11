@@ -1,15 +1,16 @@
-// The Bots section's Orca Cloud group: one row per cloud bot under the computer bots, each opening
-// its page, with what it needs from you and whether it's at work. Nothing shows with the flags off
-// or without cloud bots.
+// The Bots section's Orca Cloud bots: one row per cloud bot under the computer bots, each opening
+// its page, with what it needs from you and whether it's at work. Orca Cloud is just the host they
+// run on, marked like a paired server's bot. Nothing shows with the flags off or without cloud bots.
 import React from 'react'
-import { Cloud } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
 import { CarriedBotAvatar } from '../bots/BotAvatar'
+import { BotRowHostIcon } from '../bots/BotRow'
 import { openCloudBotPage } from './cloud-bot-page-open'
 import type { CloudBotSidebarRow } from './cloud-bots-sidebar-model'
 import type { CloudBotsSidebar } from './use-cloud-bots-sidebar'
@@ -67,11 +68,10 @@ function CloudBotSidebarRowView({ row }: { row: CloudBotSidebarRow }): React.JSX
       <span className="flex min-w-0 flex-1 flex-col justify-center">
         <span className="truncate text-[13px] leading-5">{row.name}</span>
         <span className="flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground">
+          <BotRowHostIcon label={ORCA_CLOUD_LABEL} />
           {row.working && row.status === 'enabled' ? (
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-success" />
-          ) : (
-            <Cloud aria-hidden className="size-3 shrink-0" />
-          )}
+          ) : null}
           <span className="truncate">{rowLine(row, t)}</span>
         </span>
       </span>
@@ -115,9 +115,6 @@ export function CloudBotsSidebarGroup({
       aria-label={t('cloudBots.sidebar.group', 'Orca Cloud bots')}
       className="flex flex-col gap-1 pt-1"
     >
-      <h3 className="px-2 text-xs text-muted-foreground">
-        {t('cloudBots.sidebar.title', 'Orca Cloud')}
-      </h3>
       {sidebar.state === 'loading' ? (
         <div className="flex flex-col gap-1.5 px-1.5">
           <Skeleton className="h-9 w-full" />

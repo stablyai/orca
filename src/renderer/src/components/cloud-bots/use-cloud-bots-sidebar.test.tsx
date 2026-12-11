@@ -47,15 +47,15 @@ describe('the Bots section’s cloud reads', () => {
     )
     const { result } = renderHook(() => useCloudBotsSidebar(true))
     await waitFor(() => expect(result.current.state).toBe('ready'))
-    expect(result.current).toMatchObject({ needsYou: 0, rows: [{ name: 'Docs bot', needsYou: 0 }] })
+    expect(result.current).toMatchObject({ rows: [{ name: 'Docs bot', needsYou: 0 }] })
   })
 
-  it('folded, reads only Needs you for the header dot', async () => {
+  it('folded, reads nothing', async () => {
     act(() => setCloudBotsAccessForFixtures('create'))
     call.mockResolvedValue({ ok: true, value: { items: [] } })
     const { result } = renderHook(() => useCloudBotsSidebar(false))
-    await waitFor(() => expect(result.current).toEqual({ state: 'folded', needsYou: 0 }))
-    expect(call.mock.calls.map(([op]) => op)).toEqual(['needsYou'])
+    await waitFor(() => expect(result.current).toEqual({ state: 'folded' }))
+    expect(call).not.toHaveBeenCalled()
   })
 
   it('says the list failed when the bots can’t be read', async () => {
