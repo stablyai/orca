@@ -48,6 +48,10 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!isMultiplexStreamAttached(state, stream) || stream.outputPaused) {
         return
       }
+      // A sibling may have published during serialization; overflow stays set so the next ACK or detach drain retries.
+      if (ackRecoveryAwaited(state)) {
+        return
+      }
       if (!serialized) {
         throw new Error('Remote terminal recovery snapshot unavailable.')
       }

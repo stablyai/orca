@@ -15,7 +15,10 @@ import type { TerminalMultiplexStream } from './terminal-stream-types'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { installMultiplexFrameDelivery } from './terminal-multiplex-frame-delivery'
 import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
-import { decodeTerminalStreamFrame } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import {
+  decodeTerminalStreamFrame,
+  TerminalStreamOpcode
+} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 
 function stream(): TerminalMultiplexStream {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fields cover ACK delivery/accounting; other stream services are unused.
@@ -160,4 +163,70 @@ it('fences recovery images on every stream output sent before the image, not lat
   expect(ackRecoveryAwaited(connection)).toBe(true)
   releaseAckWindow(connection, other)
   expect(ackRecoveryAwaited(connection)).toBe(false)
+})
+
+it('publishes one recovery image per fence when overflowed panes serialize concurrently', async () => {
+  const sender = stream()
+  sender.streamId = 1
+  const [first, second] = [2, 3].map((streamId) => {
+    const overflowed = stream()
+    overflowed.streamId = streamId
+    overflowed.ptyId = `pty-${streamId}`
+    overflowed.ackPendingOutputOverflowed = true
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery only flushes the batcher.
+    overflowed.outputBatcher = {
+      flush: () => {}
+    } as unknown as TerminalMultiplexStream['outputBatcher']
+    return overflowed
+  })
+  const serializations: ((value: { data: string; cols: number; rows: number }) => void)[] = []
+  const published: number[] = []
+  const measured = slowConnection()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installers fill delivery/drain; the runtime supplies only snapshot serialization.
+  const connection = {
+    ...measured,
+    ackRecoveryFenceBytes: 0,
+    streams: new Map([
+      [1, sender],
+      [2, first!],
+      [3, second!]
+    ]),
+    closed: false,
+    cursor: 1,
+    ackFlushCursorStreamId: null,
+    runtime: {
+      ...measured.runtime,
+      getMobileDisplayMode: () => 'desktop',
+      serializeAuthoritativeTerminalBuffer: () =>
+        new Promise((resolve) => serializations.push(resolve))
+    },
+    sendBinary: (bytes: Uint8Array) => {
+      const frame = decodeTerminalStreamFrame(bytes)!
+      if (frame.opcode === TerminalStreamOpcode.SnapshotEnd) {
+        published.push(frame.streamId)
+      }
+      return true
+    }
+  } as unknown as TerminalMultiplexConnection
+  installMultiplexFrameDelivery(connection)
+  installMultiplexFlowControl(connection)
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const image = { data: 'screen', cols: 80, rows: 24 }
+  chargeAckWindow(connection, sender, 49152)
+  void connection.sendAckRecoverySnapshot(first!)
+  void connection.sendAckRecoverySnapshot(second!)
+  expect(serializations).toHaveLength(2)
+  serializations[0]!(image)
+  await settle()
+  serializations[1]!(image)
+  await settle()
+  expect(published).toEqual([2])
+  expect(second!.ackPendingOutputOverflowed).toBe(true)
+  connection.acknowledgeOutput(sender, 49152)
+  await settle()
+  expect(serializations).toHaveLength(4)
+  serializations[2]!(image)
+  serializations[3]!(image)
+  await settle()
+  expect(published).toEqual([2, 2, 3])
 })
