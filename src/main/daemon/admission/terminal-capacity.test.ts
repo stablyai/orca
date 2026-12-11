@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -68,6 +68,73 @@ it('reconciles live and reserved slots with the cap across terminal services', a
   } finally {
     current.stopHostTerminals()
     other.stopHostTerminals()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('reports unavailable shared occupancy without changing fail-open admission and recovers after repair', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'terminal-capacity-read-'))
+  const ledgerDir = join(directory, 'terminals')
+  const ledger = new HostTerminalLedger({
+    dir: ledgerDir,
+    maxTerminals: 5,
+    pid: 101,
+    now: () => 1_000,
+    isProcessAlive: () => true,
+    log: () => {}
+  })
+  const gate = new TerminalSpawnGate({ log: () => {}, now: () => 1_000, hostTerminals: ledger })
+  const request: SpawnRequestFacts = {
+    clientId: 'cli',
+    declaredIntent: null,
+    hasAgentSessionClaim: false,
+    hasHistorySeed: false,
+    deadlineAt: 10_000
+  }
+  const otherPath = join(ledgerDir, '102.json')
+  const other = { schemaVersion: 1, pid: 102, updatedAt: 1_000, terminals: 2 }
+  const expectUnavailable = (): void => {
+    expect(gate.readHostTerminalOccupancy()).toEqual({
+      terminalsInUse: null,
+      currentServiceLive: 1,
+      currentServiceReserved: 1,
+      otherServicesInUse: null
+    })
+    expect(ledger.readOthers().terminals).toBe(0)
+  }
+  try {
+    const live = await gate.admit(request)
+    live.commit('current', true)
+    const starting = await gate.admit(request)
+    writeFileSync(otherPath, JSON.stringify(other))
+    expect(gate.readHostTerminalOccupancy().terminalsInUse).toBe(4)
+
+    for (const invalid of ['{', JSON.stringify({ ...other, pid: 103 })]) {
+      writeFileSync(otherPath, invalid)
+      expectUnavailable()
+    }
+    rmSync(otherPath)
+    mkdirSync(otherPath)
+    expectUnavailable()
+    rmSync(otherPath, { recursive: true })
+    writeFileSync(otherPath, JSON.stringify(other))
+
+    renameSync(ledgerDir, join(directory, 'saved'))
+    writeFileSync(ledgerDir, 'not a directory')
+    expectUnavailable()
+    const admitted = await gate.admit(request)
+    admitted.abandon()
+    rmSync(ledgerDir)
+    renameSync(join(directory, 'saved'), ledgerDir)
+    expect(gate.readHostTerminalOccupancy()).toEqual({
+      terminalsInUse: 4,
+      currentServiceLive: 1,
+      currentServiceReserved: 1,
+      otherServicesInUse: 2
+    })
+    starting.abandon()
+  } finally {
+    gate.stopHostTerminals()
     rmSync(directory, { recursive: true, force: true })
   }
 })

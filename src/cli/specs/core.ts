@@ -136,6 +136,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       'Reads the same host ledger used to admit new terminals: current service live and reserved slots, plus other Orca terminal services. Other services include older versions and profiles; their count combines live and starting terminals.',
+      'If the ledger cannot be read completely, other-service usage and the total are unavailable (null in JSON); current-service counts remain available.',
       'This is a one-time admission snapshot, not the row count from terminal list, listening ports, or all system PTYs. Queued starts without a reservation do not count. Older terminal services that cannot report the breakdown return an explicit unsupported error.'
     ]
   },

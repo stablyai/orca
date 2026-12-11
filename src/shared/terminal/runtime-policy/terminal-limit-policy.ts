@@ -15,11 +15,12 @@ export type TerminalLimitStatus = {
 export type HostTerminalUsage = { terminalsInUse: number; maxTerminals: number }
 
 export type HostTerminalOccupancy = {
-  terminalsInUse: number
+  /** Null when another service's occupancy cannot be read completely. */
+  terminalsInUse: number | null
   currentServiceLive: number
   currentServiceReserved: number
-  /** Other Orca services' live and starting terminals, as counted by admission. */
-  otherServicesInUse: number
+  /** Other Orca services' live and starting terminals; null if the ledger is unavailable. */
+  otherServicesInUse: number | null
 }
 
 export type TerminalLimitUpdate = { maxTerminals: number; daemonNonce: string }

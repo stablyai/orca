@@ -27,9 +27,13 @@ function requireTerminalCapacity(status: TerminalLimitStatus | null): TerminalCa
 function formatTerminalCapacity(status: TerminalCapacityStatus): string {
   const usage = status.usage
   return [
-    `Running-terminal slots: ${usage.terminalsInUse} of ${status.maxTerminals} in use`,
+    usage.terminalsInUse === null
+      ? `Running-terminal slots: total unavailable; limit ${status.maxTerminals}`
+      : `Running-terminal slots: ${usage.terminalsInUse} of ${status.maxTerminals} in use`,
     `Current service: ${usage.currentServiceLive} live, ${usage.currentServiceReserved} reserved for starts`,
-    `Other Orca terminal services: ${usage.otherServicesInUse} live or starting`,
+    usage.otherServicesInUse === null
+      ? 'Other Orca terminal services: unavailable (ledger could not be read completely)'
+      : `Other Orca terminal services: ${usage.otherServicesInUse} live or starting`,
     `Limit source: ${status.source}`,
     ...(status.savedUnreadable
       ? [`Couldn’t read the saved terminal limit; using ${status.maxTerminals}.`]

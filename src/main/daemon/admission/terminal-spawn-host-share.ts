@@ -43,9 +43,9 @@ export class TerminalSpawnHostShare {
 
   readOccupancy(state: SpawnAdmissionState): HostTerminalOccupancy {
     const ownTerminals = this.terminals(state)
-    const otherServicesInUse = this.ledger.readOthers().terminals
+    const otherServicesInUse = this.ledger.readOthersForStatus()?.terminals ?? null
     return {
-      terminalsInUse: ownTerminals + otherServicesInUse,
+      terminalsInUse: otherServicesInUse === null ? null : ownTerminals + otherServicesInUse,
       currentServiceLive: this.liveSessions.size,
       currentServiceReserved: ownTerminals - this.liveSessions.size,
       otherServicesInUse
