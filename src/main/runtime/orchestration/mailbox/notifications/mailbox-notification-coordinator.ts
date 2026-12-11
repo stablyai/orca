@@ -255,6 +255,23 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
   }
 
+  /** `cameToRest`: the idle title is new, so the agent has submitted or dropped any pointer it took. */
+  observeAgentIdle(ptyId: string, cameToRest: boolean): void {
+    if (cameToRest) {
+      this.retireTakenPointers(ptyId)
+    }
+    this.deps.pointerDelivery.observeAgentIdle(ptyId)
+  }
+
+  /** A pointer this PTY's agent took no longer covers later mail: it came to rest, or Orca pressed Stop in its turn. */
+  retireTakenPointers(ptyId: string): void {
+    try {
+      this.deps.getDb()?.retireMailboxPointerTakesForPty(ptyId)
+    } catch {
+      // Runtime teardown can close the DB before the final PTY frame is drained.
+    }
+  }
+
   private resolveArrivedMailboxes(handle: string): {
     mailboxHandle: string | null
     forwarded: RoutedOrchestrationMailbox[]

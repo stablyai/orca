@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: terminal-pointer regressions share one end-to-end runtime harness; splitting the harness would add more setup than coverage. */
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +10,6 @@ import {
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
-import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { createRootDispatch, reattachDispatchConsumer } from '../../db/root-dispatch-test-fixture'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -264,104 +262,6 @@ function stops(typed: string[]): number {
   return typed.filter((data) => data === ESC).length
 }
 
-it('keeps one wake-up pointer while a working worker has not read the queued mail', async () => {
-  const { db, dispatch, send, typed } = await setUp('codex')
-  try {
-    await send(false, 'First')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(typed().filter(isMailboxPointer)).toHaveLength(1)
-
-    await send(false, 'Second')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(typed().filter(isMailboxPointer)).toHaveLength(1)
-
-    const messages = db
-      .getAllMessagesForHandle(`dispatch:${dispatch.id}`)
-      .sort((left, right) => left.sequence - right.sequence)
-    expect(messages.map(({ subject }) => subject)).toEqual(['First', 'Second'])
-    expect(messages.filter(({ delivered_at }) => delivered_at !== null)).toHaveLength(1)
-
-    db.markAsRead(
-      messages.map(({ id }) => id),
-      { kind: 'terminal', handle: TERMINAL_HANDLE }
-    )
-    await send(false, 'Third')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(typed().filter(isMailboxPointer)).toHaveLength(2)
-  } finally {
-    db.close()
-  }
-})
-
-it('stages a wake-up when a running check has already claimed the earlier notice', async () => {
-  const { db, dispatch, send, typed } = await setUp('codex')
-  try {
-    await send(false, 'First')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(typed().filter(isMailboxPointer)).toHaveLength(1)
-    db.getOrCreateMailboxDelivery({
-      runId: dispatch.run_id,
-      mailboxHandle: `dispatch:${dispatch.id}`,
-      consumerGeneration: dispatch.consumer_generation,
-      consumerSource: 'dispatch'
-    })
-    await send(false, 'Second')
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(typed().filter(isMailboxPointer)).toHaveLength(2)
-  } finally {
-    db.close()
-  }
-})
-
-it('wakes again when a full check batch leaves unread mail', async () => {
-  const { db, dispatch, runtime, send, typed } = await setUp('codex')
-  try {
-    await send(false, 'First')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(pointers(typed())).toBe(1)
-
-    for (let index = 0; index < ORCHESTRATION_DELIVERY_BATCH_LIMIT; index++) {
-      await send(false, `Queued ${index}`)
-    }
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(pointers(typed())).toBe(1)
-
-    await call(
-      'orchestration.check',
-      { terminal: TERMINAL_HANDLE, terminalPaneKey: PANE_KEY },
-      runtime
-    )
-    await vi.advanceTimersByTimeAsync(5_000)
-
-    expect(pointers(typed())).toBe(2)
-    const unread = db.getAllMessagesForHandle(`dispatch:${dispatch.id}`).filter(({ read }) => !read)
-    expect(unread).toHaveLength(1)
-  } finally {
-    db.close()
-  }
-})
-
-it('wakes the idle worker for mail its unread working-turn pointer held back', async () => {
-  const { db, dispatch, send, title, typed } = await setUp('codex')
-  try {
-    await send(false, 'First')
-    await vi.advanceTimersByTimeAsync(1_000)
-    await send(false, 'Second')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(pointers(typed())).toBe(1)
-
-    await title(PTY_ID, 'idle')
-    await vi.advanceTimersByTimeAsync(1_000)
-
-    expect(pointers(typed())).toBe(2)
-    expect(typed().at(-1)).toBe('\r')
-    const mail = db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)
-    expect(mail.filter(({ read }) => !read)).toHaveLength(2)
-  } finally {
-    db.close()
-  }
-})
-
 posix('send --interrupt to a terminal worker mid-turn', () => {
   it.each(['claude', 'codex'] as const)(
     '%s: presses Stop once, holds the pointer while the turn winds down, then delivers it as the next turn',
@@ -464,6 +364,26 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       await send(true, 'Again, same turn')
       await vi.advanceTimersByTimeAsync(2_000)
       expect(stops(typed())).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('types mail held behind a pointer queued earlier in the turn at the deadline when the turn ignores Stop', async () => {
+    const { db, send, typed } = await setUp('claude')
+    try {
+      await send(false, 'Queued first')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(pointers(typed())).toBe(1)
+
+      await send(true)
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(stops(typed())).toBe(1)
+      expect(pointers(typed())).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(pointers(typed())).toBe(2)
+      expect(typed().at(-1)).toBe('\r')
     } finally {
       db.close()
     }

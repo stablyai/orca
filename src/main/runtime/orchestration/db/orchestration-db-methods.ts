@@ -29,6 +29,7 @@ import type { LegacyWorkerCompletionMethods } from './legacy/legacy-worker-compl
 import type { DirectMailboxRoutingMethods } from './messages/direct-mailbox-routing'
 import type { ForeignDirectMailboxRoutingMethods } from './messages/foreign-direct-mailbox-routing'
 import type { MailboxPointerEnterStateMethods } from './messages/mailbox-pointer-enter-state'
+import type { MailboxPointerTakeMethods } from './messages/mailbox-pointer-takes'
 import type { MessageInboxMethods } from './messages/message-inbox'
 import type { BotRequestStoreMethods } from './bot-requests/bot-request-store'
 import type { BotConversationActsForMethods } from './bot-requests/bot-conversation-acts-for-store'
@@ -105,6 +106,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   RoleMailboxDeliveryMethods &
   MessageInboxMethods &
   MailboxPointerEnterStateMethods &
+  MailboxPointerTakeMethods &
   DirectMailboxRoutingMethods &
   ForeignDirectMailboxRoutingMethods &
   QuestionThreadsMethods &

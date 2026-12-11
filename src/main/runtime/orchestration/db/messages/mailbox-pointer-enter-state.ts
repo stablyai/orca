@@ -156,7 +156,7 @@ export function settleMailboxPointerEnter(
     stampQuestionTakes(this, pointersHeldBy(this, ids, target, expectedPhases), taker)
   }
   mutatePointerMessages(this, ids, (placeholders) => ({
-    // The pty/incarnation stay as the terminal process that took this pointer until the mail is read.
+    // The pty/incarnation stay until the mail is read, that agent comes to rest or Orca presses its Stop.
     sql: `UPDATE messages
           SET delivered_at = COALESCE(delivered_at, datetime('now')),
               pointer_enter_pending = 0
