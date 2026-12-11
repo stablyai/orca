@@ -41,25 +41,30 @@ export function listOpenWorkerTimeBudgets(db: OrchestrationDb): OpenWorkerTimeBu
     })
 }
 
-/** Tells the worker's coordinator once that it is past its budget. The worker is left running:
- *  `sent` and `settled` owe nothing more, `failed` is owed again later. */
+/** Tells the worker's coordinator once that it is past its budget, and leaves the worker alone.
+ *  `sent`: the report is in mail. `settled`: none is owed now (settled, or a stop is under way).
+ *  `failed`: it could not be stored. */
 export function reportWorkerTimeBudgetOverrun(
   db: OrchestrationDb,
   budget: OpenWorkerTimeBudget,
-  notify: (handle: string, messageType: string) => void,
+  notify: (handle: string, messageType: string, committedEscalationId?: string) => void,
   now: number
 ): 'sent' | 'settled' | 'failed' {
   const { dispatchId, minutes } = budget
   const id = workerTimeBudgetReportId(dispatchId)
   const dispatch = db.getDispatchContextById(dispatchId)
+  const stop = db.getWorkerDispatch(dispatchId)?.state
+  // A stop under way or proven says what happened itself; one left unknown may still be running.
   if (
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-    db.isWorkerStopRequested(dispatchId) ||
+    stop === 'stopping' ||
+    stop === 'stopped' ||
     db.getMessageById(id)
   ) {
     return 'settled'
   }
+  const stopUnknown = stop === 'stop_unknown'
   const from = dispatch.assignee_handle ?? `dispatch:${dispatchId}`
   const elapsedMinutes = Math.round((now - budget.deadlineMs) / 60_000) + minutes
   const sent = escalateWorkerFailure(
@@ -71,12 +76,15 @@ export function reportWorkerTimeBudgetOverrun(
       mailbox: () => dispatchReportMailbox(db, dispatch),
       describe: (task) => ({
         subject: 'Worker is over its time budget',
-        body: `Worker ${from} has run ${elapsedMinutes} min on task ${task}, past its ${minutes} min time budget, without reporting done. Nothing was stopped: read its output with worker-read, ask it to report, or stop it with worker-stop.`
+        body: stopUnknown
+          ? `Worker ${from} has run ${elapsedMinutes} min on task ${task}, past its ${minutes} min time budget, without reporting done. A stop was requested and its outcome is unconfirmed, so it may still be running: inspect it with worker-show before acting.`
+          : `Worker ${from} has run ${elapsedMinutes} min on task ${task}, past its ${minutes} min time budget, without reporting done. Nothing was stopped: read its output with worker-read, ask it to report, or stop it with worker-stop.`
       }),
       payload: {
         taskId: dispatch.task_id,
         dispatchId,
         handle: from,
+        ...(stopUnknown ? { stopUnconfirmed: true } : {}),
         timeBudget: {
           minutes,
           deadlineAt: new Date(budget.deadlineMs).toISOString(),
@@ -84,7 +92,8 @@ export function reportWorkerTimeBudgetOverrun(
         }
       }
     },
-    notify
+    // The id lets a wake that fails be retried for the stored report.
+    (handle, messageType) => notify(handle, messageType, id)
   )
   return sent !== null || db.getMessageById(id) !== undefined ? 'sent' : 'failed'
 }

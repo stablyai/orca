@@ -16,7 +16,8 @@ function startWorker(
   runId: string,
   handle: string,
   startedAgoMinutes: number,
-  budgetMinutes?: number
+  budgetMinutes?: number,
+  state = 'ready'
 ): string {
   const taskId = db.createTask({ spec: `work for ${handle}`, runId }).id
   const dispatchId = createRootDispatch(db, taskId, handle).id
@@ -26,9 +27,9 @@ function startWorker(
   db.db
     .prepare(
       `INSERT INTO worker_dispatches (dispatch_id, state, stage, start_options)
-       VALUES (?, 'ready', 'ready', ?)`
+       VALUES (?, ?, 'ready', ?)`
     )
-    .run(dispatchId, JSON.stringify(budgetMinutes === undefined ? {} : { budgetMinutes }))
+    .run(dispatchId, state, JSON.stringify(budgetMinutes === undefined ? {} : { budgetMinutes }))
   return dispatchId
 }
 
@@ -65,25 +66,36 @@ describe('worker time budgets', () => {
     startWorker(db, run.id, 'term_running', 0, 30)
     const settled = startWorker(db, run.id, 'term_settled', 0, 30)
     startWorker(db, run.id, 'term_unbudgeted', 120)
+    // A stop under way reports for itself; one left unconfirmed may still be running.
+    startWorker(db, run.id, 'term_stopping', 120, 30, 'stopping')
+    startWorker(db, run.id, 'term_stop_unknown', 120, 30, 'stop_unknown')
     db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(settled)
     const deps = { getDb: () => db, notify: () => {} }
 
     new WorkerTimeBudgetScheduler(deps).rearm()
     vi.advanceTimersByTime(0)
-    expect(budgetMail(db)).toEqual([{ from: 'term_overdue', ...toRun }])
+    const overdue = [
+      { from: 'term_overdue', ...toRun },
+      { from: 'term_stop_unknown', ...toRun }
+    ]
+    expect(budgetMail(db)).toEqual(overdue)
 
     vi.advanceTimersByTime(29 * MINUTE)
-    expect(budgetMail(db)).toHaveLength(1)
+    expect(budgetMail(db)).toHaveLength(2)
     vi.advanceTimersByTime(MINUTE)
-    expect(budgetMail(db)).toEqual([
-      { from: 'term_overdue', ...toRun },
-      { from: 'term_running', ...toRun }
-    ])
+    expect(budgetMail(db)).toEqual([...overdue, { from: 'term_running', ...toRun }])
 
-    // A restart re-reads the same deadlines and finds both reports already in mail.
+    // A restart re-reads the same deadlines and finds the reports already in mail.
+    db.db.prepare("UPDATE worker_dispatches SET state = 'stopped' WHERE state = 'stopping'").run()
+    db.db
+      .prepare(
+        `UPDATE dispatch_contexts SET status = 'failed'
+          WHERE id IN (SELECT dispatch_id FROM worker_dispatches WHERE state = 'stopped')`
+      )
+      .run()
     new WorkerTimeBudgetScheduler(deps).rearm()
     vi.advanceTimersByTime(24 * 60 * MINUTE)
-    expect(budgetMail(db)).toHaveLength(2)
+    expect(budgetMail(db)).toHaveLength(3)
     expect(vi.getTimerCount()).toBe(0)
   })
 })

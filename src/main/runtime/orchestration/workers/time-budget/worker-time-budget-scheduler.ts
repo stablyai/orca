@@ -11,7 +11,7 @@ const RETRY_MS = 5 * 60_000
 
 export type WorkerTimeBudgetDeps = {
   getDb: () => OrchestrationDb | null
-  notify: (handle: string, messageType: string) => void
+  notify: (handle: string, messageType: string, committedEscalationId?: string) => void
 }
 
 const schedulerByRuntime = new WeakMap<object, WorkerTimeBudgetScheduler>()
@@ -42,16 +42,28 @@ export class WorkerTimeBudgetScheduler {
     private readonly now: () => number = Date.now
   ) {}
 
+  /** Never throws: a worker start calls it, and a failed read must not fail the start. */
   rearm(): void {
-    const db = this.deps.getDb()
-    const next = db ? this.nextDeadlineMs(db) : null
-    if (this.timer && this.timerDeadlineMs === next) {
-      return
+    try {
+      const db = this.deps.getDb()
+      const next = db ? this.nextDeadlineMs(db) : null
+      if (this.timer && this.timerDeadlineMs === next) {
+        return
+      }
+      this.clear()
+      if (next !== null) {
+        this.armAt(next)
+      }
+    } catch (error) {
+      this.retryLater('scheduling', error)
     }
+  }
+
+  /** The deadlines are still owed: read them again later. */
+  private retryLater(doing: string, error: unknown): void {
+    console.warn(`[orchestration] ${doing} worker time budgets failed`, error)
     this.clear()
-    if (next !== null) {
-      this.armAt(next)
-    }
+    this.armAt(this.now() + RETRY_MS)
   }
 
   private armAt(next: number): void {
@@ -93,10 +105,7 @@ export class WorkerTimeBudgetScheduler {
       }
       this.rearm()
     } catch (error) {
-      console.warn('[orchestration] reporting worker time budgets failed', error)
-      // The deadlines are still owed: read them again later.
-      this.clear()
-      this.armAt(this.now() + RETRY_MS)
+      this.retryLater('reporting', error)
     }
   }
 
@@ -108,13 +117,11 @@ export class WorkerTimeBudgetScheduler {
     this.timerDeadlineMs = undefined
   }
 
-  /** Open budgets with no report yet, leaving out workers being stopped; a worker no longer
-   *  owed one drops its retry. */
+  /** Open budgets with no report yet; a worker no longer owed one drops its retry. One whose
+   *  stop is under way stays owed and is looked at again, in case the stop ends unconfirmed. */
   private owed(db: OrchestrationDb) {
     const owed = listOpenWorkerTimeBudgets(db).filter(
-      (budget) =>
-        !db.isWorkerStopRequested(budget.dispatchId) &&
-        !db.getMessageById(workerTimeBudgetReportId(budget.dispatchId))
+      (budget) => !db.getMessageById(workerTimeBudgetReportId(budget.dispatchId))
     )
     const ids = new Set(owed.map((budget) => budget.dispatchId))
     for (const id of this.retryAt.keys()) {
