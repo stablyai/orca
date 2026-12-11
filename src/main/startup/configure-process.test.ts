@@ -3,16 +3,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { patchPackagedProcessPath } from './configure-process'
 
-vi.mock('electron', () => ({
-  app: {
-    isPackaged: true,
-    getPath: vi.fn(() => ''),
-    setPath: vi.fn(),
-    quit: vi.fn(),
-    exit: vi.fn(),
-    commandLine: { appendSwitch: vi.fn(), getSwitchValue: vi.fn(() => '') }
-  }
-}))
+vi.mock('electron', () => ({ app: { isPackaged: true } }))
 
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const originalPath = process.env.PATH
