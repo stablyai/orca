@@ -18,11 +18,15 @@ import {
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { isTabPopoutRenderer } from '../../../window/tab-popout-window'
 
 export function isMainWindowPtyIpcEvent(
   event: IpcMainEvent | IpcMainInvokeEvent,
   mainWindow: PtyRendererDelivery | undefined
 ): boolean {
+  if (isTabPopoutRenderer(event.sender)) {
+    return true
+  }
   const mainWebContents = mainWindow?.webContents
   return (
     !!mainWindow &&
