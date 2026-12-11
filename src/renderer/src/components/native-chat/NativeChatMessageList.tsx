@@ -393,7 +393,11 @@ export function NativeChatMessageList({
             </div>
           </NativeChatTranscriptViewport>
           {workerChip}
-          <NativeChatDockedTaskList key={session.sessionId} messages={messages} />
+          <NativeChatDockedTaskList
+            key={session.sessionId}
+            messages={structureMessages ?? rows}
+            turnKeys={turnKeys}
+          />
         </div>
       </NativeChatPullRequestChangeContext.Provider>
     </NativeChatBotHomeScope>

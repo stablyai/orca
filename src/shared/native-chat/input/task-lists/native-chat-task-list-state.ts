@@ -44,12 +44,48 @@ type DockedTaskListMatch = {
   messageIndex: number
 }
 
-function dockedTaskListMatch(messages: readonly NativeChatMessage[]): DockedTaskListMatch | null {
+function isTurnOpeningUserMessage(message: NativeChatMessage): boolean {
+  return message.role === 'user' && message.steers !== true
+}
+
+function activeTurnKeyForDock(
+  messages: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[]
+): { activeTurnKey: string | undefined; hasUnmappedNewTurn: boolean } {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const turnKey = turnKeys[index]
+    if (turnKey !== undefined) {
+      return { activeTurnKey: turnKey, hasUnmappedNewTurn: false }
+    }
+    if (isTurnOpeningUserMessage(messages[index]!)) {
+      return { activeTurnKey: undefined, hasUnmappedNewTurn: true }
+    }
+  }
+  return { activeTurnKey: undefined, hasUnmappedNewTurn: false }
+}
+
+function dockedTaskListMatch(
+  messages: readonly NativeChatMessage[],
+  turnKeys?: readonly (string | undefined)[]
+): DockedTaskListMatch | null {
+  const active = turnKeys ? activeTurnKeyForDock(messages, turnKeys) : null
+  if (active?.hasUnmappedNewTurn) {
+    return null
+  }
+  const activeTurnKey = active?.activeTurnKey
   const removed = new Set<string>()
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!
-    // Once a newer user message opens a subsequent turn, the previous turn's task list stays with its turn.
-    if (message.role === 'user') {
+    const turnKey = turnKeys?.[index]
+    // Keep same-turn steers from clearing the dock; only a genuine new turn boundary detaches it.
+    if (turnKeys) {
+      if (turnKey !== undefined && activeTurnKey !== undefined && turnKey !== activeTurnKey) {
+        return null
+      }
+      if (turnKey === undefined && isTurnOpeningUserMessage(message)) {
+        return null
+      }
+    } else if (isTurnOpeningUserMessage(message)) {
       return null
     }
     const clearedPlanId = removedTaskListPlanId(message)
@@ -73,11 +109,39 @@ function dockedTaskListMatch(messages: readonly NativeChatMessage[]): DockedTask
   return null
 }
 
-/** The plan docked above the composer: the latest active snapshot in the current turn, gone once emptied, removed, or superseded by a newer user turn. */
-export function nativeChatDockedTaskList(
+/** The latest non-empty, non-removed task list across the whole conversation (e.g. for provider handoff). */
+export function nativeChatLatestTaskList(
   messages: readonly NativeChatMessage[]
 ): NativeChatTaskList | null {
-  return dockedTaskListMatch(messages)?.list ?? null
+  const removed = new Set<string>()
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!
+    const clearedPlanId = removedTaskListPlanId(message)
+    if (clearedPlanId) {
+      removed.add(clearedPlanId)
+      continue
+    }
+    const entries = messageSnapshots(message)
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const { list, running } = entries[i]!
+      if (list.planId && removed.has(list.planId)) {
+        continue
+      }
+      if (running && list.tasks.length === 0) {
+        continue
+      }
+      return list.tasks.length > 0 ? list : null
+    }
+  }
+  return null
+}
+
+/** The plan docked above the composer: the latest active snapshot in the current turn, gone once emptied, removed, or superseded by a newer turn. */
+export function nativeChatDockedTaskList(
+  messages: readonly NativeChatMessage[],
+  turnKeys?: readonly (string | undefined)[]
+): NativeChatTaskList | null {
+  return dockedTaskListMatch(messages, turnKeys)?.list ?? null
 }
 
 /**
@@ -88,7 +152,7 @@ export function nativeChatTurnTaskLists(
   messages: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[]
 ): ReadonlyMap<string, NativeChatTaskList> {
-  const docked = dockedTaskListMatch(messages)
+  const docked = dockedTaskListMatch(messages, turnKeys)
   const dockedTurnKey = docked !== null ? turnKeys[docked.messageIndex] : undefined
   const removed = new Set<string>()
   const seenPlans = new Set<string>()

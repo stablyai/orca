@@ -7,7 +7,11 @@ import {
   buildNativeChatTaskListRows,
   nativeChatTaskListPredecessors
 } from './native-chat-task-list-history'
-import { nativeChatDockedTaskList, nativeChatTurnTaskLists } from './native-chat-task-list-state'
+import {
+  nativeChatDockedTaskList,
+  nativeChatLatestTaskList,
+  nativeChatTurnTaskLists
+} from './native-chat-task-list-state'
 
 const msg = (
   id: string,
@@ -164,4 +168,36 @@ it('moves a turn task list from the composer dock to its originating turn when a
     { content: 'Step 2', status: 'completed' }
   ])
   expect(anchored.has('turn-3')).toBe(false)
+
+  // Held and committed same-turn steers stay in the current turn and must not clear the dock.
+  const heldSteer: NativeChatMessage = {
+    ...msg('s1', 'user', [{ type: 'text', text: 'steer mid-turn' }]),
+    steers: true
+  }
+  const committedSteer = msg('s2', 'user', [{ type: 'text', text: 'accepted steer' }])
+  expect(nativeChatDockedTaskList([u1, step1a, heldSteer])?.tasks).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+  expect(
+    nativeChatDockedTaskList([u1, step1a, heldSteer], ['turn-1', 'turn-1', undefined])?.tasks
+  ).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+  expect(
+    nativeChatDockedTaskList([u1, step1a, committedSteer], ['turn-1', 'turn-1', 'turn-1'])?.tasks
+  ).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+  expect(
+    nativeChatTurnTaskLists([u1, step1a, committedSteer], ['turn-1', 'turn-1', 'turn-1']).size
+  ).toBe(0)
+
+  // Latest task list across turns (used by handoff state) survives a follow-up turn without task updates.
+  expect(nativeChatLatestTaskList(twoTurnMsgs)?.tasks).toEqual([
+    { content: 'Step 1', status: 'completed' },
+    { content: 'Step 2', status: 'completed' }
+  ])
 })

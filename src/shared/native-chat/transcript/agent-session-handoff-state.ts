@@ -7,7 +7,7 @@ import {
   type NativeChatTaskStatus
 } from '../input/task-lists/native-chat-task-list'
 import { projectNativeChatTaskListFrames } from '../input/task-lists/native-chat-task-list-frames'
-import { nativeChatDockedTaskList } from '../input/task-lists/native-chat-task-list-state'
+import { nativeChatLatestTaskList } from '../input/task-lists/native-chat-task-list-state'
 import type { NativeChatMessage } from '../native-chat-types'
 
 const MAX_HANDOFF_STATE_CHARS = 2_000
@@ -43,12 +43,12 @@ export function formatAgentSessionHandoffState(args: {
       lines.push(`Goal (${origin}): ${objective} \u2014 status: ${args.goal.status}`)
     }
   }
-  const docked = nativeChatDockedTaskList(projectNativeChatTaskListFrames(args.messages))
-  if (docked && docked.tasks.length > 0) {
+  const latest = nativeChatLatestTaskList(projectNativeChatTaskListFrames(args.messages))
+  if (latest && latest.tasks.length > 0) {
     const prefix = 'Task list: '
     const items: string[] = []
     let len = prefix.length
-    for (const task of docked.tasks.slice(0, MAX_TASKS)) {
+    for (const task of latest.tasks.slice(0, MAX_TASKS)) {
       const marker = TASK_STATUS_MARKER[task.status]
       const entry = `${marker} ${clipAtWord(nativeChatTaskLabel(task), MAX_TASK_CHARS)}`
       const nextLen = len + (items.length > 0 ? 3 : 0) + entry.length

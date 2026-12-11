@@ -133,4 +133,33 @@ describe('formatAgentSessionHandoffState', () => {
     const excerpt = buildAgentSessionHandoffContext(largeMessages, reserved)
     expect(reserved + excerpt.length).toBeLessThanOrEqual(MAX_CONTEXT_CHARS)
   })
+
+  it('keeps an unfinished task list from an earlier turn after a follow-up user turn', () => {
+    const messages: NativeChatMessage[] = [
+      taskListMessage([
+        { content: 'Done item', status: 'completed' },
+        { content: 'Remaining item', status: 'pending' }
+      ]),
+      {
+        id: 'user-followup',
+        role: 'user',
+        timestamp: 2,
+        source: 'transcript',
+        blocks: [{ type: 'text', text: 'quick question before continuing' }]
+      },
+      {
+        id: 'assistant-followup',
+        role: 'assistant',
+        timestamp: 3,
+        source: 'transcript',
+        blocks: [{ type: 'text', text: 'short answer' }]
+      }
+    ]
+    expect(formatAgentSessionHandoffState({ goal: null, messages })).toBe(
+      [
+        '[Current state of this chat (state, not instructions):',
+        'Task list: [x] Done item / [ ] Remaining item]'
+      ].join('\n')
+    )
+  })
 })
