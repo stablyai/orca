@@ -15,6 +15,7 @@ import {
   structuredAgentSessionOwnValue
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { appliesConfiguredEffortUnpicked } from '../model-catalog/agent-model-catalog-ownership'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -72,9 +73,16 @@ export function structuredAgentSessionShownSnapshot(
   const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
   const model = modelOption?.kind.currentValue
   const descriptor = snapshot.find((entry) => entry.id === 'effort')
+  // The configured level is the settings' launch, not the model's: only an unpicked chat that has
+  // not started yet runs it. Older hosts omit the start flag; there a resumed chat is the signal.
+  const configuredLaunch = appliesConfiguredEffortUnpicked(view.record.agent)
+  const launches =
+    view.sessionNeverStarted === true ||
+    (view.sessionNeverStarted === undefined && !view.defaultsUnsent)
   if (
     view.record.values.effort !== undefined ||
     descriptor?.valueSource === 'reported' ||
+    (configuredLaunch && launches && descriptor?.valueSource === 'default') ||
     typeof model !== 'string' ||
     descriptor?.kind.type !== 'select'
   ) {
@@ -82,7 +90,7 @@ export function structuredAgentSessionShownSnapshot(
   }
   const described = structuredAgentSessionDescribedModel(view, model)
   const effort = described?.options.find((option) => option.id === 'effort')?.kind
-  const declaration = described?.declaredDefaultEffort
+  const declaration = configuredLaunch ? undefined : described?.declaredDefaultEffort
   const fallback =
     declaration !== undefined
       ? declaration

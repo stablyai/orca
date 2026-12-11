@@ -8,10 +8,14 @@ import { parseAgyModelListing } from '../../../antigravity/antigravity-model-lis
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   applyStructuredAgentSessionOptions,
-  createStructuredAgentSessionOptionState
+  createStructuredAgentSessionOptionState,
+  type StructuredAgentSessionOptionState
 } from '../../../../shared/agent-session/options/structured-agent-session-options'
 import { structuredAgentSessionOptionSnapshot } from '../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
-import { structuredAgentSessionMessageSelection } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import {
+  structuredAgentSessionMessageSelection,
+  structuredAgentSessionShownSnapshot
+} from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
 import { commitAgentSessionProviderSwitch } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
@@ -166,6 +170,108 @@ const AGY_FAMILY_CATALOG = parseAgyModelListing(
     'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'
   ].join('\n')
 )
+
+it('shows the level a resting Antigravity chat resumes on, without sending it', async () => {
+  const seed = getAgentSessionOptionCatalog('antigravity')!
+  const resting = async (options: Record<string, string>, cursorModel: string) => {
+    const host = antigravityHost(options)
+    host.models = AGY_FAMILY_CATALOG
+    host.record.providerHandleChain = [
+      {
+        origin: 'created',
+        linkId: 'link-1',
+        mintedAtFence: 1,
+        observedAt: 1,
+        handle: {
+          transport: 'acp',
+          agent: 'antigravity',
+          nativeId: 'agy-1',
+          resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: cursorModel })
+        }
+      }
+    ]
+    const answer = await host.read()
+    const state = applyStructuredAgentSessionOptions(
+      createStructuredAgentSessionOptionState('antigravity', seed),
+      seed,
+      answer
+    )
+    const effort = structuredAgentSessionShownSnapshot(state).find((entry) => entry.id === 'effort')
+    return {
+      effort: effort?.kind.type === 'select' ? effort.kind.currentValue : undefined,
+      defaulted: answer.current.defaulted,
+      sent: structuredAgentSessionMessageSelection(state)
+    }
+  }
+
+  // Picked a family with no level: cold resume restores the cursor's gemini-4-neon-medium.
+  expect(await resting({ model: 'gemini-4-neon' }, 'gemini-4-neon-medium')).toEqual({
+    effort: 'medium',
+    defaulted: ['effort'],
+    sent: { model: 'gemini-4-neon' }
+  })
+  // A saved level wins, including one a saved level id carries.
+  expect(
+    (await resting({ model: 'gemini-4-neon', effort: 'low' }, 'gemini-4-neon-medium')).effort
+  ).toBe('low')
+  expect(await resting({ model: 'gemini-4-neon-high' }, 'gemini-4-neon-medium')).toMatchObject({
+    effort: 'high',
+    defaulted: []
+  })
+  // A model picked since it last ran will not resume on the cursor's level.
+  expect(
+    (await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-medium')).effort
+  ).toBeUndefined()
+})
+
+// The catalog's saved settings facts: a new unpicked chat starts on `row` at `level`. A declaration
+// is in memory only, from a discovery in this process; a restart drops it.
+async function agySettingsState(
+  options: Record<string, string>,
+  {
+    row = 'gemini-4-neon',
+    level = 'high',
+    declared
+  }: { row?: string; level?: string; declared?: string } = {}
+) {
+  const seed = getAgentSessionOptionCatalog('antigravity')!
+  const host = antigravityHost(options)
+  host.models = AGY_FAMILY_CATALOG.map((model) =>
+    model.id === row
+      ? { ...model, isDefault: true, defaultEffort: level, declaredDefaultEffort: declared }
+      : model
+  )
+  return applyStructuredAgentSessionOptions(
+    createStructuredAgentSessionOptionState('antigravity', seed),
+    seed,
+    await host.read(),
+    { newLaunch: true }
+  )
+}
+
+function shownEffort(state: StructuredAgentSessionOptionState) {
+  const effort = structuredAgentSessionShownSnapshot(state).find((entry) => entry.id === 'effort')
+  return effort?.kind.type === 'select'
+    ? { value: effort.kind.currentValue, source: effort.valueSource }
+    : null
+}
+
+it("shows the settings level only for an Antigravity chat that starts on the settings' model", async () => {
+  const unpicked = await agySettingsState({})
+  expect(shownEffort(unpicked)).toEqual({ value: 'high', source: 'default' })
+  expect(shownEffort({ ...unpicked, sessionNeverStarted: true, defaultsUnsent: true })).toEqual({
+    value: 'high',
+    source: 'default'
+  })
+  // A chat that already ran opened on the settings of its own start, which may since have changed.
+  const unknown = { value: undefined, source: 'unknown' }
+  expect(shownEffort({ ...unpicked, sessionNeverStarted: false })).toEqual(unknown)
+  expect(shownEffort({ ...unpicked, defaultsUnsent: true })).toEqual(unknown)
+  // A picked model opens at agy's own level, not the settings' one, until the chat reports it.
+  expect(
+    shownEffort(await agySettingsState({ model: 'gemini-4-neon' }, { declared: 'high' }))
+  ).toEqual(unknown)
+})
 
 it('keeps the literal effort pick across model picks and shows it only under a model that lists it', async () => {
   const host = antigravityHost({ model: 'gemini-4-neon', effort: 'xhigh' })

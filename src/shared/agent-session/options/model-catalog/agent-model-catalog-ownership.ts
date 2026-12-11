@@ -18,6 +18,12 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+/** An unpicked chat starts on its settings' model at their level, which Orca applies itself
+ *  (`applyAcpConfiguredModel`); a picked model runs at whatever level the agent opens it on. */
+export function appliesConfiguredEffortUnpicked(agent: string): boolean {
+  return agent === 'antigravity'
+}
+
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
   return (
     agent === 'opencode' ||
