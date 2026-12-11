@@ -12,7 +12,9 @@ import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
 import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 
 /** Where a turn is: a thread's service and place as people name it, or (no service) a side chat's title. */
-export type BotRowPlace = { source: ConnectorSource | null; label: string }
+export type BotRowPlace =
+  | { source: ConnectorSource; label: string; sideChatPaneKey?: never }
+  | { source: null; label: string; sideChatPaneKey?: string }
 
 export type BotRowLine =
   | { kind: 'paused' }
@@ -119,7 +121,10 @@ export function selectBotRowLine<R>(
       // A turn begun in Orca (typed, another chat's mail, an automation) is not the thread's, as Slack agrees.
       candidates.push({ row, place: link.lastTurn === 'conversation' ? threadPlace(link) : null })
     } else if (sideChat) {
-      candidates.push({ row, place: { source: null, label: sideChat.title } })
+      candidates.push({
+        row,
+        place: { source: null, label: sideChat.title, sideChatPaneKey: paneKey }
+      })
     } else {
       others.push(row)
     }

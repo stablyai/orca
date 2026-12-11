@@ -15,6 +15,8 @@ import { phoneBotSchema, type PhoneBot } from '../../bots/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeAgentEntry } from '../../worktree/catalog/home-worktree-info'
 import { homeBotRows } from './home-bot-rows'
+import { botRow } from './home-bot-row-views'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { HomeComputerBots } from './home-bots-query'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only invoke t(key, fallback).
@@ -133,5 +135,41 @@ describe('Home bot dots by host-qualified home', () => {
     const desktopBusy = dots([working(home, 'pane-1')], [desktopBot, serverBot])
     expect(desktopBusy['desk-bot']).toBe('working')
     expect(desktopBusy['server-bot']).toEqual(dots([], [desktopBot, serverBot])['server-bot'])
+  })
+})
+
+it('keeps the exact pane address of the side chat named by a bot preview', () => {
+  const bot = makeBot('bot', 'fw-bot')
+  const home = botHomeWorktreeId(bot)
+  const older = chatPaneKey('older-side-chat')
+  const newer = chatPaneKey('newer-side-chat')
+  const prior = working(home, older)
+  prior.agent.updatedAt = NOW - 1
+  const row = botRow(
+    {
+      placeKey: 'mac-1',
+      computerKey: 'mac-1',
+      pairedHostId: 'mac-1',
+      executionHost: LOCAL_EXECUTION_HOST_ID,
+      hostLabel: 'My Mac'
+    },
+    answer(LOCAL_EXECUTION_HOST_ID, bot).answer,
+    bot,
+    [prior, working(home, newer)],
+    NOW,
+    {
+      access: [],
+      own: {
+        chats: [
+          { paneKey: older, title: 'Build checks' },
+          { paneKey: newer, title: 'Build checks' }
+        ]
+      }
+    },
+    t
+  )
+  expect(row).toMatchObject({
+    kind: 'bot',
+    line: { place: { label: 'Build checks', sideChatPaneKey: newer } }
   })
 })

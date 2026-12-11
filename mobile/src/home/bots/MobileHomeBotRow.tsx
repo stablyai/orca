@@ -29,7 +29,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, sideChatPaneKey?: string) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -86,7 +86,17 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       age={row.age}
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
-      onPress={() => props.onOpen(row)}
+      onPress={() =>
+        props.onOpen(
+          row,
+          limitText === null &&
+            row.kind === 'bot' &&
+            !row.asking &&
+            (row.line?.kind === 'activity' || row.line?.kind === 'replying')
+            ? row.line.place?.sideChatPaneKey
+            : undefined
+        )
+      }
       titleMark={
         row.kind === 'shared' ? (
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
@@ -103,7 +113,7 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   grouped?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, sideChatPaneKey?: string) => void
 }) {
   return props.rows.map((row, index) => (
     <MobileHomeBotRow
