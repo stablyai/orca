@@ -18,7 +18,7 @@ export function isRemoteFileBrowserFilterQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
+export function filterEntries<T extends DirEntry>(entries: T[], filter: string): T[] {
   if (isRemoteFileBrowserFilterQueryTooLarge(filter)) {
     return []
   }

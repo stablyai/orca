@@ -27628,6 +27628,23 @@
       "emptyFolder": "No files in this folder",
       "combinedSearchExplanation": "Search covers files present on disk."
     },
+    "host": {
+      "returnToProject": "Return to workspace root",
+      "refresh": "Refresh folder",
+      "browsing": "Host: {{host}}",
+      "parentDirectory": "Parent directory",
+      "filter": "Filter this folder",
+      "clearFilter": "Clear filter",
+      "enter": "Browse host filesystem",
+      "folderOpenFailed": "Could not open this folder: {{error}}",
+      "unsupportedEntry": "This item cannot be opened.",
+      "entryMissing": "This item no longer exists.",
+      "entryUnverifiable": "Could not reach this item: {{error}}",
+      "unavailable": "Host browsing is not available for this workspace",
+      "loadMore": "Load more",
+      "loadedOfTotal": "{{loaded}} of {{total}}",
+      "entriesLoadFailed": "Could not load entries of this folder: {{error}}"
+    },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",

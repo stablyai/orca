@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
+import { Ellipsis, HardDrive, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -39,6 +39,11 @@ type FileExplorerToolbarProps = {
   onToggleGitIgnoredFiles: () => void
   showDotfiles: boolean
   onToggleDotfiles: () => void
+  hostMode: {
+    active: boolean
+    available: boolean
+    onToggle: () => void
+  }
   searchOpen: boolean
   hasActiveSearchFilters: boolean
   searchRegionId?: string
@@ -73,6 +78,7 @@ export function FileExplorerToolbar({
   onToggleGitIgnoredFiles,
   showDotfiles,
   onToggleDotfiles,
+  hostMode,
   searchOpen,
   hasActiveSearchFilters,
   searchRegionId,
@@ -87,6 +93,12 @@ export function FileExplorerToolbar({
     (label, index, all): label is string => Boolean(label) && all.indexOf(label) === index
   )
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
+  const hostModeLabel = hostMode.active
+    ? t('fileExplorer.host.returnToProject', 'Return to workspace root')
+    : hostMode.available
+      ? t('fileExplorer.host.enter', 'Browse host filesystem')
+      : t('fileExplorer.host.unavailable', 'Host browsing is not available for this workspace')
+  const canToggleHostMode = hostMode.active || hostMode.available
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
@@ -95,6 +107,27 @@ export function FileExplorerToolbar({
       >
         {repoName}
       </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* Why: disabled buttons swallow pointer events, so the span carries the tooltip. */}
+          <span className="inline-flex">
+            <Button
+              type="button"
+              variant={hostMode.active ? 'secondary' : 'ghost-muted'}
+              size="icon-xs"
+              aria-label={hostModeLabel}
+              aria-pressed={hostMode.active}
+              disabled={!canToggleHostMode}
+              onClick={hostMode.onToggle}
+            >
+              <HardDrive className="size-3" />
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {hostModeLabel}
+        </TooltipContent>
+      </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

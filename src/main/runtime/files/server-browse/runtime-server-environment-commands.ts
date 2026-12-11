@@ -1,25 +1,31 @@
-import { readdir, stat } from 'node:fs/promises'
+// Why: Electron's patched fs lists a *.asar as a folder and holds it open on Windows.
+import { readdirWithFileTypes, stat } from '../../../filesystem/asar-transparent-fs'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
+import {
+  filterHostBrowseEntries,
+  type HostDirectoryListing,
+  type HostDirectoryPageRequest
+} from '../../../../shared/file-listing/host-directory-browse'
 
 function resolveServerBrowsePath(pathValue: string): string {
-  const trimmed = pathValue.trim() || '~'
-  if (trimmed.includes('\0')) {
+  const value = pathValue.trim() === '' ? '~' : pathValue
+  if (value.includes('\0')) {
     throw new Error('Path cannot contain null bytes')
   }
-  if (trimmed === '~') {
+  if (value === '~') {
     return homedir()
   }
-  if (/^~[\\/]/.test(trimmed)) {
-    return resolve(homedir(), trimmed.slice(2))
+  if (/^~[\\/]/.test(value)) {
+    return resolve(homedir(), value.slice(2))
   }
-  if (isAbsolute(trimmed)) {
-    return resolve(trimmed)
+  if (isAbsolute(value)) {
+    return resolve(value)
   }
-  return resolve(homedir(), trimmed)
+  return resolve(homedir(), value)
 }
 
 // Follow symlinked directories; Dirent alone reports false. Broken/looped links remain files (ENOENT/ELOOP).
@@ -37,48 +43,79 @@ async function isBrowseEntryDirectory(dirPath: string, entry: Dirent): Promise<b
   }
 }
 
+/** Without `page` it lists every entry, as hosts did before paging. */
+export async function browseServerDirectory(
+  pathValue: string,
+  page?: HostDirectoryPageRequest
+): Promise<HostDirectoryListing> {
+  const { isServerDriveListRequest, listWindowsDrives } = await import('./windows-drive-listing')
+  if (isServerDriveListRequest(pathValue)) {
+    return listWindowsDrives()
+  }
+  let dirPath = resolveServerBrowsePath(pathValue)
+  // Why: a listed name may end in whitespace, so the exact path wins; typed paths keep their trim.
+  let dirStat = await stat(dirPath).catch((error: unknown) => {
+    if (pathValue.trim() === pathValue) {
+      throw error
+    }
+    return null
+  })
+  if (!dirStat) {
+    dirPath = resolveServerBrowsePath(pathValue.trim())
+    dirStat = await stat(dirPath)
+  }
+  if (!dirStat.isDirectory()) {
+    throw new Error(`${dirPath} is not a directory`)
+  }
+  const entries = await readdirWithFileTypes(dirPath)
+  const mapped = await Promise.all(
+    entries
+      .filter((entry) => entry.name !== '.' && entry.name !== '..')
+      .map(async (entry) => ({
+        name: entry.name,
+        isDirectory: await isBrowseEntryDirectory(dirPath, entry),
+        isSymlink: entry.isSymbolicLink()
+      }))
+  )
+  const { sortDirEntries } = await import('../../../../shared/file-listing/file-name-sort')
+  sortDirEntries(mapped)
+  const listing: HostDirectoryListing = {
+    resolvedPath: dirPath,
+    entries: mapped,
+    pathFlavor: process.platform === 'win32' ? 'win32' : 'posix'
+  }
+  if (!page) {
+    return listing
+  }
+  const { dirEntryPageAfter } = await import('../../../../shared/file-listing/file-dir-page')
+  const matching = filterHostBrowseEntries(mapped, page.query ?? '', page.hideDotfiles === true)
+  return { ...listing, ...dirEntryPageAfter(matching, page.after, page.limit) }
+}
+
 export class RuntimeServerEnvironmentCommands {
   async browseDirectory(
     pathValue: string,
-    options: { markGitRepos?: boolean } = {}
+    options: { markGitRepos?: boolean; page?: HostDirectoryPageRequest } = {}
   ): Promise<{
     resolvedPath: string
     entries: (DirEntry & { isGitRepo?: true })[]
     pathFlavor: FilesystemPathFlavor
+    total?: number
+    hasMore?: boolean
     isGitRepo?: boolean
   }> {
-    const { isServerDriveListRequest, listWindowsDrives } = await import('./windows-drive-listing')
-    if (isServerDriveListRequest(pathValue)) {
-      return listWindowsDrives()
-    }
-    const dirPath = resolveServerBrowsePath(pathValue)
-    const dirStat = await stat(dirPath)
-    if (!dirStat.isDirectory()) {
-      throw new Error(`${dirPath} is not a directory`)
-    }
-    const entries = await readdir(dirPath, { withFileTypes: true })
-    const mapped = await Promise.all(
-      entries
-        .filter((entry) => entry.name !== '.' && entry.name !== '..')
-        .map(async (entry) => ({
-          name: entry.name,
-          isDirectory: await isBrowseEntryDirectory(dirPath, entry),
-          isSymlink: entry.isSymbolicLink()
-        }))
-    )
-    const { sortDirEntries } = await import('../../../../shared/file-listing/file-name-sort')
-    sortDirEntries(mapped)
-    const pathFlavor = process.platform === 'win32' ? 'win32' : 'posix'
-    if (!options.markGitRepos) {
-      return { resolvedPath: dirPath, entries: mapped, pathFlavor }
+    const listing = await browseServerDirectory(pathValue, options.page)
+    const { isServerDriveListRequest } = await import('./windows-drive-listing')
+    if (!options.markGitRepos || isServerDriveListRequest(pathValue)) {
+      return listing
     }
     // Opt-in: the phone's Add project browser badges repos; other browsers skip the extra stats.
     const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
     const [marked, isGitRepo] = await Promise.all([
-      markGitRepoEntries(dirPath, mapped),
-      hasGitMarker(dirPath)
+      markGitRepoEntries(listing.resolvedPath, listing.entries),
+      hasGitMarker(listing.resolvedPath)
     ])
-    return { resolvedPath: dirPath, entries: marked, pathFlavor, isGitRepo }
+    return { ...listing, entries: marked, isGitRepo }
   }
 
   async isGitAvailable(): Promise<boolean> {

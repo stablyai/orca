@@ -81,26 +81,34 @@ function buildPersistedUnifiedTabSessionEntries(
     return null
   }
   cache.placementFiles = snapshot.openFiles
+  const files = openFileIndex(snapshot.openFiles)
   const sourceTabs: Record<string, Tab[]> = {}
   for (const worktreeId of worktreeIds) {
     const liveTabs = snapshot.unifiedTabsByWorktree[worktreeId]
+    if (!liveTabs || placementTargets.has(worktreeId)) {
+      return null
+    }
+    // Why: Host-mode tabs are session-only; drop them here as the full rebuild does.
+    const kept = liveTabs.filter(
+      (tab) =>
+        !(isEditorTabContentType(tab.contentType) && files.get(tab.entityId)?.hostBrowse === true)
+    )
     if (
-      !liveTabs ||
-      placementTargets.has(worktreeId) ||
-      liveTabs.some((tab) => {
+      kept.some((tab) => {
         if (tab.contentType === 'browser') {
           return true
         }
         if (!isEditorTabContentType(tab.contentType)) {
           return false
         }
-        const owner = openFileIndex(snapshot.openFiles).get(tab.entityId)?.worktreeId
-        return owner !== undefined && owner !== worktreeId
+        const file = files.get(tab.entityId)
+        return file !== undefined && file.worktreeId !== worktreeId
       })
     ) {
       return null
     }
-    sourceTabs[worktreeId] = liveTabs
+    // Why: the session cache is keyed by array identity; keep it when nothing was dropped.
+    sourceTabs[worktreeId] = kept.length === liveTabs.length ? liveTabs : kept
   }
   const slots = structuredLaunchSlotSignatures()
   if (cache.slots !== slots) {

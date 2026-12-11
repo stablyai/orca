@@ -10,6 +10,7 @@ import type {
   FsWatchPausedPayload
 } from '../../../shared/file-watch/filesystem-change-event'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { HostBrowseFsApi } from './host-browse-api'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -56,7 +57,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: HostBrowseFsApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {

@@ -218,7 +218,19 @@ export const FILE_METHODS = [
     ...notShared('workspace'),
     params: ServerDirectoryBrowse,
     handler: async (params, { runtime }) =>
-      runtime.browseServerDir(params.path, { markGitRepos: params.markGitRepos })
+      runtime.browseServerDir(params.path, {
+        markGitRepos: params.markGitRepos,
+        ...(params.limit === undefined
+          ? {}
+          : {
+              page: {
+                limit: params.limit,
+                after: params.after,
+                query: params.query,
+                hideDotfiles: params.hideDotfiles
+              }
+            })
+      })
   }),
   ...FILE_MUTATION_METHODS,
   ...FILE_STAGED_SAVE_METHODS,

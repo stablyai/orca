@@ -114,7 +114,12 @@ export const ServerDirectoryBrowse = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string()),
     // Older hosts strip it and answer without isGitRepo, which callers read as "unknown".
-    markGitRepos: z.boolean().optional()
+    markGitRepos: z.boolean().optional(),
+    // With `limit` the reply is one page plus `total`/`hasMore`; older hosts strip all four and list everything.
+    limit: z.number().int().positive().max(FILE_READ_DIR_MAX_PAGE_ENTRIES).optional(),
+    after: z.object({ name: z.string().min(1).max(4096), isDirectory: z.boolean() }).optional(),
+    query: z.string().max(2048).optional(),
+    hideDotfiles: z.boolean().optional()
   })
 )
 
