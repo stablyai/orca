@@ -14,6 +14,7 @@ import { usageBarClass } from './usage-health-tone'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
+import { getBlockingUsageWindow } from '../../../../../shared/agent-usage/display/blocked-usage-window'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
@@ -46,21 +47,27 @@ export function InlineUsageBars({
     limits.fableWeekly?.resetsAt,
     !limits.session && !limits.weekly ? limits.monthly?.resetsAt : null
   ])
+  // Why: a spent window blocks its stacked siblings, so they read 100% until the blocker resets.
+  const blocking = getBlockingUsageWindow([
+    limits.session,
+    limits.weekly,
+    !limits.session && !limits.weekly ? limits.monthly : null
+  ])
   const usageWindows = [
     limits.session
       ? {
           key: 'session',
-          used: clampUsedPercent(limits.session.usedPercent),
+          used: blocking ? 100 : clampUsedPercent(limits.session.usedPercent),
           label: formatWindowLabel(limits.session.windowMinutes),
-          resetsAt: limits.session.resetsAt
+          resetsAt: (blocking ?? limits.session).resetsAt
         }
       : null,
     limits.weekly
       ? {
           key: 'weekly',
-          used: clampUsedPercent(limits.weekly.usedPercent),
+          used: blocking ? 100 : clampUsedPercent(limits.weekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk'),
-          resetsAt: limits.weekly.resetsAt
+          resetsAt: (blocking ?? limits.weekly).resetsAt
         }
       : null,
     limits.fableWeekly

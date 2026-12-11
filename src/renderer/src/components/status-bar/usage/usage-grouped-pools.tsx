@@ -9,6 +9,7 @@ import {
 import { formatPoolWindowLabel } from './usage-pool-label'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { useTranslate } from '../../../i18n/use-translate'
+import { getBlockingUsageWindow } from '../../../../../shared/agent-usage/display/blocked-usage-window'
 
 // Shortest window first; an unknown window (0) sorts last. Stable, so ties keep agy's order.
 function compareWindows(a: RateLimitBucket, b: RateLimitBucket): number {
@@ -59,7 +60,9 @@ export function GroupedPoolUsage({
   return (
     <>
       {[...groups].map(([group, buckets], groupIndex) => {
-        const windows = keyedWindows(buckets)
+        // Why: a spent pool window blocks its siblings, so show only the reset that frees the pool.
+        const blocking = getBlockingUsageWindow(buckets)
+        const windows = keyedWindows(blocking ? [blocking] : buckets)
         return (
           <React.Fragment key={group}>
             {groupIndex > 0 ? (

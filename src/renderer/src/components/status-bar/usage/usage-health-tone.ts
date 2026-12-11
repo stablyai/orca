@@ -36,5 +36,9 @@ export const PLAIN_USAGE_BAR_CLASS = 'bg-muted-foreground/40'
 export type UsageBarTone = 'health' | 'plain'
 
 export function usageBarClass(usedPercent: number, tone: UsageBarTone = 'health'): string {
-  return tone === 'plain' ? PLAIN_USAGE_BAR_CLASS : BAR_CLASS[getUsageHealthTone(usedPercent)]
+  // Why: a full grey fill reads like an empty grey track, so a spent limit stays red even in plain bars.
+  if (tone === 'plain' && clampUsedPercent(usedPercent) < 100) {
+    return PLAIN_USAGE_BAR_CLASS
+  }
+  return BAR_CLASS[getUsageHealthTone(usedPercent)]
 }

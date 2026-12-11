@@ -14,6 +14,7 @@ import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-hea
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
+import { getBlockingUsageWindow } from '../../../../../shared/agent-usage/display/blocked-usage-window'
 
 export type StatusBarUsageSection = {
   key: string
@@ -126,6 +127,21 @@ export function getStatusBarUsageSections(
     return fallback
       ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t, now) }]
       : getHeadlineSections(p, t)
+  }
+  const primaryMonthly = !p.session && !p.weekly ? p.monthly : null
+  // Why: a spent window blocks its stacked siblings, so "0% 5h · 100% wk" collapses to the one reset that matters.
+  const blocking = getBlockingUsageWindow([p.session, p.weekly, primaryMonthly])
+  if (blocking) {
+    return [
+      { key: 'blocked', window: blocking, label: formatSectionWindowLabel(blocking, t, now) },
+      p.fableWeekly
+        ? {
+            key: 'fableWeekly',
+            window: p.fableWeekly,
+            label: t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable')
+          }
+        : null
+    ].filter((section) => section !== null)
   }
   return [
     p.session

@@ -48,11 +48,31 @@ function providersAt(level: number): ProviderRateLimits[] {
 
 const FABLE_ONLY = provider('claude', { fableWeekly: win(100, 10_080, 4 * DAY) })
 
+function pool(group: string, usedPercent: number, windowMinutes: number, resetsInMs: number) {
+  const name = `${group} · ${windowMinutes === 300 ? '5h' : 'Weekly'}`
+  return { ...win(usedPercent, windowMinutes, resetsInMs), name, group }
+}
+
+// A spent weekly window leaves a fresh 5h window unusable, so the chip must read 100%.
+const WEEKLY_SPENT: ProviderRateLimits[] = [
+  provider('claude', { session: win(0, 300, 5 * HOUR), weekly: win(100, 10_080, 2 * DAY) }),
+  provider('codex', { session: win(15, 300, 3 * HOUR), weekly: win(100, 10_080, 3 * DAY) }),
+  provider('antigravity', {
+    buckets: [
+      pool('Gemini models', 74, 300, 5 * HOUR),
+      pool('Gemini models', 65, 10_080, 4 * DAY),
+      pool('Claude and GPT models', 0, 300, 5 * HOUR),
+      pool('Claude and GPT models', 100, 10_080, 2 * DAY)
+    ]
+  })
+]
+
 const ROWS: { label: string; providers: ProviderRateLimits[] }[] = [
   { label: '39%', providers: providersAt(39) },
   { label: '86%', providers: providersAt(86) },
   { label: '98%', providers: providersAt(98) },
-  { label: 'Fable only', providers: [FABLE_ONLY] }
+  { label: 'Fable only', providers: [FABLE_ONLY] },
+  { label: 'Weekly spent', providers: WEEKLY_SPENT }
 ]
 
 function levelsFixture(mode: StatusBarUsageMode) {
