@@ -84,5 +84,8 @@ it('ends on a host with no account of its own', async () => {
       getConnectorCloud: () => null
     }
   })
+  if (!desktop) {
+    throw new Error('expected a typed-by stamp for a paired device')
+  }
   expect(await rulesAfterTurnBy(desktop)).toBe(false)
 })
