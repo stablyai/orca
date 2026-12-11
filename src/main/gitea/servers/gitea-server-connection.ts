@@ -20,6 +20,7 @@ import {
 import { validateGiteaApiUrl } from '../requests/gitea-api-url'
 import { z } from 'zod'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 
 const USER_REQUEST_TIMEOUT_MS = 8000
 
@@ -51,7 +52,7 @@ async function fetchGiteaUser(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), USER_REQUEST_TIMEOUT_MS)
   try {
-    const response = await fetch(`${validateGiteaApiUrl(apiBaseUrl)}/user`, {
+    const response = await mainSessionFetch(`${validateGiteaApiUrl(apiBaseUrl)}/user`, {
       redirect: 'error',
       headers: authHeaders(token),
       signal: controller.signal
