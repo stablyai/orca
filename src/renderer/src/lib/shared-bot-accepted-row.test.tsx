@@ -256,6 +256,8 @@ describe('a shared agent right after Accept', () => {
 })
 
 describe('a click on it while it connects', () => {
+  afterEach(() => useAppStore.setState({ folderWorkspaces: [] }))
+
   it('shows the chat’s loading cue, then opens the host’s own listing once it lands', async () => {
     await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
     const opened: Bot[] = []
@@ -284,6 +286,10 @@ describe('a click on it while it connects', () => {
   })
 
   it('ends on any navigation, a reselect of the page under it included', async () => {
+    useAppStore.setState({ folderWorkspaces: ownHomes })
+    act(() => {
+      activateAndRevealFolderWorkspace('fw-mine-a', { executionHostId: LOCAL_EXECUTION_HOST_ID })
+    })
     await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
     const { container } = render(<SharedBotPendingPage />)
     act(() => {

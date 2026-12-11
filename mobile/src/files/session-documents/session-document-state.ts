@@ -36,12 +36,6 @@ export type FileDocState =
 
 export type ReadyFileDocState = Extract<FileDocState, { status: 'ready' }>
 
-export type FileSyntaxState = {
-  doc: ReadyFileDocState
-  language: string
-  segments: MobileSyntaxSegment[]
-}
-
 export type DirtyMarkdownDraft = {
   tabId: string
   title: string

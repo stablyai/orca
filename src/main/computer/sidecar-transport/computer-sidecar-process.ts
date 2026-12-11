@@ -1,9 +1,15 @@
+import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
-import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
+import {
+  isBunAotExecutable,
+  isBunStandaloneRuntime
+} from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
+import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
@@ -146,29 +152,47 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    // Report the missing entry path before fork reduces it to an opaque exit code.
-    try {
-      await access(this.entryPath)
-    } catch {
-      throw new RuntimeClientError(
-        'unsupported_capability',
-        computerSidecarMissingMessage(this.entryPath)
-      )
+    const internalRuntimeExec = isBunAotExecutable()
+      ? process.execPath
+      : resolveDesktopBunAotRuntimePath()
+    if (!internalRuntimeExec) {
+      // Report the missing entry path before fork reduces it to an opaque exit code.
+      try {
+        await access(this.entryPath)
+      } catch {
+        throw new RuntimeClientError(
+          'unsupported_capability',
+          computerSidecarMissingMessage(this.entryPath)
+        )
+      }
     }
 
-    const child = forkProcess({
-      modulePath: this.entryPath,
-      args: [],
-      cwd: dirname(process.execPath),
-      execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
-      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: nodeModeEnv({
-        ...process.env,
-        ORCA_COMPUTER_SIDECAR: '1',
-        [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
-          hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
-      })
-    })
+    const baseEnv = {
+      ...process.env,
+      ORCA_COMPUTER_SIDECAR: '1',
+      [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
+        hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
+    }
+    const child = internalRuntimeExec
+      ? spawnProcess({
+          program: internalRuntimeExec,
+          args: buildOrcaInternalChildArgs('computer-sidecar'),
+          cwd: dirname(internalRuntimeExec),
+          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+          env: (() => {
+            const env = { ...baseEnv }
+            deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+            return env
+          })()
+        })
+      : forkProcess({
+          modulePath: this.entryPath,
+          args: [],
+          cwd: dirname(process.execPath),
+          execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
+          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+          env: nodeModeEnv(baseEnv)
+        })
 
     const onMessage = (message: unknown) => {
       if (this.child === child) {

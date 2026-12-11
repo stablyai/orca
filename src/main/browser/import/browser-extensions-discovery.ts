@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 // Chromium ExtensionManifest::Location enum values.
 const CHROME_LOCATION_UNPACKED = 4
@@ -16,7 +17,7 @@ const CHROME_WEB_STORE_UPDATE_HOST = 'clients2.google.com'
 function clampExtensionName(name: string): string {
   const trimmed = name.trim()
   return trimmed.length > MAX_EXTENSION_NAME_CHARS
-    ? `${trimmed.slice(0, MAX_EXTENSION_NAME_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(trimmed, MAX_EXTENSION_NAME_CHARS - 1)}…`
     : trimmed
 }
 

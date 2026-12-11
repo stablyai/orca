@@ -80,13 +80,22 @@ function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
 }
 
 function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
-  const { minimumVersions } = spec
+  const { minimumVersions, sharedToolProcess } = spec
   return {
     ...(spec.hostBackend?.followsSelectionBeforeFirstTurn
       ? { followsSelectionBeforeFirstTurn: true as const }
       : {}),
     definition: acpStructuredAgentDefinition(spec),
     chatProgram: acpChatProgram(spec),
+    ...(sharedToolProcess
+      ? {
+          chatToolIdentityGap: async (accountHome, agentVersion) =>
+            sharedToolProcess.sessionEnvGap({
+              env: spec.account.environment(accountHome, {}),
+              ...(agentVersion ? { agentVersion } : {})
+            })
+        }
+      : {}),
     supportsLocation: (location) => supportsAcpStructuredLocation(spec, location),
     ...(minimumVersions
       ? {

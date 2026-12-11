@@ -3,9 +3,8 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 
 // The pipe closes even on SIGKILL; a live/reused owner PID always vetoes cleanup.
-export const SCOPE_DEATH_WATCH_SCRIPT = `
-trap '' TERM
-cat >/dev/null
+const SCOPE_DEATH_WATCH_SCRIPT = `
+while IFS= read -r line; do :; done
 attempt=0
 while [ -d "/proc/$1" ]; do
   attempt=$((attempt + 1))
@@ -19,29 +18,18 @@ while IFS= read -r cgroup; do
   esac
 done < /proc/self/cgroup
 [ "$owned" = 1 ] || exit 0
-if [ -n "$3" ] && [ -r "$3" ]; then
-  owner=
-  host_scope=
-  IFS=' ' read -r owner host_scope < "$3" 2>/dev/null || true
-  if [ "$owner" = "$2" ]; then
-    case "$host_scope" in
-      orca-terminal-host-*.scope) systemctl --user --no-block stop "$host_scope" ;;
-    esac
-  fi
-fi
 exec systemctl --user --no-block stop "$2"
 `
 
 type ScopeDeathWatchOptions = {
   /** Stopping the owned daemon scope also reaps its bound terminal slice. */
   daemonScope: string | null
-  ownerFilePath?: string | null
   log: (event: string, details?: Record<string, unknown>) => void
   spawn?: (spec: ProcessSpec) => ChildProcess
 }
 
 export function startDaemonScopeDeathWatch(options: ScopeDeathWatchOptions): ChildProcess | null {
-  const { daemonScope: unit, ownerFilePath, log } = options
+  const { daemonScope: unit, log } = options
   if (!unit) {
     return null
   }
@@ -50,14 +38,7 @@ export function startDaemonScopeDeathWatch(options: ScopeDeathWatchOptions): Chi
   try {
     const child = (options.spawn ?? spawnProcess)({
       program: '/bin/sh',
-      args: [
-        '-c',
-        SCOPE_DEATH_WATCH_SCRIPT,
-        'orca-daemon-scope-watch',
-        String(process.pid),
-        unit,
-        ownerFilePath ?? ''
-      ],
+      args: ['-c', SCOPE_DEATH_WATCH_SCRIPT, 'orca-daemon-scope-watch', String(process.pid), unit],
       env,
       detached: true,
       stdio: ['pipe', 'ignore', 'ignore']

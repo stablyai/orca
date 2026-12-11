@@ -132,6 +132,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
+  /** Set synchronously if this child's adapter reported a lost relay outcome before serialized close finished. */
+  outcomeLost?: true
   close?: StructuredAgentSessionChildClose
 }
 
@@ -153,6 +155,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     duringStartup: boolean
     /** A kept agent that had ended before its acquisition: queued sends never reached it. */
     endedBeforeAcquire?: true
+    /** Relay connection dropped before exit was observed from the agent itself. */
+    outcomeLost?: true
     startedFor?: string
     observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
@@ -280,6 +284,7 @@ export type StructuredAgentSessionHostDeps = {
   onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
+  onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,
@@ -401,10 +406,7 @@ export type StructuredAgentSessionConversationDelivery = {
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
-  adoptOpened: (
-    sessionId: string,
-    opened: OpenedStructuredAgentSessionConversation
-  ) => Promise<void>
+  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
 }
 
 /** A message a session took, as its host admitted it. */

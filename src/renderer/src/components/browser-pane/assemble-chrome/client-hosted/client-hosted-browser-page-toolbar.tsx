@@ -94,7 +94,6 @@ export function ClientHostedBrowserPageToolbar({
       data-contextual-tour-target="client-hosted-browser-controls"
     >
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId, browserPageId }}
         showTourAnchors
         controls={{
           canGoBack: browserTab.canGoBack,

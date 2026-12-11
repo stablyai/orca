@@ -115,6 +115,7 @@ export class HistoryReader {
 
     // Incremental logs contain newer output than the last full checkpoint.
     const logRestore = await this.restoreFromIncrementalLog(
+      sessionId,
       sessionDir,
       meta,
       checkpoint,
@@ -230,6 +231,7 @@ export class HistoryReader {
   }
 
   private async restoreFromIncrementalLog(
+    sessionId: string,
     sessionDir: string,
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
@@ -271,6 +273,7 @@ export class HistoryReader {
       }
 
       return await coldRestoreInfoFromIncrementalLog({
+        sessionId,
         meta,
         checkpoint,
         log,
