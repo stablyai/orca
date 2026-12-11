@@ -81,11 +81,11 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   protected override isPureClientPartitionExcluded(hostId: string): boolean {
-    return this.remoteServerLayouts?.isPartitionExcludedFromLocalCaches(hostId) ?? false
+    return this.remoteServerLayouts.isPartitionExcludedFromLocalCaches(hostId)
   }
 
   protected wireWindowOwnership(getLocalBotGroups?: () => readonly CatalogBotGroupRef[]): void {
-    this.remoteServerLayouts?.partitions.onExclusionChanged((hostId) =>
+    this.remoteServerLayouts.partitions.onExclusionChanged((hostId) =>
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
     )
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
@@ -93,7 +93,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       layout: {
         publishOwnerChange: (workspaces) => {
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
-          this.remoteServerLayouts?.publishOwnerChange(workspaces)
+          this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
         ...this.splitWorkspaces.layoutPort()
       },
@@ -160,14 +160,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
-      const unsubRemoteLayout = this.remoteServerLayouts?.onLayoutCommitted(onCommitted)
+      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
       stopMembershipWatches = () => {
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
         unsubBotsOff()
         unsubLayout()
-        unsubRemoteLayout?.()
+        unsubRemoteLayout()
       }
     })
   }
@@ -231,11 +231,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     command: WindowLayoutCommand
   ): Promise<LayoutApplyReply> | null {
     if (
-      !this.remoteServerLayouts ||
-      (command.type !== 'splitGroup' &&
-        command.type !== 'createEmptyGroup' &&
-        command.type !== 'moveTab' &&
-        command.type !== 'moveTabs')
+      command.type !== 'splitGroup' &&
+      command.type !== 'createEmptyGroup' &&
+      command.type !== 'moveTab' &&
+      command.type !== 'moveTabs'
     ) {
       return null
     }

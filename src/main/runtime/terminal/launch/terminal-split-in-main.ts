@@ -74,7 +74,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
         return null
       })
       if (reply?.ok) {
-        this.paneStartStatuses?.set(
+        this.paneStartStatuses.set(
           makePaneKey(source.tabId, opts.newLeafId),
           paneStartFailure(error)
         )

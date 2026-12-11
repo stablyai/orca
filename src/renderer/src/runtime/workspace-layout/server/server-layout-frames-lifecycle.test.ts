@@ -15,10 +15,7 @@ import {
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import {
-  indexMirroredTerminalSurfaces,
-  resetMirroredTerminalHandlesForTests
-} from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
@@ -146,7 +143,13 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
 
     // While disconnected, the server creates a CLI terminal in the unopened workspace.
-    const cliTab = serverTerminalTab('host-cli-offline', SECOND_LEAF_ID, 'server-pty-cli', NOW + 10)
+    const cliTab = serverTerminalTab(
+      'host-cli-offline',
+      SECOND_LEAF_ID,
+      'server-pty-cli',
+      NOW + 10,
+      'handle-cli-offline'
+    )
     const offlineLayout = layoutFor(unopenedWs, [cliTab])
 
     // Reconnect on a new stream; snapshot carries both workspaces.
@@ -157,10 +160,6 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
       reconnected,
       senderSnapshot(reconnectSender, { [WT]: SERVER_LAYOUT, [unopenedWs]: offlineLayout }, 1)
     )
-    indexMirroredTerminalSurfaces(ENV, {
-      ...sessionTabs([surface('host-cli-offline', SECOND_LEAF_ID, 'handle-cli-offline')], 2),
-      worktree: unopenedWs
-    })
     await settle()
 
     const webCliTabId = toWebTerminalSurfaceTabId('host-cli-offline')
@@ -274,7 +273,7 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     mocks.streams!.send(first, senderSnapshot(mainLayoutFrameSender(), { [WT]: SERVER_LAYOUT }, 1))
     await settle()
     expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
-    harness.setServers(store, [{ ...CAPABLE, runtimeId: 'runtime-2' }])
+    harness.setServers(store, [{ ...CAPABLE, runtimeId: 'runtime-2', pairingRevision: 2 }])
     await settle()
     mocks.resyncCalls.length = 0
     return mocks.streams!.openTo(ENV)
@@ -326,12 +325,8 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
 
     // Frame 2: server recreates host-tab-1 with a new leaf and new PTY handle.
     const recreated = serverLayout([
-      serverTerminalTab('host-tab-1', SECOND_LEAF_ID, 'server-pty-2', NOW + 100)
+      serverTerminalTab('host-tab-1', SECOND_LEAF_ID, 'server-pty-2', NOW + 100, 'terminal-2')
     ])
-    indexMirroredTerminalSurfaces(
-      ENV,
-      sessionTabs([surface('host-tab-1', SECOND_LEAF_ID, 'terminal-2')], 2)
-    )
     mocks.streams!.send(stream, sender.records(WT, recreated, 3))
     await settle()
 
@@ -368,12 +363,8 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     await settle()
 
     const recreated = serverLayout([
-      serverTerminalTab('host-tab-1', SECOND_LEAF_ID, 'server-pty-2', NOW + 100)
+      serverTerminalTab('host-tab-1', SECOND_LEAF_ID, 'server-pty-2', NOW + 100, 'terminal-2')
     ])
-    indexMirroredTerminalSurfaces(
-      ENV,
-      sessionTabs([surface('host-tab-1', SECOND_LEAF_ID, 'terminal-2')], 2)
-    )
     harness.setServers(store, [{ ...CAPABLE, runtimeId: 'runtime-2', disconnected: false }])
     const reconnected = mocks.streams!.openTo(ENV)
     const reconnectSender = mainLayoutFrameSender()

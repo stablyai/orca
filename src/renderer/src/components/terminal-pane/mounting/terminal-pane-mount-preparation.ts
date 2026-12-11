@@ -68,7 +68,6 @@ export type TerminalPaneMountPreparation = {
   syncCanExpandState: () => void
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
-  initialLayoutHadBuffers: boolean
   osc7UncHost: string | null
   applyAppearance: (manager: PaneManager, targetPane?: ManagedPane) => void
 }
@@ -208,11 +207,7 @@ export function prepareTerminalPaneMount(
   const syncPaneLayoutRevision = (): void => {
     deps.setPaneLayoutRevision((revision) => revision + 1)
   }
-  const initialLayoutHadBuffers = prepareTerminalPaneScrollback(
-    deps,
-    snapshots,
-    retainedInlineLayout
-  )
+  prepareTerminalPaneScrollback(deps, snapshots, retainedInlineLayout)
   // Numeric IDs die with the mount; durable tab/leaf keys let remounts reclaim deferred handles.
   const deferredSplitHandoffs = new Map<number, DeferredSplitPaneHandoffHandle>()
   const ptyDeps = createTerminalPanePtyDeps({
@@ -266,7 +261,6 @@ export function prepareTerminalPaneMount(
     syncCanExpandState,
     syncPaneCount,
     syncPaneLayoutRevision,
-    initialLayoutHadBuffers,
     osc7UncHost: extractUncHost(startupCwd),
     applyAppearance: (manager, targetPane) => {
       const currentSettings = deps.settingsRef.current

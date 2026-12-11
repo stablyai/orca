@@ -13,8 +13,6 @@ export type ServerLayoutApplyRoute = {
   redraw: () => void
   /** The server's main takes empty-group commands (LAYOUT_EMPTY_GROUPS_CAPABILITY). */
   holdsEmptyGroups?: boolean
-  /** The server advertises layout.remoteClient.v1 (full remote command set + server-owned starts/sleep). */
-  supportsRemoteClient?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
 }
@@ -55,7 +53,7 @@ export function serverLayoutApplyRoute(
 
 /** True when `worktreeId` is currently drawn from a `layout.remoteClient.v1` paired server. */
 export function isRemoteClientLayoutWorkspace(environmentId: string, worktreeId: string): boolean {
-  return serverLayoutApplyRoute(environmentId, worktreeId)?.supportsRemoteClient === true
+  return serverLayoutApplyRoute(environmentId, worktreeId) !== null
 }
 
 /** Draws a workspace from its server's frames again, over what the window drew; false when no

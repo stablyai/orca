@@ -14,7 +14,7 @@ import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/run
 /** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
 export function sleepLayoutCommandRun(
   command: WindowLayoutCommand,
-  paneStartStatuses: PaneStartStatuses | null
+  paneStartStatuses: PaneStartStatuses
 ): LayoutCommandRunOptions | undefined {
   if (command.type !== 'sleep' || command.recordOnly) {
     return undefined

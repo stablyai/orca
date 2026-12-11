@@ -12,8 +12,7 @@ export function openSimulatorTab(
   context: LayoutContext
 ): Applied {
   const key = command.workspace
-  // Only a layout-owner window sends this command, so a taken id is always refused.
-  const drawn = drawnTabOpen(model, key, command.tabId, (tab) => tab.kind === 'simulator', true)
+  const drawn = drawnTabOpen(model, key, command.tabId, (tab) => tab.kind === 'simulator')
   if (drawn) {
     return drawn
   }

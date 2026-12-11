@@ -110,22 +110,12 @@ export function serverLayoutApplyFor(
   if (!route) {
     return null
   }
-  if (remoteClientRouted && !route.supportsRemoteClient) {
-    return null
-  }
   if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
     // away: they stay the window's, as today.
     return null
   }
-  if (
-    routesSplitCommandThroughDesktopMain(
-      environmentId,
-      worktreeId,
-      command,
-      route.supportsRemoteClient === true
-    )
-  ) {
+  if (routesSplitCommandThroughDesktopMain(environmentId, worktreeId, command)) {
     return { route, command, viaDesktopMain: true }
   }
   if (remoteClientRouted) {

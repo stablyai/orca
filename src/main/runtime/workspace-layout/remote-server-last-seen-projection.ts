@@ -162,9 +162,7 @@ export function projectLastSeenWorkspaceSession(
     const layout = serverLayoutForDesktop(
       stripLivePaneBindings(rawLayout),
       environmentId,
-      () => null,
-      () => false,
-      false
+      () => false
     )
     desktopLayouts[key] = layout
     const labels: Record<string, string> = {}

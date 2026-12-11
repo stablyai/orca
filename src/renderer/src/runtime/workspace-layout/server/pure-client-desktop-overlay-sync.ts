@@ -175,7 +175,6 @@ export function createPureClientDesktopOverlaySync(
 
 export function createPureClientFreezeController(
   environmentId: string,
-  pureClient: boolean,
   getState: () => AppState
 ): {
   settle: (live: boolean, hasPendingHandover: boolean) => void
@@ -187,18 +186,16 @@ export function createPureClientFreezeController(
   let frozen = false
   let closed = false
   let stopFreezeWatch: (() => void) | null = null
-  const overlaySync = pureClient
-    ? createPureClientDesktopOverlaySync(environmentId, {
-        readStateForUnload: () => (frozen ? getState() : null)
-      })
-    : null
+  const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
+    readStateForUnload: () => (frozen ? getState() : null)
+  })
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
       return
     }
     frozen = true
     setPureClientPartitionFrozen(environmentId, true)
-    overlaySync?.sync(getState(), true)
+    overlaySync.sync(getState(), true)
   }
   const clearFreezeWatch = (): void => {
     stopFreezeWatch?.()
@@ -206,7 +203,7 @@ export function createPureClientFreezeController(
   }
   return {
     settle: (live, hasPendingHandover) => {
-      if (!pureClient || !live || hasPendingHandover || handoverReported) {
+      if (!live || hasPendingHandover || handoverReported) {
         return
       }
       handoverReported = true
@@ -239,22 +236,22 @@ export function createPureClientFreezeController(
     },
     onStoreChange: (state, live) => {
       if (live && frozen) {
-        overlaySync?.sync(state)
+        overlaySync.sync(state)
       }
     },
     unfreeze: (notifyMain) => {
-      if (pureClient && (handoverReported || frozen)) {
+      if (handoverReported || frozen) {
         handoverReported = false
         frozen = false
         clearFreezeWatch()
-        overlaySync?.dispose()
+        overlaySync.dispose()
         syncPureClientPartitionFreeze(environmentId, false, notifyMain)
       }
     },
     close: (returnWorkspaces) => {
       closed = true
       clearFreezeWatch()
-      overlaySync?.dispose(!returnWorkspaces && frozen ? getState() : undefined)
+      overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)
     }
   }
 }

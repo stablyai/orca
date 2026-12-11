@@ -1,5 +1,4 @@
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
-import { onMirroredTerminalHandlesChanged } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 // A server pane bound to a terminal the desktop has no handle for waits as starting, but only for a while:
@@ -68,15 +67,12 @@ export function createServerHandleWaits(now: () => number = Date.now): ServerHan
 }
 
 /**
- * Redraws a workspace when its handles change, and every workspace when the earliest wait runs out
- * (a pane whose wait ran out is drawn unbound and starts as it did before the wait). `schedule` again
- * after every draw.
+ * Redraws every workspace when the earliest handle wait runs out (a pane whose wait ran out is
+ * drawn unbound and starts as it did before the wait). `schedule` again after every draw.
  */
 export function followServerHandles(
-  environmentId: string,
   translator: Pick<ServerLayoutFrameTranslator, 'handleWaitDeadline' | 'keys' | 'rebind'>,
-  receive: (frame: WorkspaceLayoutRecordsFrame) => void,
-  options?: { readonly listenMirroredHandles?: boolean }
+  receive: (frame: WorkspaceLayoutRecordsFrame) => void
 ): { schedule: () => void; stop: () => void } {
   let timer: ReturnType<typeof setTimeout> | null = null
   const clearTimer = (): void => {
@@ -105,21 +101,8 @@ export function followServerHandles(
       Math.max(0, at - Date.now())
     )
   }
-  const stopHandles =
-    options?.listenMirroredHandles === false
-      ? () => {}
-      : onMirroredTerminalHandlesChanged((environment, worktreeId) => {
-          const frame = environment === environmentId ? translator.rebind(worktreeId) : null
-          if (frame) {
-            receive(frame)
-          }
-          schedule()
-        })
   return {
     schedule,
-    stop: () => {
-      clearTimer()
-      stopHandles()
-    }
+    stop: clearTimer
   }
 }

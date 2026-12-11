@@ -39,7 +39,7 @@ export function buildReplacedLeaves(
   ownedLeaves: WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>,
   trackKept: boolean,
   leafCandidates: { clear: () => void; set: (key: string, value: string) => void }
-): { next: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>; kept: number } | null {
+): { next: WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>>; kept: number } | null {
   if (inputs === existing || leavesMatchOwned(inputs, existing, ownedLeaves)) {
     return null
   }
@@ -62,16 +62,16 @@ export function buildReplacedLeaves(
   }
 }
 
-/** Copy-on-write leaf patch: swaps map identity and copies only touched workspace buckets under main-owned layout. */
+/** Copy-on-write leaf patch: swaps map identity and copies only touched workspace buckets. */
 export function buildPatchedLeaves(
-  existing: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>,
+  existing: WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>>,
   upserts: ReadonlyMap<string, RuntimeLeafRecord>,
   removedKeys: readonly string[],
   ownedLeaves: WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>,
   leafCandidates: { set: (key: string, value: string) => void },
   canonicalLeaves?: readonly CanonicalLeafEntry[] | (() => readonly CanonicalLeafEntry[]),
   workspaceScope?: WorkspaceLeafOrderScope
-): ReadonlyMap<string, Mutable<RuntimeLeafRecord>> | null {
+): WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>> | null {
   const actualRemovals: string[] = []
   for (const key of removedKeys) {
     if (existing.has(key)) {
@@ -102,47 +102,45 @@ export function buildPatchedLeaves(
   const resolveCanonical = (): readonly CanonicalLeafEntry[] | undefined =>
     typeof canonicalLeaves === 'function' ? canonicalLeaves() : canonicalLeaves
 
-  if (existing instanceof WorkspacePartitionedMap) {
-    if (!hasOrderChange) {
-      const next = patchPartitionedUnordered(
-        existing,
-        actualRemovals,
-        changedUpserts.map(([key, input]) => [key, ownLeaf(key, input)] as const)
-      )
-      if (next) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isMainLayoutCacheOracleEnabled()
-        ) {
-          verifyPatchedLeavesOracle(next, existing, upserts, removedKeys, ownedLeaves, undefined)
-        }
-        return next
+  if (!hasOrderChange) {
+    const next = patchPartitionedUnordered(
+      existing,
+      actualRemovals,
+      changedUpserts.map(([key, input]) => [key, ownLeaf(key, input)] as const)
+    )
+    if (next) {
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
+        verifyPatchedLeavesOracle(next, existing, upserts, removedKeys, ownedLeaves, undefined)
       }
-    } else if (workspaceScope && existing.hasSingleBucket(workspaceScope.worktreeId)) {
-      const next = patchPartitionedSingleWorkspace(
-        existing,
-        workspaceScope,
-        actualRemovals,
-        upserts,
-        changedUpserts,
-        ownLeaf
-      )
-      if (next) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isMainLayoutCacheOracleEnabled()
-        ) {
-          verifyPatchedLeavesOracle(
-            next,
-            existing,
-            upserts,
-            removedKeys,
-            ownedLeaves,
-            resolveCanonical()
-          )
-        }
-        return next
+      return next
+    }
+  } else if (workspaceScope && existing.hasSingleBucket(workspaceScope.worktreeId)) {
+    const next = patchPartitionedSingleWorkspace(
+      existing,
+      workspaceScope,
+      actualRemovals,
+      upserts,
+      changedUpserts,
+      ownLeaf
+    )
+    if (next) {
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
+        verifyPatchedLeavesOracle(
+          next,
+          existing,
+          upserts,
+          removedKeys,
+          ownedLeaves,
+          resolveCanonical()
+        )
       }
+      return next
     }
   }
   const rebuilt = buildPlainPatchedLeaves(
@@ -155,28 +153,16 @@ export function buildPatchedLeaves(
   return WorkspacePartitionedMap.fromEntries(rebuilt, (_key, leaf) => leaf.worktreeId)
 }
 
-/** Delete one leaf from a plain or partitioned leaf map. */
+/** Delete one leaf from a partitioned leaf map. */
 export function removeLeafFromRecords(
-  records: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>,
+  records: WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>>,
   key: string
-): { next: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>; removed: boolean } {
-  if (records instanceof WorkspacePartitionedMap) {
-    const next = records.deleteKey(key)
-    return next ? { next, removed: true } : { next: records, removed: false }
-  }
-  const removed = records instanceof Map ? records.delete(key) : false
-  return { next: records, removed }
+): { next: WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>>; removed: boolean } {
+  const next = records.deleteKey(key)
+  return next ? { next, removed: true } : { next: records, removed: false }
 }
 
-/** Clear all leaves from a plain or partitioned leaf map. */
-export function clearLeafRecordsMap(
-  records: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>
-): ReadonlyMap<string, Mutable<RuntimeLeafRecord>> {
-  if (records instanceof WorkspacePartitionedMap) {
-    return WorkspacePartitionedMap.empty<Mutable<RuntimeLeafRecord>>()
-  }
-  if (records instanceof Map) {
-    records.clear()
-  }
-  return records
+/** Clear all leaves from a partitioned leaf map. */
+export function clearLeafRecordsMap(): WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>> {
+  return WorkspacePartitionedMap.empty<Mutable<RuntimeLeafRecord>>()
 }

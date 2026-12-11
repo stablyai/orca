@@ -68,7 +68,8 @@ export function serverTerminalTab(
   hostTabId: string,
   leafId: string,
   serverPtyId: string | null,
-  createdAt = NOW
+  createdAt = NOW,
+  terminalHandle?: string
 ): PublishedTab {
   return {
     id: hostTabId,
@@ -82,7 +83,13 @@ export function serverTerminalTab(
     isPreview: false,
     terminal: {
       root: { type: 'leaf', leafId },
-      panes: [{ leafId, ...(serverPtyId ? { ptyId: serverPtyId } : {}) }],
+      panes: [
+        {
+          leafId,
+          ...(serverPtyId ? { ptyId: serverPtyId } : {}),
+          ...(terminalHandle ? { terminalHandle } : {})
+        }
+      ],
       defaultTitle: hostTabId
     }
   }
@@ -104,7 +111,7 @@ export function runtimeStatusEntry(
   capable: boolean,
   disconnected = false,
   reopensHeldPanes = false,
-  remoteClient = false
+  remoteClient = capable
 ): RuntimeEnvironmentStatus {
   const status: RuntimeStatus = {
     runtimeId,

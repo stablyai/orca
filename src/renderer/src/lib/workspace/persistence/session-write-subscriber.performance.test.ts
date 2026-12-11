@@ -151,10 +151,7 @@ async function workForTitleChanges(size: number) {
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
 
     const deepCompares = vi.spyOn(structuralEquality, 'structuralValuesEqual')
-    const routedKeys = vi.spyOn(
-      buildHostSessionRouting(store.getState(), true),
-      'hostIdByWorktreeId'
-    )
+    const routedKeys = vi.spyOn(buildHostSessionRouting(store.getState()), 'hostIdByWorktreeId')
     const slotSignatureBuilds = vi.spyOn(launchPersistence, 'structuredLaunchSlotSignatures')
     const hostUnions = vi.spyOn(acknowledged, 'settledHosts')
     store.getState().updateTabTitle('tab-3-b', 'Claude Code — Renamed by agent')

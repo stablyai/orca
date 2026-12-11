@@ -225,7 +225,6 @@ export class ServeBrowserTabs {
     const worktreeIds = worktreeId ? [worktreeId] : new Set(this.deps.savedWorktreeIds())
     return [...worktreeIds].flatMap((id) => {
       const live = this.deps.livePageIds(id)
-      // Switch point: every page of a tab is listed, and startable by its id, as its first is.
       return this.startableIn(id, true).filter(
         (page) => !live.has(page.pageId) && !this.starting.has(page.pageId)
       )

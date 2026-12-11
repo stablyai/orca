@@ -149,12 +149,12 @@ export class TerminalSurfaceIndex {
 
   /** Current projection revision for incremental row refreshes. */
   revisionNow(): number {
-    return this.revisions?.now() ?? 0
+    return this.revisions.now()
   }
 
   /** Worktree ids touched by incremental reloads since `sinceRevision`; null when a full refresh is required. */
   changedWorktreesSince(sinceRevision: number): ReadonlySet<string> | null {
-    return this.revisions?.changedSince(sinceRevision) ?? null
+    return this.revisions.changedSince(sinceRevision)
   }
 
   private computeSurfaces(
@@ -187,7 +187,6 @@ export class TerminalSurfaceIndex {
       return this.current
     }
     if (
-      this.workspaceSurfaces &&
       this.current &&
       this.incremental &&
       (routesUnchanged || routeChangedKeys !== null) &&
@@ -222,7 +221,7 @@ export class TerminalSurfaceIndex {
           this.incremental.assembledFrom = updated.assembledFrom
           this.currentJson = ''
         }
-        this.revisions?.recordIncremental(updated.changedWorktreeIds)
+        this.revisions.recordIncremental(updated.changedWorktreeIds)
         return this.current
       }
     }
@@ -240,9 +239,13 @@ export class TerminalSurfaceIndex {
     this.projectedHostIds = [...hostIds]
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
     this.projectedPartitionByWorktree = projectedPartitionsByWorktree(loaded, hostIds, this.routes)
-    this.revisions?.recordFull()
-    const sharesResult =
-      this.workspaceSurfaces?.sharesWithIndex(hostIds, loaded, this.routes, titles) ?? null
+    this.revisions.recordFull()
+    const sharesResult = this.workspaceSurfaces.sharesWithIndex(
+      hostIds,
+      loaded,
+      this.routes,
+      titles
+    )
     if (sharesResult) {
       const previousShares = this.incremental?.assembledFrom ?? null
       this.incremental = sharesResult

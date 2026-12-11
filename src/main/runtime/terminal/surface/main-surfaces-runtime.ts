@@ -46,7 +46,7 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 
 export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWindowGraph {
   abstract get workspaceLayoutReads(): WorkspaceLayoutReads
-  declare protected readonly paneStartStatuses: PaneStartStatuses | null
+  declare protected readonly paneStartStatuses: PaneStartStatuses
 
   /** Layout-owner builds: the window's graph with main's own panes merged across all live windows. */
   protected withMainSurfaces(
