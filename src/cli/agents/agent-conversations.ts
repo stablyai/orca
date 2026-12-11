@@ -67,8 +67,8 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     const shown = await callAgentMethod<AgentShowResult>(client, 'agent.show', { id })
     const { kind, orcaSessionId, places } = shown.result
     if (kind === 'chat') {
-      // Reveal reopens a closed chat tab too; `focused` says whether the host window followed (a
-      // paired caller gets the chat on its own view, and the host window stays put).
+      // Reveal reopens a closed chat tab too; `focused` says whether a host window actually
+      // switched to it — an explicit focus request moves it on any caller, pairing included.
       const revealed = await callAgentMethod<AgentFocusChatReveal>(client, 'agentSession.reveal', {
         sessionId: orcaSessionId,
         focus: true
@@ -98,15 +98,22 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     // Resolve the pane by its stable key instead of scanning the capped terminal list, so a live
-    // pane is never misread as asleep just because it sits past the listing limit.
-    let resolved: RuntimeRpcSuccess<{ terminal: { handle: string } }> | null = null
+    // pane is never misread as asleep just because it sits past the listing limit. Focus then read
+    // back whether the host window actually navigated to it (a headless host says no).
+    let resolved: RuntimeRpcSuccess<{ focus: { navigated: boolean } }> | null = null
     try {
-      resolved = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
+      const pane = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
         paneKey: place.paneKey,
         worktreeId: place.worktreeId
       })
+      resolved = await client.call<{ focus: { navigated: boolean } }>('terminal.focus', {
+        terminal: pane.result.terminal.handle,
+        navigation: 'host'
+      })
     } catch (error) {
-      if (!String(error instanceof Error ? error.message : error).includes('terminal_not_found')) {
+      const message = String(error instanceof Error ? error.message : error)
+      const notAlive = message.includes('terminal_not_found') || message.includes('terminal_exited')
+      if (!notAlive) {
         throw error
       }
       throw new RuntimeClientError(
@@ -114,12 +121,11 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         'That terminal agent is asleep, so it has no live terminal to bring forward. Reopen its workspace first.'
       )
     }
-    await client.call('terminal.focus', {
-      terminal: resolved.result.terminal.handle,
-      navigation: 'host'
-    })
     printResult(
-      { ...resolved, result: { id: address({ orcaSessionId }), kind, focused: true } },
+      {
+        ...resolved,
+        result: { id: address({ orcaSessionId }), kind, focused: resolved.result.focus.navigated }
+      },
       json,
       formatAgentFocus
     )
@@ -146,7 +152,7 @@ type AgentFocusChatReveal =
 
 function formatAgentFocus(result: { id: string; kind: string; focused?: boolean }): string {
   if (result.focused === false) {
-    return `Opened the ${result.kind} ${result.id} on your view; the Orca window was not switched to it.`
+    return `Brought the ${result.kind} ${result.id} to the front where it could; the Orca window was not switched to it.`
   }
   return `Asked Orca to bring the ${result.kind} ${result.id} to the front.`
 }
