@@ -30,7 +30,23 @@ export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexe
   return files.map((path, inputIndex) => prepareQuickOpenFile(path, inputIndex))
 }
 
-const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
+const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number> | null>()
+
+function getIdentifierBoundaries(file: QuickOpenIndexedFile): ReadonlySet<number> | undefined {
+  let cached = identifierBoundaries.get(file)
+  if (cached === undefined) {
+    const ascii = !NON_ASCII.test(file.path)
+    const slashed = file.path.includes('\\') ? file.path.replace(/\\/g, '/') : file.path
+    const searchPath = ascii ? slashed : composeQuickOpenText(slashed)
+    cached = /[A-Z]/.test(searchPath)
+      ? ((ascii
+          ? asciiIdentifierBoundaries(searchPath)
+          : unicodeIdentifierBoundaries(searchPath)) ?? null)
+      : null
+    identifierBoundaries.set(file, cached)
+  }
+  return cached ?? undefined
+}
 
 const preparedQuickOpenFiles = new WeakMap<readonly string[], QuickOpenIndexedFile[]>()
 
@@ -219,7 +235,7 @@ function scoreQuickOpenTerms(
           : matchQuickOpenSeparatorAlternatives(
               term,
               file.lowerPath,
-              identifierBoundaries.get(file)
+              getIdentifierBoundaries(file)
             ))
       termScore = fallback === null ? null : fallback + 10
     }
@@ -241,21 +257,12 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
     : composeQuickOpenText(searchPath.toLowerCase())
   // A folder ends in `/`; its name is the segment before it.
   const nameEnd = lowerPath.endsWith('/') ? lowerPath.length - 1 : lowerPath.length
-  const file = {
+  return {
     path,
     lowerPath,
     lowerFilename: lowerPath.slice(lowerPath.lastIndexOf('/', nameEnd - 1) + 1, nameEnd),
     inputIndex
   }
-  if (/[A-Z]/.test(searchPath)) {
-    const boundaries = ascii
-      ? asciiIdentifierBoundaries(searchPath)
-      : unicodeIdentifierBoundaries(searchPath)
-    if (boundaries) {
-      identifierBoundaries.set(file, boundaries)
-    }
-  }
-  return file
 }
 
 function fuzzyMatchIndexedFile(
@@ -280,7 +287,7 @@ function fuzzyMatchIndexedFile(
           ti = alternate
         }
       }
-      if (lastMatchIdx >= 0 && ti !== next && identifierBoundaries.get(file)?.has(next)) {
+      if (lastMatchIdx >= 0 && ti !== next && getIdentifierBoundaries(file)?.has(next)) {
         score += 2
         qi++
         continue
