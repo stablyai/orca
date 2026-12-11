@@ -33,7 +33,8 @@ export const selectRuntimePaneTitlesForWorktree = createWorktreeRecordSelector<
   WorktreeCardStatusInputState,
   Record<string, Record<number, string>>
 >({
-  readSources: (state) => [state.tabsByWorktree, state.runtimePaneTitlesByTabId],
+  readSourceA: (state) => state.tabsByWorktree,
+  readSourceB: (state) => state.runtimePaneTitlesByTabId,
   empty: EMPTY_RUNTIME_PANE_TITLES,
   build: (state, worktreeId) => {
     const out: Record<string, Record<number, string>> = {}
@@ -51,7 +52,8 @@ export const selectLivePtyIdsForWorktree = createWorktreeRecordSelector<
   WorktreeCardStatusInputState,
   Record<string, string[]>
 >({
-  readSources: (state) => [state.tabsByWorktree, state.ptyIdsByTabId],
+  readSourceA: (state) => state.tabsByWorktree,
+  readSourceB: (state) => state.ptyIdsByTabId,
   empty: EMPTY_LIVE_PTY_IDS,
   build: (state, worktreeId) => {
     const out: Record<string, string[]> = {}
@@ -104,7 +106,8 @@ export const selectPaneForegroundAgentsForWorktree = createWorktreeRecordSelecto
   WorktreeCardForegroundInputState,
   Record<string, PaneForegroundAgentEntry>
 >({
-  readSources: (state) => [state.tabsByWorktree, state.paneForegroundAgentByPaneKey],
+  readSourceA: (state) => state.tabsByWorktree,
+  readSourceB: (state) => state.paneForegroundAgentByPaneKey,
   empty: EMPTY_PANE_FOREGROUND_AGENTS,
   build: (state, worktreeId) => {
     const tabs = state.tabsByWorktree[worktreeId]
@@ -126,7 +129,8 @@ export const selectTerminalLayoutRootsForWorktree = createWorktreeRecordSelector
   WorktreeCardLayoutRootInputState,
   Record<string, TerminalPaneLayoutNode | null | undefined>
 >({
-  readSources: (state) => [state.tabsByWorktree, state.terminalLayoutsByTabId],
+  readSourceA: (state) => state.tabsByWorktree,
+  readSourceB: (state) => state.terminalLayoutsByTabId,
   empty: EMPTY_TERMINAL_LAYOUT_ROOTS,
   build: (state, worktreeId) => {
     const out: Record<string, TerminalPaneLayoutNode | null | undefined> = {}

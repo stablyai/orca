@@ -1,7 +1,10 @@
 import { shallow } from 'zustand/shallow'
 
-type WorktreeRecordGeneration<TValue> = {
-  sources: readonly unknown[]
+type WorktreeRecordGeneration<TState, TValue> = {
+  lastState: TState
+  sourceA?: unknown
+  sourceB?: unknown
+  sources?: readonly unknown[]
   carried: ReadonlyMap<string, TValue> | null
   byWorktreeId: Map<string, TValue>
 }
@@ -26,20 +29,55 @@ function sameSources(previous: readonly unknown[], next: readonly unknown[]): bo
   return true
 }
 
-/** Cache by source identity: Zustand runs each mounted selector on every write. Reuse equal records across generations so downstream memo gates hold. Returned records are shared; never mutate them. */
-export function createWorktreeRecordSelector<TState, TValue extends object>(options: {
-  readSources: (state: TState) => readonly unknown[]
+type WorktreeRecordSelectorOptions<TState, TValue extends object> = {
   build: (state: TState, worktreeId: string) => TValue
   empty: TValue
-}): (state: TState, worktreeId: string) => TValue {
-  let generation: WorktreeRecordGeneration<TValue> | null = null
+} & (
+  | {
+      readSourceA: (state: TState) => unknown
+      readSourceB: (state: TState) => unknown
+      readSources?: undefined
+    }
+  | {
+      readSources: (state: TState) => readonly unknown[]
+      readSourceA?: undefined
+      readSourceB?: undefined
+    }
+)
+
+/** Cache by source identity: Zustand runs each mounted selector on every write. Reuse equal records across generations so downstream memo gates hold. Returned records are shared; never mutate them. */
+export function createWorktreeRecordSelector<TState, TValue extends object>(
+  options: WorktreeRecordSelectorOptions<TState, TValue>
+): (state: TState, worktreeId: string) => TValue {
+  let generation: WorktreeRecordGeneration<TState, TValue> | null = null
   return (state, worktreeId) => {
-    const sources = options.readSources(state)
-    if (!generation || !sameSources(generation.sources, sources)) {
-      generation = {
-        sources,
-        carried: generation?.byWorktreeId ?? null,
-        byWorktreeId: new Map()
+    if (!generation || generation.lastState !== state) {
+      if (options.readSourceA && options.readSourceB) {
+        const sourceA = options.readSourceA(state)
+        const sourceB = options.readSourceB(state)
+        if (!generation || generation.sourceA !== sourceA || generation.sourceB !== sourceB) {
+          generation = {
+            lastState: state,
+            sourceA,
+            sourceB,
+            carried: generation?.byWorktreeId ?? null,
+            byWorktreeId: new Map()
+          }
+        } else {
+          generation.lastState = state
+        }
+      } else {
+        const sources = options.readSources!(state)
+        if (!generation || !generation.sources || !sameSources(generation.sources, sources)) {
+          generation = {
+            lastState: state,
+            sources,
+            carried: generation?.byWorktreeId ?? null,
+            byWorktreeId: new Map()
+          }
+        } else {
+          generation.lastState = state
+        }
       }
     }
     const cached = generation.byWorktreeId.get(worktreeId)

@@ -72,7 +72,22 @@ function selectStoppedWorktreeEnvironmentId(state: AppState, worktreeId: string)
 }
 
 type StatusMemo = {
-  inputs: readonly unknown[]
+  allTabs: unknown
+  allBrowserTabs: unknown
+  anyStructuredChat: boolean
+  ptyIdsByTabId: unknown
+  stoppedEnvironmentId: string | null
+  runtimePaneTitlesByTabId: unknown
+  terminalLayoutRootsByTabId: unknown
+  paneForegroundAgentByPaneKey: unknown
+  summary: unknown
+  agents: unknown
+  unifiedTabs: unknown
+  structuredChatSleptAtByPaneKey: unknown
+  defaultOwnerHost: ExecutionHostId | undefined
+  defaultOwnerWorktree: unknown
+  qualifiedOwnerHost: ExecutionHostId | undefined
+  qualifiedOwnerWorktree: unknown
   status: WorktreeStatus
   /** The terminal-title status before explicit agent rows rank over it. */
   titleStatus: WorktreeStatus
@@ -139,50 +154,71 @@ function resolveMemoizedStatus(
     )
       ? null
       : stoppedOwner
-  const inputs = [
-    statusInputs.tabsByWorktree[worktreeId] ?? EMPTY_TABS,
-    statusInputs.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
-    hasAwakeStructuredChat(
-      statusInputs.unifiedTabsByWorktree[worktreeId],
-      statusInputs.structuredChatSleptAtByPaneKey
-    ),
-    selectLivePtyIdsForWorktree(statusInputs, worktreeId),
-    stoppedEnvironment,
-    selectRuntimePaneTitlesForWorktree(statusInputs, worktreeId),
-    selectTerminalLayoutRootsForWorktree(statusInputs, worktreeId),
-    selectPaneForegroundAgentsForWorktree(statusInputs, worktreeId),
-    summary,
-    agents,
-    hostId ? statusInputs.unifiedTabsByWorktree[worktreeId] : undefined,
-    hostId ? statusInputs.structuredChatSleptAtByPaneKey : undefined,
-    hostId ? selectWorktreesByRepo(statusInputs) : undefined,
-    hostId ? statusInputs.repos : undefined
-  ] as const
-  if (memo && inputs.every((input, index) => input === memo.inputs[index])) {
+  const allTabs = statusInputs.tabsByWorktree[worktreeId] ?? EMPTY_TABS
+  const allBrowserTabs = statusInputs.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS
+  const unifiedTabsForWorktree = statusInputs.unifiedTabsByWorktree[worktreeId]
+  const anyStructuredChat = hasAwakeStructuredChat(
+    unifiedTabsForWorktree,
+    statusInputs.structuredChatSleptAtByPaneKey
+  )
+  const ptyIdsByTabId = selectLivePtyIdsForWorktree(statusInputs, worktreeId)
+  const stoppedEnvironmentId = stoppedEnvironment
+  const runtimePaneTitlesByTabId = selectRuntimePaneTitlesForWorktree(statusInputs, worktreeId)
+  const terminalLayoutRootsByTabId = selectTerminalLayoutRootsForWorktree(statusInputs, worktreeId)
+  const paneForegroundAgentByPaneKey = selectPaneForegroundAgentsForWorktree(
+    statusInputs,
+    worktreeId
+  )
+  const unifiedTabs = hostId ? unifiedTabsForWorktree : undefined
+  const structuredChatSleptAtByPaneKey = hostId
+    ? statusInputs.structuredChatSleptAtByPaneKey
+    : undefined
+  // Key on this worktree's resolved owner instead of whole worktreesByRepo/repos so unrelated updates hit cache.
+  const worktreesByRepo = hostId ? selectWorktreesByRepo(statusInputs) : undefined
+  const defaultOwner = hostId
+    ? resolveQualifiedWorktreeExecutionOwner(worktreesByRepo, statusInputs.repos, worktreeId)
+    : null
+  const qualifiedOwner = hostId
+    ? resolveQualifiedWorktreeExecutionOwner(
+        worktreesByRepo,
+        statusInputs.repos,
+        worktreeId,
+        hostId
+      )
+    : null
+  const defaultOwnerHost = defaultOwner?.hostId
+  const defaultOwnerWorktree = defaultOwner?.worktree
+  const qualifiedOwnerHost = qualifiedOwner?.hostId
+  const qualifiedOwnerWorktree = qualifiedOwner?.worktree
+  if (
+    memo &&
+    memo.allTabs === allTabs &&
+    memo.allBrowserTabs === allBrowserTabs &&
+    memo.anyStructuredChat === anyStructuredChat &&
+    memo.ptyIdsByTabId === ptyIdsByTabId &&
+    memo.stoppedEnvironmentId === stoppedEnvironmentId &&
+    memo.runtimePaneTitlesByTabId === runtimePaneTitlesByTabId &&
+    memo.terminalLayoutRootsByTabId === terminalLayoutRootsByTabId &&
+    memo.paneForegroundAgentByPaneKey === paneForegroundAgentByPaneKey &&
+    memo.summary === summary &&
+    memo.agents === agents &&
+    memo.unifiedTabs === unifiedTabs &&
+    memo.structuredChatSleptAtByPaneKey === structuredChatSleptAtByPaneKey &&
+    memo.defaultOwnerHost === defaultOwnerHost &&
+    memo.defaultOwnerWorktree === defaultOwnerWorktree &&
+    memo.qualifiedOwnerHost === qualifiedOwnerHost &&
+    memo.qualifiedOwnerWorktree === qualifiedOwnerWorktree
+  ) {
     return memo
   }
-  const [
-    allTabs,
-    allBrowserTabs,
-    anyStructuredChat,
-    ptyIdsByTabId,
-    stoppedEnvironmentId,
-    runtimePaneTitlesByTabId,
-    terminalLayoutRootsByTabId,
-    paneForegroundAgentByPaneKey
-  ] = inputs
   let tabs = allTabs
   let browserTabs = allBrowserTabs
   let hasStructuredChat = anyStructuredChat
   let flags: AgentPaneActivityFlags = summary
   if (hostId) {
-    const unifiedTabs = statusInputs.unifiedTabsByWorktree[worktreeId] ?? []
-    const hostByEntityId = new Map(unifiedTabs.map((tab) => [tab.entityId, tab.executionHostId]))
-    const defaultHost = resolveQualifiedWorktreeExecutionOwner(
-      selectWorktreesByRepo(statusInputs),
-      statusInputs.repos,
-      worktreeId
-    )?.hostId
+    const unified = unifiedTabsForWorktree ?? []
+    const hostByEntityId = new Map(unified.map((tab) => [tab.entityId, tab.executionHostId]))
+    const defaultHost = defaultOwnerHost
     const belongs = (sourceHost: ExecutionHostId | 'foreign' | null | undefined): boolean =>
       isExecutionHostForWorktree(
         statusInputs,
@@ -201,7 +237,7 @@ function resolveMemoizedStatus(
     })
     browserTabs = allBrowserTabs.filter((tab) => belongs(hostByEntityId.get(tab.id)))
     hasStructuredChat = hasAwakeStructuredChat(
-      unifiedTabs.filter((tab) => belongs(tab.executionHostId)),
+      unified.filter((tab) => belongs(tab.executionHostId)),
       statusInputs.structuredChatSleptAtByPaneKey
     )
     const ownedFlags = createAgentPaneActivityFlags()
@@ -233,7 +269,26 @@ function resolveMemoizedStatus(
     hasUnconfirmed: flags.hasUnconfirmed,
     hasLiveDone: flags.hasLiveDone
   })
-  return { inputs, status, titleStatus: heuristic }
+  return {
+    allTabs,
+    allBrowserTabs,
+    anyStructuredChat,
+    ptyIdsByTabId,
+    stoppedEnvironmentId,
+    runtimePaneTitlesByTabId,
+    terminalLayoutRootsByTabId,
+    paneForegroundAgentByPaneKey,
+    summary,
+    agents,
+    unifiedTabs,
+    structuredChatSleptAtByPaneKey,
+    defaultOwnerHost,
+    defaultOwnerWorktree,
+    qualifiedOwnerHost,
+    qualifiedOwnerWorktree,
+    status,
+    titleStatus: heuristic
+  }
 }
 
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {

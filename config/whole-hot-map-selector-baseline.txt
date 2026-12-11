@@ -1,7 +1,6 @@
 # Store selectors returning a whole fleet-keyed map, per file and field.
 # This is a RATCHET: counts may only go DOWN. Select a stable derived answer instead.
 # Prune after a fix: pnpm check:whole-hot-map-selector-ratchet --prune
-1 src/renderer/src/app-shell/storage/use-persisted-ui-writer.ts:acknowledgedAgentsByPaneKey
 1 src/renderer/src/components/automations/use-automations-page-store-state.ts:ptyIdsByTabId
 1 src/renderer/src/components/automations/use-automations-page-store-state.ts:terminalLayoutsByTabId
 1 src/renderer/src/components/automations/use-automations-page-store-state.ts:unifiedTabsByWorktree
