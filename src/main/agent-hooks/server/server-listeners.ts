@@ -210,8 +210,13 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     }
   }
 
-  getStatusSnapshot(): AgentStatusIpcPayload[] {
-    return this.combinedStatusEntries().map(toAgentStatusIpcPayload)
+  getStatusSnapshot(options?: { excludeEndedProviderSessions?: boolean }): AgentStatusIpcPayload[] {
+    const entries = options?.excludeEndedProviderSessions
+      ? this.combinedStatusEntries().filter(
+          (entry) => !(entry.providerSessionOnly && entry.agentPresence?.ended)
+        )
+      : this.combinedStatusEntries()
+    return entries.map(toAgentStatusIpcPayload)
   }
 
   /** Include metadata-only provider identities. */

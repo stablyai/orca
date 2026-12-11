@@ -11,6 +11,7 @@ import {
   cancellableWait,
   defaultSchedule,
   ensureHolderQuietly,
+  livenessRunningTarget,
   probeOrcadPort,
   scheduleSupervisedHeartbeat,
   scheduleSupervisedVerify,
@@ -214,7 +215,7 @@ export class WslOrcadLivenessSupervisor {
 
   private async run(entry: Supervised, trigger: Trigger): Promise<void> {
     const generation = entry.generation
-    let running = await this.deps.readRunning({ distro: entry.distro })
+    let running = await this.deps.readRunning(livenessRunningTarget(entry, trigger))
     if (entry.generation !== generation) {
       return
     }
