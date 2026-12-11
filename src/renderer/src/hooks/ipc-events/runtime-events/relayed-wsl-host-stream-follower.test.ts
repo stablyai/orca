@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { createRelayedStreamFollower } from './relayed-wsl-host-client-events'
+import { createRelayedStreamFollower, type FollowedStream } from './relayed-wsl-host-client-events'
 
 const relist = vi.hoisted(() => vi.fn())
 vi.mock('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog', () => ({
@@ -16,13 +16,21 @@ const handle = { unsubscribe: () => {} }
 /** An opening as the relay sends it: it resolves once sent; the host's `ready` (admitted) or its
  *  machine's ok:false (refused) arrives later on the stream. */
 function sentStream() {
-  let ready: () => void = () => {}
-  const open = (onReady: () => void) => {
-    ready = onReady
+  let followed: FollowedStream | null = null
+  let streamError: (error: unknown) => void = () => {}
+  const open = (stream: FollowedStream, onError: (error: unknown) => void) => {
+    followed = stream
+    streamError = onError
     return Promise.resolve(handle)
   }
-  return { open, admit: () => ready() }
+  return {
+    open,
+    admit: () => followed?.onReady(),
+    close: () => followed?.onClose(),
+    fail: (error: unknown) => streamError(error)
+  }
 }
+const ends = { onError: () => {}, onClose: () => {} }
 
 afterEach(() => relist.mockClear())
 
@@ -33,12 +41,12 @@ describe('a relayed WSL host’s client-event streams', () => {
     const follow = createRelayedStreamFollower(catchUp, readStatuses)
     // The first stream comes with the catalog load's own fresh reads.
     const first = sentStream()
-    await follow(RELAYED, first.open)
+    await follow(RELAYED, ends, first.open)
     first.admit()
     expect(catchUp).not.toHaveBeenCalled()
     // The stream ended (the host restarted, the machine reconnected): what changed meanwhile was never sent.
     const second = sentStream()
-    await follow(RELAYED, second.open)
+    await follow(RELAYED, ends, second.open)
     second.admit()
     second.admit()
     expect(catchUp).toHaveBeenCalledExactlyOnceWith(RELAYED)
@@ -52,14 +60,14 @@ describe('a relayed WSL host’s client-event streams', () => {
     const catchUp = vi.fn()
     const readStatuses = vi.fn()
     const follow = createRelayedStreamFollower(catchUp, readStatuses)
-    await follow(RELAYED, sentStream().open)
-    await follow(RELAYED, sentStream().open)
+    await follow(RELAYED, ends, sentStream().open)
+    await follow(RELAYED, ends, sentStream().open)
     expect(readStatuses).not.toHaveBeenCalled()
     expect(catchUp).not.toHaveBeenCalled()
 
     // Once the host runs again and admits a stream, its columns are read exactly once.
     const admitted = sentStream()
-    await follow(RELAYED, admitted.open)
+    await follow(RELAYED, ends, admitted.open)
     expect(readStatuses).not.toHaveBeenCalled()
     admitted.admit()
     expect(readStatuses).toHaveBeenCalledExactlyOnceWith(RELAYED)
@@ -70,7 +78,7 @@ describe('a relayed WSL host’s client-event streams', () => {
     const catchUp = vi.fn()
     const readStatuses = vi.fn()
     const follow = createRelayedStreamFollower(catchUp, readStatuses)
-    await expect(follow(RELAYED, () => Promise.reject(new Error('stopped')))).rejects.toThrow(
+    await expect(follow(RELAYED, ends, () => Promise.reject(new Error('stopped')))).rejects.toThrow(
       'stopped'
     )
     expect(relist).toHaveBeenCalledWith(RELAYED)
@@ -82,9 +90,11 @@ describe('a relayed WSL host’s client-event streams', () => {
     const catchUp = vi.fn()
     const readStatuses = vi.fn()
     const follow = createRelayedStreamFollower(catchUp, readStatuses)
-    void follow('paired-server', () => new Promise(() => {}))
+    void follow('paired-server', ends, () => new Promise(() => {}))
     expect(readStatuses).toHaveBeenCalledExactlyOnceWith('paired-server')
-    await expect(follow('paired-server', () => Promise.reject(new Error('down')))).rejects.toThrow()
+    await expect(
+      follow('paired-server', ends, () => Promise.reject(new Error('down')))
+    ).rejects.toThrow()
     expect(catchUp).not.toHaveBeenCalled()
     expect(relist).not.toHaveBeenCalled()
   })
@@ -96,15 +106,66 @@ describe('a newly listed relayed WSL host’s project refresh', () => {
     const refresh = vi.fn()
     follow.afterAdmission(RELAYED, refresh)
     // Sent, then refused by its machine: no `ready`, so the untagged read never goes out.
-    await follow(RELAYED, sentStream().open)
+    await follow(RELAYED, ends, sentStream().open)
     expect(refresh).not.toHaveBeenCalled()
     const admitted = sentStream()
-    await follow(RELAYED, admitted.open)
+    await follow(RELAYED, ends, admitted.open)
     admitted.admit()
     expect(refresh).toHaveBeenCalledOnce()
     // Once admitted, a later refresh reads at once; any other host never waits.
     follow.afterAdmission(RELAYED, refresh)
     follow.afterAdmission('ssh-host', refresh)
     expect(refresh).toHaveBeenCalledTimes(3)
+  })
+
+  it('holds a read again once the admitted stream closes, until the next stream is admitted', async () => {
+    // The machine dropped away; the host idled meanwhile. Its reconnect still lists the host awake.
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const first = sentStream()
+    await follow(RELAYED, ends, first.open)
+    first.admit()
+    first.close()
+    const refresh = vi.fn()
+    follow.afterAdmission(RELAYED, refresh)
+    // Its next stream is sent but never admitted: the untagged read would wake the host.
+    await follow(RELAYED, ends, sentStream().open)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('holds a read again once the admitted stream errors, or a new stream opens', async () => {
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const refresh = vi.fn()
+    const errored = sentStream()
+    await follow(RELAYED, ends, errored.open)
+    errored.admit()
+    errored.fail(new Error('reset'))
+    follow.afterAdmission(RELAYED, refresh)
+    expect(refresh).not.toHaveBeenCalled()
+
+    const replaced = sentStream()
+    await follow(RELAYED, ends, replaced.open)
+    replaced.admit()
+    expect(refresh).toHaveBeenCalledOnce()
+    // A newer stream replaces it before its own admission; the read waits for that one.
+    const next = sentStream()
+    await follow(RELAYED, ends, next.open)
+    follow.afterAdmission(RELAYED, refresh)
+    expect(refresh).toHaveBeenCalledOnce()
+    // The replaced stream's late end does not touch the newer stream.
+    replaced.close()
+    next.admit()
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes a stream’s close and error on to the subscriber', async () => {
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const onClose = vi.fn()
+    const onError = vi.fn()
+    const stream = sentStream()
+    await follow(RELAYED, { onError, onClose }, stream.open)
+    stream.close()
+    stream.fail(new Error('reset'))
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onError).toHaveBeenCalledOnce()
   })
 })

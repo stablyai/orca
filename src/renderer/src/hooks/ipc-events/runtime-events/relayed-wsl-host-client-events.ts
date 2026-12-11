@@ -58,6 +58,9 @@ export function catchUpHostAfterGap(
   useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
 }
 
+/** A followed stream's first `ready`, and its close, which ends it (as its error does). */
+export type FollowedStream = { onReady: () => void; onClose: () => void }
+
 /**
  * Opens each host's client-event stream and reads its workspace columns. A relayed stream ends
  * rather than replays, so what changed between one stream and the next was never sent: each stream
@@ -67,47 +70,76 @@ export function catchUpHostAfterGap(
  * stream never wakes a stopped host; those reads would. A refused opening may mean the host stopped
  * since it was listed: the list is read again, once per listing, so the stream is dropped instead of
  * retried. `afterAdmission` holds any other read of a relayed host (a newly listed host's project
- * refresh) until that first `ready`: before it, the read is untagged and may wake the host.
+ * refresh) until its current stream is admitted: before that, the read is untagged and may wake the
+ * host. Admission lasts only as long as that stream: a host that idled while its machine was away
+ * is not awake just because an earlier stream was admitted.
  */
 export function createRelayedStreamFollower(
   catchUp: (environmentId: string) => void,
   readStatuses = (environmentId: string): void =>
     void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
 ) {
-  const admitted = new Set<string>()
+  /** Hosts with a stream admitted before, so the next admitted stream catches up. */
+  const everAdmitted = new Set<string>()
+  /** Each relayed host's current stream, and whether that stream is admitted. */
+  const current = new Map<string, { admitted: boolean }>()
   const held = new Map<string, () => void>()
   const follow = <T>(
     environmentId: string,
-    open: (onReady: () => void) => Promise<T>
+    { onError, onClose }: { onError: (error: unknown) => void; onClose: () => void },
+    open: (stream: FollowedStream, onError: (error: unknown) => void) => Promise<T>
   ): Promise<T> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
       readStatuses(environmentId)
-      return open(() => {})
+      return open({ onReady: () => {}, onClose }, onError)
     }
-    let ready = false
+    const stream = { admitted: false }
+    current.set(environmentId, stream)
+    const end = (): void => {
+      if (current.get(environmentId) === stream) {
+        current.delete(environmentId)
+      }
+    }
     const onReady = (): void => {
-      if (ready) {
+      if (stream.admitted || current.get(environmentId) !== stream) {
         return
       }
-      ready = true
-      if (admitted.has(environmentId)) {
+      stream.admitted = true
+      if (everAdmitted.has(environmentId)) {
         catchUp(environmentId)
       } else {
         readStatuses(environmentId)
       }
-      admitted.add(environmentId)
+      everAdmitted.add(environmentId)
       const read = held.get(environmentId)
       held.delete(environmentId)
       read?.()
     }
-    return open(onReady).catch((error: unknown) => {
+    const relistOnError = withRelayedStreamErrorRelist(environmentId, onError)
+    const followed: FollowedStream = {
+      onReady,
+      onClose: () => {
+        end()
+        onClose()
+      }
+    }
+    const onStreamError = (error: unknown): void => {
+      end()
+      relistOnError(error)
+    }
+    return open(followed, onStreamError).catch((error: unknown) => {
+      end()
       void relistRelayedWslHostAfterRefusal(environmentId)
       throw error
     })
   }
-  /** Runs `read` now, or for a relayed host not yet admitted, once its stream is (latest wins). */
+  /** Runs `read` now, or for a relayed host whose current stream is not admitted, once it is
+   *  (latest wins). */
   const afterAdmission = (environmentId: string, read: () => void): void => {
-    if (parseRelayedWslHostEnvironmentId(environmentId) === null || admitted.has(environmentId)) {
+    if (
+      parseRelayedWslHostEnvironmentId(environmentId) === null ||
+      current.get(environmentId)?.admitted === true
+    ) {
       read()
     } else {
       held.set(environmentId, read)
