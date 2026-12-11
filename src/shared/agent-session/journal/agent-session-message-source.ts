@@ -32,6 +32,10 @@ export type AgentMessageSender = Readonly<{
   host?: string
   /** That bot's avatar as its own Orca stores it, for a bot this Orca's catalog doesn't hold. */
   botAvatar?: string
+  /** That bot's id on its own computer, for matching it in the viewer's multi-host bot catalog. */
+  botId?: string
+  /** That computer's installation id, paired with `botId` to resolve the bot across hosts. */
+  botHostId?: string
 }>
 
 /** One orchestration message a notice points at: its record, and its sender's `senders` address. */
@@ -156,6 +160,8 @@ const senderSchema = lazyZodSchema(() =>
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
+    botId: salvagedOptional('botId', z.string().min(1).max(200)),
+    botHostId: salvagedOptional('botHostId', z.string().min(1).max(200)),
     name: z.unknown().transform(agentMessageSenderName)
   })
 )

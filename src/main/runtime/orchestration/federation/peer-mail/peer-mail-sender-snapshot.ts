@@ -2,16 +2,54 @@ import { agentMessageSenderName } from '../../../../../shared/agent-session/jour
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
+export type PeerMailSenderSnapshotInput = Omit<PeerMailSender, 'bot'> & {
+  bot?: Omit<NonNullable<PeerMailSender['bot']>, 'id'> & { id?: string }
+}
+
+/** Strips bot and host identity before snapshotting teammate mail so it can never match an owner's bot. */
+export function stripPeerMailSenderBotIdentity(
+  sender: PeerMailSender | undefined
+): PeerMailSenderSnapshotInput | undefined {
+  if (!sender) {
+    return undefined
+  }
+  const { hostId: _hostId, bot, ...rest } = sender
+  return {
+    ...rest,
+    ...(bot ? { bot: { name: bot.name, avatar: bot.avatar } } : {})
+  }
+}
+
+export type PeerMailSenderSnapshotOptions = {
+  /** Receiving host's own installation id; required before persisting `botHostId`. */
+  ownInstallationId?: string | null
+  /** Verified installation id of the authenticated paired server (overrides wire `hostId`). */
+  verifiedHostId?: string | null
+}
+
+const MAX_STRUCTURED_ID_LENGTH = 200
+
+function boundedId(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed && trimmed.length <= MAX_STRUCTURED_ID_LENGTH ? trimmed : undefined
+}
+
 /** The card's sender for mail from a paired Orca, kept on the message: its label is the party, named by
  *  what that Orca sent. Display only; the sender's fields grant nothing here. */
 export function peerMailSenderSnapshot(
   label: string,
-  sender: PeerMailSender | undefined
+  sender: PeerMailSenderSnapshotInput | undefined,
+  options?: PeerMailSenderSnapshotOptions
 ): string | undefined {
   if (!sender) {
     return undefined
   }
   const host = agentMessageSenderName(sender.computer)
+  const botId = sender.bot ? boundedId(sender.bot.id) : undefined
+  const ownId = boundedId(options?.ownInstallationId)
+  const resolvedHostId = boundedId(options?.verifiedHostId) ?? boundedId(sender.hostId)
+  const botHostId =
+    sender.bot && ownId && resolvedHostId && resolvedHostId !== ownId ? resolvedHostId : undefined
   return JSON.stringify({
     version: 1,
     sender: {
@@ -20,6 +58,8 @@ export function peerMailSenderSnapshot(
       ...(sender.agent ? { agent: sender.agent } : {}),
       ...(sender.bot ? { bot: true } : {}),
       ...(portableAvatar(sender.bot?.avatar) ? { botAvatar: sender.bot?.avatar } : {}),
+      ...(botId ? { botId } : {}),
+      ...(botHostId ? { botHostId } : {}),
       ...(host ? { host } : {})
     }
   })

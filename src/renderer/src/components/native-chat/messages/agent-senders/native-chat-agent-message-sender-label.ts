@@ -32,6 +32,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useCrossHostSenderBot } from './resolve-cross-host-sender-bot'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -186,14 +187,25 @@ function useSenderChatBot(chat: LabelSource): Bot | null {
   return useBotForWorkspace(hostId ? chat.worktreeId : null, hostId ?? undefined)
 }
 
-/** The bot whose home the sender's chat is in; null for any other sender. */
+/** The bot whose home the sender's chat is in, or its paired host's bot for cross-machine bot mail; null for any other sender. */
 export function useAgentMessageSenderBot(
   sender: AgentMessageSender | undefined,
   chatWorktreeId: string | null,
   target?: RuntimeClientTarget,
   dispatchId?: string
 ): Bot | null {
-  return useSenderChatBot(useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId))
+  const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
+  const localBot = useSenderChatBot(chat)
+  const needsCrossHost =
+    localBot === null &&
+    sender?.bot === true &&
+    Boolean(sender.botHostId || sender.botId || sender.host)
+  const crossHostBot = useCrossHostSenderBot(
+    sender,
+    normalizeExecutionHostId(chat.host),
+    needsCrossHost
+  )
+  return localBot ?? crossHostBot
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */

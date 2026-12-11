@@ -16,6 +16,7 @@ import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safet
 import { queuePeerMailReply } from '../peer-mail/peer-mail-delivery'
 import { notifyPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { storePeerMailForAgent } from '../../../rpc/methods/orchestration/federation/peer-mail-agent-store'
 import {
   dropPairedServerAsk,
@@ -281,7 +282,10 @@ export async function importPairedServerItem(
           body: data.body,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
-          senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender),
+          senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender, {
+            ownInstallationId: getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId,
+            verifiedHostId: asks.serverInstallationId
+          }),
           admits: (to) => tookPart(db, item.conversationId, to),
           keepLegacyAttachedRouting: true
         },

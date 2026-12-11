@@ -1,0 +1,208 @@
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { Bot } from '../../../../../../shared/bot-types'
+import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
+import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+
+const WORKSPACE = 'agent-message-fixture'
+const PAIRED_ENV_ID = 'env-studio-mac'
+const PAIRED_HOST_ID = toRuntimeExecutionHostId(PAIRED_ENV_ID)
+const PAIRED_INSTALL_ID = 'install-studio-mac'
+const PIXEL_AVATAR_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR4nO3PQQ0AIADAQMC/52EDg15gkmZ6255d3gEAAAAAgK8GAAAAAACgDwAAAAAAQB8AAAAAAIA+AAAAAAAAfQAAAAAAAPqAAw1lA0E24m7OAAAAAElFTkSuQmCC'
+
+const pairedBots: Bot[] = [
+  stampBotHost(
+    PAIRED_HOST_ID,
+    makeTestBot({
+      id: 'bot-pixel',
+      name: 'Pixel',
+      folderWorkspaceId: 'folder:pixel',
+      avatar: 'upload:v1'
+    })
+  ),
+  stampBotHost(
+    PAIRED_HOST_ID,
+    makeTestBot({
+      id: 'bot-scout',
+      name: 'Scout',
+      folderWorkspaceId: 'folder:scout',
+      avatar: 'mascot:B1',
+      avatarColor: '#146c54',
+      avatarOutfit: 'detective'
+    })
+  )
+]
+
+function crossHostMailMessage(
+  id: string,
+  sender: { botId: string; name: string; botAvatar?: string },
+  body: string
+): NativeChatMessage & { from: AgentMessageSource } {
+  const from: AgentMessageSource = {
+    kind: 'agent',
+    senders: [
+      {
+        party: {
+          address: `bot:${sender.botId} on Studio Mac`,
+          terminalHandle: null,
+          orcaSessionId: null
+        },
+        name: sender.name,
+        agent: 'claude',
+        bot: true,
+        botId: sender.botId,
+        botHostId: PAIRED_INSTALL_ID,
+        ...(sender.botAvatar ? { botAvatar: sender.botAvatar } : {}),
+        host: 'Studio Mac'
+      }
+    ],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'bot:local',
+      dispatchId: null,
+      messages: []
+    }
+  }
+  return {
+    id,
+    role: 'user',
+    source: 'transcript',
+    blocks: [{ type: 'text', text: body }],
+    timestamp: 1_800_000_000_000,
+    from
+  }
+}
+
+const pixelFoldMail = crossHostMailMessage(
+  'cross-host-pixel-fold',
+  { botId: 'bot-pixel', name: 'Pixel' },
+  'Synced the latest design tokens from Studio Mac.'
+)
+const memoryUpdate: NativeChatMessage = {
+  id: 'cross-host-memory',
+  role: 'system',
+  source: 'transcript',
+  blocks: [
+    {
+      type: 'text',
+      text: 'Memory updated',
+      botMemoryUpdated: {
+        botId: 'bot-local',
+        added: ['Design tokens synced from Studio Mac'],
+        removed: [],
+        topics: [],
+        otherChanges: 0
+      }
+    }
+  ],
+  timestamp: 1_800_000_001_000
+}
+const pixelExpandedMail = crossHostMailMessage(
+  'cross-host-pixel-expanded',
+  { botId: 'bot-pixel', name: 'Pixel' },
+  'Build checks passed on Studio Mac and artifacts are ready for review.'
+)
+const scoutExpandedMail = crossHostMailMessage(
+  'cross-host-scout-expanded',
+  { botId: 'bot-scout', name: 'Scout', botAvatar: 'mascot:B1' },
+  'Verified the release branch and tagged the candidate.'
+)
+
+const pairedRuntimeStatus = {
+  runtimeId: 'rt-studio-mac',
+  rendererGraphEpoch: 1,
+  graphStatus: 'ready' as const,
+  authoritativeWindowId: null,
+  liveTabCount: 0,
+  liveLeafCount: 0,
+  machineName: 'Studio Mac',
+  hostDescriptor: { installationId: PAIRED_INSTALL_ID }
+}
+
+export const crossMachineBotMail = defineFixture({
+  width: 520,
+  store: {
+    activeWorktreeId: WORKSPACE,
+    activeWorkspaceExecutionHostId: 'local' as const,
+    ownLineageInstallationId: 'install-local-fixture',
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        PAIRED_ENV_ID,
+        {
+          checkedAt: 1,
+          status: pairedRuntimeStatus,
+          snapshot: {
+            environmentId: PAIRED_ENV_ID,
+            pairingRevision: 1,
+            sequence: 1,
+            checkedAt: 1,
+            verification: 'verified',
+            transport: 'ready',
+            status: pairedRuntimeStatus
+          }
+        }
+      ]
+    ])
+  },
+  setup: () => {
+    const runtime: unknown = window.api.runtime
+    Reflect.set(window.api, 'runtime', {
+      ...(typeof runtime === 'object' ? runtime : {}),
+      call: async ({ method }: { method: string }) =>
+        method === 'bots.avatar.read'
+          ? { ok: true, result: { png: PIXEL_AVATAR_PNG } }
+          : { ok: false, error: { code: 'runtime_error', message: method } }
+    })
+    setBotHostListing({ hosts: [{ hostId: PAIRED_HOST_ID, state: 'live' }], updateNeeded: [] })
+    publishBots(pairedBots, { threadReplies: false, webhooks: undefined }, PAIRED_HOST_ID)
+  },
+  render: () => {
+    const runtimeContext = {
+      worktreeId: WORKSPACE,
+      worktreePath: null,
+      target: { kind: 'local' as const }
+    }
+    return (
+      <div className="space-y-4 bg-chat-pane p-4">
+        <NativeChatBotUpdateFold
+          foldKey="cross-machine-fold"
+          updates={[pixelFoldMail, memoryUpdate]}
+          renderUpdate={(msg) =>
+            msg.from ? (
+              <NativeChatAgentMessageCard
+                message={msg}
+                from={msg.from}
+                runtimeContext={runtimeContext}
+                onRefolded={() => {}}
+              />
+            ) : null
+          }
+        />
+        <NativeChatAgentMessageCard
+          message={pixelExpandedMail}
+          from={pixelExpandedMail.from}
+          runtimeContext={runtimeContext}
+          onRefolded={() => {}}
+        />
+        <NativeChatAgentMessageCard
+          message={scoutExpandedMail}
+          from={scoutExpandedMail.from}
+          runtimeContext={runtimeContext}
+          onRefolded={() => {}}
+        />
+      </div>
+    )
+  },
+  interact: async (frame) => {
+    const buttons = [...frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')]
+    for (const button of buttons.slice(1)) {
+      button.click()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+})

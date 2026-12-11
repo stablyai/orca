@@ -36,6 +36,8 @@ export type PairedServerAsks = {
   serverKey: string
   /** The credential this computer is paired to the server with now. */
   pairing: string
+  /** Verified installation id the paired server reported in status.get. */
+  serverInstallationId?: string
   wire: z.infer<typeof PeerMailClientAsksPull>
 }
 
@@ -172,6 +174,7 @@ export async function pairedServerAsksFor(
     serverName: pairedServerLabel(server).name,
     serverKey,
     pairing,
+    serverInstallationId: support.serverInstallationId,
     wire: {
       session: randomUUID(),
       installationId,
