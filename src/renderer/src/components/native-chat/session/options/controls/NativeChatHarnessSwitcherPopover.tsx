@@ -135,7 +135,7 @@ function HarnessSwitcherBody({
     if (hostOutdated) {
       return t(
         'components.native-chat.harnessSwitch.updateHostToSwitchAgents',
-        'Update Orca on {{host}} to switch agents',
+        'Switching needs a newer version on {{host}}',
         { host }
       )
     }
