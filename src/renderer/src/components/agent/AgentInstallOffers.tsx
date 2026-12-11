@@ -32,6 +32,7 @@ export function AgentInstallOffers({
   entries,
   hostTarget: suppliedHostTarget,
   disabledAgents: suppliedDisabledAgents,
+  allowedAgent,
   disabled,
   runLaunch,
   leading,
@@ -44,6 +45,7 @@ export function AgentInstallOffers({
   entries?: readonly AgentPickerEntry[]
   hostTarget?: RuntimeClientTarget | null
   disabledAgents?: Iterable<unknown> | null
+  allowedAgent?: TuiAgent
   disabled?: boolean
   runLaunch?: AgentPickerMenuLaunch
   leading?: ReactNode
@@ -89,7 +91,9 @@ export function AgentInstallOffers({
         : hostTarget?.kind === 'environment'
           ? hostSettings?.disabledTuiAgents
           : undefined
-  const candidates = agentInstallOfferCandidates(effectiveDisabled)
+  const candidates = agentInstallOfferCandidates(effectiveDisabled).filter(
+    (agent) => allowedAgent === undefined || agent === allowedAgent
+  )
   const target = hostTarget ?? LOCAL_TARGET
   const observations: Record<'claude' | 'codex', ManagedRuntimeInstallObservation> = {
     claude: useManagedRuntimeInstall(

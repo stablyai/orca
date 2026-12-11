@@ -48,8 +48,17 @@ import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
-/** Agent and model: the picker, under its label at any width; switching agents asks first. */
-export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
+/** Agent and model: the picker, under its label at any width; switching agents asks first.
+ *  `modelOnly` offers just the bot's agent, so the picker changes only its model. */
+export function BotAgentSettings({
+  bot,
+  update,
+  modelOnly = false
+}: {
+  bot: Bot
+  update: Update
+  modelOnly?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -76,7 +85,9 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
     <SettingsInsetGroup>
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <div className="min-w-0 text-[13px]">
-          <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
+          <div className="font-medium leading-[18px]">
+            {modelOnly ? t('settings.bots.model', 'Model') : t('settings.bots.agent', 'Agent')}
+          </div>
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
@@ -86,7 +97,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         </div>
         <BotAgentLaunchPicker
           model={menu.model}
-          choices={menu.choices}
+          choices={modelOnly ? menu.choices.filter((agent) => agent === bot.agent) : menu.choices}
+          allowedInstallAgent={modelOnly ? bot.agent : undefined}
           value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
