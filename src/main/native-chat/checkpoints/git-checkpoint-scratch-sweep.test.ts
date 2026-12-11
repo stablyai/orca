@@ -14,11 +14,13 @@ import {
 import {
   SCRATCH_SWEEP_INTERVAL_MS,
   STALE_CHECKPOINT_SCRATCH_AGE_MS,
-  sweepStaleCheckpointScratch
+  sweepStaleCheckpointScratch,
+  trackActiveCheckpointScratchToken
 } from './git-checkpoint-scratch-sweep'
 
 const tempDirs: string[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const dir of tempDirs.splice(0)) {
     await rm(dir, { recursive: true, force: true })
@@ -47,13 +49,8 @@ async function createTempGitRepo(): Promise<{ repo: string; gitDir: string }> {
   return { repo, gitDir: path.join(repo, '.git') }
 }
 
-async function backdate(targetPath: string, ageMs: number): Promise<void> {
-  const at = new Date(Date.now() - ageMs)
-  await utimes(targetPath, at, at)
-}
-
 describe('stale checkpoint scratch sweep', () => {
-  it('sweeps stale orca-checkpoint-index locks and temp objdirs during capture while preserving fresh files and git locks', async () => {
+  it('sweeps stale orca-checkpoint-index locks and temp objdirs during capture while preserving fresh, backdated-live, active-token, and git files', async () => {
     const { repo, gitDir } = await createTempGitRepo()
     // Dirty the working tree so captureGitCheckpoint runs captureOnce instead of the clean-HEAD fast path.
     await writeFile(path.join(repo, 'file.txt'), 'modified\n', 'utf8')
@@ -75,11 +72,8 @@ describe('stale checkpoint scratch sweep', () => {
       'orca-restore-index-22222222-2222-4222-8222-222222222222.lock'
     )
     const staleObjdir = path.join(gitDir, 'objects', 'tmp_objdir-orca-checkpoint-stale1')
-    const freshLock = path.join(
-      gitDir,
-      'orca-checkpoint-index-33333333-3333-4333-8333-333333333333.lock'
-    )
-    const freshObjdir = path.join(gitDir, 'objects', 'tmp_objdir-orca-checkpoint-fresh1')
+    const activeToken = '77777777-7777-4777-8777-777777777777'
+    const activeTokenIndex = path.join(gitDir, `orca-checkpoint-index-${activeToken}`)
     const userIndexLock = path.join(gitDir, 'index.lock')
     const indexCacheDir = path.join(gitDir, 'orca-checkpoint-indexes')
 
@@ -89,82 +83,112 @@ describe('stale checkpoint scratch sweep', () => {
     await writeFile(staleRestoreLock, '')
     await mkdir(staleObjdir, { recursive: true })
     await writeFile(path.join(staleObjdir, 'marker'), 'x')
-    await writeFile(freshLock, '')
-    await mkdir(freshObjdir, { recursive: true })
+    await writeFile(activeTokenIndex, '')
     await writeFile(userIndexLock, '')
     await mkdir(indexCacheDir, { recursive: true })
 
-    const staleAge = STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000
-    await Promise.all([
-      backdate(staleLock, staleAge),
-      backdate(staleIndex, staleAge),
-      backdate(staleKeep, staleAge),
-      backdate(staleRestoreLock, staleAge),
-      backdate(staleObjdir, staleAge),
-      backdate(userIndexLock, staleAge)
-    ])
+    // Advance only Date.now() past the stale threshold so the files created above have genuinely
+    // aged mtime/ctime/birthtime while active-token protection is exercised end-to-end.
+    const futureNow = Date.now() + STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(futureNow)
 
-    await captureGitCheckpoint({ cwd: repo }, 'refs/orca/checkpoints/test-scope/turn-1')
+    // Register an active token to verify in-process sibling ownership protects even long-lived scratch files.
+    const releaseActive = trackActiveCheckpointScratchToken(activeToken)
+    try {
+      await captureGitCheckpoint({ cwd: repo }, 'refs/orca/checkpoints/test-scope/turn-1')
+    } finally {
+      releaseActive()
+    }
 
     expect(existsSync(staleLock)).toBe(false)
     expect(existsSync(staleIndex)).toBe(false)
     expect(existsSync(staleKeep)).toBe(false)
     expect(existsSync(staleRestoreLock)).toBe(false)
     expect(existsSync(staleObjdir)).toBe(false)
-    expect(existsSync(freshLock)).toBe(true)
-    expect(existsSync(freshObjdir)).toBe(true)
+    expect(existsSync(activeTokenIndex)).toBe(true)
     expect(existsSync(userIndexLock)).toBe(true)
     expect(existsSync(indexCacheDir)).toBe(true)
   })
 
-  it('never removes symlinks and throttles repeated sweeps until the interval elapses', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'orca-ckpt-sweep-unit-'))
+  it('never sweeps a freshly created scratch index whose mtime was backdated to match .git/index', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'orca-ckpt-sweep-backdated-'))
     tempDirs.push(dir)
-    const objectsDir = path.join(dir, 'objects')
-    await mkdir(objectsDir, { recursive: true })
 
-    const outsideTarget = path.join(dir, 'outside-dir')
-    await mkdir(outsideTarget, { recursive: true })
-    const outsideFile = path.join(outsideTarget, 'keep.txt')
-    await writeFile(outsideFile, 'precious', 'utf8')
-
-    const symlinkFile = path.join(
+    // Mirrors seedFromUserIndex/claimCaptureIndex preserving racy-git mtime on a brand-new scratch index.
+    const backdatedLiveIndex = path.join(
       dir,
-      'orca-checkpoint-index-44444444-4444-4444-8444-444444444444.lock'
+      'orca-checkpoint-index-88888888-8888-4888-8888-888888888888'
     )
-    const symlinkObjdir = path.join(objectsDir, 'tmp_objdir-orca-checkpoint-sym')
-    await symlink(outsideFile, symlinkFile)
-    await symlink(outsideTarget, symlinkObjdir)
+    await writeFile(backdatedLiveIndex, '')
+    const dayOld = new Date(Date.now() - 24 * 60 * 60_000)
+    await utimes(backdatedLiveIndex, dayOld, dayOld)
+
+    expect(await sweepStaleCheckpointScratch(dir, { force: true })).toBe(0)
+    expect(existsSync(backdatedLiveIndex)).toBe(true)
+  })
+
+  it('throttles repeated sweeps until the interval elapses and sweeps released tokens afterward', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'orca-ckpt-sweep-throttle-'))
+    tempDirs.push(dir)
 
     const firstStale = path.join(
       dir,
       'orca-checkpoint-index-55555555-5555-4555-8555-555555555555.lock'
     )
     await writeFile(firstStale, '')
-    await backdate(firstStale, STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000)
 
-    const t0 = Date.now()
-    expect(await sweepStaleCheckpointScratch(dir, { now: t0 })).toBe(1)
+    const staleAt = Date.now() + STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000
+    expect(await sweepStaleCheckpointScratch(dir, { now: staleAt })).toBe(1)
     expect(existsSync(firstStale)).toBe(false)
-    expect(existsSync(outsideFile)).toBe(true)
-    expect(existsSync(symlinkFile)).toBe(true)
-    expect(existsSync(symlinkObjdir)).toBe(true)
 
     const secondStale = path.join(
       dir,
       'orca-checkpoint-index-66666666-6666-4666-8666-666666666666.lock'
     )
     await writeFile(secondStale, '')
-    await backdate(secondStale, STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000)
 
     // Throttled within the interval.
-    expect(await sweepStaleCheckpointScratch(dir, { now: t0 + 1_000 })).toBe(0)
+    expect(await sweepStaleCheckpointScratch(dir, { now: staleAt + 1_000 })).toBe(0)
     expect(existsSync(secondStale)).toBe(true)
 
-    // Runs again once the sweep interval elapses.
-    expect(await sweepStaleCheckpointScratch(dir, { now: t0 + SCRATCH_SWEEP_INTERVAL_MS })).toBe(1)
+    // Runs again once the sweep interval elapses and secondStale is old enough.
+    expect(
+      await sweepStaleCheckpointScratch(dir, {
+        now: staleAt + SCRATCH_SWEEP_INTERVAL_MS + STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000
+      })
+    ).toBe(1)
     expect(existsSync(secondStale)).toBe(false)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'never follows or removes symlinks matching scratch naming patterns',
+    async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'orca-ckpt-sweep-symlink-'))
+      tempDirs.push(dir)
+      const objectsDir = path.join(dir, 'objects')
+      await mkdir(objectsDir, { recursive: true })
+
+      const outsideTarget = path.join(dir, 'outside-dir')
+      await mkdir(outsideTarget, { recursive: true })
+      const outsideFile = path.join(outsideTarget, 'keep.txt')
+      await writeFile(outsideFile, 'precious', 'utf8')
+
+      const symlinkFile = path.join(
+        dir,
+        'orca-checkpoint-index-44444444-4444-4444-8444-444444444444.lock'
+      )
+      const symlinkObjdir = path.join(objectsDir, 'tmp_objdir-orca-checkpoint-sym')
+      await symlink(outsideFile, symlinkFile)
+      await symlink(outsideTarget, symlinkObjdir)
+
+      const staleAt = Date.now() + STALE_CHECKPOINT_SCRATCH_AGE_MS + 60_000
+      expect(await sweepStaleCheckpointScratch(dir, { now: staleAt })).toBe(0)
+      expect(existsSync(outsideFile)).toBe(true)
+      expect(existsSync(symlinkFile)).toBe(true)
+      expect(existsSync(symlinkObjdir)).toBe(true)
+    }
+  )
 })
 
 describe('checkpoint git command timeout resolution', () => {

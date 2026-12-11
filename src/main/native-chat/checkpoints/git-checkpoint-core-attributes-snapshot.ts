@@ -5,6 +5,7 @@ import { fsErrorCode, isAbsentFsError } from './git-checkpoint-attributes-guard'
 import { readCommitBlob, type CommitTreeEntry } from './git-checkpoint-commit-attributes-io'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { toHostFsPath } from './git-checkpoint-path-containment'
+import { trackActiveCheckpointScratchToken } from './git-checkpoint-scratch-sweep'
 
 export const MAX_CORE_ATTRIBUTES_BYTES = 16 * 1024 * 1024
 const COPY_CHUNK_BYTES = 64 * 1024
@@ -160,6 +161,7 @@ export function createRestoreScratchPaths(
   checkpointCoreAttrsPath: string
   cleanup: () => Promise<void>
 } {
+  const releaseToken = wslDistro ? undefined : trackActiveCheckpointScratchToken(token)
   const makePath = (name: string) =>
     wslDistro ? `/tmp/${name}-${token}` : path.join(baseDir, `${name}-${token}`)
   const tempIndex = makePath('orca-restore-index')
@@ -167,13 +169,17 @@ export function createRestoreScratchPaths(
   const liveCoreAttrsPath = makePath('orca-restore-core-attrs')
   const checkpointCoreAttrsPath = makePath('orca-restore-ckpt-core-attrs')
   const cleanup = async () => {
-    const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
-    const files = [
-      ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
-      host(liveCoreAttrsPath),
-      host(checkpointCoreAttrsPath)
-    ]
-    await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
+    try {
+      const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
+      const files = [
+        ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
+        host(liveCoreAttrsPath),
+        host(checkpointCoreAttrsPath)
+      ]
+      await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
+    } finally {
+      releaseToken?.()
+    }
   }
   return { tempIndex, liveAttrsIndex, liveCoreAttrsPath, checkpointCoreAttrsPath, cleanup }
 }
