@@ -4,43 +4,14 @@ import {
   WORKER_SETTLED_STATES,
   type WorkerTerminalResourceRow
 } from '../../terminal-authority/release/worker-terminal-ownership'
-import {
-  isEquivalentPaneKey,
-  paneKeyMatchSuffix,
-  WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL
-} from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { OrchestrationError } from '../../orchestration-error'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 import { OWNER_RELEASABLE_SQL } from './worker-terminal-auto-release'
+import { findPaneResources } from './worker-terminal-pane-resources'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
-
-type PaneResource = { id: string; owner_dispatch_id: string; pane_key: string }
-
-// Exact pane key first; a reminted tab id still names the same leaf.
-function findResources(db: OrchestrationDb, paneKey: string, matchSql: string): PaneResource[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this projection selects exactly the three columns the row type names.
-  const exact = db.db
-    .prepare(
-      `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
-        WHERE pane_key = ? AND ${matchSql} ORDER BY updated_at DESC`
-    )
-    .all(paneKey) as PaneResource[]
-  if (exact.length > 0) {
-    return exact
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this projection selects exactly the three columns the row type names.
-  const candidates = db.db
-    .prepare(
-      `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
-        WHERE ${matchSql} AND pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
-        ORDER BY updated_at DESC`
-    )
-    .all(paneKeyMatchSuffix(paneKey)) as PaneResource[]
-  return candidates.filter((candidate) => isEquivalentPaneKey(candidate.pane_key, paneKey))
-}
 
 // Keep open wins at any stage up to its automatic close's admission; explicit releases pass.
 const KEEPABLE_RESOURCE_SQL = `ownership_state = 'owned' AND (release_state = 'not_requested'
@@ -54,7 +25,7 @@ export function keepWorkerTerminalOpen(this: OrchestrationDb, paneKey: string): 
   this.db.exec('BEGIN IMMEDIATE')
   try {
     let changed = 0
-    for (const candidate of findResources(this, paneKey, KEEPABLE_RESOURCE_SQL)) {
+    for (const candidate of findPaneResources(this, paneKey, KEEPABLE_RESOURCE_SQL)) {
       if (
         retainTerminalResourceInTransaction(
           this,
@@ -96,7 +67,7 @@ export function allowWorkerTerminalAutoClose(
         WHERE id = ? AND ${KEPT_RESOURCE_SQL}`
     )
     let changed = 0
-    for (const candidate of findResources(this, paneKey, KEPT_RESOURCE_SQL)) {
+    for (const candidate of findPaneResources(this, paneKey, KEPT_RESOURCE_SQL)) {
       const resource = this.getWorkerTerminalResource(candidate.id)
       const restMs = resource ? restAt(resource) : null
       const deadline =
@@ -140,7 +111,7 @@ export function getWorkerAutoCloseState(
   if (this.workerAutoReleaseEnabled?.() === false) {
     return null
   }
-  const [candidate] = findResources(
+  const [candidate] = findPaneResources(
     this,
     paneKey,
     "ownership_state = 'owned' AND release_state != 'released'"
