@@ -9763,5 +9763,9 @@
       "grok46": "xAI's previous frontier model",
       "grok45": "An earlier xAI frontier model"
     }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it."
   }
 }

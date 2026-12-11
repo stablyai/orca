@@ -34912,5 +34912,13 @@
     "detail": {
       "wslHost": "WSL host"
     }
+  },
+  "hostCopy": {
+    "transcriptUnavailable": "Transcript unavailable",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "skillSourceRepo": "Repo {{name}}",
+    "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
+    "skillSourceAntigravityPlugin": "Antigravity plugin {{plugin}}",
+    "skillSourceClaudePlugins": "Claude plugins"
   }
 }
