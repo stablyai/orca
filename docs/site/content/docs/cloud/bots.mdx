@@ -5,7 +5,7 @@ keywords:
   ['orca cloud bots', 'cloud bot', 'team bot', 'slack bot', 'needs you', 'bot pull requests']
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 An Orca Cloud bot is a team bot that works on one repository. Each request starts a run on Orca Cloud: the bot plans the work, does it on its own machine, and opens a pull request. It doesn't need anyone's computer to be on.
 
@@ -48,6 +48,15 @@ Select the bot under **Orca Cloud bots** to open its page. It has three tabs: **
 
 Type in the box at the top, **Ask scout to…**, and select **Send**. Check **Don't open a PR; leave the work on its branch** when you only want the work, not a pull request.
 
+<ImagePlaceholder
+  src="/docs/cloud/bot.webp"
+  width={1344}
+  height={864}
+  maxWidth={672}
+  alt="An Orca Cloud bot named Payments bot that works in acme/payments with Claude Code: an Ask box, the Don't open a PR checkbox, and three runs marked Needs you, Working and Finished."
+  caption="A Cloud bot's Runs tab. Demo data."
+/>
+
 Each request starts a run. The bot plans the work as tasks and hands them to workers, each on its own machine.
 
 | Run state                             | Meaning                                         |
@@ -83,6 +92,15 @@ In the bot's **Settings → Teammates**:
 | **Everyone on the team**   | When on: everyone can ask the bot and see its runs.            |
 | People you **Add**         | Ask the bot and see its runs.                                  |
 | **Team owners and admins** | All of the above, plus change its settings and who can use it. |
+
+<ImagePlaceholder
+  src="/docs/cloud/teammates.webp"
+  width={1040}
+  height={661}
+  maxWidth={520}
+  alt="The Teammates group in a Cloud bot's settings: Everyone on the team switched off, Team owners and admins, an Add field, and two people added."
+  caption="Sharing a Cloud bot with two teammates. Demo data."
+/>
 
 Only people on your Orca team can be added. Orca checks again on every request, so someone who leaves the team loses access at once.
 

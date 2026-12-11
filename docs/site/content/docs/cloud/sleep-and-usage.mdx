@@ -12,7 +12,7 @@ keywords:
   ]
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 A cloud sandbox uses sandbox hours only while it's awake. Orca puts idle sandboxes to sleep and wakes them when you need them, so you rarely have to think about it.
 
@@ -59,6 +59,15 @@ Open a sleeping workspace and you get a read-only copy, saved as it went to slee
 - **Changes**: the files it changed.
 
 The file explorer shows the changed files; wake the workspace to browse all of them. The copy is kept by Orca, so you can read it before the sandbox is up, or from your phone.
+
+<ImagePlaceholder
+  src="/docs/cloud/asleep.webp"
+  width={1488}
+  height={1040}
+  maxWidth={744}
+  alt="A sleeping cloud workspace named fix-auth-redirect: Asleep, as of 14 minutes ago, with Chat, Terminals and Changes tabs, the agent's last reply, a queued message, and Move to this computer and Wake buttons."
+  caption="A sleeping workspace's read-only copy. The queued message sends when it wakes. Demo data."
+/>
 
 ## Waking
 

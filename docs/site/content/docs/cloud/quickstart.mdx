@@ -4,7 +4,7 @@ description: 'Start your first cloud workspace from the Create workspace dialog,
 keywords: ['orca cloud quickstart', 'run on orca cloud', 'cloud workspace', 'start in cloud']
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 This page takes you from nothing to a cloud workspace with an agent working in it, and then to a pull request.
 
@@ -18,10 +18,19 @@ This page takes you from nothing to a cloud workspace with an agent working in i
 ## 1. Create a cloud workspace
 
 1. Open **Create workspace** the way you normally start a workspace.
-2. Under **Run on**, pick **Orca Cloud**. Its row reads **Sandbox · 8 vCPU · 16 GB**.
+2. Under **Run on**, pick **Orca Cloud**. Its row reads **Sandbox**, and shows **8 vCPU · 16 GB** when there's room.
 3. Pick the project. A repository that isn't on this computer can still run on Orca Cloud: under the **GitHub** heading, pick it from the list. These rows carry a cloud badge, _Cloud only. Orca Cloud clones it, so no copy on this computer is needed._
 4. Pick the agent and type what you want it to do.
 5. Select **Create**.
+
+<ImagePlaceholder
+  src="/docs/cloud/run-on.webp"
+  width={852}
+  height={878}
+  maxWidth={426}
+  alt="The Run on picker open in Create workspace, with Orca Cloud selected under Local Mac and a list of SSH hosts below."
+  caption="Run on, with Orca Cloud picked. Demo data."
+/>
 
 To make Orca Cloud the default for a project, open its Project Settings and set **Default run on** to **Orca Cloud**. Orca still starts on this computer when Orca Cloud can't start.
 

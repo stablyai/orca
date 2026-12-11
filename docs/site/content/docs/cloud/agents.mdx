@@ -11,7 +11,7 @@ keywords:
   ]
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 Every sandbox has Claude, Codex, OpenCode, Cursor and Copilot installed. What each agent needs is a way to sign in. You set that up once, and every cloud workspace uses it, including new, cloned and restarted ones.
 
@@ -23,6 +23,15 @@ Open **Settings → Orca Cloud → Cloud agent sign-ins**.
 - **Codex:** you sign in with ChatGPT once, using a device code. Orca keeps the sign-in in your Orca account. If OpenAI says device code sign-in is off, turn it on in ChatGPT → **Settings → Security**. On a work or team ChatGPT account, an admin may need to turn it on.
 
 Once set up, the row reads **you@example.com · from your Orca account**, and the agent picker in **Create workspace** shows **Claude · from your Orca account**.
+
+<ImagePlaceholder
+  src="/docs/cloud/signins.webp"
+  width={1408}
+  height={450}
+  maxWidth={704}
+  alt="Cloud agent sign-ins: Claude set up as a Claude subscription from your Orca account, and Codex saved but using the team key, with a Your account / Team key switch."
+  caption="Cloud agent sign-ins with Claude from your Orca account and Codex on the team key. Demo data."
+/>
 
 Your sign-ins are used only in your own workspaces. Teammates never use them.
 
