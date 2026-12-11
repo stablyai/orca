@@ -223,6 +223,7 @@ export function trackBrowserGuestInputGesture(
   let lastGestureKind: ActivatingBrowserGuestInputKind | null = null
   let lastGestureByAgent = false
   let lastGestureFromThisDesktop = false
+  let lastGestureDesktopUserActivation = false
   let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
   const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
@@ -242,6 +243,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureByAgent = isAgentInjectingInput(guest)
       lastGestureFromThisDesktop =
         !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
+      lastGestureDesktopUserActivation = lastGestureFromThisDesktop
       let startedAt = lastGestureAt
       if (kind === 'mouse' && input.type === 'mouseDown') {
         mousePresses.set(input.button, { at: startedAt, byAgent: lastGestureByAgent })
@@ -272,7 +274,10 @@ export function trackBrowserGuestInputGesture(
         lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
       }
     }
-    const onDidNavigate = (): void => noOpener.reset()
+    const onDidNavigate = (): void => {
+      noOpener.reset()
+      lastGestureDesktopUserActivation = false
+    }
     guest.on('ipc-message', onGuestIpcMessage)
     guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
@@ -292,8 +297,10 @@ export function trackBrowserGuestInputGesture(
   const consumeWindowOpen = (): ObservedBrowserGuestWindowOpen => {
     const observedAt = lastGestureAt
     const systemBrowserChord = lastGestureSystemBrowserChord
+    const hasDesktopUserActivation = lastGestureDesktopUserActivation
     lastGestureAt = null
     lastGestureKind = null
+    lastGestureDesktopUserActivation = false
     lastGestureSystemBrowserChord = false
     if (
       !unsubscribe ||
@@ -312,9 +319,7 @@ export function trackBrowserGuestInputGesture(
         }
       : null
     const desktopUserActivation =
-      lastGestureFromThisDesktop &&
-      elapsed >= 0 &&
-      elapsed <= BROWSER_GUEST_USER_ACTIVATION_WINDOW_MS
+      hasDesktopUserActivation && elapsed >= 0 && elapsed <= BROWSER_GUEST_USER_ACTIVATION_WINDOW_MS
     return { observed, desktopUserActivation }
   }
   return {
@@ -325,6 +330,7 @@ export function trackBrowserGuestInputGesture(
     dispose: () => {
       lastGestureAt = null
       lastGestureKind = null
+      lastGestureDesktopUserActivation = false
       lastGestureSystemBrowserChord = false
       noOpener.reset()
       unsubscribe?.()

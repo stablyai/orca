@@ -231,6 +231,12 @@ describe('trackBrowserGuestInputGesture consumeWindowOpen transient user activat
     click()
     forgetBrowserGuestInputGestures(guest)
     expect(after(1_300)).toEqual(inactive)
+    click()
+    emitter.emit('did-navigate')
+    expect(after(1_300)).toEqual(inactive)
+    click()
+    emitter.emit('did-navigate')
+    expect(after(500)).toEqual({ observed: desktop, desktopUserActivation: false })
     for (const [shown, want] of [
       [false, inactive],
       [true, active]
