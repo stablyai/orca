@@ -23,6 +23,7 @@ import {
   type CloudProjectStore
 } from '../../hosted-sandbox/cloud-projects/cloud-project-service'
 import { setCloudProjectChangeListener } from '../../hosted-sandbox/cloud-projects/cloud-project-change-hook'
+import { setCloudProjectStartSupport } from '../../hosted-sandbox/cloud-projects/cloud-project-multi-repo-start'
 import { setCloudProjectLinkSource } from '../../hosted-sandbox/cloud-projects/cloud-project-create-link'
 import { notifyReposChanged } from '../repos/repos-changed-notification'
 import { sendToTrustedUIRenderer } from '../ui'
@@ -43,6 +44,7 @@ const Value = lazyZodSchema(() => z.string().max(CLOUD_PROJECT_MAX_VARIABLE_VALU
 
 const CHANNELS = [
   'orcaCloudProjects:isAvailable',
+  'orcaCloudProjects:multiRepoAvailable',
   'orcaCloudProjects:status',
   'orcaCloudProjects:link',
   'orcaCloudProjects:unlink',
@@ -122,11 +124,18 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
   })
   setCloudProjectChangeListener((projectId) => service.scheduleSync(projectId))
   setCloudProjectLinkSource(store)
+  setCloudProjectStartSupport({
+    getProjects: () => store.getProjects(),
+    getRepos: () => store.getRepos(),
+    multiRepoAvailable: () => service.multiRepoAvailable(),
+    link: (projectId) => service.link(projectId)
+  })
   for (const channel of CHANNELS) {
     ipcMain.removeHandler(channel)
   }
 
   ipcMain.handle('orcaCloudProjects:isAvailable', () => service.isAvailable())
+  ipcMain.handle('orcaCloudProjects:multiRepoAvailable', () => service.multiRepoAvailable())
   const byProject = (
     channel: (typeof CHANNELS)[number],
     run: (projectId: string) => Promise<unknown>

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { CloudProjectView } from '../../hosted-sandbox/cloud-project-wire'
 import type { Project } from '../project-types'
 import {
   adoptCloudProjectConfig,
   cloudProjectPatch,
   desiredCloudProject,
+  findLinkableCloudProject,
   orcaCloudProjectRepos
 } from './project-cloud-link'
 
@@ -64,11 +66,68 @@ describe('desiredCloudProject', () => {
     })
   })
 
-  it('refuses multi-repo projects until every repo is cloned on boot', () => {
+  it('refuses multi-repo projects while the control plane runs one repository per project', () => {
     expect(orcaCloudProjectRepos(project({}, ['repo-a', 'repo-b']), repos)).toEqual({
       ok: false,
       refusal: 'multi_repo'
     })
+  })
+
+  it('takes every repository of a multi-repo project once Cloud runs them, in member order', () => {
+    const multi: Project = {
+      ...project({}, ['folder-root']),
+      members: [
+        {
+          id: 'm-api',
+          displayName: 'api',
+          kind: 'git',
+          repoId: 'repo-b',
+          defaultBaseBranch: 'dev'
+        },
+        { id: 'm-web', displayName: 'web', kind: 'git', repoId: 'repo-a' },
+        { id: 'm-docs', displayName: 'docs', kind: 'folder' }
+      ]
+    }
+    expect(orcaCloudProjectRepos(multi, repos, { multiRepo: true })).toEqual({
+      ok: true,
+      repos: [
+        { url: 'https://github.com/acme/api', fullName: 'acme/api', defaultBranch: 'dev' },
+        { url: 'https://github.com/Acme/web', fullName: 'acme/web' }
+      ]
+    })
+    const notGitHub: Project = {
+      ...multi,
+      members: [...multi.members!, { id: 'm-x', displayName: 'x', kind: 'git', repoId: 'nowhere' }]
+    }
+    expect(orcaCloudProjectRepos(notGitHub, repos, { multiRepo: true })).toEqual({
+      ok: false,
+      refusal: 'no_github_repo'
+    })
+  })
+})
+
+describe('findLinkableCloudProject', () => {
+  const view = (id: string, fullNames: string[], name = id): CloudProjectView => ({
+    id,
+    name,
+    repos: fullNames.map((fullName) => ({ url: `https://github.com/${fullName}`, fullName })),
+    machineSize: 'standard',
+    envVars: {},
+    secrets: [],
+    revision: 1,
+    updatedAt: 1
+  })
+
+  it('links only a Cloud project with exactly the same repositories', () => {
+    const projects = [view('one', ['acme/web']), view('both', ['acme/api', 'acme/web'])]
+    expect(findLinkableCloudProject(projects, [{ fullName: 'acme/web' }], 'Web')?.id).toBe('one')
+    expect(
+      findLinkableCloudProject(projects, [{ fullName: 'acme/web' }, { fullName: 'acme/api' }], 'X')
+        ?.id
+    ).toBe('both')
+    expect(
+      findLinkableCloudProject(projects, [{ fullName: 'acme/web' }, { fullName: 'acme/x' }], 'X')
+    ).toBeNull()
   })
 })
 
