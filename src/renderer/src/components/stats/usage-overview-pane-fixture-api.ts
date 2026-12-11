@@ -19,8 +19,9 @@ type IdleScanState = {
   lastScanError: string | null
 }
 
-/** Fixed clock for fixture screenshots so PR captures never show the author's "now". */
-export const USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS = Date.UTC(2026, 10, 15, 18, 30, 0)
+// Why: the pane anchors its 42-day heatmap at the real today, so every fixture date derives from one now.
+const fixtureNow = Date.now()
+const USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS = fixtureNow - 5 * 60_000
 
 export function fixtureUsageScanState(flags: {
   enabled: boolean
@@ -43,15 +44,10 @@ function formatFixtureLocalDay(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-/**
- * Build daily fixture rows inside the live heatmap window.
- * `startDayOffset` staggers providers (1/3/6) as days before the newest row; rows always
- * end near today so captures stay populated after fixed calendar months roll off.
- */
+/** Daily rows ending `startDayOffset - 1` days before today; offsets stagger providers. */
 export function fixtureUsageDailyTokens(startDayOffset: number, count: number, scale: number) {
-  const newest = new Date()
+  const newest = new Date(fixtureNow)
   newest.setHours(12, 0, 0, 0)
-  // Keep the series inside the 42-day overview heatmap ending at local today.
   newest.setDate(newest.getDate() - Math.max(0, startDayOffset - 1))
   return Array.from({ length: count }, (_, index) => {
     const date = new Date(newest)
