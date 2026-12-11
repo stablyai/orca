@@ -122,13 +122,14 @@ function signedOutRowProps(
   t: Translate
 ) {
   const offerSignIn = signedOut && canSignIn
+  const note = signedOut ? t('accounts.screen.signedOut', 'Signed out') : null
   return {
     signedOut,
     offerSignIn,
-    note: signedOut ? t('accounts.screen.signedOut', 'Signed out') : null,
+    note,
     /** A screen reader hears the row's status and action, not only the account. */
     label: (account: string, status?: string | null) =>
-      [account, status, offerSignIn ? t('accounts.screen.signIn', 'Sign in') : null]
+      [account, note, status, offerSignIn ? t('accounts.screen.signIn', 'Sign in') : null]
         .filter(Boolean)
         .join(', '),
     props: {
