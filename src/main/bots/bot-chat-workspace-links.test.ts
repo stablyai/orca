@@ -10,10 +10,15 @@ import {
   root
 } from '../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { getRuntimeFolderWorkspaceInstanceId } from '../runtime/workspaces/catalog/runtime-folder-workspace'
+import { saveChatWorkspaceLink } from './bot-chat-workspace-links'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
-import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
+import { BOT_RPC_METHODS } from '../runtime/rpc/methods/bot-rpc-methods'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 
 it('projects only the assigned folder instance and keeps a later assignment when the old chat unlinks', async () => {
   const first = 'design-notes'
@@ -35,7 +40,7 @@ it('projects only the assigned folder instance and keeps a later assignment when
   const workspaceId = getRuntimeFolderWorkspaceInstanceId(project, instanceId)
   const target = hostWorktreeTarget({ id: workspaceId, hostId: 'local' })
   profile.setWorktreeMeta(target, { instanceId })
-  const method = BOT_CHATS_METHODS.find((entry) => entry.name === 'bots.chats.linkWorkspace')!
+  const method = BOT_RPC_METHODS.find((entry) => entry.name === 'bots.chats.linkWorkspace')!
   const db = runtime.getOrchestrationDb()
   db.recordBotConversationActsFor(first, { actsFor: [{ kind: 'owner' }] })
   if (!isOrcaSessionId(first)) {
@@ -85,6 +90,31 @@ it('projects only the assigned folder instance and keeps a later assignment when
   await change(first)
   await assigned
   await read()
+  const other = makeTestBot({ id: 'editor', folder: 'editor', folderWorkspaceId: 'editor-home' })
+  profile.saveBot(other)
+  saveChatWorkspaceLink(db, other.id, {
+    chatId: 'editor-chat',
+    workspaceId,
+    instanceId: 'old-instance'
+  })
+  await readSharedBotChatTreeParts(runtime, { botId: other.id })
+  const nested = nextNotice()
+  const childKey = worktreeWorkspaceKey(workspaceId)
+  profile.setFolderParentLineage(target, {
+    childWorkspaceKey: childKey,
+    childInstanceId: instanceId,
+    parentWorkspaceKey: folderWorkspaceKey(folderId),
+    parentInstanceId: folderId,
+    origin: 'manual',
+    capture: { source: 'manual-action', confidence: 'explicit' },
+    createdAt: 1
+  })
+  expect(await read()).toEqual([])
+  expect(await nested).toEqual([bot.id])
+  const released = nextNotice()
+  profile.removeWorkspaceLineage((lineage) => lineage.childWorkspaceKey === childKey)
+  expect(await released).toEqual([bot.id])
+  expect(await read()).toEqual([{ chatId: first, workspaceId, instanceId }])
   const changed = nextNotice()
   await runtime.removeManagedWorktree(`id:${workspaceId}`, { hostId: 'local' })
   expect(await changed).toEqual([bot.id])

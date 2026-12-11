@@ -33,7 +33,7 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   true
 )
 
-/** A folded row keeps the last read and refreshes it when a project placement changes. */
+/** A folded row reads its placement once and refreshes it when the host reports a change. */
 export function useKeptBotChatTree(bot: Bot | null) {
   const id = bot?.id
   const hostId = bot?.hostId
@@ -50,7 +50,12 @@ export function useKeptBotChatTree(bot: Bot | null) {
     if (!id || !hostId) {
       return
     }
-    return onBotsChanged(() => chatTreeRead.request({ id, hostId }), hostId, {
+    const ref = { id, hostId }
+    const key = botRefKey(ref)
+    if (chatTreeRead.snapshot(key) === null && !chatTreeRead.reading(key)) {
+      chatTreeRead.request(ref)
+    }
+    return onBotsChanged(() => chatTreeRead.request(ref), hostId, {
       botId: id,
       kinds: ['workspaceLinks']
     })

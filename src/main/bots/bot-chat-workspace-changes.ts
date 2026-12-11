@@ -1,18 +1,56 @@
+import type { BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
+import { worktreeWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { WORKSPACE_LINEAGE_DOMAINS } from '../persistence/profile-save-domains'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+
+// Save notifications name lineage domains. Compare only the persisted edges of watched instances.
+function savedParent(store: RuntimeStore | null, id: string, instanceId: string) {
+  const key = worktreeWorkspaceKey(id)
+  const cross = store?.getCrossStoreWorkspaceLineage?.(key)
+  if (cross?.childInstanceId === instanceId) {
+    return cross
+  }
+  const same = store?.getWorkspaceLineage?.(key)
+  if (same && (!same.childInstanceId || same.childInstanceId === instanceId)) {
+    return same
+  }
+  const legacy = store?.getWorktreeLineage?.(id)
+  return legacy?.worktreeInstanceId === instanceId ? legacy : undefined
+}
+
+type WatchedWorkspace = { instanceId: string; parent: ReturnType<typeof savedParent> }
+
+function hasLocalParent({ parent }: WatchedWorkspace, id: string) {
+  if (!parent || 'parent' in parent) {
+    return false
+  }
+  return 'parentWorktreeId' in parent
+    ? parent.parentWorktreeId === id
+    : parent.parentWorkspaceKey === worktreeWorkspaceKey(id)
+}
 
 /** Only bots with a saved placement for this host's workspace can have a different tree. */
 export function watchLinkedBotWorkspaces(
   store: RuntimeStore | null,
   publish: (ids: string[]) => void
 ) {
-  const watched = new Map<string, Set<string>>()
-  const changed = (hostId: string, workspaceId: string) => {
+  const watched = new Map<string, Map<string, WatchedWorkspace>>()
+  const changed = (hostId: string, workspaceId: string, previous?: string, next?: string) => {
     if (hostId !== 'local') {
       return
     }
-    const ids = [...watched].flatMap(([bot, workspaces]) =>
-      workspaces.has(workspaceId) ? [bot] : []
-    )
+    const ids: string[] = []
+    for (const [bot, workspaces] of watched) {
+      const own = workspaces.get(workspaceId)
+      if (own && (own.instanceId === previous || own.instanceId === next)) {
+        ids.push(bot)
+      } else if (
+        previous !== next &&
+        [...workspaces.values()].some((workspace) => hasLocalParent(workspace, workspaceId))
+      ) {
+        ids.push(bot)
+      }
+    }
     if (ids.length) {
       publish(ids)
     }
@@ -24,14 +62,44 @@ export function watchLinkedBotWorkspaces(
       Boolean(previous?.botOwner && !previous.botOwner.released) !==
         Boolean(next.botOwner && !next.botOwner.released)
     ) {
-      changed(hostId, worktreeId)
+      changed(hostId, worktreeId, previous?.instanceId, next.instanceId)
     }
   })
-  store?.onStateWritten?.((_domains, options) => {
+  store?.onStateWritten?.((domains, options) => {
     const removed = options?.removedWorktreeMeta
     if (removed) {
-      changed(removed.hostId, removed.worktreeId)
+      changed(removed.hostId, removed.worktreeId, removed.previous.instanceId)
+    }
+    if (domains && !WORKSPACE_LINEAGE_DOMAINS.some((domain) => domains.includes(domain))) {
+      return
+    }
+    const affected = new Set<string>()
+    for (const [bot, workspaces] of watched) {
+      for (const [id, workspace] of workspaces) {
+        const parent = savedParent(store, id, workspace.instanceId)
+        if (parent !== workspace.parent) {
+          workspace.parent = parent
+          affected.add(bot)
+        }
+      }
+    }
+    if (affected.size) {
+      publish([...affected])
     }
   })
-  return watched
+  return (botId: string, links: readonly BotChatWorkspaceLink[]) => {
+    if (!links.length) {
+      watched.delete(botId)
+      return
+    }
+    watched.set(
+      botId,
+      new Map(
+        links.map(({ workspaceId, instanceId }) => [
+          workspaceId,
+          { instanceId, parent: savedParent(store, workspaceId, instanceId) }
+        ])
+      )
+    )
+  }
 }

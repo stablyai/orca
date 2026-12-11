@@ -69,7 +69,7 @@ import { publishEveryonesActivityMarkChanges } from './client/activity-marks/tea
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
-  readonly linkedBotWorkspaces = watchLinkedBotWorkspaces(this.store, (botIds) =>
+  readonly watchBotWorkspaceLinks = watchLinkedBotWorkspaces(this.store, (botIds) =>
     this.notifyBotsChanged({ kinds: ['workspaceLinks'], botIds })
   )
 

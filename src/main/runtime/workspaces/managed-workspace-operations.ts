@@ -13,10 +13,10 @@ import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/v
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import { localProjectWorkspaceRoots } from './catalog/local-project-workspace-roots'
 import { runtimeVisibleRepos } from './catalog/runtime-visible-catalog'
 import {
   isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
@@ -61,23 +61,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     if (!detected.authoritative) {
       return []
     }
-    return detected.worktrees.filter((row) => {
-      if (!row.visible || row.hostId !== LOCAL_EXECUTION_HOST_ID) {
-        return false
-      }
-      const key = worktreeWorkspaceKey(row.id)
-      const crossStore = this.store?.getCrossStoreWorkspaceLineage?.(key)
-      const sameStore = this.store?.getWorkspaceLineage?.(key)
-      const legacy = this.store?.getWorktreeLineage?.(row.id)
-      return (
-        !(crossStore && crossStore.childInstanceId === row.instanceId) &&
-        !(
-          sameStore &&
-          (!sameStore.childInstanceId || sameStore.childInstanceId === row.instanceId)
-        ) &&
-        !(legacy && legacy.worktreeInstanceId === row.instanceId)
-      )
-    })
+    return localProjectWorkspaceRoots(this.store, repoId, detected.worktrees)
   }
 
   async listDetectedManagedWorktrees(

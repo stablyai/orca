@@ -71,13 +71,18 @@ export async function withChatWorkspaceLinks(
       'SELECT workspace_id, instance_id, chat_id FROM bot_chat_workspaces WHERE bot_id = ? ORDER BY workspace_id'
     )
     .all(bot.id)
-  if (!rows.length) {
-    runtime.linkedBotWorkspaces.delete(bot.id)
+  const assignments = rows.map((row) => ({
+    chatId: String(row.chat_id),
+    workspaceId: String(row.workspace_id),
+    instanceId: String(row.instance_id)
+  }))
+  runtime.watchBotWorkspaceLinks(bot.id, assignments)
+  if (!assignments.length) {
     return tree
   }
   const stamps = readBotConversationActsForMany(
     runtime,
-    rows.map((row) => String(row.chat_id))
+    assignments.map((link) => link.chatId)
   )
   const chats = new Set(
     tree.chats
@@ -85,18 +90,15 @@ export async function withChatWorkspaceLinks(
       .map((chat) => chat.chatId)
   )
   const projects = new Map<string, BotChatWorkspaceLink[]>()
-  for (const row of rows) {
-    const chatId = String(row.chat_id)
-    if (!chats.has(chatId)) {
+  for (const link of assignments) {
+    if (!chats.has(link.chatId)) {
       continue
     }
-    const workspaceId = String(row.workspace_id)
-    const repoId = getRepoIdFromWorktreeId(workspaceId)
+    const repoId = getRepoIdFromWorktreeId(link.workspaceId)
     const project = projects.get(repoId) ?? []
-    project.push({ chatId, workspaceId, instanceId: String(row.instance_id) })
+    project.push(link)
     projects.set(repoId, project)
   }
-  runtime.linkedBotWorkspaces.set(bot.id, new Set(rows.map((row) => String(row.workspace_id))))
   const workspaceLinks: BotChatWorkspaceLink[] = []
   for (const [repoId, assignments] of projects) {
     const roots = await runtime.listLocalProjectWorktrees(repoId).catch((error: unknown) => {
