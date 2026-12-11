@@ -8,6 +8,7 @@ import {
   getActiveTeamCapabilities,
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { getMainHttpClient } from '../../network/http-client'
 import {
   getEmergencyUpdateFloor,
   watchEmergencyUpdateFloor
@@ -58,6 +59,15 @@ export function watchOrcadEmergencyFloor(): () => void {
     unsubscribe()
     syncEmergencyFloor?.(false)
   }
+}
+
+const POLICY_BLOCKED_STATUS_MESSAGE =
+  "This server's administrator policy does not allow this update."
+
+export function orcadPolicyErrorStatus(message: string): { message: string; retryable: boolean } {
+  return message === REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE
+    ? { message: POLICY_BLOCKED_STATUS_MESSAGE, retryable: false }
+    : { message, retryable: true }
 }
 
 export function orcadRemoteUpdateSupport(
@@ -198,14 +208,12 @@ export async function checkOrcadPinnedVersion(
     ignoreDelay: false,
     getUpdateDelayDays: null
   })
-  if (selection.delayDays <= 0 || selection.minimumVersion !== undefined) {
+  if (selection.delayDays <= 0 || selection.minimumVersion === normalized) {
     return 'allow'
   }
-  const publishedAtMs = await fetchReleasePublishedAtMs(
-    `v${normalized}`,
-    options?.fetch ?? globalThis.fetch,
-    options?.signal
-  )
+  const fetchFn: OrcadUpdatePolicyFetch =
+    options?.fetch ?? ((url, init) => getMainHttpClient().fetch(url, init))
+  const publishedAtMs = await fetchReleasePublishedAtMs(`v${normalized}`, fetchFn, options?.signal)
   if (publishedAtMs === null) {
     return 'age-unknown'
   }

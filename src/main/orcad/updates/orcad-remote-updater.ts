@@ -38,6 +38,7 @@ import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-
 import {
   assertOrcadInstallAllowed,
   assertOrcadPinnedVersionAllowed,
+  orcadPolicyErrorStatus,
   orcadRemoteUpdateSupport,
   resolveOrcadPolicyCheckStatus,
   watchOrcadEmergencyFloor
@@ -161,8 +162,7 @@ export async function createOrcadRemoteUpdaterController(
     } catch (error) {
       status = {
         state: 'error',
-        message: errorMessage(error),
-        retryable: true,
+        ...orcadPolicyErrorStatus(errorMessage(error)),
         userInitiated: true
       }
     }
@@ -247,8 +247,7 @@ export async function createOrcadRemoteUpdaterController(
         state: 'error',
         failurePhase: 'install',
         version: candidate.appVersion,
-        message: errorMessage(error),
-        retryable: true
+        ...orcadPolicyErrorStatus(errorMessage(error))
       }
       throw error
     }

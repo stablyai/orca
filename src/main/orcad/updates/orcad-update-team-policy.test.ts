@@ -69,11 +69,25 @@ describe('checkOrcadPinnedVersion', () => {
     await expect(checkOrcadPinnedVersion('1.4.300', 'v1.4.301-rc.1')).resolves.toBe('blocked')
   })
 
-  it('blocks a version below the team minimum', async () => {
-    seedTeamPolicy({ orgIds: ['org_1'], minimumVersion: '1.5.0' })
+  it('blocks a version below the team minimum and still enforces delay above the minimum', async () => {
+    seedTeamPolicy({ orgIds: ['org_1'], minimumVersion: '1.5.0', updateDelayDays: 7 })
+    const oneHourAgo = new Date(NOW_MS - 60 * 60 * 1000).toISOString()
 
     await expect(checkOrcadPinnedVersion('1.4.300', 'v1.4.301')).resolves.toBe('blocked')
     await expect(checkOrcadPinnedVersion('1.4.300', 'v1.5.0')).resolves.toBe('allow')
+    await expect(
+      checkOrcadPinnedVersion('1.4.300', 'v1.5.1', {
+        fetch: releaseAgeFetch(oneHourAgo),
+        now: () => NOW_MS
+      })
+    ).resolves.toEqual({
+      delayed: {
+        version: '1.5.1',
+        releasedAt: oneHourAgo,
+        availableAt: new Date(Date.parse(oneHourAgo) + 7 * DAY_MS).toISOString(),
+        delayDays: 7
+      }
+    })
   })
 
   it('delays a fresh tag inside the team delay window and allows it once past the delay', async () => {
