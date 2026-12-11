@@ -2,14 +2,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-/** Compact "how long ago" label for cleanup rows; 0 means Orca never recorded it. */
+/** Compact "how long ago" label for cleanup rows; 0 means activity time is unknown. */
 export function formatWorkspaceCleanupRelativeTime(
   timestamp: number,
   now = Date.now(),
   t: Translate = translate
 ): string {
   if (!timestamp) {
-    return t('components.workspace.cleanup.relativeTime.never', 'Never')
+    return t('components.workspace.cleanup.relativeTime.unknown', 'Activity unknown')
   }
   const deltaMs = now - timestamp
   if (deltaMs < 60_000) {

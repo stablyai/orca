@@ -17,6 +17,8 @@ import {
   retireBrowserInputPolicy
 } from '../../../cdp/input/browser-input-guard'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
+import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { GUEST_WORKTREE_NAVIGATION_ACTIONS } from './browser-guest-tab-shortcut'
 
 type GrabShortcutBinding = {
   browserTabId: string
@@ -87,14 +89,21 @@ class GrabChordSession {
       }
       this.pending = { finish }
       try {
+        const keybindings = this.args.getKeybindings?.()
         guest.send(GRAB_CHORD_POLICY, {
           token: this.token,
           revision,
           enabled,
-          bindings: getEffectiveKeybindingsForAction(
+          grabBindings: getEffectiveKeybindingsForAction(
             'browser.grabElement',
             process.platform,
-            this.args.getKeybindings?.()
+            keybindings
+          ),
+          // Why: the page sees whether it is editing text; main does not, so worktree chords that
+          // would select text in a field are claimed here only outside fields. Gating this session on
+          // element grab would also break worktree navigation.
+          worktreeBindings: GUEST_WORKTREE_NAVIGATION_ACTIONS.flatMap((actionId) =>
+            getEffectiveKeybindingsForAction(actionId, process.platform, keybindings)
           ),
           platform: process.platform
         })
@@ -161,22 +170,29 @@ class GrabChordSession {
       return
     }
     const renderer = resolveRenderer(browserTabId)
+    const input = payload.input
     if (
-      this.enabled &&
-      !this.navigating &&
-      payload.input &&
-      !isAgentInjectingInput(guest) &&
-      isCurrentGuest?.() !== false &&
-      renderer &&
-      !renderer.isDestroyed() &&
-      keybindingMatchesAction(
-        'browser.grabElement',
-        payload.input,
-        process.platform,
-        getKeybindings?.()
+      !this.enabled ||
+      this.navigating ||
+      !input ||
+      isAgentInjectingInput(guest) ||
+      isCurrentGuest?.() === false ||
+      !renderer ||
+      renderer.isDestroyed()
+    ) {
+      return
+    }
+    const keybindings = getKeybindings?.()
+    if (keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)) {
+      renderer.send('browser:grabModeToggle', browserTabId, 'copy')
+    } else if (
+      GUEST_WORKTREE_NAVIGATION_ACTIONS.some((actionId) =>
+        keybindingMatchesAction(actionId, input, process.platform, keybindings)
       )
     ) {
-      renderer.send('browser:grabModeToggle', browserTabId, 'copy')
+      const { key, code, alt, meta, control, shift } = input
+      const shortcut: BrowserPageTabShortcut = { key, code, alt, meta, control, shift }
+      renderer.send('ui:browserPageTabShortcut', shortcut)
     }
   }
 
@@ -197,7 +213,8 @@ class GrabChordSession {
         token: this.token,
         revision: ++this.revision,
         enabled: false,
-        bindings: [],
+        grabBindings: [],
+        worktreeBindings: [],
         platform: process.platform
       })
     }

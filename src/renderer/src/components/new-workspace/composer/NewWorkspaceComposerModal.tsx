@@ -36,6 +36,7 @@ import { useComposerHostedAddProject } from '../project-selection/use-composer-h
 import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
+  composerFolderTarget,
   composerLaunchWorkspace,
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
@@ -179,8 +180,7 @@ function QuickTabBody({
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
     active && Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget,
-    { wakeOnOpen: true }
+    cardProps.agentRows?.detectionTarget
   )
   // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
   const disabledTuiAgents = observation.preferences.disabledTuiAgents
@@ -370,7 +370,7 @@ function QuickTabBody({
           !composerAgentSetupAvailable({
             executionHostId: composerExecutionHostId,
             hostCapabilities: observation.hostCapabilities,
-            folderTarget: isFolderWorkspaceTarget || launchWorkspace.kind === 'folder',
+            folderTarget: composerFolderTarget(isFolderWorkspaceTarget, launchWorkspace.kind),
             hostOnline: observation.hostOnline
           })
         }

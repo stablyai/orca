@@ -36,7 +36,7 @@
     "oxlint": "1.91.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vercel": "64.0.2"
+    "vercel": "68.6.0"
   },
   "engines": {
     "node": "24.x"

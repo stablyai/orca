@@ -6,6 +6,7 @@ import { buildNativeChatPickerItems } from '../../native-chat/input/composer/nat
 import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
 import {
   dispatchStructuredAgentSessionComposerCommand,
+  isBareStructuredAgentSessionCompactCommand,
   isStructuredAgentSessionComposerCommand,
   structuredAgentSessionCommandChangesConversation,
   type StructuredAgentSessionComposerOptions
@@ -33,6 +34,15 @@ function makeController(overrides: Partial<StructuredAgentSessionComposerOptions
     }
   }
 }
+
+it('treats only a bare /compact, in any case, as the compaction command', () => {
+  for (const text of ['/compact', '/COMPACT', '/Compact  \n']) {
+    expect(isBareStructuredAgentSessionCompactCommand(text)).toBe(true)
+  }
+  for (const text of [' /compact', '/compact now', '/compacted', 'compact']) {
+    expect(isBareStructuredAgentSessionCompactCommand(text)).toBe(false)
+  }
+})
 
 describe('/new alias for clear', () => {
   it('resolves /new to host clear on antigravity and codex without claiming other agents', async () => {

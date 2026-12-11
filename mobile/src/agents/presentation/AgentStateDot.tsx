@@ -7,6 +7,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
+import { useAgentRowVisible, useAgentSpinnerActive } from './agent-spinner-visibility'
 
 export const AGENT_FAILURE_COLOR = '#ef4444'
 
@@ -40,19 +41,32 @@ export function AgentQuestionIcon({ size }: { size: number }) {
   )
 }
 
-/** Spins only while mounted, so idle rows hold no loop; Reduce Motion closes the gap, as desktop does. */
-export function WorkingRing({ color, style }: { color: string; style: ViewStyle }) {
+/** Spins only while mounted, visible, and active, so idle/hidden rows hold no loop; Reduce Motion closes the gap. */
+export function WorkingRing({
+  color,
+  style,
+  paused = false,
+  visibilityKey
+}: {
+  color: string
+  style: ViewStyle
+  paused?: boolean
+  visibilityKey?: string
+}) {
+  const contextActive = useAgentSpinnerActive()
+  const rowVisible = useAgentRowVisible(visibilityKey)
   // Unknown counts as reduced, the same as LoadingSpinner.
-  const still = useReducedMotionEnabled() !== false
-  const ring = useWorkingRingRotation(!still)
+  const reduced = useReducedMotionEnabled() !== false
+  const animate = !reduced && !paused && contextActive && rowVisible
+  const ring = useWorkingRingRotation(animate)
   return (
     <Animated.View
       ref={ring.ref}
       // One object, sides after the shorthand: react-native-web lets a later borderColor repaint the gap.
       style={[
         style,
-        { borderColor: color, borderTopColor: still ? color : 'transparent' },
-        still ? undefined : ring.style
+        { borderColor: color, borderTopColor: reduced ? color : 'transparent' },
+        reduced ? undefined : ring.style
       ]}
     />
   )

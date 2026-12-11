@@ -66,13 +66,13 @@ function ownAgentFirst(agent: BotAgent, entries: readonly BotNewChatAgent[]): Bo
 
 /** The bot's own agent first, then every other agent enabled here; each unavailable one says why,
  *  as agent rows do. With none enabled, the bot's own agent as it stands here, so the list is never
- *  empty. Only the bot's own while the menu is still learning the host. */
+ *  empty. None while the menu is still learning the host. */
 export function botNewChatAgents(
   bot: Pick<Bot, 'agent'>,
   model: BotAgentMenuModel
 ): BotNewChatAgent[] {
   if (model.state === 'loading') {
-    return [{ agent: bot.agent }]
+    return []
   }
   const enabled = ownAgentFirst(bot.agent, hostNewChatAgents(model))
   return enabled.length > 0 ? enabled : [botAgentOnHost(bot.agent, model)]
@@ -126,17 +126,18 @@ export function botAgentChoices(
   )
 }
 
-/** The host's default agent when a bot can start it there as it is now, not by installing it first:
- *  the menu leads with chats the host runs now, so an install-first default doesn't beat a ready one. */
+/** A new bot's agent among those a bot can start here as it is now, not by installing them first: the
+ *  host's default agent, else the highest-priority one; none when the host runs none yet. So an
+ *  install-first agent never beats a ready one. */
 export function readyBotDefaultAgent(
   model: BotAgentMenuModel,
   defaultAgent: string | null | undefined
 ): BotAgent | undefined {
-  return botAgentChoices(model, undefined, true).find((agent) => agent === defaultAgent)
+  return newBotAgent(botAgentChoices(model, undefined, true), defaultAgent)
 }
 
-/** A new bot's agent from `choices`: the host's default agent when a bot can run it, else the
- *  highest-priority choice. */
+/** A new bot's agent from `choices`: `defaultAgent` when among them (`readyBotDefaultAgent`, so a
+ *  ready agent), else the highest-priority choice. */
 export function newBotAgent(
   choices: readonly BotAgent[],
   defaultAgent: string | null | undefined

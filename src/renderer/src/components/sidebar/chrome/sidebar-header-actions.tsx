@@ -151,18 +151,21 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
-          <div
-            className={cn(
-              'flex shrink-0 items-center',
-              SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-              addProjectOpen && 'can-hover:opacity-100'
-            )}
-          >
-            <AddProjectButton
-              preserveWorkspaceBoardOpen
-              onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-            />
-          </div>
+          {/* The activity view lists agents, not projects. */}
+          {agentsViewActive ? null : (
+            <div
+              className={cn(
+                'flex shrink-0 items-center',
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                addProjectOpen && 'can-hover:opacity-100'
+              )}
+            >
+              <AddProjectButton
+                preserveWorkspaceBoardOpen
+                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+              />
+            </div>
+          )}
           {activityBell}
           <NewWorkspaceButton preserveWorkspaceBoardOpen />
         </>

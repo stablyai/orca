@@ -204,6 +204,7 @@ export function AgentLaunchSetupSelectFooter({
   searching,
   disabled,
   density = 'model',
+  browsing = false,
   effortSlot,
   onEdit,
   children
@@ -216,6 +217,7 @@ export function AgentLaunchSetupSelectFooter({
   searching: boolean
   disabled?: boolean
   density?: 'model' | 'switcher'
+  browsing?: boolean
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
   onEdit: (edit: AgentPickerEdit) => void
@@ -224,11 +226,13 @@ export function AgentLaunchSetupSelectFooter({
   if (density === 'switcher') {
     return (
       <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
-        <AgentLaunchSetupOptionBar
-          {...{ entry, currentModel, onEdit }}
-          optionRows={installed ? optionRows : []}
-          alwaysShow
-        />
+        {browsing ? null : (
+          <AgentLaunchSetupOptionBar
+            {...{ entry, currentModel, onEdit }}
+            optionRows={installed ? optionRows : []}
+            alwaysShow
+          />
+        )}
       </div>
     )
   }
@@ -250,9 +254,10 @@ export function AgentLaunchSetupSelectFooter({
         )
       : null
   const hasFooter =
-    (showOptions &&
-      ((!optionsDocked && optionRows.length > 0) || Boolean(entry.keptSetup?.permissions))) ||
-    (Boolean(children) && (installed || searching))
+    showOptions &&
+    ((!optionsDocked && optionRows.length > 0) ||
+      Boolean(entry.keptSetup?.permissions) ||
+      Boolean(children))
   if (!hasFooter) {
     return column
   }
@@ -277,7 +282,7 @@ export function AgentLaunchSetupSelectFooter({
           <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
         </>
       ) : null}
-      {installed || searching ? children : null}
+      {showOptions ? children : null}
       {column}
     </div>
   )

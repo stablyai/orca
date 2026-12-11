@@ -19,7 +19,14 @@ import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
-import { formatAutomationRunTimestamps } from './automation-run-timestamps'
+import {
+  formatAutomationRunPrecheck,
+  formatAutomationRunTimestamps
+} from './automation-run-detail-format'
+import {
+  formatAutomationRunWaiting,
+  formatAutomationRunWaitingDetail
+} from './automation-run-waiting-format'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string =>
@@ -283,6 +290,9 @@ export function formatAutomationRun(
     `automationId: ${result.run.automationId}`,
     `title: ${result.run.title}`,
     `status: ${result.run.status}`,
+    ...(result.run.waiting
+      ? [`waiting: ${formatAutomationRunWaitingDetail(result.run.waiting)}`]
+      : []),
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
     ...formatAutomationRunTimestamps(result.run),
@@ -294,20 +304,6 @@ export function formatAutomationRun(
     ...(result.run.error ? [`error: ${result.run.error}`] : []),
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')
-}
-
-function formatAutomationRunPrecheck(run: AutomationRun): string {
-  const result = run.precheckResult
-  if (!result) {
-    return 'none'
-  }
-  const outcome = result.timedOut
-    ? 'timed out'
-    : result.error
-      ? 'error'
-      : `exit ${result.exitCode ?? 'unknown'}`
-  const output = result.stderr.trim() || result.stdout.trim()
-  return output ? `${outcome}; ${output}` : outcome
 }
 
 export function formatAutomationRunsPage(result: {
@@ -327,6 +323,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
       [
         `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}`,
         columnField(run.title),
+        ...(run.waiting ? [formatAutomationRunWaiting(run.status, run.waiting)] : []),
         ...formatAutomationRunTimestamps(run),
         ...(run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(run)}`] : []),
         ...(run.error ? [`error: ${run.error}`] : [])

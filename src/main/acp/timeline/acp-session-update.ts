@@ -60,7 +60,9 @@ export function acpExtensionSideEvents(
     subagents: AcpSubagents
     usage: AcpContextTimeline
     threadGoal: AcpThreadGoalTimeline
-  }
+    dialect: AcpDialect
+  },
+  compacting: boolean
 ): ProviderTimelineEvent[] {
   const events: ProviderTimelineEvent[] = []
   if (extension?.backgroundTasks) {
@@ -70,7 +72,9 @@ export function acpExtensionSideEvents(
   if (extension?.subagents) {
     events.push(...context.subagents.translate(extension.subagents, join, at))
   }
-  events.push(...context.usage.update(extension?.usage, join))
+  if (extension) {
+    events.push(...context.usage.notification(extension, context.dialect, join, compacting))
+  }
   events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
   return events
 }
@@ -219,10 +223,15 @@ export function acpSessionUpdate(
           update.sessionUpdate === 'tool_call'
         )
       }
-      const backgrounded = tools.backgroundTask(update, dialect, at)
+      const backgrounded = tools.backgroundTask(update, dialect, at, (id) =>
+        backgroundTasks.hasTask(id)
+      )
       if (backgrounded) {
         applyIdleWork()
-        return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
+        return [
+          ...prefix,
+          ...backgroundTasks.translateBackgrounded(backgrounded, update, dialect, join.join, at)
+        ]
       }
       const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
@@ -234,7 +243,7 @@ export function acpSessionUpdate(
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
-      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call) ?? []) : []).filter(
+      const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(
         (task) => !subagents.has(task.taskId)
       )
       return [

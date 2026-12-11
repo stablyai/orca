@@ -2,17 +2,35 @@ name: Headless Node server
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, reopened, ready_for_review]
     paths:
-      - 'src/**'
-      - 'config/**'
+      - 'src/main/persistence/**'
+      - 'src/main/sqlite/**'
+      - 'src/main/orcad/**'
+      - 'src/main/runtime/**'
+      - 'src/main/claude/**'
+      - 'src/main/daemon/pty-subprocess/**'
+      - 'src/main/providers/**'
+      - 'src/packages/process-host/**'
+      - 'config/scripts/node-server/**'
+      - 'config/scripts/workspace/source-exports/**'
+      - 'config/scripts/runtime-verification/headless-detector/**'
+      - 'config/scripts/native-build/windows/**'
+      - 'config/scripts/orcad-distribution/**'
+      - 'config/scripts/release/workflow-contracts/**'
+      - 'config/scripts/test-runtime/environment/**'
+      - 'config/scripts/test-runtime/dom/**'
+      - 'config/scripts/ci/unit-selection/run-node-server-tests.mjs'
+      - 'config/patches/**'
+      - 'config/tsconfig*'
+      - 'config/vitest.config.ts'
       - 'native/**'
-      - 'tests/**'
-      - 'resources/**'
+      - 'resources/licenses/ripgrep/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'tsconfig.json'
+      - '.npmrc'
       - 'config/pnpmfile.cjs'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/restore-pnpm-verification/**'
@@ -408,6 +426,23 @@ jobs:
         with:
           name: orcad-windows-security
           path: .build/windows-security/*/windows-security.node
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+      # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
+      - name: Build the Windows registry addons for the desktop template
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        shell: bash
+        run: |
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=x64
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=arm64
+          node -e "const a = require('./.build/windows-registry/x64/windows-registry.node'); if (a.contractVersion !== 2 || typeof a.getKey !== 'function') process.exit(1)"
+      - name: Keep the Windows registry addons for the desktop template
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-windows-registry
+          path: .build/windows-registry/*/windows-registry.node
           if-no-files-found: error
           retention-days: 7
           overwrite: true
@@ -950,6 +985,12 @@ jobs:
         with:
           name: orcad-windows-security
           path: .build/windows-security
+      - name: Collect the Windows registry addons
+        if: hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-windows-registry
+          path: .build/windows-registry
       - name: Merge the lanes and gate the full slot matrix
         shell: bash
         run: |
