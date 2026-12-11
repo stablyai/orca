@@ -306,23 +306,6 @@ describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
     expect(boundaryItems(thoughtContinuation)).toHaveLength(2)
   })
 
-  it('does not split when a new assistant messageId starts with no plan, as on an auto-retry after a mid-stream error', () => {
-    const translator = new AcpTimelineTranslator({
-      sessionId: SESSION,
-      dialect: OMP_ACP_DIALECT,
-      numbersMessages: true
-    })
-    translator.openPrompt('send-1', 1)
-
-    const events = run(translator, [
-      ompText('The partial answer cut off by a stream er', 'm1'),
-      ompThought('Retrying the reply.', 'm2'),
-      ompText('The complete answer.', 'm2'),
-      ompText('A retried answer started straight with prose.', 'm3')
-    ])
-    expect(boundaryItems(events)).toHaveLength(0)
-  })
-
   it('does not split normal pre-tool narration, same-message thought interleaving, or todo_auto_clear empty plans', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: SESSION,

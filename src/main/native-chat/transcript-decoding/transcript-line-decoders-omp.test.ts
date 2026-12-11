@@ -6,7 +6,10 @@ import {
   nativeChatTurnFoldRow
 } from '../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { decodeOmpTranscriptLine } from './transcript-line-decoders-omp'
+import {
+  decodeOmpChatTranscriptLine,
+  decodeOmpTranscriptLine
+} from './transcript-line-decoders-omp'
 
 describe('decodeOmpTranscriptLine', () => {
   it('decodes an advisor card as an advisor aside from its notes', () => {
@@ -87,10 +90,17 @@ describe('decodeOmpTranscriptLine', () => {
     ]
 
     const decoded = lines
-      .map((line, index) => decodeOmpTranscriptLine(line, `m${index}`))
+      .map((line, index) => decodeOmpChatTranscriptLine(line, `m${index}`))
       .filter((row): row is NonNullable<typeof row> => row !== null)
     const reminderRow = decoded.find((row) => row.id === 'd1')
     expect(reminderRow && isAgentSessionReplyBoundary(reminderRow)).toBe(true)
+    // Worker reads keep the reminder's words.
+    expect(decodeOmpTranscriptLine(lines[2], 'm2')?.blocks).toEqual([
+      {
+        type: 'text',
+        text: '<system-reminder>\nYou stopped with 1 incomplete todo item(s):\n- Phase 4\n  - Run tests\n</system-reminder>'
+      }
+    ])
 
     const afterToolFold = foldToolMessages(decoded)
     const fold = nativeChatTurnFold({
@@ -118,7 +128,7 @@ describe('decodeOmpTranscriptLine', () => {
         ]
       }
     })
-    const decoded = decodeOmpTranscriptLine(line, 'fallback')
+    const decoded = decodeOmpChatTranscriptLine(line, 'fallback')
     expect(decoded?.role).toBe('system')
     expect(decoded && isAgentSessionReplyBoundary(decoded)).toBe(false)
   })

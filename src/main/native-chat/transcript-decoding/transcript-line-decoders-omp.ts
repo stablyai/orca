@@ -25,7 +25,37 @@ export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
+  return decodeOmpRecord(parseJsonObject(line), fallbackId)
+}
+
+/** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
+export function decodeOmpChatTranscriptLine(
+  line: string,
+  fallbackId: string
+): NativeChatMessage | null {
   const record = parseJsonObject(line)
+  const message = asRecord(record?.message)
+  if (
+    !record ||
+    record.type !== 'message' ||
+    message?.role !== 'developer' ||
+    !isOmpTodoReminderBlocks(ompContentBlocks(message.content))
+  ) {
+    return decodeOmpRecord(record, fallbackId)
+  }
+  return {
+    id: extractString(record.id) ?? fallbackId,
+    role: 'system',
+    blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }],
+    timestamp: parseTimestamp(record.timestamp),
+    source: 'transcript'
+  }
+}
+
+function decodeOmpRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
@@ -116,15 +146,6 @@ export function decodeOmpTranscriptLine(
           source: 'transcript'
         }
       : null
-  }
-  if (role === 'developer' && isOmpTodoReminderBlocks(blocks)) {
-    return {
-      id,
-      role: 'system',
-      blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }],
-      timestamp,
-      source: 'transcript'
-    }
   }
   if (role === 'assistant') {
     return {
