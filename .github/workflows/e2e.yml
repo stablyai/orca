@@ -269,7 +269,7 @@ jobs:
     env:
       ORCA_BACKGROUND_LAUNCH: ${{ inputs.background_launch && '1' || '' }}
     needs: [build]
-    if: inputs.test_files != '' && inputs.test_files != '["tests/layout-owner-e2e/workspace-layout-oracle.spec.ts"]'
+    if: inputs.test_files != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
