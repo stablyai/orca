@@ -1,95 +1,18 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RemoteServerUpdaterSnapshot } from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
-import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   checkingRemoteServerUpdateEntry,
   inspectRemoteServerUpdate,
   runRemoteServerUpdate,
-  type RemoteServerUpdateEntry,
-  type RemoteServerUpdateTransport
+  type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
+import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
-
-/**
- * With `pairings`, the host refuses updater calls for a server re-paired since they were read.
- * With `owned`, nothing more is sent once it returns false, which ends a superseded check.
- */
-function createTransport(
-  pairings?: ReadonlyMap<string, number>,
-  owned?: () => boolean
-): RemoteServerUpdateTransport {
-  const host = (): typeof window.api.runtimeEnvironments => {
-    if (owned && !owned()) {
-      throw new Error('Superseded')
-    }
-    return window.api.runtimeEnvironments
-  }
-  const callUpdater = async <TResult>(
-    environmentId: string,
-    method: string,
-    params?: unknown,
-    timeoutMs = 15_000
-  ): Promise<TResult> =>
-    host()
-      .call({
-        selector: environmentId,
-        method,
-        params,
-        timeoutMs,
-        expectedEnvironmentPairingRevision: pairings?.get(environmentId)
-      })
-      .then((response) => unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>))
-  return {
-    getRuntimeStatus: async (environmentId, timeoutMs, options) =>
-      host()
-        .getStatus({ selector: environmentId, timeoutMs, ...options })
-        .then((response) => unwrapRuntimeRpcResult<RuntimeStatus>(response)),
-    getUpdaterStatus: (environmentId, timeoutMs) =>
-      callUpdater<RemoteServerUpdaterSnapshot>(
-        environmentId,
-        'updater.getStatus',
-        undefined,
-        timeoutMs
-      ),
-    check: (environmentId, options) =>
-      callUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.check', options),
-    download: (environmentId) =>
-      callUpdater<RemoteServerUpdaterSnapshot>(environmentId, 'updater.download'),
-    install: (environmentId, options) => callUpdater(environmentId, 'updater.install', options),
-    wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
-    describeError: remoteServerUpdateErrorMessage
-  }
-}
-
-/**
- * A check or update may only replace the entry it put there. A re-pair, a removal or a newer check
- * swaps that entry, which ends the older writer's say whatever order catalogs arrive in.
- */
-const ownsEntry = (get: () => AppState, own: RemoteServerUpdateEntry) => (): boolean =>
-  get().remoteServerUpdates.get(own.environmentId) === own
-
-function replaceOwnEntry(
-  get: () => AppState,
-  set: (updates: Pick<AppState, 'remoteServerUpdates'>) => void,
-  own: RemoteServerUpdateEntry,
-  next: RemoteServerUpdateEntry
-): void {
-  if (ownsEntry(get, own)()) {
-    set({ remoteServerUpdates: new Map(get().remoteServerUpdates).set(own.environmentId, next) })
-  }
-}
-
-/** The running check's track (no `options` on the default one); the stored options lag behind it. */
-let runningCheck: { options?: UpdateCheckOptions } | undefined
 
 export type RemoteServerUpdateCheck = {
   revision: number
@@ -118,12 +41,21 @@ export type RemoteServerUpdatesSlice = {
   ) => Promise<void>
 }
 
-export const createRemoteServerUpdatesSlice: StateCreator<
-  AppState,
-  [],
-  [],
-  RemoteServerUpdatesSlice
-> = (set, get) => ({
+type SliceCreator = StateCreator<AppState, [], [], RemoteServerUpdatesSlice>
+
+/** Kept per store, so separate stores (and tests) never share a running check. */
+type InFlight = {
+  /** The running check's track (no `options` on the default one); the stored options lag behind it. */
+  runningCheck?: { options?: UpdateCheckOptions }
+}
+
+export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) => createSlice(set, get, {})
+
+const createSlice = (
+  set: Parameters<SliceCreator>[0],
+  get: () => AppState,
+  inFlight: InFlight
+): RemoteServerUpdatesSlice => ({
   remoteServerUpdates: new Map(),
   remoteServerUpdateCheckOptions: null,
   remoteServerUpdatesCheckRevision: 0,
@@ -155,7 +87,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             : {})
         }
       : undefined
-    runningCheck = { options: checkOptions }
+    inFlight.runningCheck = { options: checkOptions }
     // Even a failed re-check invalidates the last successful check's targets.
     const previousCheckOptions = get().remoteServerUpdateCheckOptions
     const revision = get().remoteServerUpdatesCheckRevision + 1
@@ -219,7 +151,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       }
       throw error
     } finally {
-      runningCheck = undefined
+      inFlight.runningCheck = undefined
       set({ remoteServerUpdatesChecking: false })
     }
   },
@@ -303,7 +235,9 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     // The track the other rows are on, or are being checked on, so Update installs what this row
     // shows.
     const checkOptions =
-      (runningCheck ? runningCheck.options : get().remoteServerUpdateCheckOptions) ?? undefined
+      (inFlight.runningCheck
+        ? inFlight.runningCheck.options
+        : get().remoteServerUpdateCheckOptions) ?? undefined
     // A tick later, a check that published this re-pair itself, or a newer re-pair, has taken the
     // row over. Whoever no longer owns it sends nothing, so one check per server is in flight.
     void Promise.resolve()
