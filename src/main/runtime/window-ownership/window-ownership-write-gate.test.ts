@@ -726,42 +726,6 @@ describe('multi-window ownership write gates and writer attribution', () => {
     )
     expect(staleLocalPatch.rejectedForeignWrite).toBe(true)
     expect(staleLocalPatch.patch).toEqual({})
-
-    store = createStore()
-    store.setWorkspaceSession({
-      ...stored,
-      remoteSessionIdsByTabId: { 'tab-main': 'relay-main-live' },
-      desktopRelayOwnerByTabId: { 'tab-main': 'relay-main-live' },
-      desktopRelayAdoptionVersion: 1
-    })
-    registerWindow('main', MAIN_WINDOW_KEY, 101)
-    const botEvent = registerWindow('bot', 'win-bot', 202)
-    const relayRuntime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf,
-        hasSecondaryClaims: () => true,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {}
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only windowOwnership for registerSessionHandlers relay test.
-    registerSessionHandlers(store, relayRuntime as unknown as OrcaRuntimeService)
-
-    await invokeIpc('session:apply-desktop-relays', botEvent, {
-      version: 1,
-      hosts: [
-        {
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          relayIdsByTabId: { 'tab-main': 'relay-hijacked' },
-          removedTabIds: ['tab-main'],
-          complete: true
-        }
-      ]
-    })
-    expect(store.getWorkspaceSession().remoteSessionIdsByTabId?.['tab-main']).toBe(
-      'relay-main-live'
-    )
   })
 
   it('attributes renderer bootstrap breadcrumbs to renderer webContentsId, windowKey, and windowKind in main traces', () => {

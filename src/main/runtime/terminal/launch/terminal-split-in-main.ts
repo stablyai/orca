@@ -2,10 +2,7 @@
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { spawnInAdmittedPane } from './runtime-pane-admission'
 import type { PtyGridSize } from '../../../ipc/pty/delivery/pty-first-size'
@@ -210,13 +207,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       recordFreshLaunch(createdPty)
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
-    recordPtySurface(
-      this.terminalIdentity,
-      createdPty,
-      source.tabId,
-      makePaneKey(source.tabId, leafId),
-      spawnSurfaceClaimSequence(this.graphSequence)
-    )
+    recordPtySurface(this.terminalIdentity, createdPty)
     this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,

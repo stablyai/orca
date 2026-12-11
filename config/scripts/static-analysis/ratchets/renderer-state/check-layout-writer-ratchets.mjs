@@ -100,7 +100,6 @@ export const RATCHETS = [
       'removeWorkspaceSessionOwnerEverywhere',
       'removeWorkspaceSessionOwnersEverywhere',
       'removeWorkspaceSessionOwnerInPartition',
-      'deleteScannedSessionFieldsForOwners',
       'removeRepoFromWorkspaceSession',
       'removeRepoFromHostWorkspaceSessions',
       'applyPreparedOrcadMigrationWorkspaceSession',

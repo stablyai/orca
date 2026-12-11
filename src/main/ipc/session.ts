@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
@@ -13,7 +13,6 @@ import {
   windowSaveKeepingRelayOwnership,
   type WindowSessionSetOptions
 } from '../persistence/window-save-relay-ownership'
-import { registerDesktopRelayHandlers } from './session-desktop-relays'
 import {
   isSessionPartitionFenced,
   recordSessionWriteTrace,
@@ -42,8 +41,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
-  const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null =>
-    resolveFullWindowSender(event)?.windowKey ?? null
   const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated)
 
@@ -86,14 +83,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       unkept
     }
   }
-
-  registerDesktopRelayHandlers(store, isFenced, {
-    resolveFullWindowKey,
-    ownerOf: runtime.windowOwnership ? (ws) => runtime.windowOwnership.ownerOf(ws) : undefined,
-    hasSecondaryClaims: runtime.windowOwnership
-      ? () => runtime.windowOwnership.hasSecondaryClaims()
-      : undefined
-  })
 
   ipcMain.handle(
     'session:set',

@@ -1,4 +1,4 @@
-// Strips layout fields from window saves so main remains the sole writer of persisted workspace layout.
+// COMPAT(revert-save-format): strips layout fields from window saves so main remains the sole writer of persisted workspace layout; keep while the revert-compatible save format stays.
 // Main owns layout: a window save's layout fields are dropped, and its view record is written into main's own records.
 // Paired-server partitions pass through.
 
