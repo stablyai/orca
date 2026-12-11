@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import { buildAiVaultResumeStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { prepareAiVaultSessionForTerminalResume } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
@@ -106,7 +107,10 @@ async function resumeInWorktree(resume: AiVaultOtherWorktreeResume, worktreeId: 
       worktreeId,
       session: { ...prepared, cwd: target.path, resumeCommand: '' }
     })
-    await launchAiVaultSessionAndReveal({ agent: session.agent, worktreeId, ...startup })
+    await launchAiVaultSessionAndReveal(
+      { agent: session.agent, worktreeId, ...startup },
+      (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
+    )
   } catch (error) {
     notifyAiVaultSessionPreparationFailure(error, session.agent)
   } finally {
