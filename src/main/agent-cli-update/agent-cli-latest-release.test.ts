@@ -46,6 +46,22 @@ describe('npm-installed Claude Code release', () => {
   })
 })
 
+describe('Homebrew formula release', () => {
+  it('reads the formula stable version instead of npm', async () => {
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://formulae.brew.sh/api/formula/opencode.json'
+        ? new Response(JSON.stringify({ versions: { stable: '2.4.6', head: null, bottle: true } }))
+        : new Response(JSON.stringify({ version: '2.5.1' }))
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    const source = { kind: 'homebrew', formula: 'opencode' } as const
+    expect(await latestAgentCliRelease(source)).toBe('2.4.6')
+    expect(await latestAgentCliRelease(source)).toBe('2.4.6')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('unified Grok/Cursor CLI release lookup', () => {
   const platform = process.platform
   let grokHome: string

@@ -40,6 +40,33 @@ describe('claude release source', () => {
   })
 })
 
+describe('opencode release source', () => {
+  const FORMULA = { kind: 'homebrew', formula: 'opencode' }
+  const NPM = { kind: 'npm', package: '@opencode/cli' }
+  it.each([
+    ['/opt/homebrew/Cellar/opencode/2.4.6/bin/opencode', FORMULA],
+    ['/home/linuxbrew/.linuxbrew/Cellar/opencode/2.4.6/bin/opencode', FORMULA],
+    ['/Users/a/.opencode/bin/opencode', NPM],
+    ['/nvm/lib/node_modules/@opencode/cli/bin/opencode', NPM],
+    // A mise shim on PATH resolves into mise's own keg.
+    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', NPM]
+  ])('%s', (realPath, source) => {
+    for (const agent of ['opencode', 'opencode2'] as const) {
+      expect(agentCliUpdateDefinition(agent).latest('2.4.6', realPath)).toEqual(source)
+    }
+  })
+
+  // `opencode upgrade` on 1.x never moves to Core's 2.x formula.
+  it('keeps a 1.x keg on opencode-ai', () => {
+    expect(
+      agentCliUpdateDefinition('opencode').latest(
+        '1.19.5',
+        '/opt/homebrew/Cellar/opencode/1.19.5/bin/opencode'
+      )
+    ).toEqual({ kind: 'npm', package: 'opencode-ai' })
+  })
+})
+
 // A host plan whose command is a bare URL reaches clients as a page to open, not a terminal command.
 describe('manual updates clients read from host plans', () => {
   const platform = process.platform
