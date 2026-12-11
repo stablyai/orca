@@ -39,6 +39,7 @@ import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
+import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
 const WORKSPACE_FILES_MAX_BUFFER = 16 * 1024 * 1024
@@ -89,6 +90,7 @@ async function captureOnce(
   const { gitCommonDir, indexPath, topLevel, prefix, headExists, head } =
     await resolveCaptureRepository(target)
   const token = randomUUID()
+  await sweepStaleCheckpointScratch(gitCommonDir, { excludeToken: token }).catch(() => {})
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
   const sharedObjects = path.join(gitCommonDir, 'objects')
@@ -155,7 +157,10 @@ async function captureOnce(
             env: commitEnv
           })
       if (!reused) {
-        await rm(tempIndexPath, { force: true }).catch(() => {})
+        await Promise.all([
+          rm(tempIndexPath, { force: true }).catch(() => {}),
+          rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {})
+        ])
         const readTreeArgs = sparseCheckout
           ? [
               ...CHECKPOINT_INDEX_CONFIG,
