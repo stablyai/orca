@@ -290,7 +290,9 @@ export const CLOUD_BOTS_IPC_CHANNELS = {
   takeoverEnded: 'cloudBots:takeoverEnded',
   call: 'cloudBots:call',
   /** Renderer → main: abort the in-flight `call` with this `callId` (a long poll left behind). */
-  cancel: 'cloudBots:cancel'
+  cancel: 'cloudBots:cancel',
+  /** The connector's x-orca-cloud-bots-features from its last answer; null before any. */
+  features: 'cloudBots:features'
 } as const
 
 /** A renderer-made id for a cancellable `call`. */

@@ -9,7 +9,10 @@ import type {
   CloudBotsResult,
   CloudBotsValue
 } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
-import { CLOUD_BOTS_ORG_HEADER } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
+import {
+  CLOUD_BOTS_FEATURES_HEADER,
+  CLOUD_BOTS_ORG_HEADER
+} from '../../shared/cloud-bots/cloud-bots-wire-primitives'
 import {
   DEFAULT_TIMEOUT_MS,
   InvalidParams,
@@ -64,6 +67,21 @@ export type CloudBotsClient = {
     /** Aborts the request; the answer is then `cancelled`. */
     signal?: AbortSignal
   ): Promise<CloudBotsResult<CloudBotsValue<K>>>
+  /** What the connector said it serves on its last answer (comma list); null before any. Lets a
+   *  newer desktop hide a feature an older connector would refuse with a 400. */
+  features(): string[] | null
+}
+
+/** The header's comma list, trimmed; at most 64 short entries so a bad server can't grow it. */
+export function parseCloudBotsFeatures(header: string | null): string[] | null {
+  if (header === null) {
+    return null
+  }
+  return header
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => /^[a-z0-9-]{1,64}$/.test(entry))
+    .slice(0, 64)
 }
 
 export function createCloudBotsClient(deps: {
@@ -75,6 +93,7 @@ export function createCloudBotsClient(deps: {
   fetchImpl?: typeof globalThis.fetch
 }): CloudBotsClient {
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch
+  let lastFeatures: string[] | null = null
   const sameIdentity = (identity: BotsIdentity): boolean => {
     const now = deps.identity()
     return now?.userId === identity.userId && now.orgId === identity.orgId
@@ -88,7 +107,7 @@ export function createCloudBotsClient(deps: {
     body: unknown,
     timeoutMs: number,
     cancel: AbortSignal | undefined
-  ): Promise<{ status: number; json: unknown } | null> {
+  ): Promise<{ status: number; json: unknown; features: string[] | null } | null> {
     const timeout = AbortSignal.timeout(timeoutMs)
     try {
       const response = await fetchImpl(url, {
@@ -104,13 +123,18 @@ export function createCloudBotsClient(deps: {
         redirect: 'manual',
         signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout
       })
-      return { status: response.status, json: await response.json().catch(() => null) }
+      return {
+        status: response.status,
+        json: await response.json().catch(() => null),
+        features: parseCloudBotsFeatures(response.headers.get(CLOUD_BOTS_FEATURES_HEADER))
+      }
     } catch {
       return null
     }
   }
 
   return {
+    features: () => lastFeatures,
     async call(op, params, signal) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ROUTES is typed per op ({[K in CloudBotsOp]: Route<K>}); TypeScript can't index that mapped type with a generic K.
       const route = ROUTES[op] as Route<typeof op>
@@ -162,6 +186,10 @@ export function createCloudBotsClient(deps: {
         }
         if (!answer) {
           return UNREACHABLE(null)
+        }
+        // Any answer from the connector, error or not, says what it serves.
+        if (answer.features !== null) {
+          lastFeatures = answer.features
         }
         if (answer.status === 401 && attempt === 0) {
           deps.tokens.invalidate(token.token)

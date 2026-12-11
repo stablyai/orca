@@ -16,7 +16,7 @@ import { CloudBotSettingsPanel } from './CloudBotSettingsPanel'
 import { CloudBotSlackMount } from './CloudBotSlackSection'
 import { cloudBotStateFailureCopy, isStalePolicyRev } from './cloud-bot-status'
 import { cloudBotLoginProvider, cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
-import { publishPolicyInput } from './cloud-bot-publish-policy'
+import { publishDraftOf, publishPolicyInput } from './cloud-bot-publish-policy'
 import { policyInputFrom } from './cloud-bot-policy-edit'
 import { useCloudBotActionRunner } from './use-cloud-bot-run-actions'
 import { useCloudBotsQuery, type CloudBotsQuery } from './use-cloud-bots-query'
@@ -133,6 +133,31 @@ export function CloudBotSettingsContainer({
                 }))
                 return result.ok
               }
+            }
+          : undefined
+      }
+      secretGrants={
+        configure
+          ? {
+              saving: runner.pending.has('secretGrants'),
+              // A new policy revision with only the grants changed, against the revision read.
+              save: (names) =>
+                void runner.run('secretGrants', 'patchBot', (requestId) => ({
+                  botId: id,
+                  body: {
+                    v,
+                    requestId,
+                    expectedPolicyRev: value.bot.activePolicyRev,
+                    policy: policyInputFrom(
+                      value.policy,
+                      publishPolicyInput(
+                        publishDraftOf(value.policy.publish),
+                        value.policy.repo.baseBranch
+                      ),
+                      { secretGrants: names }
+                    )
+                  }
+                }))
             }
           : undefined
       }

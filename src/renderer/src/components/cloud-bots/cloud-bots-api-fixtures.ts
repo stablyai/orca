@@ -242,6 +242,8 @@ export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): 
   const api: CloudBotsApi = {
     onTakeoverEnded: () => () => {},
     cancel: async () => {},
+    // A connector that serves grants, so fixtures show the Project secrets switches.
+    features: async () => ['registry', 'grants', 'secret-grants'],
     openWorkspace: async () => ({ ok: false, error: { code: 'takeover_not_active', status: 403 } }),
     call: async (op, params) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers is keyed by op, so handlers[op] is that op's handler; TS can't index a mapped type with a generic key.
