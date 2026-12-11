@@ -34,10 +34,12 @@ export function parseCopilotUsageRow(row: CopilotUsageRow): CopilotUsageParsedEv
   if (!timestamp) {
     return null
   }
-  // A null or blank event_id must not collapse rows onto one key; the row id is unique.
-  const eventId = extractString(row.event_id)
-  const eventKey = eventId ? `event:${row.session_id}:${eventId}` : `id:${row.session_id}:${row.id}`
   const model = resolveModel(row)
+  const eventId = extractString(row.event_id)
+  // Rows predating the event_id column get a content key; the scanner adds a per-store ordinal.
+  const eventKey = eventId
+    ? `event:${row.session_id}:${eventId}`
+    : `content:${row.session_id}|${timestamp}|${model ?? ''}|${inputTokens}|${outputTokens}|${cacheReadTokens}|${cacheWriteTokens}|${reasoningOutputTokens}`
   // Classify before aggregation so several short requests keep base rates.
   const rates = resolveCopilotTokenRates(model)
   const threshold = rates?.longContextThresholdTokens

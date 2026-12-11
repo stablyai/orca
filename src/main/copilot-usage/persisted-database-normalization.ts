@@ -1,6 +1,6 @@
 import type { CopilotUsagePersistedDatabase } from './types'
 
-/** A malformed record is reread (sentinel fingerprint), never reused as zero usage or ownership. */
+/** A malformed record is reread (null fingerprint), never reused as zero usage or ownership. */
 export function normalizeCopilotUsagePersistedDatabases(
   databases: CopilotUsagePersistedDatabase[] | undefined
 ): CopilotUsagePersistedDatabase[] {
@@ -12,9 +12,7 @@ export function normalizeCopilotUsagePersistedDatabases(
       ? database
       : {
           path: database.path,
-          mtimeMs: -1,
-          walMtimeMs: -1,
-          size: -1,
+          fingerprint: null,
           sessions: [],
           dailyAggregates: [],
           ownedEventKeys: [],
