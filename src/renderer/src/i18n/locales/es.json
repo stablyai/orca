@@ -27083,7 +27083,7 @@
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",
       "title": "Cambiar de cuenta automáticamente",
-      "description": "Cuando una cuenta se queda sin uso, Orca cambia a la siguiente cuenta guardada del mismo agente, en el orden que hayas indicado."
+      "description": "Cuando una cuenta alcanza su límite de uso, Orca cambia a la siguiente cuenta guardada del mismo agente, en el orden que hayas indicado."
     },
     "pause": {
       "pause": "Pausar cuenta del cambio automático",
