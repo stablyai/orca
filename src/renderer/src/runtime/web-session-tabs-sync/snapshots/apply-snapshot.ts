@@ -8,7 +8,6 @@ import type {
   WebSessionTabsSnapshotApplyOptions,
   WebSessionTabsSyncState
 } from '../state'
-import { suppressE2eWebRuntimeBrowserSnapshot } from '../../browser/creation/testing/web-runtime-browser-creation-e2e-fault'
 import { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
 import { prepareWebSessionTabsSnapshotBrowser } from './apply-preparation-browser'
 import { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
@@ -33,10 +32,7 @@ export function applyWebSessionTabsSnapshotWithContext(
   // Why: the floating panel is this machine's own, so only its local chat inventory may write it.
   const isLocalChatInventory =
     environmentId === LOCAL_STRUCTURED_SESSION_OWNER && options?.contentScope === 'agent-session'
-  if (
-    suppressE2eWebRuntimeBrowserSnapshot(rawSnapshot) ||
-    (rawSnapshot.worktree === FLOATING_TERMINAL_WORKTREE_ID && !isLocalChatInventory)
-  ) {
+  if (rawSnapshot.worktree === FLOATING_TERMINAL_WORKTREE_ID && !isLocalChatInventory) {
     return state
   }
   // Received sender scopes were applied at receipt; a removal is no sender revision, so it drops
@@ -105,10 +101,7 @@ export function syncDrawnWebSessionTabsSnapshotLedgers(
 ): void {
   const isLocalChatInventory =
     environmentId === LOCAL_STRUCTURED_SESSION_OWNER && options?.contentScope === 'agent-session'
-  if (
-    suppressE2eWebRuntimeBrowserSnapshot(rawSnapshot) ||
-    (rawSnapshot.worktree === FLOATING_TERMINAL_WORKTREE_ID && !isLocalChatInventory)
-  ) {
+  if (rawSnapshot.worktree === FLOATING_TERMINAL_WORKTREE_ID && !isLocalChatInventory) {
     return
   }
   const worktreeId = rawSnapshot.worktree

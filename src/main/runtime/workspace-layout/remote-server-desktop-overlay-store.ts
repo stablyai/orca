@@ -45,10 +45,6 @@ export class RemoteServerDesktopOverlayStore {
     return this.file.ready()
   }
 
-  isInitialized(environmentId: string): boolean {
-    return this.entries.get(environmentId)?.draftsInitialized === true
-  }
-
   /** Migrate pre-handover drafts and local webview pages from the frozen runtime:* partition ONCE (M2, R4-2). */
   migrateFromStoredSession(
     environmentId: string,
@@ -110,10 +106,6 @@ export class RemoteServerDesktopOverlayStore {
 
   remove(environmentId: string): void {
     this.file.remove(environmentId)
-  }
-
-  flushSync(): void {
-    this.file.flushSync()
   }
 
   dispose(): void {

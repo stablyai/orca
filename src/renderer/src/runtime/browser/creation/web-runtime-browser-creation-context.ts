@@ -26,7 +26,6 @@ import {
   stageWebRuntimeBrowserTab
 } from './web-runtime-browser-tab-staging'
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
-import { throwIfE2eWebRuntimeBrowserCapabilityUnavailable } from './testing/web-runtime-browser-creation-e2e-fault'
 import { expectsBrowserClientHosting } from '../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import {
   captureRuntimeEnvironmentCall,
@@ -149,7 +148,6 @@ export function resolveWebRuntimeBrowserClientTargetGroupId(
 
 export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): void {
   const { args, environmentId, intentOwner, provisionalPageId, shouldFocusOnCreate } = context
-  throwIfE2eWebRuntimeBrowserCapabilityUnavailable()
   assertRuntimeManagedBrowserCreationAvailable(useAppStore.getState(), environmentId)
   if (args.clientTargetGroupId) {
     recordWebSessionBrowserPlacement({

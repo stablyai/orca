@@ -78,12 +78,12 @@ function applyPaneMutation(
   loaded: LoadedWorkspaceLayout,
   sliced: boolean,
   command: LayoutCommand,
-  write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
+  write: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 ): PaneLayoutChange<LayoutApplyOutcome> {
   let committedModel: WorkspaceLayoutModel | null = null
   const change = applyToSession(loaded, command, false, {}, (after, model) => {
     committedModel = model
-    return write ? write(after) : after
+    return write(after)
   })
   if (sliced) {
     recordCleanCommittedSlice(
@@ -226,10 +226,7 @@ function applyToSession(
   command: LayoutCommand,
   keepsViews: boolean,
   live: LayoutLiveContext,
-  write: (
-    after: WorkspaceSessionState,
-    model: WorkspaceLayoutModel
-  ) => WorkspaceSessionState | null = (after) => after
+  write: (after: WorkspaceSessionState, model: WorkspaceLayoutModel) => WorkspaceSessionState | null
 ): PaneLayoutChange<LayoutApplyOutcome> {
   const closed = closedIds(loaded.layout, command)
   if (closed) {

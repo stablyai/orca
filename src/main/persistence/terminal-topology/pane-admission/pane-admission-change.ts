@@ -1,4 +1,4 @@
-// Write a pane admission's change back: a sliced load patches key by key, a whole load keeps its build's write.
+// Write a pane admission's change back: patch only what the command changed (sliced or whole load).
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
@@ -91,11 +91,7 @@ export function replacedWorkspaces(
   return keys
 }
 
-/**
- * Each build keeps its own write, narrowed to the slice: window-owned builds rewrite what they loaded,
- * main-owned builds patch only what the command changed so Loader normalizations stay unwritten
- * (workspace-layout-record-patch.ts).
- */
+/** Patch only what the command changed so Loader normalizations stay unwritten (workspace-layout-record-patch.ts). */
 export function loadPaneChange(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
@@ -103,7 +99,7 @@ export function loadPaneChange(
 ): {
   loaded: LoadedWorkspaceLayout
   sliced: boolean
-  write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
+  write: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 } {
   const { loaded, slice } =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&

@@ -41,7 +41,7 @@ export function reconcileWorkspaceLayoutStream(args: {
   liveRefs: ReadonlySet<string>
   remoteDirty: { refs: ReadonlySet<string>; recheckAll: boolean }
   recheckAll: boolean
-  epoch: string | undefined
+  epoch: string
   shown: ReverseIndexedMap<string, ShownLayout, string>
   projection: WorkspaceLayoutProjection
   sources: LiveFactSources
@@ -74,15 +74,6 @@ export function reconcileWorkspaceLayoutStream(args: {
     changedKeys: projected.changedKeys
   })
   // Send incremental record deltas for changed workspaces.
-  if (!epoch) {
-    for (const key of removed) {
-      deliverLocal({ type: 'removed', key, seq: nextSeq() })
-    }
-    for (const [key, { current }] of changed) {
-      deliverLocal({ type: 'workspace', key, layout: current.layout, seq: nextSeq() })
-    }
-    return
-  }
   if (args.localCount + remotePool.size === 0) {
     notifyLayoutStreamState(shown, fresh, `${phase}-initial`)
     return
@@ -117,7 +108,7 @@ export function runLayoutStreamFlushPass(args: {
   liveRefs: ReadonlySet<string>
   remoteDirty: { refs: ReadonlySet<string>; recheckAll: boolean }
   recheckAll: boolean
-  epoch: string | undefined
+  epoch: string
   shown: ReverseIndexedMap<string, ShownLayout, string>
   projection: WorkspaceLayoutProjection
   sources: LiveFactSources
@@ -157,7 +148,7 @@ export function runLayoutStreamFlushPass(args: {
 export function buildLocalLayoutSubscription(args: {
   shown: ReadonlyMap<string, ShownLayout>
   seq: number
-  epoch: string | undefined
+  epoch: string
   listeners: Set<LayoutListener>
   listener: LayoutListener
   onEmpty: () => void
@@ -165,7 +156,7 @@ export function buildLocalLayoutSubscription(args: {
   return {
     snapshot: [...args.shown].map(([key, { layout }]) => ({ key, layout })),
     seq: args.seq,
-    ...(args.epoch ? { epoch: args.epoch } : {}),
+    epoch: args.epoch,
     unsubscribe: () => {
       if (args.listeners.delete(args.listener)) {
         args.onEmpty()
@@ -191,7 +182,7 @@ export type WorkspaceLayoutStreamDeps = PaneStartStatuses.PaneFactSources & {
 }
 
 export function createLayoutStreamPools(args: {
-  epoch: string | undefined
+  epoch: string
   shown: ReverseIndexedMap<string, ShownLayout, string>
   projection: WorkspaceLayoutProjection
   store: () => ProjectionStore | null

@@ -11,7 +11,6 @@ import {
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
-import { exposeLocalLayoutStreamE2EEnd } from '../testing/local-layout-stream-e2e-end'
 
 /** `lost`: the stream ended without a refusal and the client stopped. `refused`: the host answered
  *  that it will never serve this stream, so the client stopped. */
@@ -113,9 +112,6 @@ export function subscribeRuntimeLayout(
   const receive = (streamGeneration: number, value: unknown): void => {
     if (streamGeneration !== generation) {
       return
-    }
-    if (import.meta.env.MODE === 'e2e' && target.kind === 'local' && !params.environmentId) {
-      exposeLocalLayoutStreamE2EEnd(value)
     }
     const seq = readWorkspaceLayoutFramePosition(value)
     const sourceSeq = readWorkspaceLayoutFrameSourcePosition(value)
