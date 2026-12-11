@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { open, rm, stat } from 'node:fs/promises'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import path from 'node:path'
 
 import {
@@ -146,7 +147,7 @@ export class BrowserClientDownloadRelay {
       .request(BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD, {
         ...fileChannelAuthority(page),
         transferId,
-        filename: (input.filename || 'download').slice(0, 255),
+        filename: sliceAtCodeUnitLimit(input.filename || 'download', 255),
         documentUrl: (input.documentUrl ?? '').slice(0, 8192),
         ...(input.agentDownload ? { agentDownload: true } : {})
       })

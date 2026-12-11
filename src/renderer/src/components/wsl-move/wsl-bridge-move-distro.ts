@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { sliceAtCodeUnitLimit } from '@/shared/text/surrogate-safe-text-slice'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -22,7 +23,7 @@ export function shortWslFailureReason(message: string): string | null {
   const output = (COMMAND_FAILED.exec(unwrapped)?.[1] ?? unwrapped).replace(/\s+/g, ' ').trim()
   const coded = WSL_ERROR_CODE.exec(output)
   const reason = coded ? `${coded[1].trim()} (${coded[2]})` : output
-  return reason === '' || /Command "/.test(reason) ? null : reason.slice(0, 200)
+  return reason === '' || /Command "/.test(reason) ? null : sliceAtCodeUnitLimit(reason, 200)
 }
 
 type Refusal = Extract<WslHostAddResult, { ok: false }>
