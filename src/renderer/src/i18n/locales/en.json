@@ -7149,7 +7149,6 @@
             "projected": "Projected",
             "notRecorded": "Not recorded",
             "notRecordedSince": "Not recorded · recording since {{time}}",
-            "recordingSince": "Recording since {{time}}",
             "pooledLabel": "Pooled",
             "usageLabel": "Usage",
             "evenPaceLabel": "Even pace",
