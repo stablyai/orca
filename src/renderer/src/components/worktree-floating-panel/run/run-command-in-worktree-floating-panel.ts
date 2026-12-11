@@ -12,10 +12,6 @@ import { subscribeToPtyData } from '../../terminal-pane/pty-transport/delivery/p
 import { subscribeToPtyExit } from '../../terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { canOfferWorktreeFloatingPanel } from '../worktree-floating-panel-availability'
 
-// POSIX shells Orca marks commands in (OSC 133); any other foreground shell gets a fresh tab,
-// since a command it never marks would never report finishing.
-const MARKED_POSIX_SHELLS = new Set(['bash', 'zsh'])
-
 // A shell a run is typing into or watching: a second run goes to a fresh tab, not into the first's command.
 const claimedPtyIds = new Set<string>()
 
@@ -40,9 +36,12 @@ function shellName(processName: string | null): string | null {
   return base ? base.replace(/\.exe$/, '') : null
 }
 
-/** Claims the panel's visible terminal when its shell waits at a prompt with nothing running. */
+/** Claims the panel's visible terminal when its shell waits at a prompt with nothing running. Only
+ *  bash and zsh: Orca marks their commands (OSC 133), and a command in a shell it does not mark
+ *  would never report finishing. */
 async function claimIdlePanelShell(
-  worktreeId: string
+  worktreeId: string,
+  command: string
 ): Promise<{ ptyId: string; shell: string } | null> {
   const state = useAppStore.getState()
   const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.floating === true)
@@ -58,8 +57,11 @@ async function claimIdlePanelShell(
     window.api.pty.getForegroundProcess(ptyId)
   ])
   const shell = shellName(foreground)
+  // A multi-line block is typed as one bracketed paste, which an older bash runs as garbage (macOS
+  // ships 3.2); a new tab runs it as a startup command instead.
+  const typable = shell === 'zsh' || (shell === 'bash' && !command.includes('\n'))
   // Checked again after the wait: another run may have claimed it meanwhile.
-  if (busy || !shell || !MARKED_POSIX_SHELLS.has(shell) || claimedPtyIds.has(ptyId)) {
+  if (busy || !typable || claimedPtyIds.has(ptyId)) {
     return null
   }
   claimedPtyIds.add(ptyId)
@@ -139,7 +141,7 @@ export function runCommandInWorktreeFloatingPanel(
     cancelStep = cancel
   }
   const finished = (async () => {
-    const idle = await claimIdlePanelShell(worktreeId)
+    const idle = await claimIdlePanelShell(worktreeId, command)
     if (cancelled) {
       if (idle) {
         claimedPtyIds.delete(idle.ptyId)
