@@ -121,6 +121,27 @@ A webhook lets any tool or script start the bot with a web request. Ask the bot 
 
 Treat a webhook's URL like a password: anyone who has it can start the automation. To require more than the URL, add a signing secret. If a URL leaks, use **Rotate key…** or **Delete hook…** on the webhook.
 
+### Grok Bot usage and plan drafts
+
+A host can opt into receiving Grok Bot's weekly usage reports and proposed plans at `POST /webhooks/grok`. The host validates Standard Webhooks signatures before it reads the JSON. Open **Usage** in the status bar to see the weekly report and **Grok plan drafts** to inspect proposals awaiting owner approval. The intake only stores drafts.
+
+Configure these environment variables on the host running Orca.
+
+| Variable                        | Value                                                           |
+| ------------------------------- | --------------------------------------------------------------- |
+| `ORCA_GROK_HTTPS_PORT`          | HTTPS listening port. Leave it unset to disable the endpoint.   |
+| `ORCA_GROK_HTTPS_HOST`          | Bind address. Defaults to `127.0.0.1`.                          |
+| `ORCA_GROK_TLS_CERT_FILE`       | Path to the PEM certificate.                                    |
+| `ORCA_GROK_TLS_KEY_FILE`        | Path to the PEM private key.                                    |
+| `ORCA_GROK_WEBHOOK_SECRET_FILE` | Path to a file containing the Standard Webhooks signing secret. |
+
+Every JSON request includes a unique `request_id` and one supported event kind.
+
+- `grok_usage_update` takes `used_percent` (0–100), `reset_at` and `updated_at` as ISO 8601 timestamps with `+09:00`, and an optional `note`.
+- `plan_draft_create` takes `title`, `summary`, and `details` as text and an optional `priority` as text or a number.
+
+The host responds with HTTP 200 for accepted events and retries of a previously accepted request ID. Sign each delivery with a fresh signature timestamp and send the same request ID when retrying.
+
 ## Other apps and tools
 
 - **Composio:** for apps Orca doesn't connect itself, such as Outlook, Notion or HubSpot, add your own Composio key. Your app sign-ins are held by Composio, and Orca keeps the key; the bot never sees it.

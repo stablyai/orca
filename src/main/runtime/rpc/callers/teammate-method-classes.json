@@ -1306,6 +1306,8 @@
     "updater.restartImpact",
     "usage.call",
     "webhooks.call",
+    "webhooks.grokDrafts",
+    "webhooks.grokUsage",
     "workspaceCleanup.codexHistoryDiskUsage",
     "workspaceCleanup.deleteOldOrcaChats",
     "workspaceCleanup.getCachedScan",

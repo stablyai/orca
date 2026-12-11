@@ -1,4 +1,21 @@
 {
+  "grokIntake": {
+    "defaultNote": "Weekly quota · shared across apps",
+    "dateTimeJst": "{{timestamp}} JST",
+    "weeklyUsage": "Grok (weekly limit)",
+    "notReceived": "No update yet",
+    "nextReset": "Next reset",
+    "lastUpdated": "Last updated",
+    "note": "Note",
+    "drafts": "Grok plan drafts",
+    "loading": "Loading…",
+    "loadError": "Could not load",
+    "emptyDrafts": "No drafts yet",
+    "pendingApproval": "Awaiting owner approval (draft)",
+    "priority": "Priority {{priority}}",
+    "newest": "Newest",
+    "older": "Older"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

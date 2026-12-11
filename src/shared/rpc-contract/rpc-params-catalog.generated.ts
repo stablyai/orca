@@ -1159,6 +1159,7 @@ import {
 } from './terminal/terminal-viewport-schemas-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
+  GrokDraftsList,
   WebhookCallShow,
   WebhookCalls,
   WebhookCard,
@@ -2530,6 +2531,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.card': WebhookCard,
   'webhooks.check': WebhookCheck,
   'webhooks.delete': WebhookDelete,
+  'webhooks.grokDrafts': GrokDraftsList,
+  'webhooks.grokUsage': null,
   'webhooks.list': WebhooksList,
   'webhooks.pause': WebhookPause,
   'webhooks.reveal': WebhookReveal,

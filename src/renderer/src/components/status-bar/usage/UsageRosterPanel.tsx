@@ -201,7 +201,8 @@ export function UsageRosterPanel({
   onManageAccounts,
   onUsageDetails,
   actionsAvailable = true,
-  renderRow
+  renderRow,
+  extraRows
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
@@ -216,6 +217,7 @@ export function UsageRosterPanel({
   canSignIn: (provider: ProviderId) => boolean
   onManageAccounts: () => void
   actionsAvailable?: boolean
+  extraRows?: React.ReactNode
   onUsageDetails: () => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (
@@ -366,6 +368,7 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
+      {extraRows}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}

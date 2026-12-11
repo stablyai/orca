@@ -167,3 +167,7 @@ export type WebhookSampleParams = z.infer<typeof WebhookSample>
 export type WebhookPauseParams = z.infer<typeof WebhookPause>
 export type WebhookDeleteParams = z.infer<typeof WebhookDelete>
 export type WebhookRotateParams = z.infer<typeof WebhookRotate>
+
+export const GrokDraftsList = lazyZodSchema(() =>
+  z.object({ before: z.int().positive().optional() })
+)
