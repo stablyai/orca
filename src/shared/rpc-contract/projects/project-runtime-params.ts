@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalPlainString, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -185,12 +185,12 @@ export const ProjectHostSetupUpdate = lazyZodSchema(() =>
     updates: z.object({
       displayName: OptionalString,
       path: OptionalString,
-      worktreeBasePath: OptionalString,
+      worktreeBasePath: OptionalPlainString,
       setupState: z.enum(['ready', 'not-set-up', 'setting-up', 'error', 'unsupported']).optional(),
       setupMethod: z
         .enum(['legacy-repo', 'imported-existing-folder', 'cloned', 'provisioned'])
         .optional(),
-      gitUsername: OptionalString,
+      gitUsername: OptionalPlainString,
       kind: z.enum(['git', 'folder']).optional()
     })
   })

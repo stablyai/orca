@@ -11,6 +11,7 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
+import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
@@ -22,6 +23,13 @@ export function renderAccountsUsageSections(options: {
   accountOwnerKey: string
   isRemoteAccountScope: boolean
   readsOwnerGrokCursor: boolean
+  remoteCliUsage?: {
+    environmentId: string
+    hostLabel: string
+    rateLimits: RateLimitState | null
+    loaded: boolean
+    onRefreshed: (provider: 'cursor' | 'copilot', next: RateLimitState | null) => void
+  } | null
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
   usageCredentialHostNamed: boolean
@@ -35,6 +43,7 @@ export function renderAccountsUsageSections(options: {
     accountOwnerKey,
     isRemoteAccountScope,
     readsOwnerGrokCursor,
+    remoteCliUsage,
     usageCredentialHost,
     usageCredentialHostNamed,
     usageHostSettings,
@@ -53,12 +62,37 @@ export function renderAccountsUsageSections(options: {
         recordFeatureInteraction={recordFeatureInteraction}
       />
     ) : null,
-    readsOwnerGrokCursor && matchesSettingsSearch(searchQuery, getAccountsCursorSearchEntries()) ? (
-      <CursorAccountsSection key="cursor" />
+    matchesSettingsSearch(searchQuery, getAccountsCursorSearchEntries()) ? (
+      readsOwnerGrokCursor ? (
+        <CursorAccountsSection key="cursor" />
+      ) : remoteCliUsage ? (
+        <RemoteCliUsageAccountsSection
+          key={`cursor:${accountOwnerKey}`}
+          provider="cursor"
+          environmentId={remoteCliUsage.environmentId}
+          hostLabel={remoteCliUsage.hostLabel}
+          usage={remoteCliUsage.rateLimits?.cursor ?? null}
+          authConfigured={remoteCliUsage.rateLimits?.cursorAuthConfigured === true}
+          loaded={remoteCliUsage.loaded}
+          onRefreshed={(next) => remoteCliUsage.onRefreshed('cursor', next)}
+        />
+      ) : null
     ) : null,
-    readsOwnerGrokCursor &&
     matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries()) ? (
-      <CopilotAccountsSection key="copilot" />
+      readsOwnerGrokCursor ? (
+        <CopilotAccountsSection key="copilot" />
+      ) : remoteCliUsage ? (
+        <RemoteCliUsageAccountsSection
+          key={`copilot:${accountOwnerKey}`}
+          provider="copilot"
+          environmentId={remoteCliUsage.environmentId}
+          hostLabel={remoteCliUsage.hostLabel}
+          usage={remoteCliUsage.rateLimits?.copilot ?? null}
+          authConfigured={remoteCliUsage.rateLimits?.copilotAuthConfigured === true}
+          loaded={remoteCliUsage.loaded}
+          onRefreshed={(next) => remoteCliUsage.onRefreshed('copilot', next)}
+        />
+      ) : null
     ) : null,
     matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
       <ZcodePlanAccountsSection

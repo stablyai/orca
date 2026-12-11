@@ -16,6 +16,8 @@ import {
   growSpacedPathRanges
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { withTerminalLineSuffix } from './terminal-file-link-line-suffix'
+import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
 export type ParsedTerminalFileLink = {
@@ -36,10 +38,11 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // Two passes match VSCode's split: separator paths, plus conservative bare
 // filename tokens that only become links if they resolve against the cwd.
 
-// Match separator paths with optional :line:col; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/]`
+// Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
+const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
+const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
 const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
-const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
@@ -51,6 +54,28 @@ const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
   `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
   'gu'
 )
+
+const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
+// Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.
+const SCOPE_NAME_ROOT_REGEX = new RegExp(String.raw`^(?!\.)${RELATIVE_WORD_ROOT}`, 'u')
+
+function readScopedPackageRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const markIndex = range.startIndex - 1
+  if (lineText[markIndex] !== '@') {
+    return null
+  }
+  const before = lineText[markIndex - 1]
+  if (
+    (before !== undefined && !SCOPE_MARK_BOUNDARY_PATTERN.test(before)) ||
+    !SCOPE_NAME_ROOT_REGEX.test(range.text)
+  ) {
+    return null
+  }
+  return { text: `@${range.text}`, startIndex: markIndex, endIndex: range.endIndex }
+}
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
@@ -103,7 +128,9 @@ function detectLocalPathLinks(
     const unglued = trimGluedNonAsciiProse(range)
     // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
     const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
-    for (const reading of [unglued, proseCut]) {
+    // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
+    const scoped = readScopedPackageRange(lineText, range)
+    for (const reading of [unglued, proseCut, scoped]) {
       const readingLink = reading ? toParsedTerminalFileLink(reading) : null
       if (readingLink) {
         spacedPaths.push(readingLink)
@@ -152,7 +179,7 @@ export function extractTerminalFileLinkReadings(
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
   const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
-    withToolLineSuffix(withQuotedLineSuffix(link, markdown.remainingText), markdown.remainingText)
+    withTerminalLineSuffix(link, markdown.remainingText)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
@@ -174,73 +201,6 @@ export function extractTerminalFileLinks(
   windowsHost = false
 ): ParsedTerminalFileLink[] {
   return extractTerminalFileLinkReadings(lineText, windowsHost).links
-}
-
-// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
-// Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
-const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
-const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
-const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
-
-function withQuotedLineSuffix(
-  link: ParsedTerminalFileLink,
-  lineText: string
-): ParsedTerminalFileLink {
-  if (link.line !== null) {
-    return link
-  }
-  QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
-  const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
-  if (!match) {
-    return link
-  }
-  const line = Number(match[1] ?? match[2]) || null
-  if (line === null) {
-    return link
-  }
-  const column = Number(match[3]) || null
-  // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
-  if (
-    match[2] !== undefined &&
-    column === null &&
-    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
-    JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
-  ) {
-    return link
-  }
-  return { ...link, line, column }
-}
-
-// .NET stack frames print `Program.cs:line 12`; Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
-const TOOL_LINE_SUFFIX_REGEX = /:line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
-const LINE_WORD = ':line'
-
-function withToolLineSuffix(
-  link: ParsedTerminalFileLink,
-  lineText: string
-): ParsedTerminalFileLink {
-  if (link.line !== null) {
-    return link
-  }
-  // Why: growing a spaced path (`C:\My App\a.cs:line 12`) takes `:line` into its last word.
-  const swallowed = link.pathText.endsWith(LINE_WORD) ? LINE_WORD.length : 0
-  TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
-  const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
-  if (!match) {
-    return link
-  }
-  const line = Number(match[1] ?? match[2]) || null
-  if (line === null) {
-    return link
-  }
-  return {
-    ...link,
-    pathText: link.pathText.slice(0, link.pathText.length - swallowed),
-    endIndex: link.endIndex - swallowed,
-    displayText: link.displayText.slice(0, link.displayText.length - swallowed),
-    line,
-    column: Number(match[3]) || null
-  }
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {

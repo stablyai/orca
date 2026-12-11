@@ -56,7 +56,7 @@ export function WorkerDockGlyph({
       ) : glyph === 'running' && chip ? (
         <WorkerDockDotGrid />
       ) : glyph === 'running' ? (
-        <AgentWorkingSpinner className="size-2.5" />
+        <AgentWorkingSpinner size={10} />
       ) : (
         <span
           className={cn(

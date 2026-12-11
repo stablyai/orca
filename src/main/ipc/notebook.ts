@@ -9,6 +9,7 @@ import {
 } from './filesystem/access/local-file-access-resolution'
 import { createSenderScopedRequestCancellations } from './renderer-requests/sender-scoped-request-cancellation'
 import { startNotebookKernel, type NotebookKernel } from '../notebook/notebook-kernel'
+import { trackRunningNotebookKernel } from '../notebook/running-notebook-kernels'
 import {
   createNotebookVenv,
   describePython,
@@ -18,6 +19,7 @@ import {
 import { notebookVenvParent } from '../../shared/editor/notebooks/notebook-venv-location'
 import type {
   CreateVenvResult,
+  KernelFrame,
   KernelFrameEvent,
   KernelStartResult,
   PythonEnvironment,
@@ -92,19 +94,32 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
         }
         const kernels = kernelsOf(owner)
         kernels.get(args.filePath)?.shutdown()
+        const sendFrame = (frame: KernelFrame): void => {
+          if (!owner.isDestroyed()) {
+            owner.send('notebook:kernelFrame', {
+              filePath: args.filePath,
+              frame
+            } satisfies KernelFrameEvent)
+          }
+        }
         const { kernel, ready, exited } = startNotebookKernel({
           python: args.python,
           cwd,
-          onFrame: (frame) => {
-            if (!owner.isDestroyed()) {
-              owner.send('notebook:kernelFrame', {
-                filePath: args.filePath,
-                frame
-              } satisfies KernelFrameEvent)
+          onFrame: sendFrame
+        })
+        kernels.set(args.filePath, kernel)
+        trackRunningNotebookKernel({
+          cwd,
+          python: args.python,
+          exited,
+          shutdown: () => {
+            kernel.shutdown()
+            // A requested shutdown sends no exit frame; a superseded kernel must not mark its replacement dead.
+            if (kernels.get(args.filePath) === kernel) {
+              sendFrame({ type: 'exit', detail: '' })
             }
           }
         })
-        kernels.set(args.filePath, kernel)
         void exited.then(() => {
           if (kernels.get(args.filePath) === kernel) {
             kernels.delete(args.filePath)
