@@ -214,6 +214,7 @@ function HarnessSwitcherBody({
     <AgentLaunchPickerDropdown
       entries={chatEntries}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
+      keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
       draftScope={draftScope}
       disabled={harnessSwitch.switching || writing}
