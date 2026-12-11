@@ -78,6 +78,20 @@ export type PRWatchStorage = {
   write<O extends PRWatchEffect>(operation: O): Promise<PRWatchEffectValues[O['kind']]>
 }
 
+const EMPTY_PR_WATCH_READ_FACTORIES: { [K in PRWatchRead['kind']]: () => PRWatchReadValues[K] } = {
+  due: () => [],
+  next: () => null,
+  heads: () => [],
+  'oldest-delivery': () => null,
+  'has-delivery': () => false,
+  'owed-chats': () => [],
+  'watch-chats': () => []
+}
+
+function emptyPRWatchReadResult<K extends PRWatchRead['kind']>(kind: K): PRWatchReadValues[K] {
+  return EMPTY_PR_WATCH_READ_FACTORIES[kind]()
+}
+
 export function prWatchStorage(database: JournalSqlDatabase): PRWatchStorage {
   return {
     get readOnly() {
@@ -87,6 +101,10 @@ export function prWatchStorage(database: JournalSqlDatabase): PRWatchStorage {
       return database.isClosed
     },
     async read<O extends PRWatchRead>(operation: O): Promise<PRWatchReadValues[O['kind']]> {
+      if (database.isPrWatchKnownEmpty?.()) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EMPTY_PR_WATCH_READ_FACTORIES maps each PRWatchRead kind to its exact PRWatchReadValues return type.
+        return emptyPRWatchReadResult(operation.kind) as PRWatchReadValues[O['kind']]
+      }
       const result = await database.readers.database({ kind: 'pr-watch', operation })
       if (result.kind !== 'pr-watch') {
         throw new Error('missing PR-watch read result')

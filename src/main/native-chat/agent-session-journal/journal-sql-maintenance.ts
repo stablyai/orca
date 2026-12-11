@@ -45,6 +45,9 @@ import {
   readForgottenJournalChats
 } from './journal-forgotten-chats'
 import { readDeletedChats } from './journal-deleted-chats'
+import { readPRWatchChatIds } from '../../github/pr-watch/pr-watch-tables'
+import { readPRPendingDeliveryChatIds } from '../../github/pr-watch/pr-check-event-tables'
+import { nextPRPendingActionAt } from '../../github/pr-watch/pr-pending-actions'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
@@ -62,7 +65,10 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
-import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
+import {
+  readJournalConnectorReplies,
+  updateJournalConnectorAcknowledgement
+} from './connector-replies/journal-connector-replies-read'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
@@ -213,6 +219,11 @@ export function applyJournalSqlMaintenance(
         db.prepare('SELECT 1 FROM journal_chat_state LIMIT 1').get() === undefined &&
         readForgottenJournalChats(db, null).length === 0 &&
         pendingJournalLegacyCompares(db, null).length === 0
+      const prWatchEmpty =
+        readPRWatchChatIds(db).length === 0 &&
+        readPRPendingDeliveryChatIds(db).length === 0 &&
+        nextPRPendingActionAt(db, 0) === null
+      const connectorRepliesEmpty = readJournalConnectorReplies(db).length === 0
       return {
         kind: 'records',
         records: {
@@ -220,7 +231,9 @@ export function applyJournalSqlMaintenance(
           sessionTabs: records.sessionTabs?.entries() ?? null,
           backgroundSessions: storedAgentSessionBackground(records.sessionTabs),
           deletedChats,
-          emptyForStartupMaintenance
+          emptyForStartupMaintenance,
+          prWatchEmpty,
+          connectorRepliesEmpty
         }
       }
     }

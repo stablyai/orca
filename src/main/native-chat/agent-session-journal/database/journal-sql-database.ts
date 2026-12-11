@@ -38,8 +38,7 @@ export class JournalSqlDatabase {
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
   private closing: Promise<void> | undefined
   private closed = false
-  private installedDeletedChats: DeletedChat[] | undefined
-  private emptyAtInstall = false
+  private readonly startupCache = new journalEmptyImport.JournalStartupInstallCache()
 
   private constructor(
     private readonly writer: JournalSqlOwner,
@@ -104,14 +103,14 @@ export class JournalSqlDatabase {
   startMaintenance(): Promise<void> {
     return this.readOnly || this.closed
       ? Promise.resolve()
-      : this.maintenance.start(this.emptyAtInstall ? { skipInitialSweep: true } : undefined)
+      : this.maintenance.start(
+          this.startupCache.emptyAtInstall ? { skipInitialSweep: true } : undefined
+        )
   }
 
-  consumeInstalledDeletedChats(): DeletedChat[] | null {
-    const cached = this.installedDeletedChats
-    this.installedDeletedChats = undefined
-    return cached ?? null
-  }
+  consumeInstalledDeletedChats = (): DeletedChat[] | null => this.startupCache.consumeDeletedChats()
+  isPrWatchKnownEmpty = (): boolean => this.startupCache.prWatchEmpty
+  isConnectorRepliesKnownEmpty = (): boolean => this.startupCache.connectorRepliesEmpty
 
   stopMaintenance(): void {
     this.maintenance.stop()
@@ -187,15 +186,16 @@ export class JournalSqlDatabase {
   }
 
   private restoreRecordTabs(stored: JournalSqlStoredRecords): LoadedAgentSessionStoreState {
+    this.startupCache.capture(stored)
     const {
       backgroundSessions,
       sessionTabs,
-      deletedChats,
-      emptyForStartupMaintenance,
+      deletedChats: _d,
+      emptyForStartupMaintenance: _e,
+      prWatchEmpty: _p,
+      connectorRepliesEmpty: _c,
       ...records
     } = stored
-    this.installedDeletedChats = deletedChats ?? this.installedDeletedChats
-    this.emptyAtInstall = emptyForStartupMaintenance ?? this.emptyAtInstall
     return {
       ...records,
       sessionTabs: sessionTabs && agentSessionTabTableFromStored(sessionTabs, backgroundSessions)
@@ -287,6 +287,7 @@ export class JournalSqlDatabase {
 
   effects(effects: readonly JournalWriterEffect[]): Promise<JournalWriterEffectResult[]> {
     this.assertOpen()
+    this.startupCache.invalidateWrites()
     const release = this.activity.hold()
     return this.writer.effects(effects).finally(release)
   }
@@ -297,6 +298,7 @@ export class JournalSqlDatabase {
     run: (writer: Pick<JournalSqlOwner, 'write' | 'effects' | 'maintain'>) => T | Promise<T>
   ): Promise<T> {
     this.assertOpen()
+    this.startupCache.invalidateWrites()
     const release = this.activity.hold()
     const result = (this.sessions.get(sessionId) ?? Promise.resolve()).then(() => run(this.writer))
     const settled = result

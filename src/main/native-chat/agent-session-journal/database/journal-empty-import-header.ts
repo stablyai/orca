@@ -3,6 +3,34 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import type { JournalDomainImportHeader } from '../journal-domain-import'
 import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalWriterCommit } from '../journal-writer-changes'
+import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
+import type { DeletedChat } from '../../chat-deletion/deleted-chats'
+
+/** Tracks startup-empty table flags captured during `records-install` to avoid spawning reader utility processes. */
+export class JournalStartupInstallCache {
+  private deletedChats: DeletedChat[] | undefined
+  emptyAtInstall = false
+  prWatchEmpty = false
+  connectorRepliesEmpty = false
+
+  capture(stored: JournalSqlStoredRecords): void {
+    this.deletedChats = stored.deletedChats ?? this.deletedChats
+    this.emptyAtInstall = stored.emptyForStartupMaintenance ?? this.emptyAtInstall
+    this.prWatchEmpty = stored.prWatchEmpty ?? this.prWatchEmpty
+    this.connectorRepliesEmpty = stored.connectorRepliesEmpty ?? this.connectorRepliesEmpty
+  }
+
+  consumeDeletedChats(): DeletedChat[] | null {
+    const cached = this.deletedChats
+    this.deletedChats = undefined
+    return cached ?? null
+  }
+
+  invalidateWrites(): void {
+    this.prWatchEmpty = false
+    this.connectorRepliesEmpty = false
+  }
+}
 
 export function createEmptyJournalImportHeader(
   identity: AgentSessionJournalIdentity
