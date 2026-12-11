@@ -37570,7 +37570,9 @@
       "reload": "Reload",
       "cancel": "Cancel",
       "save": "Save channels",
-      "tokenRefused": "Slack refused that token. Generate a new one and paste it."
+      "tokenRefused": "Slack refused that token. Generate a new one and paste it.",
+      "linkFoot": "It answers people who linked their Slack account in Orca, under Settings › Orca account › Linked accounts.",
+      "linkYours": "Link yours"
     },
     "status": {
       "on": "On",

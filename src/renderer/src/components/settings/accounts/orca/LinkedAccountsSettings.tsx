@@ -18,7 +18,10 @@ import {
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
 import { BOT_DISCORD_OFF } from '../../../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_LINK_SOURCES,
@@ -27,6 +30,7 @@ import {
 } from '../../../../../../shared/connectors/connector-links-contract'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useCloudBotsAccess } from '@/components/cloud-bots/use-cloud-bots-access'
 
 function linksErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
@@ -83,9 +87,15 @@ function useTrip(
 
 type LinkedAccountsProps = { hostId: ExecutionHostId; hostName: string | null }
 
-/** Hidden, and never asks the host, until this account's Orca Cloud takes shares. */
+/**
+ * Hidden, and never asks the host, until this account's Orca Cloud takes shares, or, on this
+ * computer, until it has Orca Cloud bots: a cloud bot only takes a Slack request from someone whose
+ * Slack account is linked here, so its people need Link whether or not team sharing is offered.
+ */
 export function LinkedAccountsSettings(props: LinkedAccountsProps): React.JSX.Element | null {
-  return useTeamSharingOffered() ? <LinkedAccountsSection {...props} /> : null
+  const sharing = useTeamSharingOffered()
+  const cloudBots = useCloudBotsAccess() !== 'off' && props.hostId === LOCAL_EXECUTION_HOST_ID
+  return sharing || cloudBots ? <LinkedAccountsSection {...props} /> : null
 }
 
 function LinkedAccountsSection({
