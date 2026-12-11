@@ -823,6 +823,21 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} öğe"
+    },
+    "signInImport": {
+      "title": "{{browser}} içinde {{site}} oturumunuz açık mı?",
+      "detail": "Bu oturumu burada kullanmak için {{site}} çerezlerini {{browser}} ({{profile}}) üzerinden içe aktarın. Diğer siteler değişmez.",
+      "never": "Bu site için sorma",
+      "importing": "İçe aktarılıyor…",
+      "retry": "Tekrar dene",
+      "import": "{{browser}} üzerinden içe aktar",
+      "notNow": "Şimdi değil",
+      "imported_one": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
+      "imported_other": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
+      "importedCount_one": "{{browser}} üzerinden {{countLabel}} {{site}} çerezi içe aktarıldı",
+      "importedCount_other": "{{browser}} üzerinden {{countLabel}} {{site}} çerezi içe aktarıldı",
+      "settingLabel": "Oturum açma sayfalarında oturum içe aktarmayı öner",
+      "settingDescription": "Bir oturum açma sayfası açıldığında ve bu bilgisayardaki başka bir tarayıcıda o site için daha yeni çerezler varsa, yalnızca o siteyi içe aktarmayı önerir."
     }
   },
   "editor": {

@@ -1844,6 +1844,23 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} elementos"
+    },
+    "signInImport": {
+      "title": "Conectado a {{site}} no {{browser}}?",
+      "detail": "Importe os cookies de {{site}} do {{browser}} ({{profile}}) para usar esse login aqui. Os outros sites não mudam.",
+      "never": "Não perguntar para este site",
+      "importing": "Importando…",
+      "retry": "Tentar novamente",
+      "import": "Importar do {{browser}}",
+      "notNow": "Agora não",
+      "imported_one": "{{count}} cookie de {{site}} importado do {{browser}}",
+      "imported_many": "{{count}} cookies de {{site}} importados do {{browser}}",
+      "imported_other": "{{count}} cookies de {{site}} importados do {{browser}}",
+      "importedCount_one": "{{countLabel}} cookie de {{site}} importado do {{browser}}",
+      "importedCount_many": "{{countLabel}} cookies de {{site}} importados do {{browser}}",
+      "importedCount_other": "{{countLabel}} cookies de {{site}} importados do {{browser}}",
+      "settingLabel": "Sugerir importar logins em páginas de login",
+      "settingDescription": "Quando uma página de login abre e outro navegador deste computador tem cookies mais recentes desse site, oferece importar apenas esse site."
     }
   },
   "settings": {

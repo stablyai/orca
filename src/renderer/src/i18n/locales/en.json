@@ -883,6 +883,21 @@
     },
     "popup": {
       "unknownOrigin": "unknown"
+    },
+    "signInImport": {
+      "title": "Signed in to {{site}} in {{browser}}?",
+      "detail": "Import {{site}} cookies from {{browser}} ({{profile}}) to use that login here. Other sites stay as they are.",
+      "never": "Don’t ask for this site",
+      "importing": "Importing…",
+      "retry": "Try again",
+      "import": "Import from {{browser}}",
+      "notNow": "Not now",
+      "imported_one": "Imported {{count}} {{site}} cookie from {{browser}}",
+      "imported_other": "Imported {{count}} {{site}} cookies from {{browser}}",
+      "importedCount_one": "Imported {{countLabel}} {{site}} cookie from {{browser}}",
+      "importedCount_other": "Imported {{countLabel}} {{site}} cookies from {{browser}}",
+      "settingLabel": "Suggest importing logins on sign-in pages",
+      "settingDescription": "When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site."
     }
   },
   "editor": {

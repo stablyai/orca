@@ -885,6 +885,25 @@
         "warning": "Импортировано с предупреждениями",
         "error": "Ошибка импорта"
       }
+    },
+    "signInImport": {
+      "title": "Вы вошли на {{site}} в {{browser}}?",
+      "detail": "Импортируйте файлы cookie {{site}} из {{browser}} ({{profile}}), чтобы использовать этот вход здесь. Другие сайты не изменятся.",
+      "never": "Не спрашивать для этого сайта",
+      "importing": "Импорт…",
+      "retry": "Повторить",
+      "import": "Импортировать из {{browser}}",
+      "notNow": "Не сейчас",
+      "imported_one": "Импортировано файлов cookie {{site}} из {{browser}}: {{count}}",
+      "imported_few": "Импортировано файлов cookie {{site}} из {{browser}}: {{count}}",
+      "imported_many": "Импортировано файлов cookie {{site}} из {{browser}}: {{count}}",
+      "imported_other": "Импортировано файлов cookie {{site}} из {{browser}}: {{count}}",
+      "importedCount_one": "Импортировано файлов cookie {{site}} из {{browser}}: {{countLabel}}",
+      "importedCount_few": "Импортировано файлов cookie {{site}} из {{browser}}: {{countLabel}}",
+      "importedCount_many": "Импортировано файлов cookie {{site}} из {{browser}}: {{countLabel}}",
+      "importedCount_other": "Импортировано файлов cookie {{site}} из {{browser}}: {{countLabel}}",
+      "settingLabel": "Предлагать импорт входа на страницах входа",
+      "settingDescription": "Когда открывается страница входа, а у другого браузера на этом компьютере есть более новые файлы cookie этого сайта, предлагать импортировать только этот сайт."
     }
   },
   "editor": {

@@ -823,6 +823,21 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} Elemente"
+    },
+    "signInImport": {
+      "title": "In {{browser}} bei {{site}} angemeldet?",
+      "detail": "Importiere die Cookies von {{site}} aus {{browser}} ({{profile}}), um diese Anmeldung hier zu nutzen. Andere Websites bleiben unverändert.",
+      "never": "Für diese Website nicht mehr fragen",
+      "importing": "Wird importiert…",
+      "retry": "Erneut versuchen",
+      "import": "Aus {{browser}} importieren",
+      "notNow": "Nicht jetzt",
+      "imported_one": "{{count}} Cookie von {{site}} aus {{browser}} importiert",
+      "imported_other": "{{count}} Cookies von {{site}} aus {{browser}} importiert",
+      "importedCount_one": "{{countLabel}} Cookie von {{site}} aus {{browser}} importiert",
+      "importedCount_other": "{{countLabel}} Cookies von {{site}} aus {{browser}} importiert",
+      "settingLabel": "Import von Anmeldungen auf Anmeldeseiten vorschlagen",
+      "settingDescription": "Wenn sich eine Anmeldeseite öffnet und ein anderer Browser auf diesem Computer neuere Cookies für diese Website hat, wird angeboten, nur diese Website zu importieren."
     }
   },
   "editor": {
