@@ -132,29 +132,52 @@ describe('a newly listed relayed WSL host’s project refresh', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('holds a read again once the admitted stream errors, or a new stream opens', async () => {
+  it('holds a read again once the admitted stream is retired, until the next stream is admitted', async () => {
+    // The machine left contact and its stream was retired: unsubscribed, with no close to follow.
     const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const first = sentStream()
+    const subscription = await follow(RELAYED, ends, first.open)
+    first.admit()
+    subscription.unsubscribe()
+    // On reconnect the stale list asks for a refresh before a new stream is followed.
     const refresh = vi.fn()
-    const errored = sentStream()
-    await follow(RELAYED, ends, errored.open)
-    errored.admit()
-    errored.fail(new Error('reset'))
     follow.afterAdmission(RELAYED, refresh)
     expect(refresh).not.toHaveBeenCalled()
+    await follow(RELAYED, ends, sentStream().open)
+    expect(refresh).not.toHaveBeenCalled()
+  })
 
+  it('keeps a stream admitted through an error, since a stream outlives its errors', async () => {
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const refresh = vi.fn()
+    const stream = sentStream()
+    await follow(RELAYED, ends, stream.open)
+    // An error before its `ready` (a retained SSH state it could not read, a transport hiccup)...
+    stream.fail(new Error('hiccup'))
+    follow.afterAdmission(RELAYED, refresh)
+    expect(refresh).not.toHaveBeenCalled()
+    // ...and the same stream's later `ready` still runs the held read.
+    stream.admit()
+    expect(refresh).toHaveBeenCalledOnce()
+    stream.fail(new Error('hiccup'))
+    follow.afterAdmission(RELAYED, refresh)
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('holds a read again once a new stream replaces the admitted one', async () => {
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const refresh = vi.fn()
     const replaced = sentStream()
     await follow(RELAYED, ends, replaced.open)
     replaced.admit()
-    expect(refresh).toHaveBeenCalledOnce()
-    // A newer stream replaces it before its own admission; the read waits for that one.
     const next = sentStream()
     await follow(RELAYED, ends, next.open)
     follow.afterAdmission(RELAYED, refresh)
-    expect(refresh).toHaveBeenCalledOnce()
-    // The replaced stream's late end does not touch the newer stream.
+    expect(refresh).not.toHaveBeenCalled()
+    // The replaced stream's late close does not touch the newer stream.
     replaced.close()
     next.admit()
-    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledOnce()
   })
 
   it('passes a stream’s close and error on to the subscriber', async () => {
