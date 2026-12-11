@@ -163,20 +163,12 @@ function hasSurroundingQuotesOrExtraText(trimmed: string): boolean {
   if (pairIndex === 0 && /['"`>]$/.test(trimmed)) {
     return true
   }
-  if (trimmed.length >= 2) {
-    const first = trimmed[0]
-    const last = trimmed.at(-1)
-    const isMatchingWrapper =
-      (first === "'" && last === "'") ||
-      (first === '"' && last === '"') ||
-      (first === '`' && last === '`') ||
-      (first === '<' && last === '>')
-    if (isMatchingWrapper) {
-      const inner = trimmed.slice(1, -1).trim()
-      if (inner.toLowerCase().startsWith('orca://') || /^eyJ[A-Za-z0-9+/_-]{8,}/.test(inner)) {
-        return true
-      }
-    }
+  const unwrapped = trimmed.replace(/^['"`<]+|['"`>]+$/g, '').trim()
+  if (
+    unwrapped !== trimmed &&
+    (unwrapped.toLowerCase().startsWith('orca://') || /^eyJ[A-Za-z0-9+/_-]{8,}/.test(unwrapped))
+  ) {
+    return true
   }
   return false
 }

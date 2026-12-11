@@ -32,8 +32,18 @@ describe('parseHostAccessLink', () => {
   })
 
   it('distinguishes copy/paste and payload failure modes instead of collapsing them to invalid-input', () => {
+    const bareValidCode = validLink.slice('orca://pair?code='.length)
     expect(parseHostAccessLink(validLink)).toMatchObject({ ok: true })
+    expect(parseHostAccessLink(bareValidCode)).toMatchObject({ ok: true })
     expect(parseHostAccessLink(`'${validLink}'`)).toMatchObject({
+      ok: false,
+      kind: 'extra-text-or-quotes'
+    })
+    expect(parseHostAccessLink(`${bareValidCode}'`)).toMatchObject({
+      ok: false,
+      kind: 'extra-text-or-quotes'
+    })
+    expect(parseHostAccessLink(`'${bareValidCode}`)).toMatchObject({
       ok: false,
       kind: 'extra-text-or-quotes'
     })
