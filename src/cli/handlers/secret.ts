@@ -1,6 +1,7 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { SECRET_LIST_HANDLERS } from './secret-list'
 import {
   SECRET_REQUEST_ERRORS,
   SECRET_REQUEST_REASON_MAX,
@@ -160,14 +161,24 @@ export function parseSecretRequestWait(value: string | boolean | undefined): num
   return Math.min(seconds, MAX_WAIT_SEC)
 }
 
+/** `workspace` is the CLI's word for the thread scope; `repo` is the older name of `project`. */
 function parseScope(value: string | undefined): SecretRequestScope | undefined {
-  if (value === undefined || value === 'personal' || value === 'repo') {
-    return value
+  switch (value) {
+    case undefined:
+    case 'personal':
+    case 'project':
+      return value
+    case 'repo':
+      return 'project'
+    case 'workspace':
+      return 'thread'
+    default:
+      throw new RuntimeClientError('invalid_argument', '--scope is workspace, personal or project')
   }
-  throw new RuntimeClientError('invalid_argument', '--scope is personal or repo')
 }
 
 export const SECRET_HANDLERS: Record<string, CommandHandler> = {
+  ...SECRET_LIST_HANDLERS,
   'secret request': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     const reason = getRequiredStringFlag(flags, 'reason').trim()

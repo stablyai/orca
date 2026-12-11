@@ -1255,6 +1255,7 @@
     "runtime.automaticWork.status",
     "runtime.clientEvents.claimLegacyJournalRetirement",
     "runtimeEnvironment.wakeRecipeVm",
+    "secrets.list",
     "secrets.request",
     "secrets.requestStatus",
     "secrets.resolveRequest",

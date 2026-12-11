@@ -1252,6 +1252,7 @@ import {
   WorktreeTeardownMissingTerminalsParams
 } from './workspaces/worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './workspaces/worktree-provisioned-root-params'
+import { SecretsListParamsSchema } from '../secret-list-contract'
 import {
   SecretsRequestIdParamsSchema,
   SecretsRequestParamsSchema,
@@ -2433,6 +2434,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
+  'secrets.list': SecretsListParamsSchema,
   'secrets.request': SecretsRequestParamsSchema,
   'secrets.requestStatus': SecretsRequestIdParamsSchema,
   'secrets.resolveRequest': SecretsResolveRequestParamsSchema,

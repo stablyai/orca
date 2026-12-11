@@ -46,6 +46,7 @@ import { NETWORK_PORT_FORWARD_METHODS } from './workspace-ports/network-port-for
 import { RECIPE_VM_WAKE_METHODS } from './host-management/recipe-vm-wake'
 import { ORCA_CLOUD_DEVICE_ENROLLMENT_METHODS } from './orca-cloud/orca-cloud-device-enrollment'
 import { CLOUD_SSH_METHODS } from './cloud-ssh/cloud-ssh-methods'
+import { SECRET_LIST_METHODS } from './secrets/secret-list'
 import { SECRET_REQUEST_METHODS } from './secrets/secret-requests'
 import { LOCAL_COMMAND_METHODS } from './local-commands/local-command-methods'
 import { ENVIRONMENT_DOCTOR_METHODS } from './host-management/environment-doctor'
@@ -174,6 +175,7 @@ const SERVICE_RPC_METHODS = [
   ...RECIPE_VM_WAKE_METHODS,
   ...ORCA_CLOUD_DEVICE_ENROLLMENT_METHODS,
   ...SECRET_REQUEST_METHODS,
+  ...SECRET_LIST_METHODS,
   ...LOCAL_COMMAND_METHODS,
   ...CLOUD_SSH_METHODS,
   ...ENVIRONMENT_DOCTOR_METHODS,
