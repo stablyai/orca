@@ -1,126 +1,131 @@
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
-import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import type { BotRecentChatsSection } from './bot-recent-chats'
-import type { BotTurnNoteRead } from './bot-active-work'
-import { isRegisteredLookOpening } from './bot-look-around-runtime'
-import { createBotTurnAudience } from './bot-turn-audience'
-import { createBotTurnNotes } from './bot-turn-notes'
-import type { Bot } from '../../shared/bot-types'
-import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
-import type { BotChatRow } from '../../shared/bots/bot-chat-row'
-import type { BotItemMail } from './bot-items-schema'
-import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeFinishedBotChat } from './bot-finished-chat-close'
-import { botOfSession } from './bot-session-tabs'
-import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
-import { noteBotGroupMemberReply } from './bot-group-latest'
+import { join } from 'node:path'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryChange, isEmptyBotMemoryChange } from '../../shared/bot-memory-lines'
+import {
+  botMemoryTopicsKey,
+  botMemoryKnown,
+  botTurnFingerprint as fingerprint,
+  type BotMemoryTopics
+} from './bot-turn-memory-update'
+import { besideTurn, ownerOpened, turnOpenedAt, turnRows } from './bot-turn-rows'
+import { writesHomeFile } from './bot-turn-source'
+import { tagBotMemoryFile, type BotMemoryRecord } from './bot-memory-record'
+import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
+import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
+import type { BotTurnGiven as Given } from './bot-turn-given'
+import type { BotHomeFilesystem } from './bot-home'
+import type { BotFirstRun } from './bot-turn-context-types'
+import type { BotChatJournalRead } from './bot-turn-rows'
 
-/** A bot session's turn ended, its work too: settle the request it answered. */
-export function botTurnEnded(
-  runtime: OrcaRuntimeService,
+export async function processBotTurnEnded(
+  fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
+    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
   sessionId: string,
   turnId: string,
-  ended?: TurnEndedVerdict
-): void {
-  void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
-    .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
-    .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
-    .finally(() => {
-      const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
-      if (bot) {
-        void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
-          console.warn('[bots] could not close finished task chat', error)
-        )
+  entry: Given,
+  given: Map<string, Given>,
+  record: Pick<
+    BotMemoryRecord,
+    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
+  >,
+  chats: BotChatJournalRead,
+  firstRun: BotFirstRun,
+  update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void,
+  readTopics: (folder: string) => Promise<BotMemoryTopics>,
+  readItems: (
+    since: number | null
+  ) => Promise<{ head: number | null; items: AgentJournalMessageItem[] }>,
+  writeNote: (note: string) => void
+): Promise<string | undefined> {
+  const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
+  return await record.after(
+    entry.botId,
+    async (recorded) => {
+      const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
+      const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
+      const journal = await readItems(since)
+      const { items } = journal
+      const turn = since === null ? items : items.filter((item) => item.sequence > since)
+      if (turn.length === 0) {
+        return undefined
       }
-    })
-}
-
-/** A bot session's reply is final: raise its group room and note the reply there. */
-function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
-  markBotGroupRoomUnread(runtime, sessionId)
-  void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
-    console.warn('[bot-groups] could not note a reply for the sidebar', error)
+      if (ownerOpened(journal, turnId)) {
+        firstRun.ownerTurnEnded(entry.botId, sessionId)
+      }
+      const own = { sessionId, scannedThrough: since, turn }
+      const { label, alone } = besideTurn(own, turnOpenedAt(items, turnId), chats, () =>
+        [...given]
+          .filter(([id, other]) => id !== sessionId && other.botId === entry.botId)
+          .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough }))
+      )
+      const edited = turnRows(journal, turnId, turn).some(
+        ({ body }) => body.kind === 'tool-call' || body.kind === 'diff'
+      )
+      const topics = edited ? await readTopics(entry.folder) : new Map()
+      const hadTopics = given.get(sessionId)?.topics
+      if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
+        if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
+          update(sessionId, { topics })
+        }
+      }
+      const before = recorded ?? ''
+      const from = receiptAtStart?.version ?? entry.memoryRecord
+      const guard = await readdGuard(fs, entry, record, turn)
+      const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
+      const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
+      await writeBotTurnMemoryReceipt(
+        {
+          botId: entry.botId,
+          sessionId,
+          turnId,
+          items,
+          before: receiptAtStart,
+          memory: tagged?.text,
+          topics,
+          edited
+        },
+        record,
+        alone,
+        writeNote
+      )
+      if (!tagged) {
+        return undefined
+      }
+      const change = recorded === null ? null : botMemoryChange(recorded, tagged.text)
+      const by = !change || isEmptyBotMemoryChange(change) ? null : await label()
+      const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
+      const botWrote = (name: 'SOUL.md' | 'MEMORY.md'): boolean =>
+        since !== null && turn.some((item) => writesHomeFile(item.body, name))
+      const memory = fingerprint(tagged.text)
+      const changed =
+        memoryAtStart !== null &&
+        memory !== memoryAtStart &&
+        isEmptyBotMemoryChange(tagged.kept) &&
+        edited
+      const ranAlone = changed && (await alone())
+      const now = given.get(sessionId) ?? entry
+      const ownMemory =
+        ranAlone &&
+        now.memory !== null &&
+        memoryAtStart === now.memory &&
+        !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
+      update(sessionId, {
+        scannedThrough: scanned,
+        ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
+        ...(ownMemory
+          ? {
+              memory,
+              memoryText: botMemoryKnown(now.memoryText, tagged.text),
+              memoryRecord: record.version(entry.botId)
+            }
+          : {})
+      })
+      if (change) {
+        record.noted(entry.botId, { kind: 'chat', sessionId, source: by }, change)
+      }
+      record.noted(entry.botId, { kind: 'kept', sessionId }, tagged.kept)
+      return tagged.text
+    },
+    sessionId
   )
-}
-
-/** Bot session work the runtime base needs but only the whole runtime can do. */
-export type BotSessionHooks = {
-  turnEnded: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
-  turnReplied: (sessionId: string, turnId: string) => void
-  /** A chat's request failed; only a bot's tells its senders why. */
-  requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
-  groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
-  /** What a bot's other chats did lately, for a turn of one of its chats the owner may hear it in. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
-  /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
-  unansweredQuestionNote: BotTurnNoteRead
-  /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
-  chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
-  /** Stores an owner item change's mail for its chat; true once nothing is owed. */
-  sendItemMail: (mail: BotItemMail) => Promise<boolean>
-}
-
-export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
-  const bots = createBotLookupIndex(() => runtime.bots.list())
-  const routeIdleItem = createBotIdleItemChatRouter()
-  const notes = createBotTurnNotes({
-    audience: createBotTurnAudience({
-      getOrchestrationDb: () => runtime.getOrchestrationDb(),
-      listAutomationRuns: () => runtime.listAutomationRuns(),
-      showAutomation: (id) => runtime.showAutomation(id),
-      lookAround: {
-        botOfLook: (sessionId) => runtime.lookAround.botOfLook(sessionId),
-        botOfTidyUp: (sessionId) => runtime.lookAround.botOfTidyUp(sessionId)
-      }
-    }),
-    recentChats: (botId, sessionId) =>
-      import('./bot-recent-chats').then(({ readBotRecentChats }) =>
-        readBotRecentChats(runtime, botId, sessionId)
-      ),
-    activeWork: (botId, scope) =>
-      import('./bot-active-work-read').then(({ readBotActiveWork }) =>
-        readBotActiveWork(runtime, botId, scope)
-      ),
-    endedTurns: async (sessionId) =>
-      (
-        await (
-          await (await import('./bot-chat-session')).requireStructuredHost(runtime)
-        ).journalReads(sessionId)
-      ).endedTurnCount(),
-    bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
-    routeIdleItems: (botId, sessionId, candidates) => {
-      const bot = bots.byId(botId)
-      const records = bot ? readAgentSessionRecordStore() : null
-      return bot && records
-        ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
-        : undefined
-    },
-    isLookOpening: (botId, sessionId, clientMessageId) =>
-      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
-  })
-  return {
-    turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
-    turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
-    requestFailed: (failure) =>
-      void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
-        .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
-        .catch((error: unknown) =>
-          console.warn('[bots] could not settle a failed bot request', error)
-        ),
-    groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
-    recentChats: notes.recentChats,
-    unansweredQuestionNote: notes.turnNote,
-    chatsOf: async (bot, sessionId) => {
-      const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
-      return readBotChats(runtime, bot, sessionId, true)
-    },
-    sendItemMail: async (mail) => {
-      const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')
-      return sendBotItemMail(runtime, mail)
-    }
-  }
 }
