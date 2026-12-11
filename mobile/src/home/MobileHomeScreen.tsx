@@ -69,12 +69,12 @@ export function MobileHomeScreen() {
   const [tab, setTab] = useState<HomeTabId>('feed')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
-  const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [automationsBarHeight, setAutomationsBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
   useFocusEffect(
     useCallback(() => {
@@ -84,7 +84,14 @@ export function MobileHomeScreen() {
   )
   // What Home's bottom chrome covers: the tab bar, plus the Agents or Bots bar above it.
   const bottomCovered =
-    tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
+    tabBarHeight +
+    (tab === 'agents'
+      ? agentsBarHeight
+      : tab === 'bots'
+        ? botsBarHeight
+        : tab === 'automations'
+          ? automationsBarHeight
+          : 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
   const agentActions = useAgentListRowActions(
@@ -152,6 +159,10 @@ export function MobileHomeScreen() {
       openMobileAutomations(hostId, { automation, run }),
     [openMobileAutomations]
   )
+  const newAutomation = useCallback(
+    (hostId: string) => openMobileAutomations(hostId, { create: true }),
+    [openMobileAutomations]
+  )
 
   async function handleRemove(): Promise<void> {
     if (!confirmRemove) {
@@ -215,25 +226,16 @@ export function MobileHomeScreen() {
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
-  const automationsHostConnected =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
   const feedHasFab = data.connectedHosts.length > 0
-  const automationsHasFab = automationsHostId != null && automationsHostConnected
-  // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
+  // + shows only where it can work: Feed with a computer connected.
   const fab =
     tab === 'feed' && feedHasFab
       ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
-      : tab === 'automations' && automationsHasFab
-        ? {
-            label: t('home.automationsTab.newAutomation', 'New automation'),
-            onPress: () => openMobileAutomations(automationsHostId, { create: true })
-          }
-        : null
+      : null
   // Per-tab FAB clearance keeps scrolled controls clear without re-rendering other tabs on switch.
   const feedBottomInset = spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)
-  const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
@@ -293,9 +295,10 @@ export function MobileHomeScreen() {
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
-                    bottomInset={automationsBottomInset}
+                    bottomInset={spacing.xl}
                     onOpenAutomation={openAutomation}
-                    onHostChange={setAutomationsHostId}
+                    onNewAutomation={newAutomation}
+                    onBarHeightChange={setAutomationsBarHeight}
                   />
                 )}
               </HomeTabPane>

@@ -15,6 +15,11 @@ function localDay(timestamp: number): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
 }
 
+/** When it next runs; a wait or an events-only automation keeps a schedule no Orca reaches. */
+export function automationDueAt(automation: NextRunFields): number | undefined {
+  return hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)
+}
+
 /** The next run in the phone's words: today, tomorrow, a weekday this week, else its date. */
 export function automationNextRunShortLabel(
   automation: NextRunFields,
@@ -25,8 +30,7 @@ export function automationNextRunShortLabel(
   if (!automation.enabled) {
     return t('automations.mobile.noNextScheduledRun', 'No next scheduled run')
   }
-  // A wait or an events-only automation keeps a schedule no Orca reaches.
-  const dueAt = hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)
+  const dueAt = automationDueAt(automation)
   if (dueAt === undefined) {
     return t('automations.botEvents.nextRun', 'Runs on events')
   }

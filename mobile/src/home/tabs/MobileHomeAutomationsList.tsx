@@ -1,0 +1,166 @@
+import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
+import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { homeListStylesSheet } from '../home-list-styles'
+import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import { MobileHomeAutomationRow } from './MobileHomeAutomationRows'
+import {
+  HOME_AUTOMATION_KINDS,
+  type HomeAutomationKind,
+  type HomeAutomationListItem
+} from './home-automation-list'
+
+/** One virtualized item: a group's heading, or a row inside its group's rounded card. */
+export function HomeAutomationListItemView(props: {
+  item: HomeAutomationListItem
+  doneOpen: boolean
+  searching: boolean
+  onToggleDone: () => void
+  project: (automation: MobileAutomationRow['automation']) => string | undefined
+  enabled: (row: MobileAutomationRow) => boolean
+  disabled: boolean
+  onToggle: (row: MobileAutomationRow, enabled: boolean) => void
+  onOpen: (automationId: string) => void
+}) {
+  const t = useMobileTranslation()
+  const list = useThemedStyles(homeListStylesSheet)
+  const { item } = props
+  if (item.kind === 'heading') {
+    const titles = {
+      attention: t('home.automationsTab.needsAttention', 'Needs attention'),
+      active: t('home.automationsTab.active', 'Active'),
+      paused: t('home.automationsTab.paused', 'Paused'),
+      done: t('home.automationsTab.done', 'Done')
+    }
+    // A search shows every match, so Done has nothing to fold then.
+    const folds = item.group === 'done' && !props.searching
+    return (
+      <View style={styles.inset}>
+        <MobileHomeSectionHeading
+          title={titles[item.group]}
+          count={item.count}
+          aside={
+            folds
+              ? props.doneOpen
+                ? t('home.automationsTab.hide', 'Hide')
+                : t('home.automationsTab.show', 'Show')
+              : undefined
+          }
+          onAsidePress={folds ? props.onToggleDone : undefined}
+          first={item.first}
+        />
+      </View>
+    )
+  }
+  return (
+    <View
+      style={[
+        list.virtualGroupCell,
+        item.first && list.virtualGroupFirst,
+        item.last && list.virtualGroupLast
+      ]}
+    >
+      {item.first ? null : <View style={[list.separator, list.fullSeparator]} />}
+      <MobileHomeAutomationRow
+        row={item.row}
+        project={props.project(item.row.automation)}
+        enabled={props.enabled(item.row)}
+        disabled={props.disabled}
+        onToggle={props.onToggle}
+        onOpen={props.onOpen}
+      />
+    </View>
+  )
+}
+
+/** The tab's bar above the tabs, like Agents': filter, search, and + for a new automation. */
+export function MobileHomeAutomationsBottomBar(props: {
+  query: string
+  onQueryChange: (query: string) => void
+  kind: HomeAutomationKind
+  onKindChange: (kind: HomeAutomationKind) => void
+  onCoveredHeightChange: (height: number) => void
+  /** Absent while the computer can't take a new one. */
+  onCreate?: () => void
+}) {
+  const t = useMobileTranslation()
+  const [showFilters, setShowFilters] = useState(false)
+  const count = props.kind === 'all' ? 0 : 1
+  const kindLabels: Record<HomeAutomationKind, string> = {
+    all: t('home.automationsTab.kindAll', 'All'),
+    repeating: t('home.automationsTab.kindRepeating', 'Repeating'),
+    once: t('home.automationsTab.kindOnce', 'One-time'),
+    events: t('home.automationsTab.kindEvents', 'On events')
+  }
+  return (
+    <>
+      <BottomSearchBar
+        value={props.query}
+        onChangeText={props.onQueryChange}
+        placeholder={t('home.automationsTab.search', 'Search automations')}
+        // The tab bar under it already keeps clear of the home indicator.
+        bottomInset={0}
+        leading={{
+          icon: SlidersHorizontal,
+          accessibilityLabel:
+            count === 0
+              ? t('agents.filterSheet.title', 'Filter')
+              : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', { count }),
+          onPress: () => setShowFilters(true),
+          badge: count
+        }}
+        primary={
+          props.onCreate
+            ? {
+                icon: Plus,
+                accessibilityLabel: t('home.automationsTab.newAutomation', 'New automation'),
+                onPress: props.onCreate
+              }
+            : undefined
+        }
+        onCoveredHeightChange={props.onCoveredHeightChange}
+      />
+      <BottomDrawer visible={showFilters} onClose={() => setShowFilters(false)}>
+        <View style={styles.sheetHeader}>
+          <SheetHeader
+            title={t('agents.filterSheet.title', 'Filter')}
+            leading={{
+              label: t('agents.filterSheet.reset', 'Reset'),
+              onPress: () => props.onKindChange('all'),
+              disabled: count === 0
+            }}
+            trailing={{
+              label: t('agents.filterSheet.done', 'Done'),
+              onPress: () => setShowFilters(false)
+            }}
+          />
+        </View>
+        <SectionHeader title={t('agents.filterSheet.show', 'Show')} first />
+        <ListGroup>
+          {HOME_AUTOMATION_KINDS.map((kind) => (
+            <ListRow
+              key={kind}
+              title={kindLabels[kind]}
+              selected={props.kind === kind}
+              accessibilityRole="radio"
+              onPress={() => props.onKindChange(kind)}
+            />
+          ))}
+        </ListGroup>
+      </BottomDrawer>
+    </>
+  )
+}
+
+const styles = StyleSheet.create({
+  inset: { paddingHorizontal: spacing.lg },
+  sheetHeader: { marginBottom: spacing.xs }
+})

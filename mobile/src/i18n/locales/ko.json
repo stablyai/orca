@@ -2573,7 +2573,6 @@
       "connectDesktop": "자동화를 보고 실행하려면 {{desktop}}에 연결하세요.",
       "emptyTitle": "에이전트 작업 예약",
       "newAutomation": "새 자동화",
-      "scheduled": "예약됨",
       "showFor": "자동화를 볼 데스크톱",
       "toggleFailed": "{{name}}을(를) 업데이트할 수 없습니다",
       "pairComputer": "자동화를 보고 실행하려면 데스크톱을 페어링하세요.",

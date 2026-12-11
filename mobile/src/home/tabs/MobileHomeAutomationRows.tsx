@@ -80,7 +80,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   )
 })
 
-/** A recent run with its outcome and age; tap opens the run. */
+/** A run with its outcome and age; tap opens the run. */
 export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
