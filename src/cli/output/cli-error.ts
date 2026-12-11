@@ -13,7 +13,11 @@ import {
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import {
+  resolveInvokedCliCommand,
+  withInvokedCliCommandInErrorData,
+  withInvokedCliCommandInNextStep
+} from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
@@ -193,15 +197,10 @@ function cliErrorJsonResponse(
     const response = sidecarExit
       ? { ...error.response, error: { ...error.response.error, data: sidecarExit } }
       : withAutomationOwnerConflictRecovery(error.response)
-    return selector
-      ? {
-          ...response,
-          error: {
-            ...response.error,
-            data: mergeContextRecovery(response.error.data, selector)
-          }
-        }
-      : response
+    const data = withInvokedCliCommandInErrorData(
+      selector ? mergeContextRecovery(response.error.data, selector) : response.error.data
+    )
+    return { ...response, error: { ...response.error, data } }
   }
   return {
     id: 'local',
@@ -213,7 +212,7 @@ function cliErrorJsonResponse(
       message: stripAutomationOwnerConflictCode(
         error instanceof Error ? error.message : String(error)
       ),
-      data: localCliErrorData(error, context)
+      data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },
     _meta: {
       runtimeId: null
@@ -243,7 +242,7 @@ function formatMessageWithNextSteps(message: string, nextSteps: readonly string[
   if (nextSteps.length === 0) {
     return message
   }
-  return `${message}\n${nextSteps.map((step) => `Next step: ${step}`).join('\n')}`
+  return `${message}\n${nextSteps.map((step) => `Next step: ${withInvokedCliCommandInNextStep(step)}`).join('\n')}`
 }
 
 // Preserve both mutation request IDs and selector recovery hints.

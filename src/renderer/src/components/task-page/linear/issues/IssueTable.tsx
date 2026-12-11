@@ -12,6 +12,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { formatRelativeTime } from '../../task-page-source-context'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 export function TaskPageLinearIssueTable({
   model
 }: {
@@ -207,7 +208,7 @@ export function TaskPageLinearIssueTable({
                           className="size-5 rounded-full"
                         />
                       ) : (
-                        (issue.assignee?.displayName?.slice(0, 1) ?? '-')
+                        (avatarInitialFor(issue.assignee?.displayName) ?? '-')
                       )}
                     </div>
                   </TooltipTrigger>

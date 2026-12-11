@@ -210,7 +210,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     transport
   })
 
-  const bot = useNativeChatBotHome(session, controller, transport, ownerWorktreeId, hostExecution)
+  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
@@ -277,7 +278,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                       kind={viewState.kind}
                       readFailure={readFailure}
                       cue={historyPhase !== 'unread'}
-                      pane={{ slot: install.slot, agent: activeAgent, tabId: props.tabId }}
+                      pane={{ slot: install.slot, agent: activeAgent, home }}
                     />
                   ) : (
                     <NativeChatRowActionsProvider
@@ -316,7 +317,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                 structuredAttachments
                                 runtimeContext={imageRuntimeContext}
                                 deliveryNotices={deliveryNotices}
-                                {...{ turnBot, botHome: bot.kickoff, timedRows }}
+                                {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
                                 workerChip={<NativeChatWorkerChipSlot />}
                               />
                             )}
@@ -350,6 +351,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   key={prompt ? `${prompt.itemId}:${prompt.revision}` : undefined}
                   prompt={prompt}
                   promptResponse={promptResponse}
+                  awaitingAuthority={controller.awaitingPromptAuthority}
                   declineReply={{ send: transport.send, sessionId: props.sessionId, agentLabel }}
                   onCancel={() => cancelStructuredPrompt(controller, prompt)}
                   shouldFocus={!promptsUnanswerable && props.isVisible && props.isFocusedGroup}

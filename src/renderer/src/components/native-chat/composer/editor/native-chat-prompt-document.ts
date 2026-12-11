@@ -21,7 +21,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 export const NativeChatSkill = Node.create({
   name: 'nativeChatSkill',
@@ -177,9 +177,19 @@ export function promptHasInteractionModeSkill(
   text: string,
   document: JSONContent | undefined
 ): boolean {
+  const parsed = parseAgentSessionInteractionCommand(agent, text)
+  if (parsed === null || !document) {
+    return false
+  }
+  const firstInline = document.type === 'doc' ? document.content?.[0]?.content?.[0] : undefined
+  const token = firstInline?.attrs?.token
+  const path = firstInline?.attrs?.path
   return (
-    agentSessionInteractionCommand(agent, text) !== null &&
-    promptSkillRefs(document).some((skill) => text.trimEnd() === `/${skill.name}`)
+    firstInline?.type === NativeChatSkill.name &&
+    typeof token === 'string' &&
+    typeof path === 'string' &&
+    path.length > 0 &&
+    token.toLowerCase() === parsed.token
   )
 }
 

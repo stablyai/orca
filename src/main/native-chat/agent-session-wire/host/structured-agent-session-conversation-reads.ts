@@ -40,7 +40,10 @@ type ReadContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
-  clientDelivery: Pick<StructuredAgentSessionClientDelivery, 'readCommandsSettled' | 'subscribers'>
+  clientDelivery: Pick<
+    StructuredAgentSessionClientDelivery,
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
+  >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
@@ -277,6 +280,12 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** A cancelled start's provider work, including releasing what it acquired, has ended. */
     startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
     onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
-    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id)
+    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
+    readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
+    readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
+    subscribeBackgroundWork: (
+      fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
+      id?: string
+    ) => context().clientDelivery.backgroundWork.subscribe(fn, id)
   }
 }

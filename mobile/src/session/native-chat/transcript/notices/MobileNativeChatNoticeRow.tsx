@@ -30,6 +30,7 @@ import {
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   mobileNativeChatDividerStylesSheet
@@ -42,6 +43,7 @@ import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-s
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
+import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -127,7 +129,7 @@ export function MobileNativeChatNoticeRow({
   if (botCard) {
     return botCard
   }
-  const look = nativeChatNoticeLook(notice)
+  const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const failureDetail = agentSessionFailureDetailText(failure)
@@ -147,7 +149,7 @@ export function MobileNativeChatNoticeRow({
   })
   const muted = resolved || signedIn
   const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
-  const diagnosticText = reviewed ? notice.text : detail
+  const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload
   const diagnosticBody = (
     <MobileNativeChatOwnedScrollView
@@ -201,6 +203,8 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
     case 'harness-switched':
       return <MobileNativeChatDivider label={notice.text} />
+    case 'automatic-switch':
+      return <MobileNativeChatAutomaticSwitchDivider look={look} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       return (

@@ -1,5 +1,11 @@
 .scrollbar-sleek {
   scrollbar-width: thin;
+}
+
+/* scrollbar-color inherits, so the hover tint below restyles the scroller's whole subtree. A scroller over a
+   large tree adds scrollbar-sleek-contained to pin its children at the rest tint, so that restyle stops there. */
+.scrollbar-sleek,
+.scrollbar-sleek-contained > * {
   scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 34%, transparent) transparent;
 }
 

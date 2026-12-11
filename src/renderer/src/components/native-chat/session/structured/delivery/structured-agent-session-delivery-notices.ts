@@ -47,13 +47,20 @@ export function structuredAgentSessionDeliveryNotices(args: {
           text: translate(
             'components.native-chat.composer.waitingForUpload',
             'Waiting for upload to finish…'
-          )
+          ),
+          onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
         })
       } else if (entry.uploadState === 'failed') {
         notices.set(id, {
           sending: true,
           ...(targetAgent ? { targetAgent } : {}),
-          text: translate('components.native-chat.composer.uploadFailed', 'Upload failed'),
+          text:
+            entry.uploadFailureReason === 'stalled'
+              ? translate(
+                  'components.native-chat.composer.uploadStalled',
+                  'Upload stalled — check your connection and retry'
+                )
+              : translate('components.native-chat.composer.uploadFailed', 'Upload failed'),
           onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
           onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
         })

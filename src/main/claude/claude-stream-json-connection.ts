@@ -1,4 +1,5 @@
 import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { loadClaudeAgentSdk } from './claude-agent-sdk-loader'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
@@ -28,15 +29,6 @@ import { withLostProviderOutcome } from '../provider-process/provider-process-ex
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
-
-/** Lazy import confines SDK executable-search env mutation and missing-package failures to structured Claude. */
-
-let claudeAgentSdk: Promise<typeof ClaudeAgentSdk> | null = null
-
-export function loadClaudeAgentSdk(): Promise<typeof ClaudeAgentSdk> {
-  claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk')
-  return claudeAgentSdk
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -78,6 +70,7 @@ export type ClaudeChildExitVerdict = {
   tree: DescendantTreeVerdict
   processless?: boolean
   killDelivered?: true
+  outcomeLost?: true
 }
 
 export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
@@ -124,7 +117,7 @@ export async function openClaudeStreamJsonConnection(
       env: withOrcaClaudeChatEntrypoint(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
-      ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),
+      ...spawner.agentEndedCanUseTool(handlers.canUseTool),
       ...(handlers.onUserDialog ? { onUserDialog: handlers.onUserDialog } : {})
     }
   })
@@ -327,12 +320,13 @@ export async function openClaudeStreamJsonConnection(
       return isHandedOff()
     },
     get exitVerdict() {
+      const killDelivered = Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: managed.rootVerdict,
         tree: tree.treeVerdict,
-        ...(tree.killDelivered || managed.lastCloseResult?.killDelivered
-          ? { killDelivered: true as const }
-          : {}),
+        ...(killDelivered ? { killDelivered: true as const } : {}),
+        ...(outcomeLost ? { outcomeLost: true as const } : {}),
         ...(managed.processless ? { processless: true } : {})
       } as const
     },

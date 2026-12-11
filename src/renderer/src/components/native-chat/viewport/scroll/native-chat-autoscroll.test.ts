@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { nextFollowingEnd, type ScrollGeometry } from './native-chat-autoscroll'
+import {
+  nextFollowingEnd,
+  readerGestureLeavesEnd,
+  type ScrollGeometry
+} from './native-chat-autoscroll'
 
 const atEnd: ScrollGeometry = { scrollTop: 2500, scrollHeight: 3000, clientHeight: 500 }
 
@@ -79,5 +83,21 @@ it('detaches follow-end on an unmarked upward scroll with unchanged extent, and 
       previousDistanceFromEnd: 0,
       settling: false
     })
+  ).toBe(true)
+})
+
+it('keeps following on a scrollbar-box press at the end and detaches only once away from the end', () => {
+  expect(readerGestureLeavesEnd({ kind: 'scrollbar-press' }, atEnd)).toBe(false)
+  expect(
+    readerGestureLeavesEnd(
+      { kind: 'scrollbar-press' },
+      { scrollTop: 2496, scrollHeight: 3000, clientHeight: 500 }
+    )
+  ).toBe(false)
+  expect(
+    readerGestureLeavesEnd(
+      { kind: 'scrollbar-press' },
+      { scrollTop: 2495, scrollHeight: 3000, clientHeight: 500 }
+    )
   ).toBe(true)
 })
