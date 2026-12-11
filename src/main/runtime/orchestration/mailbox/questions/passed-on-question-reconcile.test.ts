@@ -296,6 +296,17 @@ describe('question passed to another chat of the same agent', () => {
     expect(handoffBanner).not.toContain(`--id ${handoffId}`)
   })
 
+  it('keeps the reply hint on a handoff sent after Home already answered Q', async () => {
+    const questionId = harness.askQuestion()
+    harness.db.recordBotAnswer(questionId)
+    const forwardId = await harness.passOnAndEndHome(questionId)
+
+    const forward = harness.db.getMessageById(forwardId)!
+    expect(formatMessageBanner(forward, { peerMail: harness.db })).toContain(`--id ${forwardId}`)
+    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
+    expect(forward.payload).not.toContain(`--id ${questionId}`)
+  })
+
   it('settles a question-purpose pass-on when the other chat answers Q so Home gets no false fallback', async () => {
     const questionId = harness.askQuestion()
     const forwardId = await harness.passOnAndEndHome(questionId, 'question', harness.homeRunMailbox)

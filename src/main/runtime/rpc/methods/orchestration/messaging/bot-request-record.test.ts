@@ -4,10 +4,11 @@ import type { ActingSender } from './bot-recipient'
 import { answersRequest } from './bot-request-record'
 
 const purposes: Record<string, string> = { msg_status: 'status', msg_question: 'question' }
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answersRequest reads only getBotRequest.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answersRequest reads only getBotRequest and getBotRequestOutcome.
 const db = {
   getBotRequest: (id: string) =>
-    purposes[id] ? { record: JSON.stringify({ purpose: purposes[id] }) } : undefined
+    purposes[id] ? { record: JSON.stringify({ purpose: purposes[id] }) } : undefined,
+  getBotRequestOutcome: () => null
 } as unknown as OrchestrationDb
 const turnOf = (requestIds: string[]) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answersRequest reads only requestIds.

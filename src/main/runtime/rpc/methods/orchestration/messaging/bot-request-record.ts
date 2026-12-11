@@ -68,9 +68,13 @@ export function answersRequest(
   if (acting.worker) {
     return {}
   }
-  // A turn can take several requests at once; status mail among them wants no answer.
+  // A turn can take several requests at once; status mail among them wants no answer, and a
+  // question this turn already settled is owed nothing more.
   const id = acting.turn.requestIds.find((requestId) => {
     const purpose = botRequestRecord(db, requestId)?.purpose
+    if (purpose === 'question' && db.getBotRequestOutcome(requestId) !== null) {
+      return false
+    }
     return purpose !== undefined && purpose !== 'status'
   })
   return id ? { answersRequest: id } : {}
