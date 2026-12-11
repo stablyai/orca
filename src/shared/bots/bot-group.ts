@@ -61,6 +61,18 @@ export type {
 
 export type { BotGroupDisplayPlacement } from './bot-group-display-placement'
 export type { BotGroupAutoRoutingConfig } from './bot-group-record-schema'
+export {
+  buildBotGroupThreadForest,
+  botGroupThreadNodePreview,
+  botGroupThreadTextPreview,
+  DEFAULT_BOT_GROUP_MAX_VISUAL_DEPTH,
+  findBotGroupThreadAncestorIds,
+  type BotGroupThreadMessageNode,
+  type BotGroupThreadMissingParentNode,
+  type BotGroupThreadNode,
+  type BotGroupThreadRoot,
+  type BotGroupThreadTurnNode
+} from './bot-group-thread-tree'
 
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(

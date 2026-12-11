@@ -188,8 +188,9 @@ const unique = (mentions: readonly BotGroupMention[]) => [
   ...new Set(mentions.flatMap((mention) => mention.ids))
 ]
 
-/** `draft` prefixed to address `botId` by its current name; unchanged once it left the room, so an
- *  old turn's reply never reaches whoever now holds its historical name. */
+/** `draft` prefixed to address `botId` by its current name; unchanged once it left the room or when
+ *  the draft already carries an explicit mention, so an old turn's reply never reaches whoever now
+ *  holds its historical name and manual mentions are never duplicated or clobbered. */
 export function botGroupReplyDraft(
   botId: string,
   draft: string,
@@ -199,7 +200,14 @@ export function botGroupReplyDraft(
   const bot = group.members.some((member) => member.botId === botId)
     ? bots.find((candidate) => candidate.id === botId)
     : undefined
-  return bot ? `@${bot.name} ${draft}` : draft
+  if (!bot) {
+    return draft
+  }
+  const audience = botGroupDraftAudience(draft, group, bots)
+  if (audience !== 'invalid' && audience.addressed) {
+    return draft
+  }
+  return `@${bot.name} ${draft}`
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
