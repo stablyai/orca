@@ -15,7 +15,7 @@ function isShellCommand(command: string): boolean {
 export function judgeTerminalForeground(
   rows: readonly ProcessTableRow[],
   rootPid: number,
-  agent: TuiAgent
+  agent: TuiAgent | null
 ): 'agent' | 'shell' | 'unknown' {
   const root = rows.find((row) => row.pid === rootPid)
   const foregroundGroup = root?.tpgid
