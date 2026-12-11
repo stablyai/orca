@@ -7,7 +7,10 @@ import {
   type WslHostsSetting
 } from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
-import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import {
+  AgentLaunchSurfaceRefusedAfterEffectsError,
+  AgentLaunchSurfaceUnavailableError
+} from './agent-launch-surface-refusal'
 
 export type WslHostChatFacts = { settingOn: boolean; hostAdded: boolean }
 
@@ -65,14 +68,16 @@ export async function wslHostChatRecovery(
   }
 }
 
-/** Adds the WSL host path to a WSL refusal; any other error passes through unchanged. */
+/** Adds the WSL host path to a WSL refusal, before or after the launch made its workspace; any other
+ *  error passes through unchanged. */
 export async function withWslHostChatRecovery(
   error: unknown,
   workspacePath: string | undefined,
   settings: WslHostChatSettingsSource
 ): Promise<unknown> {
+  const afterEffects = error instanceof AgentLaunchSurfaceRefusedAfterEffectsError
   if (
-    !(error instanceof AgentLaunchSurfaceUnavailableError) ||
+    !(afterEffects || error instanceof AgentLaunchSurfaceUnavailableError) ||
     error.reason !== 'wsl_execution_runtime'
   ) {
     return error
@@ -88,8 +93,14 @@ export async function withWslHostChatRecovery(
   const chatOnly =
     typeof data === 'object' && data !== null && 'chatOnly' in data && data.chatOnly === true
   const nextSteps = chatOnly ? recovery.nextSteps.slice(0, 1) : recovery.nextSteps
-  return new AgentLaunchSurfaceUnavailableError(error.message, error.reason, {
-    ...recovery,
-    nextSteps
-  })
+  // The same class, so a refusal after effects is still never reported as effect-free.
+  return afterEffects
+    ? new AgentLaunchSurfaceRefusedAfterEffectsError(error.message, error.reason, {
+        ...recovery,
+        nextSteps
+      })
+    : new AgentLaunchSurfaceUnavailableError(error.message, error.reason, {
+        ...recovery,
+        nextSteps
+      })
 }
