@@ -121,6 +121,10 @@ enum CommandOp {
     Dispose {
         pty_id: u32,
     },
+    #[serde(rename_all = "camelCase")]
+    GetReplayBuffer {
+        pty_id: u32,
+    },
     PrepareHandover,
     AbortHandover,
     ResumeStream,
@@ -516,6 +520,19 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         .send_reply(epoch, id, Ok(serde_json::json!({ "assigned": assigned })));
                 }
                 CommandOp::Spawn(mut req) => {
+                    if let Some(meta) = &req.meta {
+                        if meta.len() > pty_session::MAX_SESSION_META_BYTES {
+                            state.hub.send_reply(
+                                epoch,
+                                id,
+                                Err(format!(
+                                    "session meta exceeds maximum {} bytes",
+                                    pty_session::MAX_SESSION_META_BYTES
+                                )),
+                            );
+                            return LoopControl::Continue;
+                        }
+                    }
                     if req.pty_id == 0 {
                         req.pty_id = state.next_pty_id.fetch_add(1, Ordering::AcqRel);
                     } else {
@@ -706,6 +723,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                             if let Some(session) = session {
                                 session.dispose();
                             }
+                            state.hub.clear_pending_for_pty(pty_id);
                             state.hub.send_reply(epoch, id, Ok(serde_json::json!({})));
                         }
                         DisposeAction::CancelledQueued {
@@ -724,6 +742,9 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         }
                         DisposeAction::DeferredToWorker => {}
                     }
+                }
+                CommandOp::GetReplayBuffer { pty_id } => {
+                    state.hub.get_replay_buffer(epoch, id, pty_id);
                 }
                 CommandOp::PrepareHandover => {
                     state.hub.prepare_handover(epoch, id);

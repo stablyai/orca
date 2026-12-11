@@ -1,7 +1,7 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
-import type { BotItemDecision } from './bot-item-ask'
+import type { BotItemQuestion } from './bot-item-question-view'
 import type { BotChatPerson } from './bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
@@ -110,6 +110,16 @@ export function botItemHasLiveWake(item: Pick<BotItem, 'links'>): boolean {
   )
 }
 
+/** An item with a live worker, active linked wait, or cached open/draft PR. */
+export const botItemHasOpenWork = (item: Pick<BotItem, 'links'>): boolean =>
+  botItemHasLiveWake(item) ||
+  item.links.some(
+    (l) =>
+      (l.kind === 'pr' || l.kind === 'dispatch') &&
+      l.pr?.shown === true &&
+      (l.pr.state === 'open' || l.pr.state === 'draft')
+  )
+
 export type BotItemPullRequest =
   | {
       shown: true
@@ -167,6 +177,8 @@ export type BotItemLinkView =
       active: boolean
       /** Its triggers while it exists, for its label; absent from older hosts. */
       on?: AutomationLabelTrigger[]
+      /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
+      wakesAt?: number
     }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
@@ -281,8 +293,8 @@ export type BotItem = {
   /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
   people?: BotChatPerson[]
   /** Needs you: the agent's comment asking the owner. `gist`: its body's first line; `decisions`: its
-   *  question lines (`--ask`) and their quick replies (`--option`). */
-  question: { eventId: string; text: string; gist?: string; decisions?: BotItemDecision[] } | null
+   *  question lines (`--ask`) and their quick replies (`--option`); `images`: attached images (absent on older hosts). */
+  question: BotItemQuestion | null
   /** The ask waiting on the owner, which can be older than `question` when a later question left it
    *  open, and can outlast the Needs you another ask's answer ended; the item's view reads back to it.
    *  Absent from older hosts and from lists. */
@@ -351,8 +363,6 @@ export function parseGitHubPrRefOrLink(raw: string): string | null {
 
 export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
-/** Planned items wait this many times longer before they are stale. */
-export const BOT_ITEM_PLANNED_STALE_FACTOR = 3
 
 export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000
 
@@ -375,28 +385,26 @@ export function botItemActivityAt(
     : item.lastActivityAt
 }
 
+type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>
+
 /**
- * Stale is derived, never a status: In progress or Waiting with no live wake (worker or active wait),
- * untouched for the bot's stale days; Planned for three times that. `null` days: never. A snoozed item is not stale.
+ * Stale is derived, never a status: Planned, In progress, or Waiting with no open work (live
+ * worker, active wait, or open/draft PR), untouched for the bot's stale days. `null` days: never.
+ * Needs you and snoozed items are never stale.
  */
-export function isBotItemStale(
-  item: Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>,
-  staleDays: number | null,
-  now: number
-): boolean {
-  if (staleDays === null || isBotItemSnoozed(item, now)) {
-    return false
-  }
-  const idle = now - botItemActivityAt(item, now)
-  return item.status === 'working' || item.status === 'waiting'
-    ? idle >= staleDays * BOT_ITEM_DAY_MS && !botItemHasLiveWake(item)
-    : item.status === 'planned' &&
-        idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
+export function isBotItemStale(item: StaleItem, staleDays: number | null, now: number): boolean {
+  return (
+    staleDays !== null &&
+    !isBotItemSnoozed(item, now) &&
+    (item.status === 'planned' || item.status === 'working' || item.status === 'waiting') &&
+    now - botItemActivityAt(item, now) >= staleDays * BOT_ITEM_DAY_MS &&
+    !botItemHasOpenWork(item)
+  )
 }
 
 /** Whole days since last activity (at least 1) when stale, else null. */
 export function botItemStaleAgeDays(
-  item: Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>,
+  item: StaleItem,
   staleDays: number | null,
   now: number
 ): number | null {

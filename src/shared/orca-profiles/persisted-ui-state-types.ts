@@ -31,6 +31,7 @@ import type {
 } from '../ui-chrome/ui-chrome-types'
 import type {
   ActivityGroupBy,
+  ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
@@ -61,11 +62,7 @@ export type PersistedUIState = {
   activityBarHidden?: string[]
   markdownTocPanelWidth?: number
   combinedDiffFileTreeWidth?: number
-  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'host'
-  /** Group by Host, kept apart from groupBy for one release so an older build falls back to the groupBy beside it. */
-  groupByHost?: boolean
-  /** One-shot: a saved 2+ host filter (which drew host sections) became Group by Host. */
-  _groupByHostFromHostFilterMigrated?: boolean
+  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   /** Project-header order in repo grouping, independent of workspace sort: manual permits drag, recent follows visible activity. */
   projectOrderBy: ProjectOrderBy
@@ -139,6 +136,8 @@ export type PersistedUIState = {
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Activity inbox status filter (rail on). Absent means 'all'. */
+  activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

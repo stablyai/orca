@@ -31,6 +31,8 @@ export type RelayedPhone = {
   clientCapabilities: () => readonly RuntimeCapability[]
   reply: (frame: string, method?: string) => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
+  /** False once its socket closed: a call still being routed then never opens a link. */
+  connected?: () => boolean
 }
 
 export class RelayLink {

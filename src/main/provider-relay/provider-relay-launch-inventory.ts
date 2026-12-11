@@ -31,7 +31,10 @@ export {
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
-  providerRelayRunUnknown
+  providerRelayRunAskProvenGone,
+  providerRelayRunUnknown,
+  type ProviderRelayRunGoneProof,
+  type ProviderRelayRunUnknownRequirement
 } from './provider-relay-run-verdicts'
 
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
@@ -216,6 +219,8 @@ export function providerRelayKeptFromLastRun(chatKey: string): boolean {
   return (
     reattachedFromLastRun.has(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
-    (relay !== undefined && keptProviderRelayOutstanding(relay.info))
+    (relay !== undefined &&
+      (keptProviderRelayOutstanding(relay.info) ||
+        keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)))
   )
 }

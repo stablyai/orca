@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getClientForEnvironment,
   requireActiveEnvironmentOrNull
@@ -155,7 +156,21 @@ async function readRateLimits(
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    let snapshot: ProviderAccountsSnapshot
+    try {
+      snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+    } catch (error) {
+      // Older servers without the new refreshProvider enum value reject with invalid_argument; fall back once.
+      if (
+        refreshProvider &&
+        error instanceof RuntimeRpcCallError &&
+        error.code === 'invalid_argument'
+      ) {
+        snapshot = await fetchAccountsSnapshot(refreshUsage, undefined, displayedAccounts)
+      } else {
+        throw error
+      }
+    }
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -205,13 +220,16 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshClaudeForTarget: () => refresh(['claude']),
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
+    // Why: the server's antigravity refresh runs the inactive pass; a menu open must not force a refresh.
+    fetchInactiveAntigravityAccounts: async () => {},
     refreshGrok: () => readRateLimits(true, 'grok'),
+    refreshKimi: () => readRateLimits(true, 'kimi'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
     refreshCopilot: () => readRateLimits(true, 'copilot'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
-    refreshAntigravity: () => readRateLimits(true),
+    refreshAntigravity: () => readRateLimits(true, 'antigravity'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     readAntigravityUsageForTarget: async () => null,

@@ -4,6 +4,11 @@ import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import {
+  BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
+  createNoOpenerNavigationTracker,
+  type NoOpenerNavigationTracker
+} from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
 const ACTIVATING_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp'])
@@ -217,6 +222,9 @@ export function forgetBrowserGuestInputGestures(guest: WebContents): void {
 export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
   consume: () => ObservedBrowserGuestGesture | null
+  /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
+  consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
+  hasRestrictedSandbox: NoOpenerNavigationTracker['hasRestrictedSandbox']
   dispose: () => void
 }
 
@@ -239,6 +247,7 @@ export function trackBrowserGuestInputGesture(
   let lastGestureFromThisDesktop = false
   let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
+  const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
   let unsubscribe: (() => void) | null = null
   let stopInput: (() => void) | null = null
   const mousePresses = new Map<
@@ -250,6 +259,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureAt = now()
       lastGestureKind = kind
       lastGestureSystemBrowserChord = false
+      noOpener.record(null)
       lastGestureDomActivations = domActivationsByGuest.get(guest) ?? 0
       lastGestureByAgent = isAgentInjectingInput(guest)
       lastGestureFromThisDesktop =
@@ -268,9 +278,13 @@ export function trackBrowserGuestInputGesture(
       onActivatingInput?.(lastGestureByAgent)
     })
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
-    const onChordClick = (_event: Electron.Event, channel: string, payload: unknown): void => {
+    const onGuestIpcMessage = (e: Electron.IpcMainEvent, ch: string, payload: unknown): void => {
+      if (ch === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
+        noOpener.record(payload, e)
+        return
+      }
       if (
-        channel === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
+        ch === BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL &&
         lastGestureAt !== null &&
         lastGestureKind === 'mouse' &&
         !lastGestureByAgent &&
@@ -280,12 +294,15 @@ export function trackBrowserGuestInputGesture(
         lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
       }
     }
-    guest.on('ipc-message', onChordClick)
+    const onDidNavigate = (): void => noOpener.reset()
+    guest.on('ipc-message', onGuestIpcMessage)
+    guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
     unsubscribe = () => {
       releaseInput()
       try {
-        guest.off('ipc-message', onChordClick)
+        guest.off('ipc-message', onGuestIpcMessage)
+        guest.off('did-navigate', onDidNavigate)
       } catch {
         // Contents may already be destroyed.
       }
@@ -312,10 +329,13 @@ export function trackBrowserGuestInputGesture(
           }
         : null
     },
+    consumeNoOpenerNavigation: (request) => (unsubscribe ? noOpener.consume(request) : null),
+    hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
       lastGestureAt = null
       lastGestureKind = null
       lastGestureSystemBrowserChord = false
+      noOpener.reset()
       unsubscribe?.()
       unsubscribe = null
     }
