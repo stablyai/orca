@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import { isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
 import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
@@ -52,6 +53,34 @@ export class RewindCheckpointCleaner {
       }
     }
     this.retryAfter.set(key, until)
+  }
+
+  /** Without a repo, drop ref-less `missing` rows and requeue the rest as `deleting` debt behind newer debt. */
+  private async retainWithoutRepository(
+    sessionId: string,
+    itemIds: readonly string[],
+    rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>,
+    onlyDeleting: boolean
+  ): Promise<void> {
+    const isRefless = (itemId: string) => rowsByItemId.get(itemId)?.status === 'missing'
+    const refless = itemIds.filter(isRefless)
+    const kept = itemIds.filter((itemId) => !isRefless(itemId))
+    if (refless.length > 0) {
+      await this.storage
+        .write({ kind: 'delete-exact', sessionId, itemIds: refless })
+        .catch(() => {})
+    }
+    if (kept.length > 0) {
+      await this.storage
+        .write({
+          kind: 'mark-deleting',
+          sessionId,
+          itemIds: kept,
+          capturedAt: this.now(),
+          ...(onlyDeleting ? { onlyDeleting: true } : {})
+        })
+        .catch(() => {})
+    }
   }
 
   scheduleExcessPrune(sessionId: string): void {
@@ -161,6 +190,7 @@ export class RewindCheckpointCleaner {
         continue
       }
       let cleaned = false
+      let noRepository = false
       let skippedBackoff = false
       let activeItemIds = group.itemIds
       const budget = combineCheckpointSignals(undefined, CLEANUP_TIMEOUT_MS)
@@ -188,6 +218,11 @@ export class RewindCheckpointCleaner {
                   Boolean(row && row.status !== 'missing')
                 )
                 .map((row) => row.checkpointRef)
+            }
+            // Ref ownership is unknown without a repo, so keep the rows instead of failing Git on every pass.
+            if (refsToDelete.length > 0 && (await isOutsideLocalGitRepository(group))) {
+              noRepository = true
+              return
             }
             if (refsToDelete.length > 0 || options.sweepScopePrefix) {
               await deleteGitCheckpointRefs(
@@ -218,6 +253,18 @@ export class RewindCheckpointCleaner {
         })
       } finally {
         budget.cleanup()
+      }
+      if (noRepository) {
+        // Back off the folder as well, so other chats there skip the lock, probe and write until the retry.
+        this.noteRetryBackoff(sessionId)
+        this.noteRetryBackoff(wsKey)
+        await this.retainWithoutRepository(
+          sessionId,
+          group.itemIds,
+          rowsByItemId,
+          options.onlyDeleting === true
+        )
+        continue
       }
       if (cleaned) {
         this.retryAfter.delete(sessionId)

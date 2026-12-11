@@ -34,7 +34,7 @@ import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-o
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
-import { isExplicitEditorScopeKept, openLinkedFile } from './terminal-file-link-editor-open'
+import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
@@ -301,7 +301,7 @@ export function openDetectedFilePath(
       })
     }
 
-    const opened = openLinkedFile(
+    const opened = openLinkedFileInEditor(
       {
         filePath: mappedFilePath,
         relativePath,
@@ -319,10 +319,9 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column },
-      isCurrentRequest,
-      deps.explicitDestination === 'markdown-preview'
+      isCurrentRequest
     )
-    if (!opened) {
+    if (opened === null) {
       refuseExplicitNonEditorRoute()
     }
   })()

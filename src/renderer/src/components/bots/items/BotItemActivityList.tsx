@@ -30,7 +30,7 @@ import {
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
@@ -274,39 +274,20 @@ export function BotItemActivityList({
           />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+        {pending?.shown.map((comment) => {
+          const row = botItemPendingCommentRow(comment, {
+            entries,
+            shownAnswers: quickReplies?.sent
+          })
           return (
             <BotItemCommentCard
-              key={event.id}
+              key={comment.event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
-              failed={
-                failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
-                  : undefined
-              }
+              entry={row.entry}
+              notice={row.notice}
+              onRetry={() => pending.retry(comment.event.id)}
+              onDiscard={() => pending.discard(comment.event.id)}
             />
           )
         })}

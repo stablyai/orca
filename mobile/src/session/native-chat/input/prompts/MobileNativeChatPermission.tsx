@@ -109,6 +109,8 @@ function MobileNativeChatPermissionImpl({
           icon={
             <ShieldQuestion size={TITLE_GLYPH_SIZE} color={colors.textPrimary} strokeWidth={2} />
           }
+          onFold={decline.typed ? undefined : onCollapse}
+          foldDisabled={submitting}
         >
           {/* Plain text: a tool or server name is never markup. */}
           <Text style={askStyles.title}>{title}</Text>
