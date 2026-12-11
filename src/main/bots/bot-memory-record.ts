@@ -50,12 +50,28 @@ const unknownRecord = (text: string | null): Recorded => ({
  *  written again since (dated anew, say) differs. */
 const removalKey = (line: string): string => line.replace(/\s+/g, ' ').trim()
 
-/** Notes `lines` as taken out at the version the running change makes. */
-function noteRemoved({ removedAt, version }: Recorded, lines: readonly BotMemoryLine[]): void {
+/** Notes `lines` as taken out at the version the running change makes. A removal that leaves the
+ *  record's text as it was (a line only the file had) still makes one, by `writer`, so a turn that
+ *  starts after it may add the line again. */
+function noteRemoved(
+  entry: Recorded,
+  lines: readonly BotMemoryLine[],
+  writer: string,
+  recordKept: boolean
+): void {
+  if (lines.length === 0) {
+    return
+  }
+  const { removedAt } = entry
+  const at = entry.version + 1
+  if (recordKept) {
+    entry.version = at
+    entry.writers.set(writer, at)
+  }
   for (const { line } of lines) {
     const key = removalKey(line)
     removedAt.delete(key)
-    removedAt.set(key, version + 1)
+    removedAt.set(key, at)
   }
   for (const key of removedAt.keys()) {
     if (removedAt.size <= REMOVALS_KEPT) {
@@ -123,6 +139,7 @@ export function createBotMemoryRecord(
     signal?.throwIfAborted()
     const path = join(folder, 'MEMORY.md')
     let made = NO_CHANGE
+    const writer = by.kind === 'bot' ? by.sessionId : undefined
     const pending = after(
       botId,
       async (text) => {
@@ -137,20 +154,25 @@ export function createBotMemoryRecord(
           const next = applyBotMemoryChange(base, asked)
           const recorded = text === null ? next : applyBotMemoryChange(text, asked)
           unreadable = current === null
-          await beforeWrite?.(botMemoryChange(base, next))
+          const fromFile = botMemoryChange(base, next)
+          await beforeWrite?.(fromFile)
           signal?.throwIfAborted()
           const wrote =
             current === null
               ? await fs.writeText(path, next, { exclusive: true })
               : next === current || (await fs.replaceText(path, current, next))
           if (wrote) {
-            made = mergeBotMemoryChanges(
-              botMemoryChange(base, next),
-              text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            )
+            const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
+            made = mergeBotMemoryChanges(fromFile, fromRecord)
             if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
-              noteRemoved(owner, made.removed)
+              // Both wordings, where the file's and the record's differ (a source tag dropped).
+              noteRemoved(
+                owner,
+                [...fromFile.removed, ...fromRecord.removed],
+                writer ?? '',
+                recorded === text
+              )
             }
             return recorded
           }
@@ -161,7 +183,7 @@ export function createBotMemoryRecord(
             : 'MEMORY.md kept changing; try again.'
         )
       },
-      by.kind === 'bot' ? by.sessionId : undefined
+      writer
     )
     const owner = bots.get(botId)
     await pending

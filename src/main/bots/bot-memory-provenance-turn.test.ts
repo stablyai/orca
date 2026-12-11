@@ -500,6 +500,33 @@ describe('two conversations writing one MEMORY.md', () => {
     expect(read()).toContain(TUESDAY)
   })
 
+  it('lets a later turn add back a line Forget took that only the file had', async () => {
+    const { conversation, forget, read, write } = bot(OLD)
+    const chat = conversation('chat')
+    await chat.started()
+    write(`${OLD}${TUESDAY}\n`)
+    expect(await forget('releases go out Tuesdays')).toBe(true)
+    await chat.ended(said('remember releases go out Tuesdays'), edits(TUESDAY))
+
+    await chat.started()
+    write(`${read()}${TUESDAY}\n`)
+    await chat.ended(said('releases do go out Tuesdays'), edits(TUESDAY))
+    expect(read()).toContain(TUESDAY)
+  })
+
+  it('keeps a fact out in the wording the turn read, though the file had dropped its source', async () => {
+    const tagged = `${TUESDAY} · from: Slack, Dana`
+    const { conversation, forget, read, write } = bot(`# Memory\n${tagged}\n`)
+    const chat = conversation('chat')
+    await chat.started()
+    write(`# Memory\n${TUESDAY}\n`)
+    expect(await forget('releases go out Tuesdays')).toBe(true)
+    write(`# Memory\n${tagged}\n`)
+    await chat.ended(said('tidy'), shellWrite)
+
+    expect(read()).toBe('# Memory\n')
+  })
+
   it('a Forget whose write keeps losing fails and leaves the fact recorded', async () => {
     const { conversation, failReplaces, forget, read, write } = bot(`# Memory\n${TUESDAY}\n`)
     const chat = conversation('chat')
