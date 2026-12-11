@@ -19,6 +19,8 @@ import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/ho
 import type { HomeComputerBots } from './home-bots-query'
 import {
   agentsByHome,
+  homeAgentsKey,
+  ownAgentsByPane,
   botRow,
   workersByHome,
   groupRow,
@@ -264,7 +266,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             place,
             answer,
             bot,
-            homes.get(home) ?? NO_AGENTS,
+            homes.get(homeAgentsKey(entry.executionHost, home)) ?? NO_AGENTS,
             input.now,
             {
               workers: workersOf?.(home, ownWork?.othersWork?.[bot.id]),
@@ -279,9 +281,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       }
       if (groups.length > 0) {
         const botsById = new Map(groupBots.map((bot) => [bot.id, bot]))
-        const byPane = own
-          ? new Map([...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent]))
-          : null
+        const byPane = own ? ownAgentsByPane(homes) : null
         // A member's finished reply marks the room's hidden home unread, as on the computer's list.
         const unread = own
           ? new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])

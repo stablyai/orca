@@ -72,3 +72,22 @@ it('names the servers it leaves out, so the list opens no section for their proj
   ])
   expect(listedServerWorkspaces(reply, reply.hosts)).toBe(reply)
 })
+
+it('asks the desktop to retry a too-large server only on the read after the screen opens', async () => {
+  const sent: Record<string, unknown>[] = []
+  const sendRequest = vi.fn(async (_method: string, params?: Record<string, unknown>) => {
+    sent.push(params ?? {})
+    return { ok: true, result: { worktrees: null, tooLarge: true } }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot reads only invoke sendRequest on the client.
+  const client = { sendRequest } as unknown as RpcClient
+  const snapshots = new ServerRowSnapshots(true)
+  const servers = [host('runtime:big')]
+
+  await snapshots.read(client, servers)
+  expect(snapshots.isTooLarge(client, 'runtime:big')).toBe(true)
+  snapshots.retryTooLarge(client)
+  await snapshots.read(client, servers)
+  await snapshots.read(client, servers)
+  expect(sent.map((params) => params.retryTooLarge ?? null)).toEqual([null, true, null])
+})

@@ -11,6 +11,7 @@ import {
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
 
@@ -50,6 +51,12 @@ export function botAnswerOf(
       'already_answered',
       "You already answered that request, so send new mail if there's more to say."
     )
+  }
+  // Settle any open same-agent pass-on mail so the other chat's turn end never sends a false fallback.
+  if (record.purpose === 'question') {
+    for (const passedId of passedOnRequestIds(db, original.id)) {
+      db.recordBotAnswer(passedId)
+    }
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.

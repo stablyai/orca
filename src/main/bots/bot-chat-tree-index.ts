@@ -304,9 +304,19 @@ export class BotChatTreeIndex {
     }
   }
 
-  /** Look around or Tidy-up marked a run: which chats are runs, not chats, may have changed. */
-  lookAroundChanged(): void {
-    this.markAllFull()
+  /** Look around or Tidy-up marked or dropped these runs: the bots whose home records they are
+   *  rebuild, as those records may have become or stopped being chats. A pending added session is
+   *  judged when it is added; any other look-around change is no change to a bot's chats. */
+  lookAroundChanged(runSessions: ReadonlySet<string>): void {
+    if (runSessions.size === 0) {
+      return
+    }
+    const sessions = [...runSessions]
+    for (const entry of this.entries.values()) {
+      if (sessions.some((sessionId) => entry.stamps.has(sessionId))) {
+        entry.full = true
+      }
+    }
   }
 
   /** The bot's base against one built from every record on the host. Drift replaces the base. */
