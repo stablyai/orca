@@ -1,4 +1,5 @@
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
+import { parseGitStatusOrigin } from '../../git/status/git-status-origin'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
@@ -17,6 +18,7 @@ export const WorktreeSelector = lazyZodSchema(() =>
 export const GitStatusParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
     admissionTier: OptionalGitAdmissionTier,
+    origin: z.unknown().optional().transform(parseGitStatusOrigin),
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
     bypassEffectiveUpstreamNegativeCache: z.boolean().optional(),

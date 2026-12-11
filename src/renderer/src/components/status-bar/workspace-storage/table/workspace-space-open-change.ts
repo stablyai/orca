@@ -59,7 +59,7 @@ export async function revealWorkspaceSpaceChange(
         worktreePath: worktree.path,
         connectionId: repo.connectionId ?? undefined
       },
-      { includeLineStats: false }
+      { includeLineStats: false, origin: 'workspace-storage' }
     )
     const entry = status.entries.find(
       (entry) => entry.path === change.path && entry.area === change.area

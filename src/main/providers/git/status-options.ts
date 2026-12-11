@@ -1,4 +1,7 @@
+import type { GitStatusOrigin } from '../../../shared/git/status/git-status-origin'
+
 export type GitProviderStatusOptions = {
+  origin?: GitStatusOrigin
   admissionTier?: 'interactive' | 'status' | 'background'
   includeIgnored?: boolean
   includeLineStats?: boolean

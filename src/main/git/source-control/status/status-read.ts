@@ -51,7 +51,8 @@ export async function getStatus(
     withRepositoryGitCause(
       worktreePath,
       options,
-      { family: 'status', reason: 'status-read', cache: 'miss' },
+      // The lease callback belongs to the request that starts the underlying read.
+      { family: 'status', reason: 'status-read', cache: 'miss', statusOrigin: options.origin },
       () => runGetStatus(worktreePath, { ...options, signal: sharedSignal })
     )
   )

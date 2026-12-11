@@ -4,6 +4,7 @@ import type {
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
 import type { GitMutationInFlight } from '../../../../../shared/git/commands/git-mutation-in-flight'
+import type { GitStatusOrigin } from '../../../../../shared/git/status/git-status-origin'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -17,6 +18,7 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 export async function getRuntimeGitStatus(
   context: RuntimeGitContext,
   options?: {
+    origin?: GitStatusOrigin
     admissionTier?: 'interactive' | 'status' | 'background'
     includeIgnored?: boolean
     includeLineStats?: boolean
@@ -29,6 +31,7 @@ export async function getRuntimeGitStatus(
   }
 ): Promise<GitStatusResult> {
   const target = context.target
+  const originArgs = options?.origin ? { origin: options.origin } : {}
   const includeIgnoredArgs = options?.includeIgnored ? { includeIgnored: true } : {}
   const admissionTierArgs = options?.admissionTier ? { admissionTier: options.admissionTier } : {}
   const includeLineStatsArgs =
@@ -45,6 +48,7 @@ export async function getRuntimeGitStatus(
       {
         worktreePath: resolveLocalWorktreePath(context),
         connectionId: context.connectionId,
+        ...originArgs,
         ...admissionTierArgs,
         ...includeIgnoredArgs,
         ...includeLineStatsArgs,
@@ -61,6 +65,7 @@ export async function getRuntimeGitStatus(
     'git.status',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...originArgs,
       ...admissionTierArgs,
       ...includeIgnoredArgs,
       ...includeLineStatsArgs,

@@ -163,7 +163,10 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   'file open-changed': async (ctx) => {
     const mode = getOpenChangedMode(ctx.flags)
     const worktree = await getFileWorktreeSelector(ctx)
-    const status = await ctx.client.call<GitStatusResult>('git.status', { worktree })
+    const status = await ctx.client.call<GitStatusResult>('git.status', {
+      worktree,
+      origin: 'cli-open-changed'
+    })
     const opened: FileOpenRecord[] = []
     const skipped: FileOpenRecord[] = []
     const openedEditPaths = new Set<string>()

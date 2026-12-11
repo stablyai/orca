@@ -167,6 +167,7 @@ export function useWorktreeGitStatusObservation(
           deps: { setGitStatus, updateWorktreeGitIdentity, setUpstreamStatus, fetchUpstreamStatus },
           request: {
             admissionTier: admissionTierForGitStatusRefreshReason(request.reason),
+            origin: request.reason === 'safety' ? 'worktree-safety' : 'worktree-activity',
             ...(request.reason === 'safety' ? { reuseLineStats: true } : {}),
             signal: request.signal,
             shouldApply: request.shouldApply,

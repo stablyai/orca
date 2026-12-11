@@ -190,7 +190,7 @@ export class GitGraphCommitActionsController {
             connectionId: scope.connectionId ?? undefined,
             pushTarget: scope.worktree.pushTarget,
             deps: useAppStore.getState(),
-            request: { shouldApply: shouldApplyStatus }
+            request: { origin: 'post-mutation', shouldApply: shouldApplyStatus }
           }).catch(() => {})
         : undefined
       const [refreshed] = await Promise.all([refreshing, statusRefresh])
