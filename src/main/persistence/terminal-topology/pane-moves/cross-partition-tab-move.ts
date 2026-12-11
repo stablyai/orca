@@ -9,6 +9,7 @@ import type {
   LayoutApplyOutcome
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
@@ -26,6 +27,7 @@ import {
 import { loadSlicedLayout, withSliceViews } from '../pane-admission/layout-command-slice'
 import { patchSlicedSession } from '../pane-admission/pane-admission-change'
 import {
+  isReplayingFullSlicedOracle,
   oracleMintId,
   oracleMintLeafId,
   oracleNow,
@@ -124,6 +126,12 @@ export function moveTabAcrossPartitions(
     ],
     loadContext(to)
   )
+  const forceFull =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
+  if ((!fromLoad.sliced || !toLoad.sliced) && !forceFull) {
+    recordLayoutFallback('cross_partition_move.whole_partition_load')
+  }
   const loadedFrom = fromLoad.loaded
   const loadedTo = toLoad.loaded
   if (!loadedFrom.layout.workspaces[command.workspace]) {

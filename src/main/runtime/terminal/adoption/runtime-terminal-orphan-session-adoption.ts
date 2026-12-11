@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeTerminalOrphanAdoptionRequest } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -191,6 +192,7 @@ export function buildRuntimeTerminalOrphanSession(args: {
     [worktreeId]: activeGroup.id
   }
   const persisted = advanceTerminalTopologyRevision(next, worktreeId)
+  recordLayoutFallback('orphan_adoption.whole_partition_load')
   // The shared serializer writes each adopted tab's tab-bar entry, which nothing else would.
   return saveWorkspaceLayout(
     loadWorkspaceLayoutWithoutReport(hostId, persisted, nameBasedLoadContext())

@@ -1,6 +1,7 @@
 // Thin runtime overlay over the shared name-based saved partition cache: applies in-memory pty binding generations, held editor views / empty split groups, and transient-tab pruning only on the projection and stream path.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
@@ -117,6 +118,7 @@ export function createPartitionOverlay(
 
   // Legacy surface tombstones retire panes after loadWorkspace/loadLeaves; fall back directly for exact parity.
   if (hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
+    recordLayoutFallback('runtime_overlay.tombstone_whole_load')
     const fallbackLoaded = loadWorkspaceLayoutWithoutReport(
       hostId,
       session,
@@ -149,6 +151,7 @@ export function createPartitionOverlay(
   if (transientKeys !== null) {
     transientKeys.forEach((wsKey) => overlaidKeys.add(wsKey))
   } else {
+    recordLayoutFallback('runtime_overlay.unindexed_scan')
     for (const [wsKey, ws] of Object.entries(baseLoad.loaded.layout.workspaces)) {
       if (hasTransientContentTab(ws)) {
         overlaidKeys.add(wsKey)

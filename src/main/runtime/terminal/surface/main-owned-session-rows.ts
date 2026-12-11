@@ -2,6 +2,7 @@
 // so a write's cost does not grow with the number of workspaces.
 
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-rows'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
@@ -105,6 +106,9 @@ export class MainOwnedSessionRows {
       this.allSeeded &&
       incrementalWorktrees !== null &&
       externalDirty !== null
+    if (!targetOnly && !canIncremental) {
+      recordLayoutFallback('session_rows.full_refresh')
+    }
     const candidates: Iterable<string> =
       targetOnly ??
       (canIncremental

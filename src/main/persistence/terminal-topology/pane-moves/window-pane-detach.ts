@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   collectLayoutLeafIdsInOrder,
   layoutContainsLeafId
@@ -48,6 +49,9 @@ export function resolveWindowPaneDetach(
       tabIds: [command.tabId, command.windowDetach.tabId],
       leafIds: [leafId]
     })
+    if (!loadedResult.slice) {
+      recordLayoutFallback('window_pane_detach.whole_partition_load')
+    }
     const workspace = loadedResult.loaded.layout.workspaces[command.workspace]
     const tab = workspace && findTerminal(workspace, command.tabId)
     return tab && layoutContainsLeafId(tab.panes.root, leafId)

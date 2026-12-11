@@ -8,6 +8,7 @@ import {
 import { assertUniqueRuntimeGraphTabIds } from './runtime-graph-tab-ids'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
+import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { composedGraphDeltaOf } from '../terminal/surface/incremental-main-surface-composer'
 import { keepDetachedPreAllocatedLeaves } from './detached-pre-allocated-leaves'
@@ -212,6 +213,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           }
         }
         if (reusedOldLeafCount < this.leaves.size) {
+          recordLayoutFallback('window_graph.stale_leaves_full_scan')
           windowGraphLeaves.reconcileStaleWindowGraphLeaves({
             previousLeaves: this.leaves,
             nextLeaves,

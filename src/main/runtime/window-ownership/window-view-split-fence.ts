@@ -17,6 +17,7 @@ import {
   editorTabFile
 } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import {
   loadTiedSlice,
   tieWorkspaces
@@ -235,6 +236,9 @@ export function fenceSplitWorkspaceViews(
   const tied = tieWorkspaces([stored], splitKeys, [], partition)
   // Load only the split workspaces (and any workspace sharing refs with them) instead of the whole partition.
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
+  if (!sliced) {
+    recordLayoutFallback('window_view_fence.split_whole_load')
+  }
   const main = sliced?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, ctx)
   let next = fenced
   for (const [key, groupIds] of split) {

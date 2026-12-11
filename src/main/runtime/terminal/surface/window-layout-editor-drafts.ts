@@ -6,6 +6,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
@@ -245,6 +246,9 @@ export function createWindowDraftSync(params: {
       return diff
     },
     sync(keys: ReadonlySet<string> | 'all', writerOf: (key: string) => string | null): void {
+      if (keys === 'all' && params.drawn.size > 0) {
+        recordLayoutFallback('window_drafts.full_drawn_scan')
+      }
       const candidates = keys === 'all' ? params.drawn : keys
       const changes: WorkspaceLayoutRecordChange[] = []
       for (const key of candidates) {

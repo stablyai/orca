@@ -1,6 +1,7 @@
 // Share one loaded partition per saved WorkspaceSessionState (incrementally reloading changed workspaces on writes) across all main readers: projection, stream, chat-tab lookups, sessionTabsOf, and unwatched reads.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   diffJsonValues,
   diffStringOrder,
@@ -257,6 +258,7 @@ export function readSavedPartition(
       return { load: { loaded: sessionGetter() }, changedKeys: null, source: 'session-cache' }
     }
   }
+  recordLayoutFallback('saved_partition.whole_load')
   const whole = loadWholePartition(hostId, session, context)
   storeSessionRead(hostId, session, whole)
   hosts?.set(hostId, { session, load: whole })
