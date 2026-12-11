@@ -41,7 +41,8 @@ export type JournalSqlWorkerWriteResult = {
 export async function openJournalSqlWorkerDatabase(
   filename: string,
   stateDirectory: string,
-  measureWriteVolume?: boolean
+  measureWriteVolume?: boolean,
+  initialized = false
 ): Promise<{
   db: Database.Database
   readOnly: boolean
@@ -55,7 +56,7 @@ export async function openJournalSqlWorkerDatabase(
     filename === journalDomainDatabasePath(stateDirectory)
       ? observeJournalLegacyCustody(sourcePath)
       : undefined
-  if (beforeInitialization) {
+  if (beforeInitialization && !initialized) {
     await initializeJournalDomainDatabase(stateDirectory)
   }
   const opened = openJournalDomainDatabase(filename, measureWriteVolume)
@@ -130,8 +131,7 @@ export async function runJournalSqlWorkerWrites(
             return volume ? { ...value, writeVolume: volume } : value
           }
         : apply,
-      journalSqlWriteDurability(list),
-      options.urgent
+      journalSqlWriteDurability(list)
     )
     context.forks.acknowledge()
     // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.

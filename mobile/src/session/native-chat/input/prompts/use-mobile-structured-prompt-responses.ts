@@ -11,6 +11,7 @@ import {
   type AgentSessionQuestionAnswer
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import {
   actionableStructuredApproval,
   actionableStructuredQuestion
@@ -55,6 +56,9 @@ export function useMobileStructuredPromptResponses(args: {
   const hostUpdateLine = useHostUpdateToast().message
   const respondPermission = useCallback(
     async (optionId: string, words?: string): Promise<boolean> => {
+      if (awaitingCurrentRequestsAuthority(stateRef.current)) {
+        return false
+      }
       const approval = actionableStructuredApproval(stateRef.current, approvalItemId)
       const target = structuredApprovalResponseTarget(optionId, approval)
       if (!target) {
@@ -125,6 +129,9 @@ export function useMobileStructuredPromptResponses(args: {
 
   const respondQuestion = useCallback(
     async (answer: string, rendered?: MobileChatQuestion['prompt']): Promise<boolean> => {
+      if (awaitingCurrentRequestsAuthority(stateRef.current)) {
+        return false
+      }
       const prompt = actionableStructuredQuestion(stateRef.current, questionItemId)
       // Claude reuses question ids across prompts, so answers must match the prompt they were picked on.
       const answers = decodeAgentSessionQuestionAnswers(answer)

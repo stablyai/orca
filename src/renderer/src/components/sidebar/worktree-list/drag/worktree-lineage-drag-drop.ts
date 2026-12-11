@@ -95,7 +95,7 @@ export type WorktreeReorderDropPoint = {
   clientX: number
   clientY: number
   lineClientY: number
-  retainedFolderIdentities?: ReadonlySet<string>
+  retainedParentIdentities?: ReadonlySet<string>
 }
 
 export function getWorktreeReorderDropPoint(
@@ -114,8 +114,8 @@ export function getWorktreeReorderDropPoint(
   }
 }
 
-/** The full logical folder surface, including unmounted descendants and closing padding. */
-export function isReorderInsideFolderBounds(
+/** The full logical parent surface, including unmounted descendants and closing padding. */
+export function isReorderInsideParentBounds(
   point: WorktreeReorderDropPoint | undefined,
   rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'> | undefined
 ): boolean {
@@ -133,18 +133,18 @@ export function isReorderInsideFolderBounds(
 
 type PickedCopy = Pick<Worktree, 'id' | 'hostId'>
 
-/**
- * The rows a reorder unnests. Legacy ids (worktree parents) stay bare, as before. A row nested
- * under a folder workspace is named by its own host and kept when it stayed inside its folder; an
- * id it shares with another picked copy in the source group names that copy by host instead.
- */
+/** The rows a reorder unnests, minus any dropped inside its parent's card. Legacy ids stay bare;
+ * folder children, copies kept in their parent, and picked copies sharing their id, are named by host. */
 export function getReorderUnnestRows(args: {
   legacyIds: readonly string[]
   pickedCopies: readonly PickedCopy[]
   sourceGroupIdentities: readonly string[]
   /** The row's folder workspace parent identity, if its parent is a folder. */
   folderParentOf: (identity: string) => string | undefined
-  keepsFolderParent: (folderIdentity: string) => boolean
+  /** The row's parent identity, if its parent is a workspace rather than a folder. */
+  workspaceParentOf: (identity: string) => string | undefined
+  /** Whether the drop stayed inside this parent's card, a folder or a workspace. */
+  keepsParent: (parentIdentity: string) => boolean
 }): (string | PickedCopy)[] {
   const inGroup = (copy: PickedCopy): boolean =>
     args.sourceGroupIdentities.includes(getWorktreeHostIdentity(copy))
@@ -153,16 +153,27 @@ export function getReorderUnnestRows(args: {
     return folder === undefined ? [] : [{ copy, folder }]
   })
   const folderCopies = new Set(folderChildren.map(({ copy }) => copy))
-  const folderChildIds = new Set(folderChildren.map(({ copy }) => copy.id))
+  const keptCopies = new Set(
+    args.pickedCopies.filter((copy) => {
+      const parent =
+        inGroup(copy) && !folderCopies.has(copy)
+          ? args.workspaceParentOf(getWorktreeHostIdentity(copy))
+          : undefined
+      return parent !== undefined && args.keepsParent(parent)
+    })
+  )
+  // Why: once any copy of an id is decided per host, its other copies must be named by host too.
+  const hostNamedIds = new Set([...folderCopies, ...keptCopies].map((copy) => copy.id))
   const legacy = args.legacyIds.flatMap((id): (string | PickedCopy)[] =>
-    folderChildIds.has(id)
+    hostNamedIds.has(id)
       ? args.pickedCopies.filter(
-          (copy) => copy.id === id && !folderCopies.has(copy) && inGroup(copy)
+          (copy) =>
+            copy.id === id && inGroup(copy) && !folderCopies.has(copy) && !keptCopies.has(copy)
         )
       : [id]
   )
   return [
     ...legacy,
-    ...folderChildren.flatMap(({ copy, folder }) => (args.keepsFolderParent(folder) ? [] : [copy]))
+    ...folderChildren.flatMap(({ copy, folder }) => (args.keepsParent(folder) ? [] : [copy]))
   ]
 }

@@ -24,6 +24,9 @@ type TabGroupHeaderStripProps = {
   isFocused: boolean
   hasSplitGroups: boolean
   isTopEdge?: boolean
+  isShellTopStrip?: boolean
+  /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
+  reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -41,6 +44,8 @@ export function TabGroupHeaderStrip({
   isFocused,
   hasSplitGroups,
   isTopEdge = true,
+  isShellTopStrip = false,
+  reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   hoveredTabInsertion
@@ -85,6 +90,7 @@ export function TabGroupHeaderStrip({
     <div
       className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
       data-tab-group-strip-id={groupId}
+      data-shell-top-strip={isShellTopStrip ? '' : undefined}
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >
@@ -223,8 +229,13 @@ export function TabGroupHeaderStrip({
             onCloseGroup={commands.closeGroup}
           />
         </div>
-        {/* Why: this no-drag spacer keeps right-sidebar controls clickable. */}
-        {reserveRightTitlebarSpace ? (
+        {/* Why: this no-drag spacer keeps right-sidebar or host window controls clickable. */}
+        {reservedRightWidth !== undefined ? (
+          <div
+            className="shrink-0"
+            style={{ ...RIGHT_TITLEBAR_SPACER_STYLE, width: reservedRightWidth }}
+          />
+        ) : reserveRightTitlebarSpace ? (
           <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
         ) : null}
       </div>

@@ -7,6 +7,7 @@ import type {
   GitUpstreamStatus,
   RebaseFromBaseResult
 } from '../../../../../shared/git/status/git-status-types'
+import { GIT_NETWORK_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-remote-rpc-timeout'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
@@ -109,7 +110,7 @@ export async function fetchRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 
@@ -154,7 +155,7 @@ export async function pullRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 
@@ -179,7 +180,7 @@ export async function fastForwardRuntimeGit(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 
@@ -229,7 +230,7 @@ export async function pushRuntimeGit(
       ...(args.pushTarget !== undefined ? { pushTarget: args.pushTarget } : {}),
       ...(args.forceWithLease !== undefined ? { forceWithLease: args.forceWithLease } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
   )
 }
 

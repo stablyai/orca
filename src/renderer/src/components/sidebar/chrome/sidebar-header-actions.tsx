@@ -96,13 +96,16 @@ export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
   inboxShowing = false,
-  activityOptionsTarget
+  activityOptionsTarget,
+  activityBell
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
   /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
+  activityBell?: React.ReactNode
 }): React.JSX.Element {
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -148,18 +151,22 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
-          <div
-            className={cn(
-              'flex shrink-0 items-center',
-              SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-              addProjectOpen && 'can-hover:opacity-100'
-            )}
-          >
-            <AddProjectButton
-              preserveWorkspaceBoardOpen
-              onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-            />
-          </div>
+          {/* The activity view lists agents, not projects. */}
+          {agentsViewActive ? null : (
+            <div
+              className={cn(
+                'flex shrink-0 items-center',
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                addProjectOpen && 'can-hover:opacity-100'
+              )}
+            >
+              <AddProjectButton
+                preserveWorkspaceBoardOpen
+                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+              />
+            </div>
+          )}
+          {activityBell}
           <NewWorkspaceButton preserveWorkspaceBoardOpen />
         </>
       )}

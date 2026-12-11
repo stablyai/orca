@@ -9,6 +9,7 @@ import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
 const NAVIGATION_START_GRACE_MS = 50
@@ -322,5 +323,5 @@ function firstItems<T>(items: T[]): T[] | undefined {
 }
 
 function clip(text: string, max = TEXT_CHARS): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
+  return ellipsizeCodeUnits(text, max)
 }

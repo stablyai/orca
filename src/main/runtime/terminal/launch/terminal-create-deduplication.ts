@@ -188,11 +188,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     opts: TerminalCreateOptions,
     adoptedStablePane: boolean
   ): RuntimeTerminalCreate {
-    if (opts.startupFollowup && !adoptedStablePane) {
-      void this.deliverStartupFollowup(terminal.handle, opts.startupFollowup, {
+    const followup = opts.startupFollowup
+    if (adoptedStablePane) {
+      followup?.onSettled?.(false)
+    } else if (followup) {
+      void this.deliverStartupFollowup(terminal.handle, followup, {
         terminalCreation: terminal,
         ...(opts.signal ? { signal: opts.signal } : {})
-      })
+      }).then(followup.onSettled)
     }
     return terminal
   }

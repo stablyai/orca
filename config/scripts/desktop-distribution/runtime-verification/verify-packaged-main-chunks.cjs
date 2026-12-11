@@ -11,7 +11,7 @@ const { dirname, join, relative, resolve, sep } = require('node:path')
 
 // Must stay aligned with config/build-plugins/main-chunk-groups.ts.
 const UNPACKED_CHUNK_PREFIX = 'node-'
-const MAX_UNPACKED_MAIN_CHUNKS = 12
+const MAX_UNPACKED_MAIN_CHUNKS = 24
 
 const RELATIVE_LOAD_RE = /\b(?:require|import)\(\s*([`'"])(\.[^`'"]+)\1\s*\)/g
 

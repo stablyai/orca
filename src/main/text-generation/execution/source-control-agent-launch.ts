@@ -10,7 +10,11 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { wslAwareSpawn } from '../../git/command-runner/host-routing/wsl-aware-spawn'
 import { AGENT_PANE_HOOK_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
-import { spawnSupervisedAgent } from './source-control-supervised-agent-spawn'
+import {
+  nativeAgentLookupOptions,
+  spawnSupervisedAgent
+} from './source-control-supervised-agent-spawn'
+import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type {
   SourceControlAgentSpawnInput,
   SpawnedSourceControlAgentProcess,
@@ -48,6 +52,20 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
     }
   }
   return env
+}
+
+/** The executable a native spawn of `input.binary` would run, found off the main thread; null when
+ *  there is none. Windows also accepts Store aliases, which process-host's PATH walk launches. */
+export async function findSourceControlAgentBinary(
+  input: Pick<SourceControlAgentSpawnInput, 'binary' | 'cwd' | 'env' | 'useCwdForNative'> & {
+    signal?: AbortSignal
+  }
+): Promise<string | null> {
+  const found = await resolveGuestNativeProgramAsync(input.binary, {
+    ...nativeAgentLookupOptions(input, input.env ?? processEnvWithoutAgentSession()),
+    signal: input.signal
+  })
+  return found !== null && isAbsolute(found) ? found : null
 }
 
 export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
@@ -109,7 +127,7 @@ function spawnWindowsAgent(
   // An absolute path is already resolved, so skip the sync PATH walk on the main thread.
   const resolvedBinary = isAbsolute(input.binary)
     ? input.binary
-    : resolveCliCommand(input.binary, { pathEnv: spawnEnv.PATH ?? spawnEnv.Path ?? null })
+    : resolveCliCommand(input.binary, nativeAgentLookupOptions(input, spawnEnv))
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   return spawnProcess({
     program: resolvedBinary,

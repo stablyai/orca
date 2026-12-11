@@ -40,7 +40,8 @@ export type NativeChatStructuredComposerTransport = {
   /** `onSent` fires once a conversation command leaves for the host, before its reply. */
   dispatchCommand: (
     text: string,
-    onSent?: () => void
+    onSent?: () => void,
+    options?: { requireConfirmed?: boolean }
   ) => Promise<StructuredAgentSessionCommandOutcome>
   optionsSurface: SessionOptionsSurface
   optionSnapshot: SessionOptionDescriptor[]

@@ -2,6 +2,7 @@
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
 import React, { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useConfirmDiscardDraftAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useBotDialogLeaveGuards } from './use-bot-dialog-leave-guards'
 import { Button } from '@/components/ui/button'
 import {
@@ -149,6 +150,18 @@ export function ImportBotDialog({
     hasUnsavedInDialogDraft: hasTypedNameDraft,
     close
   })
+  const confirmDiscardForSettings = useConfirmDiscardDraftAction(hasUnsavedDraft)
+  const leaveForSettings = (afterClose: () => void): void => {
+    if (createInFlight.current) {
+      return
+    }
+    confirmDiscardForSettings(() => {
+      if (!createInFlight.current) {
+        close()
+        afterClose()
+      }
+    })
+  }
 
   const create = async (): Promise<void> => {
     const importFrom = exporting
@@ -249,6 +262,7 @@ export function ImportBotDialog({
           generate={face}
           disabled={creating}
           pencil="hover"
+          onLeaveForSettings={leaveForSettings}
           readOnly={
             existing ? (
               <BotAvatar bot={existing} size="large" className="size-16 shrink-0 rounded-[18px]" />

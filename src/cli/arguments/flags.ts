@@ -35,8 +35,8 @@ export function getOptionalMouseButtonFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): BrowserMouseButton | undefined {
-  // Why: the browser presses left for any button it does not know, so a typo must fail here.
-  const button = getOptionalStringFlag(flags, name)?.toLowerCase()
+  // Why: the browser presses left for any button it does not know, so a typo or an empty value must fail here.
+  const button = getOptionalStringFlagAllowingEmpty(flags, name)?.toLowerCase()
   if (button === undefined || isBrowserMouseButton(button)) {
     return button
   }
@@ -86,6 +86,23 @@ export function getOptionalStringFlagAllowingEmpty(
   return typeof value === 'string' ? value : undefined
 }
 
+function requirePromptText(prompt: string): string {
+  if (!prompt.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return prompt
+}
+
+export function getPromptFlag(flags: Map<string, string | boolean>): string {
+  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
+}
+
+// An empty --prompt must fail like a blank one instead of being dropped as absent.
+export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
+  const prompt = getOptionalStringFlagAllowingEmpty(flags, 'prompt')
+  return prompt === undefined ? undefined : requirePromptText(prompt)
+}
+
 export function getPresentStringFlag(
   flags: Map<string, string | boolean>,
   name: string
@@ -98,6 +115,18 @@ export function getPresentStringFlag(
     return value
   }
   throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+}
+
+// A present but blank selector (e.g. `--site "$UNSET"`) must fail, not fall back to the default.
+export function getPresentNonBlankStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | undefined {
+  const value = getPresentStringFlag(flags, name)?.trim()
+  if (value === '') {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return value
 }
 
 // A missing valued flag must fail: silently regenerating mutation IDs can submit prompts twice.
@@ -180,6 +209,21 @@ export function getOptionalNonNegativeIntegerFlag(
   }
   if (!Number.isInteger(value) || value < 0) {
     throw new RuntimeClientError('invalid_argument', `Invalid non-negative integer for --${name}`)
+  }
+  return value
+}
+
+// A present but blank numeric selector (e.g. `--element-index "$IDX"`) must fail, not fall back to another target.
+export function getPresentNonNegativeIntegerFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = getOptionalNonNegativeIntegerFlag(flags, name)
+  if (value === undefined) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
   }
   return value
 }

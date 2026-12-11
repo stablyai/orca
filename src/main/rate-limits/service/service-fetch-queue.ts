@@ -5,9 +5,16 @@ import { MIN_REFETCH_MS } from './service-types'
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
-  protected async fetchAll(options?: { force?: boolean }): Promise<void> {
+  protected onFetchQueueSettled(): void {}
+
+  protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
-    if (options?.force || !this.isFetching || !this.antigravityFetchStartedRecently()) {
+    // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
+    if (
+      options?.force ||
+      !this.isFetching ||
+      !this.isWithinRefetchLimit(this.antigravityFetchStartedAt)
+    ) {
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     }
     if (this.isFetching) {
@@ -16,6 +23,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         return this.waitForFetchIdle()
       }
       return
+    }
+    const startedAt = options?.startedAt ?? Date.now()
+    this.pollScheduler.markRegularPoll(startedAt)
+    for (const provider of ['claude', 'codex', 'kimi', 'grok', 'antigravity'] as const) {
+      if (
+        this.state[provider]?.status === 'error' &&
+        (options?.force || !this.shouldSkipAutomatedFetch(provider, this.state[provider])) &&
+        this.lastActiveFailureRetryAtByProvider[provider] > 0
+      ) {
+        this.lastActiveFailureRetryAtByProvider[provider] = startedAt
+      }
     }
     // Only user-forced refreshes bypass Retry-After.
     return this.runFetchQueue((signal) =>
@@ -72,6 +90,24 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     return this.runFetchQueue((signal) =>
       this.runFetchGrokOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
+  protected async fetchKimiOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        if (this.kimiOnlyFetchQueued !== 'allow-disabled') {
+          this.kimiOnlyFetchQueued = options.allowDisabled ? 'allow-disabled' : 'gated'
+        }
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchKimiOnlyCycle(signal, { allowDisabled: options?.allowDisabled ?? false })
     )
   }
 
@@ -168,9 +204,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.runAntigravityFetchQueue({ force: options?.force ?? false, allowDisabled })
   }
 
-  // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
-  private antigravityFetchStartedRecently(): boolean {
-    const elapsed = Date.now() - this.antigravityFetchStartedAt
+  protected isWithinRefetchLimit(since: number): boolean {
+    const elapsed = Date.now() - since
     return elapsed >= 0 && elapsed < MIN_REFETCH_MS
   }
 
@@ -180,6 +215,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }): Promise<void> {
     this.isAntigravityFetching = true
     try {
+      if (this.inactiveAntigravityQueue.inFlight) {
+        await this.inactiveAntigravityQueue.inFlight.catch(() => {})
+      }
+      this.isAntigravityCycleRunning = true
       let next: { force: boolean; allowDisabled?: boolean } | null = first
       while (next && !this.publicationStopped) {
         this.antigravityInFlightAborted = false
@@ -192,11 +231,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         this.antigravityFetchQueued = null
       }
     } finally {
+      this.isAntigravityCycleRunning = false
       this.isAntigravityFetching = false
       this.antigravityInFlightAborted = false
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.antigravityFetchQueued = null
       this.resolveAntigravityFetchIdleWaiters()
+      this.onFetchQueueSettled()
     }
   }
 
@@ -212,8 +253,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         // Re-read every flag after each cycle: a request can queue while any cycle runs.
         cycle = this.takeQueuedFetchCycle()
       }
+      this.fetchThrewAt = 0
     } catch (error) {
-      this.clearSharedQueuedFetches()
+      this.fetchThrewAt = Date.now()
       const waiters = this.fetchIdleWaiters
       this.fetchIdleWaiters = []
       for (const { reject } of waiters) {
@@ -222,7 +264,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       throw error
     } finally {
       this.isFetching = false
+      // A request queued after stop() or before a throw would otherwise strand its waiters.
+      this.clearSharedQueuedFetches()
       this.resolveFetchIdleWaiters()
+      this.onFetchQueueSettled()
     }
   }
 
@@ -245,6 +290,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true })
+    }
+    if (this.kimiOnlyFetchQueued) {
+      const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'
+      this.kimiOnlyFetchQueued = false
+      return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })
     }
     if (this.cursorOnlyFetchQueued) {
       this.cursorOnlyFetchQueued = false

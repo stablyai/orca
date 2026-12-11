@@ -26,6 +26,7 @@
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
 1 src/main/runtime/session-lifecycle/projection/agent-session-resume-ownership.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
 1 src/main/runtime/session-lifecycle/projection/antigravity-running-pane-account-move.ts # census: every live agy terminal on this machine, teammates' included, for a switch of this machine's agy login
+1 src/main/runtime/session-lifecycle/projection/automatic-terminal-adapters.ts # census: every live local PTY id on this machine, teammates' included, to validate the host account-switch holder snapshot
 1 src/main/runtime/session-lifecycle/projection/claude-running-pane-account-move.ts # census: every live Claude terminal on this machine, teammates' included, for a move of this machine's account
 1 src/main/runtime/session-lifecycle/projection/mcp-stale-terminal-restart.ts # census: every live local pane's provider session, so a restart never duplicates one
 1 src/main/runtime/session-lifecycle/projection/perform-mobile-session-pty-records-refresh.ts # lookup by pane: whether a pane still holds an agent session

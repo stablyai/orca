@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
 import { PI_RPC_AGENT } from '../../rpc-agent-definition'
 import { createPiModelCatalogProbe } from './rpc-model-catalog-probe'
 
@@ -50,6 +51,59 @@ it('re-stamps the Pi catalog when models, settings, or signed-in providers chang
 
     await writeFile(settings, '{"defaultModel":"b"}')
     expect(await stamp()).not.toBe(afterModels)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it.each([
+  { name: 'Pi 1.0.4', version: '1.0.4', command: undefined, noMcp: 1, noTools: true },
+  { name: 'Pi 1.0.3', version: '1.0.3', command: undefined, noMcp: 0, noTools: false },
+  { name: 'an unknown Pi version', version: null, command: undefined, noMcp: 0, noTools: false },
+  {
+    name: 'a Command with --tools',
+    version: '1.7.0',
+    command: 'pi --tools read',
+    noMcp: 0,
+    noTools: false
+  },
+  {
+    name: 'a Command with --no-mcp',
+    version: '1.7.0',
+    command: 'pi --no-mcp',
+    noMcp: 1,
+    noTools: false
+  }
+])('lists models with $name without starting MCP servers it can skip', async (input) => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-pi-catalog-tools-'))
+  try {
+    // A Command resolves its program on PATH, so it must find this one, not a host install.
+    const executable = join(root, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+    await writeFile(executable, '', { mode: 0o755 })
+    const launches: ProviderProcessLaunch[] = []
+    const probe = createPiModelCatalogProbe({
+      resolveEnvironment: async () => ({ PATH: root }),
+      resolveCommandSettings: () =>
+        input.command ? { agentCmdOverrides: { pi: input.command } } : {},
+      resolveCommand: () => executable,
+      probeVersion: async () => ({ version: input.version }),
+      connect: (launch) => {
+        launches.push(launch)
+        return {
+          request: async (command) =>
+            command === 'get_available_models'
+              ? { models: [{ provider: 'anthropic', id: 'sonnet', name: 'Sonnet' }] }
+              : { model: null },
+          close: async () => undefined
+        }
+      },
+      homePath: root
+    })
+    await probe(agentSessionAccountHome(PI_RPC_AGENT, join(root, 'agent')))
+    const args = launches[0].args
+    expect(args).toContain('--no-session')
+    expect(args.filter((arg) => arg === '--no-mcp')).toHaveLength(input.noMcp)
+    expect(args.includes('--no-tools')).toBe(input.noTools)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

@@ -41,18 +41,16 @@ type TerminalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslAvailable?: boolean
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslDistros?: string[]
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslCapabilitiesLoading?: boolean
   /** Whether PowerShell 7+ (pwsh.exe) is installed on this Windows machine. */
   pwshAvailable?: boolean
   /** Whether Git for Windows bash.exe is installed on this machine. */
   gitBashAvailable?: boolean
   /** Whether the active terminal host is Windows, even if the client is not. */
   isWindowsTerminalHost?: boolean
+}
+
+function parseShellArgLines(text: string): string[] {
+  return text.split('\n').filter((argument) => argument.length > 0)
 }
 
 export function TerminalPane({
@@ -78,7 +76,8 @@ export function TerminalPane({
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
   const shellMode = configuredShell ? 'custom' : 'system'
   const configuredShellArgs = settings.terminalDefaultShellArgs ?? []
-  const [customShellArgs, setCustomShellArgs] = useState(configuredShellArgs)
+  // Why: the textarea owns the raw text; rendering it from the parsed list would drop the blank line Enter just added.
+  const [customShellArgsText, setCustomShellArgsText] = useState(configuredShellArgs.join('\n'))
   const [shellArgsOpen, setShellArgsOpen] = useState(configuredShellArgs.length > 0)
   const [shellArgsMode, setShellArgsMode] = useState<'default' | 'custom'>(
     settings.terminalDefaultShellArgs === undefined ? 'default' : 'custom'
@@ -221,7 +220,9 @@ export function TerminalPane({
                         setShellArgsMode(value)
                         updateSettings({
                           terminalDefaultShellArgs:
-                            value === 'default' ? undefined : customShellArgs
+                            value === 'default'
+                              ? undefined
+                              : parseShellArgLines(customShellArgsText)
                         })
                       }}
                       options={[
@@ -244,13 +245,12 @@ export function TerminalPane({
                     {shellArgsMode === 'custom' ? (
                       <Textarea
                         id="default-shell-args"
-                        value={customShellArgs.join('\n')}
+                        value={customShellArgsText}
                         onChange={(event) => {
-                          const nextArgs = event.target.value
-                            .split('\n')
-                            .filter((argument) => argument.length > 0)
-                          setCustomShellArgs(nextArgs)
-                          updateSettings({ terminalDefaultShellArgs: nextArgs })
+                          setCustomShellArgsText(event.target.value)
+                          updateSettings({
+                            terminalDefaultShellArgs: parseShellArgLines(event.target.value)
+                          })
                         }}
                         placeholder={t(
                           'auto.components.settings.TerminalPane.f58cb71f53',

@@ -33,8 +33,13 @@ function add(index: IndexedKeys, key: string, value: string, order: number): voi
   index.set(key, bucket)
 }
 
+const EMPTY_STRINGS: readonly string[] = []
+
 function ordered(keys: OrderedKeys | undefined): string[] {
-  return [...(keys ?? [])].sort((a, b) => a[1] - b[1]).map(([key]) => key)
+  if (!keys || keys.size === 0) {
+    return []
+  }
+  return [...keys].sort((a, b) => a[1] - b[1]).map(([key]) => key)
 }
 
 /** Lazy immutable candidate facts, shared only within the existing observed input generation. */
@@ -145,7 +150,16 @@ export class TerminalIdentityRawInputs {
     const exact = this.panePtys.get(paneKey)
     const parsed = parsePaneKey(paneKey)
     const suffix = parsed ? this.leafPtys?.get(parsed.leafId) : undefined
-    return ordered(new Map([...(exact ?? []), ...(suffix ?? [])]))
+    if (!exact && !suffix) {
+      return EMPTY_STRINGS
+    }
+    if (!exact) {
+      return ordered(suffix)
+    }
+    if (!suffix) {
+      return ordered(exact)
+    }
+    return ordered(new Map([...exact, ...suffix]))
   }
 
   sshAttachmentIds(handle: string): Iterable<string> {

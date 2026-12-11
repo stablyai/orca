@@ -63,6 +63,13 @@ export function installMainWindowFocusLifecycle(args: {
     terminalInputFocused = focused === true
   }
   ipcMain.on(terminalInputFocusChannel, onTerminalInputFocused)
+  // A titlebar drag never reaches the page, so tell it to release terminal focus (Cmd+= back to UI zoom).
+  const onWillMove = (): void => {
+    if (terminalInputFocused && !rendererWebContents.isDestroyed()) {
+      rendererWebContents.send('window:will-move')
+    }
+  }
+  mainWindow.on('will-move', onWillMove)
   const floatingFocusChannel = 'ui:setFloatingFocus'
   // Publish both focus bits atomically; terminal selects keybinding context and implies panel routing ownership.
   const onFloatingFocus = (event: Electron.IpcMainEvent, state: unknown): void => {
@@ -253,6 +260,7 @@ export function installMainWindowFocusLifecycle(args: {
     editableContextMenu.dispose()
     ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
     ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
+    mainWindow.removeListener('will-move', onWillMove)
     ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
     ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
   }

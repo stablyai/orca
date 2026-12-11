@@ -1,8 +1,15 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-const { netRequestMock } = vi.hoisted(() => ({ netRequestMock: vi.fn() }))
-vi.mock('electron', () => ({ net: { request: netRequestMock } }))
+const { netRequestMock, netFetchMock } = vi.hoisted(() => ({
+  netRequestMock: vi.fn(),
+  netFetchMock: vi.fn()
+}))
+vi.mock('electron', () => ({ net: { request: netRequestMock, fetch: netFetchMock } }))
+vi.mock('./updater-release-api-token', () => ({
+  resolveReleaseApiToken: async () => null,
+  rejectReleaseApiToken: () => {}
+}))
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
@@ -14,6 +21,7 @@ import {
   validatePinnedInstallPolicy,
   type RemoteServerPolicyContext
 } from './remote-server-release-policy'
+import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -387,6 +395,232 @@ describe('resolveRemoteServerReleaseTarget', () => {
         probeTagReadiness: async () => ({ readiness: 'not-ready', daemonProtocolVersion: null })
       })
     ).resolves.toEqual({ kind: 'not-ready' })
+  })
+
+  it('returns unavailable when REST history fails under a floor or unsettled delay instead of not-available', async () => {
+    const atomFeed = (tag: string, updatedIso: string) =>
+      new Response(
+        `<feed><entry><link href="https://github.com/stablyai/orca/releases/tag/${tag}"/><updated>${updatedIso}</updated></entry></feed>`,
+        { status: 200 }
+      )
+    const stubRest503 = (tag: string, updatedIso: string): void => {
+      netFetchMock.mockImplementation(async (url: string) =>
+        url.endsWith('/releases.atom')
+          ? atomFeed(tag, updatedIso)
+          : new Response('', { status: 503 })
+      )
+    }
+
+    // 1. Server below emergency floor with only an older RC in Atom and REST returning 503.
+    stubRest503('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'] },
+          emergencyFloor: '2.0.1',
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW }
+      )
+    ).resolves.toEqual({ kind: 'unavailable' })
+
+    // 2. Unsettled 7-day delay with only a 1-day-old release in Atom and REST returning 503.
+    stubRest503('v2.2.0', new Date(NOW - DAY_MS).toISOString())
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW }
+      )
+    ).resolves.toEqual({ kind: 'unavailable' })
+
+    // 3. When REST succeeds with no older matching releases, minimum still resolves to not-available.
+    netFetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/releases.atom')
+        ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+        : new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    )
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'win32', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1' },
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW }
+      )
+    ).resolves.toEqual({ kind: 'not-available', delayedUpdate: null })
+
+    // 4. Team minimum + 7-day delay + ready Atom candidate (v2.0.2, published yesterday) + REST 503 -> offers v2.0.2.
+    stubRest503('v2.0.2', new Date(NOW - DAY_MS).toISOString())
+    const readyProbe = async () => ({ readiness: 'ready' as const, daemonProtocolVersion: null })
+    const atomFallbackResult = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+      {},
+      {
+        teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1', updateDelayDays: 7 },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      { now: () => NOW, probeTagReadiness: readyProbe }
+    )
+    expect(atomFallbackResult.kind).toBe('target')
+    if (atomFallbackResult.kind === 'target') {
+      expect(atomFallbackResult.targetTag).toBe('v2.0.2')
+    }
+
+    // 5. Same team minimum + 7-day delay with NO qualifying Atom candidate + REST 503 -> unavailable.
+    stubRest503('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+    await expect(
+      resolveRemoteServerReleaseTarget(
+        { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'interactive' },
+        {},
+        {
+          teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1', updateDelayDays: 7 },
+          emergencyFloor: null,
+          memberChannel: null,
+          getUpdateDelayDays: () => 0
+        },
+        { now: () => NOW, probeTagReadiness: readyProbe }
+      )
+    ).resolves.toEqual({ kind: 'unavailable' })
+
+    // 6. Successful REST history still prefers the older aged-out qualifying release (v2.0.1) over yesterday's v2.0.2.
+    netFetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/releases.atom')
+        ? atomFeed('v2.0.2', new Date(NOW - DAY_MS).toISOString())
+        : new Response(
+            JSON.stringify([
+              {
+                tag_name: 'v2.0.1',
+                published_at: new Date(NOW - 10 * DAY_MS).toISOString(),
+                assets: [{ name: 'orca-server-sha256sums.txt' }]
+              }
+            ]),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+    )
+    const agedHeadless = await resolveRemoteServerReleaseTarget(
+      { currentVersion: '2.0.0', hostPlatform: 'linux', installMode: 'supervised-headless-serve' },
+      {},
+      {
+        teamPolicy: { orgIds: ['org'], minimumVersion: '2.0.1', updateDelayDays: 7 },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      },
+      { now: () => NOW, probeTagReadiness: readyProbe }
+    )
+    expect(agedHeadless).toEqual({
+      kind: 'target',
+      targetTag: 'v2.0.1',
+      delayedUpdate: {
+        version: '2.0.2',
+        releasedAt: new Date(NOW - DAY_MS).toISOString(),
+        availableAt: new Date(NOW + 6 * DAY_MS).toISOString(),
+        delayDays: 7
+      }
+    })
+
+    // 7. Capped 100-release history under minimum + delay: check and install gate agree on the lowest qualifying REST tag.
+    let cappedPage = 0
+    netFetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/releases.atom')) {
+        return atomFeed('v1.4.295', new Date(NOW - DAY_MS).toISOString())
+      }
+      cappedPage += 1
+      const pageEntries = Array.from({ length: 20 }, (_, i) => ({
+        tag_name: `v1.4.${304 - ((cappedPage - 1) * 20 + i)}`,
+        published_at: new Date(NOW - DAY_MS).toISOString(),
+        assets: [{ name: 'latest-linux.yml' }, { name: 'latest-linux-arm64.yml' }]
+      }))
+      return new Response(JSON.stringify(pageEntries), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    })
+    const cappedPolicy = () => ({
+      teamPolicy: { orgIds: ['org'], minimumVersion: '1.4.150', updateDelayDays: 60 },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    })
+    const cappedHost = async () => makeStatus({ appVersion: '1.4.100', hostPlatform: 'linux' })
+    const cappedCheck = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_1',
+      getPolicyContext: cappedPolicy,
+      getHostStatus: cappedHost,
+      deps: { now: () => NOW, probeTagReadiness: readyProbe }
+    })
+    expect(cappedCheck).toEqual({
+      kind: 'forward',
+      params: { targetTag: 'v1.4.205' },
+      validatedRuntimeId: 'rt_1'
+    })
+    const cappedInstall = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.install',
+      params: { expectedVersion: '1.4.205' },
+      runtimeId: 'rt_1',
+      getPolicyContext: cappedPolicy,
+      getHostStatus: cappedHost,
+      deps: { now: () => NOW }
+    })
+    expect(cappedInstall).toEqual({
+      kind: 'forward',
+      params: { expectedVersion: '1.4.205' },
+      validatedRuntimeId: 'rt_1'
+    })
+
+    // 8. Rate-limited REST history failure surfaces the existing rateLimitedInMinutes* coded message through the policy gate.
+    netFetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/releases.atom')
+        ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
+        : new Response('', { status: 429, headers: { 'retry-after': '300' } })
+    )
+    const rateLimitedGate = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.check',
+      params: {},
+      runtimeId: 'rt_1',
+      getPolicyContext: () => ({
+        teamPolicy: { orgIds: ['org'] },
+        emergencyFloor: '2.0.1',
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      }),
+      getHostStatus: async () => makeStatus({ appVersion: '2.0.0', hostPlatform: 'freebsd' }),
+      deps: { now: () => NOW }
+    })
+    expect(rateLimitedGate).toMatchObject({
+      kind: 'respond',
+      response: {
+        ok: true,
+        result: {
+          status: {
+            state: 'error',
+            messageCode: 'rateLimitedInMinutesSignedOut',
+            messageParams: { count: 5 },
+            userInitiated: true
+          }
+        }
+      }
+    })
+
+    netFetchMock.mockReset()
   })
 })
 

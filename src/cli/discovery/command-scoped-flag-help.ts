@@ -6,6 +6,9 @@ const FILE_OPEN_FOCUS_HELP =
 
 const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
 
+const BOT_ITEM_FORCE_HELP =
+  '--force                Close the item even if an open or draft PR, live worker or active wait is linked'
+
 const AGENT_ID_FLAG_HELP =
   "--id <id>              The agent's orca_session_id: ID; also accepted positionally"
 
@@ -20,9 +23,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item set': {
     title: BOT_ITEM_TITLE_HELP,
     comment: '--comment <text>       Add a comment with this change',
-    'expected-version': '--expected-version <n> Only write if the item is still at this version'
+    'expected-version': '--expected-version <n> Only write if the item is still at this version',
+    force:
+      '--force                Close the item even if open work is linked (with --status done or canceled)'
   },
   'bot item comment': { text: "--text <text>          The comment's text" },
+  'bot item done': { force: BOT_ITEM_FORCE_HELP },
+  'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'agent list': {
@@ -114,6 +121,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'environment stop': {
     yes: '--yes                  Confirm stopping the server and unlinking it from this machine'
+  },
+  serve: {
+    force:
+      '--force                Try to start anyway when serve refuses because an earlier start failed (see Notes)'
+  },
+  'project setup-delete': {
+    force:
+      '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',

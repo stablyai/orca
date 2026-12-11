@@ -26,6 +26,7 @@ import {
 } from '../commands/rich-markdown-context-command-routing'
 import { useRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import { useRichMarkdownPendingFocus } from './useRichMarkdownPendingFocus'
+import { useRichMarkdownPendingAnchor } from './useRichMarkdownPendingAnchor'
 import { useRichMarkdownSuperscriptLinkSetup } from '../citations/useRichMarkdownSuperscriptLinkSetup'
 import {
   formatSelectedHtmlSuperscriptLinkStatus,
@@ -55,7 +56,9 @@ export default function RichMarkdownEditor({
   markdownAnnotationFilePath,
   markdownSourceLineOffset = 0,
   markdownReviewContent = content,
-  headerSlot
+  headerSlot,
+  pendingAnchor = null,
+  onPendingAnchorSettled
 }: RichMarkdownEditorProps): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -230,14 +233,9 @@ export default function RichMarkdownEditor({
     [clearTransientReviewState, bindRoot]
   )
 
-  useRichMarkdownPendingFocus({
-    editor,
-    fileId,
-    viewStateId,
-    worktreeId,
-    rootRef,
-    cancelAutoFocusRef
-  })
+  const autoFocusTarget = { editor, rootRef, cancelAutoFocusRef }
+  useRichMarkdownPendingFocus({ ...autoFocusTarget, fileId, viewStateId, worktreeId })
+  useRichMarkdownPendingAnchor({ ...autoFocusTarget, pendingAnchor, onPendingAnchorSettled })
 
   // useEditor does not rerender per transaction; subscribe to citation selection so aria status follows NodeSelections.
   const selectedCitationStatus = useEditorState({

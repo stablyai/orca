@@ -1,6 +1,9 @@
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionContextUsed
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -15,7 +18,11 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type { AcpModelCommand } from './acp-model-command-dialect'
+import type {
+  StructuredAgentListedSelection,
+  StructuredAgentSwitchedEffort
+} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AvailableCommand,
@@ -23,6 +30,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  SessionConfigOption,
   SessionNotification,
   SessionUpdate,
   ToolCallUpdate
@@ -40,9 +48,11 @@ export type AcpAdvertisedEfforts = {
   efforts: AgentSessionOptionChoice[]
   defaultEffort?: string
   declaredDefaultEffort?: string | null
+  levelVariants?: true
 }
 
-export type AcpListedModelChoice = { id: string; label: string; description?: string }
+type AcpListedModel = { id: string; label: string; description?: string }
+export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
 
 export type AcpModelVariantFamilies = {
   collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
@@ -79,7 +89,17 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
   Partial<Omit<NativeChatBackgroundTaskBlock, 'type' | 'taskId' | 'state'>> & {
     fallbackLabel?: string
     fallbackKind?: NativeChatBackgroundTaskBlock['kind']
+    /** Ambiguous terminal reports apply only to tasks already tracked. */
+    knownOnly?: true
+    /** Pinned from a receipt whose agent reports no per-task completion; settled on reactive wake. */
+    wakePinned?: true
   }
+
+export type AcpIdleWorkChange = {
+  open?: readonly string[]
+  settled?: readonly string[]
+  clearPrefixes?: readonly string[]
+}
 
 /** Omitted fields leave existing subagent state unchanged. */
 export type AcpSubagentUpdate = {
@@ -115,6 +135,8 @@ export type AcpChildSessionReport = {
   started?: true
   /** Why a failed child failed. */
   error?: string
+  /** Tool-only child update from the root stream; attribute rows without opening live child-work state. */
+  updateOnly?: true
   update?: SessionNotification
 }
 
@@ -146,6 +168,11 @@ export type AcpDialectNotification =
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
       usage?: AgentSessionContextUsage
+      /** A model response completed; see `usageAwaitsResponse`. */
+      responded?: true
+      /** Used count from a completed response's billing; applies only while the session has never
+       *  reported `usage.used`. */
+      billedUsed?: AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
@@ -182,11 +209,6 @@ export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
 
-/** What the agent's own model command reported: the model it now runs, or why it refused. */
-export type AcpModelCommandReply =
-  | { applied: string }
-  | { refused: 'notSignedIn' | 'modelUnavailable'; detail: string }
-
 /** A listed chat model and the choices a CLI model id encodes for it. */
 export type AcpListedChatModel = {
   model: string
@@ -203,8 +225,10 @@ export type AcpDialect = {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
-  /** Model listing switches models on demand to learn model-specific effort menus. */
-  probesModelEfforts?: true
+  /** The reported model can differ from execution until a native setter confirms it. */
+  requiresModelWrite?: true
+  /** Model listing switches models to learn each one's effort menu: every model, or only demanded ones. */
+  probesModelEfforts?: 'eager' | 'on-demand'
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
   wireEffortValue?: { toOrca(value: string): string; toWire(value: string): string }
   subagentStop?: {
@@ -232,12 +256,22 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
+  wakeSettlesBackgroundTasks?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
+  /** A non-empty `plan` after a visible reply with no intervening tool call is a todo reminder
+   *  sending the agent back to work, so it marks an in-turn reply boundary (OMP). */
+  planEndsReply?: true
+  /** The used count omits the system prompt until the session's first model response, so it is
+   *  held back until one completes. */
+  usageAwaitsResponse?: true
   /** An `in_progress` execute call still open when later planner output arrives in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
+  /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
+  canOutliveFailedTurn?: (call: { name: string }) => boolean
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
@@ -249,11 +283,24 @@ export type AcpDialect = {
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem
+    tool: AgentJournalToolCallItem,
+    at?: number
   ): AcpBackgroundTaskUpdate[]
+  /** A completed receipt that still runs in the background: its background id, or false. */
+  toolReceiptRunning?(update: ToolCallUpdate): string | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
+  toolIdleWork?(
+    update: ToolCallUpdate,
+    tool?: AgentJournalToolCallItem
+  ): AcpIdleWorkChange | undefined
+  /** Whether a tool update belongs to a running or settled async background job rather than
+   *  blocking foreground work. */
+  toolBackgroundState?(update: ToolCallUpdate): 'running' | 'settled' | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
+  /** Child conversation id encoded in a root-stream toolCallId, when the tool belongs to a subagent. */
+  toolCallAgentId?(sessionId: string, toolCallId: string): string | undefined
   notification?(method: string, params: unknown, at: number): AcpDialectNotification | undefined
   /** Completion of an independent text task, apart from interactive turn projection. */
   textTaskCompletion?(
@@ -262,12 +309,17 @@ export type AcpDialect = {
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
-  /** Efforts of listed model families that `models` advertises only as per-effort variants. */
-  familyEfforts?(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts>
+  /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
+   *  `modelOption` choices that group those variants. */
+  familyEfforts?(
+    models: readonly ModelInfo[],
+    modelOption: Extract<SessionConfigOption, { type: 'select' }> | null
+  ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
+  switchedEffort?: StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
@@ -294,6 +346,8 @@ export type AcpDialect = {
     | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
     | undefined
   authenticationRequired?(error: AcpAgentError): boolean
+  /** The configured MCP server this start rejection names as why the session could not start. */
+  startupMcpServerFailure?(error: AcpAgentError): string | undefined
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
   /** A mapped failure notice says the agent dropped this session, though its prompt ends normally. */
@@ -312,14 +366,19 @@ export type AcpDialect = {
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
+  /** A prompt refused unrun because another turn is active; it is resent until accepted or cancelled. */
+  promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
+  /** Context the agent reports in the prompt result's `_meta`. */
+  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */
   compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
-  /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
+  /** Usage reported during a compaction (its `usage_update` or the dialect's own count) is not the
+   *  compacted context's. */
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
@@ -338,21 +397,15 @@ export type AcpDialect = {
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent's own model command resolves selections its model option cannot name. */
-  modelCommand?: {
-    /** Only the model option's own "unknown model" refusal sends the value to the command. */
-    refusedByOption(error: AcpAgentError): boolean
-    /** The prompt failed because no model resolved, not because the agent is signed out. */
-    noModel(error: AcpAgentError): boolean
-    /** The first release whose command resolves what its option refuses; older ones take ids only. */
-    resolvesSelectorsFrom: string
-    text(value: string): string
-    reply(text: string): AcpModelCommandReply
-  }
+  modelCommand?: AcpModelCommand
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
-  /** The agent runs slash commands named mid-prompt; this keeps Orca's prepended context from
-   *  naming one, leaving the person's own words as sent. */
+  /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to
+   *  a message (not the person's own words) and in the whole naming turn. */
   escapeContextCommands?(text: string): string
+  /** The agent joins a prompt's text blocks with nothing between them, so Orca ends each one that
+   *  another follows with a break. */
+  gluesTextBlocks?: true
   /** The agent advertises image prompts but drops image blocks, so images go as file references. */
   dropsPromptImages?: true
   /** Hide these commands and reject command-only prompts before dispatch. */
@@ -371,6 +424,8 @@ export type AcpDialect = {
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
+  structuredPlanTasks?: true
 }
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }

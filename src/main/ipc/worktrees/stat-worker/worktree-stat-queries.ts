@@ -33,9 +33,19 @@ import {
 } from './worktree-stat-missing-backoff'
 
 type Checkpoint<T> = { revision: number; snapshot: T }
-type Marker = { timely: Promise<string | null | undefined>; signature?: string | null }
+type Marker = {
+  timely: Promise<string | null | undefined>
+  sig?: string | null
+  ac: AbortController
+}
 
 const BG = BACKGROUND_WORKTREE_FS_PRIORITY.background
+const bgSlot = (scopeKey: string, signal?: AbortSignal) => ({
+  priority: BG,
+  scopeKey,
+  signal,
+  boundStallReleases: true
+})
 // Cap healthy 0-worktree existence polls at 15s so the first linked worktree upgrades promptly; deleted repos inherit the 60s common-dir cap.
 const MISSING_DIR_BACKOFF_MAX_MS = 15_000
 
@@ -55,6 +65,7 @@ export class WorktreeStatQueries {
   clear(): void {
     this.gitCommon.clear()
     this.gitPrimary.clear()
+    this.markers.forEach((marker, path) => (marker.ac.abort(), this.markers.delete(path)))
     this.missingCommonDirs.clear()
     this.missingDirs.clear()
     this.missingFolderMarkers.clear()
@@ -166,10 +177,10 @@ export class WorktreeStatQueries {
 
   private async readFolderMarker(path: string, signal?: AbortSignal): Promise<string | null> {
     let marker = this.markers.get(path)
-    if (marker && marker.signature !== undefined) {
+    if (marker && marker.sig !== undefined) {
       this.markers.delete(path)
-      if (marker.signature !== null) {
-        return marker.signature
+      if (marker.sig !== null) {
+        return marker.sig
       }
       marker = undefined
     }
@@ -182,37 +193,25 @@ export class WorktreeStatQueries {
       }
       const statGit = () =>
         stat(join(path, '.git')).then(
-          (v) => {
-            this.missingFolderMarkers.delete(path)
-            return `${v.mtimeMs}:${v.ctimeMs}:${v.ino}`
-          },
-          (error) => {
-            if (isMissingPathError(error)) {
-              this.missingFolderMarkers.recordMissing(path)
-            }
-            return null
-          }
+          (v) => (this.missingFolderMarkers.delete(path), `${v.mtimeMs}:${v.ctimeMs}:${v.ino}`),
+          (e) => (isMissingPathError(e) && this.missingFolderMarkers.recordMissing(path), null)
         )
-      const read = withBackgroundWorktreeFsSlot(statGit, { priority: BG, scopeKey: path, signal })
-      const pending: Marker = { timely: withTimeout(read, 2_000, undefined) }
+      const ac = new AbortController()
+      const s = signal ? AbortSignal.any([signal, ac.signal]) : ac.signal
+      const read = withBackgroundWorktreeFsSlot(statGit, bgSlot(path, s))
+      const pending: Marker = { timely: withTimeout(read, 2_000, undefined), ac }
       this.markers.set(path, pending)
       void read.then(
-        (sig) => {
-          pending.signature = sig
-          if (sig === null && this.markers.get(path) === pending) {
-            this.markers.delete(path)
-          }
-        },
-        () => {
-          if (this.markers.get(path) === pending) {
-            this.markers.delete(path)
-          }
-        }
+        (v) => (
+          (pending.sig = v),
+          v === null && this.markers.get(path) === pending && this.markers.delete(path)
+        ),
+        () => this.markers.get(path) === pending && this.markers.delete(path)
       )
       marker = pending
     }
-    const signature = marker.signature === undefined ? await marker.timely : marker.signature
-    if (signature !== undefined) {
+    const signature = marker.sig === undefined ? await marker.timely : marker.sig
+    if (signature !== undefined && this.markers.get(path) === marker) {
       this.markers.delete(path)
     }
     return signature ?? null
@@ -245,7 +244,7 @@ export class WorktreeStatQueries {
       ]
       const signatures = await withBackgroundWorktreeFsSlot(
         () => snapshotSignatures(paths, undefined, signal),
-        { priority: BG, scopeKey: query.commonDirPath, signal }
+        bgSlot(query.commonDirPath, signal)
       )
       signal?.throwIfAborted()
       if (query.includePrimary && paths.length > 0 && signatures.size === 0) {
@@ -276,9 +275,11 @@ export class WorktreeStatQueries {
         signal?.throwIfAborted()
         return { type: query.type, exists: false }
       }
-      const opts = { scopeKey: dirname(query.path), priority: BG, signal }
       try {
-        const v = await withBackgroundWorktreeFsSlot(() => stat(query.path), opts)
+        const v = await withBackgroundWorktreeFsSlot(
+          () => stat(query.path),
+          bgSlot(dirname(query.path), signal)
+        )
         this.missingDirs.delete(query.path)
         return { type: query.type, exists: v.isDirectory() }
       } catch (error) {
@@ -290,7 +291,8 @@ export class WorktreeStatQueries {
     }
     const live = new Set(query.paths)
     this.markers.forEach((m, p) => {
-      if (m.signature !== undefined && !live.has(p)) {
+      if (!live.has(p)) {
+        m.ac.abort()
         this.markers.delete(p)
       }
     })

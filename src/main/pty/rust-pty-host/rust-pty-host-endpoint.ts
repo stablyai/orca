@@ -26,6 +26,7 @@ export type DetachedRustPtySessionSummary = {
   fgPgid: number
   hasJob: boolean
   usesSystemConpty: boolean
+  meta?: string
 }
 
 export type DetachedRustPtyExitedSummary = {
@@ -219,7 +220,8 @@ export function parseDetachedHelloResult(raw: unknown): DetachedRustPtyHelloResu
           isAlive: item.isAlive === true,
           fgPgid: typeof item.fgPgid === 'number' ? item.fgPgid : 0,
           hasJob: item.hasJob === true,
-          usesSystemConpty: item.usesSystemConpty === true
+          usesSystemConpty: item.usesSystemConpty === true,
+          ...(typeof item.meta === 'string' ? { meta: item.meta } : {})
         })
       }
     }

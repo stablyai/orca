@@ -4,6 +4,7 @@ import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
+import { applyGitEnvRecipe } from '../git-environment/git-process-env'
 import { createAbortError } from './abort-error'
 import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
@@ -22,10 +23,16 @@ export async function execFileCaptureToTermination(
   termination?: WslProcessGroupTermination
 ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
   // runProcess already reports spawn cost through spawnProcess.
+  const env =
+    options.env !== undefined
+      ? options.env
+      : options.gitEnvRecipe
+        ? applyGitEnvRecipe(options.gitEnvRecipe)
+        : undefined
   let program: string
   try {
     program = await resolveSelectedLocalCommand(command, {
-      env: options.env,
+      env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })
   } catch (error) {
@@ -65,7 +72,7 @@ export async function execFileCaptureToTermination(
       program,
       args,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
-      env: options.env,
+      env,
       timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
       maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
       captureStdoutAsBytes: captureBytes,

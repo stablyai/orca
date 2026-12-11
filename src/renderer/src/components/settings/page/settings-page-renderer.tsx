@@ -12,59 +12,9 @@ import type { SettingsInteractionController } from './use-settings-interaction-c
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { PickedSettingsHostProvider } from '../host-scope/setting-scope-label'
 import {
-  renderAccountsSettingsSection,
-  renderAgentsSettingsSection,
-  renderDesktopCapabilitySettingsSections,
-  renderLinearSettingsSection,
-  renderMcpServersSettingsSection,
-  renderOrchestrationSettingsSection
-} from './settings-capability-section-renderers'
-import {
-  renderArtifactsSettingsSection,
-  renderSessionHistorySettingsSection,
-  renderAutomationsSettingsSection,
-  renderGeneralSettingsSection,
-  renderIntegrationsSettingsSection,
-  renderMobileSettingsSection,
-  renderOrcaAccountSettingsSection,
-  renderSetupGuideSettingsSection,
-  renderShareSkillsSettingsSection,
-  renderSharedLinksSettingsSection,
-  renderWorkspaceCleanupSettingsSection
-} from './settings-setup-workflow-section-renderers'
-import {
-  renderGitSettingsSection,
-  renderTasksSettingsSection
-} from './settings-git-task-section-renderers'
-import {
-  renderBrowserSettingsSection,
-  renderFloatingWorkspaceSettingsSection,
-  renderMobileEmulatorSettingsSection,
-  renderQuickCommandsSettingsSection,
-  renderTerminalSettingsSection
-} from './settings-interface-primary-section-renderers'
-import {
-  renderAppearanceSettingsSection,
-  renderChatSettingsSection,
-  renderInputSettingsSection,
-  renderNotificationsSettingsSection,
-  renderShortcutsSettingsSection,
-  renderStatsSettingsSection
-} from './settings-interface-secondary-section-renderers'
-import {
-  renderDeveloperPermissionsSettingsSection,
-  renderPrivacySettingsSection,
-  renderServersSettingsSection,
-  renderSshSettingsSection
-} from './settings-remote-security-section-renderers'
-import {
-  renderAdvancedSettingsSection,
-  renderDevSettingsSection,
-  renderExperimentalSettingsSection,
-  renderPluginsSettingsSection
-} from './settings-advanced-section-renderers'
-import { renderProjectSettingsSections } from './settings-project-section-renderer'
-import { renderBotsSettingsSections } from '../bots/settings-bots-section-renderer'
+  LazyActiveSettingsSections,
+  preloadSettingsSectionGroup
+} from './settings-lazy-section-groups'
 import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import {
   SettingsHostScopePicker,
@@ -111,6 +61,7 @@ export function renderSettingsPage(
         searchAutoFocus={model.settingsNavigationTarget == null}
         onBack={interactions.closeSettingsPageWithPromptGuard}
         onSelectSection={actions.scrollToSection}
+        onPreloadSection={preloadSettingsSectionGroup}
         onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
       />
 
@@ -204,46 +155,7 @@ export function renderSettingsPage(
                   <PickedSettingsHostProvider
                     value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
                   >
-                    {renderAgentsSettingsSection(context, t)}
-                    {renderMcpServersSettingsSection(context, t)}
-                    {renderAccountsSettingsSection(context, t)}
-                    {renderOrchestrationSettingsSection(context, t)}
-                    {renderLinearSettingsSection(context, t)}
-                    {renderDesktopCapabilitySettingsSections(context, t)}
-                    {renderOrcaAccountSettingsSection(context, t)}
-                    {renderSetupGuideSettingsSection(context, t)}
-                    {renderGeneralSettingsSection(context, t)}
-                    {renderWorkspaceCleanupSettingsSection(context, t)}
-                    {renderIntegrationsSettingsSection(context, t)}
-                    {renderBotsSettingsSections(context)}
-                    {renderMobileSettingsSection(context, t)}
-                    {renderAutomationsSettingsSection(context, t)}
-                    {renderArtifactsSettingsSection(context, t)}
-                    {renderShareSkillsSettingsSection(context, t)}
-                    {renderSharedLinksSettingsSection(context, t)}
-                    {renderSessionHistorySettingsSection(context, t)}
-                    {renderGitSettingsSection(context, t)}
-                    {renderTasksSettingsSection(context, t)}
-                    {renderTerminalSettingsSection(context, t)}
-                    {renderQuickCommandsSettingsSection(context, t)}
-                    {renderBrowserSettingsSection(context, t)}
-                    {renderMobileEmulatorSettingsSection(context, t)}
-                    {renderFloatingWorkspaceSettingsSection(context, t)}
-                    {renderAppearanceSettingsSection(context, t)}
-                    {renderChatSettingsSection(context)}
-                    {renderInputSettingsSection(context, t)}
-                    {renderNotificationsSettingsSection(context, t)}
-                    {renderShortcutsSettingsSection(context, t)}
-                    {renderStatsSettingsSection(context, t)}
-                    {renderServersSettingsSection(context, t)}
-                    {renderSshSettingsSection(context, t)}
-                    {renderDeveloperPermissionsSettingsSection(context, t)}
-                    {renderPrivacySettingsSection(context, t)}
-                    {renderAdvancedSettingsSection(context, t)}
-                    {renderDevSettingsSection(context, t)}
-                    {renderExperimentalSettingsSection(context, t)}
-                    {renderPluginsSettingsSection(context)}
-                    {renderProjectSettingsSections(context, t)}
+                    <LazyActiveSettingsSections context={context} t={t} />
                   </PickedSettingsHostProvider>
                 </ActiveSettingsSectionProvider>
               </SettingsContentScrollElementProvider>

@@ -71,6 +71,10 @@ export type CodexJournalTranslator = {
   /** The provider turn a Stop naming `turnId` interrupts; undefined while a command has none. */
   commandProviderTurnId: (turnId: string) => string | undefined
   cancelPrompt: (journalItemId: string) => CodexJournalTranslationAdmission
+  tombstonePrompts: (
+    settlementId: string,
+    identities: readonly AgentJournalItemIdentity[]
+  ) => CodexJournalTranslationAdmission
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */

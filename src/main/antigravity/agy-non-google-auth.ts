@@ -10,6 +10,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
@@ -78,7 +79,7 @@ function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
 
 function parseAuthSummaryBuffer(bytes: Buffer): AuthFileSummary {
   try {
-    const parsed: unknown = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
+    const parsed: unknown = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
     return isJsonObject(parsed) ? parseAuthSummary(parsed) : UNUSABLE_SUMMARY
   } catch {
     return UNUSABLE_SUMMARY

@@ -58,6 +58,16 @@ export function BrowserSessionCookiesSection({
     parsedSelectedHost?.kind === 'ssh' && selectedHost
       ? { sshTargetId: parsedSelectedHost.targetId, hostLabel: selectedHost.label }
       : null
+  const importDestinationRoute =
+    parsedSelectedHost?.kind === 'ssh' && selectedHost
+      ? ({
+          kind: 'ssh',
+          sshTargetId: parsedSelectedHost.targetId,
+          hostLabel: selectedHost.label
+        } as const)
+      : parsedSelectedHost?.kind === 'runtime' && selectedHost
+        ? ({ kind: 'remote-runtime', hostLabel: selectedHost.label } as const)
+        : ({ kind: 'local' } as const)
   const profileCookieClear = useProfileCookieClear(
     selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },
     activeProfileId,
@@ -126,7 +136,7 @@ export function BrowserSessionCookiesSection({
             <Label className="text-xs">
               {t('auto.components.settings.BrowserPane.5e19a692f7', 'Host')}
             </Label>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="truncate text-2xs text-muted-foreground">
               {selectedHost?.detail ??
                 t(
                   'auto.components.settings.BrowserPane.6480776a03',
@@ -172,6 +182,7 @@ export function BrowserSessionCookiesSection({
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
           sshRoute={sshRoute}
+          destinationRoute={importDestinationRoute}
         />
         {nonDefaultProfiles.map((profile) => (
           <BrowserProfileRow
@@ -182,6 +193,7 @@ export function BrowserSessionCookiesSection({
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
             sshRoute={sshRoute}
+            destinationRoute={importDestinationRoute}
           />
         ))}
       </div>
@@ -213,8 +225,8 @@ export function BrowserSessionCookiesSection({
           <Label>{t('browser.googleCookieClear.fe3f6e1721', 'Google cookies')}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
-              'browser.googleCookieClear.explanation',
-              "Google ties its sign-ins to the browser they were made in, so Orca doesn't import Google cookies from other browsers. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in to Google again in Orca. Other sites stay signed in."
+              'browser.googleCookieClear.explanationUpdated',
+              'Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in.'
             )}
           </p>
           {googleCookieClear.available === false ? (

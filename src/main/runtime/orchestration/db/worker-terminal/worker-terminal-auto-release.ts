@@ -221,23 +221,22 @@ export function admitWorkerChatReleaseClose(
   return changes > 0
 }
 
+/** Reads only terminals with a deadline, through their deadline index, not every unreleased terminal. */
+export const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
+  SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release
+   WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
+  UNION ALL
+  SELECT MIN(home_auto_release_at) FROM federated_dispatches
+   WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
+)`
+
 export function nextWorkerTerminalAutoReleaseAtMs(this: OrchestrationDb): number | null {
   // Off: nothing is due, so no timer runs until the setting turns back on.
   if (this.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an aggregate SELECT always returns exactly this one-column row.
-  const row = this.db
-    .prepare(
-      `SELECT MIN(at) AS at FROM (
-         SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources
-          WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
-         UNION ALL
-         SELECT MIN(home_auto_release_at) FROM federated_dispatches
-          WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
-       )`
-    )
-    .get() as { at: string | null }
+  const row = this.db.prepare(NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL).get() as { at: string | null }
   return row.at ? Date.parse(exposeUtcTimestamp(row.at) ?? row.at) : null
 }
 

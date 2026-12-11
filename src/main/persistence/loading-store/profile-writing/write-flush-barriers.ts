@@ -1,5 +1,7 @@
 import {
+  freezeAndDrainGithubCacheWrites,
   persistGithubCache,
+  saveGithubCacheNow,
   suspendGithubCachePersistence
 } from '../github-cache/github-cache-persistence'
 
@@ -21,7 +23,6 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'githubCachePersistenceDisabled'
   | 'githubCachePersistTimer'
   | 'githubCacheRetryDelayMs'
-  | 'githubCacheRows'
   | 'lastDurableWriteGeneration'
   | 'pendingProfileFlushes'
   | 'pendingProfileMaintenance'
@@ -82,7 +83,7 @@ export class WriteFlushBarrierOperations {
     } catch (err) {
       console.error('[active-view] Failed to flush preference:', err)
     }
-    persistGithubCache(runtime, 'routine')
+    persistGithubCache(runtime)
   }
 
   flushAsync(): Promise<void> {
@@ -118,10 +119,11 @@ export class WriteFlushBarrierOperations {
         await flushCurrentStateAsync(this, { final: true })
       })
       .finally(async () => {
-        // A rejected drain skips the final save, which would otherwise close the cache handle.
+        // A rejected drain skips the final save; no retry may outlive quit.
         suspendGithubCachePersistence(runtime)
+        // Quit is final: nothing may write after it, and no cache save may outlive it.
+        await freezeAndDrainGithubCacheWrites(runtime)
         if (runtime.profileStateAuthority?.asynchronous) {
-          runtime.writesFrozen = true
           await runtime.profileStateAuthority.close()
         }
       })
@@ -195,11 +197,13 @@ export async function flushCurrentStateAsync(
         await (final
           ? runtime.activeViewPreference.flushAsync()
           : runtime.activeViewPreference.flushPendingAsync(signal))
-        // Quit and explicit barriers save the cache now; best-effort flushes may wait.
-        persistGithubCache(
-          runtime,
-          final || requireInitialGenerationDurable ? 'barrier' : 'routine'
-        )
+        // Quit and explicit barriers save the cache now (off main, after any save in flight).
+        if (final || requireInitialGenerationDurable) {
+          // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
+          await untilAborted(saveGithubCacheNow(runtime), signal)
+        } else {
+          persistGithubCache(runtime)
+        }
         if (final || runtime.profileMaintenancePending) {
           await runtime.profileStateAuthority?.drainBackups?.(true)
         }
@@ -220,5 +224,24 @@ export async function flushCurrentStateAsync(
         break
       }
     }
+  })
+}
+
+/** Resolves when `work` settles or `signal` aborts, whichever is first; never rejects. */
+function untilAborted(work: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) {
+    return work
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    if (signal.aborted) {
+      done()
+      return
+    }
+    signal.addEventListener('abort', done, { once: true })
+    void work.then(done, done)
   })
 }

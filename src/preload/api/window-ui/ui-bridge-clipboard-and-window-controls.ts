@@ -1,4 +1,5 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
+import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import {
@@ -89,6 +90,7 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.send('ui:projectMovePauseResponse', response)
   },
   ...sleepingMailUiApi,
+  ...historySwipeUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
       callback(data)
@@ -119,6 +121,8 @@ export const uiClipboardAndWindowControlsApi = {
     forStructuredChat?: boolean
     /** A marked notes image to save in place of the clipboard's image. */
     png?: Uint8Array
+    /** The name `png` is saved under. */
+    fileName?: string
     eventImageBytes?: Uint8Array
   }): Promise<string | null> => ipcRenderer.invoke('clipboard:saveImageAsTempFile', args),
   savePastedTextAsFile: (args: {
@@ -203,6 +207,11 @@ export const uiClipboardAndWindowControlsApi = {
       callback(isFullScreen)
     ipcRenderer.on('window:fullscreen-changed', listener)
     return () => ipcRenderer.removeListener('window:fullscreen-changed', listener)
+  },
+  onWindowWillMove: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('window:will-move', listener)
+    return () => ipcRenderer.removeListener('window:will-move', listener)
   },
   onSystemResumed: (callback: () => void): (() => void) => {
     const listener = () => callback()

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
+  runStartFailureFlags,
   type AutomationDispatchResult,
   type AutomationRun,
   type AutomationRunTrigger,
@@ -43,7 +45,7 @@ import {
 
 export type AutomationRunOperations = {
   state: PersistedState
-  flush: () => void
+  flush: (options?: { touchedAutomations?: boolean }) => void
   recordAutomationRunsDelta?: (
     delta: AutomationRunsDelta | null,
     prev: readonly AutomationRun[] | undefined,
@@ -103,10 +105,10 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence.
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
+      !(automation.once && onceRunAllowsRetryRow(run)) &&
       (trigger === 'event'
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
         : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
@@ -168,7 +170,7 @@ export function createAutomationRun(
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
-  operations.flush()
+  operations.flush({ touchedAutomations: false })
   return run
 }
 
@@ -251,6 +253,7 @@ export function updateAutomationRun(
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...runStartFailureFlags(result, current),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }
@@ -279,8 +282,8 @@ export function updateAutomationRun(
       'automation-run-finished'
     )
   }
-  touchAutomation(operations.state, updated.automationId, now)
-  operations.flush()
+  const touchedAutomations = touchAutomation(operations.state, updated.automationId, now)
+  operations.flush({ touchedAutomations })
   return updated
 }
 
@@ -313,7 +316,7 @@ export function snapshotAutomationRunWorkspaceDisplayName(
   operations.state.automationRuns = next
   operations.recordAutomationRunsDelta?.(computeUpdatedRunsDelta(updatedRuns), prev, next)
   if (updatedRuns.length > 0) {
-    operations.flush()
+    operations.flush({ touchedAutomations: false })
   }
   return updatedRuns.length
 }

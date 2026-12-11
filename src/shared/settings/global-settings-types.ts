@@ -204,7 +204,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalUrlMiddleClickBehavior?: 'open' | 'actions' | 'none'
   /** Resume working structured chats after restart; on for new profiles, off for profiles that predate the default. Off still lists them for review before token spending. */
   nativeChatResumeWorkOnRestart?: boolean
-  /** Queue follow-ups while the agent works on capable hosts; absent means on. */
+  /** Queue follow-ups while the agent works on capable hosts; off for new profiles, on for older ones. */
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
@@ -436,8 +436,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   mobilePairingCustomAddress?: string | null
   /** Saved custom addresses available in both mobile pairing pickers. */
   mobilePairingCustomAddresses?: string[]
-  /** Share this computer: interface picked for "Another device", kept while it is briefly disconnected. */
-  runtimePairingInterface?: { name: string; address: string } | null
   /** Name this runtime reports to paired clients; empty uses the host's detected name. */
   machineName: string
   /** Opt-in animated pet overlay; off unmounts it and renderer toggles apply immediately. */

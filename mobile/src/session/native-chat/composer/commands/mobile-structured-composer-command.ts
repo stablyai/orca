@@ -1,3 +1,13 @@
+import { selectAgentSessionCurrentRequests } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
+import { pendingPromptsAllUnanswerableHere } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { runningStructuredAgentSessionTurnId } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
+import { structuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
+import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
+import {
+  actionableStructuredApproval,
+  actionableStructuredQuestion
+} from '../../input/prompts/mobile-structured-actionable-prompt'
 import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommand,
@@ -31,6 +41,34 @@ export type MobileStructuredCommandHolds = Readonly<
   }
 >
 
+export function mobileStructuredCommandHolds(
+  state: StructuredAgentSessionState,
+  queueSendsNext: boolean,
+  sending: boolean
+): MobileStructuredCommandHolds {
+  const turnId = runningStructuredAgentSessionTurnId(state)
+  const tasks = structuredSessionBackgroundTasksView(state.backgroundTasks, turnId)
+  return {
+    working: mobileStructuredAgentSessionWorking(state) || queueSendsNext,
+    prompt: Boolean(actionableStructuredApproval(state) || actionableStructuredQuestion(state)),
+    background: tasks.show || tasks.isMonitoring,
+    backgroundTasksRunning: tasks.isMonitoring,
+    sending
+  }
+}
+
+export function mobileStructuredCommandWaitsInLine(
+  state: StructuredAgentSessionState,
+  command: AgentSessionConversationCommand,
+  commandsWait: boolean
+): boolean {
+  return (
+    command === 'compact' &&
+    commandsWait &&
+    !pendingPromptsAllUnanswerableHere(selectAgentSessionCurrentRequests(state))
+  )
+}
+
 export async function dispatchMobileStructuredCommand(input: {
   text: string
   hasAttachments: boolean
@@ -52,6 +90,7 @@ export async function dispatchMobileStructuredCommand(input: {
   timeoutMs: number
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
+  requireConfirmed?: boolean
 }): Promise<MobileNativeChatSendOutcome | null> {
   if (
     !isStructuredAgentSessionHostCommand(
@@ -74,7 +113,7 @@ export async function dispatchMobileStructuredCommand(input: {
     return 'rejected'
   }
   let unknown = false
-  const outcome = await dispatchStructuredAgentSessionComposerCommand(input.text, {
+  const controller: StructuredAgentSessionComposerOptions = {
     ...input.controller,
     runConversationCommand: async (command, instructions) => {
       const held = (hold: Parameters<typeof heldConversationCommandParts>[1]) =>
@@ -165,7 +204,19 @@ export async function dispatchMobileStructuredCommand(input: {
         }
       }
     }
-  })
+  }
+  const outcome = await dispatchStructuredAgentSessionComposerCommand(
+    input.text,
+    controller,
+    undefined,
+    input.requireConfirmed
+      ? {
+          requireConfirmed: true,
+          onUnconfirmed: () =>
+            input.onError(mobileAgentSessionWriteNoticeText(['outcomeUnknown'], translate))
+        }
+      : undefined
+  )
   if (outcome.error) {
     input.onError(
       outcome.error,

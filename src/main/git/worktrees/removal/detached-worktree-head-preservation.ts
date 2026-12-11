@@ -43,7 +43,7 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
 ): Promise<RemoveWorktreeResult> {
   const execOptions = gitExecOptions(repoPath, options)
   if (await isHeadHeldByDurableRef(head, execOptions)) {
-    return {}
+    return { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
@@ -63,13 +63,19 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
     return unsavedDetachedHeadResult(head, error)
   }
   console.warn(`[git] Preserved detached HEAD ${head} of a removed worktree on "${branchName}"`)
-  return { preservedBranch: { branchName, head, reason: 'detached-commits' } }
+  return {
+    branchDeleted: false,
+    branchDeleteOutcome: 'detached',
+    preservedBranch: { branchName, head, reason: 'detached-commits' }
+  }
 }
 
 // The checkout is already gone, so report the recovery instead of failing the delete.
 function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
   console.warn(`[git] Failed to preserve detached HEAD ${head} of a removed worktree`, reason)
   return {
+    branchDeleted: false,
+    branchDeleteOutcome: 'detached',
     warning: `The workspace was deleted, but Orca couldn't keep its commits on a branch. Recover them with: git branch <name> ${head}`,
     unsavedDetachedHead: head
   }

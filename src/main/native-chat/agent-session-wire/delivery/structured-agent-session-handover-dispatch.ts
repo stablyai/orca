@@ -74,7 +74,7 @@ export async function dispatchSafely(
 
 /** Where Orca's context ends in `sent`: every prepend keeps the person's own blocks after it, or
  *  merges a words-only message into one text block ending with its words. */
-function prependedContextOf(
+export function prependedContextOf(
   own: AgentJournalMessageItem,
   sent: AgentJournalMessageItem
 ): AgentSessionPrependedContext | undefined {

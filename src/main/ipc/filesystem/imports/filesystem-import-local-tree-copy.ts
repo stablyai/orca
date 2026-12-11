@@ -99,7 +99,8 @@ export async function copyLocalFileNoFollow(
       throw new Error(`File changed during import: '${basename(srcPath)}'`)
     }
     // Copy from the authorized O_NOFOLLOW handle so a swapped source cannot redirect through a symlink.
-    destinationHandle = await open(dstPath, 'wx')
+    // Keep the source's execute bits, but stay owner-writable like files the user creates in Orca.
+    destinationHandle = await open(dstPath, 'wx', (openedStat.mode | 0o200) & 0o777)
     destinationCreated = true
     await pipeline(sourceHandle.createReadStream(), destinationHandle.createWriteStream())
   } catch (error) {

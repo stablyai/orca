@@ -1,4 +1,6 @@
 import React from 'react'
+import { ExternalLink } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { CopyButton } from '@/components/right-sidebar/checks-panel/comments/comment-controls'
@@ -15,8 +17,11 @@ type CandidateRowDetailsProps = {
   expanded: boolean
   /** False for rows whose git state is never read (main, folder, disconnected). */
   gitChecked: boolean
-  /** Facts the row itself no longer shows: size, review, status and git verdict chips. */
+  lastActiveDetail: string
+  /** Additional facts: review title, status, git signals. */
   extraFacts: readonly { label: string; value: string }[]
+  onView: (candidate: WorkspaceCleanupCandidate) => void
+  onForgetLocally?: (candidate: WorkspaceCleanupCandidate) => void
 }
 
 export function CandidateRowDetails({
@@ -26,70 +31,94 @@ export function CandidateRowDetails({
   contextDetails,
   expanded,
   gitChecked,
-  extraFacts
+  lastActiveDetail,
+  extraFacts,
+  onView,
+  onForgetLocally
 }: CandidateRowDetailsProps): React.JSX.Element {
   const t = useTranslate()
+  const gitDetail = gitChecked
+    ? formatGitDetail(candidate, branchSafetyDetails[0], t)
+    : candidate.blockers.includes('ssh-disconnected')
+      ? t('components.workspace.cleanup.browse.gitNotCheckedOffline', 'Not checked (host offline)')
+      : t('components.workspace.cleanup.browse.gitNotChecked', 'Not checked')
+
   return (
     <div
       className={cn(
-        'grid overflow-hidden transition-[grid-template-rows,margin-top,opacity] duration-200 ease-out motion-reduce:transition-none',
-        expanded ? 'mt-2 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'
+        'grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+        expanded
+          ? 'grid-rows-[1fr] border-t border-border/50 bg-muted/35 opacity-100'
+          : 'grid-rows-[0fr] opacity-0'
       )}
       aria-hidden={!expanded}
       data-workspace-cleanup-row-details
       inert={!expanded}
     >
       <div className="min-h-0 overflow-hidden">
-        {/* One label column keeps every value on the same left edge. */}
-        <dl className="grid select-text grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 rounded-md border border-border/60 bg-muted/30 px-3 py-2.5 text-xs">
-          <DetailRow label={t('components.workspace.cleanup.browse.pathLabel', 'Path')} mono>
-            <span className="flex min-w-0 items-center gap-1">
-              <span className="truncate" title={candidate.path}>
-                {candidate.path}
+        <div className="py-2.5 pr-4 pl-11">
+          <dl className="grid select-text grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-xs">
+            <DetailRow label={t('components.workspace.cleanup.browse.pathLabel', 'Path')} mono>
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="truncate" title={candidate.path}>
+                  {candidate.path}
+                </span>
+                <CopyButton
+                  text={candidate.path}
+                  title={t('components.workspace.cleanup.browse.copyPath', 'Copy path')}
+                />
               </span>
-              <CopyButton
-                text={candidate.path}
-                title={t('components.workspace.cleanup.browse.copyPath', 'Copy path')}
-              />
-            </span>
-          </DetailRow>
-          {candidate.branch ? (
-            <DetailRow
-              label={t(
-                'auto.components.workspace.cleanup.WorkspaceCleanupDialog.bef0adef9b',
-                'Branch'
-              )}
-              mono
-            >
-              {candidate.branch}
             </DetailRow>
-          ) : null}
-          <DetailRow label={t('auto.components.workspace.cleanup.candidateRow.gitLabel', 'Git')}>
-            {gitChecked
-              ? formatGitDetail(candidate, branchSafetyDetails[0], t)
-              : t('components.workspace.cleanup.browse.gitNotChecked', 'Not checked')}
-          </DetailRow>
-          {extraFacts.map((fact) => (
-            <DetailRow key={fact.label} label={fact.label}>
-              {fact.value}
+            {candidate.branch ? (
+              <DetailRow
+                label={t(
+                  'auto.components.workspace.cleanup.WorkspaceCleanupDialog.bef0adef9b',
+                  'Branch'
+                )}
+                mono
+              >
+                {candidate.branch}
+              </DetailRow>
+            ) : null}
+            <DetailRow label={t('auto.components.workspace.cleanup.candidateRow.gitLabel', 'Git')}>
+              {gitDetail}
             </DetailRow>
-          ))}
-          {contextDetails ? (
-            <DetailRow
-              label={t('auto.components.workspace.cleanup.candidateRow.contextLabel', 'Context')}
-            >
-              {contextDetails}
+            <DetailRow label={t('components.workspace.cleanup.row.lastActiveLabel', 'Last active')}>
+              {lastActiveDetail}
             </DetailRow>
-          ) : null}
-          {flags.length > 0 ? (
-            <DetailRow
-              label={t('auto.components.workspace.cleanup.candidateRow.flagsLabel', 'Flags')}
-              wrap
-            >
-              {flags.join(' · ')}
-            </DetailRow>
-          ) : null}
-        </dl>
+            {extraFacts.map((fact) => (
+              <DetailRow key={fact.label} label={fact.label}>
+                {fact.value}
+              </DetailRow>
+            ))}
+            {contextDetails ? (
+              <DetailRow
+                label={t('auto.components.workspace.cleanup.candidateRow.contextLabel', 'Context')}
+              >
+                {contextDetails}
+              </DetailRow>
+            ) : null}
+            {flags.length > 0 ? (
+              <DetailRow
+                label={t('auto.components.workspace.cleanup.candidateRow.flagsLabel', 'Flags')}
+                wrap
+              >
+                {flags.join(' · ')}
+              </DetailRow>
+            ) : null}
+          </dl>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
+            <Button variant="outline" size="xs" onClick={() => onView(candidate)}>
+              <ExternalLink className="size-3" />
+              {t('components.workspace.cleanup.browse.openWorkspace', 'Open workspace')}
+            </Button>
+            {onForgetLocally ? (
+              <Button variant="ghost-muted" size="xs" onClick={() => onForgetLocally(candidate)}>
+                {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -109,8 +138,14 @@ function DetailRow({
 }): React.JSX.Element {
   return (
     <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn('m-0 min-w-0 text-foreground', !wrap && 'truncate', mono && 'font-mono')}>
+      <dt className="font-medium text-foreground">{label}</dt>
+      <dd
+        className={cn(
+          'm-0 min-w-0 text-muted-foreground',
+          !wrap && 'truncate',
+          mono && 'font-mono text-2xs'
+        )}
+      >
         {children}
       </dd>
     </>

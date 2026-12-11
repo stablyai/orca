@@ -32,9 +32,9 @@ export async function openRelayedPhoneSocket(
       ),
       {
         onText: (plaintext) => {
-          const frame = link.replies.text(plaintext)
-          if (frame !== null) {
-            link.phone.reply(frame)
+          const reply = link.replies.text(plaintext)
+          if (reply !== null) {
+            link.phone.reply(reply.frame, reply.method)
           }
         },
         onBinary: (bytes) => {

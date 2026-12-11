@@ -6,10 +6,8 @@
 # conventions. This is a RATCHET: counts may only go DOWN.
 # Prune after removing launches: pnpm check:main-sync-spawn-ratchet --prune
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
-1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 1 src/main/claude-accounts/runtime-auth-service.ts
-2 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-script-harness.ts
 1 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
 1 src/main/codex-accounts/service.ts
@@ -31,7 +29,6 @@
 1 src/main/persistence/profile-state/recovery/profile-state-recovery-copy.ts
 1 src/main/plugins/catalog/plugin-private-marketplace-ssh-shim.cjs
 1 src/main/pty/process-retirement/posix-pty-process-table.ts
-2 src/main/pty/shell-startup/zsh-startup-hook-pty-harness.ts
 1 src/main/runtime/integrations/skill/runtime-skill-install-authority.ts
 2 src/main/startup/cli-launch/cli-launch-redirect.ts
 1 src/main/startup/linux-runtime/linux-secret-service-probe.ts

@@ -16,6 +16,7 @@ import {
   joinRuntimeRelativePath,
   withSshMutationExpectation
 } from '../runtime-file-routing'
+import { runtimeSiblingTempPath } from '../runtime-sibling-temp-path'
 import { runtimePathExists } from '../metadata/runtime-file-metadata-client'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -37,7 +38,7 @@ export async function uploadRuntimeFileWithoutClobber(
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`
 ): Promise<void> {
-  const tempRelativePath = makeRuntimeUploadTempPath(relativePath)
+  const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -87,16 +88,6 @@ export async function uploadRuntimeFileWithoutClobber(
       15_000
     ).catch(() => {})
   }
-}
-
-/** Hidden sibling of the destination, so a failed upload never leaves a plausible-looking file. */
-function makeRuntimeUploadTempPath(relativePath: string): string {
-  const normalized = normalizeRelativePath(relativePath)
-  const slashIndex = normalized.lastIndexOf('/')
-  const dir = slashIndex === -1 ? '' : normalized.slice(0, slashIndex + 1)
-  const leaf = slashIndex === -1 ? normalized : normalized.slice(slashIndex + 1)
-  const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `${dir}.${leaf}.orca-upload-${nonce}`
 }
 
 export async function ensureRuntimeDirectory(

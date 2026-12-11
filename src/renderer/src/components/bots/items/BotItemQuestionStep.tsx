@@ -1,9 +1,10 @@
 // The waiting ask of several questions, as steps: each answered or picked line folds to one muted row
 // ("✓ Label: answer", Change on a pick), and only the first open line shows, bold over its reply rows.
 // The answer that fills the last open line posts them all as one comment; Send posts a partial set,
-// lines left open as no answer. A line answered, or sent and on its way, folds the same and stays. The
-// comment box below still types: its Enter holds the words, with their images, files and skills, as
-// the answer of the line its "Replying to" names, like a pick.
+// lines left open, or skipped (Skip; undone from their folded row), as no answer. A line answered, or
+// sent and on its way, folds the same and stays. The comment box below still types: its Enter holds
+// the words, with their images, files and skills, as the answer of the line its "Replying to" names,
+// like a pick.
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
@@ -112,9 +113,9 @@ export function BotItemQuestionStep({
   // A held answer to put back in the box once the shown line's uncommitted edits are held.
   const pendingRestore = useRef<{ index: number; pick: BotItemHeldAnswer } | null>(null)
   // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
-  const { picks, lines, sending, reopened } = steps
-  const shown =
-    reopened !== null && lines.includes(reopened) ? reopened : lines.find((index) => !picks[index])
+  const { picks, lines, sending, reopened, skipped } = steps
+  const waits = (index: number): boolean => !picks[index] && !skipped.includes(index)
+  const shown = reopened !== null && lines.includes(reopened) ? reopened : lines.find(waits)
   const shownDecision = shown === undefined ? undefined : shape.decisions[shown]
   const draft = shown === undefined ? '' : (drafts[shown] ?? '').trim()
   const shownMulti = shownDecision?.multi === true
@@ -129,8 +130,7 @@ export function BotItemQuestionStep({
     shownDecision && shownMulti
       ? botItemPicksText(shownDecision.replies, shownChecked, draft)
       : draft
-  const hasOtherOpen =
-    shown !== undefined && lines.some((index) => index !== shown && !picks[index])
+  const hasOtherOpen = shown !== undefined && lines.some((index) => index !== shown && waits(index))
   useLayoutEffect(() => {
     if (!moveFocus.current) {
       return
@@ -257,12 +257,34 @@ export function BotItemQuestionStep({
     (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownWords))
   ).length
   const canSend = Boolean(shownWords) || lines.some(hasHeld)
+  const skip = (index: number, on: boolean): void => {
+    // A reopened pick skipped goes, so Send doesn't post it.
+    if (on && picks[index]) {
+      steps.pick(index, '')
+    }
+    steps.skip?.(index, on)
+    moveFocus.current = true
+  }
   return (
     <>
       {shape.decisions.map((decision, index) => {
         const open = lines.includes(index)
         const pick = open ? picks[index] : null
         const words = pick ?? answered[index]
+        if (open && skipped.includes(index)) {
+          return (
+            <BotItemFoldedLine
+              key={decision.question}
+              question={decision.question}
+              skipped
+              onOpen={() => {
+                // The shown line's uncommitted words are held first, as Change does.
+                holdShown()
+                skip(index, false)
+              }}
+            />
+          )
+        }
         if (index === shown || (open && !pick)) {
           return null
         }
@@ -286,8 +308,18 @@ export function BotItemQuestionStep({
       })}
       {shown !== undefined && shownDecision ? (
         <div className="mt-1.5">
-          <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
-            <BotItemMarkdown text={shownDecision.question} />
+          <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
+            <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
+            {steps.skip ? (
+              <button
+                type="button"
+                aria-label={t('bots.items.ask.skipQuestion', 'Skip this question')}
+                className="-mr-1 shrink-0 rounded-sm px-1 text-xs font-normal leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                onClick={() => skip(shown, true)}
+              >
+                {t('bots.items.ask.skip', 'Skip')}
+              </button>
+            ) : null}
           </div>
           <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
             <BotItemQuickReplyRows
@@ -323,7 +355,15 @@ export function BotItemQuestionStep({
       ) : null}
       <div className="mt-2 flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })}
+          {skipped.length > 0
+            ? t('bots.items.ask.answeredSkippedCount', '{{count}} answered, {{skipped}} skipped', {
+                count,
+                skipped: skipped.length
+              })
+            : t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
+                count,
+                total
+              })}
         </span>
         <Button
           ref={sendButton}

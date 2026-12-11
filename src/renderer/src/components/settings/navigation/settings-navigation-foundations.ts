@@ -220,6 +220,26 @@ export function cancelPendingSettingsSubsectionScrollFrame(
   }
 }
 
+export function scheduleSettingsSubsectionScroll(
+  frameRef: MutableRefObject<number | null>,
+  scroll: () => void
+): void {
+  scroll()
+  cancelPendingSettingsSubsectionScrollFrame(frameRef)
+  let completed = false
+  let frameId: number | undefined
+  frameId = requestAnimationFrame(() => {
+    completed = true
+    if (frameRef.current === frameId) {
+      frameRef.current = null
+    }
+    scroll()
+  })
+  if (!completed) {
+    frameRef.current = frameId
+  }
+}
+
 export function cancelPendingSettingsDeepLinkTargetWatch(
   watchRef: MutableRefObject<SettingsDeepLinkTargetWatch | null>
 ): void {

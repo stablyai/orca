@@ -5,6 +5,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
+import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -105,7 +107,11 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
 
   const activeRepoId = useAppStore((s) => s.activeRepoId)
 
+  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+
   const settings = useAppStore((s) => s.settings)
+
+  const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
   const newWorkspaceDraft = useAppStore((s) => s.newWorkspaceDraft)
 
@@ -157,6 +163,15 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     [hostOptions]
   )
 
+  const defaultWorktreeHostId = useMemo(() => {
+    if (initialEphemeralVmRecipeId || !rawDefaultWorktreeHostId) {
+      return null
+    }
+    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route.
+    const hostById = indexExecutionHostsById(hostOptions)
+    return hostById.get(rawDefaultWorktreeHostId)?.id ?? rawDefaultWorktreeHostId
+  }, [hostOptions, initialEphemeralVmRecipeId, rawDefaultWorktreeHostId])
+
   const seedActiveRepoId = useMemo(
     () => resolveComposerSeedRepoId(repos, eligibleRepos, activeRepoId, runtimeEnvironments),
     [repos, eligibleRepos, activeRepoId, runtimeEnvironments]
@@ -201,6 +216,8 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     projectGroups,
     projectHostSetups,
     activeRepoId,
+    activeWorkspaceExecutionHostId,
+    defaultWorktreeHostId,
     settings,
     newWorkspaceDraft,
     worktreesByRepo,

@@ -7,6 +7,10 @@ import {
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
+import {
+  withRelayedRunOutcomeLost,
+  withRelayedRunRootExited
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { assertFence, withLease } from './agent-session-lease-transitions'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
@@ -27,16 +31,19 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   now: number
   /** Exit receipt can precede a delayed journal settlement and lease release. */
   deathEvidenceKind?: 'kill-delivered'
+  /** Lost relay connection (`hostFault`/`outcomeLost`): exit was not observed from the agent itself. */
+  outcomeLost?: true
   exitObservedAt?: number
   exitReason?: string
   resumeByMail?: true
+  evictedIdle?: true
 }): AgentSessionRecord {
   const { record } = args
   assertFence(record.lease, args.expectedFence)
   if (!isSurfaceReleasableAgentSessionRecord(record)) {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
-  return withLease(record, {
+  const released = withLease(record, {
     ...record.lease,
     runtimeFence: nextAgentSessionFence(record.lease),
     ownerProcess: null,
@@ -52,9 +59,16 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
         : 'the last surface holding this session released it',
       observedAt: args.exitObservedAt ?? args.now,
       ownerFence: record.lease.runtimeFence,
-      ...(args.resumeByMail ? { resumeByMail: true } : {})
+      ...(args.resumeByMail ? { resumeByMail: true } : {}),
+      ...(args.evictedIdle ? { evictedIdle: true } : {})
     }
   })
+  if (args.outcomeLost === true) {
+    return withRelayedRunOutcomeLost(released, record.lease.runtimeFence)
+  }
+  return args.deathEvidenceKind === 'kill-delivered'
+    ? released
+    : withRelayedRunRootExited(released, record.lease.runtimeFence)
 }
 
 export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
@@ -64,9 +78,11 @@ export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
     expectedFence: number
     now: number
     deathEvidenceKind?: 'kill-delivered'
+    outcomeLost?: true
     exitObservedAt?: number
     exitReason?: string
     resumeByMail?: true
+    evictedIdle?: true
   }
 ): Promise<AgentSessionRecord> {
   return store.updateRecord(args.sessionId, { kind: 'release-surface', args })

@@ -6,8 +6,9 @@ export async function readAcpLiveOptions(
   session: Parameters<typeof acpSessionAcceptsImages>[0] & {
     options: AcpStructuredOptions
     turns?: { readonly steersMail: boolean } | null
+    permissionModes?: Readonly<Partial<Record<string, string>>>
   },
-  permissionModes?: Readonly<Partial<Record<string, string>>>
+  permissionModes = session.permissionModes
 ) {
   const acceptsImages = await acpSessionAcceptsImages(session)
   // Only startup establishes config resolution; later reads may reflect changed picks.

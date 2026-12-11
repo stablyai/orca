@@ -93,6 +93,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onNeedSkills?: () => void
     sessionOptions?: MobileNativeChatSessionOptionPickersProps | null
     contextUsage?: NativeChatContextUsageSummary | null
+    promptSuggestion?: string | null
     structuredComposer?: MobileNativeChatStructuredComposer | null
     askRequiresTerminal?: boolean
     promptKey?: string | null

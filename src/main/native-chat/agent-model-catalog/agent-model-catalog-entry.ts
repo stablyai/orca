@@ -238,12 +238,13 @@ function buildEntryWithSuccess(
     return null
   }
   const { agent, fingerprint } = identity
+  // Pi and agy listings name the model and level their settings start a chat on.
+  const settings = source === 'discovery' ? success.configured : undefined
+  const choice = settings?.model ? { modelId: settings.model, effort: settings.effort } : undefined
   const listing: AgentModelCatalogListing = {
     models: configuredDeclarationModels(
       models.map((model) => ({ ...model })),
-      agent === 'pi' && source === 'discovery' && success.configured?.model
-        ? { modelId: success.configured.model, effort: success.configured.effort }
-        : undefined
+      choice
     ),
     ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {}),
     origin: success.origin,
@@ -251,12 +252,14 @@ function buildEntryWithSuccess(
     ...(typeof success.complete === 'boolean' ? { complete: success.complete } : {})
   }
   let configured = previous?.configured ?? null
+  if (choice) {
+    const facts = configuredDefaultFacts(choice, configured)
+    configured = facts && { ...facts, at }
+  } else if (settings) {
+    // The listing read the agent's settings but could not tell where its chats start.
+    configured = null
+  }
   if (agent === 'pi' && source === 'discovery') {
-    const { model, effort } = success.configured ?? {}
-    if (model) {
-      const facts = configuredDefaultFacts({ modelId: model, effort }, configured)
-      configured = facts && { ...facts, at }
-    }
     return agentModelCatalogEntry(agent, fingerprint, listing, null, configured)
   }
   return source === 'discovery'

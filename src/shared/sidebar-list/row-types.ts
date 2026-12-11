@@ -7,34 +7,18 @@ import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/ty
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 
-export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'host'
-/** How rows group before host sections wrap them; Host plans its rows flat. */
-export type SectionGroupBy = Exclude<WorktreeGroupBy, 'host'>
+/** A child workspace on its own host: worktree IDs can repeat across paired hosts. */
+export type LineageChildRef = { readonly id: string; readonly hostId: ExecutionHostId }
 
-export function getSectionGroupBy(groupBy: WorktreeGroupBy): SectionGroupBy {
-  return groupBy === 'host' ? 'none' : groupBy
-}
-
-/** Host sections list each workspace once, so a pin leads its host instead of repeating. */
-export function getSectionPinnedDisplayPolicy(
-  policy: PinnedWorktreeDisplayPolicy,
-  groupBy: WorktreeGroupBy
-): PinnedWorktreeDisplayPolicy {
-  return groupBy === 'host' ? 'single-location' : policy
-}
-
+export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
 /** A row's own registration of its repo; the same repo id can be registered on several hosts. */
 export type RepoOfWorktree = (worktree: Worktree) => Repo | undefined
 export type PinnedWorktreeDisplayPolicy = 'single-location' | 'duplicate-in-groups'
 
 export function getPinnedWorktreeDisplayPolicy(
-  settings?: { showPinnedWorktreesInGroups?: boolean } | null,
-  groupBy: WorktreeGroupBy = 'none'
+  settings?: { showPinnedWorktreesInGroups?: boolean } | null
 ): PinnedWorktreeDisplayPolicy {
-  return getSectionPinnedDisplayPolicy(
-    settings?.showPinnedWorktreesInGroups === true ? 'duplicate-in-groups' : 'single-location',
-    groupBy
-  )
+  return settings?.showPinnedWorktreesInGroups === true ? 'duplicate-in-groups' : 'single-location'
 }
 
 /** Which glyph a group header draws; each client maps it to its own icon and tone. */
@@ -82,7 +66,7 @@ export type WorktreeRow = {
   groupDepth: number
   isLastLineageChild: boolean
   lineageChildCount: number
-  lineageChildWorktreeIds?: readonly string[]
+  lineageChildRefs?: readonly LineageChildRef[]
   lineageGroupKey?: string
   lineageCollapsed?: boolean
   /** Every workspace nested under this one, collapsed or not; host-qualified. */
@@ -145,7 +129,7 @@ export type FolderWorkspaceRow = {
   hostContextLabel?: string
   /** Workspaces nested under this folder; set only when it has any. */
   lineageChildCount?: number
-  lineageChildWorktreeIds?: readonly string[]
+  lineageChildRefs?: readonly LineageChildRef[]
   lineageGroupKey?: string
   lineageCollapsed?: boolean
 }

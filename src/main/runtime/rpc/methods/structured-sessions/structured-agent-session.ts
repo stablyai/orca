@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../structured-agent-session-cancel-method'
 import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from './catalog/structured-agent-session-mcp'
+import { STRUCTURED_AGENT_SESSION_MCP_APP_METHODS } from './catalog/structured-agent-session-mcp-app'
 import { STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS } from './conversation/structured-agent-session-auto-review-approval'
 import { STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS } from './catalog/structured-agent-session-account-usage'
 import { STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS } from './catalog/structured-agent-session-sign-in-env'
@@ -234,15 +235,17 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
+      const readsCurrentRequests = clientReadsCurrentRequests(ctx)
+      const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(
           queuedImages.projectQueuedImageCardHistory(
             projectBackgroundTaskHistory(
               await host.history(
                 params,
-                undefined,
+                scope,
                 queuedImages.queuedImageHistoryReader(ctx),
-                clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
+                clientSupportsSnapshotCatchUp(ctx) && readsCurrentRequests
               ),
               ctx
             ),
@@ -293,6 +296,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS,
   ...STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS,
   ...STRUCTURED_AGENT_SESSION_MCP_METHODS,
+  ...STRUCTURED_AGENT_SESSION_MCP_APP_METHODS,
   ...STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS,
   ...STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS
 ]

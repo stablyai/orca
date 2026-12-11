@@ -109,7 +109,7 @@ async function requireHostPermission(intent: StructuredAgentSessionLaunchIntent)
   if (permission.kind === 'allowed') {
     return
   }
-  if (permission.kind === 'unverified') {
+  if (permission.kind === 'unverified' || permission.kind === 'unreachable') {
     throw new StructuredAgentSessionCreateUnknownOutcomeError(
       'The host could not say what access the chat would run with.',
       'runtime_unavailable'

@@ -29,7 +29,8 @@ const CONNECT_TIMEOUT_MS = 10 * 60_000
 const SOURCE_LABELS: Record<ConnectorConnectSource, string> = {
   linear: 'Linear',
   github: 'GitHub',
-  slack: 'Slack'
+  slack: 'Slack',
+  discord: 'Discord'
 }
 
 const EXPIRED: ConnectorConnectError = 'expired'

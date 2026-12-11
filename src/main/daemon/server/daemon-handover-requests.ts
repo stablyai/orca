@@ -35,11 +35,16 @@ export type DaemonHandoverContext = {
 
 export class DaemonHandoverController {
   private exporting = false
+  private retired = false
   private inFlightImports = 0
   private exportedRustClient: RustPtyHostClient | null = null
 
   get isExporting(): boolean {
     return this.exporting
+  }
+
+  get isRetired(): boolean {
+    return this.retired
   }
 
   get hasInFlightImport(): boolean {
@@ -137,6 +142,7 @@ export class DaemonHandoverController {
     requestId: string,
     ctx: DaemonHandoverContext
   ): Promise<{ retiring: true }> {
+    this.retired = true
     ctx.log().log('handover-retirement-begin')
     const serverClose = ctx.lifecycle().beginOrdinaryShutdownFence()
     detachTerminalHostSessionsForHandover(ctx.hostHandover())

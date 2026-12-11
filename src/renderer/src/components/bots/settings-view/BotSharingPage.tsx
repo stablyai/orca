@@ -1,6 +1,6 @@
 // An agent's sharing, in two groups. Teammates use this agent: the same people list as the Share
-// dialog. Copy link lets anyone make their own copy: Create copy link, or its live link with the copy
-// icon and ⋯ (Update link in place, Change what's included… in the copy dialog, Stop sharing…).
+// dialog. Share a copy lets anyone make their own copy: Create copy link, or its live link with the
+// copy icon and ⋯ (Update link in place, Change what's included… in the copy dialog, Stop sharing…).
 import { useState } from 'react'
 import {
   ExternalLink,
@@ -221,7 +221,7 @@ function BotShareLinkView({
   const intlLocale = useIntlLocale()
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const title = t('bots.sharingPage.copyLink', 'Copy link')
+  const title = t('bots.sharingPage.copyLink', 'Share a copy')
   if (read.kind === 'offline') {
     return <BotShareOfflineRow title={title} error={read.error} onRetry={reread} />
   }

@@ -37,6 +37,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
 import {
   BrowserToolbarAppearanceSub,
+  BrowserToolbarFitWidthItem,
   BrowserToolbarZoomRow
 } from './browser-toolbar-page-display-items'
 import {
@@ -47,7 +48,7 @@ import {
   BrowserToolbarImportCookiesItem,
   type BrowserToolbarImportCookiesProps
 } from '../profile-routing/browser-toolbar-import-cookies-item'
-import { BrowserCookieImportPicker } from '../profile-routing/browser-cookie-import-picker'
+import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 
 /** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
 export type BrowserToolbarPageActions = {
@@ -80,6 +81,8 @@ type BrowserToolbarMenuDropdownProps = {
   /** Null hides Zoom and Appearance where the page's host can't report its site settings. */
   onZoomPage: ((direction: BrowserPageZoomDirection) => void) | null
   onSetSiteColorScheme: ((colorScheme: BrowserSiteColorScheme | null) => void) | null
+  /** Null where the page's host can't fit pages to width. */
+  onSetSiteFitWidth: ((fitWidth: boolean) => void) | null
   overflow: BrowserChromeOverflowMenuProps
 }
 
@@ -97,6 +100,7 @@ export function BrowserToolbarMenuDropdown({
   siteDisplay,
   onZoomPage,
   onSetSiteColorScheme,
+  onSetSiteFitWidth,
   overflow
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const t = useTranslate()
@@ -107,7 +111,7 @@ export function BrowserToolbarMenuDropdown({
   const menuLabel = t('auto.components.browser.pane.BrowserToolbarMenu.7b838540c7', 'Browser menu')
   const { onFind } = pageActions
   const hasPageDisplayItems = Boolean(
-    onFind || onZoomPage || onApplyViewportPreset || onSetSiteColorScheme
+    onFind || onZoomPage || onSetSiteFitWidth || onApplyViewportPreset || onSetSiteColorScheme
   )
   return (
     <>
@@ -156,6 +160,9 @@ export function BrowserToolbarMenuDropdown({
             </DropdownMenuItem>
           ) : null}
           {onZoomPage ? <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} /> : null}
+          {onSetSiteFitWidth ? (
+            <BrowserToolbarFitWidthItem display={siteDisplay} onSetFitWidth={onSetSiteFitWidth} />
+          ) : null}
           {onApplyViewportPreset ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -250,16 +257,16 @@ export function BrowserToolbarMenuDropdown({
         </DropdownMenuContent>
       </DropdownMenu>
       {cookieImport ? (
-        <BrowserCookieImportPicker
+        <BrowserDataImportDialog
           open={cookieImport.pickerOpen}
           onOpenChange={cookieImport.onPickerOpenChange}
-          anchorRef={overflow.triggerRef}
-          browserPageId={cookieImport.browserPageId}
+          profileId={cookieImport.effectiveProfileId}
           detectedBrowsers={cookieImport.detectedBrowsers}
           detectedBrowsersLoaded={cookieImport.detectedBrowsersLoaded}
+          onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
-          onImportFromBrowser={cookieImport.onImportFromBrowser}
-          onImportFromFile={cookieImport.onImportFromFile}
+          onImportCookieFile={cookieImport.onImportFromFile}
+          returnFocusRef={overflow.triggerRef}
         />
       ) : null}
     </>

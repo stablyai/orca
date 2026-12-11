@@ -1,6 +1,7 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { AppState } from '../../../types'
 import {
   strandedDraftFiles,
@@ -121,6 +122,10 @@ export function buildHydratedEditorSessionState(
         externalSshTargetId: pf.externalSshTargetId,
         ...(isReadOnly ? { readOnly: true } : {}),
         ...(isReadOnly && pf.liveTail === true ? { liveTail: true } : {}),
+        // Main-owned layouts get no Keep-name clear, so a stored flag there can be stale.
+        ...(pf.isUntitled === true && !ORCA_LAYOUT_OWNER_IS_MAIN
+          ? { isUntitled: true, deleteUntouchedOnClose: pf.deleteUntouchedOnClose }
+          : {}),
         lastKnownDiskSignature: isReadOnly ? undefined : pf.lastKnownDiskSignature,
         mode: 'edit'
       })

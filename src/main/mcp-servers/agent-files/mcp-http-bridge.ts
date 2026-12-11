@@ -1,6 +1,6 @@
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-array-items-schema'
+import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
 import {
   cancelledRequestId,
   createHttpTransport,
@@ -57,7 +57,7 @@ export class HttpBridge {
       connection: HttpConnection
     ) => UpstreamTransport = createHttpTransport,
     private readonly terminateSessionTimeoutMs = TERMINATE_SESSION_TIMEOUT_MS,
-    private readonly normalizeArrayItems = false
+    private readonly normalizeForAntigravity = false
   ) {}
 
   async run(ended: Promise<void> = waitForShutdown()): Promise<void> {
@@ -137,19 +137,24 @@ export class HttpBridge {
   private fromServer(upstream: UpstreamTransport, message: JSONRPCMessage): void {
     const id = 'id' in message ? message.id : undefined
     const answer = id !== undefined && !('method' in message)
+    // An answer counts only on the session its request went out on: the agent's ids may look like
+    // a replayed handshake's, and a timed-out replay can still answer after its session is dropped.
     const reply = answer ? this.replies.get(id) : undefined
-    if (reply) {
+    if (reply?.upstream === upstream) {
       this.replies.delete(id!)
       reply.resolve(message)
       return
     }
-    if (answer && typeof id === 'string' && id.startsWith(RECONNECT_ID)) {
-      // A replayed handshake's answer after it timed out: the agent never sent that id.
-      return
-    }
     const pending = answer ? this.pending.get(id!) : undefined
-    if (answer && !this.pending.delete(id!)) {
-      // Already answered or failed on disconnect/replacement: never emit a duplicate reply.
+    if (answer) {
+      if (pending?.upstream !== upstream) {
+        // Already answered, failed on disconnect/replacement, or not this session's request.
+        return
+      }
+      this.pending.delete(id!)
+    } else if (upstream !== this.upstream && upstream !== this.reopeningUpstream) {
+      // Only the live or reopening session reaches the agent; shutdown clears both. A reopening
+      // session's server requests are fine: the agent's answer waits on `reopening`.
       return
     }
     const version =
@@ -171,7 +176,7 @@ export class HttpBridge {
     }
     this.pending.set(message.id, {
       upstream,
-      normalize: this.normalizeArrayItems && message.method === 'tools/list'
+      normalize: this.normalizeForAntigravity && message.method === 'tools/list'
     })
     this.sending.add(message.id)
     try {

@@ -53,10 +53,10 @@ vi.mock('@/i18n/use-translate', () => ({
 
 const { useCodexResetAction } = await import('./use-codex-reset-action')
 
-function codex(availableCount: number): ProviderRateLimits {
+function codex(availableCount: number, usedPercent = 100): ProviderRateLimits {
   return {
     provider: 'codex',
-    session: { usedPercent: 100, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
     weekly: null,
     updatedAt: 1,
     error: null,
@@ -74,6 +74,20 @@ describe('useCodexResetAction', () => {
     mocks.hasUnansweredHost = false
   })
   afterEach(cleanup)
+
+  it('gates canRedeemReset on an exhausted window (including 99.6% rounding to 100%)', () => {
+    const { result, rerender } = renderHook(
+      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      { initialProps: { limits: codex(2, 42) } }
+    )
+    expect(result.current.canRedeemReset).toBe(false)
+
+    rerender({ limits: codex(2, 99.6) })
+    expect(result.current.canRedeemReset).toBe(true)
+
+    rerender({ limits: codex(2, 99.4) })
+    expect(result.current.canRedeemReset).toBe(false)
+  })
 
   it('does not spend after a refresh empties the offer behind an open confirmation', async () => {
     const { result, rerender } = renderHook(

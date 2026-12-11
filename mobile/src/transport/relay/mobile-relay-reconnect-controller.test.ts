@@ -28,13 +28,13 @@ describe('RelayReconnectController offline backoff', () => {
   afterEach(() => vi.useRealTimers())
 
   // Jitter bytes 0xffff put every wait at its ceiling: the worst case a passive screen sees.
-  function controller() {
+  function controller(jitter = [0xff, 0xff]) {
     const onRetry = vi.fn()
     const onRetryPaused = vi.fn()
     const reconnect = new RelayReconnectController(
       {
         now: Date.now,
-        randomBytes: () => new Uint8Array([0xff, 0xff]),
+        randomBytes: () => new Uint8Array(jitter),
         setTimer: (handler, ms) => setTimeout(handler, ms),
         clearTimer: clearTimeout
       },
@@ -44,9 +44,13 @@ describe('RelayReconnectController offline backoff', () => {
     return { reconnect, onRetry, onRetryPaused }
   }
 
-  function waitBeforeRetry(reconnect: Reconnect, onRetry: ReturnType<typeof vi.fn>): number {
+  function waitBeforeRetry(
+    reconnect: Reconnect,
+    onRetry: ReturnType<typeof vi.fn>,
+    failure: Error = hostOffline()
+  ): number {
     const before = onRetry.mock.calls.length
-    reconnect.registerFailure(hostOffline())
+    reconnect.registerFailure(failure)
     let waited = 0
     while (onRetry.mock.calls.length === before && waited < 10 * 60_000) {
       vi.advanceTimersByTime(100)
@@ -59,6 +63,118 @@ describe('RelayReconnectController offline backoff', () => {
     const { reconnect, onRetry } = controller()
     const waits = Array.from({ length: 7 }, () => waitBeforeRetry(reconnect, onRetry))
     expect(waits).toEqual([10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000])
+  })
+
+  describe('1001 close', () => {
+    const dropped = () => new RelayOuterError(1006)
+    const closed1001 = () => new RelayOuterError(1001)
+    const live = { getFailure: () => null, notifyForeground: vi.fn() }
+    const waitsFor = (reconnect: Reconnect, onRetry: ReturnType<typeof vi.fn>, failures: Error[]) =>
+      failures.map((failure) => waitBeforeRetry(reconnect, onRetry, failure))
+
+    it('takes one 1-2 s quick redial mid-streak, then keeps backing off', () => {
+      const { reconnect, onRetry } = controller()
+      const waits = waitsFor(reconnect, onRetry, [
+        dropped(),
+        dropped(),
+        dropped(),
+        closed1001(),
+        closed1001()
+      ])
+      // The first 1001 waits 2 s, not the fourth step's 4 s; the second takes the fifth step's 8 s.
+      expect(waits).toEqual([500, 1_000, 2_000, 2_000, 8_000])
+    })
+
+    it('waits at least 1 s at the low end of the jitter', () => {
+      const { reconnect, onRetry } = controller([0, 0])
+      expect(waitsFor(reconnect, onRetry, [dropped(), closed1001()])).toEqual([300, 1_000])
+    })
+
+    it('never redials ahead of a booked Retry-After', () => {
+      const { reconnect, onRetry } = controller()
+      reconnect.registerFailure(new RelayDirectorHttpError(503, 5_000))
+      vi.advanceTimersByTime(1_000)
+      onRetry.mockClear()
+      expect(waitBeforeRetry(reconnect, onRetry, closed1001())).toBe(4_000)
+    })
+
+    it('re-arms after a 30 s stable connection, not after a short one', () => {
+      const { reconnect, onRetry } = controller()
+      waitBeforeRetry(reconnect, onRetry, closed1001())
+      reconnect.setActiveSession(live)
+      vi.advanceTimersByTime(30_000)
+      expect(waitBeforeRetry(reconnect, onRetry, closed1001())).toBe(2_000)
+      reconnect.setActiveSession(live)
+      vi.advanceTimersByTime(5_000)
+      expect(waitBeforeRetry(reconnect, onRetry, closed1001())).toBe(1_000)
+    })
+
+    it('gets no quick redial when the relay hello refused it', () => {
+      const { reconnect, onRetry } = controller()
+      expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1001, true))).toBe(500)
+    })
+
+    it('keeps the allowance through an unscheduled failure', () => {
+      const { reconnect, onRetry } = controller()
+      reconnect.registerFailure(closed1001(), false)
+      expect(waitBeforeRetry(reconnect, onRetry, closed1001())).toBe(2_000)
+    })
+  })
+
+  describe('failed spare dial beside a live session', () => {
+    const spare = { spare: true }
+    function liveController() {
+      const made = controller()
+      made.reconnect.setActiveSession({ getFailure: () => null, notifyForeground: vi.fn() })
+      return made
+    }
+    const spareWaits = (reconnect: Reconnect, failure: () => Error, count: number) =>
+      Array.from({ length: count }, () => {
+        reconnect.registerFailure(failure(), false, spare)
+        const wait = reconnect.retryDelayMs(0)
+        vi.advanceTimersByTime(wait ?? 0)
+        return wait
+      })
+
+    it('backs off on its own jittered streak up to 60 s', () => {
+      const { reconnect, onRetry } = liveController()
+      expect(spareWaits(reconnect, () => new RelayOuterError(1006), 6)).toEqual([
+        4_999, 9_999, 19_999, 39_999, 59_999, 59_999
+      ])
+      expect(onRetry).not.toHaveBeenCalled()
+    })
+
+    it('starts slower when the host is offline or the cell is draining', () => {
+      const { reconnect } = liveController()
+      expect(spareWaits(reconnect, () => new RelayOuterError(4503), 3)).toEqual([
+        14_999, 29_999, 59_999
+      ])
+    })
+
+    it('never retries ahead of a Retry-After', () => {
+      const { reconnect } = liveController()
+      reconnect.registerFailure(new RelayDirectorHttpError(429, 60_000), false, spare)
+      expect(reconnect.retryDelayMs(5_000)).toBe(60_000)
+    })
+
+    it('restarts its streak after a relay connection and leaves the live streak alone', () => {
+      const { reconnect, onRetry } = liveController()
+      spareWaits(reconnect, () => new RelayOuterError(1006), 3)
+      reconnect.failureCount.resetSpareFailures()
+      expect(spareWaits(reconnect, () => new RelayOuterError(1006), 1)).toEqual([4_999])
+      // The live session's own first failure still takes the first transport step and its 1001 allowance.
+      expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1001))).toBe(2_000)
+    })
+  })
+
+  it('a failed spare dial still lets a credential refusal gate recovery', () => {
+    const { reconnect } = controller()
+    reconnect.registerFailure(
+      new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, true),
+      false,
+      { spare: true }
+    )
+    expect(reconnect.blocksUntilFreshCredential()).toBe(true)
   })
 
   function backedOff() {

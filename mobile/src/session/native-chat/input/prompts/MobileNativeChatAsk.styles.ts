@@ -18,7 +18,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexShrink: 1,
     minHeight: 0,
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.lg,
     marginBottom: spacing.xsm,
     backgroundColor: colors.composerSurface,
     borderRadius: radii.floating,
@@ -77,6 +77,17 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   titleText: { flex: 1 },
+  // 44×44 touch target aligned with the title's first line; mirrors the strip's expand chevron.
+  foldButton: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    marginVertical: (type.rowTitle.lineHeight - MIN_TOUCH_TARGET) / 2,
+    marginStart: -spacing.sm,
+    marginEnd: -(MIN_TOUCH_TARGET - 16) / 2
+  },
   title: {
     ...type.rowTitle,
     fontWeight: '600',
@@ -136,10 +147,12 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },
-  // 44 tall to the touch, centred in the 36 pt bar.
+  // 44×44 minimum touch target, centred vertically in the 36 pt bar.
   notNow: {
+    minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
     marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
+    alignItems: 'flex-start',
     justifyContent: 'center'
   },
   notNowText: {

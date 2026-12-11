@@ -59,8 +59,13 @@ export function useWorktreeDragSession(args: {
   geometry: WorktreeRowGeometry
 }) {
   const { rows, scrollRef, geometry } = args
-  const { getRects, getUnits: getWorktreeDragUnitGroups } = geometry
+  const { getRects, getUnits } = geometry
   const worktreeDragSessionRef = useRef<WorktreeSidebarDragSession | null>(null)
+  // Units follow the dragged card; drop commits read them before the session clears.
+  const getWorktreeDragUnitGroups = useCallback(
+    () => getUnits(worktreeDragSessionRef.current?.draggingWorktreeId ?? null),
+    [getUnits]
+  )
   // Hold cross-group drop anchors separately so expanding target cards cannot move the line under a still pointer.
   const statusDropAnchorsRef = useRef<Map<string, WorktreeSidebarDropAnchor>>(new Map())
 
@@ -113,8 +118,8 @@ export function useWorktreeDragSession(args: {
     [getWorktreeLineageDragRows]
   )
   const getReorderUnitDraggedKeys = useCallback(
-    (sourceGroupKey: string, reorderDraggedKeys: readonly string[]) => {
-      const group = getWorktreeDragUnitGroups().find(
+    (sourceGroupKey: string, reorderDraggedKeys: readonly string[], draggingWorktreeId: string) => {
+      const group = getUnits(draggingWorktreeId).find(
         (candidate) => candidate.key === sourceGroupKey
       )
       if (!group) {
@@ -124,7 +129,7 @@ export function useWorktreeDragSession(args: {
       const filtered = reorderDraggedKeys.filter((key) => unitKeys.has(key))
       return filtered.length > 0 ? filtered : reorderDraggedKeys
     },
-    [getWorktreeDragUnitGroups]
+    [getUnits]
   )
   const { groupKeyByRowKey, groupIndexByRowKey } = geometry.indexes
   const refreshWorktreeDragSession = useCallback((): boolean => {
@@ -137,12 +142,16 @@ export function useWorktreeDragSession(args: {
     const refreshedSession = refreshWorktreeSidebarDragSession({
       session,
       groups: getWorktreeDragGroupsCb(),
-      unitGroups: getWorktreeDragUnitGroups(),
-      rects: getRects(session.sourceGroupKey, session.reorderUnitDraggedKeys)
+      unitGroups: getUnits(session.draggingWorktreeId),
+      rects: getRects(
+        session.sourceGroupKey,
+        session.reorderUnitDraggedKeys,
+        session.draggingWorktreeId
+      )
     })
     worktreeDragSessionRef.current = refreshedSession
     return refreshedSession !== null
-  }, [scrollRef, getWorktreeDragGroupsCb, getWorktreeDragUnitGroups, getRects])
+  }, [scrollRef, getWorktreeDragGroupsCb, getUnits, getRects])
   const computeWorktreeDropForGroup = useCallback(
     (dropArgs: {
       pointerY: number
@@ -157,7 +166,7 @@ export function useWorktreeDragSession(args: {
       if (!container) {
         return null
       }
-      const group = getWorktreeDragUnitGroups().find(
+      const group = getUnits(dropArgs.draggingWorktreeId ?? null).find(
         (candidate) => candidate.key === dropArgs.groupKey
       )
       if (!group) {
@@ -177,7 +186,7 @@ export function useWorktreeDragSession(args: {
         anchor: dropArgs.anchor
       })
     },
-    [scrollRef, getWorktreeDragUnitGroups]
+    [scrollRef, getUnits]
   )
   const computeWorktreeDrop = useCallback(
     (pointerY: number): WorktreeSidebarDropPreview | null => {
@@ -232,7 +241,7 @@ export function useWorktreeDragSession(args: {
       const preview = computeWorktreeDropForGroup({
         pointerY: request.pointerY,
         groupKey,
-        rects: getRects(groupKey),
+        rects: getRects(groupKey, [], session?.draggingWorktreeId ?? null),
         draggedIds: request.draggedKeys,
         draggingWorktreeId: session?.draggingWorktreeId ?? null,
         grab: session?.grab ?? null,

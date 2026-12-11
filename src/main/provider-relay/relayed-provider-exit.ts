@@ -1,8 +1,10 @@
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { RelayedProviderOutput } from './relayed-provider-output'
 
 const EXIT_AFTER_OUTPUT_WAIT_MS = 10_000
+const EXIT_SETTLE_WAIT_MS = 1_000
 
 function relayReplyRemoved(reply: unknown, key: 'closed' | 'removedOn'): boolean {
   const value = jsonProperty(reply, key)
@@ -68,16 +70,18 @@ export function finishRelayedProviderExit(
   cleanup?: RelayedProviderExitCleanup
 ): void {
   const taken = output.allTaken(EXIT_AFTER_OUTPUT_WAIT_MS)
-  void taken.then(() =>
+  const settled = taken.then(() =>
     output
-      .settle()
+      .settle('exit')
       .finally(unbind)
       .finally(() => cleanup?.detachIfRetained())
   )
   void taken.then(() =>
-    setImmediate(() => {
-      notify('exit')
-      setImmediate(() => notify('close'))
-    })
+    withTimeout(settled, EXIT_SETTLE_WAIT_MS, undefined).then(() =>
+      setImmediate(() => {
+        notify('exit')
+        setImmediate(() => notify('close'))
+      })
+    )
   )
 }

@@ -52,6 +52,7 @@ export function WorkspaceCleanupRowList(props: WorkspaceCleanupRowListState): Re
   const settled = !loading && hasScanned
   const repos = useAppStore((s) => s.repos)
   const reposById = useMemo(() => groupWorkspaceCleanupReposById(repos), [repos])
+  const hasMeasuredSizes = useMemo(() => rows.some((row) => row.sizeBytes !== null), [rows])
   return (
     <>
       {settled && scannedCount === 0 ? (
@@ -95,6 +96,7 @@ export function WorkspaceCleanupRowList(props: WorkspaceCleanupRowListState): Re
             expanded={props.expandedRowIds.has(row.identity)}
             lastActivityLabel={formatWorkspaceCleanupRelativeTime(row.lastActivityAt, props.now)}
             sizeLabel={row.sizeBytes === null ? null : formatBytes(row.sizeBytes)}
+            showSizeColumn={hasMeasuredSizes}
             workspaceStatusLabel={row.workspaceStatusLabel}
             deletionPhase={props.deletionPhaseByIdentity[row.identity]}
             // Background scans leave rows interactive; only batch removal or the row’s own delete disables them.

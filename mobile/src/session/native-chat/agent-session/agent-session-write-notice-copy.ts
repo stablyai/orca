@@ -234,6 +234,11 @@ function baseWriteNoticeSentences(
         'session.writeNotice.pickDropsApprovals',
         "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent."
       ),
+    pickUnavailable: () =>
+      t(
+        'session.writeNotice.pickUnavailable',
+        "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent."
+      ),
     goalsUnsupported: () =>
       t('session.writeNotice.goalsUnsupported', "This agent doesn't support goals."),
     goalsDisabled: () =>

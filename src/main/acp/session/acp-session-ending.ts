@@ -73,6 +73,7 @@ export function endAcpStructuredSession(
     ...(session.connection.lastCloseResult?.killDelivered && !session.connection.exited
       ? { deathEvidenceKind: 'kill-delivered' as const }
       : {}),
+    ...(session.connection.exitStatus?.outcomeLost ? { outcomeLost: true as const } : {}),
     sessionId: session.sessionId,
     reason,
     failure:

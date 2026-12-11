@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { GitCommitHorizontal, GitPullRequest } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -10,9 +9,17 @@ import { Input } from '@/components/ui/input'
 import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
+import { TaskFolderStatusError } from './TaskFolderStatusError'
+import { useTaskFolderStatus } from './use-task-folder-status'
+import {
+  commitTaskFolderMember,
+  pushTaskFolderMember,
+  type TaskFolderSourceControlRoute
+} from '@/runtime/source-control/git/runtime-task-folder-client'
 
 type TaskFolderUnifiedSourceControlProps = {
-  worktreeId: string
+  /** The Task Folder's host: this app's IPC, or the runtime of the host that owns it. */
+  route: TaskFolderSourceControlRoute
   taskFolderRoot: string
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -20,14 +27,13 @@ type TaskFolderUnifiedSourceControlProps = {
 }
 
 export function TaskFolderUnifiedSourceControl({
-  worktreeId,
+  route,
   taskFolderRoot,
   members,
   anchorCheckoutPath,
   anchorContent
 }: TaskFolderUnifiedSourceControlProps): React.JSX.Element {
   const t = useTranslate()
-  const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
   const [selectedRepoRoot, setSelectedRepoRoot] = useState<string>('all')
   const [excludedRoots, setExcludedRoots] = useState<Record<string, boolean>>({})
   const [batchMessage, setBatchMessage] = useState('')
@@ -35,30 +41,8 @@ export function TaskFolderUnifiedSourceControl({
   const [batchRunning, setBatchRunning] = useState(false)
   const [committingRoot, setCommittingRoot] = useState<string | null>(null)
   const [pushingRoot, setPushingRoot] = useState<string | null>(null)
-  const loadSeqRef = useRef(0)
-
-  const loadStatus = useCallback(async (): Promise<void> => {
-    const seq = ++loadSeqRef.current
-    try {
-      const next = await window.api.projects.getMultiRepoStatus({
-        worktreeId,
-        workspaceRoot: taskFolderRoot,
-        explicitMembers: [...members],
-        discoverNested: false
-      })
-      if (loadSeqRef.current === seq) {
-        setSnapshot(next)
-      }
-    } catch {
-      if (loadSeqRef.current === seq) {
-        setSnapshot(null)
-      }
-    }
-  }, [worktreeId, taskFolderRoot, members])
-
-  useEffect(() => {
-    void loadStatus()
-  }, [loadStatus])
+  const { snapshot, failure, loadStatus } = useTaskFolderStatus(route, taskFolderRoot, members)
+  const blocked = batchRunning || failure !== null
 
   const repositories = useMemo(() => snapshot?.repositories ?? [], [snapshot])
   const totalChanges = useMemo(
@@ -89,13 +73,12 @@ export function TaskFolderUnifiedSourceControl({
     stagedOnly: boolean
   ): Promise<void> => {
     const message = (commitMessages[rootPath] ?? '').trim()
-    if (!message || committingRoot || batchRunning) {
+    if (!message || committingRoot || blocked) {
       return
     }
     setCommittingRoot(rootPath)
     try {
-      const res = await window.api.projects.commitCompanionMember({
-        worktreeId,
+      const res = await commitTaskFolderMember(route, {
         memberRootPath: rootPath,
         message,
         stageAllIfIndexEmpty: !stagedOnly
@@ -116,15 +99,12 @@ export function TaskFolderUnifiedSourceControl({
   }
 
   const handleSinglePushAndPr = async (rootPath: string, displayName: string): Promise<void> => {
-    if (pushingRoot || batchRunning) {
+    if (pushingRoot || blocked) {
       return
     }
     setPushingRoot(rootPath)
     try {
-      const res = await window.api.projects.pushCompanionMember({
-        worktreeId,
-        memberRootPath: rootPath
-      })
+      const res = await pushTaskFolderMember(route, rootPath)
       toast.success(
         t('sourceControl.multiRepo.pushed', 'Pushed {{name}} to {{remote}} ({{branch}})', {
           name: displayName,
@@ -147,7 +127,7 @@ export function TaskFolderUnifiedSourceControl({
     const message = batchMessage.trim()
     const stagedOnly = includedStagedRepos.length > 0
     const targetRepos = stagedOnly ? includedStagedRepos : includedDirtyRepos
-    if (!message || targetRepos.length === 0 || batchRunning) {
+    if (!message || targetRepos.length === 0 || blocked) {
       return
     }
     setBatchRunning(true)
@@ -155,8 +135,7 @@ export function TaskFolderUnifiedSourceControl({
     const failures: string[] = []
     for (const repo of targetRepos) {
       try {
-        const res = await window.api.projects.commitCompanionMember({
-          worktreeId,
+        const res = await commitTaskFolderMember(route, {
           memberRootPath: repo.rootPath,
           message,
           stageAllIfIndexEmpty: !stagedOnly
@@ -184,7 +163,7 @@ export function TaskFolderUnifiedSourceControl({
   }
 
   const handleBatchPushAndPr = async (): Promise<void> => {
-    if (includedRepos.length === 0 || batchRunning) {
+    if (includedRepos.length === 0 || blocked) {
       return
     }
     setBatchRunning(true)
@@ -192,10 +171,7 @@ export function TaskFolderUnifiedSourceControl({
     const failures: string[] = []
     for (const repo of includedRepos) {
       try {
-        const res = await window.api.projects.pushCompanionMember({
-          worktreeId,
-          memberRootPath: repo.rootPath
-        })
+        const res = await pushTaskFolderMember(route, repo.rootPath)
         pushedNames.push(repo.displayName)
         if (res.compareUrl) {
           await openSystemHttpLink(res.compareUrl)
@@ -238,6 +214,16 @@ export function TaskFolderUnifiedSourceControl({
     ? t('sourceControl.multiRepo.commitStaged', 'Commit staged')
     : t('sourceControl.multiRepo.stageAllAndCommit', 'Stage all & commit')
 
+  // A repo-backed Task Folder keeps its single-repo view while the unified read has never worked.
+  if (anchorContent && failure && snapshot === null) {
+    return (
+      <>
+        <TaskFolderStatusError route={route} failure={failure} inline />
+        {anchorContent}
+      </>
+    )
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <TaskFolderRepoFilterBar
@@ -250,12 +236,16 @@ export function TaskFolderUnifiedSourceControl({
           <TaskFolderPrStatusBadge
             repositories={repositories}
             members={members}
-            onPushAndPr={(rootPath, displayName) =>
-              void handleSinglePushAndPr(rootPath, displayName)
+            onPushAndPr={
+              blocked
+                ? undefined
+                : (rootPath, displayName) => void handleSinglePushAndPr(rootPath, displayName)
             }
           />
         }
       />
+
+      {failure ? <TaskFolderStatusError route={route} failure={failure} /> : null}
 
       {selectedRepoRoot === anchorCheckoutPath ? (
         anchorContent
@@ -297,8 +287,10 @@ export function TaskFolderUnifiedSourceControl({
               }
               disabled={
                 focusedRepo
-                  ? committingRoot === focusedRepo.rootPath || focusedRepo.changes.length === 0
-                  : batchRunning || includedDirtyRepos.length === 0
+                  ? blocked ||
+                    committingRoot === focusedRepo.rootPath ||
+                    focusedRepo.changes.length === 0
+                  : blocked || includedDirtyRepos.length === 0
               }
             />
             <div className="grid grid-cols-2 gap-1.5">
@@ -308,10 +300,11 @@ export function TaskFolderUnifiedSourceControl({
                 size="xs"
                 disabled={
                   focusedRepo
-                    ? committingRoot === focusedRepo.rootPath ||
+                    ? blocked ||
+                      committingRoot === focusedRepo.rootPath ||
                       !(commitMessages[focusedRepo.rootPath] ?? '').trim() ||
                       focusedRepo.changes.length === 0
-                    : batchRunning || !batchMessage.trim() || includedDirtyRepos.length === 0
+                    : blocked || !batchMessage.trim() || includedDirtyRepos.length === 0
                 }
                 onClick={() =>
                   focusedRepo
@@ -332,8 +325,8 @@ export function TaskFolderUnifiedSourceControl({
                 size="xs"
                 disabled={
                   focusedRepo
-                    ? pushingRoot === focusedRepo.rootPath
-                    : batchRunning || includedRepos.length === 0
+                    ? blocked || pushingRoot === focusedRepo.rootPath
+                    : blocked || includedRepos.length === 0
                 }
                 onClick={() =>
                   focusedRepo
@@ -373,14 +366,14 @@ export function TaskFolderUnifiedSourceControl({
 
           {focusedRepo ? (
             <TaskFolderRepoCard
-              key={`${worktreeId}:${focusedRepo.rootPath}`}
-              worktreeId={worktreeId}
+              key={`${route.worktreeId}:${focusedRepo.rootPath}`}
+              route={route}
               repo={focusedRepo}
               showIncludeToggle={false}
               included
               onToggleInclude={() => {}}
               defaultExpanded
-              isPushing={pushingRoot === focusedRepo.rootPath}
+              pushDisabled={blocked || pushingRoot === focusedRepo.rootPath}
               onPushAndPr={() =>
                 void handleSinglePushAndPr(focusedRepo.rootPath, focusedRepo.displayName)
               }
@@ -390,13 +383,13 @@ export function TaskFolderUnifiedSourceControl({
               {repositories.map((repo) => (
                 <TaskFolderRepoCard
                   key={repo.rootPath}
-                  worktreeId={worktreeId}
+                  route={route}
                   repo={repo}
                   showIncludeToggle
                   included={!excludedRoots[repo.rootPath]}
                   onToggleInclude={() => toggleExclude(repo.rootPath)}
                   defaultExpanded={repo.changes.length > 0}
-                  isPushing={pushingRoot === repo.rootPath}
+                  pushDisabled={blocked || pushingRoot === repo.rootPath}
                   onPushAndPr={() => void handleSinglePushAndPr(repo.rootPath, repo.displayName)}
                 />
               ))}

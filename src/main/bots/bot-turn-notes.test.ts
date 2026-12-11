@@ -128,13 +128,21 @@ async function turnText(
     notes.recentChats,
     notes.turnNote
   )
-  context.launched(sessionId, BOT, directory, { soul: '# Bot\n', memory: '# Memory\n' }, true, {
-    block: '',
-    name: 'Bot',
-    delivered: true,
-    rebuilt: false,
-    recorded: null
-  })
+  context.launched(
+    sessionId,
+    BOT,
+    directory,
+    { soul: '# Bot\n', memory: '# Memory\n' },
+    true,
+    {
+      block: '',
+      name: 'Bot',
+      delivered: true,
+      rebuilt: false,
+      recorded: null
+    },
+    false
+  )
   const hi: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',

@@ -34,6 +34,8 @@ import { buildDocPreviewShareControl } from './doc-preview-artifact-share'
 import { useDocPreviewWebviewHistory } from './doc-preview-webview-history'
 import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
+import { useDocPreviewZoom } from './use-doc-preview-zoom'
+import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -51,6 +53,7 @@ export function HtmlDocPreview({
   worktreeId,
   holdsGuestFocus = false,
   isActive = true,
+  chromeShortcutScope,
   runtimeEnvironmentId = null,
   externalSshTargetId = null,
   convertedFrom = null,
@@ -122,26 +125,19 @@ export function HtmlDocPreview({
     [filePath, hostLabel, worktreeRoot]
   )
   const isUnavailable = state === 'unavailable' || failureReason !== null
-  const {
-    grab,
-    markup,
-    annotationSend,
-    grabAnnotations,
-    browserOverlayViewport,
-    handleAnnotationViewportMessage,
-    resetBrowserOverlayViewport,
-    elementTools,
-    toolSwitch
-  } = useDocPreviewGuestTools({
+  const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
+    browserWorkspaceId,
     worktreeId,
     grantId,
     webviewRef,
     containerRef,
     isActive,
+    chromeShortcutScope,
     toolsReady: state === 'ready' && !isUnavailable
   })
+  const { handleAnnotationViewportMessage, resetBrowserOverlayViewport } = guestTools
   const previewDocument = useMemo(
     () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
     [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
@@ -311,6 +307,7 @@ export function HtmlDocPreview({
     previewId,
     remintCount
   })
+  const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
   // Reconnect changes the grant’s pinned owner IDs; mint a new grant rather than reloading the same failure.
   const handleHardReload = useCallback(() => {
@@ -329,7 +326,11 @@ export function HtmlDocPreview({
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-editor-surface">
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-editor-surface"
+      data-browser-page-viewport-id={previewId}
+      data-browser-annotate-page={previewId}
+    >
       <DocPreviewToolbar
         identity={identity}
         previewId={previewId}
@@ -348,11 +349,11 @@ export function HtmlDocPreview({
         onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
         onOpenSource={() => openDocPreviewSource(previewDocument)}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
-        elementTools={elementTools}
-        markupActive={markup.isActive}
-        onToggleMarkup={() => toolSwitch.toggleTool('draw')}
+        elementTools={guestTools.elementTools}
+        markupActive={guestTools.markup.isActive}
+        onToggleMarkup={() => guestTools.toolSwitch.toggleTool('draw')}
         // Nothing has painted yet on a loading or failed preview, so there is nothing to draw on.
-        markupDisabled={isUnavailable || state !== 'ready' || grab.state !== 'idle'}
+        markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
       {notices.map((notice) => (
@@ -376,17 +377,18 @@ export function HtmlDocPreview({
         />
       ) : null}
       <div className="relative flex min-h-0 flex-1 overflow-hidden" ref={containerRef}>
+        <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
         <BrowserGuestAnnotateOverlays
-          markup={markup}
-          grab={grab}
-          annotationSend={annotationSend}
-          grabAnnotations={grabAnnotations}
+          markup={guestTools.markup}
+          grab={guestTools.grab}
+          annotationSend={guestTools.annotationSend}
+          grabAnnotations={guestTools.grabAnnotations}
           containerRef={containerRef}
           guestSurfaceRef={webviewRef}
-          browserOverlayViewport={browserOverlayViewport}
+          browserOverlayViewport={guestTools.browserOverlayViewport}
           worktreeId={worktreeId}
           currentUrl={history.currentUrl}
-          toolSwitch={toolSwitch}
+          toolSwitch={guestTools.toolSwitch}
           canPickElements={state === 'ready' && !isUnavailable}
           showPaletteKeyHints={true}
           isActive={isActive}

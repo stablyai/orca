@@ -26,14 +26,20 @@ export function TaskPageGitLabItemList({
   } = model
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <div className="flex-none grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-        <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
-        <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
-        <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
-        <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-        <span />
-      </div>
-      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek">
+      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
+        {/* Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top. */}
+        <div
+          className={cn(
+            'sticky top-0 z-30 grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 bg-background rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground',
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
+          <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
+          <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
+          <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
+          <span />
+        </div>
         {gitlabError ? (
           <div className="border-b border-border px-4 py-4 text-sm text-destructive">
             {gitlabError}

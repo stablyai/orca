@@ -142,7 +142,8 @@ export async function removeWorkspaceCleanupCandidates(
           : {}),
         ...(options?.snapshotPruneBatchId
           ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
-          : {})
+          : {}),
+        ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
     if (result.ok && !result.replacementCheckoutAtPath) {
@@ -195,6 +196,16 @@ export async function removeWorkspaceCleanupCandidates(
       )
       return {
         workspaceCleanupLoading: false,
+        workspaceCleanupScanSettledAt: null,
+        workspaceCleanupScanFleetSignature: null,
+        workspaceCleanupGitAttempted: state.workspaceCleanupGitAttempted
+          ? {
+              ...state.workspaceCleanupGitAttempted,
+              identities: state.workspaceCleanupGitAttempted.identities.filter(
+                (identity) => !removedIdentities.has(identity)
+              )
+            }
+          : null,
         workspaceCleanupScan:
           state.workspaceCleanupScan && remainingCandidates
             ? { ...state.workspaceCleanupScan, candidates: remainingCandidates }
@@ -207,7 +218,7 @@ export async function removeWorkspaceCleanupCandidates(
         ),
         workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
           state.workspaceCleanupViewedCandidates,
-          prunableWorktreeIds
+          removedIdentities
         )
       }
     })

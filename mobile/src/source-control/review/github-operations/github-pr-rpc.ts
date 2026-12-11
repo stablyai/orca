@@ -82,13 +82,24 @@ export function fetchGithubRepoSlug(
 export function fetchHostedReviewForBranch(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { branch: string; linkedGitHubPR?: number | null }
+  args: {
+    branch: string
+    linkedGitHubPR?: number | null
+    linkedGitLabMR?: number | null
+    currentHeadOid?: string | null
+    force?: boolean
+    userRefresh?: boolean
+  }
 ): Promise<GitHubPrReadOutcome<HostedReviewInfo | null>> {
   return settleGithubPrRead(hostedReviewBranchLookupRead, () =>
     hostedReviewBranchLookupRead.request(client, {
       repo: mobileRepoSelectorFromWorktreeId(worktreeId),
       branch: args.branch,
       linkedGitHubPR: args.linkedGitHubPR ?? null,
+      ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
+      ...(args.currentHeadOid ? { currentHeadOid: args.currentHeadOid } : {}),
+      ...(args.force ? { force: true } : {}),
+      ...(args.userRefresh ? { userRefresh: true } : {}),
       // Why: the mobile PR sidebar is only ever open on the selected worktree,
       // so it belongs in the host's fast re-check tier (#11532).
       active: true

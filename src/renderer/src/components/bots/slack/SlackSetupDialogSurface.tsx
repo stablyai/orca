@@ -116,6 +116,7 @@ export function SlackSetupDialogSurface({
           : aside
       }
       pillAboveWorkspace={tokenPageOpen}
+      pillResumeLabel={t('bots.slack.setup.continue', 'Continue setup')}
       connector={SLACK}
       service="Slack"
       botName={bot.name}

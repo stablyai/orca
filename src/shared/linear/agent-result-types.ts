@@ -8,6 +8,7 @@ import type {
 import type { LinearInlineMedia } from './inline-media'
 import type { LinearPriorityLabel } from './priority-label'
 import type { LinearIssueActivityEntry } from './issue-activity'
+import type { LinearMember } from './workspace-types'
 
 export type LinearIssueSummary = {
   id: string
@@ -194,7 +195,7 @@ export type LinearTeamListResult = {
 
 export type LinearTeamMembersResult = {
   team: LinearTeamSummary
-  members: LinearUserSummary[]
+  members: LinearMember[]
   meta: { workspaceId: string; returned: number }
 }
 

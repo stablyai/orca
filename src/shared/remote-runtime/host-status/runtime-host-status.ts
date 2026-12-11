@@ -75,6 +75,27 @@ export function isRuntimeHostContactRevoked(
   return Boolean(snapshot && (snapshot.retired || snapshot.verification === 'blocked'))
 }
 
+/** The host answered and refused this pairing: only re-pairing or forgetting it helps, never a retry. */
+export function isRuntimeHostPairingRefused(
+  entry:
+    | {
+        snapshot?: Pick<
+          RuntimeHostStatusSnapshot,
+          'verification' | 'retired' | 'blockedReason'
+        > | null
+      }
+    | null
+    | undefined
+): boolean {
+  const snapshot = entry?.snapshot
+  return Boolean(
+    snapshot &&
+    !snapshot.retired &&
+    snapshot.verification === 'blocked' &&
+    (snapshot.blockedReason === 'access-revoked' || snapshot.blockedReason === 'server-replaced')
+  )
+}
+
 export type RuntimeHostStatusResponse = RuntimeRpcResponse<RuntimeStatus>
 
 export function runtimeHostStatusFailure(code: string, message: string): RuntimeRpcFailure {

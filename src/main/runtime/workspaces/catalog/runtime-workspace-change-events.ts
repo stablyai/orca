@@ -58,6 +58,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
     // Automation owners are projected from projects, so open lists must re-read them (STA-12812).
     this.notifyAutomationsChanged({ reason: 'definition' })
+    // Project-bound bots derive host MCP scope and checklist exclusions from the project's local repos.
+    this.notifyProjectBoundBotMcpScopesChanged()
   }
 
   // Automation/IPC writes need a public stream entry; older clients drop this unknown event without negotiation.

@@ -1,5 +1,6 @@
+import type { ComponentProps } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
@@ -23,6 +24,54 @@ export type ClaudeResetSlotsArgs = {
   activeAccountLabel?: string
   resolveHostAccountLabel: (accountId: string | null) => string | undefined
 }
+export function buildClaudeResetDialogProps(
+  reset: ReturnType<typeof useClaudeResetAction>,
+  args: {
+    t: Translate
+    intlLocale: string
+    accountLabel?: string
+    hostLabel?: string
+    onConfirm?: () => void | Promise<void>
+  }
+): ComponentProps<typeof CodexResetConfirmation> | null {
+  if (!reset.selectedOffer) {
+    return null
+  }
+  const { t, intlLocale, accountLabel, hostLabel, onConfirm } = args
+  return {
+    open: reset.resetConfirmOpen,
+    onOpenChange: reset.setResetConfirmOpen,
+    skipFutureResetConfirm: reset.skipFutureResetConfirm,
+    onSkipChange: reset.setSkipFutureResetConfirm,
+    isRedeemingReset: reset.isRedeemingReset,
+    onConfirm: onConfirm ?? reset.handleConfirmReset,
+    title: t('auto.components.status.bar.StatusBar.resetClaudeLimitTitle', 'Reset Claude limit?'),
+    description: copy.formatClaudeResetConfirmDescription(
+      reset.selectedOffer,
+      reset.offers.length === 1,
+      t,
+      accountLabel,
+      hostLabel
+    ),
+    options:
+      reset.offers.length > 1
+        ? reset.offers.map((o) => ({
+            value: o.kind,
+            label: copy.claudeResetKindTitle(o.kind, t),
+            detail: copy.formatClaudeResetOptionDetail(o, intlLocale, t)
+          }))
+        : undefined,
+    selectedOption: reset.selectedOffer.kind,
+    onOptionChange: (v) => {
+      const picked = reset.offers.find((o) => o.kind === v)
+      if (picked) {
+        reset.setSelectedKind(picked.kind)
+      }
+    },
+    showSkipConfirm: reset.offers.length === 1
+  }
+}
+
 export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -61,50 +110,27 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         stopRowEvents
       />
     ) : null
-  const dialog = reset.selectedOffer ? (
-    <CodexResetConfirmation
-      open={reset.resetConfirmOpen}
-      onOpenChange={reset.setResetConfirmOpen}
-      skipFutureResetConfirm={reset.skipFutureResetConfirm}
-      onSkipChange={reset.setSkipFutureResetConfirm}
-      isRedeemingReset={reset.isRedeemingReset}
-      onConfirm={reset.handleConfirmReset}
-      title={t('auto.components.status.bar.StatusBar.resetClaudeLimitTitle', 'Reset Claude limit?')}
-      description={copy.formatClaudeResetConfirmDescription(
-        reset.selectedOffer,
-        reset.offers.length === 1,
-        t,
-        a.hostLabel ? a.resolveHostAccountLabel(reset.confirmedAccountId) : a.activeAccountLabel,
-        a.hostLabel
-      )}
-      options={
-        reset.offers.length > 1
-          ? reset.offers.map((o) => ({
-              value: o.kind,
-              label: copy.claudeResetKindTitle(o.kind, t),
-              detail: copy.formatClaudeResetOptionDetail(o, intlLocale, t)
-            }))
-          : undefined
-      }
-      selectedOption={reset.selectedOffer.kind}
-      onOptionChange={(v) => {
-        const picked = reset.offers.find((o) => o.kind === v)
-        if (picked) {
-          reset.setSelectedKind(picked.kind)
-        }
-      }}
-      showSkipConfirm={reset.offers.length === 1}
-    />
-  ) : undefined
+  const dialogProps = buildClaudeResetDialogProps(reset, {
+    t,
+    intlLocale,
+    accountLabel: a.hostLabel
+      ? a.resolveHostAccountLabel(reset.confirmedAccountId)
+      : a.activeAccountLabel,
+    hostLabel: a.hostLabel
+  })
+  const dialog = dialogProps ? <CodexResetConfirmation {...dialogProps} /> : undefined
   const panelFooter =
     !a.needsSignIn && count !== null && count > 0 ? (
       <CodexResetCredits
         unsupportedRuntime={a.isWsl ? 'wsl' : undefined}
         resetCreditCount={count}
         resetCreditExpiry={reset.resetCreditExpiry}
-        availableLabel={copy.formatClaudeResetAvailableLabel(count, t)}
+        availableLabel={a.isWsl ? undefined : copy.formatClaudeResetAvailableLabel(count, t)}
         actionTooltip={tooltip}
-        canRedeemReset={reset.canRedeemReset || reset.isRedeemingReset}
+        canRedeemReset={
+          reset.isRedeemingReset ||
+          canOfferReset(a.claude, { canRedeemReset: reset.canRedeemReset })
+        }
         isRedeemingReset={reset.isRedeemingReset}
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}

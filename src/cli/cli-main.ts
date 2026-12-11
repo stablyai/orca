@@ -27,7 +27,7 @@ import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orch
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
 import {
   adoptSessionToolCaller,
-  isSharedAntigravityMcpConnect,
+  isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
@@ -112,7 +112,7 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
-    if (isSharedAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
+    if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
       process.exitCode = 0

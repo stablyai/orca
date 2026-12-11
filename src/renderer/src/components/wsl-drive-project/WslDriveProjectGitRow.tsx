@@ -9,7 +9,11 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
-import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
+import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import {
+  reportWslWorktreeRepair,
+  reportWslWorktreeRepairThrew
+} from '../wsl-move/wsl-worktree-repair-feedback'
 import { isWslDriveLegacyGitRepo } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 type Step =
@@ -100,6 +104,17 @@ export function WslDriveProjectGitRow({
       toast.error(t('wslDriveProject.convertFailed', 'Orca could not switch Git.'))
     }
   }
+  // Git for Windows rewrites the WSL-made links, then the project is checked again.
+  const repairWorktrees = async (repoId: string): Promise<void> => {
+    try {
+      const result = await window.api.wslDriveProject.repairWorktrees({ projectId, repoId })
+      if (reportWslWorktreeRepair(result, t)) {
+        await check()
+      }
+    } catch {
+      reportWslWorktreeRepairThrew(t)
+    }
+  }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
   const offersLineEndings = preview?.repos.some(
     (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
@@ -144,13 +159,7 @@ export function WslDriveProjectGitRow({
         }
       />
       {preview && preview.blockers.length > 0 ? (
-        <div role="alert" className="space-y-1 text-xs text-muted-foreground">
-          {preview.blockers.map((blocker) => (
-            <p key={`${blocker.kind}:${'repoId' in blocker ? blocker.repoId : ''}`}>
-              {wslDriveProjectBlockerMessage(blocker, t)}
-            </p>
-          ))}
-        </div>
+        <WslDriveProjectBlockers blockers={preview.blockers} onRepair={repairWorktrees} />
       ) : null}
       {preview && preview.blockers.length === 0 ? (
         <div className="space-y-2">

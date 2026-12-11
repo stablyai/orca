@@ -1,10 +1,9 @@
-import { automationNextRunDisplay } from '../details/automation-when-label'
+import { automationCadenceLabel, automationNextRunDisplay } from '../details/automation-when-label'
 import { useBots } from '@/lib/bot-catalog'
 import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
 import { automationTargetLabel } from '../authoring/automation-bot-target-label'
+import { automationAgentLabel, runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
 import { AutomationWontFireMark } from '../details/AutomationWontFireNote'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { botAutomationWhen } from '../../bots/bot-automation-when'
 import {
   capturedAutomationOwner,
   type AutomationCapturedOwner,
@@ -12,7 +11,16 @@ import {
 } from '../hosts/automation-captured-owner'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React from 'react'
-import { Link, MoreHorizontal, Pause, Pencil, Play, ShieldCheck, Trash2 } from 'lucide-react'
+import {
+  Link,
+  MessageSquare,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Play,
+  ShieldCheck,
+  Trash2
+} from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { MenuItem, MenuRunItem, MenuSeparator } from './AutomationListRowContextMenuItems'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
@@ -24,13 +32,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import { formatUiAutomationSchedule } from '../details/automation-schedule-label'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -44,7 +52,6 @@ import {
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { formatAutomationDateTime } from '../automation-page-parts'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
-import { getAgentLabel } from '../authoring/automation-draft-model'
 import { automationProjectName, type AutomationListRow } from './automation-list-row-identity'
 import { formatAutomationUsageSummary } from '../runs/automation-usage-model'
 import { automationsTableGridClass } from './automations-table-layout'
@@ -153,20 +160,17 @@ export function AutomationListLocalRow({
     ? automationTargetLabel(automation, automationRepo, bots)
     : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
       t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
-  const scheduleLabel = automation.bot
-    ? botAutomationWhen(automation)
-    : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
-  const nextRunLabel = automationNextRunDisplay(automation, relativeNow, t, intlLocale).label
-  const nextRunTitle = automation.nextRunAt
-    ? formatAutomationDateTime(automation.nextRunAt, t, intlLocale)
+  const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
+  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale)
+  const nextRunTitle = nextRun.scheduledAt
+    ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
   const isSelected = isSelectedLocal && selectedRowKey === row.key
   const movedToDistro = useAppStore(
     (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
   )
-  const agentLabel = automation.bot
-    ? botAgentLabel(automation.agentId)
-    : getAgentLabel(automation.agentId)
+  const onChatAgent = runsOnChatAgent(automation)
+  const agentLabel = automationAgentLabel(automation)
   const hostLabel = automationRowHostLabel(row, automationRepo, hostLabelById)
   const agentTooltipLabel = `${agentLabel} · ${hostLabel} · ${formatAutomationUsageSummary(row.usageSummary ?? undefined, t, intlLocale)}`
   const canRunNow = automationRunAvailability.canRunNow && allows(row, 'run')
@@ -285,7 +289,11 @@ export function AutomationListLocalRow({
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex shrink-0 items-center" aria-label={agentTooltipLabel}>
-                  <AgentIcon agent={automation.agentId} size={16} />
+                  {onChatAgent ? (
+                    <MessageSquare className="size-4 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <AgentIcon agent={automation.agentId} size={16} />
+                  )}
                 </span>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
@@ -313,7 +321,7 @@ export function AutomationListLocalRow({
           ) : null}
           <AutomationListNextRunCell
             enabled={automation.enabled}
-            nextRunLabel={nextRunLabel}
+            nextRunLabel={nextRun.label}
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}
             needsMigration={needsMigration?.(row)}
@@ -331,6 +339,8 @@ export function AutomationListLocalRow({
                   'auto.components.automations.AutomationListLocalRows.c92c9463c6',
                   'Automation actions'
                 )}
+                onPointerEnter={preloadAutomationsEditorDialog}
+                onFocus={preloadAutomationsEditorDialog}
                 onClick={(event) => event.stopPropagation()}
               >
                 <MoreHorizontal className="size-4" />

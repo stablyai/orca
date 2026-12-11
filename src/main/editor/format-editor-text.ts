@@ -11,6 +11,7 @@ import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-pat
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 async function formatterFilePath(filePath: string): Promise<string> {
   try {
@@ -91,7 +92,9 @@ export async function formatEditorText(
     throw new Error('Formatter output exceeded the 512 KB limit.')
   }
   if (result.code !== 0) {
-    throw new Error(result.stderr.trim().slice(0, 2000) || `Formatter exited with ${result.code}.`)
+    throw new Error(
+      sliceAtCodeUnitLimit(result.stderr.trim(), 2000) || `Formatter exited with ${result.code}.`
+    )
   }
   if (text.trim() && !result.stdout.trim()) {
     throw new Error('Formatter returned no text for a non-empty buffer.')

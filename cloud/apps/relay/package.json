@@ -31,7 +31,6 @@
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "typescript-api": "npm:typescript@6.0.3",
     "vitest": "^5.0.5"
   }
 }

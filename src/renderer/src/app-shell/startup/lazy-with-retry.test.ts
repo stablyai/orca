@@ -31,7 +31,7 @@ it('contains an exhausted load without reloading once its caller no longer needs
   expect(reload).not.toHaveBeenCalled()
 })
 
-function createRecoveryWindow() {
+function createRecoveryWindow(appOverrides: Record<string, unknown> = {}) {
   const storage = new Map<string, string>()
   let finishCheckpoint: () => void = () => undefined
   const win = new EventTarget()
@@ -53,7 +53,8 @@ function createRecoveryWindow() {
           new Promise<void>((resolve) => {
             checkpointStarted()
             finishCheckpoint = resolve
-          })
+          }),
+        ...appOverrides
       }
     }
   })
@@ -127,6 +128,58 @@ it('still reloads when a requester remains after restart preparation finishes', 
   expect(checksAfterPreparation).toBe(1)
   expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
   expect(recoveryWindow.aborted).toHaveBeenCalledTimes(1)
+})
+
+it('restarts the app instead of reloading once the installed bundle was replaced', async () => {
+  const { load, ChunkError } = await freshLoader()
+  // Main quits after restart() resolves; a close guard vetoing that quit settles the request.
+  const restart = vi.fn(async () => {
+    setTimeout(() => window.dispatchEvent(new Event(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT)))
+  })
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced: async () => true,
+    restart
+  })
+
+  await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
+
+  // A reload would boot the new build's renderer against this old main process.
+  expect(restart).toHaveBeenCalledTimes(1)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
+
+it('does not restart once the last requester left while the bundle check was pending', async () => {
+  const { load, ChunkError } = await freshLoader()
+  const restart = vi.fn(async () => undefined)
+  let needed = true
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced: async () => {
+      needed = false
+      return true
+    },
+    restart
+  })
+
+  await expect(load(chunkFailure, { retries: 0, canRecover: () => needed })).rejects.toBeInstanceOf(
+    ChunkError
+  )
+
+  expect(restart).not.toHaveBeenCalled()
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
+
+it('does not fall back to a reload when the restart backup or checkpoint refused', async () => {
+  const { load, ChunkError } = await freshLoader()
+  const recoveryWindow = createRecoveryWindow({
+    isInstalledBundleReplaced: async () => true,
+    restart: async () => {
+      throw new Error('checkpoint failed')
+    }
+  })
+
+  await expect(load(chunkFailure, { retries: 0 })).rejects.toBeInstanceOf(ChunkError)
+
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
 })
 
 const LoadedChunk = (): null => null

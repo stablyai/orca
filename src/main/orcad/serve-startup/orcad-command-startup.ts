@@ -10,11 +10,26 @@ import { installOrcadProcessErrorGuards } from '../host-lifecycle/orcad-process-
 import { installOrcadStopRequestListeners } from '../host-lifecycle/managed-stop/orcad-stop-request-listener'
 import { prepareOrcadManagedStop } from '../host-lifecycle/managed-stop/orcad-managed-stop-admission'
 import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
-import {
-  abortOrcadCandidateCommit,
-  takeOrcadSupervisorChannel
-} from '../host-lifecycle/orcad-supervisor-channel'
+import { stopOrcadAfterStartup } from '../host-lifecycle/orcad-stop-after-startup'
+import { takeOrcadSupervisorChannel } from '../host-lifecycle/orcad-supervisor-channel'
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
+
+export type OrcadLaunch = {
+  /** A supervisor that performs cutovers holds this server's IPC channel. */
+  supervisorOwned: boolean
+  installRoot: string
+  getShutdownTrigger: () => OrcadShutdownTrigger | null
+}
+
+let beforeStart: ((launch: OrcadLaunch) => Promise<unknown>) | null = null
+
+/**
+ * Runs once before the runtime starts, so RPC never serves without it. Nothing registers one in
+ * production: the server entry must not reach the updater's code until it is enabled.
+ */
+export function setOrcadBeforeStartHook(hook: typeof beforeStart): void {
+  beforeStart = hook
+}
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const options = parseArgs(argv)
@@ -32,15 +47,19 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     console.error(`orcad: ${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   })
+  const installRoot = resolveOrcadInstallRoot()
   let shutdownTrigger: OrcadShutdownTrigger | null = null
+  await beforeStart?.({
+    supervisorOwned: supervisor.owned,
+    installRoot,
+    getShutdownTrigger: () => shutdownTrigger
+  }).catch((error: unknown) => {
+    console.warn('[orcad] A launch hook failed; starting without it', error)
+  })
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
   const startup = startOrcad(options)
-  const requestShutdown = installOrcadShutdownSignals(async () => {
-    // An uncommitted candidate would otherwise hold startup, and so this stop, until the deadline.
-    abortOrcadCandidateCommit('stop requested')
-    return (await startup).stop()
-  })
+  const requestShutdown = installOrcadShutdownSignals(() => stopOrcadAfterStartup(startup))
   shutdownTrigger = requestShutdown
   const handle = await startup
   // Stop requests must name the runtime/instance established by startup.
@@ -59,7 +78,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
           : undefined
       ),
     {
-      installRoot: resolveOrcadInstallRoot(),
+      installRoot,
       managedStop: handle.managedStop
     }
   )

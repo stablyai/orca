@@ -9,11 +9,12 @@ import {
   pluginGitCloneArgs,
   pluginGitConfigArgs,
   pluginGitFetchBlobsUpToArgs,
-  pluginGitFetchCommitArgs,
+  pluginGitFetchRevisionArgs,
   pluginGitFetchObjectsArgs,
   pluginGitResolveUrlArgs,
   pluginGitSupportsBlobFetch
 } from '../../../shared/plugins/installation/plugin-git-arguments'
+import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
@@ -87,6 +88,8 @@ async function directoryBytes(path: string): Promise<number> {
   return total
 }
 
+export const PLUGIN_GIT_DOWNLOAD_TOO_LARGE = 'plugin repository exceeds the download size limit'
+
 /** Git has no client-side fetch size limit, so poll the pack landing on disk and stop it.
  *  The cap is approximate: a fast link can overshoot by one poll interval of transfer. */
 async function runBoundedDownload(
@@ -118,19 +121,19 @@ async function runBoundedDownload(
     await runPluginGit(args, cwd, controller.signal)
   } catch (error) {
     if (exceeded) {
-      throw new Error('plugin repository exceeds the download size limit')
+      throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
     }
     throw error
   } finally {
     clearInterval(timer)
   }
   if ((await directoryBytes(repository)) > maxBytes) {
-    throw new Error('plugin repository exceeds the download size limit')
+    throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
   }
 }
 
 let blobFetchSupport: Promise<boolean> | undefined
-function gitSupportsBlobFetch(): Promise<boolean> {
+export function gitSupportsBlobFetch(): Promise<boolean> {
   blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
     pluginGitSupportsBlobFetch,
     () => false
@@ -145,7 +148,8 @@ export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean>
 }
 
 export type PluginGitObjectFetcher = {
-  fetchObjects: (objects: readonly string[]) => Promise<void>
+  /** Resolves to how many of `objects` were already local, so none were fetched for them. */
+  fetchObjects: (objects: readonly string[]) => Promise<number>
   /** Fetches every blob of the commit up to `maxBytes` and returns which of `objects` are now present;
    *  one still missing is known to be larger. */
   fetchBlobsUpTo: (objects: readonly string[], maxBytes: number) => Promise<ReadonlySet<string>>
@@ -184,6 +188,10 @@ export async function readPluginGitCommit<T>(
   if (PLUGIN_COMMIT_PATTERN.test(ref) && !SHA1_COMMIT_PATTERN.test(ref)) {
     throw new Error('SHA-256 plugin repositories are not supported')
   }
+  // Why: a full ref is fetched as a refspec, where `:` or `*` would map or match other refs.
+  if (ref.startsWith('refs/') && !isSafePluginGitRef(ref)) {
+    throw new Error('invalid plugin Git ref')
+  }
   if (input.blobless && (await gitSupportsBlobFetch())) {
     try {
       return await readPluginGitCommitOnce({ ...input, ref }, read, true)
@@ -205,6 +213,8 @@ async function readPluginGitCommitOnce<T>(
 ): Promise<{ commit: string; value: T }> {
   const { ref } = input
   const exactCommit = PLUGIN_COMMIT_PATTERN.test(ref)
+  // Why fetch a full ref: `clone --branch` takes only a short branch or tag name.
+  const fetchesRevision = exactCommit || ref.startsWith('refs/')
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_CLONE_TEMP_PREFIX))
   const repository = join(temporaryRoot, 'repository')
   const hooks = join(temporaryRoot, 'no-hooks')
@@ -221,10 +231,10 @@ async function readPluginGitCommitOnce<T>(
   try {
     await mkdir(hooks)
     await mkdir(repository)
-    if (exactCommit) {
+    if (fetchesRevision) {
       await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
       await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
-      await download(pluginGitFetchCommitArgs(ref, blobless))
+      await download(pluginGitFetchRevisionArgs(ref, blobless))
     } else {
       await download(
         pluginGitCloneArgs(input.url, ref, repository, blobless),
@@ -232,7 +242,7 @@ async function readPluginGitCommitOnce<T>(
       )
     }
     const commit = await runPluginGit(
-      ['rev-parse', '--verify', `${exactCommit ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
+      ['rev-parse', '--verify', `${fetchesRevision ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
       repository
     )
     if (!SHA1_COMMIT_PATTERN.test(commit)) {
@@ -295,6 +305,7 @@ function createBlobFetcher(
           present.add(object)
         }
       }
+      return new Set(objects).size - missing.length
     },
     fetchBlobsUpTo: async (objects, maxBytes) => {
       const { present, missing } = await readMissing(objects)

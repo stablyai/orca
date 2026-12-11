@@ -26,6 +26,8 @@ const unlandedProofs = new UnlandedBranchProofs()
 export async function localBranchHasNoUnmergedChanges(args: {
   cwd: string
   branchName: string
+  /** Optional commit OID already read for `branchName`; avoids re-resolving and locks the proof to that tip. */
+  branchOid?: string
   /** Defaults to the branch-cleanup targets, which include `cwd`'s HEAD: pass explicit refs from a linked worktree. */
   targetRefs?: string[]
   /** Fetch stale remote targets before giving up; false keeps the proof offline, partial-clone blob fetches included. */
@@ -37,12 +39,26 @@ export async function localBranchHasNoUnmergedChanges(args: {
   const options = routeLocalGitOptions({ ...args.options, cwd })
   const quarantine = createLocalGitObjectQuarantine(cwd, options)
   const runGit = (argv: string[], execOptions?: GitBranchCleanupExecOptions) => {
-    const run = (quarantineEnv: NodeJS.ProcessEnv | undefined) => {
+    // Quarantined runs are always offline; only unquarantined runs (the target refresh) may reach a remote.
+    const run = (
+      quarantineEnv: NodeJS.ProcessEnv | undefined,
+      observeQuarantinedTermination?: (terminated: Promise<void>) => void
+    ) => {
       const env = refreshRemoteTargets ? quarantineEnv : offlineGitEnv(quarantineEnv)
+      const execOptionsForCwd = gitExecOptions(cwd, options)
+      const callerObserver = execOptionsForCwd.observeChildTermination
       return gitExecFileAsync(argv, {
-        ...gitExecOptions(cwd, options),
+        ...execOptionsForCwd,
         ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
-        ...(env ? { env } : {})
+        ...(env ? { env } : {}),
+        ...(observeQuarantinedTermination
+          ? {
+              observeChildTermination: (terminated: Promise<void>, writes: boolean) => {
+                callerObserver?.(terminated, writes)
+                observeQuarantinedTermination(terminated)
+              }
+            }
+          : {})
       })
     }
     return execOptions?.discardWrittenObjects ? quarantine.run(run) : run(undefined)
@@ -82,14 +98,16 @@ export async function localBranchHasNoUnmergedChanges(args: {
                 branchName,
                 targetRefs,
                 capabilities,
-                memo
+                memo,
+                args.branchOid
               )
             : branchHasNoUnmergedChangesOnAnyTarget(
                 runGit,
                 branchName,
                 targetRefs,
                 capabilities,
-                memo
+                memo,
+                args.branchOid
               )
         }
       )

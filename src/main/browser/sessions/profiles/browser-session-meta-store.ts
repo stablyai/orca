@@ -137,13 +137,15 @@ export function persistBrowserSessionMeta(
   updates: Partial<BrowserSessionMeta>
 ): void {
   try {
+    const path = resolveMetadataPath()
     const existing = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition)
-    const tmpPath = `${resolveMetadataPath()}.tmp`
-    mkdirSync(dirname(resolveMetadataPath()), { recursive: true })
-    writeFileSync(tmpPath, JSON.stringify({ ...existing, ...updates }))
-    renameSync(tmpPath, resolveMetadataPath())
-    // After the rename: the read above cached the contents this write replaced.
-    enabledExtensionIdsByPath.delete(resolveMetadataPath())
+    const nextMeta: BrowserSessionMeta = { ...existing, ...updates }
+    const tmpPath = `${path}.tmp`
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(tmpPath, JSON.stringify(nextMeta))
+    renameSync(tmpPath, path)
+    // Keep the in-memory cache warm after the atomic rename so batch updates avoid re-reading disk.
+    enabledExtensionIdsByPath.set(path, copyIdLists(nextMeta.enabledExtensionIdsByProfileId))
   } catch {}
 }
 

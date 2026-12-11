@@ -2,10 +2,12 @@ import { setTimeout as sleep } from 'node:timers/promises'
 // A room's newest post, for its sidebar row, when a member finishes a reply; the owner's send stamps its own.
 import {
   botGroupCompletedReply,
+  botGroupTurnEndFields,
   botGroupTurnItems,
   botGroupTurnOperation,
   isBotGroupMemberSession
 } from '../../shared/bots/bot-group'
+import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
@@ -160,7 +162,12 @@ async function settleReply(
   )
   const ended =
     row?.body.kind === 'turn' && row.body.state !== 'running'
-      ? { itemId: row.itemId, completed: row.body.state === 'completed', turnId: row.body.turnId }
+      ? {
+          itemId: row.itemId,
+          completed: row.body.state === 'completed',
+          turnId: row.body.turnId,
+          ...botGroupTurnEndFields(row.body)
+        }
       : null
   const operationId = ended ? botGroupTurnOperation(snapshot, ended.itemId) : null
   // Found by its operation, however far back in the room its post is.
@@ -180,9 +187,11 @@ async function settleReply(
   ) {
     return
   }
-  const finished = ended.completed
+  const rawFinished = ended.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
+  // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
+  const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
     finished && message.mailFollowUp
@@ -197,10 +206,12 @@ async function settleReply(
     anchor === undefined
       ? null
       : { after: Math.max(message.sequence, anchor), reply: at, tie: reply }
+  const nextReply = finished?.text ?? null
   let changed = false
   groups.store.transaction(() => {
-    const source = place ? groups.store.operationMessage(operationId) : message
-    if (!source?.turns.some((candidate) => candidate.operationId === operationId)) {
+    const source = groups.store.operationMessage(operationId)
+    const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
+    if (!source || !currentTurn) {
       return
     }
     if (place && wakeOperation) {
@@ -208,20 +219,33 @@ async function settleReply(
       const promoted = { ...intent, after: place.after, endedAt: at }
       groups.store.reserveReplyIntent(promoted, ended.turnId)
     }
-    if (place && !groups.store.roomReplies.postBotGroupReply(source, place, finished?.text)) {
-      return
+    const nextTurn = {
+      ...currentTurn,
+      reply: nextReply,
+      ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
+      ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
     }
-    groups.store.update({
+    const updated = {
       ...source,
       turns: source.turns.map((candidate) =>
-        candidate.operationId === operationId
-          ? { ...candidate, reply: finished?.text ?? null }
-          : candidate
+        candidate.operationId === operationId ? nextTurn : candidate
       )
-    })
+    }
+    if (place && !groups.store.roomReplies.postBotGroupReply(updated, place, finished?.text)) {
+      return
+    }
+    if (
+      currentTurn.reply !== nextTurn.reply ||
+      currentTurn.outcome !== nextTurn.outcome ||
+      currentTurn.durationMs !== nextTurn.durationMs
+    ) {
+      groups.store.update(updated)
+      changed = true
+    }
     if (finished) {
       const latest = { authorName: turn.botName, text: finished.text, at }
-      changed = groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place
+      changed =
+        groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || changed
     }
   })
   if (changed) {

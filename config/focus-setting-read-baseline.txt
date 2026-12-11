@@ -137,7 +137,7 @@
 1 src/renderer/src/components/tab-bar/TabBar.tsx
 1 src/renderer/src/components/tab-bar/create-menu/windows-shell-menu-visibility.ts
 2 src/renderer/src/components/tab-bar/model/use-tab-bar-runtime-model.ts
-3 src/renderer/src/components/tab-group/workspace-model/useTabGroupCreationCommands.ts
+2 src/renderer/src/components/tab-group/workspace-model/useTabGroupCreationCommands.ts
 11 src/renderer/src/components/task-page/TaskPage.tsx
 2 src/renderer/src/components/task-page/jira/creation/IssueAssigneeField.tsx
 4 src/renderer/src/components/task-page/jira/creation/use-task-page-jira-creation-metadata.ts
@@ -178,7 +178,6 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/pane-connection-context.ts
 1 src/renderer/src/components/terminal-pane/viewport/terminal-fit-restore.ts
 1 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts
-2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-bulk-actions.ts
 2 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-create.ts
 5 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-create-actions.ts
 2 src/renderer/src/components/worktree-jump/results/use-worktree-jump-palette-filter.ts

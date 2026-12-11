@@ -123,6 +123,7 @@ export async function readDisk(
     expectedExternalSshTargetId: file.externalSshTargetId,
     access: editorTabFileAccess(state, file),
     terminalArtifactGrantId: file.terminalArtifactGrantId,
+    notebookLimit: !file.readOnly,
     // Only an explicit reload is a user act that may start a stopped WSL distro.
     wakeWslDistro
   })

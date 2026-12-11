@@ -1,6 +1,7 @@
 // What comes back from Google's page: the address the browser returns to, the checks it must pass
 // before a sign-in takes it, and the page its tab shows. Nothing here fetches a returned address.
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { GoogleSignInPrompt } from '../../shared/google/google-connect-types'
 import type { LoopbackCallbackHold } from '../orca-profiles/cloud-auth/loopback-callback'
 import type { SignInFlowStop } from '../runtime/caller-owned-sign-in-contract'
@@ -114,7 +115,8 @@ export function readGoogleCallback(url: URL, expected: GoogleSignInExpectation):
   const refused = url.searchParams.get('error')
   if (refused) {
     throw new Error(
-      GOOGLE_REFUSALS[refused] ?? `Google refused the sign-in (${refused.slice(0, 64)}).`
+      GOOGLE_REFUSALS[refused] ??
+        `Google refused the sign-in (${sliceAtCodeUnitLimit(refused, 64)}).`
     )
   }
   const code = url.searchParams.get('code')

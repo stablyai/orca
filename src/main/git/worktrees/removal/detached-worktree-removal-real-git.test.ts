@@ -66,6 +66,8 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
     const branchName = `detached-scratch-${sha.slice(0, 7)}`
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
       preservedBranch: { branchName, head: sha, reason: 'detached-commits' }
     })
     expect(existsSync(detachedPath)).toBe(false)
@@ -106,6 +108,8 @@ describe('deleting a detached worktree against the real Git binary', () => {
     const result = await removeWorktree(repoPath, detachedPath, true)
 
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
       warning: expect.stringContaining(`git branch <name> ${sha}`),
       unsavedDetachedHead: sha
     })
@@ -116,7 +120,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
   it('creates no branch when the workspace added no commits', async () => {
     const before = await localBranches()
 
-    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({})
+    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })
@@ -126,7 +133,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
     await git(['update-ref', 'refs/orca/pull/origin/123', sha], repoPath)
     const before = await localBranches()
 
-    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({})
+    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })
@@ -174,7 +184,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
     await expect(git(['rebase', 'main'], detachedPath)).rejects.toThrow()
     const before = await localBranches()
 
-    await expect(removeWorktree(repoPath, detachedPath, true)).resolves.toEqual({})
+    await expect(removeWorktree(repoPath, detachedPath, true)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })
@@ -185,7 +198,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
     await expect(
       removeWorktree(repoPath, detachedPath, true, { forceBranchDelete: true })
-    ).resolves.toEqual({})
+    ).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })

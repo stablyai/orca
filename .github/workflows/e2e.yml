@@ -174,14 +174,11 @@ jobs:
             echo "Older ref: let each consumer build and install its CLI."
           fi
 
-      - name: Project shared E2E web client
-        run: pnpm run build:web-from-renderer
-
-      - wait: e2e-cli
-
-      # After the Electron build: it clears out/, and the CLI shares out/main. Specs serve no phone page, so a placeholder fills it.
+      # After the Electron build: it clears out/, and orcad writes only out/orcad, out/runtimes, and out/mobile-web.
       - name: Build orcad
+        id: e2e-orcad
         if: inputs.build_orcad
+        background: true
         env:
           ORCA_E2E_BUILD: '1'
           LAYOUT_OWNER: ${{ inputs.layout_owner }}
@@ -194,6 +191,11 @@ jobs:
           pnpm run build:orcad
           # Artifacts drop file modes; the test job restores these (orcad's Node and helpers).
           find out/orcad out/runtimes -type f -perm -u+x > out/orcad-executables.txt
+
+      - name: Project shared E2E web client
+        run: pnpm run build:web-from-renderer
+
+      - wait: [e2e-cli, e2e-orcad]
 
       # A build without the flag would turn every switch-on spec into a silent switch-off run.
       - name: Check layout-owner build marker
@@ -221,16 +223,17 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      # Only warm the shared Electron native cache on non-PR runs; PRs use restore-only caches so rebuilding here is discarded.
       - name: Prepare shared Electron native runtime
         id: electron-native-runtime
-        if: steps.native-runtime-action.outputs.available == 'true' && steps.deps.outputs.node-version != ''
+        if: github.event_name != 'pull_request' && steps.native-runtime-action.outputs.available == 'true' && steps.deps.outputs.node-version != ''
         uses: ./.github/actions/prepare-native-runtime
         with:
           native-runtime: electron
           node-version: ${{ steps.deps.outputs.node-version }}
 
       - name: Prepare Electron natives for older refs
-        if: steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == ''
+        if: github.event_name != 'pull_request' && (steps.native-runtime-action.outputs.available != 'true' || steps.deps.outputs.node-version == '')
         uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
@@ -249,8 +252,10 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
 
       # Native cache misses need the compiler, Electron needs Xvfb, and paired
-      # Quick Open needs ripgrep. Install them in one apt transaction.
+      # Quick Open needs ripgrep. Overlap apt install with dependency install and artifact download.
       - name: Install native build and headless UI tools
+        id: e2e-tools
+        background: true
         # The Azure archive took 16 minutes for one font package; bound setup
         # separately so a slow mirror cannot consume the test budget.
         env: &e2e_tool_packages
@@ -266,6 +271,8 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+
+      - wait: e2e-tools
 
       # One worker avoids Electron/git/Xvfb contention. Reuse one SKIP_BUILD artifact and forward app logs for pre-window failures.
       - name: Run E2E tests
@@ -304,6 +311,8 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Install native build and headless UI tools
+        id: changed-e2e-tools
+        background: true
         # Install rg for bounded Quick Open searches exercised by the paired fixture.
         env: *e2e_tool_packages
         run: *install_e2e_tools
@@ -317,6 +326,8 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+
+      - wait: changed-e2e-tools
 
       - name: Restore orcad executable modes
         if: inputs.build_orcad

@@ -89,9 +89,11 @@ export function ClientHostedBrowserPageToolbar({
     `${browserTab.url}\n${loading}`
   )
   return (
-    <>
+    <div
+      className="relative z-10 isolate"
+      data-contextual-tour-target="client-hosted-browser-controls"
+    >
       <BrowserChromeToolbar
-        closeTabOwner={{ worktreeId, browserPageId }}
         showTourAnchors
         controls={{
           canGoBack: browserTab.canGoBack,
@@ -215,6 +217,6 @@ export function ClientHostedBrowserPageToolbar({
         pageUrl={browserTab.url}
         resolveOpenExternal={resolveOpenExternal}
       />
-    </>
+    </div>
   )
 }

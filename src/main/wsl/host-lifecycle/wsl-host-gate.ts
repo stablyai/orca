@@ -14,6 +14,7 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
@@ -92,6 +93,40 @@ export async function configureWslHostsGate(facts: {
   publishWslHostsGateState(process.env, state)
 }
 
+/** Main's resolved gate, handed to the backend core it spawns so both read it the same way. */
+export type WslHostsResolvedGate = {
+  state: WslHostsGateState
+  policy: WslHostsPolicyState | null
+  movedProjects: WslHostsMovedProjects
+  /** The bridge's end state for the run; absent from older mains, so off. */
+  bridgeOffline?: boolean
+}
+
+export function resolvedWslHostsGate(): WslHostsResolvedGate {
+  return {
+    state: wslHostsGateState(),
+    policy: policyState,
+    movedProjects,
+    bridgeOffline: wslBridgeOffline()
+  }
+}
+
+/**
+ * The backend core takes main's gate instead of reading the disk, so a backend restarted mid-run
+ * keeps main's launch answer rather than a newer cache or move journal.
+ */
+export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
+  notePolicy(gate.policy, () => gate.movedProjects)
+  noteWslBridgeOffline(gate.bridgeOffline === true)
+  // Serve-only is all that a promoted fact decides, so one stands for both.
+  promoted =
+    gate.state === 'open'
+      ? null
+      : { hasSavedWslHost: gate.state === 'serve-only', hasWslMoveCutover: false }
+  noteWslHostsServeOnly(gate.state === 'serve-only')
+  publishWslHostsGateState(process.env, gate.state)
+}
+
 export function wslHostsGateState(): WslHostsGateState {
   return resolveWslHostsGateState({
     gateOpen: wslHostsGateOpen(),
@@ -156,11 +191,6 @@ export function wslHostsPolicyBlocked(): boolean {
 /** The cached remote policy this launch applied; null when the internal gate was closed. */
 export function wslHostsAppliedPolicyState(): WslHostsPolicyState | null {
   return policyState
-}
-
-/** This run's block asks for already-moved projects to come back to this computer. */
-export function wslHostsBringBackMovedProjects(): boolean {
-  return movedProjects === 'bring-back'
 }
 
 /** What this run's block asks for moved projects; null when nothing blocks. */

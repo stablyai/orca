@@ -59,11 +59,10 @@ export function WorkspaceCleanupGroupCards({
     <div
       role="tablist"
       aria-label={t('components.workspace.cleanup.group.label', 'Workspace groups')}
-      className="grid grid-cols-3 gap-2 border-b border-border px-4 py-3"
+      className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1"
     >
       {WORKSPACE_CLEANUP_GROUPS.map((group, index) => {
         const isActive = group === active
-        const warning = group === 'local-files'
         const { count, selectedCount } = summaries[group]
         return (
           <button
@@ -83,37 +82,28 @@ export function WorkspaceCleanupGroupCards({
             tabIndex={isActive ? 0 : -1}
             onClick={() => onChange(group)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            // The open card's 2px edge is a 1px border plus an inset ring, so cards never resize.
             className={cn(
-              'flex min-h-14 min-w-0 flex-col justify-center gap-0.5 rounded-lg border px-3 py-2 text-left outline-none transition-colors',
-              'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+              'relative inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 text-[13px] font-medium outline-none transition-colors',
+              'focus-visible:rounded-sm focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
               isActive
-                ? warning
-                  ? 'border-status-warning bg-status-warning-background ring-1 ring-inset ring-status-warning'
-                  : 'border-foreground ring-1 ring-inset ring-foreground'
-                : 'border-border hover:bg-accent/40'
+                ? 'text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-[1.5px] after:bg-foreground after:content-[""]'
+                : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            <span className="flex min-w-0 items-baseline justify-between gap-2">
-              <span
-                className={cn(
-                  'truncate text-sm font-medium',
-                  warning ? 'text-status-warning-text' : 'text-foreground'
-                )}
-              >
-                {names[group]}
-              </span>
-              <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-                {count}
-              </span>
+            <span>{names[group]}</span>
+            <span className="inline-flex h-4.5 min-w-5 items-center justify-center gap-1 rounded-full bg-muted/50 px-1.5 text-2xs font-medium tabular-nums text-muted-foreground ring-1 ring-inset ring-border/60">
+              {count}
+              {!isActive && selectedCount > 0 ? (
+                <span className="size-1.5 rounded-full bg-foreground" aria-hidden="true" />
+              ) : null}
+              {selectedCount > 0 ? (
+                <span className="sr-only">
+                  {t('components.workspace.cleanup.group.selected', '{{count}} selected', {
+                    count: selectedCount
+                  })}
+                </span>
+              ) : null}
             </span>
-            {selectedCount > 0 ? (
-              <span className="truncate text-xs text-muted-foreground">
-                {t('components.workspace.cleanup.group.selected', '{{count}} selected', {
-                  count: selectedCount
-                })}
-              </span>
-            ) : null}
           </button>
         )
       })}

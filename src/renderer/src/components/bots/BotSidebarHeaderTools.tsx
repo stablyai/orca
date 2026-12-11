@@ -5,7 +5,7 @@ import type { HostedEntry } from '../../../../shared/bots/bot-sidebar-host-filte
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { BotSidebarSearchButton } from './BotSidebarSearch'
 
-/** The Bots header's search and options; they show on header hover, as in Projects, while New stays put. */
+/** The Bots header's options (shown on header hover, as in Projects) and search, which stays beside New. */
 export function BotSidebarHeaderTools({
   entries,
   searchOpen,
@@ -19,19 +19,21 @@ export function BotSidebarHeaderTools({
 }): React.JSX.Element {
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false)
   return (
-    <div
-      className={cn(
-        'flex shrink-0 items-center gap-1',
-        SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-        (searchOpen || optionsMenuOpen) && 'can-hover:opacity-100'
-      )}
-    >
+    <div className="flex shrink-0 items-center gap-1">
+      <div
+        className={cn(
+          'flex shrink-0 items-center',
+          SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+          optionsMenuOpen && 'can-hover:opacity-100'
+        )}
+      >
+        <BotSidebarOptionsMenu entries={entries} onMenuOpenChange={setOptionsMenuOpen} />
+      </div>
       <BotSidebarSearchButton
         open={searchOpen}
         buttonRef={searchButtonRef}
         onToggle={onToggleSearch}
       />
-      <BotSidebarOptionsMenu entries={entries} onMenuOpenChange={setOptionsMenuOpen} />
     </div>
   )
 }

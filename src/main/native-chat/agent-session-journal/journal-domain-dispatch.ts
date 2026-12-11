@@ -20,6 +20,7 @@ import {
 } from './journal-domain-submission-records'
 import {
   placeJournalDomainDispatchItem,
+  placeJournalSteerInLaterTurn,
   readJournalDomainDispatchItem
 } from './journal-domain-dispatch-placement'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
@@ -103,7 +104,7 @@ export function applyJournalDomainDispatch(
     let rejection = attempt.rejection
     let presentationMember = attempt.presentationMember
     let normalizedHandOff = attempt.normalizedHandOff
-    let place: Parameters<typeof placeJournalDomainDispatchItem>[3] = null
+    let place = placeJournalSteerInLaterTurn(db, target, previous, next, sequence, savedAt)
     if (input.state === 'pending') {
       let scope = input.turnScope
       const body =

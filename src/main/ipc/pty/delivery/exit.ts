@@ -12,6 +12,7 @@ import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { isReplacedIntentionalStop } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,
@@ -114,7 +115,7 @@ function preparePtyExitForRenderer(
 
 function finalizePtyExitForRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     session.rendererCreditBeforeExitByPty.delete(payload.id)
@@ -152,13 +153,13 @@ function finalizePtyExitForRenderer(
     ...payload,
     hostId: resolvePtyExecutionHost(payload.id),
     ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
-    ...(intentionalStops.includes('replaced') ? { replacedByRestart: true } : {})
+    ...(isReplacedIntentionalStop(intentionalStops) ? { replacedByRestart: true } : {})
   })
 }
 
 export function sendPtyExitToRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   if (!windowHearsPty(payload.id)) {

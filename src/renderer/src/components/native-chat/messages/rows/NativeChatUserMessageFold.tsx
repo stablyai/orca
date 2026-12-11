@@ -91,6 +91,8 @@ export function NativeChatUserMessageFold({
         data-native-chat-user-message-folded={folded ? '' : undefined}
         className={cn(
           className,
+          // A static clip is not the containing block, so an absolute .sr-only stretches the transcript.
+          folded && 'relative',
           folded &&
             (foldLines === undefined
               ? 'max-h-44 overflow-hidden mask-b-from-[calc(100%-1.75rem)]'

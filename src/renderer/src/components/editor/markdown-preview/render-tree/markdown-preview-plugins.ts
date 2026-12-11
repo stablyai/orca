@@ -1,5 +1,4 @@
 import type { Options as ReactMarkdownOptions } from 'react-markdown'
-import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -14,7 +13,7 @@ import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/gith
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
-import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
@@ -149,7 +148,7 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeSlug
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  [rehypeHighlight, { languages: MARKDOWN_CODE_LANGUAGES, plainText: ['carousel'] }],
+  rehypePierreHighlight,
   rehypeKatex
 ]
 

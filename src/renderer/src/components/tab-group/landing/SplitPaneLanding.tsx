@@ -34,6 +34,7 @@ import { LandingAgentResults, LandingDefaultAgentItem } from './split-pane-landi
 import { LandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
 import { PaneCard } from '../panel/PaneCard'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 
 /** Fills an empty split pane so the user picks what opens there; each action creates into this group. */
 export function SplitPaneLanding({
@@ -315,6 +316,8 @@ export function SplitPaneLanding({
                 variant="ghost-muted-inset"
                 size="icon-xs"
                 aria-label={closePaneLabel}
+                // Why: focusing this pane first would hand focus to its sibling, not the pane the user was in.
+                {...keepFocusPressProps}
                 onClick={onClosePane}
                 // Why: guard IME composition and key repeats so Enter/Space closes once.
                 onKeyDown={(event) => {

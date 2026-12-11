@@ -4,12 +4,19 @@ export type CodexAppServerServerRequest = {
   params: unknown
 }
 
+export type CodexAppServerExit = {
+  expected: boolean
+  endedBy?: 'protocol' | 'stdin'
+  code?: number | null
+  signal?: NodeJS.Signals | null
+}
+
 export type CodexAppServerConnectionHandlers = {
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
-  onExit?: (error: Error, exit?: { expected: boolean }) => void
+  onExit?: (error: Error, exit?: CodexAppServerExit) => void
   /** No later request can run; process exit proof may still be pending. */
   onClose?: (error: Error) => void
   /** Awaited once the child has a pid and before the handshake; a rejection reaps the child. */
@@ -28,7 +35,8 @@ export type CodexAppServerConnection = {
     options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
-  respond: (id: number | string, result: unknown) => void
+  /** False when the reply was not handed to the child: it is gone or its input is closed. */
+  respond: (id: number | string, result: unknown) => boolean
   respondWithError: (id: number | string, code: number, message: string) => void
   /** Stops provider stdout at a record boundary while a durable sink drains. */
   pauseReading?: () => void
@@ -42,6 +50,8 @@ export type CodexAppServerConnection = {
   readonly processTreeUnproven?: boolean
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
+    /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */
+    readonly relayId?: string
     /** It kept running from before this app started; its thread is already loaded and live. */
     readonly reattached: boolean
     /** The app-server runs for this chat alone, so every thread it loads is one of the chat's. */
@@ -70,6 +80,8 @@ export type CodexAppServerConnection = {
     replayThrough?: () => number
     /** Handed (or being handed) to its daemon: an exit reported now is no observation of it. */
     handedOff?: () => boolean
+    /** Relay connection dropped before proving the remote process exited. */
+    outcomeLost?: () => boolean
     /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
     launchOutgrown?: (
       toolsOutdated: boolean,

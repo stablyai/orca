@@ -6,7 +6,7 @@ import { ActivityIndicator, Animated, Easing, ScrollView, Text, View } from 'rea
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { SHEET_CURVE } from '../../components/motion/sheet-motion-values'
 import { CircleCheck } from 'lucide-react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -24,7 +24,7 @@ const REDUCED_CLEAN_FADE_MS = 150
 // The clean state settles in when a commit empties the list; on load it is simply there.
 function CleanStateFade({ animate, children }: { animate: boolean; children: ReactNode }) {
   const styles = useThemedStyles(hubStylesSheet)
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion() === true
   const shown = useRef(new Animated.Value(animate ? 0 : 1)).current
   useEffect(() => {
     if (!animate) {

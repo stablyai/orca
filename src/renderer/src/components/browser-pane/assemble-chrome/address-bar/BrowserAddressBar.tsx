@@ -123,8 +123,8 @@ export default function BrowserAddressBar({
     live: { value, open, inlineShown: inlineText !== null && value === inlineText }
   })
   const suggestions = useMemo(
-    () => buildSuggestions(autocompleteQuery, inlineText),
-    [buildSuggestions, autocompleteQuery, inlineText]
+    () => (open ? buildSuggestions(autocompleteQuery, inlineText) : []),
+    [open, buildSuggestions, autocompleteQuery, inlineText]
   )
 
   const { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery } =

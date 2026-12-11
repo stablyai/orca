@@ -9,10 +9,13 @@ import {
   type AgentPaneChange
 } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output/terminal-side-effect-facts'
-import { agentMainAgentVerdict } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentStatusOrchestrationContext,
+  AgentStatusState
+} from '../../../../shared/agent-status/contracts/agent-status-types'
+import { resolveExplicitTerminalTitleAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import {
   isCoordinatorOnlyNews,
   withApprovalTitle
@@ -21,6 +24,7 @@ import {
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
 } from '../../../../shared/bots/bot-spawned-agent-mute'
+import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
@@ -36,16 +40,18 @@ import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-
 export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
 type PaneNews = {
+  source: 'agent-task-complete' | 'terminal-bell'
   worktreeId: string
-  toolName?: string
-  event: MobileNotificationDispatchEvent
+  paneKey: string
+  workspaceExecutionHostId: ExecutionHostId | null
+  labels: TerminalAgentWorkspaceLabels
+  /** Hook detail; a bell or a title-only finish has none, as the window sends it. */
+  row?: AgentStatusIpcPayload
+  /** The idle title a title-only finish is worded with. */
+  terminalTitle?: string
 }
 
-type TurnNews = PaneNews & {
-  paneKey: string
-  row: AgentStatusIpcPayload
-  labels: TerminalAgentWorkspaceLabels
-}
+type TurnNews = PaneNews & { row: AgentStatusIpcPayload }
 
 export type TerminalAgentPhonePushDeps = {
   /** A desktop window owns this host and pushes its phones itself. */
@@ -76,32 +82,25 @@ export class TerminalAgentPhonePush {
   private readonly hooklessNews: TerminalHooklessNews
 
   constructor(private readonly deps: TerminalAgentPhonePushDeps) {
-    this.turnNews = new TerminalAgentTurnNews({
+    this.turnNews = new TerminalAgentTurnNews<TurnNews>({
       readHookRow: (paneKey) => deps.readHookRow(paneKey),
-      prepare: ({ paneKey, worktreeId, row }) => {
-        const labels = this.readLabels(worktreeId, paneKey)
-        return {
-          worktreeId,
-          ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
-          paneKey,
-          row,
-          labels,
-          event: this.buildEvent(worktreeId, paneKey, row, labels)
-        }
-      },
+      prepare: ({ paneKey, worktreeId, row }) => ({
+        source: 'agent-task-complete',
+        worktreeId,
+        paneKey,
+        workspaceExecutionHostId: row.connectionId
+          ? getConnectionExecutionHostId(row.connectionId)
+          : null,
+        labels: this.readLabels(worktreeId, paneKey),
+        row
+      }),
       deliver: (news, row) => {
-        if (news.event.paneKey) {
-          this.hooklessNews.noteFinish(news.event.paneKey)
-        }
-        // The turn's reply can arrive after the finish was decided; rebuilt only for a phone that gets it.
+        this.hooklessNews.noteFinish(news.paneKey)
+        // The turn's reply can arrive after the finish was decided; same turn, so the same state.
         // A row without one (a /clear's new session) keeps the reply already captured.
         const replied =
           !!row.lastAssistantMessage && row.lastAssistantMessage !== news.row.lastAssistantMessage
-        this.send(news, () =>
-          replied
-            ? { ...news, event: this.buildEvent(news.worktreeId, news.paneKey, row, news.labels) }
-            : news
-        )
+        this.send(replied ? { ...news, row } : news)
       },
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs)
     })
@@ -113,8 +112,8 @@ export class TerminalAgentPhonePush {
         return !settings || isNotificationSourceEnabled(settings, 'agent-task-complete', undefined)
       },
       deliverTitleFinish: (news, title) =>
-        this.send(this.buildHooklessNews('agent-task-complete', news, title)),
-      deliverBell: (news) => this.send(this.buildHooklessNews('terminal-bell', news)),
+        this.send(this.hooklessPaneNews('agent-task-complete', news, title)),
+      deliverBell: (news) => this.send(this.hooklessPaneNews('terminal-bell', news)),
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs),
       now: () => deps.now()
     })
@@ -145,94 +144,63 @@ export class TerminalAgentPhonePush {
     this.hooklessNews.noteFacts({ paneKey, worktreeId, executionHostId: sshHostId }, batch.facts)
   }
 
-  /** A bell or a title-only finish: no hook row, so no agent detail, as the window sends it. */
-  private buildHooklessNews(
-    source: 'agent-task-complete' | 'terminal-bell',
+  /** A bell or a title-only finish: no hook row, so no hook detail, as the window sends it. */
+  private hooklessPaneNews(
+    source: PaneNews['source'],
     { paneKey, worktreeId, executionHostId }: TerminalHooklessNewsItem,
     terminalTitle?: string
   ): PaneNews {
-    const { title, body } = buildNotificationOptions(
-      {
-        source,
-        worktreeId,
-        paneKey,
-        ...this.readLabels(worktreeId, paneKey),
-        ...(terminalTitle ? { terminalTitle } : {})
-      },
-      this.deps.translate
-    )
     return {
+      source,
       worktreeId,
-      event: {
-        type: 'notification',
-        ...(executionHostId ? { workspaceExecutionHostId: executionHostId } : {}),
-        source,
-        title,
-        body,
-        worktreeId,
-        paneKey
-      }
+      paneKey,
+      workspaceExecutionHostId: executionHostId,
+      labels: this.readLabels(worktreeId, paneKey),
+      ...(terminalTitle ? { terminalTitle } : {})
     }
   }
 
-  private buildEvent(
-    worktreeId: string,
-    paneKey: string,
-    row: AgentStatusIpcPayload,
-    labels: TerminalAgentWorkspaceLabels
-  ): MobileNotificationDispatchEvent {
-    const outcome = agentMainAgentVerdict(row)
+  private buildRequest(
+    news: PaneNews,
+    turnState: AgentStatusState | undefined,
+    liveTitle: string | null
+  ): NotificationDispatchRequest {
+    const { source, worktreeId, paneKey, row } = news
     const request: NotificationDispatchRequest = {
-      source: 'agent-task-complete',
+      source,
       worktreeId,
       paneKey,
-      ...labels,
-      agentState: row.state,
-      ...(row.agentType ? { agentType: row.agentType } : {}),
-      ...(row.prompt ? { agentPrompt: row.prompt } : {}),
-      ...(row.toolName ? { agentToolName: row.toolName } : {}),
-      ...(row.toolInput ? { agentToolInput: row.toolInput } : {}),
-      ...(row.lastAssistantMessage ? { agentLastAssistantMessage: row.lastAssistantMessage } : {}),
-      ...(outcome ? { agentTurnOutcome: outcome } : {})
+      ...news.labels,
+      ...(news.terminalTitle ? { terminalTitle: news.terminalTitle } : {})
     }
-    const { title, body } = buildNotificationOptions(request, this.deps.translate)
-    const notificationId = buildAgentNotificationId({
-      worktreeId,
-      paneKey,
-      stateStartedAt: row.stateStartedAt
-    })
+    if (source === 'terminal-bell') {
+      return request
+    }
     return {
-      type: 'notification',
-      ...(row.connectionId
-        ? { workspaceExecutionHostId: getConnectionExecutionHostId(row.connectionId) }
-        : {}),
-      source: 'agent-task-complete',
-      title,
-      body,
-      worktreeId,
-      paneKey,
-      ...(notificationId ? { notificationId } : {}),
-      agentState: row.state
+      ...request,
+      ...agentTurnNotificationFields(
+        row,
+        turnState,
+        liveTitle ? resolveExplicitTerminalTitleAgentType(liveTitle) : null
+      )
     }
   }
 
-  private send(decided: PaneNews, current: () => PaneNews = () => decided): void {
+  private send(news: PaneNews): void {
+    const { source, worktreeId, paneKey, row, workspaceExecutionHostId } = news
+    const liveTitle = this.deps.readTerminalTitle(paneKey)
+    const turnState = withApprovalTitle(row?.state, liveTitle)
+    const readOrchestration = () => this.deps.readOrchestration(paneKey)
     // Recheck window ownership at delivery to avoid duplicating a newly opened window's push.
-    const { agentState, paneKey, workspaceExecutionHostId } = decided.event
-    const turnState = withApprovalTitle(
-      agentState,
-      paneKey ? this.deps.readTerminalTitle(paneKey) : null
-    )
-    const readOrchestration = () => (paneKey ? this.deps.readOrchestration(paneKey) : undefined)
     if (
       this.deps.hasWindow() ||
-      this.deps.isWorkspaceMuted(decided.worktreeId) ||
-      (paneKey && isCoordinatorOnlyNews(turnState, readOrchestration)) ||
+      this.deps.isWorkspaceMuted(worktreeId) ||
+      isCoordinatorOnlyNews(turnState, readOrchestration) ||
       isBotSpawnedNewsMuted(
-        { agentState: turnState, toolName: decided.toolName },
+        { agentState: turnState, toolName: row?.toolName },
         () =>
           this.deps.readBotWorkspacePlace?.(
-            decided.worktreeId,
+            worktreeId,
             workspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
           ) ?? null,
         readOrchestration
@@ -240,20 +208,32 @@ export class TerminalAgentPhonePush {
     ) {
       return
     }
+    // The gate, alert kind and wording follow the state the mutes used, as the window's request does.
+    const request = this.buildRequest(news, turnState, liveTitle)
+    const { agentState } = request
     const settings = this.deps.readNotificationSettings()
-    const { source } = decided.event
     // The window's own fan-out gates the phone on these same preferences.
     const desktopAllowed = !settings || isNotificationSourceEnabled(settings, source, agentState)
     const now = this.deps.now()
-    const burstKey = JSON.stringify([desktopAllowed, source, agentState, decided.worktreeId])
+    const burstKey = JSON.stringify([desktopAllowed, source, agentState, worktreeId])
     if (!reserveNotificationCooldown(this.recentDispatches, burstKey, now)) {
       return
     }
-    // Only the alert that goes out is rebuilt; a refresh keeps its source, state and workspace.
-    const news = current()
+    const { title, body } = buildNotificationOptions(request, this.deps.translate)
+    const notificationId = row
+      ? buildAgentNotificationId({ worktreeId, paneKey, stateStartedAt: row.stateStartedAt })
+      : null
     // No attention key: later cooldowns then key on the workspace, as the window's request does.
     this.deps.dispatch({
-      ...news.event,
+      type: 'notification',
+      ...(workspaceExecutionHostId ? { workspaceExecutionHostId } : {}),
+      source,
+      title,
+      body,
+      worktreeId,
+      paneKey,
+      ...(notificationId ? { notificationId } : {}),
+      ...(agentState ? { agentState } : {}),
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

@@ -4,6 +4,12 @@ export function withoutByteOrderMark(content: string): string {
   return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content
 }
 
+/** For an editor that also edits the same text: the parser sees `text`, and the writer rejoins `bom`. */
+export function splitByteOrderMark(content: string): { bom: string; text: string } {
+  const text = withoutByteOrderMark(content)
+  return { bom: content === text ? '' : '\uFEFF', text }
+}
+
 /** For hand-written JSON files: the BOM is the editor's, never the author's syntax error. */
 export function parseJsonWithoutByteOrderMark(content: string): unknown {
   return JSON.parse(withoutByteOrderMark(content))

@@ -165,6 +165,14 @@ export class RustPtyHostClient {
     await this.rpc.call({ op: 'resumeStream' }, timeoutMs)
   }
 
+  async getReplayBuffer(ptyId: number, timeoutMs = 5_000): Promise<Buffer> {
+    const payload = await this.rpc.call({ op: 'getReplayBuffer', ptyId }, timeoutMs)
+    if (!isRecord(payload) || typeof payload.dataBase64 !== 'string') {
+      throw new Error('Invalid getReplayBuffer response from orca-terminal-host')
+    }
+    return Buffer.from(payload.dataBase64, 'base64')
+  }
+
   adoptPty(params: {
     ptyId: number
     pid: number

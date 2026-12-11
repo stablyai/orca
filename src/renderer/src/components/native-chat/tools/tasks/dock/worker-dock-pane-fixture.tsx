@@ -111,7 +111,7 @@ function FixtureTranscript({ overlay, end }: { overlay?: FixtureOverlay; end?: R
           setAway(!atEnd)
         }}
       >
-        <div className={nativeChatTranscriptOuterClass(false)}>
+        <div className={nativeChatTranscriptOuterClass()}>
           <div
             data-native-chat-transcript-column=""
             className={`${NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS} text-sm text-chat-foreground`}

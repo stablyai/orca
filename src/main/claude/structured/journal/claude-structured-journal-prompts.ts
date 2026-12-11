@@ -1,6 +1,7 @@
 import type {
   AgentJournalApprovalItem,
   AgentJournalProducerLinkage,
+  AgentJournalPromptCancelCause,
   AgentJournalQuestionItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -35,14 +36,17 @@ type ClaudeJournalPromptEntry = {
   /** Waiting status requires a durable prompt card. */
   written: boolean
   landed?: Promise<void>
+  /** Why Claude dropped the request, when Orca knows: its Stop ended the turn or the agent ended. */
+  cancelCause?: Extract<AgentJournalPromptCancelCause, 'turnEnded' | 'agentEnded'>
 }
 
 export type ClaudeOpenPromptCard = { promptKey: string; asker: string }
 
 function cancelledPromptBody(
-  body: AgentJournalApprovalItem | AgentJournalQuestionItem
+  body: AgentJournalApprovalItem | AgentJournalQuestionItem,
+  cancelCause: AgentJournalPromptCancelCause
 ): AgentJournalApprovalItem | AgentJournalQuestionItem {
-  const cancelled = cancelledJournalPromptBody(body)
+  const cancelled = cancelledJournalPromptBody(body, cancelCause)
   if (!cancelled) {
     throw new Error('Claude prompt body is not cancellable')
   }
@@ -142,14 +146,17 @@ export class ClaudeJournalPrompts {
   }
 
   private admitCancellation(promptKey: string): StructuredAgentSessionSinkAdmission {
-    const items = this.items.get(promptKey)?.items ?? []
+    const entry = this.items.get(promptKey)
+    const items = entry?.items ?? []
     if (items.length === 0) {
       return ADMITTED
     }
+    // Otherwise the abort can be the agent's withdrawal or a Stop or exit Orca did not see.
+    const cancelCause = entry?.cancelCause ?? 'aborted'
     const mutations = items.map(({ identity, body, turnScope }) => ({
       kind: 'item' as const,
       identity,
-      body: cancelledPromptBody(body),
+      body: cancelledPromptBody(body, cancelCause),
       turnScope
     }))
     let admission: StructuredAgentSessionSinkAdmission
@@ -171,7 +178,7 @@ export class ClaudeJournalPrompts {
       if (!item) {
         return ADMITTED
       }
-      const body = cancelledPromptBody(item.body)
+      const body = cancelledPromptBody(item.body, cancelCause)
       const options = { lifecycle: true, turnScope: item.turnScope }
       admission = this.deps.sink.tryAppendItem
         ? this.deps.sink.tryAppendItem(item.identity, body, options)
@@ -207,7 +214,11 @@ export class ClaudeJournalPrompts {
     this.pendingCancellationTotal += pending ? 1 : -1
   }
 
-  cancel(promptKey: string): StructuredAgentSessionSinkAdmission {
+  cancel(promptKey: string, agentEnded?: true): StructuredAgentSessionSinkAdmission {
+    const open = this.items.get(promptKey)
+    if (open && agentEnded) {
+      open.cancelCause = 'agentEnded'
+    }
     const admission = this.admitCancellation(promptKey)
     const entry = this.items.get(promptKey)
     if (entry) {
@@ -238,6 +249,22 @@ export class ClaudeJournalPrompts {
 
   resolve(promptKey: string): void {
     this.deletePrompt(promptKey)
+  }
+
+  /** Orca is interrupting the turn: a card it drops now records that the turn ended. Returns the
+   *  undo for an interrupt Claude refused. */
+  markTurnStopped(): () => void {
+    const marked = [...this.items.values()].filter((entry) => entry.cancelCause === undefined)
+    for (const entry of marked) {
+      entry.cancelCause = 'turnEnded'
+    }
+    return () => {
+      for (const entry of marked) {
+        if (entry.cancelCause === 'turnEnded') {
+          delete entry.cancelCause
+        }
+      }
+    }
   }
 
   *openCards(): IterableIterator<ClaudeOpenPromptCard> {

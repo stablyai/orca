@@ -20,6 +20,7 @@ import {
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
 import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inherited-orca-identity-env'
@@ -163,4 +164,40 @@ export function sealSharedToolProcessChild(
   const sealed: Record<string, string> = { ...env, [ORCA_STRUCTURED_SESSION_ENV]: '1' }
   applyThisAppCli(sealed)
   return withoutCallerIdentity(sealed, [...envToDelete, ...STRUCTURED_CHILD_ENV_TO_DELETE])
+}
+
+/** Layer session-scoped project env under agent env without resurrecting scrubbed keys. */
+export function mergeSessionEnvironment(
+  sessionEnv: Readonly<Record<string, string>> | null,
+  agentEnv: Record<string, string>,
+  inheritedEnvToDelete: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
+  if (!sessionEnv || Object.keys(sessionEnv).length === 0) {
+    return { env: agentEnv, inheritedEnvToDelete }
+  }
+  const caseInsensitive = platform === 'win32'
+  const normalize = (key: string): string => (caseInsensitive ? key.toUpperCase() : key)
+  const shadowed = new Set(Object.keys(agentEnv).map(normalize))
+  const blocked = new Set(inheritedEnvToDelete.map(normalize))
+  const filtered: Record<string, string> = {}
+  const deletedKeys = new Set<string>(inheritedEnvToDelete)
+  for (const [key, value] of Object.entries(sessionEnv)) {
+    if (!isValidEnvironmentVariableName(key)) {
+      continue
+    }
+    const normalized = normalize(key)
+    if (shadowed.has(normalized)) {
+      continue
+    }
+    if (blocked.has(normalized)) {
+      deletedKeys.add(key)
+      continue
+    }
+    filtered[key] = value
+  }
+  return {
+    env: { ...filtered, ...agentEnv },
+    inheritedEnvToDelete: [...deletedKeys]
+  }
 }

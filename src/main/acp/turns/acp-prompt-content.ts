@@ -217,6 +217,17 @@ function withEscapedContext(
   return { ...body, blocks: [{ ...merged, text }, ...rest] }
 }
 
+/** Ends each text block that another follows: Orca's leading context blocks with a paragraph
+ *  break, as one merged block has it, and the rest with the line break the journal joins them by. */
+function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): ContentBlock[] {
+  const lastText = blocks.findLastIndex((block) => block.type === 'text')
+  return blocks.map((block, index) =>
+    block.type === 'text' && index < lastText
+      ? { ...block, text: `${block.text}${index < contextBlocks ? '\n\n' : '\n'}` }
+      : block
+  )
+}
+
 function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
   const [block, ...rest] = body.blocks
   const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
@@ -240,11 +251,17 @@ export async function acpDispatchPrompt(
     })
   }
   try {
-    return await acpPromptBlocks(
+    const blocks = await acpPromptBlocks(
       withEscapedContext(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined
     )
+    return session.spec.dialect.gluesTextBlocks
+      ? separatedTextBlocks(
+          blocks,
+          prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+        )
+      : blocks
   } catch (error) {
     if (error instanceof AcpPromptContentError) {
       return agentSessionFailureWords(error.failure, {

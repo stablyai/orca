@@ -42,7 +42,7 @@ export function stagingShellName(shellPath: string | undefined): string | null {
   return name && STAGING_SHELLS.has(name) ? name : null
 }
 
-function stripSubmitTerminator(command: string): string {
+export function stripSubmitTerminator(command: string): string {
   return command.replace(/(\r\n|\r|\n)$/, '')
 }
 

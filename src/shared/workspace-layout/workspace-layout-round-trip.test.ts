@@ -5,6 +5,7 @@ import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
 import { checkWorkspaceLayoutModelRules } from './invariants/workspace-layout-model-rules'
 import { checkWorkspaceLayoutRules } from './invariants/workspace-layout-rules'
 import { saveWorkspaceLayout } from './persistence/workspace-layout-save'
+import { checkLayoutRoundTrip } from './persistence/workspace-layout-round-trip-check'
 import { editorFileKey } from './editor-tabs/workspace-layout-editor-tab-file'
 import {
   localDesktopSession,
@@ -67,6 +68,18 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
+
+  it('keeps the untitled flags out of the model, since no layout command clears them', () => {
+    const stored = localDesktopSession()
+    const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
+    Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
+    const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
+    expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
+      'isUntitled'
+    )
+    expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
+  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())

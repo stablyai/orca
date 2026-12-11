@@ -43,6 +43,8 @@ export const BotGroupRead = lazyZodSchema(() =>
   })
 )
 
+export const BotGroupTurnRows = lazyZodSchema(() => Room.extend({ operationId: z.string().min(1) }))
+
 export const BotGroupUpdate = lazyZodSchema(() =>
   Revision.extend({
     name: BotNameSchema.optional(),

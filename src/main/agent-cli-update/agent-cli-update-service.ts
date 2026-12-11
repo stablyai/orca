@@ -111,8 +111,13 @@ function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
   return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
 }
 
-function latestRelease(agent: AgentCliUpdateAgent, installed: string): Promise<string | null> {
-  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed))
+function latestRelease(
+  agent: AgentCliUpdateAgent,
+  installed: string,
+  realPath: string,
+  env: Readonly<Record<string, string>>
+): Promise<string | null> {
+  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed, realPath, env))
 }
 
 async function readReleaseState(
@@ -121,8 +126,8 @@ async function readReleaseState(
   recheck: boolean
 ): Promise<{ version: string; latest: string } | 'current' | null> {
   const version = await installedVersion(agent, cli, recheck)
-  // Which release line is latest can depend on the installed major.
-  const latest = version ? await latestRelease(agent, version) : null
+  // Which release line is latest can depend on the installed major and installation channel.
+  const latest = version ? await latestRelease(agent, version, cli.realPath, cli.env) : null
   if (!version || !latest) {
     return null
   }
@@ -272,7 +277,7 @@ async function updateAgentCli(
     .map((text) => plainUpdaterOutput(text))
     .filter(Boolean)
     .join('\n')
-  const latest = after ? await latestRelease(agent, after) : null
+  const latest = after ? await latestRelease(agent, after, updated.realPath, updated.env) : null
   // The version decides when readable: a failed run that leaves the CLI at the latest release is done
   // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
   const current =

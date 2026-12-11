@@ -23,6 +23,7 @@ import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage
 import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { RateLimitService } from './rate-limit-service'
+import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from '../providers/claude/claude-usage-result'
 
 const { okReading } = vi.hoisted(() => ({
   okReading: (provider: ProviderRateLimits['provider'], usedPercent = 25): ProviderRateLimits => ({
@@ -170,6 +171,39 @@ describe('RateLimitService provider refresh races', () => {
     vi.useRealTimers()
   })
 
+  it('clears live subscription windows once Claude switches to API-key billing', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [] })
+    await service.refresh(['claude'])
+    const resetsAt = START_MS / 1000 + 3600
+    service.ingestLiveClaudeRateLimits({
+      configDir: null,
+      fiveHour: { used_percentage: 40, resets_at: resetsAt },
+      sevenDay: { used_percentage: 10, resets_at: resetsAt }
+    })
+    expect((await service.getState()).claude?.usageMetadata?.source).toBe('live-session')
+    vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({
+      provider: 'claude',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+      status: 'error',
+      usageMetadata: {
+        failureKind: 'usage-unavailable',
+        authProvenance: 'system',
+        attemptedSources: []
+      }
+    })
+    expect((await service.refresh(['claude'])).claude).toMatchObject({
+      status: 'error',
+      session: null,
+      weekly: null
+    })
+    vi.unstubAllEnvs()
+  })
+
   it('drains scoped System-default refreshes queued behind a global refresh', async () => {
     const service = new RateLimitService()
     wirePolicy(service, {
@@ -270,6 +304,27 @@ describe('RateLimitService provider refresh races', () => {
     home.resolve({ kind: 'skip' })
     await pending
     expect(openCodeCredentials).not.toHaveBeenCalled()
+  })
+
+  it('settles a refresh queued after stop() while the aborted cycle unwinds', async () => {
+    const service = new RateLimitService()
+    const entered = Promise.withResolvers<void>()
+    const home = Promise.withResolvers<{ kind: 'skip' }>()
+    service.setCodexHomePathResolver(() => {
+      entered.resolve()
+      return home.promise
+    })
+    const pending = service.refresh()
+    await entered.promise
+    service.stop()
+    let queuedSettled = false
+    void service.refreshCursor().then(() => {
+      queuedSettled = true
+    })
+    home.resolve({ kind: 'skip' })
+    await pending
+    await vi.waitFor(() => expect(queuedSettled).toBe(true))
+    expect(fetchCursorRateLimits).not.toHaveBeenCalled()
   })
 
   it('skips late credential revalidation for providers hidden while a sibling is pending', async () => {
@@ -421,7 +476,7 @@ describe('RateLimitService provider refresh races', () => {
   it('counts a skipped Codex home from its decision even while Muse is settling', async () => {
     const service = new RateLimitService()
     service.setProviderUsagePolicyResolver((provider) =>
-      provider === 'codex' || provider === 'muse' ? 'enabled' : 'disabled'
+      provider === 'codex' || provider === 'muse' || provider === 'kimi' ? 'enabled' : 'disabled'
     )
     const codexHome = vi.fn(async () => ({ kind: 'skip' as const }))
     service.setCodexHomePathResolver(codexHome)

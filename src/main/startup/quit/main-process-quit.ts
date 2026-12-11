@@ -19,6 +19,8 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { stopQuitService } from './quit-service-stop'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -35,12 +37,7 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
-    fenceDesktopCore(state.core, () => {
-      state.unsubscribeAgentAwakeStatusChanges?.()
-      state.unsubscribeAgentAwakeStatusChanges = null
-      state.agentAwakeService?.dispose()
-      state.agentAwakeService = null
-    })
+    fenceDesktopCore(state.core)
   })
 }
 
@@ -101,6 +98,13 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    fenceMainProcessCloudOnQuit()
+    stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
+    state.core.uninstallHookStatusRepublish = null
+    stopQuitService('keep-awake status updates', () => state.unsubscribeAgentAwakeStatusChanges?.())
+    state.unsubscribeAgentAwakeStatusChanges = null
+    stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
+    state.agentAwakeService = null
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())

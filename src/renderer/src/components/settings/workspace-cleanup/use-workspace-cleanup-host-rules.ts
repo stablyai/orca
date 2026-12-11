@@ -70,7 +70,7 @@ function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHo
 
 /** The rules belong to the host that owns the repos, so this reads and writes that host's settings. */
 export function useWorkspaceCleanupHostRules(
-  owner: RuntimeClientTarget,
+  owner: RuntimeClientTarget | null,
   localSettings: Pick<GlobalSettings, 'workspaceCleanupPolicy'> | null,
   updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
 ): {
@@ -81,7 +81,7 @@ export function useWorkspaceCleanupHostRules(
   update: (rules: WorkspaceCleanupRules) => Promise<boolean>
 } {
   const t = useTranslate()
-  const environmentId = owner.kind === 'environment' ? owner.environmentId : null
+  const environmentId = owner?.kind === 'environment' ? owner.environmentId : null
   const [remote, setRemote] = useState<{
     environmentId: string
     hostRules: WorkspaceCleanupHostRules
@@ -111,6 +111,14 @@ export function useWorkspaceCleanupHostRules(
   }
   const reload = (): void => setAttempt((value) => value + 1)
 
+  if (!owner) {
+    return {
+      hostRules: { state: 'unsupported' },
+      readLatest: () => Promise.resolve(null),
+      reload,
+      update: () => Promise.resolve(false)
+    }
+  }
   if (!environmentId) {
     const localRules = localSettings
       ? (localSettings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules())
@@ -140,6 +148,16 @@ export function useWorkspaceCleanupHostRules(
     hostRules: currentRemote ?? { state: 'loading' },
     readLatest: async () => {
       const hostRules = await readEnvironmentRules(environmentId)
+      if (hostRules.state === 'error' && currentRemote?.state === 'ready') {
+        toast.error(
+          t(
+            'components.settings.workspaceCleanup.previewFailed',
+            "Couldn't check which workspaces this change matches."
+          ),
+          { description: hostRules.message }
+        )
+        return null
+      }
       setRemote({ environmentId, hostRules })
       return hostRules.state === 'ready' ? hostRules.rules : null
     },

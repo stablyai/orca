@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../../src/shared/repository/repo-types'
 import {
+  canonicalExecutionHostId,
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
@@ -31,16 +32,25 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
 }
 
 export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
-  repos: readonly TRepo[]
+  repos: readonly TRepo[],
+  preferredHostId?: ExecutionHostId | null
 ): NewWorkspaceProjectOption<TRepo>[] {
+  const canonicalPreferredHost = preferredHostId ? canonicalExecutionHostId(preferredHostId) : null
   const options = new Map<string, NewWorkspaceProjectOption<TRepo>>()
   const hostIdsByProject = new Map<string, Set<string>>()
   for (const repo of repos) {
     const id = getProjectIdentityKey(repo)
+    const hostId = getRepoExecutionHostId(repo)
     const hostIds = hostIdsByProject.get(id) ?? new Set<string>()
-    hostIds.add(getRepoExecutionHostId(repo))
+    hostIds.add(hostId)
     hostIdsByProject.set(id, hostIds)
-    if (!options.has(id)) {
+    const existing = options.get(id)
+    if (
+      !existing ||
+      (canonicalPreferredHost &&
+        canonicalExecutionHostId(hostId) === canonicalPreferredHost &&
+        canonicalExecutionHostId(getRepoExecutionHostId(existing.repo)) !== canonicalPreferredHost)
+    ) {
       options.set(id, {
         id,
         label: repo.displayName,

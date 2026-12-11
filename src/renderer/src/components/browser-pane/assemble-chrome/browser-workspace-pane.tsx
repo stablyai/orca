@@ -194,6 +194,9 @@ export default function BrowserPane({
                     <WorkspaceDocPagePane
                       page={page}
                       isActive={isActive && page.id === activeBrowserPage?.id}
+                      chromeShortcutScope={
+                        page.id === activeBrowserPage?.id ? resolvedChromeShortcutScope : 'inactive'
+                      }
                     />
                   ) : (
                     <BrowserPagePane
@@ -217,11 +220,13 @@ export default function BrowserPane({
                   )}
                 </DeferredBrowserContent>
               ))}
-              <BrowserMobileDriverOverlay
-                driver={activeBrowserDriver}
-                onTakeBack={reclaimActiveBrowserForDesktop}
-                onTakeBackAll={takeBackAllForDesktop}
-              />
+              <div className="pointer-events-none absolute inset-0 z-10 isolate">
+                <BrowserMobileDriverOverlay
+                  driver={activeBrowserDriver}
+                  onTakeBack={reclaimActiveBrowserForDesktop}
+                  onTakeBackAll={takeBackAllForDesktop}
+                />
+              </div>
             </div>
           )}
         </SshRoutedBrowserPageGate>

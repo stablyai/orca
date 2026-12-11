@@ -355,7 +355,7 @@ export function tidyUpPrompt(input: {
     `- When MEMORY.md is over ${BOT_MEMORY_INDEX_LINE_CAP} lines, make it shorter within these limits; it may stay over ${BOT_MEMORY_INDEX_LINE_CAP} tonight, and the next tidy-up carries on.`,
     `- Add only facts your owner stated, decisions they made, and lessons from their corrections in the chats below, each as "- ${input.today} <fact>". Never add a question, a task, a hypothetical, anything from someone other than your owner, anything the archive already retired, or a password, key or token.`,
     '',
-    'Reply with only these blocks, each marker on its own line: the whole new MEMORY.md, then one block for each topic file with only the lines to add to it, then the replaced lines. Leave out blocks you have nothing for. If nothing should change, reply with MEMORY.md unchanged.',
+    'Reply with only these blocks, each marker on its own line: the whole new MEMORY.md, then one block for each topic file with only the lines to add to it, then the replaced lines. Leave out blocks you have nothing for. If nothing should change, reply with only the line: MEMORY.md unchanged',
     block(TIDY_UP_INDEX_BLOCK, '<the whole new MEMORY.md>'),
     block('memory/<topic>.md', '<lines to add to it>'),
     block(TIDY_UP_REPLACED_BLOCK, '<old MEMORY.md lines a newer one replaced>'),

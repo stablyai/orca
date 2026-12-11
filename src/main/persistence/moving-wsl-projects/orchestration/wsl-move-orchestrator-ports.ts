@@ -4,7 +4,8 @@ import type {
   WslMoveRequest,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveUseLocallyResult } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
@@ -55,26 +56,29 @@ export type WslMoveOrchestratorPorts = {
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
   preview: (distro: string, userAsked: boolean) => Promise<WslMovePreview>
   /**
-   * Runs the move. `stillWanted` turns false once the user released or snoozed the distro; the
-   * port checks it after its own waits (the window's panes) and refuses rather than start.
+   * Runs the move. `stillWanted` turns false once the user released or snoozed the distro, or for
+   * Orca's own move once Stage 2 is switched off; the port checks it after its own waits (the
+   * window's panes) and refuses rather than start.
    */
   start: (
     distro: string,
     stillWanted: () => boolean,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
-    fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>
+    fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
+    /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
+    initiator: WslMoveInitiator,
+    /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
+    prepare?: () => Promise<void>
   ) => Promise<WslMoveResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
-  /** R38: reads the registry and, when ready, the host's catalog; never boots the distro. */
+  /** R38: reads the registry; never boots the distro. */
   checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
-  /**
-   * R38 restore, step one: drop every finished move of the distro, newest first, so its retained
-   * rows can move again. The window reloads after a release; the move waits for the next trigger.
-   */
-  releaseFinishedMove: (
-    distro: string,
-    unsavedWorkspaceIds: readonly string[]
-  ) => Promise<WslMoveUseLocallyResult>
+  /** Distros with a finished move in the journal, for the startup R38 check. */
+  movedDistros: () => readonly string[]
+  /** R38 Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */
+  releaseForNewHost: (distro: string) => Promise<WslMoveNewHostRelease>
+  /** Turns these automations back on here (a dropped move had turned them off). */
+  turnOnRetakeAutomations: (ids: readonly string[]) => Promise<void>
   load: () => WslMoveOrchestratorLoad
   /** Throws on failure; never called before a load succeeded. */
   save: (
@@ -91,7 +95,7 @@ export type WslMoveOrchestratorPorts = {
     record: WslMoveOrchestratorRecord,
     cause?: WslMovePreview | WslMoveResult
   ) => void
-  publish: (records: WslMoveOrchestratorRecord[]) => void
+  publish: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
   /** Runs a step the user asked for as their act on the distro (the WSL stopped-distro gates). */
   runAsUserAct: <T>(distro: string, act: () => Promise<T>) => Promise<T>
 }

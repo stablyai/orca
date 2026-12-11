@@ -7,7 +7,8 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
 import { canShowAddAsProjectAction } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
@@ -113,6 +114,8 @@ export function FileExplorerFilesTreePane({
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
   const wslHostsTurnedOff = hasError && wslHostUnavailable === 'turned-off'
   const wslHostStopped = hasError && stoppedWslHost !== null
+  // Read at render: the wake read's start and end both change loadingDirPaths, re-rendering this.
+  const startingWslDistro = fileExplorerStartingWslDistro(worktreePath)
 
   return (
     <ScrollArea
@@ -161,6 +164,9 @@ export function FileExplorerFilesTreePane({
             </Button>
           </div>
         )}
+      {showTree && startingWslDistro && (
+        <FileExplorerStartingWslDistro key={startingWslDistro} distro={startingWslDistro} strip />
+      )}
       {!showTree && (
         <FileExplorerTreeStatus
           isLoading={isLoading}
@@ -169,6 +175,7 @@ export function FileExplorerFilesTreePane({
           scopedToFolder={!!displayRootPath && displayRootPath !== worktreePath}
           wslHostsTurnedOff={wslHostsTurnedOff}
           stoppedWslHost={stoppedWslHost}
+          startingWslDistro={startingWslDistro}
           onWslHostStarted={() => {
             if (displayRootPath) {
               void tree.refreshDir(displayRootPath)

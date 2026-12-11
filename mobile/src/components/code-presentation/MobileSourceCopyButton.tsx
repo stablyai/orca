@@ -20,17 +20,27 @@ export const paddedIconButton = {
   justifyContent: 'center'
 } as const
 
+/** A reply action on the chat's 24 pt icon column: the same 44 pt target, laid out at 24. */
+export const replyActionButton = {
+  ...paddedIconButton,
+  margin: -(spacing.xxl + spacing.xsm * 2 - spacing.xl) / 2
+} as const
+export const REPLY_ACTION_GLYPH_SIZE = 20
+
 export function MobileSourceCopyButton({
   text,
   accessibilityLabel,
   partial = false,
-  padded = false
+  padded = false,
+  onIconColumn = false
 }: {
   text: string
   accessibilityLabel: string
   partial?: boolean
   /** A 16 pt glyph in a 32 pt box with a 44 pt target, for the chat's reply and code actions. */
   padded?: boolean
+  /** A 20 pt glyph on the chat's 24 pt icon column, under a reply. */
+  onIconColumn?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -126,11 +136,13 @@ export function MobileSourceCopyButton({
   return (
     <Pressable
       style={({ pressed }) =>
-        padded
-          ? [paddedIconButton, pressed && pressedStyle]
-          : [styles.button, partial && styles.partial, pressed && styles.pressed]
+        onIconColumn
+          ? [replyActionButton, pressed && pressedStyle]
+          : padded
+            ? [paddedIconButton, pressed && pressedStyle]
+            : [styles.button, partial && styles.partial, pressed && styles.pressed]
       }
-      hitSlop={padded ? undefined : 10}
+      hitSlop={padded || onIconColumn ? undefined : 10}
       accessibilityRole="button"
       accessibilityLabel={failed ? failureLabel : accessibilityLabel}
       accessibilityLiveRegion={failed ? 'polite' : undefined}
@@ -140,7 +152,7 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      <Icon size={padded ? 16 : 14} color={iconColor} />
+      <Icon size={onIconColumn ? REPLY_ACTION_GLYPH_SIZE : padded ? 16 : 14} color={iconColor} />
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )

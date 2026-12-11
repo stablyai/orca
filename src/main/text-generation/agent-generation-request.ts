@@ -150,7 +150,7 @@ export async function runGenerationRequest(input: {
       if (params.toolFree && !attempt.strictMcp && attempt.legacyToolPolicy) {
         return Promise.resolve({
           success: false,
-          error: 'This Claude CLI can’t run without tools under its MCP policy. Update Claude Code.'
+          ...textGenerationFailure('claudeCliCannotRunToolFree')
         })
       }
       const retry = planCommitMessageGeneration(

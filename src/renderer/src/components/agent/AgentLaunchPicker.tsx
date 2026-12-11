@@ -12,14 +12,8 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Terminal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { Terminal } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +22,10 @@ import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-mode
 import { useAgentPickerDraftScope } from './AgentLaunchSetupButton'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
-import { AgentLaunchPickerTriggerLabel } from './AgentLaunchPickerTriggerLabel'
+import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
+import { AgentInstallOffers } from './AgentInstallOffers'
+import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
@@ -75,6 +72,7 @@ export const AgentLaunchPicker = memo(
     disabled,
     setupDisabled,
     selectAgentOnTab,
+    variant,
     portalContainer,
     emptyLabel,
     cli,
@@ -110,6 +108,7 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    variant?: AgentPickerRailVariant
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -122,7 +121,7 @@ export const AgentLaunchPicker = memo(
     onOpenChange?: (open: boolean) => void
     /** Supplied entries own their catalogs; this says which agent's menu the user is viewing. */
     onCatalogOpen?: (agent: AgentPickerEntry['agent']) => void
-    /** The saved default; with onSetDefault, right-clicking an agent offers "Set as default". */
+    /** The saved default; with onSetDefault, right-clicking the selected field or an agent offers "Set as default". */
     defaultAgent?: AgentPickerEntry['agent'] | 'blank' | null
     onSetDefault?: (agent: AgentPickerEntry['agent'] | 'blank') => void
     /** Settings forms: the picked agent's Permissions and Arguments, as fields under the picker. */
@@ -139,6 +138,7 @@ export const AgentLaunchPicker = memo(
     ) => void
   }) {
     const t = useTranslate()
+    const isSwitcher = variant === 'switcher'
     const languageRevision = useUiLanguageRevision()
     const ownDraftScope = useAgentPickerDraftScope()
     const trigger = useRef<HTMLButtonElement>(null)
@@ -247,17 +247,25 @@ export const AgentLaunchPicker = memo(
           ? 'terminal'
           : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
+    // A form field shows the surface at its right edge, so the agent name stays plain.
+    const surfaceAside = inline || triggerLabel !== undefined || !agent ? undefined : surface
     const agentLabel = agent
-      ? surface === 'terminal'
-        ? rowLabel({ kind: 'cli', agent }, t)
-        : surface === 'chat'
-          ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
-          : (entry?.label ?? getAgentLabel(agent))
+      ? surfaceAside
+        ? (entry?.label ?? getAgentLabel(agent))
+        : surface === 'terminal'
+          ? rowLabel({ kind: 'cli', agent }, t)
+          : surface === 'chat'
+            ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
+            : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
-    const triggerName = shownLabel === selectLabel ? selectLabel : `${selectLabel}, ${shownLabel}`
+    const triggerName =
+      shownLabel === selectLabel
+        ? selectLabel
+        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
-    const tabbed = model.state === 'settled' && !setupDisabled
+    const zeroReady = isAgentMenuZeroReady(model) && !initialQuery.trim()
+    const tabbed = model.state === 'settled' && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -277,58 +285,43 @@ export const AgentLaunchPicker = memo(
         setOpen(false)
       }
     })
+    const selectedDefaultPreference =
+      triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={trigger}
-              type="button"
-              data-agent-launch-picker-trigger="true"
-              // Why: the name carries the shown choice, as screen readers and voice control read it.
-              aria-label={inline ? undefined : triggerName}
-              variant="outline"
-              size={inline ? 'xs' : 'default'}
-              className={inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'}
-              disabled={disabled || model.state !== 'settled'}
-              onKeyDown={(event) => {
-                if (open) {
-                  return
-                }
-                if (event.key === 'Enter' && onTriggerEnter) {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  onTriggerEnter()
-                  return
-                }
-                if (
-                  model.state === 'settled' &&
-                  !event.metaKey &&
-                  !event.ctrlKey &&
-                  !event.altKey &&
-                  event.key.length === 1 &&
-                  /\S/.test(event.key)
-                ) {
-                  event.preventDefault()
-                  setInitialQuery(event.key)
-                  setOpen(true)
-                }
-              }}
-            >
-              <AgentLaunchPickerTriggerLabel
-                icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
-                label={shownLabel}
-                detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
-                muted={Boolean(triggerIcon)}
-              />
-              <ChevronDown
-                className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
-              />
-            </Button>
-          </DropdownMenuTrigger>
+          <AgentLaunchPickerTrigger
+            triggerRef={trigger}
+            inline={inline}
+            triggerName={triggerName}
+            disabled={disabled}
+            open={open}
+            settled={model.state === 'settled'}
+            icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
+            label={shownLabel}
+            detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
+            muted={Boolean(triggerIcon)}
+            surface={surfaceAside}
+            isDefault={
+              selectedDefaultPreference !== null && defaultAgent === selectedDefaultPreference
+            }
+            onSetDefault={
+              !disabled &&
+              model.state === 'settled' &&
+              onSetDefault &&
+              selectedDefaultPreference !== null
+                ? () => onSetDefault(selectedDefaultPreference)
+                : undefined
+            }
+            onTriggerEnter={onTriggerEnter}
+            onTypeahead={(key) => {
+              setInitialQuery(key)
+              setOpen(true)
+            }}
+          />
           <DropdownMenuContent
             portalContainer={portalContainer}
-            align={inline ? 'end' : 'start'}
+            align={inline && !isSwitcher ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
             collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
@@ -337,7 +330,7 @@ export const AgentLaunchPicker = memo(
             style={
               tabbed && placement
                 ? {
-                    maxHeight: `min(${inline ? '22rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    maxHeight: `min(${inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
@@ -350,13 +343,26 @@ export const AgentLaunchPicker = memo(
               }
             }}
             className={
-              tabbed
-                ? // Why 26rem: Codex's widest effort row plus Fast measures 404px; narrow windows cap it.
-                  `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
-                : 'min-w-64'
+              isSwitcher && tabbed
+                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                : tabbed
+                  ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
+                    `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
+                  : 'min-w-64'
             }
           >
-            {tabbed ? (
+            {zeroReady ? (
+              <AgentInstallOffers
+                model={model}
+                entries={entries}
+                disabled={disabled}
+                leadingChoices={[
+                  ...(blankTerminal ? [closing(blankTerminal)] : []),
+                  ...(choices?.map(closing) ?? [])
+                ]}
+                hideAgentSettings
+              />
+            ) : tabbed ? (
               <AgentLaunchPickerDropdown
                 entries={entries}
                 agent={agent}
@@ -365,6 +371,7 @@ export const AgentLaunchPicker = memo(
                 draftScope={draftScope ?? ownDraftScope}
                 disabled={disabled}
                 selectAgentOnTab={selectAgentOnTab}
+                variant={variant}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 defaultAgent={defaultAgent}

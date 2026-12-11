@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   MobileNativeChatBotIdentityContext,
+  MobileNativeChatInBotChatContext,
   type MobileNativeChatBotIdentity
 } from '../../mobile-native-chat-bot-identity'
 import { MobileNativeChatAnswerProse } from './MobileNativeChatAnswerProse'
@@ -40,21 +41,27 @@ const groupMember: MobileNativeChatBotIdentity = {
   avatar: { kind: 'text', text: 'T' }
 }
 
-function shownText(text: string, bot: MobileNativeChatBotIdentity | null): string {
+function shownText(
+  text: string,
+  bot: MobileNativeChatBotIdentity | null,
+  inBotChat = false
+): string {
   act(() => renderer?.unmount())
   act(() => {
     renderer = create(
-      <MobileNativeChatBotIdentityContext.Provider value={bot}>
-        <MobileNativeChatAnswerProse
-          rowKey="answer"
-          blocks={[{ type: 'text', text }]}
-          growingBlock={undefined}
-          paced
-          fontScale={1}
-        >
-          {() => null}
-        </MobileNativeChatAnswerProse>
-      </MobileNativeChatBotIdentityContext.Provider>
+      <MobileNativeChatInBotChatContext.Provider value={inBotChat}>
+        <MobileNativeChatBotIdentityContext.Provider value={bot}>
+          <MobileNativeChatAnswerProse
+            rowKey="answer"
+            blocks={[{ type: 'text', text }]}
+            growingBlock={undefined}
+            paced
+            fontScale={1}
+          >
+            {() => null}
+          </MobileNativeChatAnswerProse>
+        </MobileNativeChatBotIdentityContext.Provider>
+      </MobileNativeChatInBotChatContext.Provider>
     )
   })
   return renderer!.root
@@ -69,6 +76,8 @@ it("draws a group member's quiet result as its bot chat does, never its marker",
   expect(note).not.toContain('NO_REPLY')
   expect(shownText('NO_REPLY', groupMember)).toBe('Nothing to report')
   expect(shownText('Done, see ITEM-1.', groupMember)).toBe('Done, see ITEM-1.')
+  // Any chat in a bot's workspace, not only the ones it owns, is its chat.
+  expect(shownText('NO_REPLY', null, true)).toBe('Nothing to report')
   // Outside a bot's chat or a group room, an agent's words draw as written.
   expect(shownText('NO_REPLY', null)).toBe('NO_REPLY')
 })

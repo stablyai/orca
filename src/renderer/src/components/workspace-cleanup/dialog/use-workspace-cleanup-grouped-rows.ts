@@ -28,7 +28,8 @@ export function useWorkspaceCleanupGroupedRows({
   candidates: readonly WorkspaceCleanupCandidate[]
   open: boolean
   scanning: boolean
-  gitEvidence: Pick<WorkspaceCleanupGitEvidenceState, 'pendingWorktreeIds' | 'totalCount'>
+  gitEvidence: Pick<WorkspaceCleanupGitEvidenceState, 'pendingWorktreeIds' | 'totalCount'> &
+    Partial<Pick<WorkspaceCleanupGitEvidenceState, 'checksSettled'>>
   selectedIds: ReadonlySet<string>
   deletingIdentities: ReadonlySet<string>
 }): {
@@ -49,8 +50,12 @@ export function useWorkspaceCleanupGroupedRows({
     gitPendingWorktreeIds: gitEvidence.pendingWorktreeIds,
     // The reader queues in a layout effect, after this render's pending set was read.
     gitChecksStarted:
+      gitEvidence.checksSettled === true ||
       gitEvidence.totalCount > 0 ||
-      !candidates.some((candidate) => hasWorkspaceCleanupGitEvidence(candidate) === false),
+      !candidates.some(
+        (candidate) =>
+          canQueueWorkspaceCleanupCandidate(candidate) && !hasWorkspaceCleanupGitEvidence(candidate)
+      ),
     selectedIds
   })
   const grouped = useMemo(() => {

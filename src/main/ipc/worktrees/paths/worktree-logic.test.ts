@@ -72,6 +72,10 @@ describe('sanitizeWorktreeDisplayName', () => {
   it('strips bidi override controls from external artifact titles', () => {
     expect(sanitizeWorktreeDisplayName('Review \u202eexe.txt')).toBe('Review exe.txt')
   })
+
+  it('caps long external titles without splitting a trailing emoji', () => {
+    expect(sanitizeWorktreeDisplayName(`${'a'.repeat(119)}😀 tail`)).toBe('a'.repeat(119))
+  })
 })
 
 describe('areWorktreePathsEqual', () => {

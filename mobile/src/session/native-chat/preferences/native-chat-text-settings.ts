@@ -4,7 +4,7 @@ import { Dimensions } from 'react-native'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
 import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
-import { type, typography } from '../../../theme/mobile-theme'
+import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
 
 export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
@@ -245,9 +245,6 @@ export function nativeChatFontFamily(font: NativeChatFont): string | undefined {
   return font === 'serif' ? serifFontFamily : font === 'mono' ? typography.monoFamily : undefined
 }
 
-// The serif reads a size smaller than the system face, so replies set in it take 17 pt at the default size.
-const SERIF_PROSE_SCALE = 17 / type.chatBody.fontSize
-
 /** Markdown props for message prose: the chat's type roles at the reader's size, the chosen face and
  *  spacing. The face is for agent replies; your own messages keep the system face, as the composer does. */
 export function useNativeChatProseText(
@@ -263,7 +260,8 @@ export function useNativeChatProseText(
   const face = mine ? 'system' : font
   return {
     ramp: 'chat',
-    textScale: (face === 'serif' ? SERIF_PROSE_SCALE : 1) * fontScale,
+    // The chat ramp's 17 pt is the size a serif reply always took, so every face reads at it.
+    textScale: fontScale,
     fontFamily: nativeChatFontFamily(face),
     lineSpacing: LINE_SPACING[lineSpacing]
   }

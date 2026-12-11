@@ -79,7 +79,7 @@ export function safeInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined
 }
 
-export function readLegacyRevision(db: Database.Database, domain: string): number | null {
+function readLegacyRevision(db: Database.Database, domain: string): number | null {
   const row = db
     .prepare('SELECT revision FROM profile_state_documents WHERE domain = ?')
     .get(domain)
@@ -87,7 +87,7 @@ export function readLegacyRevision(db: Database.Database, domain: string): numbe
 }
 
 /** Parts win only while the legacy row is the one this layout last synced. */
-export function authoritativeMeta(
+function authoritativeMeta(
   db: Database.Database,
   domain: string,
   legacyRevision: number | null

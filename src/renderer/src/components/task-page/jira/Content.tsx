@@ -6,6 +6,7 @@ import { LoaderCircle } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { jiraListGridStyle } from './listing/jira-list-columns'
 import { JiraListColumnsMenu } from './listing/jira-list-columns-menu'
 import { TaskPageJiraSortControls } from './listing/task-page-jira-sort-controls'
@@ -136,7 +137,13 @@ export function TaskPageJiraContent({
           </div>
         </div>
 
-        <RailPageScroll className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
+        <RailPageScroll
+          className={cn(
+            'min-h-0 flex-1 overflow-auto scrollbar-sleek',
+            // The board is capped at the visible height, so its horizontal scrollbar stays on screen.
+            jiraViewMode === 'board' && 'flex flex-col'
+          )}
+        >
           {jiraViewMode === 'list' ? (
             <TaskPageJiraSortControls
               columns={jiraColumns}

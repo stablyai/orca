@@ -2,6 +2,7 @@
 // sign-in flows a client starts here. Only the client that started a flow can see or answer it.
 import { googleClientView, type GoogleClientView } from '../../shared/google/google-client-config'
 import { googleClientFile, parseGoogleClientFile } from './google-client-file'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   GoogleAccountView,
   GoogleClientKeyState,
@@ -103,7 +104,7 @@ export class GoogleConnect {
           }
           return googleCallbackQuery(address, googlePromptExpectation(prompt))
         },
-        describeFailure: (message) => ({ error: message.slice(0, 600) }),
+        describeFailure: (message) => ({ error: sliceAtCodeUnitLimit(message, 600) }),
         busyMessage:
           'A Google sign-in is already running on this computer. Finish or cancel it first.',
         // Google's page is often finished at this computer while the phone that started it sleeps; its

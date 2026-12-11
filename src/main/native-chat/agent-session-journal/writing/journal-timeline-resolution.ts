@@ -59,6 +59,8 @@ type TimelineItemResolution =
       keepsSavedCall?: true
     }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  /** Written only over its own row still there: a late addition that a rewind since may have cut. */
+  | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
   | {
       kind: 'literal-if-absent'
@@ -158,6 +160,8 @@ function resolveTimelineItem(
   switch (resolution.kind) {
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
+    case 'literal-if-present':
+      return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
     case 'literal-if-absent':
       return view.item(resolution.absentItemId)
         ? nothing
@@ -269,12 +273,14 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   // Its name is a fallback, but a given input stands.
   const input = body.input ?? saved.input
   const images = body.outputImagePaths ?? saved.outputImagePaths
+  const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
     ...body,
     name: saved.name,
     input,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {})
+    ...(images ? { outputImagePaths: images } : {}),
+    ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }
 }

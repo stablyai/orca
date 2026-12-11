@@ -150,7 +150,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
 }
 
-function formatAttachmentPreviewError(message: string, t: Translate): string {
+export function formatAttachmentPreviewError(message: string, t: Translate): string {
   switch (message) {
     case 'Unreadable attachment reply. Try again.':
       return t(

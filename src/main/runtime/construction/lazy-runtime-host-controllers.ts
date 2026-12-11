@@ -13,13 +13,13 @@ function createLazyController<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | null = null
   return () => {
     if (!promise) {
-      const pending = load()
-      promise = pending.catch((error: unknown) => {
+      const pending = load().catch((error: unknown) => {
         if (promise === pending) {
           promise = null
         }
         throw error
       })
+      promise = pending
     }
     return promise
   }

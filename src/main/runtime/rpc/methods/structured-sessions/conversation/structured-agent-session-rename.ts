@@ -35,7 +35,7 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
       if (!result) {
         throw new Error('agent_session_identity_required')
       }
-      return result
+      return { name: result.name, applied: result.applied }
     }
   })
 ]

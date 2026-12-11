@@ -14,6 +14,7 @@ import {
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   hasCrossProcessAntigravityCredentialSwitch,
   waitForAntigravityCredentialSwitchSettlement
@@ -120,6 +121,7 @@ export async function agyDiscoveryHomeArgs(
       }
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
+    await shareAntigravityInstallationId(from, target)
     const tokenSource = join(from, 'antigravity-oauth-token')
     await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(async (error) => {
       if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {

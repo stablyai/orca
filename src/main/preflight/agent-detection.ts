@@ -11,7 +11,6 @@ import { getAzureDevOpsAuthStatus } from '../azure-devops/client'
 import { getBitbucketAuthStatus } from '../bitbucket/client'
 import { getGiteaAuthStatus } from '../gitea/client'
 import { _resetKnownHostsCache } from '../gitlab/projects/gitlab-known-host-probe'
-import { mergePersistedWindowsPathAsync } from '../pty/environment/windows-environment-path'
 import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
 import {
   getPreflightWslTarget,
@@ -22,7 +21,7 @@ import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl
 import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
+import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
 import { isCliSelectionStale } from '../ipc/command-path/command-path-resolver'
 import {
   findRunnableLocalCommand,
@@ -299,14 +298,10 @@ async function executePreflightCheck(
     // Mounts and polls must not start a stopped distro (E9); window focus and retry clicks wake it.
     await assertWslDistroRunningForExec(wslTarget.distro)
   }
-  if (process.platform === 'win32' && !wslTarget) {
-    await mergePersistedWindowsPathAsync(process.env, { forceRefresh: force })
-  } else if (process.platform !== 'win32') {
-    // A CLI installer may have added its directory to the login shell since the last probe.
-    const retryUnavailableCli =
-      previousLocalStatus?.gh.installed === false || previousLocalStatus?.glab?.installed === false
-    await hydrateShellPathForAgentDetection(context, force || (retryUnavailableCli && 'if-idle'))
-  }
+  // A CLI installer may have added its directory to the PATH since the last probe.
+  const retryUnavailableCli =
+    previousLocalStatus?.gh.installed === false || previousLocalStatus?.glab?.installed === false
+  await refreshAgentCommandSearchPath(force || (retryUnavailableCli && 'if-idle'), context)
 
   if (force) {
     // Refresh GitLab host discovery too, or self-hosted login stays invisible until relaunch.

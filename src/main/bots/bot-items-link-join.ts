@@ -1,7 +1,12 @@
 // An item's links joined with live state, read-only: each linked Dispatch by its lineage's newest
 // worker with its times and report, PRs and issues from the host's GitHub caches (PRs with the cache's
 // own read time).
-import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import {
+  EVENT_ONLY_SCHEDULE,
+  hasAutomationSchedule,
+  type AutomationEventTrigger
+} from '../../shared/automation-event-triggers'
+import { waitRunsAt } from '../../shared/automation-once'
 import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
@@ -23,7 +28,11 @@ type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: numbe
 export type BotItemGitHubCache = () => { pr: CacheRecord<PRInfo>; issue: CacheRecord<IssueInfo> }
 
 /** The host's automations, read on use. */
-export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled' | 'on'>[]
+export type BotItemAutomations = () => readonly (Pick<
+  Automation,
+  'id' | 'name' | 'enabled' | 'on'
+> &
+  Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>)[]
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -253,12 +262,14 @@ export class BotItemLinkJoin {
         const automation = automationsById
           ? automationsById.get(link.ref)
           : this.automations().find((entry) => entry.id === link.ref)
+        const wakesAt = automation?.enabled === true ? automationWakesAt(automation) : undefined
         return {
           kind: 'automation',
           ref: link.ref,
           name: automation?.name ?? null,
           active: automation?.enabled === true,
-          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {})
+          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {}),
+          ...(wakesAt !== undefined ? { wakesAt } : {})
         }
       }
     }
@@ -284,4 +295,24 @@ function labelTrigger(trigger: AutomationEventTrigger): AutomationLabelTrigger {
     event: trigger.event,
     ...('subject' in trigger && trigger.subject ? { subject: trigger.subject } : {})
   }
+}
+
+function automationWakesAt(
+  automation: Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>
+): number | undefined {
+  if (automation.once) {
+    const due = waitRunsAt(automation)
+    return due !== undefined && Number.isFinite(due) && due > 0 ? due : undefined
+  }
+  if (
+    typeof automation.dtstart === 'number' &&
+    hasAutomationSchedule({ dtstart: automation.dtstart }) &&
+    typeof automation.nextRunAt === 'number' &&
+    Number.isFinite(automation.nextRunAt) &&
+    automation.nextRunAt > 0 &&
+    automation.nextRunAt < EVENT_ONLY_SCHEDULE.dtstart
+  ) {
+    return automation.nextRunAt
+  }
+  return undefined
 }

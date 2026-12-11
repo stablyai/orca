@@ -433,3 +433,14 @@ it('answers a teammate’s agent update with their own copy, never the share lis
   expect(answer.bot).not.toHaveProperty('shares')
   expect(answer.bot.chatSessionId).toBe('mates-home')
 })
+
+it('holds a teammate’s Slack member lookup to the shared agent’s own Slack workspaces', async () => {
+  expect(
+    await refusalOf('bots.slack.members', { botId: AGENT.id, teamId: 'T-OTHER', query: 'a' })
+  ).toBe('refused')
+  for (const teamId of ['T1', 'T2', undefined]) {
+    expect(
+      await refusalOf('bots.slack.members', { botId: AGENT.id, teamId, query: 'a' })
+    ).toBeNull()
+  }
+})

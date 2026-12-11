@@ -1,4 +1,5 @@
 export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
+export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
 
 /** A structured chat's draft belongs to its conversation, so it outlives the tab showing it. */
 export function structuredAgentSessionDraftScopeKey(sessionId: string): string {
@@ -10,6 +11,14 @@ export function structuredAgentSessionIdOfDraftScope(scopeKey: string): string |
   return scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX)
     ? scopeKey.slice(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX.length)
     : null
+}
+
+/** Whether a draft scope stages client-local attachments and uploads them in the background. */
+export function nativeChatDraftScopeSupportsStagedRemoteUploads(scopeKey: string): boolean {
+  return (
+    structuredAgentSessionIdOfDraftScope(scopeKey) !== null ||
+    scopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
+  )
 }
 
 /** A pane key is `<tabId>:<leaf>`; the leaf is a UUID, while a tab id may hold ':' itself. */

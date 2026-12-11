@@ -28,6 +28,8 @@ vi.mock('@/components/bots/hand-to-bot/hand-to-bot-open', () => ({
   useHandToBotRequest: () => null
 }))
 vi.mock('@/components/bots/slack/SlackSetupMount', () => ({ SlackSetupMount: () => null }))
+vi.mock('@/components/bots/discord/DiscordSetupMount', () => ({ DiscordSetupMount: () => null }))
+vi.mock('@/components/bots/telegram/TelegramSetupMount', () => ({ TelegramSetupMount: () => null }))
 vi.mock('@/components/right-sidebar/visibility/right-sidebar-visibility', () => ({
   showsFloatingRightSidebarToggle: () => false
 }))

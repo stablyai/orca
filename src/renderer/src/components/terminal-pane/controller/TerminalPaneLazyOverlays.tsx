@@ -9,6 +9,8 @@ import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/work
 import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { paneHostConnectTarget } from './pane-host-connect-target'
+import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
 const AgentSessionContinuationDialog = lazy(() =>
@@ -89,6 +91,14 @@ export function TerminalPaneLazyOverlays({
   const awaitingConnect = useAppStore((s) =>
     selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
   )
+  // Read only while an error shows: a share project's missing distro gets its own next steps.
+  const wslBridgeDistro = useAppStore((s) => {
+    const worktree =
+      visibleTerminalError && controller.worktreeId
+        ? findWorktreeById(s, controller.worktreeId)
+        : null
+    return worktree ? (parseWslUncPath(worktree.path)?.distro ?? null) : null
+  })
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -142,6 +152,7 @@ export function TerminalPaneLazyOverlays({
                 onOpenNewTerminal={() => void openTerminalBesideTab(tabId)}
                 onClosePane={() => handleRequestClosePane(activePane.id)}
                 onConnectHost={connectHost}
+                wslBridgeDistro={wslBridgeDistro}
               />
             </Suspense>,
             activePane.container,

@@ -58,10 +58,15 @@ export type TabContentReplacement = {
 
 export type LayoutGroup = { id: string; tabOrder: string[] }
 
-/** An open editor file minus its unsaved draft (the view's) and what its tab and workspace hold. */
+/** An open editor file minus its unsaved draft (the view's), what its tab and workspace hold, and the untitled flags no layout command clears. */
 export type LayoutEditorFile = Omit<
   PersistedOpenFile,
-  'dirtyDraftContent' | 'lastKnownDiskSignature' | 'isPreview' | 'worktreeId'
+  | 'dirtyDraftContent'
+  | 'lastKnownDiskSignature'
+  | 'isPreview'
+  | 'worktreeId'
+  | 'isUntitled'
+  | 'deleteUntouchedOnClose'
 >
 
 /** A browser tab minus the live page state its host view reports. */

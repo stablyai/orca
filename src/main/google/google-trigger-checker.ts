@@ -281,7 +281,9 @@ export class GoogleTriggerChecker {
     }
     const dueAt = calendarDueAt(target.rule, event)
     const runEvent = calendarRunEvent(target, event)
-    if (dueAt <= now) {
+    // Measured after the reads, so their time comes off the wait instead of making the run late.
+    const wait = dueAt - this.deps.now()
+    if (wait <= 0) {
       await this.fire(target, runEvent)
       return
     }
@@ -296,7 +298,7 @@ export class GoogleTriggerChecker {
       return runCurrentCalendarTimer(this.deps, expected, () =>
         this.stopped ? undefined : this.fire(target, runEvent)
       )
-    }, dueAt - now)
+    }, wait)
     timer.unref?.()
     this.timers.set(id, { timer, target: expected })
   }

@@ -3,6 +3,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import {
+  agyRecordedSlashCommandPrompt,
   digestAntigravityText,
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
@@ -54,6 +55,7 @@ type JournalTurnBuilder = {
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
+  sentMidTurn?: boolean
 }
 
 function isFoldableSelfOpenedTurn(
@@ -212,7 +214,11 @@ export async function buildAntigravityJournalTurns(input: {
         endPosition: associated
           ? maxJournalPosition(item, associated)
           : positionOfJournalItem(item),
-        turnItemIds: new Set<string>(associated ? [associated.itemId] : [])
+        turnItemIds: new Set<string>(associated ? [associated.itemId] : []),
+        sentMidTurn:
+          scopedCandidate?.userItemId !== undefined &&
+          scopedCandidate.userItemId !== scopedCandidate.itemId &&
+          scopedCandidate.userItemId !== item.itemId
       }
       builders.push(entry)
       if (associated) {
@@ -275,12 +281,17 @@ export async function buildAntigravityJournalTurns(input: {
       .map((entry) => {
         const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
         const normalizedUser = normalizeAntigravityText(entry.userText)
+        const agyPrompt = agyRecordedSlashCommandPrompt(normalizedUser)
         const hasAssistText = joinedAssist.length > 0
         const importedOnly = entry.importedOnly && entry.turnItemIds.size === 0
         return {
           userItemId: entry.userItemId,
           userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
           userTextLength: normalizedUser.length,
+          agyRecordedPrompt:
+            agyPrompt === null
+              ? null
+              : { digest: digestAntigravityText(agyPrompt), length: agyPrompt.length },
           userTextEmpty: normalizedUser.length === 0,
           hasNonText: entry.hasNonText,
           importedOnly,
@@ -288,7 +299,8 @@ export async function buildAntigravityJournalTurns(input: {
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
           startPosition: entry.startPosition,
           endPosition: entry.endPosition,
-          turnItemIds: entry.turnItemIds
+          turnItemIds: entry.turnItemIds,
+          unansweredSteer: entry.sentMidTurn === true && !hasAssistText
         }
       })
   }

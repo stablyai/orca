@@ -52,8 +52,12 @@ export function createAutomationRunWriter(
     automationId: string,
     run: AutomationRun | null
   ): Promise<AutomationRun | null> => {
-    if (run) {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    if (!run || (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run))) {
+      return run
+    }
+    markAutomationRunUnflushed(run)
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    if (clearAutomationRunUnflushed(run)) {
       announce(automationId, 'run')
     }
     return run

@@ -48,7 +48,8 @@ type Watched = {
   opening: Set<string>
   /** This connection's read of the daemon's token, shared by every connection it opens. */
   token: Promise<string> | null
-  /** Relay ends heard while a serve is asked: its reply may still list them. */
+  /** Relay ends heard while a serve is asked: its reply may still list them. Overlapping serves
+   *  share it, so an older reply landing after a newer serve was asked restores no ended relay. */
   ended: Set<string> | null
   /** The wait before a failed serve is asked again, and that retry while it waits. */
   retryMs: number
@@ -234,9 +235,8 @@ export class ToolRelayFronts {
       return watched.served
     }
     watched.servedConnection = watched.connection
-    const ended = new Set<string>()
-    watched.ended = ended
-    const served = client
+    const ended = (watched.ended ??= new Set<string>())
+    const served: Promise<void> = client
       .request<ToolRelayFrontServeResult>(
         'toolRelayFrontServe',
         undefined,
@@ -253,7 +253,7 @@ export class ToolRelayFronts {
         this.adopt(client, live)
       })
       .finally(() => {
-        if (watched.ended === ended) {
+        if (watched.served === served) {
           watched.ended = null
         }
       })
@@ -267,7 +267,8 @@ export class ToolRelayFronts {
       () => {
         // A failed serve is asked again by the next launch or hello, and meanwhile a few times on
         // its own (backing off), so agents kept under an older daemon start needn't wait for one.
-        if (watched.servedConnection !== watched.connection) {
+        // A serve a newer one replaced leaves the newer one's state alone.
+        if (watched.served !== served || watched.servedConnection !== watched.connection) {
           return
         }
         watched.servedConnection = null

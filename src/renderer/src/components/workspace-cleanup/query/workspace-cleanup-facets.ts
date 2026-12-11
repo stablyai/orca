@@ -155,7 +155,7 @@ export function buildWorkspaceCleanupFacets(
     gitState: getWorkspaceCleanupGitState(candidate),
     upstreamAhead: toFiniteOrNull(candidate.git.upstreamAhead),
     upstreamBehind: toFiniteOrNull(candidate.git.upstreamBehind),
-    isPrunable: worktree?.prunable ?? false,
+    isPrunable: (worktree?.prunable ?? false) || candidate.git.missingCheckout === true,
     isLocked: worktree?.locked ?? false,
     review,
     reviewState: review.hasReview ? (review.state ?? 'unknown') : null,

@@ -5,7 +5,12 @@ import { connectedRelayClient } from './provider-relay-connected-client'
 import { provenGone } from './provider-relay-exit-probes'
 import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import {
+  keptProviderRelayAttachable,
+  keptProviderRelayOutstanding
+} from './provider-relay-launch-inventory'
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
+import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import type { ProviderRelayLaunch } from './provider-relay-launch'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
@@ -21,6 +26,8 @@ type UnattachedSpawn = {
   /** Fenced durable attempts require daemon tree proof rather than root-PID-only fallback. */
   fenced?: boolean
 }
+
+const SETTLE_TREE_WAIT_MS = 3_000
 
 /** Agents a daemon spawned whose first attach failed, until proven gone; at most one per chat. */
 const unattached = new Map<string, UnattachedSpawn>()
@@ -101,7 +108,16 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
     if (!listed || listedBy !== instance) {
       return false
     }
-    const info = listed.relays.find((relay) => relay.relayId === relayId)
+    const found = listed.relays.find((relay) => relay.relayId === relayId)
+    const info =
+      found && spawn.fenced
+        ? await settleEndedProviderRelayTree(
+            found,
+            localProcess(spawn.pid, spawn.startedAtMs),
+            SETTLE_TREE_WAIT_MS,
+            { client, instance }
+          )
+        : found
     if (
       !info &&
       listed.daemonInstance === instance &&
@@ -109,7 +125,13 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
     ) {
       settleProviderRelay(instance, relayId)
     }
-    return !info || (info.exit !== null && info.treeCloseUnproven !== true)
+    const reportsOutputEnded = listed.closesFinishedRelays === true
+    return (
+      !info ||
+      (!keptProviderRelayOutstanding(info) &&
+        !keptProviderRelayAttachable(info, reportsOutputEnded, instance) &&
+        (!spawn.fenced || info.treeCloseUnproven !== true))
+    )
   }
   if (spawn.fenced) {
     return false

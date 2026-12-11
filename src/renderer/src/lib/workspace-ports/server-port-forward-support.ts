@@ -4,6 +4,7 @@ import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getOrcadSshDeployment,
+  isWslHostRuntimeEnvironment,
   type OrcadDeploymentLink
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
@@ -26,6 +27,14 @@ export function serverSshForwardTargetId(environmentId: string): string | null {
     (candidate) => candidate.id === environmentId
   )
   return (environment && getOrcadSshDeployment(environment)?.sshTargetId) || null
+}
+
+/** A WSL distro of this computer added as a host; its loopback can be Windows' own. */
+export function serverIsWslHost(environmentId: string): boolean {
+  const environment = readOwnerState?.()?.runtimeEnvironments?.find(
+    (candidate) => candidate.id === environmentId
+  )
+  return environment ? isWslHostRuntimeEnvironment(environment) : false
 }
 
 /** Whether this desktop can forward an SSH host's localhost ports over its own connection to it. */

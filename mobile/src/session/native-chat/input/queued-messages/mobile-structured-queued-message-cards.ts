@@ -1,5 +1,6 @@
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -51,9 +52,14 @@ function queuedMessageCardCaption(
         : "Couldn't send — tap Send to retry"
     // The phone draws no card for a send still on its way.
     case 'sending':
+      return null
     case 'turn':
     case 'queue-paused':
-      return null
+      return card.switchesTo
+        ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+            agent: mobileTuiAgentLabel(card.switchesTo)
+          })
+        : null
   }
 }
 
@@ -63,6 +69,7 @@ export function mobileQueuedMessageCards(
   t: Translate,
   facts: {
     agentWorking?: boolean
+    chatAgent?: string
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]

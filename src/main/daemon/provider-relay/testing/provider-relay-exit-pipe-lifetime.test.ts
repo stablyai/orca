@@ -359,7 +359,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
         return { server, accepted }
       })
     )
-    const exitHook: { fn: ((code: number) => void) | null } = { fn: null }
+    const exitHook: { fn: ((code: number, releasedAtMs?: number) => void) | null } = { fn: null }
     const api: WindowsJobObjectApi = {
       createKillOnCloseJob: () => ({}),
       assignProcessToJob: () => true,
@@ -419,7 +419,9 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     expect(managed.child.stdin.destroyed).toBe(true)
 
     // Root exits while surviving descendants still hold stdoutPeer and stderrPeer open.
-    exitHook.fn?.(0)
+    expect(spawned!.handleReleasedAtMs()).toBeNull()
+    exitHook.fn?.(0, 12_345)
+    expect(spawned!.handleReleasedAtMs()).toBe(12_345)
     await vi.waitFor(() => expect(relay.stdoutEnded).toBe(true), { timeout: 2_000 })
     await relay.dispose()
 

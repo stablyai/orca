@@ -46,6 +46,13 @@ describe('composer Markdown syntax', () => {
     expect(styled('progress\r# done').marks).toEqual([])
   })
 
+  it('ignores setext underlines so a dash below text stays plain or becomes a rule', () => {
+    expect(styled('concerns\n-').lines).toEqual([])
+    expect(styled('concerns\n- ').lines).toEqual([])
+    expect(styled('concerns\n=').lines).toEqual([])
+    expect(styled('concerns\n---').lines).toEqual(['1:rule'])
+  })
+
   it('leaves an unclosed fence and its body plain instead of framing or parsing them as Markdown', () => {
     expect(styled('t\n```ts\nt')).toMatchObject({ code: [], marks: [], lines: [] })
     expect(styled('```py\n# comment\ndef __init__(self, *a, **kw):')).toMatchObject({

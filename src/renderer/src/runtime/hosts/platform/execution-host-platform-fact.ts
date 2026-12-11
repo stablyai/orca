@@ -21,4 +21,6 @@ export type ExecutionHostPlatformFact =
         | 'updateServer'
         | 'refreshProjects'
       pending?: boolean
+      /** What to do, when this host says more than its recovery kind does (a relayed WSL host). */
+      recoveryMessage?: string
     }

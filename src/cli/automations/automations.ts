@@ -21,8 +21,10 @@ import {
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,
+  getOptionalPromptFlag,
   getOptionalStringFlag,
   getPresentStringFlag,
+  getPromptFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -39,9 +41,7 @@ import { getExplicitTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
-  getOptionalPromptFlag,
   getOptionalProviderFlag,
-  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
   getScheduleFlag,

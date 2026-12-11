@@ -13,7 +13,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
-import { wslMoveAutoMovesBridgeProjects } from '../../../../../../shared/wsl-move/wsl-move-rollout-stage'
+import { useAppStore } from '@/store'
+import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import {
+  useWslMoveOrchestratorStatus,
+  wslMoveOrchestratorRecordFor
+} from '../../../wsl-move/wsl-move-orchestrator-status'
+import { wslAddHostSaysAutoMove } from './wsl-host-auto-move-copy'
 import {
   canAddWslDistro,
   hasWsl2Distro,
@@ -52,12 +58,25 @@ export function AddWslHostFormPanel({
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const autoMovesBridgeProjects = useAppStore((s) => s.wslMoveAutoMovesBridgeProjects)
+  const optedIn = useWslHostsAcceptNewWork()
+  const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
+  const moveChoicesLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   const selected = distros.find((distro) => distro.name === selectedDistro)
   // The closed select hides each row's reason, so the first WSL 1 distro's is repeated below it.
   const wsl1Distro = distros.find((distro) => distro.version === 1)
   const noWsl2Distros = !loading && !serverFilesMissing && !error && !hasWsl2Distro(distros)
   const stopped = selected?.state === 'stopped' && canAddWslDistro(selected)
   const unverifiable = selected?.state === 'unverifiable' && canAddWslDistro(selected)
+  // Only a chosen distro that never answered no may be promised an automatic move.
+  const saysAutoMove =
+    selectedDistro !== '' &&
+    wslAddHostSaysAutoMove({
+      autoMovesBridgeProjects,
+      optedIn,
+      choicesLoaded: moveChoicesLoaded,
+      record: wslMoveOrchestratorRecordFor(moveRecords, selectedDistro)
+    })
   return (
     <>
       <DialogHeader>
@@ -65,7 +84,7 @@ export function AddWslHostFormPanel({
           {t('auto.components.sidebar.AddWslHostFormPanel.title', 'Add WSL distro')}
         </DialogTitle>
         <DialogDescription>
-          {wslMoveAutoMovesBridgeProjects()
+          {saysAutoMove
             ? t(
                 'auto.components.sidebar.AddWslHostFormPanel.descriptionAutoMove',
                 'Git, files and terminals run natively in Linux. Your WSL projects move here once their terminals are idle.'

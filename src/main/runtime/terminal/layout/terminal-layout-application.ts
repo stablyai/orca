@@ -182,8 +182,25 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     }
   }
 
+  protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
+    if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
+      this.mobileDisplayModes.delete(ptyId)
+    } else if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
+      this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
+    }
+  }
+
+  protected clearDesktopRestoreHoldForExplicitMobileOpen(ptyId: string): void {
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop-restore-hold') {
+      this.mobileDisplayModes.delete(ptyId)
+    }
+  }
+
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
-    return this.mobileDisplayModes.get(ptyId) ?? this.getDefaultMobileDisplayMode(ptyId)
+    const stored = this.mobileDisplayModes.get(ptyId)
+    return stored === 'desktop-restore-hold'
+      ? 'desktop'
+      : (stored ?? this.getDefaultMobileDisplayMode(ptyId))
   }
 
   // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that

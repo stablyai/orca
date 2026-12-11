@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, posix } from 'node:path'
 import {
   isWslUncPath,
+  normalizeWindowsTranscriptPath,
   parseWslUncPath,
   toWindowsWslPath
 } from '../../../shared/file-access/wsl-paths'
@@ -48,7 +49,11 @@ export function needsWslHostResolution(
   path: string,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return needsWslHostTranslation(path, platform) || (platform === 'win32' && isWslUncPath(path))
+  const normalized = normalizeWindowsTranscriptPath(path, platform)
+  return (
+    needsWslHostTranslation(normalized, platform) ||
+    (platform === 'win32' && isWslUncPath(normalized))
+  )
 }
 
 export type WslTranscriptResolutionSnapshot = {
@@ -201,18 +206,18 @@ export async function toHostReadableTranscriptPath(
   transcriptPath: string,
   deps: HostReadableTranscriptPathDeps = {}
 ): Promise<string | null> {
-  const path = transcriptPath.trim()
+  const platform = deps.platform ?? process.platform
+  const path = normalizeWindowsTranscriptPath(transcriptPath, platform)
   if (!path) {
     return null
   }
   deps.signal?.throwIfAborted()
   const pathExists =
     deps.pathExists ?? ((candidate: string) => pathExistsAsync(candidate, deps.signal))
-  const platform = deps.platform ?? process.platform
   const exactWslDistro = deps.wslDistro?.trim()
   if (platform === 'win32' && exactWslDistro) {
     const parsedUnc = parseWslUncPath(path)
-    if (parsedUnc && parsedUnc.distro !== exactWslDistro) {
+    if (parsedUnc && parsedUnc.distro.toLowerCase() !== exactWslDistro.toLowerCase()) {
       return null
     }
     const candidate = needsWslHostTranslation(path, platform)

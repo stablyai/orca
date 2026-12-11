@@ -16,8 +16,33 @@ import type { ProviderAccountRuntimeView } from '../../provider-accounts/provide
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
+import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
 import type { AccountsPaneOrder } from './accounts-pane-order'
-import type { AccountsPanePaused } from './account-pause-button'
+
+export type AccountsPanePaused = {
+  isPaused: (provider: AutomaticAccountSwitchProvider, id: string) => boolean
+  toggle: (provider: AutomaticAccountSwitchProvider, id: string) => void
+}
+
+export type AccountsPaneCodexResetAction = {
+  canRedeem: boolean
+  creditCount: number
+  isRedeeming: boolean
+  /** Account id that owns the active or failed reset so progress never appears on another card. */
+  redeemingAccountId?: string | null
+  failed: boolean
+  tooltip?: string
+  onReset: (accountId: string) => void
+}
+
+export type AccountsPaneUsageActions = {
+  refreshingClaude: boolean
+  refreshingCodex: boolean
+  refreshClaude: () => void
+  refreshCodex: () => void
+  claudeReset?: AccountsPaneCodexResetAction | null
+  codexReset?: AccountsPaneCodexResetAction | null
+}
 
 export type AccountsPaneProps = {
   settings: GlobalSettings
@@ -53,6 +78,20 @@ export type RenameAccountTarget = {
   email: string
   displayName: string | null
   runtime: ProviderAccountRuntimeView
+}
+
+export function renameTargetFor(
+  provider: RenameAccountTarget['provider'],
+  account: { id: string; email: string; displayName?: string },
+  runtime: ProviderAccountRuntimeView
+): RenameAccountTarget {
+  return {
+    provider,
+    id: account.id,
+    email: account.email,
+    displayName: account.displayName ?? null,
+    runtime
+  }
 }
 
 export type ProviderAccountVisibilityOptions = {
@@ -103,6 +142,7 @@ export type AccountsPaneSectionModel = {
   visibleClaudeAccounts: ClaudeRateLimitAccountsState['accounts']
   systemClaudeActive: boolean
   setRemoveClaudeTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
+  renameTarget?: RenameAccountTarget | null
   setRenameTarget: Dispatch<SetStateAction<RenameAccountTarget | null>>
   renameAccount: (target: RenameAccountTarget, displayName: string) => Promise<void>
   /** `provider:id` of accounts with a rename in flight. */
@@ -129,6 +169,7 @@ export type AccountsPaneSectionModel = {
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
   codexAccountUsage: ObservedAccountUsage
+  usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
   runCodexAccountAction: CodexAccountActionRunner
   recordOpenCodeSettingEdit: (field: 'cookie' | 'workspaceId' | 'apiKey') => void

@@ -51,7 +51,7 @@ export function NativeChatEventIcon({
           )}
         >
           {badge === 'running' || badge === 'working' ? (
-            <AgentWorkingSpinner className="size-[7px] border-[1.5px]" />
+            <AgentWorkingSpinner size={7} />
           ) : badge === 'failed' ? (
             <span className="flex size-2 items-center justify-center rounded-full bg-destructive text-chat-pane">
               <X className="size-1.5" strokeWidth={4} aria-hidden />

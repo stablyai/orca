@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { connectorTripErrorMessage } from '@/components/bots/connector-trip-copy'
 import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
+import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import { refreshBotGitHub } from '@/lib/bot-github-state'
 import { refreshBotLinear } from '@/lib/bot-linear-state'
 import {
@@ -15,12 +16,14 @@ import {
   useConnectorConnect
 } from '@/lib/connector-connect-state'
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
+import { BOT_DISCORD_OFF } from '../../../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
-import type {
-  ConnectorLink,
-  ConnectorLinkSource
+import {
+  CONNECTOR_LINK_SOURCES,
+  type ConnectorLink,
+  type ConnectorLinkSource
 } from '../../../../../../shared/connectors/connector-links-contract'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -45,11 +48,16 @@ function linksErrorMessage(code: string, hostName: string | null): string {
 
 /** A link or unlink changes what the source's own settings show too. */
 function refreshSource(hostId: ExecutionHostId, source: ConnectorLinkSource): Promise<unknown> {
-  return source === 'linear'
-    ? refreshBotLinear(hostId)
-    : source === 'github'
-      ? refreshBotGitHub(hostId)
-      : Promise.resolve()
+  if (source === 'linear') {
+    return refreshBotLinear(hostId)
+  }
+  if (source === 'github') {
+    return refreshBotGitHub(hostId)
+  }
+  if (source === 'discord') {
+    return refreshBotDiscord(hostId)
+  }
+  return Promise.resolve()
 }
 
 function useTrip(
@@ -68,8 +76,8 @@ function useTrip(
   return {
     waiting: false,
     error: connectorTripErrorMessage(source, view.error, hostName),
-    // A cloud from before Sign in with Slack: no Link to offer until it has one.
-    canLink: view.error !== BOT_SLACK_SIGN_IN_OFF
+    // A cloud from before Sign in with Slack or with Discord off: no Link to offer.
+    canLink: view.error !== BOT_SLACK_SIGN_IN_OFF && view.error !== BOT_DISCORD_OFF
   }
 }
 
@@ -86,10 +94,16 @@ function LinkedAccountsSection({
 }: LinkedAccountsProps): React.JSX.Element | null {
   const t = useTranslate()
   const view = useConnectorLinks(hostId)
+  const discordView = useBotDiscord(hostId)
+  // Linking alone grants no install or turn-on; show whenever cloud Discord is active (one gate to flip if restricted to allowlist).
+  const discordLinkAllowed = discordView.status === 'ready'
+  const rawDiscordTrip = useTrip(hostId, 'discord', hostName)
   const trips = {
     slack: useTrip(hostId, 'slack', hostName),
     github: useTrip(hostId, 'github', hostName),
-    linear: useTrip(hostId, 'linear', hostName)
+    linear: useTrip(hostId, 'linear', hostName),
+    discord:
+      rawDiscordTrip && !discordLinkAllowed ? { ...rawDiscordTrip, canLink: false } : rawDiscordTrip
   } satisfies Record<ConnectorLinkSource, LinkedAccountsTrip>
 
   if (view.status === 'off' || view.status === 'loading') {
@@ -131,8 +145,14 @@ function LinkedAccountsSection({
     await Promise.all([refreshConnectorLinks(hostId), refreshSource(hostId, entry.source)])
   }
 
+  const showDiscord = discordLinkAllowed || view.links.some((entry) => entry.source === 'discord')
+  const sources = showDiscord
+    ? CONNECTOR_LINK_SOURCES
+    : CONNECTOR_LINK_SOURCES.filter((source) => source !== 'discord')
+
   return (
     <LinkedAccountsList
+      sources={sources}
       links={view.links}
       trips={trips}
       onLink={link}

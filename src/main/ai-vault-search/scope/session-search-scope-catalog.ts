@@ -20,7 +20,9 @@ export type SessionSearchScopeCatalog = {
     ProjectHostSetup,
     'projectId' | 'repoId' | 'path' | 'worktreeBasePath'
   >[]
-  worktreeMeta: Readonly<Record<string, Pick<WorktreeMeta, 'projectId' | 'priorWorktreeIds'>>>
+  worktreeMeta: Readonly<
+    Record<string, Pick<WorktreeMeta, 'projectId' | 'priorWorktreeIds' | 'taskFolderRoot'>>
+  >
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>
 }
 

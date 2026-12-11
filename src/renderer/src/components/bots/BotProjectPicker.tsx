@@ -194,7 +194,7 @@ export function BotProjectPicker({
   }
 
   return (
-    <div className="min-w-0">
+    <div className="flex min-w-0 items-center">
       <Popover open={open} onOpenChange={setOpen}>
         {selectedProject ? (
           <span className="inline-flex h-7 max-w-full items-center gap-1 rounded-full border border-border bg-muted/50 pr-1 pl-2.5 text-xs font-medium text-foreground">

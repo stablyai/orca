@@ -2,7 +2,11 @@ import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/cl
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  isReopenedChatTabId,
+  structuredAgentSessionHostTabId
+} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { FocusEditorTabOptions } from '../../client/events/runtime-notifier-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { resolveLocalStructuredSessionSnapshotKey } from '../restoration/mobile-session-structured-alias-merge'
@@ -113,23 +117,29 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     return ids
   }
 
-  hasPublishedStructuredAgentSessionTab(
-    workspaceId: string,
-    sessionId: string,
-    expectedTabId?: string | null
-  ): boolean {
+  private localStructuredSessionSnapshot(
+    workspaceId: string
+  ): RuntimeMobileSessionTabsSnapshot | undefined {
     if (
       !this.mobileSessionTabsByWorktree.has(workspaceId) &&
       this.mobileSessionTabsByWorktree.worktreeIdsForIdentity(workspaceId).size === 0
     ) {
-      return false
+      return undefined
     }
     const snapshotWorktreeId = resolveLocalStructuredSessionSnapshotKey(
       this.mobileSessionTabsByWorktree,
       (id) => this.workspaceSessions.tryGetHostId(id),
       workspaceId
     )
-    const snapshot = this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
+    return this.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
+  }
+
+  hasPublishedStructuredAgentSessionTab(
+    workspaceId: string,
+    sessionId: string,
+    expectedTabId?: string | null
+  ): boolean {
+    const snapshot = this.localStructuredSessionSnapshot(workspaceId)
     const publishedTabId = snapshot ? this.sessionTabIdsOfSnapshot(snapshot).get(sessionId) : null
     if (!publishedTabId) {
       return false
@@ -138,6 +148,26 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       (isReopenedChatTabId(expectedTabId) || isReopenedChatTabId(publishedTabId))
       ? publishedTabId === expectedTabId
       : true
+  }
+
+  /** Whether the chat's tab is the one its workspace has active, as the window last published it. */
+  isActiveStructuredAgentSessionTab(workspaceId: string, sessionId: string): boolean {
+    const snapshot = this.localStructuredSessionSnapshot(workspaceId)
+    return (
+      !!snapshot?.activeTabId &&
+      this.sessionTabIdsOfSnapshot(snapshot).get(sessionId) === snapshot.activeTabId
+    )
+  }
+
+  /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.
+   *  `inPlace` selects it in its own workspace while the window stays where it is. */
+  focusLaunchedChatInHostWindow(
+    worktreeId: string,
+    sessionId: string,
+    options: FocusEditorTabOptions = { userInitiated: true }
+  ): void {
+    const tabId = structuredAgentSessionHostTabId(sessionId)
+    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
   }
 
   currentLocalStructuredSessionPresentation(

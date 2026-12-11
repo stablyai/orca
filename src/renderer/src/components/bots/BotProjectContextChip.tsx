@@ -13,6 +13,7 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import { BotPanelSection } from './BotPanelSection'
 import { BotProjectMark } from './BotProjectPicker'
 
 type BotProjectContextChipProps = {
@@ -21,7 +22,7 @@ type BotProjectContextChipProps = {
   onOpenBotSettings?: () => void
 }
 
-/** Compact ambient pill in the Bot panel header showing the bound Project and opening a context popover. */
+/** Quiet Project section row in the Bot panel showing the bound Project and opening a context popover. */
 export function BotProjectContextChip({
   bot,
   readOnly,
@@ -83,18 +84,21 @@ export function BotProjectContextChip({
   const extraEnvKeys = contextSummary.envKeys.length - shownEnvKeys.length
 
   return (
-    <div className="px-2 pb-1">
+    <BotPanelSection title={t('bots.panel.projectSection', 'Project')}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-accent"
           >
-            <BotProjectMark project={project} />
-            <span className="truncate">{project.displayName}</span>
+            <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+              <BotProjectMark project={project} />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
+              {project.displayName}
+            </span>
             {contextSummary.memberItems.length > 1 ? (
-              <span className="shrink-0 opacity-75">
-                ·{' '}
+              <span className="shrink-0 whitespace-nowrap text-xs leading-5 tabular-nums text-muted-foreground">
                 {t('bots.panel.projectRepoCount', '{{count}} repos', {
                   count: contextSummary.memberItems.length
                 })}
@@ -258,6 +262,6 @@ export function BotProjectContextChip({
           ) : null}
         </PopoverContent>
       </Popover>
-    </div>
+    </BotPanelSection>
   )
 }

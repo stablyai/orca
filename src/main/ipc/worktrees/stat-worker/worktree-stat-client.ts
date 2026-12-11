@@ -203,7 +203,7 @@ export async function readWorktreeStats(
   localQueries ??= import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
   const queries = await localQueries
   hasLocalCheckpoints = true
-  return queries.run(query, --localRevision, signal, client !== undefined).finally(() => {
+  return queries.run(query, --localRevision, signal, true).finally(() => {
     if (localClearGen === gen) {
       hasLocalCheckpoints = true
     } else if ('owner' in query) {

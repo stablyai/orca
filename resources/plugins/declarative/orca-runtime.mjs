@@ -589,6 +589,21 @@ function h(type, props, ...children) {
   return createElement(type, rest, key);
 }
 
+// src/shared/text/surrogate-safe-text-slice.ts
+function sliceAtCodeUnitLimit(value, limit) {
+  if (limit <= 0) {
+    return "";
+  }
+  if (value.length <= limit) {
+    return value;
+  }
+  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit;
+  return value.slice(0, end);
+}
+function isHighSurrogate(code) {
+  return code >= 55296 && code <= 56319;
+}
+
 // src/shared/plugins/declarative/runtime/declarative-evaluate.ts
 var MAX_EVALUATION_DEPTH = 512;
 var MAX_PROP_DEPTH = 40;
@@ -658,7 +673,9 @@ function assertUniqueKeys(children, parent) {
   for (const child of children) {
     if (typeof child !== "string") {
       if (seen.has(child.key)) {
-        throw new Error(`duplicate key "${child.key.slice(0, 64)}" among the children of ${parent}`);
+        throw new Error(
+          `duplicate key "${sliceAtCodeUnitLimit(child.key, 64)}" among the children of ${parent}`
+        );
       }
       seen.add(child.key);
     }
@@ -687,7 +704,7 @@ function evaluateOrcaTree(component, editsSeen = /* @__PURE__ */ new Map()) {
   function hostNode(type, props, key, parentPath, depth) {
     if (!/^[A-Z]/.test(type)) {
       throw new TypeError(
-        `<${type.slice(0, 64)}> is not an Orca component; panels never render DOM`
+        `<${sliceAtCodeUnitLimit(type, 64)}> is not an Orca component; panels never render DOM`
       );
     }
     const path = `${parentPath}/${key}`;
@@ -947,7 +964,7 @@ function createPanelContext(onRetain) {
 // src/shared/plugins/declarative/runtime/declarative-persist-queue.ts
 var PERSIST_DEBOUNCE_MS = 400;
 function createPersistQueue(options) {
-  const pending = /* @__PURE__ */ new Set();
+  const pending = /* @__PURE__ */ new Map();
   let timer = null;
   function flush() {
     if (timer !== null) {
@@ -955,7 +972,7 @@ function createPersistQueue(options) {
       timer = null;
     }
     const entries = [];
-    for (const target of pending) {
+    for (const target of pending.values()) {
       const entry = persistedEntry(target);
       if (!entry) {
         continue;
@@ -974,8 +991,16 @@ function createPersistQueue(options) {
   }
   return {
     add(target) {
-      pending.add(target);
+      const key = persistedEntry(target)?.key;
+      if (key === void 0) {
+        return;
+      }
+      pending.set(key, target);
       timer ??= setTimeout(flush, PERSIST_DEBOUNCE_MS);
+    },
+    holds: (key) => pending.has(key),
+    drop: (key) => {
+      pending.delete(key);
     },
     flush
   };
@@ -987,25 +1012,31 @@ function createDeclarativeStorageSync(options) {
   const loads = /* @__PURE__ */ new Set();
   const writtenSince = /* @__PURE__ */ new Map();
   let generation = 0;
-  function load(key) {
+  function load(key, first) {
     if (!storage2) {
       return;
     }
     const startedAt = generation;
     const task = storage2.get(key).then((value) => {
-      if ((writtenSince.get(key) ?? -1) < startedAt) {
-        applyStorageValue(key, value ?? void 0);
+      if ((writtenSince.get(key) ?? -1) >= startedAt) {
+        return;
       }
+      if (first) {
+        options.queue.drop(key);
+      } else if (options.queue.holds(key)) {
+        return;
+      }
+      applyStorageValue(key, value ?? void 0);
     }).catch(options.report).finally(() => loads.delete(task));
     loads.add(task);
   }
   watchStorageAtoms((key) => {
     generation += 1;
-    load(key);
+    load(key, true);
   });
   const subscription = storage2?.onDidChange(({ key }) => {
     generation += 1;
-    load(key);
+    load(key, false);
   });
   return {
     write(entries) {
@@ -1031,7 +1062,6 @@ function createDeclarativeStorageSync(options) {
   };
 }
 function createDeclarativePersistence(options) {
-  const storageSync = createDeclarativeStorageSync(options);
   const queue = createPersistQueue({
     report: options.report,
     post: (all) => {
@@ -1041,6 +1071,7 @@ function createDeclarativePersistence(options) {
       }
     }
   });
+  const storageSync = createDeclarativeStorageSync({ ...options, queue });
   watchPersistedAtoms(queue.add);
   return {
     flush: queue.flush,

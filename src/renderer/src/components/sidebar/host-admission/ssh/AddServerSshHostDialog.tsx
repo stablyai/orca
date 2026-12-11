@@ -9,6 +9,7 @@ import {
 import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
+import { migrateViewerGroupingOverridesForReadoptions } from './viewer-grouping-override-readoption'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 /** Adds an SSH host to a paired server's own list; nothing is saved on this client. */
@@ -47,8 +48,8 @@ export function AddServerSshHostDialog({
             listTargets: () => listRuntimeEditableSshTargets(environmentId),
             addTarget: ({ target }) => addRuntimeSshTarget(environmentId, target)
           },
-          // The owning server announces re-adopted repositories itself.
-          recordSshRepoReadoptions: () => {},
+          // The owning server announces re-adopted repositories itself; only this viewer's overrides follow here.
+          recordSshRepoReadoptions: migrateViewerGroupingOverridesForReadoptions,
           setSshTargetsMetadata: () => {
             void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
           },

@@ -194,6 +194,11 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
       return t('host.updates.failedManual', 'This computer has to be updated by hand.')
     case 'remote_update_policy_blocked':
       return t('host.updates.failedPolicy', 'This update is not allowed by your update policy.')
+    case 'remote_update_server_policy_blocked':
+      return t(
+        'host.updates.failedServerPolicy',
+        'This server’s administrator policy does not allow this update.'
+      )
     case 'remote_update_version_mismatch':
       return t(
         'host.updates.failedVersionMismatch',

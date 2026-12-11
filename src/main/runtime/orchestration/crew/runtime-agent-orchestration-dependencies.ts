@@ -9,6 +9,10 @@ import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orch
 import { OrcaRuntimeWithPersonSessionTabWrites } from '../../session-tabs/person/person-session-tab-writes'
 import type { ForegroundShellProbe } from '../mailbox/routing/mailbox-delivery-target'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  TerminalIdentityRawInputs,
+  TerminalIdentityReadContext
+} from '../../terminal/query/terminal-identity-read-context'
 
 export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends OrcaRuntimeWithPersonSessionTabWrites {
   abstract retrySleptMailboxWakes(): void
@@ -25,9 +29,49 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
   abstract readonly readObservedAgentStatusPaneIdentityFn: (
     paneKey: string
   ) => ObservedAgentStatusPaneIdentity
+  abstract createTerminalIdentityReadContext(
+    inputs?: TerminalIdentityRawInputs
+  ): TerminalIdentityReadContext
 
   protected agentOrchestrationDependencies(bound?: Partial<RuntimeAgentOrchestrationDependencies>) {
     return {
+      ...(!bound
+        ? {
+            openReadDependencies: () => {
+              const context = this.createTerminalIdentityReadContext()
+              return this.agentOrchestrationDependencies({
+                paneOf: (pty) => context.paneOf(pty),
+                capturePaneOf: () => context.paneOf,
+                issueLeafHandle: (leaf) => this.issueHandle(leaf, context),
+                issuePtyHandle: (pty) => this.issuePtyHandle(pty, context),
+                getWorktreeId: (handle) => this.getTerminalWorktreeIdForHandle(handle, context),
+                getHandleForPaneKey: (pane) => this.getTerminalHandleForPaneKey(pane, context),
+                getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle, context),
+                getDispatchAuthority: (handle) =>
+                  this.getOrchestrationDispatchAuthority(handle, context),
+                getAgentStatusSnapshot: () =>
+                  this.getOrchestrationFleetAgentStatusSnapshot(context),
+                getAgentStatusForPaneKey: (paneKey, contextForPane) =>
+                  (this.publicPaneStatusFn?.(paneKey) ?? []).map((entry) =>
+                    mintAgentStatusFleetEvidence(
+                      entry,
+                      {
+                        getAgentStatusTerminalHandleForPaneKey: (pane) =>
+                          this.getTerminalHandleForPaneKey(pane, context) ?? undefined,
+                        getTerminalProcessIncarnation: (handle) =>
+                          this.getTerminalProcessIncarnation(handle, context),
+                        getAgentStatusOrchestrationContextForPaneKey:
+                          contextForPane ??
+                          ((pane) => this.getAgentStatusOrchestrationContextForPaneKey(pane))
+                      },
+                      this.readObservedAgentStatusPaneIdentityFn(paneKey)
+                    )
+                  ),
+                getSessionRecords: () => readAgentOrchestrationProjectionRecords(context)
+              })
+            }
+          }
+        : {}),
       captureTerminalCandidates: () =>
         captureOrchestrationTerminalCandidates({
           leaves: this.leaves,

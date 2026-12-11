@@ -20,6 +20,8 @@ import {
   setTerminalAutoRestoreFitMsForHost
 } from '../src/terminal/viewport/terminal-auto-restore-fit-state'
 import { useTerminalFontSettings } from '../src/terminal/preferences/use-terminal-font-settings'
+import { useTerminalPredictiveEchoSettings } from '../src/terminal/preferences/use-terminal-predictive-echo-settings'
+import { useTerminalPredictiveEchoSettingsUi } from '../src/terminal/preferences/settings/TerminalPredictiveEchoSettingsSection'
 import {
   terminalFontLabel,
   terminalPointsLabel
@@ -143,6 +145,8 @@ export default function TerminalSettingsScreen() {
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
 
   const fontSettings = useTerminalFontSettings()
+  const predictiveEchoSettings = useTerminalPredictiveEchoSettings()
+  const predictiveEchoUi = useTerminalPredictiveEchoSettingsUi(predictiveEchoSettings)
   const window = useWindowDimensions()
   const fontValue = `${terminalFontLabel(fontSettings.fontStyle.font, t)}, ${terminalPointsLabel(
     terminalFontPxForScale(fontSettings.textScale),
@@ -200,19 +204,22 @@ export default function TerminalSettingsScreen() {
       title={t('app.terminalSettings.title', 'Terminal')}
       onBack={() => router.back()}
       overlays={
-        <PickerModal<RestoreValue>
-          visible={pickerHost != null}
-          title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
-          subtitle={pickerHost?.name}
-          options={autoRestoreFitOptions(t)}
-          selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
-          onSelect={(v) => {
-            if (pickerHost) {
-              void selectValue(pickerHost.id, v)
-            }
-          }}
-          onClose={() => setPickerHostId(null)}
-        />
+        <>
+          <PickerModal<RestoreValue>
+            visible={pickerHost != null}
+            title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
+            subtitle={pickerHost?.name}
+            options={autoRestoreFitOptions(t)}
+            selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
+            onSelect={(v) => {
+              if (pickerHost) {
+                void selectValue(pickerHost.id, v)
+              }
+            }}
+            onClose={() => setPickerHostId(null)}
+          />
+          {predictiveEchoUi.overlays}
+        </>
       }
     >
       <View style={styles.preview}>
@@ -239,6 +246,8 @@ export default function TerminalSettingsScreen() {
           onPress={() => router.push('/terminal-keys')}
         />
       </SettingsSection>
+
+      {predictiveEchoUi.section}
 
       <SettingsSection
         title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}

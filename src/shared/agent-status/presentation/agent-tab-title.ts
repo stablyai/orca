@@ -4,6 +4,8 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
 export const GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT = 512
 
+export const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B]+/u
+
 const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^(?:can|could|would)\s+you(?:\s+please)?\s+/i,
   /^please(?:\s+|$)/i,
@@ -77,9 +79,11 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/[`*_~#>[\]{}()]/g, ' ')
-    .replace(/^(?:issue|task|bug|feature|pr)\s*(?:#?\d+)?\s*[:-]\s*/i, '')
-    // A leading full-width mark would otherwise leave the first clause empty.
-    .replace(/^[\s\u3002\uFF61\uFF01\uFF1F\uFF1B]*[\u3002\uFF61\uFF01\uFF1F\uFF1B]/u, '')
+    // Leading URLs, blank lines, or sentence marks would otherwise leave the first clause empty.
+    .replace(LEADING_CLAUSE_PUNCT_RE, '')
+    // A '-' separates only when it does not join a word, so 'feature-flags' keeps its prefix.
+    .replace(/^(?:issue|task|bug|feature|pr)\s*(?:#?\d+)?\s*(?::|\s-|-\s)\s*/i, '')
+    .replace(LEADING_CLAUSE_PUNCT_RE, '')
     .split(/[.!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u)[0]
     ?.trim()
 

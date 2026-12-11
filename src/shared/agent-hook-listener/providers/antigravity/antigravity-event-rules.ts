@@ -1,7 +1,40 @@
 // Antigravity lifecycle predicates shared by normalization, prefetch and result discovery.
 import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork } from '../../listener-event'
+import type { HookListenerState } from '../../listener-state'
 import type { AntigravityTranscriptOrigin } from './antigravity-transcript-prefetch-scope'
+
+export const ANTIGRAVITY_TUI_CONVERSATION_EVENT = 'TuiConversationChanged'
+const ANTIGRAVITY_CONVERSATION_UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+export const isAntigravityConversationUuid = (value: string | undefined): value is string =>
+  value !== undefined && ANTIGRAVITY_CONVERSATION_UUID.test(value)
+
+/** Rejects non-root hooks and strips agy's desktop-shaped TUI transcript_path. */
+export function resolveAntigravityPaneSession<T extends { key: string; id: string }>(
+  eventName: unknown,
+  origin: AntigravityTranscriptOrigin,
+  providerSession: T
+): T | { key: T['key']; id: string } | null {
+  if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+    return isAntigravityConversationUuid(providerSession.id)
+      ? { key: providerSession.key, id: providerSession.id }
+      : null
+  }
+  return origin === 'root' ? providerSession : null
+}
+
+export function resolveAntigravityKnownRootId(
+  state: HookListenerState,
+  paneKey: string
+): string | undefined {
+  const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
+  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
+  return (
+    (!existingWork?.subagentParentProvisional ? existingWork?.subagentParent : undefined) ??
+    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
+  )
+}
 
 export function isAntigravityChildConversationHook(
   hookPayload: Record<string, unknown>,

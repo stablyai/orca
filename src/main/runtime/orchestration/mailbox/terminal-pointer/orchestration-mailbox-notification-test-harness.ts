@@ -94,6 +94,10 @@ class MailboxRuntime extends OrcaRuntimeService {
     return this.tuiIdleEvidenceSource
   }
 
+  get restartResume() {
+    return this.terminalWorkerRestartResume
+  }
+
   /** The fixture repo's one checkout, as Git would list it: main's real starts resolve it. */
   protected override async readRepoWorktreeCatalog(): Promise<RuntimeWorktreeScanResult> {
     const checkout = {

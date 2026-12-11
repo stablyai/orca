@@ -130,10 +130,11 @@ export function createSetActiveWorktree(
       const nextEverActivated = isFirstActivation
         ? new Set([...s.everActivatedWorktreeIds, worktreeId!])
         : s.everActivatedWorktreeIds
+      // Why: reselecting the open workspace (link click, agent reveal) must not undo a repo the user just made active.
       const nextActiveRepoId =
         workspaceScope?.type === 'folder' || isPersonWorkspace
           ? null
-          : stateTransition
+          : stateTransition || s.activeWorktreeId !== worktreeId
             ? (worktree?.repoId ?? s.activeRepoId)
             : s.activeRepoId
       const tabsByWorktreeUpdate =

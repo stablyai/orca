@@ -206,6 +206,8 @@ export function BotSidebarChats({
       // unmounted until it is opened or lifts back up.
       view={folded ? olderRowView(chatView) : chatView}
       folded={folded}
+      // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
+      active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
       notes={notes}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -284,6 +286,7 @@ function BotSidebarChat({
   bot,
   view,
   folded,
+  active,
   onOlderFocus,
   notes,
   lineageChildrenByParentIdentity,
@@ -294,6 +297,8 @@ function BotSidebarChat({
   view: BotSidebarChatView<Worktree>
   /** Listed under "Hide older". */
   folded: boolean
+  /** The chat's tab is the one in front of the bot's home. */
+  active: boolean
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
   onOlderFocus: (chatId: string | null) => void
   notes: ReadonlyMap<string, string>
@@ -304,7 +309,7 @@ function BotSidebarChat({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
-  const { active, toggle, highlight } = useBotChatPress(bot, chat.chatId)
+  const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chatTitle(t, chat)
   const label = useBotChatLabel(chat, title)
   const trailing = trailingText(t, view.trailing, intlLocale)

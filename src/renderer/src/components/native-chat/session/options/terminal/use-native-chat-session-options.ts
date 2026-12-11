@@ -23,13 +23,9 @@ import {
   resolveNativeChatModelDiscoveryContext
 } from '../catalog/native-chat-session-option-discovery'
 
-import { enqueueSessionOptionSettingsWrite } from '../native-chat-session-option-settings-write'
-
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
 const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
-
-const CLIENT_SETTINGS_TARGET = { kind: 'local' } as const
 
 // Kept across chat remounts, as on the phone: the same agent session repeating its model is not
 // fresh evidence, and reapplying it would revert a newer pick.
@@ -78,14 +74,7 @@ export function useNativeChatSessionOptions(args: {
       modelLabel: sayNativeChatSessionOptionTranslated('model'),
       dispatchCommand,
       canSwitchOmpModel,
-      onAgentPicker,
-      persistSelection: ({ modelId, optionId, value, adoptModelAsLaunchDefault }) =>
-        // Paired PTY launches still assemble their launch preferences from client settings.
-        enqueueSessionOptionSettingsWrite(CLIENT_SETTINGS_TARGET, {
-          type: 'apply-picks',
-          agent,
-          picks: [{ modelId, optionId, value, adoptModelAsLaunchDefault }]
-        })
+      onAgentPicker
     })
   }, [
     agent,

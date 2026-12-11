@@ -1,7 +1,11 @@
 // `orca slack find|check|read|post|react|edit|delete|attach`: a bot's Slack verbs, as its own app, through its host and Orca Cloud.
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { localFile, newPostId, saveDownload, uploadArgs, uploadFile } from './slack-action-files'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { printResult } from '../output/command-result-output'
@@ -55,7 +59,7 @@ function refOf(
   if (query !== undefined) {
     return getRequiredStringFlag(flags, refFlag)
   }
-  const workspace = getOptionalStringFlag(flags, 'workspace')
+  const workspace = getPresentNonBlankStringFlag(flags, 'workspace')
   flags.delete('workspace')
   return workspace
 }
@@ -136,6 +140,7 @@ function act(verb: SlackVerb, refFlag: 'ref' | 'query'): CommandHandler {
     const sessionId = sessionOf()
     const ref = refOf(verb, flags, refFlag)
     refuseOtherSource(ref)
+    const out = getPresentStringFlag(flags, 'out')
     const answer = await callAct(client, {
       sessionId,
       verb,
@@ -146,7 +151,7 @@ function act(verb: SlackVerb, refFlag: 'ref' | 'query'): CommandHandler {
     // A download is saved as it streams in; the link and its ticket are left out of what is printed.
     if (result.download) {
       const { data: _data, url: _url, ticket: _ticket, ...file } = result.download
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), result.download)
+      const savedTo = await saveDownload(cwd, out, result.download)
       printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
         formatSaved(file, savedTo)
       )

@@ -31,6 +31,7 @@ import type { AgentMessageSender } from '../../../../../../shared/agent-session/
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -180,6 +181,11 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
+function useSenderChatBot(chat: LabelSource): Bot | null {
+  const hostId = normalizeExecutionHostId(chat.host)
+  return useBotForWorkspace(hostId ? chat.worktreeId : null, hostId ?? undefined)
+}
+
 /** The bot whose home the sender's chat is in; null for any other sender. */
 export function useAgentMessageSenderBot(
   sender: AgentMessageSender | undefined,
@@ -187,9 +193,7 @@ export function useAgentMessageSenderBot(
   target?: RuntimeClientTarget,
   dispatchId?: string
 ): Bot | null {
-  return useBotForWorkspace(
-    useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId).worktreeId
-  )
+  return useSenderChatBot(useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId))
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */
@@ -200,14 +204,14 @@ export function useAgentMessageSenderName(
   dispatchId?: string
 ): string | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const bot = useBotForWorkspace(chat.worktreeId)
+  const bot = useSenderChatBot(chat)
   const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
   if (!sender) {
     return null
   }
   return resolveAgentMessageSenderName({
     localChat: Boolean(chat.sessionId),
-    // A paired server's bot is not in this computer's catalog; its host's saved name says so.
+    // Keep the sender's saved name when its host's catalog has no matching bot.
     botName:
       agentMessageSavedName(bot ?? undefined) ??
       (sender.bot ? agentMessageSavedName(sender) : null),

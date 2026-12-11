@@ -35,6 +35,8 @@ export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
 
 export type AddWorktreeOptions = GitWorktreeExecOptions & {
   checkoutExistingBranch?: boolean
+  /** The caller saw the target path absent and claimed it, so a failed `-b` add may remove its checkout. */
+  pathProvenAbsent?: boolean
   /** Require a remote-tracking start point; set its upstream after creation when Git permits it. */
   trackRemoteBranch?: boolean
   /** Progress of the checkout `git worktree add` performs; never called for `--no-checkout`. */
@@ -47,9 +49,18 @@ export type AddWorktreeOptions = GitWorktreeExecOptions & {
   }
 }
 
+export type VerifiedMergedBranchHead = {
+  /** Short local branch name (without `refs/heads/`) whose hosted review was verified merged. */
+  branchName: string
+  /** Exact full commit OID proven contained in the merged review; deleted only if live ref still matches. */
+  headOid: string
+}
+
 export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   deleteBranch?: boolean
   forceBranchDelete?: boolean
+  /** Opt-in from verified automatic cleanup for squash/rebase-merged reviews; compare-and-delete still verifies live OID. */
+  verifiedMergedBranch?: VerifiedMergedBranchHead
   knownRemovedWorktree?: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'> | null
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */
   checkoutDeleteSignal?: AbortSignal

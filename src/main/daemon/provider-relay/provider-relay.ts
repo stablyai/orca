@@ -268,7 +268,7 @@ export class ProviderRelay {
       pendingCount: this.pending.size,
       ...(this.stdoutEnded ? { outputEnded: true as const } : {}),
       ...(this.exitDelivered ? { exitDelivered: true as const } : {}),
-      ...(this.closeState.treeCloseUnproven ? { treeCloseUnproven: true as const } : {})
+      ...this.closeState.listed
     }
   }
 

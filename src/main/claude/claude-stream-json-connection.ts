@@ -78,6 +78,7 @@ export type ClaudeChildExitVerdict = {
   tree: DescendantTreeVerdict
   processless?: boolean
   killDelivered?: true
+  outcomeLost?: true
 }
 
 export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
@@ -124,7 +125,7 @@ export async function openClaudeStreamJsonConnection(
       env: withOrcaClaudeChatEntrypoint(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
-      ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),
+      ...spawner.agentEndedCanUseTool(handlers.canUseTool),
       ...(handlers.onUserDialog ? { onUserDialog: handlers.onUserDialog } : {})
     }
   })
@@ -327,12 +328,13 @@ export async function openClaudeStreamJsonConnection(
       return isHandedOff()
     },
     get exitVerdict() {
+      const killDelivered = Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: managed.rootVerdict,
         tree: tree.treeVerdict,
-        ...(tree.killDelivered || managed.lastCloseResult?.killDelivered
-          ? { killDelivered: true as const }
-          : {}),
+        ...(killDelivered ? { killDelivered: true as const } : {}),
+        ...(outcomeLost ? { outcomeLost: true as const } : {}),
         ...(managed.processless ? { processless: true } : {})
       } as const
     },

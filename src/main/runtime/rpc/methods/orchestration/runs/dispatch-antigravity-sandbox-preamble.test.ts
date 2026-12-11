@@ -12,6 +12,15 @@ import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/
 import { deliverWorkerDispatchPreamble } from '../worker/start/readiness/deliver-worker-dispatch-preamble'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { getOrcaDispatchBriefPointerDispatchId } from '../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import { parseDispatchBriefContext } from '../../../../orchestration/db/dispatch-context/dispatch-brief'
+
+const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+
+/** Pin the platform: native Windows delivers a brief pointer instead of the inline preamble. */
+function onPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+}
 
 const WORKER_HANDLE = 'term_worker'
 const WORKER_PTY_ID = 'pty_worker'
@@ -38,18 +47,27 @@ class TestRuntime extends OrcaRuntimeService {
   }
 }
 
-function readDispatchReceipt(value: unknown): { injected: boolean; preamble: string } {
+function readDispatchReceipt(value: unknown): {
+  injected: boolean
+  preamble: string
+  dispatchId: string
+} {
   if (
     typeof value !== 'object' ||
     value === null ||
     !('injected' in value) ||
     typeof value.injected !== 'boolean' ||
     !('preamble' in value) ||
-    typeof value.preamble !== 'string'
+    typeof value.preamble !== 'string' ||
+    !('dispatch' in value) ||
+    typeof value.dispatch !== 'object' ||
+    value.dispatch === null ||
+    !('id' in value.dispatch) ||
+    typeof value.dispatch.id !== 'string'
   ) {
-    throw new Error('Expected orchestration.dispatch receipt with injected and preamble')
+    throw new Error('Expected orchestration.dispatch receipt with injected, preamble and dispatch')
   }
-  return { injected: value.injected, preamble: value.preamble }
+  return { injected: value.injected, preamble: value.preamble, dispatchId: value.dispatch.id }
 }
 
 function callDispatch(params: Record<string, unknown>, ctx: RpcContext): Promise<unknown> {
@@ -67,6 +85,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   const openDbs: OrchestrationDb[] = []
 
   afterEach(() => {
+    Object.defineProperty(process, 'platform', originalPlatform)
     vi.restoreAllMocks()
     while (openDbs.length > 0) {
       openDbs.pop()?.close()
@@ -134,6 +153,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   }
 
   it('includes the closed-list sandbox bypass when a reused terminal has live foreground agy and empty cached PTY fields, without an extra foreground read', async () => {
+    onPlatform('darwin')
     const { db, ctx, activeRunId, getForegroundProcess, delivered } = setupReusedTerminal({
       foregroundProcess: 'agy'
     })
@@ -170,6 +190,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   })
 
   it('omits the sandbox bypass when live foreground codex overrides stale cached antigravity PTY fields, without an extra foreground read', async () => {
+    onPlatform('darwin')
     const { db, ctx, activeRunId, getForegroundProcess, delivered } = setupReusedTerminal({
       foregroundProcess: 'codex',
       cachedLaunchAgent: 'antigravity'
@@ -194,6 +215,63 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
     expect(delivered).toHaveLength(1)
     expect(receipt.preamble).toBe(delivered[0])
     expect(receipt.preamble).not.toContain('BypassSandbox')
+  })
+
+  it('sends the Windows brief pointer and records the live agent its brief is rebuilt from', async () => {
+    onPlatform('win32')
+    const agy = setupReusedTerminal({ foregroundProcess: 'agy' })
+    const agyTask = agy.db.createTask({ spec: 'Reply with hello', runId: agy.activeRunId })
+    const agyReceipt = readDispatchReceipt(
+      await callDispatch(
+        {
+          task: agyTask.id,
+          to: WORKER_HANDLE,
+          from: 'term_coord',
+          inject: true,
+          returnPreamble: true
+        },
+        agy.ctx
+      )
+    )
+
+    expect(agyReceipt.injected).toBe(true)
+    expect(agy.delivered).toHaveLength(1)
+    expect(agy.delivered[0]).toBe(
+      'You are a worker started by Orca, the multi-agent IDE you are running in. Get your task ' +
+        `from Orca by running \`orca-dev orchestration brief --dispatch ${agyReceipt.dispatchId}\`, ` +
+        'then follow it.'
+    )
+    expect(getOrcaDispatchBriefPointerDispatchId(agy.delivered[0])).toBe(agyReceipt.dispatchId)
+    // The coordinator still gets the full preamble, bypass wording included.
+    expect(agyReceipt.preamble).toContain('=== CLI COMMANDS ===')
+    expect(agyReceipt.preamble).toContain('BypassSandbox: true')
+    expect(
+      parseDispatchBriefContext(agy.db.getDispatchContextById(agyReceipt.dispatchId)?.brief_context)
+    ).toEqual({ runsInAntigravity: true })
+
+    const codex = setupReusedTerminal({ foregroundProcess: 'codex' })
+    const codexTask = codex.db.createTask({ spec: 'Reply with hello', runId: codex.activeRunId })
+    const codexReceipt = readDispatchReceipt(
+      await callDispatch(
+        {
+          task: codexTask.id,
+          to: WORKER_HANDLE,
+          from: 'term_coord',
+          inject: true,
+          returnPreamble: true
+        },
+        codex.ctx
+      )
+    )
+
+    expect(codex.delivered).toHaveLength(1)
+    expect(getOrcaDispatchBriefPointerDispatchId(codex.delivered[0])).toBe(codexReceipt.dispatchId)
+    expect(codexReceipt.preamble).not.toContain('BypassSandbox')
+    expect(
+      parseDispatchBriefContext(
+        codex.db.getDispatchContextById(codexReceipt.dispatchId)?.brief_context
+      )
+    ).toEqual({ runsInAntigravity: false })
   })
 
   it('does not let stale pane titles override cached foregroundAgent in either direction', async () => {
@@ -266,6 +344,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   })
 
   it('re-checks post-wait live foreground on explicit reused mounted pane handles when provider switches during readiness wait', async () => {
+    onPlatform('darwin')
     let liveProcess = 'agy'
     const { db, runtime, activeRunId } = createRuntimeFixture()
     const getForegroundProcess = vi.fn(async () => liveProcess)

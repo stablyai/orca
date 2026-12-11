@@ -1,8 +1,48 @@
 diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
-index 452e93f819eaeb5e6532a831255adc70d854df4b..ff4c4a0387faccdc2165e27b69c958d7aab8ab98 100644
+index 452e93f..ae536ad 100644
 --- a/out/AppImageUpdater.js
 +++ b/out/AppImageUpdater.js
-@@ -104,8 +104,34 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+@@ -77,8 +77,6 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+         if (!path.isAbsolute(appImageFile) || appImageFile.includes("\0")) {
+             throw (0, builder_util_runtime_1.newError)(`APPIMAGE env is not a valid absolute path: "${appImageFile}"`, "ERR_UPDATER_OLD_FILE_NOT_FOUND");
+         }
+-        // https://stackoverflow.com/a/1712051/1910191
+-        (0, fs_1.unlinkSync)(appImageFile);
+         let destination;
+         const existingBaseName = path.basename(appImageFile);
+         const installerPath = this.installerPath;
+@@ -95,8 +93,29 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+         else {
+             destination = path.join(path.dirname(appImageFile), path.basename(installerPath));
+         }
+-        (0, child_process_1.execFileSync)("mv", ["-f", installerPath, destination]);
++        // Orca: replace destination atomically via same-dir rename(2) instead of unlink+mv so inotify
++        // watchers (AppImageLauncher / appimaged) do not see IN_DELETE and remove the .desktop entry (#22540).
++        const stagedPath = path.join(path.dirname(destination), `.${path.basename(destination)}.update-${process.pid}`);
++        try {
++            (0, child_process_1.execFileSync)("mv", ["-f", installerPath, stagedPath]);
++            (0, fs_1.renameSync)(stagedPath, destination);
++        }
++        catch (error) {
++            try {
++                (0, fs_1.unlinkSync)(stagedPath);
++            }
++            catch {
++                // ignore cleanup errors if staging failed before creating stagedPath
++            }
++            throw error;
++        }
+         if (destination !== appImageFile) {
++            try {
++                (0, fs_1.unlinkSync)(appImageFile);
++            }
++            catch {
++                // ignore if the old versioned AppImage was already removed
++            }
+             this.emit("appimage-filename-updated", destination);
+         }
+         const env = {
+@@ -104,8 +123,34 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
              APPIMAGE_SILENT_INSTALL: "true",
          };
          if (options.isForceRunAfter) {
@@ -39,7 +79,7 @@ index 452e93f819eaeb5e6532a831255adc70d854df4b..ff4c4a0387faccdc2165e27b69c958d7
          else {
              env.APPIMAGE_EXIT_AFTER_INSTALL = "true";
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
-index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
+index c9a579e..f1eefdb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js
 +++ b/out/windowsExecutableCodeSignatureVerifier.js
 @@ -16,6 +16,7 @@ function preparePowerShellExec(command, timeout) {

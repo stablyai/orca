@@ -28,6 +28,7 @@ export type CodexManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type CodexManagedAccountSummary = {
@@ -84,6 +85,7 @@ export type ClaudeManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type ClaudeManagedAccountSummary = {

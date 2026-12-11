@@ -14,6 +14,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { Bot } from '../../../shared/bot-types'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
@@ -26,13 +27,13 @@ vi.mock('@/runtime/browser/creation/web-runtime-browser-creation', () => ({
 
 afterEach(() => {
   cleanup()
+  vi.clearAllMocks()
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-it('keeps a paired bot connector tab on the desktop profile inside its bot workspace', async () => {
-  const hostId = 'runtime:paired'
-  const bot: Bot = {
+function triageBot(): Bot {
+  return {
     id: 'bot',
     name: 'Triage',
     hostId: 'local',
@@ -50,6 +51,23 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
     createdAt: 1,
     updatedAt: 1
   }
+}
+
+function screencastRuntimeStatus(): Map<string, RuntimeEnvironmentStatus> {
+  return new Map([
+    [
+      'paired',
+      {
+        status: { ...status('paired'), capabilities: [BROWSER_SCREENCAST_RUNTIME_CAPABILITY] },
+        checkedAt: 1
+      }
+    ]
+  ])
+}
+
+it('keeps a paired bot connector tab on the desktop profile inside its bot workspace', async () => {
+  const hostId = 'runtime:paired'
+  const bot = triageBot()
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   const url = 'https://example.com/connect'
   setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
@@ -63,15 +81,7 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
       })
     ],
     runtimeEnvironments: [{ ...environment('paired'), name: 'Build Server' }],
-    runtimeStatusByEnvironmentId: new Map([
-      [
-        'paired',
-        {
-          status: { ...status('paired'), capabilities: [BROWSER_SCREENCAST_RUNTIME_CAPABILITY] },
-          checkedAt: 1
-        }
-      ]
-    ]),
+    runtimeStatusByEnvironmentId: screencastRuntimeStatus(),
     settings: {
       ...getDefaultSettings('/home/fixture'),
       browserDefaultProfileIdByHostId: { local: 'desktop-profile', [hostId]: 'host-profile' }
@@ -139,4 +149,66 @@ it('keeps the invoking view in place when falling back to the floating browser',
     activeView: 'settings',
     floatingWorkspacePanelOpen: true
   })
+})
+
+it('opens a local loopback page without replacing the view that owns setup', async () => {
+  const url = 'http://127.0.0.1:34123/authorize'
+  useAppStore.setState({
+    activeView: 'settings',
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+
+  await expect(
+    openConnectorPageIn(
+      'local',
+      { id: 'bot', hostId: 'local' },
+      url,
+      new AbortController().signal,
+      {
+        keepView: true
+      }
+    )
+  ).resolves.toBe(true)
+
+  const state = useAppStore.getState()
+  expect(state.activeView).toBe('settings')
+  expect(state.floatingWorkspacePanelOpen).toBe(true)
+  const tab = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]
+  assert(tab)
+  expect(state.browserPagesByWorkspace[tab.id]).toMatchObject([{ url }])
+})
+
+it('loads a listed bot workspace missing from the catalog before opening on its paired server', async () => {
+  const hostId = 'runtime:paired'
+  const bot = triageBot()
+  const url = 'https://example.com/connect'
+  setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
+  publishBots([bot], undefined, hostId)
+  const fetchFolderWorkspaces = vi.fn(async () => {
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: bot.folderWorkspaceId,
+          folderPath: bot.folder,
+          executionHostId: hostId
+        })
+      ]
+    })
+  })
+  useAppStore.setState({
+    fetchFolderWorkspaces,
+    runtimeEnvironments: [environment('paired')],
+    runtimeStatusByEnvironmentId: screencastRuntimeStatus()
+  })
+
+  await openConnectorPageIn('paired', { id: bot.id, hostId }, url, new AbortController().signal)
+
+  expect(fetchFolderWorkspaces).toHaveBeenCalledExactlyOnceWith({ runtimeEnvironmentId: 'paired' })
+  expect(createWebRuntimeSessionBrowserTab).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+      environmentId: 'paired',
+      url
+    })
+  )
 })

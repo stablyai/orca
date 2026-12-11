@@ -123,6 +123,10 @@ const STATE_KEYS: Record<
 /** The bytes of a working agent's Stop key when one write presses it; null when it has none or
  *  needs paced presses (OpenCode's Esc Esc). */
 export function agentTurnStopWrite(agentId: string | null | undefined): string | null {
+  // Antigravity has no phone smart-key row, but single Esc cancels an active turn.
+  if (agentId === 'antigravity') {
+    return ESC
+  }
   const agent = resolveNativeChatTranscriptAgent(agentId)
   const stop =
     agent === 'claude' || agent === 'codex' || agent === 'opencode'

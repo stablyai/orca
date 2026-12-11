@@ -8,6 +8,7 @@ import { WorkspaceCleanupFilterBar } from './workspace-cleanup-filter-bar'
 import type { WorkspaceSpaceScanProgress } from '../../../../../shared/workspace-disk-space/workspace-space-types'
 
 export function WorkspaceCleanupBrowseToolbar({
+  scopeTabs,
   browse,
   facetRows,
   facetPanelOpen,
@@ -18,6 +19,7 @@ export function WorkspaceCleanupBrowseToolbar({
   gitCheckedTotal,
   onRunSpaceScan
 }: {
+  scopeTabs?: React.ReactNode
   browse: WorkspaceCleanupBrowseController
   facetRows: WorkspaceCleanupFacetRows
   facetPanelOpen: boolean
@@ -38,6 +40,7 @@ export function WorkspaceCleanupBrowseToolbar({
   return (
     <>
       <WorkspaceCleanupFilterBar
+        scopeTabs={scopeTabs}
         facetProps={{
           filters: browse.filters,
           counts: facetRows.facetCounts,

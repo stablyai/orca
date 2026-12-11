@@ -22,6 +22,7 @@ export type WorkspaceSourceEffectsInput = Pick<
   | 'workspaceBaseBranchQuery'
   | 'workspaceCreateDraft'
   | 'workspaceCreateTargetRepo'
+  | 'workspaceSparseCheckoutAvailable'
   | 'workspaceSparseReloadKey'
 >
 
@@ -44,6 +45,7 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
     workspaceBaseBranchQuery,
     workspaceCreateDraft,
     workspaceCreateTargetRepo,
+    workspaceSparseCheckoutAvailable,
     workspaceSparseReloadKey
   } = model
   useEffect(() => {
@@ -52,11 +54,7 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
       setWorkspaceSparsePresetsLoading(false)
       return
     }
-    if (
-      !workspaceCreateDraft ||
-      !workspaceCreateTargetRepo ||
-      workspaceCreateTargetRepo.connectionId
-    ) {
+    if (!workspaceCreateDraft || !workspaceSparseCheckoutAvailable || !workspaceCreateTargetRepo) {
       setWorkspaceSparsePresets([])
       setWorkspaceSparsePresetsLoading(false)
       setWorkspaceSparsePresetsLoaded(false)
@@ -108,6 +106,7 @@ export function useMobileTasksWorkspaceSourceEffects<Model extends WorkspaceSour
     tasksSupported,
     workspaceCreateDraft,
     workspaceCreateTargetRepo,
+    workspaceSparseCheckoutAvailable,
     workspaceSparseReloadKey
   ])
 

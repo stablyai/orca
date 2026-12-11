@@ -112,23 +112,23 @@ export function RepositoryIdentitySearchRows(
         forceVisible={forceVisible}
       />
 
+      <RepositoryWindowsRuntimeSection
+        repo={repo}
+        repoDisplayName={repo.displayName}
+        project={props.project}
+        settings={props.settings}
+        isLocalWindowsProject={props.isLocalWindowsProject}
+        wslAvailable={props.wslAvailable}
+        wslDistros={props.wslDistros}
+        wslCapabilitiesLoading={props.wslCapabilitiesLoading}
+        runtimeSessionSummary={props.runtimeSessionSummary}
+        updateProject={props.updateProject}
+        forceVisible={forceVisible}
+        searchQuery={props.searchQuery}
+        searchEntries={props.projectRuntimeEntries}
+      />
       {!isFolder ? (
         <>
-          <RepositoryWindowsRuntimeSection
-            repo={repo}
-            repoDisplayName={repo.displayName}
-            project={props.project}
-            settings={props.settings}
-            isLocalWindowsProject={props.isLocalWindowsProject}
-            wslAvailable={props.wslAvailable}
-            wslDistros={props.wslDistros}
-            wslCapabilitiesLoading={props.wslCapabilitiesLoading}
-            runtimeSessionSummary={props.runtimeSessionSummary}
-            updateProject={props.updateProject}
-            forceVisible={forceVisible}
-            searchQuery={props.searchQuery}
-            searchEntries={props.projectRuntimeEntries}
-          />
           <RepositoryForkSyncSection
             repo={repo}
             updateRepo={updateSelectedRepo}

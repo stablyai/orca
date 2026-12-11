@@ -237,6 +237,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return this.ownerRecovery.listProcesses(opts)
   }
 
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.ownerRecovery.hasProvenWslPty(id, expectedIncarnationId)
+  }
+
   async getDefaultShell(): Promise<string> {
     return this.fallback.getDefaultShell()
   }
@@ -350,11 +354,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   }
 
   private providerFor(sessionId: string): IPtyProvider {
-    return (
-      this.sessionProviders.get(sessionId) ??
-      this.findProviderForExistingSession(sessionId) ??
-      this.fallback
-    )
+    const routed = this.sessionProviders.get(sessionId)
+    return routed ?? this.findProviderForExistingSession(sessionId) ?? this.fallback
   }
 
   private findProviderForExistingSession(sessionId: string): IPtyProvider | null {

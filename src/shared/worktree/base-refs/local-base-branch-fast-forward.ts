@@ -1,4 +1,3 @@
-import { windowsLongPathGitArgs } from '../../git/compatibility/windows-long-path-git-args'
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
 import { parseGitRevListAheadBehindCounts } from '../../git/refs/git-rev-list-output'
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
@@ -146,7 +145,7 @@ export async function inspectLocalBaseBranch(
   return counts.status === 'ok' && counts.ahead > 0 && shallow === false
     ? {
         status: 'skipped_not_fast_forward',
-        localOnly: { commits: counts.ahead, localOid, remoteOid }
+        localOnly: { commits: counts.ahead, localOid, remoteOid, remoteTrackingRef }
       }
     : { status: 'skipped_not_fast_forward' }
 }
@@ -216,10 +215,7 @@ export async function fastForwardCheckedOutLocalBaseBranch(
     if (head.trim() !== refs.fullRef) {
       return
     }
-    await git.exec(
-      [...windowsLongPathGitArgs(ownerWorktreePath), ...ownerFastForwardArgs(branch, remoteOid)],
-      ownerWorktreePath
-    )
+    await git.exec(ownerFastForwardArgs(branch, remoteOid), ownerWorktreePath)
   } catch {
     // A skipped update stays silent; the next create tries again.
   }

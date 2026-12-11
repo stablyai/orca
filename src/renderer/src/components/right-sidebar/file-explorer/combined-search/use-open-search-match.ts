@@ -21,6 +21,7 @@ export function useOpenSearchMatch({
   isCurrentOwner: (owner: FileSearchResultOwner | null | undefined) => boolean
 }): (fileResult: SearchFileResult, match: SearchMatch) => void {
   const openFile = useAppStore((s) => s.openFile)
+  const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
   const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
   const revealRafRef = useRef<number | null>(null)
   const revealInnerRafRef = useRef<number | null>(null)
@@ -41,11 +42,20 @@ export function useOpenSearchMatch({
         fileResult,
         match,
         openFile,
+        setMarkdownViewMode,
         setPendingEditorReveal,
         revealRafRef,
         revealInnerRafRef
       })
     },
-    [isCurrentOwner, liveQueryRef, openFile, resultOwner, resultQuery, setPendingEditorReveal]
+    [
+      isCurrentOwner,
+      liveQueryRef,
+      openFile,
+      resultOwner,
+      resultQuery,
+      setMarkdownViewMode,
+      setPendingEditorReveal
+    ]
   )
 }

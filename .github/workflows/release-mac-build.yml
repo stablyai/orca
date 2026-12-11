@@ -223,6 +223,24 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
 
+      # Run Bun AOT build and file-watcher fault gate before waiting on parent release-cut so they overlap the ~5m wait.
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: ${{ !inputs.qualification_only }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - name: Gate runtime file-watcher process isolation
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+        run: |
+          set -euo pipefail
+          # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
+          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
+          node "$HARNESS"
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
+
       # Overlap checkout/install/build with parent release-cut's preflight and orcad-template; gate here before packaging.
       - name: Wait for parent release preflight and orcad template
         if: ${{ !inputs.qualification_only }}
@@ -277,19 +295,6 @@ jobs:
           run-id: ${{ inputs.qualification_only && github.run_id || inputs.release_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Gate runtime file-watcher process isolation
-        env:
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
-        run: |
-          set -euo pipefail
-          # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
-          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
-          node "$HARNESS"
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
-
       - name: Abort if the parent release-cut run was cancelled
         if: ${{ !inputs.qualification_only }}
         # Watch parent cancellation: separately dispatched mac upload otherwise continues (v1.4.206 went public with partial assets).
@@ -336,6 +341,21 @@ jobs:
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           if [ "$PUBLISH" = true ]; then
             gh release upload "$TAG" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+      - name: Upload optional Bun AOT runtime asset
+        if: ${{ !inputs.qualification_only }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           fi
 
       - name: Verify release remains draft after artifact upload

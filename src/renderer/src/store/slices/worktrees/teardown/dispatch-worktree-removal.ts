@@ -111,7 +111,8 @@ async function requestWorktreeRemoval(
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
       skipArchive,
-      ...snapshotPruneBatch
+      ...snapshotPruneBatch,
+      ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {})
     })
   }
   const effectiveHostId =
@@ -129,6 +130,7 @@ async function requestWorktreeRemoval(
       ...(options?.approvedNestedWorktrees
         ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
         : {}),
+      ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {}),
       runHooks: !skipArchive
     },
     {

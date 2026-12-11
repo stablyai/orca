@@ -8,7 +8,9 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import type { VerifiedMergedBranchHead } from '../../../git/worktrees/worktree-operation-options'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import type { BeforeCallerStop } from '../removal/reply-before-caller-stop'
 
 export function worktreeRemovalTargetHost(
   target: RuntimeWorktreeRemovalTarget,
@@ -49,7 +51,23 @@ export type RemoveManagedWorktreeOptions = {
   waitForBackgroundRemoval?: boolean
   /** Archive marks the row after every refusal, before Git deletes the checkout; purge then keeps it. */
   archive?: { markArchived: (worktree: GitWorktreeInfo) => Promise<void> }
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
+  /** Verified merged review head from automatic cleanup; branch deleted only if live ref matches. */
+  verifiedMergedBranch?: VerifiedMergedBranchHead
+  /** Unattended cleanup's idle proof, run just before PTY teardown; a throw keeps the checkout.
+   * Skipped where Git prunes a missing checkout's stale registration before teardown, and by
+   * failed-removal retries, which finish a deletion already started. */
+  beforePtyStop?: () => Promise<void>
+  /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
+   * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
+  beforeCallerStop?: BeforeCallerStop
 }
+
+export type RemovalPtyStopOptions = Pick<
+  RemoveManagedWorktreeOptions,
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
+>
 
 export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
@@ -60,6 +78,10 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'allowFailedArchiveHook'
     | 'deleteBranch'
     | 'archive'
+    | 'requireMissingCheckout'
+    | 'verifiedMergedBranch'
+    | 'beforePtyStop'
+    | 'beforeCallerStop'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -73,7 +95,15 @@ export function getRuntimeWorktreeRemovalOptionsKey(
       : options.deleteBranch
         ? 'delete-branch'
         : 'keep-branch'
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}`
+  const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
+  const mergedKey = options.verifiedMergedBranch
+    ? `:merged=${options.verifiedMergedBranch.branchName}@${options.verifiedMergedBranch.headOid}`
+    : ''
+  // A removal a terminal can still veto must not answer one that cannot.
+  const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
+  // A removal that answers its caller early must not share a reply that never does, nor the reverse.
+  const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

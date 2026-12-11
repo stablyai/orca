@@ -1,4 +1,5 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
+import { worktreeBaseRefFamily } from '../../worktree/base-refs/base-ref'
 import { refreshBranchCleanupTargetRefs } from './git-branch-cleanup-fetch'
 import { branchLandsInTarget, readOptionalGitStdout } from './git-branch-target-proof'
 import { isProofAnswerExit } from './git-branch-unlanded-memo'
@@ -33,18 +34,76 @@ function addCandidateRef(candidates: string[], ref: string | null): void {
   candidates.push(trimmed)
 }
 
+async function qualifyCleanupTargetRef(
+  runGit: GitBranchCleanupExec,
+  ref: string | null
+): Promise<string | null> {
+  const trimmed = ref?.trim()
+  if (!trimmed || trimmed.startsWith('-')) {
+    return null
+  }
+  if (trimmed === 'HEAD' || trimmed.startsWith('refs/')) {
+    return trimmed
+  }
+  return (
+    (await readOptionalGitStdout(runGit, [
+      'rev-parse',
+      '--symbolic-full-name',
+      '--verify',
+      '--quiet',
+      trimmed
+    ])) ?? trimmed
+  )
+}
+
 export async function getBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   branchName: string
 ): Promise<string[]> {
-  const [branchBase, originHead] = await Promise.all([
+  const [rawBranchBase, originHead, headSymbolicRef] = await Promise.all([
     readOptionalGitStdout(runGit, ['config', '--get', `branch.${branchName}.base`]),
-    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])
+    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']),
+    readOptionalGitStdout(runGit, ['symbolic-ref', '--quiet', 'HEAD'])
   ])
+  const selfRef = `refs/heads/${branchName}`
   const candidates: string[] = []
-  addCandidateRef(candidates, branchBase)
+  if (rawBranchBase) {
+    // Git rejects `refs/heads/<name>@{upstream}`; pass the short branch name after `--end-of-options`.
+    const [branchBase, upstreamRef, pushRef] = await Promise.all([
+      qualifyCleanupTargetRef(runGit, rawBranchBase),
+      readOptionalGitStdout(runGit, [
+        'rev-parse',
+        '--symbolic-full-name',
+        '--verify',
+        '--quiet',
+        '--end-of-options',
+        `${branchName}@{upstream}`
+      ]),
+      readOptionalGitStdout(runGit, [
+        'rev-parse',
+        '--symbolic-full-name',
+        '--verify',
+        '--quiet',
+        '--end-of-options',
+        `${branchName}@{push}`
+      ])
+    ])
+    // A reused or renamed branch can record itself (or its own upstream/push ref) as base; never treat it as its own merge target.
+    const isSelfTarget =
+      !branchBase ||
+      branchBase === selfRef ||
+      (branchBase === 'HEAD' && headSymbolicRef === selfRef) ||
+      worktreeBaseRefFamily(branchBase) === branchName ||
+      branchBase === upstreamRef ||
+      branchBase === pushRef
+    if (!isSelfTarget) {
+      addCandidateRef(candidates, branchBase)
+    }
+  }
   addCandidateRef(candidates, originHead)
-  addCandidateRef(candidates, 'HEAD')
+  if (headSymbolicRef !== selfRef) {
+    addCandidateRef(candidates, 'HEAD')
+  }
   return candidates
 }
 
@@ -57,14 +116,17 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
   branchName: string,
   targetRefs: string[],
   capabilities: GitCapabilityCache,
-  memo?: BranchTargetProofMemo
+  memo?: BranchTargetProofMemo,
+  knownBranchOid?: string
 ): Promise<boolean> {
   if (targetRefs.length === 0) {
     return false
   }
   // One read keeps every target's proof about the same commit even if the branch moves meanwhile.
   const [branchOid, firstTargetOid] = await Promise.all([
-    resolveCommitOid(runGit, `refs/heads/${branchName}`),
+    knownBranchOid
+      ? Promise.resolve(knownBranchOid)
+      : resolveCommitOid(runGit, `refs/heads/${branchName}`),
     resolveCommitOid(runGit, targetRefs[0])
   ])
   if (!branchOid) {
@@ -108,7 +170,8 @@ export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
   branchName: string,
   targetRefs: string[],
   capabilities: GitCapabilityCache,
-  memo?: BranchTargetProofMemo
+  memo?: BranchTargetProofMemo,
+  knownBranchOid?: string
 ): Promise<boolean> {
   // Why: an unrefreshed remote-tracking ref may no longer represent the remote's branch contents.
   const localTargetRefs = targetRefs.filter(isLocalTargetRef)
@@ -119,11 +182,19 @@ export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
       branchName,
       localTargetRefs,
       capabilities,
-      memo
+      memo,
+      knownBranchOid
     )
   ) {
     return true
   }
   const refreshed = await refreshBranchCleanupTargetRefs(runGit, refreshDependentTargetRefs)
-  return branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, refreshed, capabilities, memo)
+  return branchHasNoUnmergedChangesOnAnyTarget(
+    runGit,
+    branchName,
+    refreshed,
+    capabilities,
+    memo,
+    knownBranchOid
+  )
 }

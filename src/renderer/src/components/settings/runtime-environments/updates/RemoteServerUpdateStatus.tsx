@@ -138,6 +138,12 @@ export function getRemoteServerManualUpdateHelp(
       'Remote updates are off: your team disabled Orca updates.'
     )
   }
+  if (support?.reason === 'disabled-by-host-policy') {
+    return t(
+      'auto.components.settings.RemoteServerUpdateStatus.disabledByHostPolicyHelp',
+      'Remote updates are off: this server’s administrator turned off Orca updates.'
+    )
+  }
   if (support?.reason === 'unpackaged-build') {
     return t(
       'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',

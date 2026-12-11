@@ -1,10 +1,13 @@
 import type { Stats } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   appendCodexSessionHealAuditRecord,
   createCodexSessionBackfillAuditWriter,
   createCodexSessionBackfillDiagnosticEventId,
   createCodexSessionBackfillFileEventId,
+  describeCodexSessionBackfillErrorCode,
   readCodexSessionBackfillAuditCoverage,
   recordExistingCodexSessionForHeal,
   type CodexSessionBackfillAuditCoverage,
@@ -40,6 +43,12 @@ export type CodexSessionBackfillAuditPass = {
     },
     sourceStat: Stats | null
   ): Promise<void>
+  probeTargetOrSkip(
+    summary: CodexSessionBackfillSummary,
+    systemSessionsRoot: string,
+    managedSessionFilePath: string,
+    systemSessionFilePath: string
+  ): Promise<boolean>
   finish(summary: CodexSessionBackfillSummary): Promise<void>
 }
 
@@ -59,7 +68,7 @@ export async function createCodexSessionBackfillAuditPass(
     return appended
   }
 
-  return {
+  const pass: CodexSessionBackfillAuditPass = {
     appendRecord,
     async recordExisting(summary, source, target, targetStat): Promise<void> {
       const coverage = await getCoverage()
@@ -109,6 +118,50 @@ export async function createCodexSessionBackfillAuditPass(
         coverage.diagnosticEventIds.add(diagnosticEventId)
       }
     },
+    async probeTargetOrSkip(summary, systemSessionsRoot, source, target): Promise<boolean> {
+      const plainTarget = target.replace(/\.zst$/, '')
+      const plain = await readCodexSessionTargetStat(plainTarget)
+      const existing = plain ?? (await readCodexSessionTargetStat(`${plainTarget}.zst`))
+      if (existing) {
+        await pass.recordExisting(
+          summary,
+          source,
+          plain ? plainTarget : `${plainTarget}.zst`,
+          existing
+        )
+        return true
+      }
+      const archivedRoot = join(dirname(systemSessionsRoot), 'archived_sessions')
+      const name = basename(source).replace(/\.zst$/, '')
+      const checks = await Promise.all(
+        [join(archivedRoot, name), join(archivedRoot, `${name}.zst`)].map((p) =>
+          lstat(p).then(
+            () => 'archived' as const,
+            (error: unknown) => (isDefinitiveAbsence(error) ? ('absent' as const) : { error })
+          )
+        )
+      )
+      if (checks.includes('archived')) {
+        summary.skippedArchivedFiles = (summary.skippedArchivedFiles ?? 0) + 1
+        return true
+      }
+      const failed = checks.find((c): c is { error: unknown } => typeof c === 'object')
+      if (!failed) {
+        return false
+      }
+      summary.failedFiles += 1
+      await pass.recordDiagnostic(
+        {
+          action: 'failed',
+          source,
+          target,
+          error: failed.error instanceof Error ? failed.error.message : String(failed.error),
+          errorCode: describeCodexSessionBackfillErrorCode(failed.error)
+        },
+        await readCodexSessionTargetStat(source)
+      )
+      return true
+    },
     async finish(summary): Promise<void> {
       if (auditChanged) {
         await appendRecord({ action: 'run-summary', ...summary })
@@ -123,6 +176,7 @@ export async function createCodexSessionBackfillAuditPass(
       }
     }
   }
+  return pass
 }
 
 async function tailHasRunSummaryRecord(auditLogPath: string): Promise<boolean> {

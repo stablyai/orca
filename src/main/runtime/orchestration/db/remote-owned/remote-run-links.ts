@@ -219,7 +219,7 @@ export function closeRemoteRunLink(
         notify
       )
     }
-    db.db
+    const updated = db.db
       .prepare(
         `UPDATE remote_run_links SET state = 'closed', last_error = ?
          WHERE conversation_id = ? AND state <> 'closed'`
@@ -232,6 +232,9 @@ export function closeRemoteRunLink(
       )
       .run(conversationId)
     commitLifecycleWriteTransaction(db.db, transaction)
+    if (updated.changes > 0) {
+      db.crewChanges.notify()
+    }
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error

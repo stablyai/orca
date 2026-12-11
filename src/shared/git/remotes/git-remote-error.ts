@@ -106,7 +106,9 @@ export function formatSubmodulePushFailureDetail(message: string): string | null
 
 // Why: Git prints the cause first; later fatal:/error: lines and advice name no cause.
 // fetch.c wraps "try running\n 'git remote prune <remote>' ..." onto a second line, so keep that remedy.
-const GIT_DIAGNOSTIC_LINE_PATTERN = /^(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*/gm
+// Git pull's missing-ref diagnostic is two lines, with neither line prefixed.
+const GIT_DIAGNOSTIC_LINE_PATTERN =
+  /^(?:(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*|Your configuration specifies to merge with the ref '[^\r\n]+'\r?\nfrom the remote, but no such ref was fetched\.$)/gm
 // Why: remote.c wraps "not a full refname (i.e.," mid-clause.
 const WRAPPED_CLAUSE_TAIL_PATTERN = /\s\([^()\s]*,$/
 // Why: Git Credential Manager prints this ahead of Git's own error.

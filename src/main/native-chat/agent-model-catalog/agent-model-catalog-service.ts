@@ -179,7 +179,12 @@ function expireAgentModelCatalogBoundFailure(
       agent: record.provider,
       sessionId: record.sessionId,
       inSessionWorkspace: true,
-      records: { record: view, scoped: onLiveAccount(deps, view), savedOnly: false }
+      records: {
+        record: view,
+        scoped: onLiveAccount(deps, view),
+        savedOnly: false,
+        live: !!deps.liveAccountHome?.(record.sessionId)
+      }
     })
   )
   if (bound?.current() && source?.() !== false) {

@@ -1,4 +1,9 @@
-import { parseLineHashFragment, type LineHashLocation } from '../../file-links/file-link-location'
+import {
+  LINE_HASH_FRAGMENT_SOURCE,
+  parseLineColumn,
+  parseLineHashFragment,
+  type LineHashLocation
+} from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { extractUncShareHost, isSameUncHost } from '../../file-access/unc-host'
@@ -13,7 +18,12 @@ export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
+  /** This machine's hostname; a file URL naming it is local, like `localhost` (RFC 8089). */
+  localHostname?: string | null
 }
+
+// Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
+export const TERMINAL_LINE_HASH_FRAGMENT = String.raw`#${LINE_HASH_FRAGMENT_SOURCE}(?![\p{L}\p{N}_\\/-])`
 
 /** Splits a trailing `#L<line>` fragment off a plain path; other `#` stay filename characters. */
 export function splitPathLineHash(
@@ -31,11 +41,7 @@ function parseUrlPathLineSuffix(
   if (!match) {
     return null
   }
-  return {
-    suffixLength: match[1].length,
-    line: Number(match[2]),
-    column: match[3] ? Number(match[3]) : null
-  }
+  return { suffixLength: match[1].length, ...parseLineColumn(match[2], match[3]) }
 }
 
 export function resolveTerminalFileUrlTarget(
@@ -53,7 +59,12 @@ export function resolveTerminalFileUrlTarget(
     const permitted =
       options.allowUncHost === true || isSameUncHost(targetHost, options.allowedUncHost)
     if (!permitted) {
-      return null
+      if (!isSameUncHost(parsed.hostname, options.localHostname)) {
+        return null
+      }
+      const local = new URL(parsed)
+      local.hostname = ''
+      return resolveTerminalFileUrlTarget(local, options)
     }
   }
 

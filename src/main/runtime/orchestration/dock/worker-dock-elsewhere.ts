@@ -18,7 +18,8 @@ export function workerDockReadyUnverified(
   live: WorkerDockActivity | undefined
 ): boolean {
   return (
-    activity !== undefined && (!live || live.state === 'unavailable' || live.state === 'unexpected')
+    activity !== undefined &&
+    (!live || live.state === 'unavailable' || live.state === 'unexpected' || live.exited === true)
   )
 }
 

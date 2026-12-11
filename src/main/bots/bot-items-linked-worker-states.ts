@@ -8,7 +8,7 @@ import type { BotWorkWorker } from './bot-work-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readWorkers } from './bot-work-workers-read'
 import {
-  batchTaskReports,
+  batchDispatchReports,
   DispatchWriteSequenceTracker,
   dockRevision,
   linkedWorkerRevision,
@@ -143,24 +143,22 @@ export class LinkedWorkerStates {
         workers.set(ref, worker)
       }
     }
-    // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
     const vals = includeReports ? [...workers.values()] : []
-    const neededTaskIds = includeReports
-      ? [
-          ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
-          ...vals.flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
-        ]
-      : []
-    const taskResults = batchTaskReports(db, neededTaskIds)
-    const reasons = readWorkerDockReasons(
+    const reports = batchDispatchReports(
       db,
-      vals.flatMap((w) => w?.dispatchId ?? [])
+      includeReports
+        ? [
+            ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.dispatchId] : [])),
+            ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
+          ]
+        : []
     )
+    const ids = vals.flatMap((w) => w?.dispatchId ?? [])
     const { states, finished } = collectReadStatesAndFinished({
       used,
       workers,
-      taskResults,
-      reasons,
+      reports,
+      reasons: readWorkerDockReasons(db, ids),
       lineageOf,
       keptChars: this.keptChars,
       maxReportChars: KEPT_REPORT_MAX_CHARS,
