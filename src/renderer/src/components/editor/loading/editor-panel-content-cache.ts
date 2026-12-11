@@ -5,9 +5,68 @@ import type { DiffContent, FileContent } from './editor-panel-content-types'
 const MAX_CACHED_FILES = 48
 const MAX_CACHED_DIFFS = 32
 const MAX_CACHED_CHARS = 512_000
+const MAX_PANEL_STATE_ENTRIES = 12
+const MAX_PANEL_STATE_CHARS = 4_000_000
 
 const cachedFileContents = new Map<string, FileContent>()
 const cachedDiffContents = new Map<string, DiffContent>()
+
+/** Returns `prev` unchanged when every key is still open, avoiding wasted re-renders on `openFiles` churn. */
+export function pruneClosedRecordEntries<T>(
+  prev: Record<string, T>,
+  allowedKeys: ReadonlySet<string>
+): Record<string, T> {
+  let hasRemoved = false
+  for (const key of Object.keys(prev)) {
+    if (!allowedKeys.has(key)) {
+      hasRemoved = true
+      break
+    }
+  }
+  if (!hasRemoved) {
+    return prev
+  }
+  const next: Record<string, T> = {}
+  for (const [key, value] of Object.entries(prev)) {
+    if (allowedKeys.has(key)) {
+      next[key] = value
+    }
+  }
+  return next
+}
+
+/** Keeps the active tab plus a bounded number/size of recent inactive entries in panel React state. */
+export function boundPanelContentRecord<T>(
+  prev: Record<string, T>,
+  activeKey: string | null,
+  sizeOf: (entry: T) => number
+): Record<string, T> {
+  const keys = Object.keys(prev)
+  if (keys.length <= 1) {
+    return prev
+  }
+  let totalChars = 0
+  for (const key of keys) {
+    totalChars += sizeOf(prev[key])
+  }
+  if (keys.length <= MAX_PANEL_STATE_ENTRIES && totalChars <= MAX_PANEL_STATE_CHARS) {
+    return prev
+  }
+  const next: Record<string, T> = { ...prev }
+  let count = keys.length
+  for (const key of keys) {
+    if (count <= MAX_PANEL_STATE_ENTRIES && totalChars <= MAX_PANEL_STATE_CHARS) {
+      break
+    }
+    if (key === activeKey) {
+      continue
+    }
+    totalChars -= sizeOf(next[key])
+    delete next[key]
+    count--
+  }
+  return count === keys.length ? prev : next
+}
 
 export function seedCachedFileContents(
   openFiles: readonly OpenFile[]

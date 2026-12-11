@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type {
@@ -18,6 +18,7 @@ import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoad
 import { useEditorPanelActiveTabContentLoad } from './useEditorPanelActiveTabContentLoad'
 import { useEditorPanelContentReloadTriggers } from './useEditorPanelContentReloadTriggers'
 import {
+  boundPanelContentRecord,
   seedCachedDiffContents,
   seedCachedFileContents,
   syncEditorPanelContentCache
@@ -85,6 +86,20 @@ export function useEditorPanelContentState({
     activeContentFileIdRef.current = activeContentFileId
     syncEditorPanelContentCache(fileContents, diffContents, openFiles)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
+
+  useEffect(() => {
+    // Evict large/old inactive tab payloads from React state; cachedFileContents/disk re-seeds on revisit.
+    setFileContents((prev) =>
+      boundPanelContentRecord(prev, activeContentFileId, (entry) => entry.content.length)
+    )
+    setDiffContents((prev) =>
+      boundPanelContentRecord(
+        prev,
+        activeContentFileId,
+        (entry) => (entry.originalContent?.length ?? 0) + (entry.modifiedContent?.length ?? 0)
+      )
+    )
+  }, [activeContentFileId])
 
   const invalidateFileContent = useCallback((fileIds: string[]): void => {
     const uniqueIds = new Set(fileIds)

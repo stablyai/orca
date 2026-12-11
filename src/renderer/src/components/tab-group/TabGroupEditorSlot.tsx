@@ -6,6 +6,7 @@ import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
 } from '../editor/save/flush/editor-pending-flush'
+import { evictExcessUnattachedMonacoModels } from '../editor/model-lifetime/retention/parked-editor-model-eviction'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
 import { PaneCard } from './panel/PaneCard'
 
@@ -44,24 +45,31 @@ export function TabGroupEditorSlot({
 }: TabGroupEditorSlotProps): React.JSX.Element | null {
   const t = useTranslate()
   const [parked, setParked] = useState(!isVisible)
+  const isActiveFileDirty = useAppStore(
+    (s) => s.openFiles.find((file) => file.id === activeFileId)?.isDirty ?? false
+  )
 
   if (isVisible && parked) {
     setParked(false)
   }
 
   useEffect(() => {
-    if (isVisible || parked) {
+    if (isVisible || parked || isActiveFileDirty) {
       return
     }
     const timer = window.setTimeout(() => {
       if (canSafelyParkHiddenEditor(activeFileId)) {
         setParked(true)
+        // Run after React unmounts EditorPanel and detaches its Monaco model.
+        window.requestAnimationFrame(() => {
+          evictExcessUnattachedMonacoModels()
+        })
       }
     }, HIDDEN_EDITOR_PARK_DELAY_MS)
     return () => {
       window.clearTimeout(timer)
     }
-  }, [activeFileId, isVisible, parked])
+  }, [activeFileId, isActiveFileDirty, isVisible, parked])
 
   if (!isVisible && parked) {
     return null
