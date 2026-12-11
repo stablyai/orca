@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
 import {
   getPreferredSite,
@@ -16,10 +16,11 @@ const PENDING_TOAST_DELAY_MS = 300
 
 /** Opens a clicked Jira issue address in Tasks; when it is not a connected site's issue or the read
  *  fails, `fallback` opens it where the click would have gone anyway. `isCurrentRequest` says whether
- *  this click is still the latest one. A caller that already tracks its click passes it; every other
- *  entry point starts a link-open request here, so a newer click on any link surface supersedes this
- *  one. A click that a newer one replaced while the issue was being read opens nothing, neither in
- *  Tasks nor through `fallback`, as the same click would not open a browser tab either. */
+ *  this click is still the latest one. A caller that tracks its own click passes it, usually from
+ *  `beginLinkOpenRequest`; otherwise this starts a link-open request. A click that a newer request
+ *  replaced opens nothing, neither in Tasks nor through `fallback`, and drops its loading toast.
+ *  Every entry point that calls `beginLinkOpenRequest` replaces it. A click that goes straight to a
+ *  browser through `openAppHttpLink` does not, because that function starts no request. */
 export async function openJiraIssueLinkInTasks(
   url: string,
   fallback: () => void,
@@ -48,13 +49,28 @@ async function openInTasks(url: string, isCurrentRequest: () => boolean): Promis
   }
   let pendingToastId: string | number | undefined
   const pendingTimer = setTimeout(() => {
-    pendingToastId = toast.loading(
-      translate(
-        'auto.components.sidebar.useWorktreeCardLinkedDetails.loadingIssue',
-        'Loading issue...'
+    if (isCurrentRequest()) {
+      pendingToastId = toast.loading(
+        translate(
+          'auto.components.sidebar.useWorktreeCardLinkedDetails.loadingIssue',
+          'Loading issue...'
+        )
       )
-    )
+    }
   }, PENDING_TOAST_DELAY_MS)
+  const dropPendingToast = (): void => {
+    clearTimeout(pendingTimer)
+    if (pendingToastId !== undefined) {
+      toast.dismiss(pendingToastId)
+      pendingToastId = undefined
+    }
+  }
+  // A newer click does not wait for this read to end: its toast goes as soon as this click is replaced.
+  const unsubscribeRequests = subscribeLinkOpenRequests(() => {
+    if (!isCurrentRequest()) {
+      dropPendingToast()
+    }
+  })
   try {
     const resolution = await resolveJiraIssueUrl({
       parsed,
@@ -98,9 +114,7 @@ async function openInTasks(url: string, isCurrentRequest: () => boolean): Promis
     console.warn('[jira] open issue link failed:', parsed.issueKey, error)
     return false
   } finally {
-    clearTimeout(pendingTimer)
-    if (pendingToastId !== undefined) {
-      toast.dismiss(pendingToastId)
-    }
+    unsubscribeRequests()
+    dropPendingToast()
   }
 }
