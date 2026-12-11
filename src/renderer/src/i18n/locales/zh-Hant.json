@@ -22627,7 +22627,7 @@
         "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
       },
       "composer": {
-        "planMode": "規劃",
+        "planMode": "計畫",
         "send": "傳送",
         "alternateSteerHint": "{{shortcut}} 引導",
         "alternateInterruptHint": "{{shortcut}} 中斷並傳送",
