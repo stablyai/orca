@@ -188,7 +188,10 @@ describe('orca bot group list', () => {
     const { client } = createFakeClient({
       'bots.groups.list': async () => rpcSuccess({ groups: [group] }, 'rt-before'),
       'bots.list': async () =>
-        rpcSuccess({ bots: [{ id: 'bot-lead', name: 'New lead', agent: 'codex' }] }, 'rt-after'),
+        rpcSuccess(
+          { bots: [{ id: 'bot-lead', name: 'New lead', agent: 'codex', paused: false }] },
+          'rt-after'
+        ),
       'status.get': async () =>
         rpcSuccess({ runtimeId: 'rt-after', machineName: 'New host' }, 'rt-after')
     })
