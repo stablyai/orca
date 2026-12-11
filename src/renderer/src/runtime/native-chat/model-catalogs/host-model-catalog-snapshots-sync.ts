@@ -100,7 +100,7 @@ function reloadPairedHost(environmentId: string): void {
 /** Preloads each host whose registered agents arrived (or changed) since its last preload. */
 function preloadHostsWithNewAgents(): void {
   if (hostReadsSavedModelCatalogsOnly(readLocalRuntimeCapabilitiesOrUnknown())) {
-    void preloadRegisteredAgents(LOCAL, LOCAL_EXECUTION_HOST_ID, null, false)
+    void preloadLocal(false)
   }
   for (const environmentId of readStatuses().keys()) {
     const executionHostId = toRuntimeExecutionHostId(environmentId)
