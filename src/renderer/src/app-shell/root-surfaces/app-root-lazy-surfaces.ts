@@ -70,3 +70,75 @@ export const FloatingTerminalPanel = lazy(() =>
 export const PetOverlay = lazy(() => import('../../components/pet/PetOverlay'))
 // Avoid fetching onboarding assets for users past first launch.
 export const OnboardingFlow = lazy(() => import('../../components/onboarding/OnboardingFlow'))
+export const CrashReportDialog = lazy(() =>
+  import('../../components/crash-report/CrashReportDialog').then((module) => ({
+    default: module.CrashReportDialog
+  }))
+)
+export const MarkdownTemplatePicker = lazy(() =>
+  import('../../components/editor/markdown/documents/MarkdownTemplatePicker').then((module) => ({
+    default: module.MarkdownTemplatePicker
+  }))
+)
+export const RecentTabSwitcher = lazy(
+  () => import('../../components/tab-bar/recent-switcher/RecentTabSwitcher')
+)
+export const SkillFreshnessUpdateDialogHost = lazy(() =>
+  import('../../components/skills/freshness/SkillFreshnessUpdateDialogHost').then((module) => ({
+    default: module.SkillFreshnessUpdateDialogHost
+  }))
+)
+export const StarNagAgentValueMomentObserver = lazy(() =>
+  import('../../components/star-nag/StarNagAgentValueMomentObserver').then((module) => ({
+    default: module.StarNagAgentValueMomentObserver
+  }))
+)
+export const NativeChatResumeToasts = lazy(() =>
+  import('../../components/native-chat-recovery/toast/NativeChatResumeToastHost').then(
+    (module) => ({
+      default: module.NativeChatResumeToasts
+    })
+  )
+)
+export const McpStaleTerminalsStartupOffer = lazy(() =>
+  import('../../components/settings/mcp-servers/McpStaleTerminalsStartupOffer').then((module) => ({
+    default: module.McpStaleTerminalsStartupOffer
+  }))
+)
+export const StarNagToastHost = lazy(() =>
+  import('../../components/star-nag/StarNagToastHost').then((module) => ({
+    default: module.StarNagToastHost
+  }))
+)
+export const PluginInstallTrustDialogHost = lazy(() =>
+  import('../../components/plugins/dialogs/PluginInstallTrustDialogHost').then((module) => ({
+    default: module.PluginInstallTrustDialogHost
+  }))
+)
+export const TelemetryFirstLaunchSurface = lazy(() =>
+  import('../../components/onboarding/telemetry/TelemetryFirstLaunchSurface').then((module) => ({
+    default: module.TelemetryFirstLaunchSurface
+  }))
+)
+export const WslMoveDialogHost = lazy(() =>
+  import('../../components/wsl-move/WslMoveDialog').then((module) => ({
+    default: module.WslMoveDialogHost
+  }))
+)
+export const AgentCliUpdateFailedDialogHost = lazy(() =>
+  import('../../components/agent-cli-update/AgentCliUpdateFailedDialogHost').then((module) => ({
+    default: module.AgentCliUpdateFailedDialogHost
+  }))
+)
+export const OrcaYamlTrustDialogHost = lazy(() =>
+  import('../../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost').then(
+    (module) => ({
+      default: module.OrcaYamlTrustDialogHost
+    })
+  )
+)
+export const MacosUpdateRequirementHost = lazy(() =>
+  import('../../components/macos-update-requirement/MacosUpdateRequirementHost').then((module) => ({
+    default: module.MacosUpdateRequirementHost
+  }))
+)

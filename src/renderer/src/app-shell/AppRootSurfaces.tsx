@@ -6,23 +6,9 @@ import { lazy, memo, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
-import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
-import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
-import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
-import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
-import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
-import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
-import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
-import { StarNagToastHost } from '../components/star-nag/StarNagToastHost'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
-import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
-import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
-import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
-import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
-import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
-import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
@@ -51,27 +37,41 @@ import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
+  AgentCliUpdateFailedDialogHost,
   ContextualTourOverlay,
+  CrashReportDialog,
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
   FeatureTipsModal,
   FeatureWallModal,
   FloatingTerminalPanel,
+  MacosUpdateRequirementHost,
+  MarkdownTemplatePicker,
+  McpStaleTerminalsStartupOffer,
   NativeChatAccountUsageDialog,
+  NativeChatResumeToasts,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
+  OrcaYamlTrustDialogHost,
   PetOverlay,
+  PluginInstallTrustDialogHost,
   PreservedBranchBatchReviewModal,
   ProjectAddedDialog,
   QuickOpen,
+  RecentTabSwitcher,
   RemoteServerUpdateDialog,
   SetupGuideModal,
   SetupGuideTelemetryObserver,
+  SkillFreshnessUpdateDialogHost,
   SshPassphraseDialog,
+  StarNagAgentValueMomentObserver,
+  StarNagToastHost,
   StatusBar,
-  WorkspaceCleanupDialog
+  TelemetryFirstLaunchSurface,
+  WorkspaceCleanupDialog,
+  WslMoveDialogHost
 } from './root-surfaces/app-root-lazy-surfaces'
 
 const WorkspaceCleanupSetupDialog = lazy(
@@ -261,30 +261,36 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      <MacosUpdateRequirementHost />
+      <Suspense fallback={null}>
+        <MacosUpdateRequirementHost />
+      </Suspense>
       <AppNotificationCards
         activeView={activeView}
         shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
       />
-      <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
-        <NativeChatResumeToasts />
-        <McpStaleTerminalsStartupOffer />
-      </OverlayBoundary>
-      <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
-        <StarNagToastHost />
-      </OverlayBoundary>
-      <StarNagAgentValueMomentObserver />
+      <Suspense fallback={null}>
+        <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
+          <NativeChatResumeToasts />
+          <McpStaleTerminalsStartupOffer />
+        </OverlayBoundary>
+        <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
+          <StarNagToastHost />
+        </OverlayBoundary>
+        <StarNagAgentValueMomentObserver />
+      </Suspense>
       <LanguagePackDiscoveryHost
         onboardingKnown={onboardingGate.onboarding !== null}
         onboardingVisible={onboardingGate.shouldRender}
       />
-      <PluginInstallTrustDialogHost />
-      {/* Mount once per session; the internal gate selects pre-telemetry users (telemetry-plan.md §First-launch experience). */}
-      <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
-        <TelemetryFirstLaunchSurface />
-      </OverlayBoundary>
+      <Suspense fallback={null}>
+        <PluginInstallTrustDialogHost />
+        {/* Mount once per session; the internal gate selects pre-telemetry users (telemetry-plan.md §First-launch experience). */}
+        <OverlayBoundary boundaryId="overlay.telemetry-first-launch" resetKey={telemetryOptedIn}>
+          <TelemetryFirstLaunchSurface />
+        </OverlayBoundary>
+      </Suspense>
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
       </OverlayBoundary>
@@ -311,21 +317,23 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </ModalBoundary>
         </Suspense>
       ) : null}
-      <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
-        <MarkdownTemplatePicker />
-      </ModalBoundary>
-      <ModalBoundary
-        boundaryId="modal.crash-report"
-        reportAsCrash={false}
-        resetKey={activeModal}
-        title={t('auto.App.722d03aa62', 'The crash report dialog hit an error.')}
-        description={t(
-          'auto.App.acd66311dc',
-          'Use the Help menu after retrying if you still need diagnostics.'
-        )}
-      >
-        <CrashReportDialog />
-      </ModalBoundary>
+      <Suspense fallback={null}>
+        <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
+          <MarkdownTemplatePicker />
+        </ModalBoundary>
+        <ModalBoundary
+          boundaryId="modal.crash-report"
+          reportAsCrash={false}
+          resetKey={activeModal}
+          title={t('auto.App.722d03aa62', 'The crash report dialog hit an error.')}
+          description={t(
+            'auto.App.acd66311dc',
+            'Use the Help menu after retrying if you still need diagnostics.'
+          )}
+        >
+          <CrashReportDialog />
+        </ModalBoundary>
+      </Suspense>
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
             <Suspense fallback={null}>
@@ -359,13 +367,15 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       )}
-      <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
-        <RecentTabSwitcher />
-      </OverlayBoundary>
-      {/* Its live terminal requires the link-routing preference context. */}
-      <OverlayBoundary boundaryId="overlay.skill-freshness-update-dialog">
-        <SkillFreshnessUpdateDialogHost />
-      </OverlayBoundary>
+      <Suspense fallback={null}>
+        <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
+          <RecentTabSwitcher />
+        </OverlayBoundary>
+        {/* Its live terminal requires the link-routing preference context. */}
+        <OverlayBoundary boundaryId="overlay.skill-freshness-update-dialog">
+          <SkillFreshnessUpdateDialogHost />
+        </OverlayBoundary>
+      </Suspense>
       {remoteServerUpdateDialogOpen && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.remote-server-update-dialog">
