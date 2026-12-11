@@ -15,8 +15,8 @@ const HOURLY = '1.4.281-hourly.202611281800'
 
 const LEGS = [
   { platform: 'darwin', arch: 'arm64', manifest: 'latest-mac.yml' },
-  { platform: 'win32', arch: 'x64', manifest: 'latest.yml' },
-  { platform: 'win32', arch: 'arm64', manifest: 'latest-arm64.yml' },
+  { platform: 'win32', arch: 'x64', manifest: 'stable.yml' },
+  { platform: 'win32', arch: 'arm64', manifest: 'stable-arm64.yml' },
   { platform: 'linux', arch: 'x64', manifest: 'latest-linux.yml' },
   { platform: 'linux', arch: 'arm64', manifest: 'latest-linux-arm64.yml' }
 ] as const

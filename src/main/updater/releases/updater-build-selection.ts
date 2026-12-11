@@ -163,7 +163,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       updater.disableDifferentialDownload = true
       updater.allowPrerelease = true
       console.info(`[updater] pinned to ${channel} build ${target.tag} → ${target.feedUrl}`)
-      updater.setFeedURL(getGenericUpdateFeedOptions(target.feedUrl))
+      updater.setFeedURL(getGenericUpdateFeedOptions(target.feedUrl, { releaseChannel: channel }))
       this.availableReleaseUrl = target.feedUrl
       const attemptId = this.beginUpdateCheckAttempt()
       this.markUpdateCheckLaunched(attemptId)
