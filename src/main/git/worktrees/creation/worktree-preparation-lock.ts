@@ -136,18 +136,24 @@ export async function matchesRecordedPreparationCheckoutIdentity(
   }
 }
 
-/** Records the checkout directory's filesystem identity once our preparation lock is verified. */
-export async function recordPreparationCheckoutIdentity(
+/** Captures the checkout directory's filesystem identity before lock verification so a post-verify replacement cannot be recorded. */
+export async function readPreparationCheckoutIdentity(
   worktreePath: string,
-  lockPath: string,
-  options: GitWorktreeExecOptions,
-  operation?: WorktreePreparationOperation
-): Promise<void> {
+  options: GitWorktreeExecOptions
+): Promise<CheckoutIdentity | null> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
-    return
+    return null
   }
-  const identity = await readCheckoutIdentity(hostPath, options.signal).catch(() => null)
+  return readCheckoutIdentity(hostPath, options.signal).catch(() => null)
+}
+
+/** Writes a previously captured checkout identity once our preparation lock is verified. */
+export async function writePreparationCheckoutIdentity(
+  lockPath: string,
+  identity: CheckoutIdentity | null,
+  operation?: WorktreePreparationOperation
+): Promise<void> {
   if (!identity) {
     return
   }
@@ -165,6 +171,7 @@ export async function lockWorktreePreparation(
   options: GitWorktreeExecOptions,
   operation?: WorktreePreparationOperation
 ): Promise<string> {
+  const identity = await readPreparationCheckoutIdentity(worktreePath, options)
   const lockPath = await readPreparationLockPath(worktreePath, options)
   options.signal?.throwIfAborted()
   // Git's own lock marker is a reason plus newline; exclusive creation preserves another owner.
@@ -177,7 +184,7 @@ export async function lockWorktreePreparation(
     }
     throw error
   }
-  await recordPreparationCheckoutIdentity(worktreePath, lockPath, options, operation)
+  await writePreparationCheckoutIdentity(lockPath, identity, operation)
   return lockPath
 }
 
