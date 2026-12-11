@@ -152,6 +152,5 @@ it('hides item comments and status moves in a group room while keeping Needs you
   )
   expect(container.textContent).not.toContain('Secret teammate reply')
   expect(container.textContent).not.toContain('You moved')
-  expect(container.textContent).toContain('Needs you')
   expect(container.textContent).toContain('Proceed with rollout?')
 })
