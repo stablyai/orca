@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdtemp, readdir, rm, type Stats } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 /** Safely exceeds every checkpoint capture/restore timeout so in-flight runs are never disturbed. */
@@ -10,7 +10,6 @@ const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const SCRATCH_FILE_RE = new RegExp(
   `^orca-(?:checkpoint-index|restore-(?:index|attrs|core-attrs|ckpt-core-attrs))-(${UUID_PATTERN})(?:\\.lock|\\.keep)?$`
 )
-const PRIVATE_OBJDIR_PREFIX = 'tmp_objdir-orca-checkpoint-'
 
 const lastSweepByRoot = new Map<string, number>()
 const activeScratchTokens = new Set<string>()
@@ -23,14 +22,8 @@ export function trackActiveCheckpointScratchToken(token: string): () => void {
   }
 }
 
-// ctime/birthtime count too: the seed backdates the scratch index mtime and a claim renames an old cached index.
-function isStale(info: Stats, now: number): boolean {
-  return (
-    now - Math.max(info.mtimeMs, info.ctimeMs, info.birthtimeMs) >= STALE_CHECKPOINT_SCRATCH_AGE_MS
-  )
-}
-
-/** Throttled sweep of orphaned Orca scratch files under `gitCommonDir` older than ten minutes whose token is not active in this process. */
+/** Throttled sweep of orphaned Orca scratch files under `gitCommonDir` older than ten minutes whose token is not active in this process.
+ *  Orphaned `objects/tmp_objdir-*` dirs are left to `git prune`, which already expires them. */
 export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise<void> {
   const now = Date.now()
   const rootKey = path.resolve(gitCommonDir)
@@ -49,23 +42,13 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
       }
       const entryPath = path.join(gitCommonDir, entry)
       const info = await lstat(entryPath).catch(() => null)
-      if (info?.isFile() && isStale(info, now)) {
-        await rm(entryPath, { force: true }).catch(() => {})
-      }
-    })
-  )
-
-  const objectsDir = path.join(gitCommonDir, 'objects')
-  const objectEntries = await readdir(objectsDir).catch((): string[] => [])
-  await Promise.all(
-    objectEntries.map(async (entry) => {
-      if (!entry.startsWith(PRIVATE_OBJDIR_PREFIX)) {
+      if (!info?.isFile()) {
         return
       }
-      const entryPath = path.join(objectsDir, entry)
-      const info = await lstat(entryPath).catch(() => null)
-      if (info?.isDirectory() && isStale(info, now)) {
-        await rm(entryPath, { recursive: true, force: true }).catch(() => {})
+      // ctime/birthtime count too: the seed backdates the scratch index mtime and a claim renames an old cached index.
+      const newestMs = Math.max(info.mtimeMs, info.ctimeMs, info.birthtimeMs)
+      if (now - newestMs >= STALE_CHECKPOINT_SCRATCH_AGE_MS) {
+        await rm(entryPath, { force: true }).catch(() => {})
       }
     })
   )
@@ -81,19 +64,13 @@ export async function allocateCaptureScratch(gitCommonDir: string): Promise<{
   privateLfs: string
   cleanup: () => Promise<void>
 }> {
+  const sharedObjects = path.join(gitCommonDir, 'objects')
+  const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
   const token = randomUUID()
   const releaseToken = trackActiveCheckpointScratchToken(token)
   void sweepStaleCheckpointScratch(gitCommonDir)
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
-  const sharedObjects = path.join(gitCommonDir, 'objects')
-  let privateObjects: string
-  try {
-    privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
-  } catch (error) {
-    releaseToken()
-    throw error
-  }
   const privateLfs = path.join(privateObjects, 'lfs')
   return {
     tempIndexPath,
