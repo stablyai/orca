@@ -5,7 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/bot-items'
-import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-plain-contract'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(

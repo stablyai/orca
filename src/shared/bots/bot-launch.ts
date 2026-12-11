@@ -2,8 +2,8 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { readAgentSessionExecutionOptions } from '../agent-session/options/protocol/agent-session-execution-options'
 import { OptionKey } from '../rpc-contract/agent-launch/agent-launch-settings-params'
-import { parseStructuredLaunchSeedOptions } from '../native-chat/input/session-options/native-chat-session-option-defaults'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { parseStructuredLaunchSeedOptions } from '../native-chat/input/session-options/structured-launch-seed-options'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { encodeStructuredAgentSessionOptionValue } from '../agent-session/options/selection/structured-agent-session-option-codec'
 import {
   findCatalogModel,

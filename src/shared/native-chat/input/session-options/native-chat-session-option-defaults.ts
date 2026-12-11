@@ -2,7 +2,6 @@ import { resolveAgentChoiceLayers } from '../../../agent-launch/choices/agent-ch
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import {
-  isAgentChatPermissionChoice,
   newChatPermissionModeForSettings,
   type NewChatPermissionSettings
 } from '../../../agent-launch/permissions/agent-chat-permission-mode'
@@ -18,12 +17,18 @@ import type {
   PersistedNativeChatSessionOptions,
   SessionOptionValue
 } from '../native-chat-session-options'
-import {
-  decodeStructuredAgentSessionOptionValue,
-  encodeStructuredAgentSessionOptionValue
-} from '../../../agent-session/options/selection/structured-agent-session-option-codec'
+import { encodeStructuredAgentSessionOptionValue } from '../../../agent-session/options/selection/structured-agent-session-option-codec'
 import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import {
+  parseStructuredLaunchSeedOptions,
+  STRUCTURED_LAUNCH_SEED_OPTION_IDS
+} from './structured-launch-seed-options'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
+
+export {
+  parseStructuredLaunchSeedOptions,
+  STRUCTURED_LAUNCH_SEED_OPTION_IDS
+} from './structured-launch-seed-options'
 
 export function resolveNativeChatSessionOptionDefaults(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
@@ -53,15 +58,6 @@ export function resolveNativeChatSessionOptionDefaults(
   return values
 }
 
-/** Canonical values seed through the existing durable string record; the codec
- *  is the only boundary that represents the boolean Fast preference as text. */
-export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
-  'model',
-  'effort',
-  'fastMode',
-  'serviceTier'
-] as const
-
 /** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */
 export const STRUCTURED_LAUNCH_OPTION_IDS = [
   ...STRUCTURED_LAUNCH_SEED_OPTION_IDS,
@@ -88,33 +84,6 @@ export function narrowStructuredLaunchSeedOptions(
     }
   }
   return Object.keys(seeded).length > 0 ? seeded : undefined
-}
-
-/** An already-encoded seed read from another host or from storage: the seedable ids whose value
- *  decodes, or `undefined` when nothing usable remains. */
-export function parseStructuredLaunchSeedOptions(
-  value: unknown
-): Record<string, string> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const entries = new Map<string, unknown>(Object.entries(value))
-  const parsed: Record<string, string> = {}
-  for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const encoded = entries.get(id)
-    if (
-      typeof encoded === 'string' &&
-      encoded.trim() &&
-      decodeStructuredAgentSessionOptionValue(id, encoded) !== null
-    ) {
-      parsed[id] = encoded
-    }
-  }
-  const permissionMode = entries.get(AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
-  if (isAgentChatPermissionChoice(permissionMode)) {
-    parsed[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] = permissionMode
-  }
-  return Object.keys(parsed).length > 0 ? parsed : undefined
 }
 
 /** The saved selection a structured create seeds into its string-valued reservation. */

@@ -31,8 +31,7 @@ import {
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
-import { createWorktreeWithAgent } from './worktree-create-agent-launch'
+import type { parseCliAgent } from '../agents/agent-launch-request'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
 import { resolveCreateParentFields, resolveSetParentFields } from './worktree-parent-fields'
 import { runWorktreePs } from './worktree-ps'
@@ -66,7 +65,10 @@ import {
   resolveReferenceInputs
 } from '../references/reference-input'
 
-function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent | undefined {
+function getOptionalStartupAgent(
+  flags: Map<string, string | boolean>,
+  parseAgent: typeof parseCliAgent
+): TuiAgent | undefined {
   const agent = getPresentStringFlag(flags, 'agent')
   if (agent === undefined) {
     const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
@@ -77,7 +79,7 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
     }
     return undefined
   }
-  return parseCliAgent(agent)
+  return parseAgent(agent)
 }
 
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
@@ -108,6 +110,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   },
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
+    // Only create launches agents; loading this graph for every worktree command costs each CLI call.
+    const { parseCliAgent, readCliAgentLaunch } = await import('../agents/agent-launch-request.js')
     const referenceInputs = getCreateReferenceInputs(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
@@ -117,7 +121,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
     const explicitParentWorktree = explicitParent.parentWorktree
     const explicitParentWorkspace = explicitParent.parentWorkspace
-    const startupAgent = getOptionalStartupAgent(flags)
+    const startupAgent = getOptionalStartupAgent(flags, parseCliAgent)
     const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
     // Read before any request, so a bad prompt, model or effort creates nothing.
     const agentLaunch = startupAgent
@@ -193,6 +197,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       cliProvenanceRequest: callerTerminalHandle ? { callerTerminalHandle } : {}
     }
     if (agentLaunch) {
+      const { createWorktreeWithAgent } = await import('./worktree-create-agent-launch.js')
       await createWorktreeWithAgent({ client, flags, create, launch: agentLaunch, json, rawArgs })
       return
     }
