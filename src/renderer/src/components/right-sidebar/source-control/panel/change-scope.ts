@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/git/history/git-history-types'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 
 /** Which changes the Source Control list shows; Staged/Changes/Committed on Branch is `all`. */
 export type SourceControlChangeScope =
@@ -24,21 +25,49 @@ export type SourceControlCommitScopeFiles =
 
 export const ALL_CHANGES_SCOPE: SourceControlChangeScope = { kind: 'all' }
 
-// Survives sidebar-tab unmounts per section (folder workspaces mount one per repo); any active worktree switch clears it.
-const rememberedScopes = new BoundedMap<string, SourceControlChangeScope>({ maxEntries: 64 })
+type ChangeScopeSession = {
+  scope: SourceControlChangeScope
+  commitViewMode: SourceControlViewMode
+}
 
-function rememberedScopeKey(worktreeId: string, owner: string): string {
+const defaultScopeSession: ChangeScopeSession = { scope: ALL_CHANGES_SCOPE, commitViewMode: 'tree' }
+
+// Survives sidebar-tab unmounts per section (folder workspaces mount one per repo); any active worktree switch clears it.
+const rememberedScopeSessions = new BoundedMap<string, ChangeScopeSession>({ maxEntries: 64 })
+
+function scopeSessionKey(worktreeId: string, owner: string): string {
   return JSON.stringify([owner, worktreeId])
+}
+
+function readScopeSession(worktreeId: string | null, owner: string): ChangeScopeSession {
+  return (
+    (worktreeId ? rememberedScopeSessions.get(scopeSessionKey(worktreeId, owner)) : undefined) ??
+    defaultScopeSession
+  )
+}
+
+function updateScopeSession(
+  worktreeId: string | null,
+  owner: string,
+  update: Partial<ChangeScopeSession>
+): void {
+  if (!worktreeId) {
+    return
+  }
+  const key = scopeSessionKey(worktreeId, owner)
+  const session = { ...(rememberedScopeSessions.peek(key) ?? defaultScopeSession), ...update }
+  if (session.scope.kind === 'all' && session.commitViewMode === 'tree') {
+    rememberedScopeSessions.delete(key)
+  } else {
+    rememberedScopeSessions.set(key, session)
+  }
 }
 
 export function readRememberedChangeScope(
   worktreeId: string | null,
   owner: string
 ): SourceControlChangeScope {
-  return (
-    (worktreeId ? rememberedScopes.get(rememberedScopeKey(worktreeId, owner)) : undefined) ??
-    ALL_CHANGES_SCOPE
-  )
+  return readScopeSession(worktreeId, owner).scope
 }
 
 export function rememberChangeScope(
@@ -46,15 +75,22 @@ export function rememberChangeScope(
   scope: SourceControlChangeScope,
   owner: string
 ): void {
-  if (!worktreeId) {
-    return
-  }
-  const key = rememberedScopeKey(worktreeId, owner)
-  if (scope.kind === 'all') {
-    rememberedScopes.delete(key)
-  } else {
-    rememberedScopes.set(key, scope)
-  }
+  updateScopeSession(worktreeId, owner, { scope })
+}
+
+export function readRememberedCommitViewMode(
+  worktreeId: string | null,
+  owner: string
+): SourceControlViewMode {
+  return readScopeSession(worktreeId, owner).commitViewMode
+}
+
+export function rememberCommitViewMode(
+  worktreeId: string | null,
+  commitViewMode: SourceControlViewMode,
+  owner: string
+): void {
+  updateScopeSession(worktreeId, owner, { commitViewMode })
 }
 
 let scopeSessionRevision = 0
@@ -70,7 +106,7 @@ export function subscribeChangeScopeSession(listener: () => void): () => void {
 }
 
 export function clearRememberedChangeScope(): void {
-  rememberedScopes.clear()
+  rememberedScopeSessions.clear()
   scopeSessionRevision += 1
   for (const listener of scopeSessionListeners) {
     listener()

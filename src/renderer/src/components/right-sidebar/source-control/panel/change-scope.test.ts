@@ -7,7 +7,9 @@ import {
   clearRememberedChangeScope,
   commitScopeFromPage,
   readRememberedChangeScope,
+  readRememberedCommitViewMode,
   rememberChangeScope,
+  rememberCommitViewMode,
   provesPickedCommitGone,
   summarizeChangeScopeEntries
 } from './change-scope'
@@ -117,5 +119,23 @@ describe('remembered scope ownership', () => {
     clearRememberedChangeScope()
     expect(readRememberedChangeScope('repo-a', 'local')).toEqual({ kind: 'all' })
     expect(readRememberedChangeScope('repo-b', 'local')).toEqual({ kind: 'all' })
+  })
+
+  it('remembers the commit view for its worktree and owner until the session clears', () => {
+    const pick = pickFrom(page(['c1']), 'c1')
+    rememberChangeScope('A', pick, 'host-a')
+    expect(readRememberedCommitViewMode('A', 'host-a')).toBe('tree')
+
+    rememberCommitViewMode('A', 'list', 'host-a')
+    expect(readRememberedChangeScope('A', 'host-a')).toBe(pick)
+    expect(readRememberedCommitViewMode('A', 'host-a')).toBe('list')
+    expect(readRememberedCommitViewMode('A', 'host-b')).toBe('tree')
+    expect(readRememberedCommitViewMode('B', 'host-a')).toBe('tree')
+
+    rememberChangeScope('A', { kind: 'all' }, 'host-a')
+    expect(readRememberedCommitViewMode('A', 'host-a')).toBe('list')
+
+    clearRememberedChangeScope()
+    expect(readRememberedCommitViewMode('A', 'host-a')).toBe('tree')
   })
 })

@@ -3,7 +3,6 @@ import { useSourceControlSectionActive } from './worktree-scope'
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import { resolveSourceControlGroupOrder } from '../../../../../../shared/source-control/listing/source-control-section-order'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getNextSourceControlViewMode } from './header-toolbar'
 import { normalizeSourceControlViewMode } from '../commit/commit-drafts'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
@@ -13,7 +12,9 @@ import {
   getChangeScopeSessionRevision,
   subscribeChangeScopeSession,
   readRememberedChangeScope,
+  readRememberedCommitViewMode,
   rememberChangeScope,
+  rememberCommitViewMode,
   type SourceControlChangeScope,
   type SourceControlCommitScopeFiles
 } from './change-scope'
@@ -70,7 +71,9 @@ export function useSourceControlPanelViewState({
   const [changeScope, setChangeScopeState] = useState<SourceControlChangeScope>(() =>
     readRememberedChangeScope(activeWorktreeId, owner)
   )
-  const [commitViewMode, setCommitViewMode] = useState<SourceControlViewMode>('tree')
+  const [commitViewMode, setCommitViewMode] = useState(() =>
+    readRememberedCommitViewMode(activeWorktreeId, owner)
+  )
   const sourceControlViewMode =
     changeScope.kind === 'commit' ? commitViewMode : persistedSourceControlViewMode
   const [commitScopeFiles, setCommitScopeFiles] = useState<SourceControlCommitScopeFiles | null>(
@@ -87,7 +90,9 @@ export function useSourceControlPanelViewState({
 
   const handleToggleSourceControlViewMode = useCallback(() => {
     if (changeScope.kind === 'commit') {
-      setCommitViewMode(getNextSourceControlViewMode)
+      const nextMode = getNextSourceControlViewMode(commitViewMode)
+      rememberCommitViewMode(activeWorktreeId, nextMode, owner)
+      setCommitViewMode(nextMode)
       return
     }
     const current = useAppStore.getState().settings
@@ -99,7 +104,7 @@ export function useSourceControlPanelViewState({
         normalizeSourceControlViewMode(current.sourceControlViewMode)
       )
     })
-  }, [changeScope.kind, updateSettings])
+  }, [activeWorktreeId, changeScope.kind, commitViewMode, owner, updateSettings])
 
   // Reset during render; key-based remounts on switches caused Windows IPC storms.
   const viewIdentity = JSON.stringify([activeWorktreeId, owner, scopeSessionRevision])
@@ -114,7 +119,7 @@ export function useSourceControlPanelViewState({
     setFilterQuery('')
     rememberChangeScope(activeWorktreeId, ALL_CHANGES_SCOPE, owner)
     setChangeScopeState(ALL_CHANGES_SCOPE)
-    setCommitViewMode('tree')
+    setCommitViewMode(readRememberedCommitViewMode(activeWorktreeId, owner))
     setCommitScopeFiles(null)
     setChangeScopeMenuOpen(false)
     // Why: don't reset commit-in-flight state — it's per-worktree; resetting would re-enable Commit for an incoming worktree mid-commit.
