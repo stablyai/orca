@@ -74,13 +74,11 @@ function TooltipTrigger({
         }
       }}
       onClick={(event) => {
+        const wasAriaDisabled = event?.currentTarget?.getAttribute('aria-disabled') === 'true'
         onClick?.(event)
         // Why: a disabled control's tooltip says why; pressing it must not cancel or hide that.
         // Touch taps have no hover tooltip and may use onSelect to reveal an inline description.
-        if (
-          !lastPressWasTouch() &&
-          event?.currentTarget?.getAttribute('aria-disabled') === 'true'
-        ) {
+        if (!lastPressWasTouch() && wasAriaDisabled) {
           event.preventDefault()
         }
       }}
