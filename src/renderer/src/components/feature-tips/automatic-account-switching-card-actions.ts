@@ -33,6 +33,12 @@ export async function enableAutomaticAccountSwitchingFromCard(): Promise<boolean
 
 export function openAutomaticAccountSwitchingSettings(): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-  openSettingsTarget({ pane: 'accounts', repoId: null, sectionId: 'accounts-automatic-switch' })
+  // The card changed this computer's setting, so land on this computer's Accounts pane.
+  openSettingsTarget({
+    pane: 'accounts',
+    repoId: null,
+    sectionId: 'accounts-automatic-switch',
+    hostScope: { kind: 'local' }
+  })
   openSettingsPage()
 }

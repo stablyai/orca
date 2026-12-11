@@ -32,19 +32,23 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const exitTimerRef = useRef<number | null>(null)
+  // Set synchronously so clicks during the exit animation, or a second same-tick event, do nothing.
+  const closingRef = useRef(false)
 
   const leave = (): void => {
+    if (closingRef.current) {
+      return
+    }
+    closingRef.current = true
     if (prefersReducedMotion) {
       onClose()
       return
     }
     setExiting(true)
-    if (exitTimerRef.current === null) {
-      exitTimerRef.current = window.setTimeout(onClose, EXIT_ANIMATION_MS)
-    }
+    exitTimerRef.current = window.setTimeout(onClose, EXIT_ANIMATION_MS)
   }
   const dismiss = (): void => {
-    if (stage !== 'prompt' || exiting) {
+    if (stage !== 'prompt' || closingRef.current) {
       return
     }
     trackAutomaticAccountSwitchingCard('dismissed')
@@ -91,7 +95,7 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
   }, [stage])
 
   const handleEnable = async (): Promise<void> => {
-    if (stage !== 'prompt') {
+    if (stage !== 'prompt' || closingRef.current) {
       return
     }
     setStage('saving')
@@ -177,7 +181,7 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
       aria-labelledby="automatic-account-switching-heading"
       className={`relative ${animationClass}`}
     >
-      <NoticeCloseButton label={dismissLabel} disabled={saving} onClick={dismiss} />
+      <NoticeCloseButton label={dismissLabel} disabled={saving || exiting} onClick={dismiss} />
       <div className="flex flex-col gap-2.5 p-3.5">
         <div className="flex items-center gap-2">
           <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
@@ -191,7 +195,11 @@ export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void
             "When an agent's account runs out of usage, Orca will switch to your next saved account."
           )}
         </p>
-        <Button className="mt-0.5 w-full" disabled={saving} onClick={() => void handleEnable()}>
+        <Button
+          className="mt-0.5 w-full"
+          disabled={saving || exiting}
+          onClick={() => void handleEnable()}
+        >
           {saving ? (
             <>
               <Loader2 className="size-4 animate-spin" />
