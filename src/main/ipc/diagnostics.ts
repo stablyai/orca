@@ -34,7 +34,9 @@ type PendingBundle = {
   readonly previewFilePath: string
   ttlTimer: ReturnType<typeof setTimeout>
   previewOpened: boolean
-  previewOpenAwaitingRetry?: boolean
+  previewOpenAttempt: number
+  previewOpenAcknowledgedAttempt: number
+  previewOpenAwaitingRetry: boolean
 }
 
 const pendingBundles = new Map<string, PendingBundle>()
@@ -63,7 +65,10 @@ function rememberBundle(bundle: CollectedBundle): void {
     previewFilePath,
     // Expire retained payloads even if no further renderer call arrives.
     ttlTimer: schedulePendingBundleExpiry(bundle.bundleSubmissionId),
-    previewOpened: false
+    previewOpened: false,
+    previewOpenAttempt: 0,
+    previewOpenAcknowledgedAttempt: 0,
+    previewOpenAwaitingRetry: false
   })
   prunePendingBundles()
 }
@@ -274,8 +279,10 @@ export function registerDiagnosticsHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     const pending = getPendingPreviewBundle(bundleSubmissionId)
     if (pending.previewOpenAwaitingRetry) {
       pending.previewOpenAwaitingRetry = false
+      pending.previewOpenAcknowledgedAttempt = pending.previewOpenAttempt
       return
     }
+    const attempt = ++pending.previewOpenAttempt
     let replyPending = true
     const pendingReference = new WeakRef(pending)
     const pendingId = pending.bundle.bundleSubmissionId
@@ -284,7 +291,13 @@ export function registerDiagnosticsHandlers(ipc: IpcHandleRegistrar = ipcMain): 
       const current = pendingReference.deref()
       if (current && pendingBundles.get(pendingId) === current) {
         current.previewOpened = true
-        if (!replyPending) {
+        if (replyPending) {
+          current.previewOpenAcknowledgedAttempt = Math.max(
+            current.previewOpenAcknowledgedAttempt,
+            attempt
+          )
+          current.previewOpenAwaitingRetry = false
+        } else if (attempt > current.previewOpenAcknowledgedAttempt) {
           current.previewOpenAwaitingRetry = true
         }
       }

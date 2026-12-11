@@ -179,6 +179,38 @@ describe('diagnostics preview-open gate on Linux', () => {
     expect(uploadDiagnosticBundleMock).toHaveBeenCalledOnce()
   })
 
+  it('invalidates a late Linux open once a newer retry succeeds', async () => {
+    vi.useFakeTimers()
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const childA = Object.assign(new EventEmitter(), { unref: vi.fn() })
+    const childB = Object.assign(new EventEmitter(), { unref: vi.fn() })
+    const childC = Object.assign(new EventEmitter(), { unref: vi.fn() })
+    spawnProcessMock
+      .mockReturnValueOnce(childA)
+      .mockReturnValueOnce(childB)
+      .mockReturnValueOnce(childC)
+    const bundle = makeBundle({ bundleSubmissionId: 'retryraceabcdefghijklmnop' })
+    collectDiagnosticBundleMock.mockReturnValue(bundle)
+    await invoke('diagnostics:collectBundle', 30)
+
+    const attemptA = expect(
+      invoke('diagnostics:openBundlePreview', bundle.bundleSubmissionId)
+    ).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(1_500)
+    await attemptA
+
+    const attemptB = invoke('diagnostics:openBundlePreview', bundle.bundleSubmissionId)
+    childA.emit('exit', 0, null)
+    await vi.advanceTimersByTimeAsync(0)
+    childB.emit('exit', 0, null)
+    await expect(attemptB).resolves.toBeUndefined()
+
+    const attemptC = invoke('diagnostics:openBundlePreview', bundle.bundleSubmissionId)
+    expect(spawnProcessMock).toHaveBeenCalledTimes(3)
+    childC.emit('exit', 0, null)
+    await expect(attemptC).resolves.toBeUndefined()
+  })
+
   it('continues to reopen a preview after an acknowledged successful launch', async () => {
     const bundle = makeBundle({ bundleSubmissionId: 'reopenbundleabcdefghijklmnop' })
     collectDiagnosticBundleMock.mockReturnValue(bundle)
