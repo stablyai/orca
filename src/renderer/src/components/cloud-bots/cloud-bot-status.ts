@@ -40,6 +40,7 @@ export function cloudBotStateFailureCopy(
     // Every other code reads as the shared copy. One case each and no default, so a code added to
     // the wire later fails to compile here until it's placed. `unknown` is the wire's fallback for a
     // code this build doesn't know (openEnum).
+    case 'cancelled':
     case 'invalid_request':
     case 'unsupported_version':
     case 'request_id_conflict':

@@ -2,6 +2,7 @@
 // session env's ORCA_CLOUD_MCP_SERVERS, which orca-sandbox-env keeps beside the env file on tmpfs. Addresses,
 // commands and one placeholder per header: never a value (the egress proxy swaps each placeholder for the
 // stored value on that server's host only), so nothing here is a secret.
+import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { BotToolServerSchema, type BotToolServer } from '../../../shared/bot-tools'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -78,4 +79,16 @@ export function cloudMcpToolServer(server: CloudMcpServer, name: string): BotToo
         // and its servers inherit: nothing to set here.
         { name, command: server.command, args: server.args }
   return BotToolServerSchema.safeParse(candidate).data ?? null
+}
+
+/**
+ * The names of the run's Orca Cloud servers on this VM (empty anywhere else). The desktop's older MCP copy
+ * (agentConfig.syncMcpServers) leaves these to Orca Cloud, so an agent never has two of one name.
+ */
+export async function readCloudMcpServerNames(uid = process.getuid?.()): Promise<Set<string>> {
+  if (uid === undefined) {
+    return new Set()
+  }
+  const text = await readFile(cloudMcpListPath(uid), 'utf8').catch(() => null)
+  return new Set(parseCloudMcpList(text).map((server) => server.name))
 }
