@@ -54,6 +54,11 @@ class EditorSelection {
 // Tiptap reports an unmounted editor as destroyed too; only these may never mount a view again.
 const disposedEditors = new WeakSet<Editor>()
 
+/** True once `editor.destroy()` has run (unlike `editor.isDestroyed`, which is also true while unmounted). */
+export function isNativeChatComposerEditorDisposed(editor: Editor | null | undefined): boolean {
+  return !editor || disposedEditors.has(editor) || !editor.schema
+}
+
 // Text offsets, not document positions: a swapped-in draft is rebuilt with side-chat pills as text.
 type SavedSelection = { anchor: number; head: number; selection: EditorSelection }
 // Keyed by the draft the caret was left in, so a draft changed while hidden (a quote, a hand-back)
@@ -100,11 +105,11 @@ class ComposerEditors {
       queueMicrotask(() => {
         if (generation === this.generation) {
           for (const entry of this.editors.values()) {
-            if (!disposedEditors.has(entry.editor)) {
-              saveSelection(entry)
-            }
             entry.release()
-            entry.editor.destroy()
+            if (!isNativeChatComposerEditorDisposed(entry.editor)) {
+              saveSelection(entry)
+              entry.editor.destroy()
+            }
           }
           this.editors.clear()
         }
@@ -115,7 +120,7 @@ class ComposerEditors {
   get(scope: string, options: Options): OwnedEditor {
     const slotKey = isNativeChatEditDraft(scope) ? scope : MAIN_COMPOSER_SLOT_KEY
     const existing = this.editors.get(slotKey)
-    if (existing && !disposedEditors.has(existing.editor)) {
+    if (existing && !isNativeChatComposerEditorDisposed(existing.editor)) {
       existing.options = options
       if (existing.scope !== scope) {
         saveSelection(existing)
@@ -191,7 +196,9 @@ class ComposerEditors {
         if (!ephemeralDrafts.has(scope)) {
           this.editors.delete(slotKey)
           entry.release()
-          entry.editor.destroy()
+          if (!isNativeChatComposerEditorDisposed(entry.editor)) {
+            entry.editor.destroy()
+          }
         }
       })
     }
@@ -206,11 +213,14 @@ const ComposerEditorOwner = createContext<ComposerEditors | null>(null)
 export function NativeChatComposerEditorView({ editor }: { editor: Editor }): null {
   useLayoutEffect(() => {
     // One view per editor: Tiptap would replace a live view without destroying it.
-    if (disposedEditors.has(editor) || !editor.isDestroyed) {
+    if (isNativeChatComposerEditorDisposed(editor) || !editor.isDestroyed) {
       return
     }
     editor.mount(document.createElement('div'))
     return () => {
+      if (isNativeChatComposerEditorDisposed(editor)) {
+        return
+      }
       // Without its stylesheet handle, unmount skips a whole-page `.tiptap` query and leaves the
       // shared stylesheet in place; removing and re-adding it would restyle the page each switch.
       Reflect.set(editor, 'css', null)
@@ -236,7 +246,9 @@ export function useNativeChatComposerEditor(
   const entry = (owner ?? local.editors).get(scope, options)
   useEffect(() => (owner ? undefined : local.editors.retain()), [local, owner])
   useLayoutEffect(() => {
-    entry.editor.setOptions({ editorProps: entry.options.editorProps })
+    if (!isNativeChatComposerEditorDisposed(entry.editor)) {
+      entry.editor.setOptions({ editorProps: entry.options.editorProps })
+    }
   })
   return entry
 }
