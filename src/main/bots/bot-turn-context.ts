@@ -117,7 +117,11 @@ export function createBotTurnContext(
           prior: given.get(sessionId)
         })
       )
-      // What memory/ held at launch is what the agent can have read; a turn before this lands takes it.
+      // With an earlier launch's memory/ carried over, the first turn tells what changed since. Without
+      // one, what memory/ held at launch is what the agent can have read; a turn before this lands takes it.
+      if (given.get(sessionId)?.topics) {
+        return
+      }
       void readTopics(folder).then((topics) => {
         if (given.get(sessionId)?.topics === null) {
           update(sessionId, { topics })
