@@ -12,7 +12,7 @@ import { AcpRpcError } from '../transport/acp-errors'
 
 export const ACP_FORM_ELICITATION_METHOD = 'elicitation/create'
 const OTHER_SUFFIXES = ['__other', '_custom', '_other'] as const
-// A choice field listing this value takes its text from `<key>_other` (Droid's AskUser).
+// A choice field listing this value sends it whenever its text companion carries typed text.
 const OTHER_CHOICE = 'other'
 const NOT_SHOWN_ANSWER = `Not shown to the user: Orca shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
 
@@ -159,11 +159,9 @@ export function acpFormElicitationPresentation(
   const otherKeys = new Map<string, string>()
   const otherChoiceKeys = new Set<string>()
   for (const [key, property] of Object.entries(properties)) {
+    const listsOther = choiceList(property)?.some((choice) => choice.const === OTHER_CHOICE)
     // Pairs even a required field: its text box stands in for the listed "other" choice.
-    if (
-      choiceList(property)?.some((choice) => choice.const === OTHER_CHOICE) &&
-      isTextCompanion(`${key}_other`)
-    ) {
+    if (listsOther && isTextCompanion(`${key}_other`)) {
       otherKeys.set(key, `${key}_other`)
       otherChoiceKeys.add(key)
       continue
@@ -178,7 +176,7 @@ export function acpFormElicitationPresentation(
     const otherKey = OTHER_SUFFIXES.map((suffix) => key + suffix).find(isTextCompanion)
     if (otherKey) {
       otherKeys.set(key, otherKey)
-      if (choiceList(property)?.some((choice) => choice.const === OTHER_CHOICE)) {
+      if (listsOther) {
         otherChoiceKeys.add(key)
       }
     }
@@ -275,9 +273,8 @@ export function acpFormElicitationPresentation(
           values.push(answer.other)
         }
         if (question.multiSelect) {
-          // An optional array with no choice value stays out of the content: minItems
-          // would reject an empty one, and a typed answer lives on its companion.
-          if (values.length > 0 || required.has(key)) {
+          // minItems would reject an empty array; typed text lives on the companion.
+          if (values.length > 0) {
             content[key] = values
           }
         } else if (values[0] !== undefined) {

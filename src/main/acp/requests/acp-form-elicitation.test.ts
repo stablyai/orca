@@ -158,6 +158,37 @@ describe('ACP form elicitation replies', () => {
       })
     ).toThrow(/does not match/)
   })
+
+  function featuresWithCompanion(companion: string, items: unknown) {
+    return acpFormElicitationPresentation({
+      mode: 'form',
+      message: 'Pick deploy features',
+      requestedSchema: {
+        properties: {
+          features: { type: 'array', title: 'Features', items, minItems: 1 },
+          [companion]: { type: 'string', title: 'Other features' }
+        }
+      }
+    })
+  }
+
+  it('leaves an optional array out when only its companion is typed', () => {
+    expect(
+      featuresWithCompanion('features_custom', { enum: ['auth', 'billing'] }).reply({
+        kind: 'answers',
+        answers: [{ questionId: 'q1', optionIds: [], other: 'red' }]
+      })
+    ).toEqual({ action: 'accept', content: { features_custom: 'red' } })
+  })
+
+  it('writes the "other" choice for typed text on any companion suffix', () => {
+    expect(
+      featuresWithCompanion('features__other', { anyOf: [options[0], otherOption] }).reply({
+        kind: 'answers',
+        answers: [{ questionId: 'q1', optionIds: [], other: 'Teal' }]
+      })
+    ).toEqual({ action: 'accept', content: { features: ['other'], features__other: 'Teal' } })
+  })
 })
 
 function numberForm() {
