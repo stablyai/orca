@@ -103,32 +103,6 @@ describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
     ).toBe(true)
   })
 
-  it('keeps closing the anonymous stream at a wakeup boundary when agy tags steps with a messageId', () => {
-    const keyedText = (value: string, messageId: string) =>
-      update({
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: value },
-        messageId
-      })
-    const translator = new AcpTimelineTranslator({
-      sessionId: SESSION,
-      dialect: ANTIGRAVITY_ACP_DIALECT,
-      numbersMessages: false
-    })
-    translator.openPrompt('send-1', 1)
-
-    const events = run(translator, [
-      keyedText('Started the subagent.', 'step-1'),
-      usage(1200),
-      keyedText('Subagent finished with 42.', 'step-2'),
-      usage(1400)
-    ])
-    expect(boundaryItems(events)).toHaveLength(1)
-    expect(events.flatMap((event) => (event.type === 'text.close' ? [event.item] : []))).toEqual([
-      { stream: ACP_ANONYMOUS_TEXT_STREAM }
-    ])
-  })
-
   it('emits a reply boundary before tool-only and thought wakeups, while leaving pre-tool narration unbounded', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: SESSION,
@@ -289,7 +263,7 @@ const plan = (
   })
 
 describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
-  it('emits a reply boundary and closes the reply before todo_reminder follow-up tool calls, thoughts, or direct replies', () => {
+  it('emits a reply boundary before todo_reminder follow-up tool calls, thoughts, or direct replies', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: SESSION,
       dialect: OMP_ACP_DIALECT,
@@ -318,14 +292,6 @@ describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
     )
     expect(boundaryIdx).toBeGreaterThan(-1)
     expect(boundaryIdx).toBeLessThan(toolIdx)
-    expect(
-      toolContinuation.some(
-        (event) =>
-          event.type === 'text.close' &&
-          'id' in event.item &&
-          event.item.id === 'message:["m1","assistant"]'
-      )
-    ).toBe(true)
 
     // Second reminder followed by thinking then tool call, then a third reminder followed directly by prose.
     const thoughtContinuation = run(translator, [

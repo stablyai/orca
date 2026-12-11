@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatTextBlock
+} from '../../../../shared/native-chat/native-chat-types'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { boundSubagentEntryId } from '../../subagent-entry-id-bounds'
 import type {
   AgentJournalBoundedPayload,
@@ -44,6 +51,15 @@ export function journalPayload(payload: string): AgentJournalBoundedPayload {
     byteLength: Buffer.byteLength(payload, 'utf8'),
     digest: digestPayload(payload),
     truncated: false
+  }
+}
+
+export function agentSessionReplyBoundaryBody(): Required<
+  Pick<NativeChatTextBlock, 'text' | 'providerFrame'>
+> {
+  return {
+    text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+    providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
   }
 }
 

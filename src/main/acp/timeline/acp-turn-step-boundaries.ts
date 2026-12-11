@@ -1,48 +1,24 @@
 // Detect in-turn wakeups after a visible reply for ACP dialects whose wire events
 // distinguish a completed words-only step from pre-tool narration (agy acp, omp acp).
 
-import {
-  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
-  AGENT_SESSION_REPLY_BOUNDARY_TEXT
-} from '../../../shared/agent-session/journal/agent-session-reply-boundary'
-import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { agentSessionReplyBoundaryBody } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import {
-  ACP_ANONYMOUS_TEXT_STREAM,
-  acpNamedTextKey,
-  type AcpTurnMessages
-} from './acp-turn-messages'
-
-export type AcpTurnStepBoundaryMode = {
-  usageEndsModelStep?: boolean
-  planEndsReply?: boolean
-}
+import { ACP_ANONYMOUS_TEXT_STREAM, type AcpTurnMessages } from './acp-turn-messages'
 
 type StepState = {
   phase: 'idle' | 'replying' | 'reply-ended' | 'wakeup-after-reply'
   boundaries: number
-  /** `messageId` of the open visible reply in `phase === 'replying'`, when tagged by the agent. */
-  replyMessageId?: string
-}
-
-type StepBoundary = {
-  ordinal: number
-  replyMessageId?: string
 }
 
 export class AcpTurnStepBoundaries {
   private readonly turns = new Map<string, StepState>()
-  private readonly usageEndsModelStep: boolean
-  private readonly planEndsReply: boolean
 
-  constructor(mode: AcpTurnStepBoundaryMode) {
-    this.usageEndsModelStep = mode.usageEndsModelStep === true
-    this.planEndsReply = mode.planEndsReply === true
-  }
+  constructor(private readonly dialect: Pick<AcpDialect, 'usageEndsModelStep' | 'planEndsReply'>) {}
 
   /** Emit a stream close and reply-boundary marker when a new model step begins after a completed
    *  visible reply with no following tool call. */
@@ -63,11 +39,7 @@ export class AcpTurnStepBoundaries {
     if (boundary === null) {
       return []
     }
-    const closed = boundary.replyMessageId
-      ? acpNamedTextKey(boundary.replyMessageId, 'assistant')
-      : numbered
-        ? messages.closeOpen(turn, running)
-        : undefined
+    const closed = numbered ? messages.closeOpen(turn, running) : undefined
     const close: ProviderTimelineEvent[] = closed
       ? [{ type: 'text.close', item: { id: closed }, join }]
       : numbered
@@ -77,21 +49,17 @@ export class AcpTurnStepBoundaries {
       ...close,
       {
         type: 'item.update',
-        item: messages.boundaryKey(turn, boundary.ordinal),
-        body: {
-          kind: 'status',
-          text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
-          providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
-        },
+        item: messages.boundaryKey(turn, boundary),
+        body: { kind: 'status', ...agentSessionReplyBoundaryBody() },
         join
       }
     ]
   }
 
-  /** Returns the 1-based boundary ordinal (and closed reply messageId, if any) when a new model
-   *  step begins after a completed visible reply with no following tool call; null otherwise. */
-  advance(turn: string, update: SessionUpdate, isProviderRetry: boolean): StepBoundary | null {
-    if ((!this.usageEndsModelStep && !this.planEndsReply) || isProviderRetry) {
+  /** Returns the 1-based boundary ordinal when a new model step begins after a completed visible
+   *  reply with no following tool call; null otherwise. */
+  advance(turn: string, update: SessionUpdate, isProviderRetry: boolean): number | null {
+    if ((!this.dialect.usageEndsModelStep && !this.dialect.planEndsReply) || isProviderRetry) {
       return null
     }
     let state = this.turns.get(turn)
@@ -107,7 +75,7 @@ export class AcpTurnStepBoundaries {
       }
       return null
     }
-    if (this.planEndsReply && update.sessionUpdate === 'plan') {
+    if (this.dialect.planEndsReply && update.sessionUpdate === 'plan') {
       // In OMP, non-empty `plan` right after visible prose (no intervening tool_call) is `todo_reminder`.
       if (state.phase === 'replying' && update.entries.length > 0) {
         state.phase = 'wakeup-after-reply'
@@ -120,11 +88,10 @@ export class AcpTurnStepBoundaries {
       }
       // Tool calls directly after usage_update or prose belong to that same step (pre-tool narration).
       state.phase = 'idle'
-      state.replyMessageId = undefined
       return null
     }
     if (update.sessionUpdate === 'usage_update') {
-      if (!this.usageEndsModelStep) {
+      if (!this.dialect.usageEndsModelStep) {
         return null
       }
       if (state.phase === 'replying') {
@@ -141,23 +108,19 @@ export class AcpTurnStepBoundaries {
       return null
     }
     const hasText = update.content.text.trim().length > 0
-    const messageId = this.planEndsReply ? update.messageId || undefined : undefined
     if (ended) {
-      return this.bound(state, hasText ? 'replying' : 'idle', hasText ? messageId : undefined)
+      return this.bound(state, hasText ? 'replying' : 'idle')
     }
     if (hasText) {
       state.phase = 'replying'
-      state.replyMessageId = messageId
     }
     return null
   }
 
-  private bound(state: StepState, phase: StepState['phase'], nextMessageId?: string): StepBoundary {
-    const replyMessageId = state.replyMessageId
+  private bound(state: StepState, phase: StepState['phase']): number {
     state.boundaries += 1
     state.phase = phase
-    state.replyMessageId = nextMessageId
-    return { ordinal: state.boundaries, ...(replyMessageId ? { replyMessageId } : {}) }
+    return state.boundaries
   }
 
   end(turn: string): void {

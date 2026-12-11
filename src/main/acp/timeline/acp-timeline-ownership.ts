@@ -25,10 +25,7 @@ export class AcpTimelineOwnership {
     this.dialect = dialect
     this.tools = new AcpToolTimeline(this.items)
     this.messages = new AcpTurnMessages(this.items, dialect.structuredPlanTasks === true)
-    this.stepBoundaries = new AcpTurnStepBoundaries({
-      usageEndsModelStep: dialect.usageEndsModelStep === true,
-      planEndsReply: dialect.planEndsReply === true
-    })
+    this.stepBoundaries = new AcpTurnStepBoundaries(dialect)
   }
 
   operation(): { settled: (turn: string) => boolean; open: (turn: string) => void } {
