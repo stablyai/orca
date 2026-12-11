@@ -45,7 +45,7 @@ import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-ws
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
-import { botSettingsServerDetail } from './bot-settings-server-detail'
+import { useBotSettingsServerDetail } from './bot-settings-server-detail'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
@@ -285,15 +285,15 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
     () => relayedWslHostOf(computer.hostId),
     () => relayedWslHostOf(computer.hostId)
   )
-  const detail = botSettingsServerDetail(computer, t, relayed)
+  const { detail, wake } = useBotSettingsServerDetail(computer, t, relayed)
   if (detail === null) {
     return <LiveServerGroup computer={computer} />
   }
   return (
     <SettingsGroup icon={Server} title={computer.name} detail={detail}>
-      {relayed?.idle && computer.state === 'offline' && !relayed.stopped ? (
+      {wake ? (
         <div>
-          <Button variant="outline" size="sm" onClick={() => void wakeRelayedWslHost(relayed)}>
+          <Button variant="outline" size="sm" onClick={() => void wakeRelayedWslHost(wake)}>
             {t('hosts.relayedWsl.wake', 'Wake')}
           </Button>
         </div>

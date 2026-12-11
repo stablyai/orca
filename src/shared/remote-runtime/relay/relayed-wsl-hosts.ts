@@ -18,24 +18,49 @@ const listeners = new Set<() => void>()
 // date (a host may have stopped idle meanwhile), so nothing automatic follows their hosts until a
 // fresh list answers (E9).
 let unverifiedMachines: ReadonlySet<string> = new Set()
+// Bumped at each contact drop and regain: a list read that started before a machine's latest one
+// may carry the pre-outage list, so only a read started since can vouch for it again.
+let contactEpoch = 0
+const contactChangedAt = new Map<string, number>()
 
 function republish(): void {
   views = new Map(views)
   listeners.forEach((listener) => listener())
 }
 
+/** Taken when a host-list read starts; pass it back with the machines that read answered for. */
+export function relayedWslContactEpoch(): number {
+  return contactEpoch
+}
+
 /** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
 export function markRelayedWslMachineUnverified(pairedEnvironmentId: string): void {
+  contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
   if (!unverifiedMachines.has(pairedEnvironmentId)) {
     unverifiedMachines = new Set([...unverifiedMachines, pairedEnvironmentId])
     republish()
   }
 }
 
-/** These machines just answered a host list: theirs is current again. */
-export function noteRelayedWslMachinesListed(pairedEnvironmentIds: readonly string[]): void {
+/** Contact came back: a read already in flight began before this and can't clear the machine. */
+export function noteRelayedWslMachineContactRegained(pairedEnvironmentId: string): void {
+  if (unverifiedMachines.has(pairedEnvironmentId)) {
+    contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
+  }
+}
+
+/** These machines answered a host list read that started at `readStartedAt`: theirs is current
+ *  again, unless their contact dropped or came back after that read started. */
+export function noteRelayedWslMachinesListed(
+  pairedEnvironmentIds: readonly string[],
+  readStartedAt: number
+): void {
   const next = new Set(unverifiedMachines)
-  pairedEnvironmentIds.forEach((id) => next.delete(id))
+  for (const id of pairedEnvironmentIds) {
+    if ((contactChangedAt.get(id) ?? 0) <= readStartedAt) {
+      next.delete(id)
+    }
+  }
   if (next.size !== unverifiedMachines.size) {
     unverifiedMachines = next
     republish()

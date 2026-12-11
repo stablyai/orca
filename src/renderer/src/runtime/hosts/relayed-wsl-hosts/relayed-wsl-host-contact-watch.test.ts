@@ -6,6 +6,7 @@ import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/re
 import {
   isFollowableRelayedWslHost,
   noteRelayedWslMachinesListed,
+  relayedWslContactEpoch,
   setRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { RelayedWslHostCatalog } from './relayed-wsl-host-catalog'
@@ -21,7 +22,7 @@ const awake: RelayedWslHostView = {
 }
 
 afterEach(() => {
-  noteRelayedWslMachinesListed(['win'])
+  noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
   setRelayedWslHosts([])
 })
 
@@ -77,6 +78,56 @@ it('keeps a machine’s hosts unfollowed when its fresh list fails to answer', a
     (views, answered) => setRelayedWslHosts(views, answered)
   )
   await catalog.refresh()
+  expect(isFollowableRelayedWslHost(awake)).toBe(false)
+  contact.stop()
+})
+
+it('does not trust a list read that began before the drop and answered after the reconnect', async () => {
+  setRelayedWslHosts([awake])
+  const contact = machineContact(true)
+  // A read is in flight when contact drops; it answers only after contact is back.
+  let answerStale: () => void = () => {}
+  const stale = new RelayedWslHostCatalog(
+    () =>
+      new Promise((resolve) => {
+        answerStale = () => resolve([{ pairedEnvironmentId: 'win', hosts: [awake] }])
+      }),
+    (views, answered) => setRelayedWslHosts(views, answered)
+  )
+  const staleRead = stale.refresh()
+  contact.set(false)
+  contact.set(true)
+  answerStale()
+  await staleRead
+  // What it carries may be the pre-outage list: the host could have stopped idle meanwhile.
+  expect(isFollowableRelayedWslHost(awake)).toBe(false)
+
+  // The read the reconnect asks for, started after it, vouches for the machine again.
+  const fresh = new RelayedWslHostCatalog(
+    async () => [{ pairedEnvironmentId: 'win', hosts: [awake] }],
+    (views, answered) => setRelayedWslHosts(views, answered)
+  )
+  await fresh.refresh()
+  expect(isFollowableRelayedWslHost(awake)).toBe(true)
+  contact.stop()
+})
+
+it('does not trust a read that began during the outage and answered after the reconnect', async () => {
+  setRelayedWslHosts([awake])
+  const contact = machineContact(true)
+  contact.set(false)
+  let answer: () => void = () => {}
+  const catalog = new RelayedWslHostCatalog(
+    () =>
+      new Promise((resolve) => {
+        answer = () => resolve([{ pairedEnvironmentId: 'win', hosts: [awake] }])
+      }),
+    (views, answered) => setRelayedWslHosts(views, answered)
+  )
+  const read = catalog.refresh()
+  contact.set(true)
+  answer()
+  await read
   expect(isFollowableRelayedWslHost(awake)).toBe(false)
   contact.stop()
 })

@@ -7,6 +7,7 @@ import type {
 import {
   loadableRelayedWslHostIds,
   noteRelayedWslMachinesListed,
+  relayedWslContactEpoch,
   relayedWslHostOf,
   setRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -56,6 +57,7 @@ export class RelayedWslHostCatalog {
 
   private async load(): Promise<readonly RelayedWslHostView[]> {
     let machines: RelayedWslHostMachine[] | undefined
+    const readStartedAt = relayedWslContactEpoch()
     try {
       machines = await this.list()
     } catch (err) {
@@ -72,7 +74,8 @@ export class RelayedWslHostCatalog {
       }
       this.byMachine = next
       noteRelayedWslMachinesListed(
-        machines.flatMap((machine) => (machine.hosts ? [machine.pairedEnvironmentId] : []))
+        machines.flatMap((machine) => (machine.hosts ? [machine.pairedEnvironmentId] : [])),
+        readStartedAt
       )
     }
     const views = [...this.byMachine.values()].flat()

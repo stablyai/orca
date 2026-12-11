@@ -64,11 +64,20 @@ export function relayedWslHostStatusStoreOf(state: () => StatusState): RelayedWs
     publish: (environmentId, status) =>
       state().setRuntimeEnvironmentStatus(environmentId, { status, checkedAt: Date.now() }),
     clear: (environmentId) => state().clearRuntimeEnvironmentStatus(environmentId),
-    machineConnected: (pairedEnvironmentId) =>
-      runtimeHostContactForEntry(
-        runtimeHostStatusEntry(state().runtimeStatusByEnvironmentId, pairedEnvironmentId)
-      ).verdict === 'live'
+    machineConnected: (pairedEnvironmentId) => isRelayedWslMachineLive(state(), pairedEnvironmentId)
   }
+}
+
+/** Whether this window is in contact with a relayed host's paired machine now. */
+export function isRelayedWslMachineLive(
+  state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  pairedEnvironmentId: string
+): boolean {
+  return (
+    runtimeHostContactForEntry(
+      runtimeHostStatusEntry(state.runtimeStatusByEnvironmentId, pairedEnvironmentId)
+    ).verdict === 'live'
+  )
 }
 
 /** Publishes each status a call's compatibility probe reads from a listed relayed host, so a

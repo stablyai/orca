@@ -4,6 +4,7 @@
 // before anything automatic reaches them, so a reconnect never wakes an idle-stopped host (E9).
 import {
   markRelayedWslMachineUnverified,
+  noteRelayedWslMachineContactRegained,
   readRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 
@@ -23,6 +24,7 @@ export function watchRelayedWslMachineContact(deps: {
       if (before === true && !now) {
         markRelayedWslMachineUnverified(machine)
       } else if (before === false && now) {
+        noteRelayedWslMachineContactRegained(machine)
         regained = true
       }
     }
