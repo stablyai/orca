@@ -11,6 +11,8 @@ function hostEnv(projectId: string, name: string, envVarName: string) {
   return { projectId, hostId: 'local', name, value: { kind: 'host-env', envVarName }, updatedAt: 1 }
 }
 
+type SavedBinding = { projectId: string; name: string; value: { envVarName?: string } }
+
 describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
   let dir: string
   let filePath: string
@@ -20,17 +22,36 @@ describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
     filePath = path.join(dir, 'project-secret-bindings.json')
     const bindings = [
       hostEnv(SSH_ID, 'ONLY_SSH', 'FROM_SSH'),
-      hostEnv(SSH_ID, 'BOTH', 'OLD_SSH'),
+      {
+        projectId: SSH_ID,
+        hostId: 'local',
+        name: 'BOTH',
+        value: { kind: 'host-vault', sealedRef: 'sb_old' },
+        updatedAt: 1
+      },
       hostEnv(ID, 'BOTH', 'KEPT')
     ]
-    await fs.writeFile(filePath, JSON.stringify({ version: 1, bindings, sealedBlobs: {} }))
+    const sealedBlobs = { sb_old: 'c2VhbGVk' }
+    await fs.writeFile(filePath, JSON.stringify({ version: 1, bindings, sealedBlobs }))
   })
 
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true })
   })
 
-  it('moves ssh.bitbucket.org bindings to bitbucket.org without overwriting or deleting', async () => {
+  async function savedFile() {
+    const saved = JSON.parse(await fs.readFile(filePath, 'utf8'))
+    return {
+      rows: saved.bindings.map((entry: SavedBinding) => [
+        entry.projectId,
+        entry.name,
+        entry.value.envVarName
+      ]),
+      sealedBlobs: saved.sealedBlobs
+    }
+  }
+
+  it('moves ssh.bitbucket.org bindings to bitbucket.org without overwriting one', async () => {
     const store = new HostProjectSecretBindingStore(filePath)
 
     const summaries = await store.listSummaries(ID)
@@ -40,19 +61,20 @@ describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
     ])
 
     await store.setBinding({ projectId: ID, name: 'NEW', kind: 'host-env', envVarName: 'NEW' })
-    const saved = JSON.parse(await fs.readFile(filePath, 'utf8'))
-    const rows = saved.bindings.map(
-      (entry: { projectId: string; name: string; value: { envVarName: string } }) => [
-        entry.projectId,
-        entry.name,
-        entry.value.envVarName
-      ]
-    )
-    expect(rows).toEqual([
+    expect((await savedFile()).rows).toEqual([
       [ID, 'ONLY_SSH', 'FROM_SSH'],
-      [SSH_ID, 'BOTH', 'OLD_SSH'],
+      [SSH_ID, 'BOTH', undefined],
       [ID, 'BOTH', 'KEPT'],
       [ID, 'NEW', 'NEW']
     ])
+  })
+
+  it('deletes the ssh.bitbucket.org binding a deleted one shadowed, so it cannot come back', async () => {
+    const store = new HostProjectSecretBindingStore(filePath)
+
+    expect(await store.deleteBinding(ID, 'BOTH')).toBe(true)
+
+    expect(await savedFile()).toEqual({ rows: [[ID, 'ONLY_SSH', 'FROM_SSH']], sealedBlobs: {} })
+    expect((await store.listSummaries(ID)).map((entry) => entry.name)).toEqual(['ONLY_SSH'])
   })
 })

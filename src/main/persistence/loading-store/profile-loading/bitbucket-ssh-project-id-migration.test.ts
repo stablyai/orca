@@ -38,16 +38,21 @@ describe('migrateBitbucketSshProjectIds', () => {
   })
 
   it('re-keys saved ssh.bitbucket.org remotes and bot projects once', () => {
-    const state: Pick<PersistedState, 'repos' | 'bots'> = {
+    const state: Pick<PersistedState, 'repos' | 'projects' | 'bots' | 'botsNewerAgents'> = {
       repos: [
         bitbucketRepo('ssh', 'ssh.bitbucket.org/ws/repo'),
         bitbucketRepo('altssh', 'altssh.bitbucket.org/ws/other'),
         bitbucketRepo('gitlab', 'gitlab.com/ws/repo')
       ],
+      projects: [],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only projectId is read
       bots: [
         { id: 'b1', projectId: 'git:ssh.bitbucket.org/ws/repo' },
         { id: 'b2', projectId: 'github:ws/repo' }
+      ] as PersistedState['bots'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only projectId is read
+      botsNewerAgents: [
+        { id: 'b3', projectId: 'git:altssh.bitbucket.org/ws/other' }
       ] as PersistedState['bots']
     }
 
@@ -60,6 +65,9 @@ describe('migrateBitbucketSshProjectIds', () => {
     expect(state.bots?.map((bot) => bot.projectId)).toEqual([
       'git:bitbucket.org/ws/repo',
       'github:ws/repo'
+    ])
+    expect(state.botsNewerAgents?.map((bot) => bot.projectId)).toEqual([
+      'git:bitbucket.org/ws/other'
     ])
     expect(migrateBitbucketSshProjectIds(state)).toBe(false)
   })
@@ -77,6 +85,49 @@ describe('migrateBitbucketSshProjectIds', () => {
 
     expect(projects.map((project) => [project.id, project.shortCode])).toEqual([
       ['git:bitbucket.org/ws/repo', 'RP']
+    ])
+  })
+
+  it('keeps settings from both projects when SSH and HTTPS clones had one each', () => {
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [
+        bitbucketRepo('r1', 'ssh.bitbucket.org/ws/repo'),
+        bitbucketRepo('r2', 'bitbucket.org/ws/repo')
+      ],
+      projects: [
+        makeProject({
+          id: 'git:ssh.bitbucket.org/ws/repo',
+          shortCode: 'SSH',
+          localWindowsRuntimePreference: { kind: 'windows-host' },
+          config: { envVars: { FROM: 'ssh' }, instructionsPath: 'AGENTS.md' },
+          sourceRepoIds: ['r1']
+        }),
+        makeProject({
+          id: 'git:bitbucket.org/ws/repo',
+          shortCode: 'WEB',
+          config: { envVars: { FROM: 'web' } },
+          sourceRepoIds: ['r2']
+        })
+      ]
+    })
+
+    const projects = createStore().getProjects()
+
+    expect(
+      projects.map((project) => [
+        project.id,
+        project.shortCode,
+        project.localWindowsRuntimePreference,
+        project.config
+      ])
+    ).toEqual([
+      [
+        'git:bitbucket.org/ws/repo',
+        'WEB',
+        { kind: 'windows-host' },
+        { envVars: { FROM: 'web' }, instructionsPath: 'AGENTS.md' }
+      ]
     ])
   })
 })
