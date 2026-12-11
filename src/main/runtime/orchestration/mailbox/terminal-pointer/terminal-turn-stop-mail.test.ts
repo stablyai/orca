@@ -11,6 +11,7 @@ import {
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_SEND_METHODS } from '../../../rpc/methods/orchestration/messaging/send-methods'
 import { ORCHESTRATION_CHECK_METHODS } from '../../../rpc/methods/orchestration/messaging/check-methods'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { createRootDispatch, reattachDispatchConsumer } from '../../db/root-dispatch-test-fixture'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -307,6 +308,34 @@ it('stages a wake-up when a running check has already claimed the earlier notice
     await send(false, 'Second')
     await vi.advanceTimersByTimeAsync(5_000)
     expect(typed().filter(isMailboxPointer)).toHaveLength(2)
+  } finally {
+    db.close()
+  }
+})
+
+it('wakes again when a full check batch leaves unread mail', async () => {
+  const { db, dispatch, runtime, send, typed } = await setUp('codex')
+  try {
+    await send(false, 'First')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointers(typed())).toBe(1)
+
+    for (let index = 0; index < ORCHESTRATION_DELIVERY_BATCH_LIMIT; index++) {
+      await send(false, `Queued ${index}`)
+    }
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointers(typed())).toBe(1)
+
+    await call(
+      'orchestration.check',
+      { terminal: TERMINAL_HANDLE, terminalPaneKey: PANE_KEY },
+      runtime
+    )
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(pointers(typed())).toBe(2)
+    const unread = db.getAllMessagesForHandle(`dispatch:${dispatch.id}`).filter(({ read }) => !read)
+    expect(unread).toHaveLength(1)
   } finally {
     db.close()
   }
