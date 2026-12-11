@@ -2,29 +2,7 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import type { TerminalColorOverrides } from '../../shared/terminal-themes/terminal-color-overrides'
 import { HEX_COLOR_RE } from '../../shared/color/color-validation'
 import { parsePaddingValue, parseStrictInt } from './numeric-config-values'
-
-const PALETTE_INDEX_MAP: Record<number, keyof TerminalColorOverrides> = {
-  0: 'black',
-  1: 'red',
-  2: 'green',
-  3: 'yellow',
-  4: 'blue',
-  5: 'magenta',
-  6: 'cyan',
-  7: 'white',
-  8: 'brightBlack',
-  9: 'brightRed',
-  10: 'brightGreen',
-  11: 'brightYellow',
-  12: 'brightBlue',
-  13: 'brightMagenta',
-  14: 'brightCyan',
-  15: 'brightWhite'
-}
-
-// Mirrors Ghostty's std.fmt.parseInt(u8, s, 0): optional sign, decimal or 0x/0o/0b, `_` only between digits.
-const PALETTE_INDEX_RE =
-  /^([+-]?)(\d(?:[\d_]*\d)?|0x[\da-f](?:[\da-f_]*[\da-f])?|0o[0-7](?:[0-7_]*[0-7])?|0b[01](?:[01_]*[01])?)$/i
+import { parseGhosttyPalette } from './palette-config'
 
 type FieldAssignment = { key: keyof GlobalSettings; value: unknown }
 
@@ -161,33 +139,8 @@ export function mapGhosttyToOrca(
     },
 
     palette: (_v, rawValue) => {
-      const entries = Array.isArray(rawValue) ? rawValue : [rawValue]
-      const overrides: Partial<TerminalColorOverrides> = {}
-      for (const entry of entries) {
-        const eqIdx = entry.indexOf('=')
-        if (eqIdx === -1) {
-          continue
-        }
-        const idxStr = entry.slice(0, eqIdx).trim()
-        const color = entry.slice(eqIdx + 1).trim()
-        const indexMatch = PALETTE_INDEX_RE.exec(idxStr)
-        if (!indexMatch || !HEX_COLOR_RE.test(color)) {
-          continue
-        }
-        const index = Number(indexMatch[2].replaceAll('_', ''))
-        // u8 parsing rejects every negative value except zero.
-        if (indexMatch[1] === '-' && index !== 0) {
-          continue
-        }
-        const mapped = PALETTE_INDEX_MAP[index]
-        if (mapped) {
-          overrides[mapped] = normalizeHex(color)
-        }
-      }
-      if (Object.keys(overrides).length === 0 && entries.length > 0) {
-        return null
-      }
-      return { colorOverrides: overrides }
+      const overrides = parseGhosttyPalette(rawValue)
+      return overrides ? { colorOverrides: overrides } : null
     },
 
     'split-divider-color': (v) => {
@@ -305,7 +258,7 @@ export function mapGhosttyToOrca(
       continue
     }
 
-    if (!value.trim()) {
+    if (!value.trim() && key !== 'palette') {
       unsupportedKeys.push(key)
       continue
     }
