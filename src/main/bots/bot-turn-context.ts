@@ -38,7 +38,7 @@ import {
 import { readBotHomeFiles } from './bot-preamble'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
-import { readdGuard } from './bot-memory-readd-guard'
+import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -262,22 +262,10 @@ export function createBotTurnContext(
             }
             // Not known yet: everything in the file is new.
             const before = recorded ?? ''
+            const from = receiptAtStart?.version ?? entry.memoryRecord
             const guard = await readdGuard(fs, entry, record, turn)
-            // A line a change took out since the turn's agent read the file (Forget, Settings,
-            // tidy-up) is back from that earlier copy: kept out, as its removal is in history.
             const keepOut =
-              recorded === null
-                ? undefined
-                : async (added: string[]): Promise<string[]> => {
-                    const removed = record.removedSince(
-                      entry.botId,
-                      receiptAtStart?.version ?? entry.memoryRecord,
-                      added
-                    )
-                    const out = new Set(removed)
-                    const rest = added.filter((line) => !out.has(line))
-                    return [...removed, ...(guard && rest.length > 0 ? await guard(rest) : [])]
-                  }
+              recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
             const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
             await writeBotTurnMemoryReceipt(
               {
