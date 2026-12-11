@@ -41,6 +41,14 @@ export async function createLiveProfileStateStore(
     workerOptions
   )
   let workerReady = false
+  const protectedSecrets = new ProtectedSecretPersistence()
+  // Overlap secret hydration with SQLite writer worker boot; it only reads the initial snapshot.
+  const hydratedParsedPromise = hydrateProfileSecretsForLoad(
+    protectedSecrets,
+    parsed,
+    serializedState
+  )
+  hydratedParsedPromise.catch(() => {})
   try {
     await authority.ready
     workerReady = true
@@ -56,12 +64,7 @@ export async function createLiveProfileStateStore(
     if (skipLayoutOwnerLoadRepairs) {
       console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
     }
-    const protectedSecrets = new ProtectedSecretPersistence()
-    const hydratedParsed = await hydrateProfileSecretsForLoad(
-      protectedSecrets,
-      parsed,
-      serializedState
-    )
+    const hydratedParsed = await hydratedParsedPromise
     const initialAuthorityState =
       initial.takeParsedState || hydratedParsed !== undefined
         ? { authority, takeParsedState: () => hydratedParsed }

@@ -95,7 +95,14 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
 )
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
 
-// Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
-void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer')
-  .then(() => import('./lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'))
-  .then(({ primeTerminalWebglAddon }) => primeTerminalWebglAddon())
+// Defer pane-webgl-renderer and the 243KB WebGL addon until idle after first paint so it does not compete with hydration.
+const primeWebglAfterPaint = (): void => {
+  void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer')
+    .then(() => import('./lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'))
+    .then(({ primeTerminalWebglAddon }) => primeTerminalWebglAddon())
+}
+if (typeof window.requestIdleCallback === 'function') {
+  window.requestIdleCallback(primeWebglAfterPaint, { timeout: 500 })
+} else {
+  window.setTimeout(primeWebglAfterPaint, 150)
+}

@@ -140,9 +140,12 @@ export async function initializeReadyFoundation(): Promise<void> {
     state.managedWslCliReconciliationReady = Promise.resolve()
     state.managedWslCliStartupBarrierReady = Promise.resolve()
   }
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
-  await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
+  const profile = (state.activeOrcaProfile = ensureActiveOrcaProfile())
+  const userDataPath = getAppEnvironment().getPath('userData')
+  const profileUserDataPath = getProfileUserDataPath()
+  // Overlap team-capability disk reads with WSL startup checks and profile store initialization.
+  const teamCapabilitiesReady = initializeTeamCapabilities(profileUserDataPath, profile.profile)
+  teamCapabilitiesReady.catch(() => {})
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
   // Before the profile store and the fence: a conversion that rewrites the profile here leaves
@@ -151,40 +154,35 @@ export async function initializeReadyFoundation(): Promise<void> {
     const { runPendingWslDriveUncConversions } =
       await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
     await runPendingWslDriveUncConversions({
-      userDataPath: getAppEnvironment().getPath('userData'),
-      profileUserDataPath: getProfileUserDataPath(),
+      userDataPath,
+      profileUserDataPath,
       profileId: profile.profile.id
     })
   }
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(
-    getAppEnvironment().getPath('userData')
-  )
-  await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
-  const profileState = await createProfileStateStoreForStartup({
-    userDataPath: getProfileUserDataPath(),
-    dataFile: profile.dataFile,
-    databaseFile: profile.stateDatabaseFile,
-    profileId: profile.profile.id,
-    runtime: 'desktop',
-    onboardingAgentSurfaceLaunch: activation.isBackgroundLaunch() ? 'background' : 'interactive',
-    initializeHomeWorkspace: !state.isServeMode,
-    storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
-    onPersistenceFailure: reportProfileStateWriteFailure,
-    onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
-  })
-  state.profileStateStartup = {
-    backend: profileState.backend,
-    classification: profileState.classification,
-    runtime: 'desktop',
-    migrated: profileState.migrated
-  }
-  const store = profileState.store
-  state.store = store
-  const nativeSettings = createStoreNativeSettingsProjection(store)
-  state.nativeSettings = nativeSettings
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
+  await loadWslMoveFenceAndMovedChats(userDataPath)
+  const [profileState] = await Promise.all([
+    createProfileStateStoreForStartup({
+      userDataPath: profileUserDataPath,
+      dataFile: profile.dataFile,
+      databaseFile: profile.stateDatabaseFile,
+      profileId: profile.profile.id,
+      runtime: 'desktop',
+      onboardingAgentSurfaceLaunch: activation.isBackgroundLaunch() ? 'background' : 'interactive',
+      initializeHomeWorkspace: !state.isServeMode,
+      storageAuthority: state.isServeMode ? 'runtime' : 'desktop',
+      onPersistenceFailure: reportProfileStateWriteFailure,
+      onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
+    }),
+    teamCapabilitiesReady
+  ])
+  const { backend, classification, migrated } = profileState
+  state.profileStateStartup = { backend, classification, runtime: 'desktop', migrated }
+  const store = (state.store = profileState.store)
+  const nativeSettings = (state.nativeSettings = createStoreNativeSettingsProjection(store))
   // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
   await classifyProjectDrives(store)
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
