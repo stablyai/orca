@@ -298,5 +298,60 @@ describe('mobileWeb.bundle.range with deduplicated renderer-shared assets', () =
 
     const resultV2 = body(await range({ buildId: bundleV2.buildId, path: fontV2.path, offset: 0 }))
     expect(decoded(resultV2).equals(fontV2Bytes)).toBe(true)
+
+    // 5. Same-build in-place upgrade moves an already-verified asset into shared-assets.json;
+    // the stale cached map is evicted on miss so the next request reloads and re-verifies it.
+    const extraFontBytes = randomBytes(4096)
+    const extraFont: SyntheticAsset = {
+      path: `assets/${sha256Hex(extraFontBytes).slice(0, 16)}.woff2`,
+      bytes: extraFontBytes,
+      contentType: 'font/woff2'
+    }
+    const bundleV3 = writeSyntheticMobileWebBundle(mobileWebDir, 3, [fontV2, extraFont])
+    rmSync(join(mobileWebDir, fontV2.path))
+    writeFileSync(
+      join(mobileWebDir, 'shared-assets.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        buildId: bundleV3.buildId,
+        assets: { [fontV2.path]: '../renderer/assets/SymbolsNerdFontMono-v2.woff2' }
+      }),
+      'utf8'
+    )
+    // Prime both sharedAssetMaps (without extraFont) and verdicts (for extraFont on disk).
+    expect(
+      decoded(
+        body(await range({ buildId: bundleV3.buildId, path: fontV2.path, offset: 0 }))
+      ).equals(fontV2Bytes)
+    ).toBe(true)
+    expect(
+      decoded(
+        body(await range({ buildId: bundleV3.buildId, path: extraFont.path, offset: 0 }))
+      ).equals(extraFontBytes)
+    ).toBe(true)
+
+    // Now move extraFont into renderer/assets and add it to shared-assets.json under the SAME buildId.
+    rmSync(join(mobileWebDir, extraFont.path))
+    writeFileSync(join(rendererAssetsDir, 'ExtraFont-v3.woff2'), extraFontBytes)
+    writeFileSync(
+      join(mobileWebDir, 'shared-assets.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        buildId: bundleV3.buildId,
+        assets: {
+          [fontV2.path]: '../renderer/assets/SymbolsNerdFontMono-v2.woff2',
+          [extraFont.path]: '../renderer/assets/ExtraFont-v3.woff2'
+        }
+      }),
+      'utf8'
+    )
+    const staleMiss = await range({ buildId: bundleV3.buildId, path: extraFont.path, offset: 0 })
+    expect(staleMiss.ok).toBe(false)
+    expect(staleMiss.ok ? null : staleMiss.error.message).toBe('mobile_web_bundle_asset_changed')
+
+    const recovered = body(
+      await range({ buildId: bundleV3.buildId, path: extraFont.path, offset: 0 })
+    )
+    expect(decoded(recovered).equals(extraFontBytes)).toBe(true)
   })
 })

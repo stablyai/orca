@@ -151,6 +151,8 @@ async function openMobileWebAssetFile(
     }
     const sharedPath = await resolveSharedAssetPath(root, buildId, assetPath)
     if (!sharedPath) {
+      sharedAssetMaps.delete(`${root}\0${buildId}`)
+      verdicts.delete(`${buildId} ${assetPath}`)
       throw error
     }
     try {
@@ -158,6 +160,7 @@ async function openMobileWebAssetFile(
     } catch (sharedError) {
       if (isEnoent(sharedError)) {
         sharedAssetMaps.delete(`${root}\0${buildId}`)
+        verdicts.delete(`${buildId} ${assetPath}`)
       }
       throw sharedError
     }
