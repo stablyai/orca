@@ -63,6 +63,10 @@ const ROWS: { label: string; providers: ProviderRateLimits[] }[] = [
   { label: 'Claude unpriced', providers: [apiKey('claude', { tokens: 1_234_000 })] },
   { label: 'Codex priced', providers: [apiKey('codex', { costUsd: 1.8, tokens: 2_600_000 })] },
   { label: 'Muse tokens', providers: [apiKey('muse', { tokens: 2_600_000, pricesKnown: false })] },
+  {
+    label: 'OpenCode priced',
+    providers: [apiKey('opencode-go', { costUsd: 2.75, tokens: 840_000 })]
+  },
   { label: 'Nothing today', providers: [apiKey('claude', {})] },
   {
     label: 'Sub + Codex key',
@@ -102,7 +106,8 @@ function chipsFixture(mode: StatusBarUsageMode) {
 const ROSTER: ProviderRateLimits[] = [
   apiKey('claude', { costUsd: 4.2, partlyUnpriced: true, tokens: 1_234_000 }),
   { ...CLAUDE_SUBSCRIPTION, provider: 'codex' },
-  apiKey('muse', { tokens: 2_600_000, pricesKnown: false })
+  apiKey('muse', { tokens: 2_600_000, pricesKnown: false }),
+  apiKey('opencode-go', { costUsd: 2.75, tokens: 840_000 })
 ]
 
 function rosterFixture(mode: StatusBarUsageMode) {

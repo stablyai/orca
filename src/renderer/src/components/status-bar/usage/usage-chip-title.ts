@@ -35,6 +35,13 @@ export function formatUsageChipTitle(
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
 }
 
+/** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */
+export function getUsageRowProviderName(p: ProviderRateLimits): string {
+  return p.provider === 'opencode-go' && p.apiSpend
+    ? 'OpenCode'
+    : getProviderDisplayName(p.provider)
+}
+
 /** The muted label after an API-key chip's amount; the narrow bar keeps only "tok" for tokens. */
 export function formatApiSpendUnit(display: ApiSpendDisplay, t: Translate, narrow = false): string {
   if (narrow) {
@@ -65,7 +72,7 @@ export function formatApiSpendChipTitle(
   t: Translate,
   locale: string
 ): string {
-  const providerName = getProviderDisplayName(p.provider)
+  const providerName = getUsageRowProviderName(p)
   const display = formatApiSpend(spend, locale)
   const heading = t('auto.components.status.bar.usageChipTitle.apiKey', '{{provider}} · API key', {
     provider: providerName
