@@ -27,13 +27,15 @@ export type NativeChatStagedInput = {
   attachments?: readonly { path: string; connectionId?: string | null }[]
 }
 
+const UNRECONCILED = Symbol('unreconciled')
+
 type StagedFiles = {
   scope: string
   paths: Set<string>
   draftPaths: Set<string>
   heldInputs: Set<Set<string>>
   leases: Set<Set<string>>
-  draft?: NativeChatComposerDraft
+  draft: NativeChatComposerDraft | typeof UNRECONCILED | undefined
   referenceText?: string
   textReferences: Set<string>
   movedTo?: StagedFiles
@@ -69,6 +71,7 @@ export function stageNativeChatDraftFile(scope: string, path: string, inDraft = 
       draftPaths: new Set(),
       heldInputs: new Set(),
       leases: new Set(),
+      draft: UNRECONCILED,
       textReferences: new Set(),
       uploads: new Map(),
       activeRequests: new Map()
@@ -77,6 +80,7 @@ export function stageNativeChatDraftFile(scope: string, path: string, inDraft = 
   }
   adjustTrackedPath(files.paths, path, true)
   if (inDraft) {
+    files.draft = UNRECONCILED
     files.draftPaths.add(path)
   }
 }
@@ -126,7 +130,7 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
   files.scope = to
   staged.set(to, files)
   staged.delete(from)
-  files.draft = undefined
+  files.draft = UNRECONCILED
 }
 
 function pruneFiles(files: StagedFiles): void {
@@ -154,6 +158,7 @@ export function reconcileNativeChatStagedDraft(
   files.draft = draft
   if (
     previous &&
+    previous !== UNRECONCILED &&
     draft &&
     previous.text === draft.text &&
     previous.images === draft.images &&

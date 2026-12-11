@@ -271,7 +271,6 @@ export function drawHostBotEntries(
     const workerCounts = countLiveBotWorkspaces(offline ? [] : workspaceStatuses)
     const botFacts = {
       botId: bot.id,
-      ...(chatItems ? { chatCount: chatItems.filter((item) => item.view.botChat).length } : {}),
       avatar: mobileBotAvatarSource(bot),
       status,
       dot,
