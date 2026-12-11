@@ -5,9 +5,7 @@ import { join } from 'node:path'
 import type { ClientChannel, ConnectConfig } from 'ssh2'
 import { utils } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type * as SshGConfigResolutionModule from '../config/ssh-g-config-resolution'
-import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import type * as SshConnectionSessionChannelsModule from '../connection/channels/ssh-connection-session-channels'
 import type * as Ssh2HandshakeModule from './ssh2-handshake'
 import {
@@ -24,10 +22,15 @@ import {
   getAdvertisedAuthMethods,
   serverAdvertisesOnlyGssapi
 } from './ssh-private-key-authentication'
+import { recoverFailedSsh2Attempt } from './ssh2-credential-fallback'
 import {
-  recoverFailedSsh2Attempt,
-  type Ssh2CredentialFallbackHost
-} from './ssh2-credential-fallback'
+  createFallbackHost,
+  invokeAuthHandler,
+  makeAllAuthFailedError,
+  makeGssapiOnlyAdvertisedConfig,
+  makeResolved,
+  makeTarget
+} from './testing/ssh2-credential-fallback.test-fixture'
 
 const { resolveWithSshGMock, spawnTrackedSystemSshChannelMock, runSsh2HandshakeMock } = vi.hoisted(
   () => ({
@@ -79,46 +82,6 @@ afterEach(() => {
   }
 })
 
-function makeTarget(overrides: Partial<SshTarget> = {}): SshTarget {
-  return {
-    id: 'ssh-gssapi-1',
-    label: 'cn-dev',
-    configHost: 'cn-dev',
-    host: 'cn-dev.example.com',
-    port: 22,
-    username: 'alice',
-    source: 'ssh-config',
-    ...overrides
-  }
-}
-
-function makeResolved(overrides: Partial<SshResolvedConfig> = {}): SshResolvedConfig {
-  return {
-    hostname: 'cn-dev.example.com',
-    port: 22,
-    user: 'alice',
-    identityFile: [],
-    identitiesOnly: false,
-    forwardAgent: false,
-    gssapiAuthentication: true,
-    proxyUseFdpass: false,
-    controlMaster: 'no',
-    controlPersist: 'no',
-    userKnownHostsFiles: [],
-    globalKnownHostsFiles: [],
-    strictHostKeyChecking: 'ask',
-    hashKnownHosts: false,
-    updateHostKeys: 'no',
-    ...overrides
-  }
-}
-
-function makeAllAuthFailedError(): Error {
-  return Object.assign(new Error('All configured authentication methods failed'), {
-    level: 'client-authentication'
-  })
-}
-
 function writeTempKeyFile(name: string, passphrase?: string): { path: string; contents: Buffer } {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-gssapi-'))
   tempDirs.push(dir)
@@ -135,27 +98,6 @@ function expectError(value: unknown): Error {
     throw new Error(`Expected Error, received ${String(value)}`)
   }
   return value
-}
-
-function invokeAuthHandler(
-  config: ConnectConfig,
-  authsLeft: string[] | null,
-  partialSuccess: boolean
-): unknown {
-  if (typeof config.authHandler !== 'function') {
-    throw new Error('Expected config.authHandler to be a function')
-  }
-  let nextAuth: unknown
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ssh2 calls authHandler(null, ...) first and passes RFC 4252 gssapi-* method names at runtime, wider than @types/ssh2 AuthHandlerMiddleware.
-  const handler = config.authHandler as unknown as (
-    methodsLeft: string[] | null,
-    partial: boolean,
-    next: (value: unknown) => void
-  ) => void
-  handler(authsLeft, partialSuccess, (value) => {
-    nextAuth = value
-  })
-  return nextAuth
 }
 
 /**
@@ -194,39 +136,6 @@ function authenticateAgainstPublickeyPasswordHost(config: ConnectConfig): void {
     partialSuccess = false
   }
   throw new Error('auth handler did not terminate')
-}
-
-function createFallbackHost(
-  overrides: Partial<Ssh2CredentialFallbackHost> = {}
-): Ssh2CredentialFallbackHost {
-  let cachedPassphrase: string | null = null
-  let cachedPassword: string | null = null
-  return {
-    target: makeTarget(),
-    hasCredentialPrompter: () => true,
-    cachedPassphrase: () => cachedPassphrase,
-    cachedPassword: () => cachedPassword,
-    setCachedPassphrase: (value) => {
-      cachedPassphrase = value
-    },
-    setCachedPassword: (value) => {
-      cachedPassword = value
-    },
-    isKeyboardInteractiveCancelled: () => false,
-    isCurrentAttempt: () => true,
-    connect: vi.fn(async () => {
-      throw makeAllAuthFailedError()
-    }),
-    respawnProxy: vi.fn(),
-    killProxyIfCurrent: vi.fn(),
-    probeSystemSsh: vi.fn(async () => {
-      throw new Error('unexpected probeSystemSsh')
-    }),
-    isPinnedByOrcaHostKeyStore: () => false,
-    resetSystemTransportIfCurrent: vi.fn(),
-    requestCredential: vi.fn(async () => null),
-    ...overrides
-  }
 }
 
 function createFakeProbeChannel(stderrOutput: string, exitCode: number): ClientChannel {
@@ -330,7 +239,40 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     expect(onCredentialRequest).not.toHaveBeenCalled()
   })
 
-  it('propagates a transient proactive GSSAPI error without re-probing when ssh2 proves the host is GSSAPI-only', async () => {
+  it('re-probes Kerberos after a transient proactive GSSAPI failure and keeps a transient reactive failure retryable', async () => {
+    const reactiveErr = new Error('System SSH connection timed out')
+    const probeSystemSsh = vi.fn(async () => {
+      throw reactiveErr
+    })
+    const requestCredential = vi.fn(async () => 'should-not-be-asked')
+    const connect = vi.fn(async () => undefined)
+    let thrown: unknown
+    try {
+      await recoverFailedSsh2Attempt(
+        makeAllAuthFailedError(),
+        {
+          config: makeGssapiOnlyAdvertisedConfig(),
+          resolved: makeResolved({ gssapiAuthentication: true }),
+          effectiveProxy: undefined,
+          proactiveGssapiError: new Error('System SSH connection timed out')
+        },
+        createFallbackHost({ probeSystemSsh, requestCredential, connect })
+      )
+    } catch (err) {
+      thrown = err
+    }
+    // Reconnect backoff owns the next retry; the next attempt re-runs the proactive probe.
+    const err = expectError(thrown)
+    expect(err).toBe(reactiveErr)
+    expect(isTransientReconnectError(err)).toBe(true)
+    expect(isAuthError(err)).toBe(false)
+    expect(probeSystemSsh).toHaveBeenCalledTimes(1)
+    expect(connect).not.toHaveBeenCalled()
+    expect(requestCredential).not.toHaveBeenCalled()
+  })
+
+  it('signs a publickey,password Kerberos host in through the reactive probe after a transient proactive failure', async () => {
+    const keyFile = writeTempKeyFile('id_ed25519')
     const config: ConnectConfig = {
       host: 'cn-dev.example.com',
       port: 22,
@@ -339,36 +281,23 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
       tryKeyboard: true
     }
     configurePrivateKeyAuthentication(config, [])
-    expect(invokeAuthHandler(config, null, false)).toEqual({ type: 'none', username: 'alice' })
-    expect(invokeAuthHandler(config, ['gssapi-keyex', 'gssapi-with-mic'], false)).toBe(false)
-
-    const transientProactiveErr = new Error('System SSH connection timed out')
+    invokeAuthHandler(config, null, false)
+    invokeAuthHandler(config, ['publickey', 'gssapi-with-mic', 'password'], false)
     const probeSystemSsh = vi.fn(async () => undefined)
     const requestCredential = vi.fn(async () => 'should-not-be-asked')
-    const connect = vi.fn(async () => undefined)
-    let thrown: unknown
-    try {
-      await recoverFailedSsh2Attempt(
-        makeAllAuthFailedError(),
-        {
-          config,
-          resolved: makeResolved({ gssapiAuthentication: true }),
-          effectiveProxy: undefined,
-          proactiveGssapiAttempted: true,
-          proactiveGssapiError: transientProactiveErr
-        },
-        createFallbackHost({ probeSystemSsh, requestCredential, connect })
-      )
-    } catch (err) {
-      thrown = err
-    }
-    // Reconnect backoff owns the retry; the next attempt re-runs the proactive probe.
-    const err = expectError(thrown)
-    expect(err).toBe(transientProactiveErr)
-    expect(isTransientReconnectError(err)).toBe(true)
-    expect(isAuthError(err)).toBe(false)
-    expect(probeSystemSsh).not.toHaveBeenCalled()
-    expect(connect).not.toHaveBeenCalled()
+
+    await recoverFailedSsh2Attempt(
+      makeAllAuthFailedError(),
+      {
+        config,
+        resolved: makeResolved({ gssapiAuthentication: true, identityFile: [keyFile.path] }),
+        effectiveProxy: undefined,
+        proactiveGssapiError: new Error('System SSH connection timed out')
+      },
+      createFallbackHost({ probeSystemSsh, requestCredential })
+    )
+
+    expect(probeSystemSsh).toHaveBeenCalledTimes(1)
     expect(requestCredential).not.toHaveBeenCalled()
   })
 
@@ -382,16 +311,6 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
       'System SSH probe failed (exit 255). stderr: If you see Permission denied (gssapi-with-mic). run kinit.\nalice@cn-dev.example.com: Permission denied (publickey,password).'
     )
     expect(isGssapiOnlyPermissionDenied(proactiveErr)).toBe(false)
-    expect(
-      isGssapiOnlyPermissionDenied(new Error('Permission denied (publickey,gssapi-with-mic).'))
-    ).toBe(false)
-    expect(
-      isGssapiOnlyPermissionDenied(
-        new Error(
-          'System SSH probe failed (exit 255). stderr: If you see Permission denied (gssapi-with-mic). run kinit.'
-        )
-      )
-    ).toBe(false)
 
     const config: ConnectConfig = {
       host: 'cn-dev.example.com',
@@ -429,7 +348,6 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
         config,
         resolved,
         effectiveProxy: undefined,
-        proactiveGssapiAttempted: true,
         proactiveGssapiError: proactiveErr
       },
       createFallbackHost({

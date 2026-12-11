@@ -35,7 +35,6 @@ type FailedSsh2Attempt = {
   resolved: SshResolvedConfig | null
   effectiveProxy: EffectiveProxy
   skippedIdentityFiles?: SkippedIdentityFiles
-  proactiveGssapiAttempted?: boolean
   proactiveGssapiError?: Error | null
 }
 
@@ -146,13 +145,21 @@ export async function recoverFailedSsh2Attempt(
   let authError = err
   let passphrasePromptHandled = false
   let credentialRetryConfig = config
-  // ssh2 can only offer GSSAPI-only hosts keys they never accept; go straight to the Kerberos path.
-  const gssapiOnlyHost = serverAdvertisesOnlyGssapi(config)
+  // A proactive probe that failed on its own merits makes a second one pointless; a transient
+  // failure (for example a slow KDC) still leaves the host its reactive Kerberos chance.
+  const alreadyTriedProactiveGssapi =
+    attempt.proactiveGssapiError != null && !isTransientReconnectError(attempt.proactiveGssapiError)
 
   // ssh2 parses encrypted keys before agent auth; try agent first, then direct key fallback.
   // Not gated on advertised publickey: ssh2 hides an agent key's partial success, so the last method
   // list can already be the next stage's (e.g. password) while the host still wants a key first.
-  if (isAgentFallbackError(authError) && config.agent && !config.privateKey && !gssapiOnlyHost) {
+  // ssh2 can only offer GSSAPI-only hosts keys they never accept; go straight to the Kerberos path.
+  if (
+    isAgentFallbackError(authError) &&
+    config.agent &&
+    !config.privateKey &&
+    !serverAdvertisesOnlyGssapi(config)
+  ) {
     const keyConfig = buildConnectConfig(host.target, resolved, {
       includeAgent: false,
       includePrivateKey: true,
@@ -186,15 +193,17 @@ export async function recoverFailedSsh2Attempt(
         }
         authError = keyErr
         const passphraseKeyPath = getPassphrasePrivateKeyPath(keyConfig)
-        const keyEffectiveConfig = effectiveAdvertisedConfig(keyConfig, config)
         // Try Kerberos before encrypted-key prompts; prompt only if the reactive probe fails.
         if (
-          (isPassphraseError(authError) || passphraseKeyPath) &&
           (isPassphraseError(authError) ||
-            serverAdvertisesAuthMethod(keyEffectiveConfig, 'publickey')) &&
+            (passphraseKeyPath &&
+              serverAdvertisesAuthMethod(
+                effectiveAdvertisedConfig(keyConfig, config),
+                'publickey'
+              ))) &&
           !host.cachedPassphrase() &&
           !isGssapiSystemSshFallbackCandidate(authError, host.target, resolved, {
-            alreadyTriedProactiveGssapi: attempt.proactiveGssapiAttempted
+            alreadyTriedProactiveGssapi
           })
         ) {
           passphrasePromptHandled = true
@@ -240,13 +249,12 @@ export async function recoverFailedSsh2Attempt(
   }
 
   const effectiveConfig = effectiveAdvertisedConfig(credentialRetryConfig, config)
-  const gssapiOnlyServer = gssapiOnlyHost || serverAdvertisesOnlyGssapi(credentialRetryConfig)
 
   // Try Kerberos system SSH before interactive credential fallback.
   let reactiveProbeErr: Error | null = null
   if (
     isGssapiSystemSshFallbackCandidate(authError, host.target, resolved, {
-      alreadyTriedProactiveGssapi: attempt.proactiveGssapiAttempted
+      alreadyTriedProactiveGssapi
     })
   ) {
     host.killProxyIfCurrent()
@@ -263,22 +271,20 @@ export async function recoverFailedSsh2Attempt(
     }
   }
 
-  if (gssapiOnlyServer || isGssapiOnlyPermissionDenied(reactiveProbeErr)) {
+  if (
+    serverAdvertisesOnlyGssapi(effectiveConfig) ||
+    isGssapiOnlyPermissionDenied(reactiveProbeErr)
+  ) {
     host.killProxyIfCurrent()
     const gssapiError = reactiveProbeErr ?? attempt.proactiveGssapiError
     if (gssapiError) {
-      if (isTransientReconnectError(gssapiError)) {
-        throw gssapiError
-      }
       throw isAuthError(gssapiError) ? tagGssapiAuthError(gssapiError) : gssapiError
     }
     const gssapiConfigured =
       resolved?.gssapiAuthentication === true || host.target.gssapiAuthentication === true
-    const advertised = getAdvertisedAuthMethods(effectiveConfig) ?? []
-    const suffix = advertised.length > 0 ? ` (${advertised.join(', ')})` : ''
     throw tagGssapiAuthError(
       new Error(
-        `Kerberos (GSSAPI) authentication required for ${config.host || host.target.label}${suffix}`
+        `Kerberos (GSSAPI) authentication required for ${config.host || host.target.label}`
       ),
       { gssapiDisabled: !gssapiConfigured }
     )
@@ -292,8 +298,8 @@ export async function recoverFailedSsh2Attempt(
   // Encrypted-key retries need a fresh proxy socket after ssh2 may have destroyed it.
   const passphraseKeyPath = getPassphrasePrivateKeyPath(credentialRetryConfig)
   if (
-    (isPassphraseError(authError) || passphraseKeyPath) &&
-    (isPassphraseError(authError) || serverAdvertisesAuthMethod(effectiveConfig, 'publickey')) &&
+    (isPassphraseError(authError) ||
+      (passphraseKeyPath && serverAdvertisesAuthMethod(effectiveConfig, 'publickey'))) &&
     !host.cachedPassphrase() &&
     !passphrasePromptHandled
   ) {

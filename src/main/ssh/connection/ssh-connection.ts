@@ -458,7 +458,6 @@ export class SshConnection {
       await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
       return
     }
-    let proactiveGssapiAttempted = false
     let proactiveGssapiError: Error | null = null
     // ssh2 lacks GSSAPI; config-backed Kerberos hosts try OpenSSH SSO before credential fallback.
     if (
@@ -466,7 +465,6 @@ export class SshConnection {
         ? resolved.gssapiAuthentication === true
         : this.target.gssapiAuthentication === true
     ) {
-      proactiveGssapiAttempted = true
       try {
         await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved, true)
         return
@@ -512,7 +510,6 @@ export class SshConnection {
           resolved,
           effectiveProxy,
           skippedIdentityFiles,
-          proactiveGssapiAttempted,
           proactiveGssapiError
         },
         this.credentialFallbackHost(connectGeneration)
