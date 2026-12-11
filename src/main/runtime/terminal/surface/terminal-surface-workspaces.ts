@@ -1,6 +1,7 @@
 // Main's terminal surfaces one workspace at a time, kept while the records they come from are the same objects, so a
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -71,9 +72,11 @@ export class WorkspaceSurfaceCache {
       return cached.surfaces
     }
     const projected = projectWorkspaceSurfaces(partition, key, workspace, generatedTitlesEnabled)
-    const json = JSON.stringify(projected)
-    const surfaces = cached?.json === json ? cached.surfaces : projected
-    this.byKey.set(key, { inputs, json, surfaces })
+    const surfaces =
+      cached && structuralValuesEqualIgnoringUndefined(cached.surfaces, projected)
+        ? cached.surfaces
+        : projected
+    this.byKey.set(key, { inputs, surfaces })
     return surfaces
   }
 

@@ -11,8 +11,8 @@ const sessionPatchLineage = /* @__PURE__ */ createDeltaLineage<
   { keys: readonly string[]; refs?: readonly string[] }
 >(MAX_SESSION_PATCH_DELTA_CHAIN)
 
-/** Latest session recorded by noteSlicedSessionPatch, cleared when consumed by cachedSessionRefs. */
-let latestDeltaSession: WorkspaceSessionState | null = null
+/** Latest session recorded by noteSlicedSessionPatch, held weakly so abandoned sessions can GC. */
+let latestDeltaSession: WeakRef<WorkspaceSessionState> | null = null
 
 /** Record that `next` differs from `previous` only on `keys` and workspaces holding `refs` (empty when workspace refs are unchanged). */
 export function noteSlicedSessionPatch(
@@ -29,15 +29,16 @@ export function noteSlicedSessionPatch(
     next,
     refs !== undefined && refs.length > 0 ? { keys, refs } : { keys }
   )
-  latestDeltaSession = next
+  latestDeltaSession = new WeakRef(next)
 }
 
 export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): boolean {
-  return latestDeltaSession === session
+  return latestDeltaSession?.deref() === session
 }
 
 export function consumeLatestDeltaSession(session: WorkspaceSessionState): void {
-  if (latestDeltaSession === session) {
+  const latest = latestDeltaSession?.deref()
+  if (latest === undefined || latest === session) {
     latestDeltaSession = null
   }
 }

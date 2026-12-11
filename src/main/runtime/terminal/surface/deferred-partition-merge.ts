@@ -122,6 +122,8 @@ export function makeDeferredPartitionLoad(
   pending: PendingPartitionMerge
 ): PartitionLoad {
   let materialized: LoadedWorkspaceLayoutRead | null = null
+  let pendingMerge: PendingPartitionMerge | undefined = pending
+  let partitionRefs: PartitionRefs | undefined = refs
   const load: PartitionLoad = {
     refs,
     pending,
@@ -129,30 +131,36 @@ export function makeDeferredPartitionLoad(
       if (materialized) {
         return materialized
       }
-      const { keys, slice } = assemblePendingSlice(pending.byKey)
+      const merge = pendingMerge!
+      const currentRefs = partitionRefs!
+      const { keys, slice } = assemblePendingSlice(merge.byKey)
       const allSubsumed =
-        refs.subsumedByKey.size === 0 ? null : collectSubsumed(EMPTY_SUBSUMED, refs.subsumedByKey)
+        currentRefs.subsumedByKey.size === 0
+          ? null
+          : collectSubsumed(EMPTY_SUBSUMED, currentRefs.subsumedByKey)
       const merged = mergePartitionSlice(
-        pending.baseLoaded,
+        merge.baseLoaded,
         slice,
-        pending.session,
+        merge.session,
         keys,
-        [...pending.removedRows],
-        [...pending.removedLeaves],
-        pending.moved ? refs.rank : null,
+        [...merge.removedRows],
+        [...merge.removedLeaves],
+        merge.moved ? currentRefs.rank : null,
         allSubsumed
       )
       const deltaKeys =
-        pending.viewDeltaKeys && pending.viewDeltaKeys.size > 0
-          ? [...new Set([...keys, ...pending.viewDeltaKeys])]
+        merge.viewDeltaKeys && merge.viewDeltaKeys.size > 0
+          ? [...new Set([...keys, ...merge.viewDeltaKeys])]
           : keys
       recordPartialReloadDelta(merged, {
-        previous: pending.baseLoaded,
+        previous: merge.baseLoaded,
         keys: deltaKeys,
-        moved: pending.moved
+        moved: merge.moved
       })
       materialized = merged
       load.pending = undefined
+      pendingMerge = undefined
+      partitionRefs = undefined
       return merged
     }
   }

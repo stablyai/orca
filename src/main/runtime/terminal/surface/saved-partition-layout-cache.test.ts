@@ -28,11 +28,14 @@ import { createChatTabLayoutQueue } from '../../session-tabs/chat/agent-session-
 import {
   forgetSavedPartitionLayout,
   pruneSavedPartitionHosts,
+  readSavedPartition,
   readSavedPartitionLayout
 } from './saved-partition-layout-cache'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import * as partitionReload from './workspace-layout-partition-reload'
+import { ProjectedPartition } from './projected-layout-partition'
 import { WorkspaceLayoutProjection } from './workspace-layout-projection'
+import { createPartitionOverlay } from './workspace-layout-runtime-overlay'
 
 const WORKSPACES = 40
 const key = (n: number): string => `repo-1::/fleet/w${n}`
@@ -592,6 +595,28 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
       const afterHeld = projection.loaded(LOCAL_EXECUTION_HOST_ID, false)
       expect(wholeSpy).toHaveBeenCalledTimes(1)
       expect(afterHeld).not.toBe(afterBump)
+
+      // Watched overlays drop previousDelta as soon as `.loaded` materializes.
+      const baseLoad = readSavedPartition(LOCAL_EXECUTION_HOST_ID, session, store).load
+      bindingVersion = 3
+      generations.set(leafId(0), 3)
+      const overlay = createPartitionOverlay(LOCAL_EXECUTION_HOST_ID, session, baseLoad, store)
+      const partition = new ProjectedPartition(
+        LOCAL_EXECUTION_HOST_ID,
+        session,
+        baseLoad,
+        overlay,
+        bindingVersion,
+        heldLayouts,
+        null,
+        { loaded: afterHeld!, changedKeys: [key(0)] }
+      )
+      expect(partition.cachedLoaded()).toBeNull()
+      expect(partition.previousDeltaOf()?.loaded).toBe(afterHeld)
+      expect(partition.loaded?.layout.workspaces[key(0)]?.leaves?.[leafId(0)]?.ptyGeneration).toBe(
+        3
+      )
+      expect(partition.previousDeltaOf()).toBeUndefined()
     } finally {
       wholeSpy.mockRestore()
     }
