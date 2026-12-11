@@ -71,6 +71,12 @@ export type WorkerTurnStop = {
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
    *  row showed it (absent on a paired server's relayed copy). */
   backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
+  /** A quiet-wait notice after a restart, whose chat shows no live wait: `idle` on the same turn end
+   *  with no task running, or `unseen`, not shown since, so whether its task survived is unknown. */
+  restartedWait?: 'idle' | 'unseen'
+  /** A quiet-wait notice: when the worker last reported to its coordinator, by its wait's turn end;
+   *  `unknown` when that could not be read. */
+  lastReportAt?: number | 'unknown'
 }
 
 /** What the report of a rest, as opposed to a worker gone, carries. */

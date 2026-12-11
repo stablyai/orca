@@ -11,7 +11,7 @@ import {
 } from './dispatch-read-mail'
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
-const OUTBOUND_REPORT_TYPES = new Set([
+export const OUTBOUND_REPORT_TYPES: ReadonlySet<string> = new Set([
   'status',
   'question',
   'escalation',
@@ -31,7 +31,7 @@ const SYSTEM_REPORT_ID_PREFIXES = [
 const CANDIDATE_COLUMNS =
   'id, sequence, from_handle, to_handle, type, thread_id, payload, sender_pane_key, created_at'
 
-type OutboundReportTarget =
+export type OutboundReportTarget =
   | { kind: 'local'; dispatch: DispatchContextRow }
   | { kind: 'remote'; attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'> }
 type OutboundReportStop = {
@@ -40,7 +40,7 @@ type OutboundReportStop = {
   turnStartedAt?: number
   turnStartedAfterSequence?: number
 }
-type CandidateMessage = {
+export type CandidateMessage = {
   id: string
   sequence: number
   from: string
@@ -73,24 +73,11 @@ export function hasOutboundCoordinatorReport(
     dispatch,
     stop.turnStartedAfterSequence ?? latest?.sequence ?? 0
   )
-  const dispatchCreatedAt = parseDispatchUtcMs(dispatch.created_at)
-  const dispatchCompletedAt = Date.parse(dispatch.completed_at ?? '')
-  const assigneeSession = dispatch.assignee_orca_session_id
-    ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
-    : null
   return candidates.some((candidate) => {
-    if (!isWorkerReportCandidate(db, dispatch.id, candidate)) {
-      return false
-    }
-    const sentAt = parseDispatchUtcMs(candidate.createdAt)
-    const fromThisDispatch =
-      provenanceIds.has(candidate.id) ||
-      candidate.from === `dispatch:${dispatch.id}` ||
-      (sentAt >= dispatchCreatedAt &&
-        (Number.isNaN(dispatchCompletedAt) || sentAt <= dispatchCompletedAt) &&
-        (isDispatchAssignee(dispatch, candidate.from, candidate.senderPaneKey) ||
-          assigneeSession === candidate.from))
-    if (!fromThisDispatch) {
+    if (
+      !isWorkerReportCandidate(db, dispatch.id, candidate) ||
+      !sentByDispatchWorker(dispatch, candidate, provenanceIds)
+    ) {
       return false
     }
     // A report this turn counts; before coordinator mail the turn took later, only one that ends the exchange.
@@ -112,7 +99,29 @@ function endsExchange(type: string, id: string, latest: ConsumedCoordinatorMessa
   )
 }
 
-function isWorkerReportCandidate(
+/** Sent for this Dispatch: by its provenance or handle, or by its assignee while the Dispatch ran. */
+export function sentByDispatchWorker(
+  dispatch: DispatchContextRow,
+  candidate: CandidateMessage,
+  provenanceIds: ReadonlySet<string>
+): boolean {
+  if (provenanceIds.has(candidate.id) || candidate.from === `dispatch:${dispatch.id}`) {
+    return true
+  }
+  const sentAt = parseDispatchUtcMs(candidate.createdAt)
+  const dispatchCompletedAt = Date.parse(dispatch.completed_at ?? '')
+  const assigneeSession = dispatch.assignee_orca_session_id
+    ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
+    : null
+  return (
+    sentAt >= parseDispatchUtcMs(dispatch.created_at) &&
+    (Number.isNaN(dispatchCompletedAt) || sentAt <= dispatchCompletedAt) &&
+    (isDispatchAssignee(dispatch, candidate.from, candidate.senderPaneKey) ||
+      assigneeSession === candidate.from)
+  )
+}
+
+export function isWorkerReportCandidate(
   db: OrchestrationDb,
   dispatchId: string,
   candidate: CandidateMessage
@@ -133,7 +142,7 @@ function isWorkerReportCandidate(
   return outcome === null || outcome === 'answered'
 }
 
-function readWorkerOutboundCandidates(
+export function readWorkerOutboundCandidates(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   afterSequence: number
@@ -257,11 +266,11 @@ function hasRemoteOutboundReport(
     })
 }
 
-function isSystemReportId(id: string): boolean {
+export function isSystemReportId(id: string): boolean {
   return SYSTEM_REPORT_ID_PREFIXES.some((prefix) => id.startsWith(prefix))
 }
 
-function parseJsonRecord(raw: string | null): Record<string, unknown> | null {
+export function parseJsonRecord(raw: string | null): Record<string, unknown> | null {
   if (!raw) {
     return null
   }
