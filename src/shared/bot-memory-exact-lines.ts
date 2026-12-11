@@ -93,22 +93,35 @@ function surplusRows(rows: MemoryRow[], other: MemoryRow[]): Set<number> {
   return new Set(rows.flatMap(({ fact }, index) => (fact && !matched.has(index) ? [index] : [])))
 }
 
-/** Exact history retains occurrences, including identical copies and their line endings. */
-export function exactBotMemoryChange(before: string, after: string): BotMemoryChange {
+/** Exact history retains occurrences. `written` may rewrite each `after` row's source tag,
+ *  but must preserve row positions: it cannot insert or delete rows. */
+export function exactBotMemoryChange(
+  before: string,
+  after: string,
+  written = after
+): BotMemoryChange {
   const beforeRows = memoryRows(before),
     afterRows = memoryRows(after)
-  const afterCounts = counts(afterRows.filter(({ fact }) => fact))
+  const writtenRows = written === after ? afterRows : memoryRows(written)
+  if (writtenRows.length !== afterRows.length) {
+    throw new Error('Memory tagging must preserve row positions.')
+  }
+  const addedRows = surplusRows(afterRows, beforeRows)
+  const removedRows = surplusRows(beforeRows, afterRows)
+  const afterCounts = counts(writtenRows.filter(({ fact }) => fact))
+  const retained =
+    written === after ? null : writtenRows.filter((_row, index) => !addedRows.has(index))
   const exactPlacements: BotMemoryExactPlacement[] = []
-  const only = (rows: MemoryRow[], other: MemoryRow[]): BotMemoryLine[] => {
-    const selected = surplusRows(rows, other)
-    const kept = rows.filter((_row, index) => !selected.has(index))
+  const only = (rows: MemoryRow[], selected: Set<number>, observed = rows): BotMemoryLine[] => {
+    const kept = retained ?? rows.filter((_row, index) => !selected.has(index))
     const gaps = new Map<number, number>()
     let at = 0
-    return rows.flatMap(({ line, after: previous, ending, occurrence }, row) => {
+    return rows.flatMap((_entry, row) => {
       if (!selected.has(row)) {
         at += 1
         return []
       }
+      const { line, after: previous, ending, occurrence } = observed[row]
       let placement = gaps.get(at)
       if (placement === undefined) {
         placement = exactPlacements.length
@@ -132,8 +145,8 @@ export function exactBotMemoryChange(before: string, after: string): BotMemoryCh
       ]
     })
   }
-  const added = only(afterRows, beforeRows),
-    removed = only(beforeRows, afterRows)
+  const added = only(afterRows, addedRows, writtenRows),
+    removed = only(beforeRows, removedRows)
   return { match: 'exact-line', added, removed, exactPlacements }
 }
 
@@ -211,8 +224,10 @@ export function undoExactBotMemoryChange(
   }
   const untouched = (line: BotMemoryLine): boolean =>
     !exact.has(line.line) && !words.has(botMemoryLineKey(line))
-  const fromFile = counts(factLines(file))
-  const fromRecord = record === null ? null : counts(factLines(record))
+  const fileRows = memoryRows(file)
+  const recordRows = record === null ? null : memoryRows(record)
+  const fromFile = counts(fileRows.filter(({ fact }) => fact))
+  const fromRecord = recordRows === null ? null : counts(recordRows.filter(({ fact }) => fact))
   const available = new Map(fromFile)
   for (const [line, copies] of fromRecord ?? []) {
     available.set(line, Math.max(copies, available.get(line) ?? 0))
@@ -234,6 +249,24 @@ export function undoExactBotMemoryChange(
         : []
     })
   )
+  const sameOccurrence = (rows: readonly MemoryRow[], line: BotMemoryLine): boolean => {
+    if (!line.exact) {
+      return true
+    }
+    const live = rows[line.exact.row]
+    return (
+      live?.fact === true &&
+      live.line === line.line &&
+      live.ending === line.ending &&
+      live.after === line.after &&
+      live.occurrence === line.exact.occurrence
+    )
+  }
+  for (const line of row.change.added) {
+    if (!sameOccurrence(fileRows, line) || (recordRows && !sameOccurrence(recordRows, line))) {
+      extra.add(line.line)
+    }
+  }
   const live = row.change.added.filter((line) => {
     const copies = available.get(line.line) ?? 0
     if (!untouched(line) || extra.has(line.line) || copies === 0) {

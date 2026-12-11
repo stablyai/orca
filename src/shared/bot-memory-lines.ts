@@ -126,7 +126,8 @@ export function tagBotMemoryChanges(
     earlier.set(raw, seen - 1)
     const fact = seen > 0 ? null : facts[index]
     // A separator lookalike left in the text would read as a source.
-    const text = fact ? singleLine(defusedSeparators(fact.text)) : ''
+    const defused = fact ? defusedSeparators(fact.text) : ''
+    const text = singleLine(defused)
     if (!fact || !text) {
       return raw
     }
@@ -134,7 +135,9 @@ export function tagBotMemoryChanges(
     const source = kept === undefined ? label : kept
     const marked = factLine(fact.prefix, fact.date, text, source)
     // A permitted spelling must not become a forgotten one; claimed sources still get checked.
-    return exactKeepOut?.has(marked) && source === fact.source && text === fact.text ? raw : marked
+    return exactKeepOut?.has(marked) && source === fact.source && defused === fact.text
+      ? raw
+      : marked
   })
   const endings = exactKeepOut ? (after.match(/\r?\n/g) ?? []) : []
   return exactKeepOut

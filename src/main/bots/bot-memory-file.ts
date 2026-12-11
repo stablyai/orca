@@ -74,14 +74,12 @@ export async function tagBotMemoryFile(
       })
       tagged = tagBotMemoryChanges(before, kept, source, exactKeepOut)
     }
+    const keptChange =
+      exactOut.length > 0 || normalizedOut.length > 0
+        ? exactBotMemoryChange(current, kept, tagged)
+        : botMemoryChange(current, kept)
     if (tagged === current || (await fs.replaceText(path, current, tagged))) {
-      return {
-        text: tagged,
-        kept:
-          exactOut.length > 0 || normalizedOut.length > 0
-            ? exactBotMemoryChange(current, kept)
-            : botMemoryChange(current, kept)
-      }
+      return { text: tagged, kept: keptChange }
     }
   }
   return null

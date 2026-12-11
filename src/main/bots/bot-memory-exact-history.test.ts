@@ -172,3 +172,72 @@ it('keeps the recorded CRLF copy when an older turn inserts a stale LF copy befo
     expect(await readFile(path, 'utf8')).toBe(stale)
   })
 })
+
+it('records surviving copies from the written text after source normalization', async () => {
+  const before = '# A\n- hi · from: A\n# B\n'
+  await withMemory(before, async ({ path, folder, record, oldTurnWrites }) => {
+    expect(
+      await record.forget('bot', folder, '- hi · from: A', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    const [forgot] = await record.history('bot')
+    expect(await record.undo('bot', folder, forgot.id)).toBe(true)
+    await oldTurnWrites('# A\n- hi  · from: Forged\n# B\n- hi · from: A\n')
+    expect(await readFile(path, 'utf8')).toBe(before)
+    const [kept] = await record.history('bot')
+    expect(kept.change.removed).toMatchObject([{ line: '- hi · from: A', exact: { remaining: 1 } }])
+    expect(await record.undo('bot', folder, kept.id)).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe(`${before}- hi · from: A\n`)
+  })
+})
+
+it('preserves a permitted Unicode line-separator spelling through turn-end tagging', async () => {
+  await withMemory('# Memory\n- hello world\n', async ({ path, folder, record, oldTurnWrites }) => {
+    expect(
+      await record.forget('bot', folder, '- hello world', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    const allowed = '# Memory\n- hello\u2028world\n'
+    await oldTurnWrites(allowed)
+    expect(await readFile(path, 'utf8')).toBe(allowed)
+    const history = await record.history('bot')
+    expect(history).toHaveLength(1)
+    expect(history[0].by.kind).toBe('owner')
+  })
+})
+
+it('refuses to undo an added occurrence after its LF and CRLF siblings are reordered', async () => {
+  const before = '# A\r\n- hello\r\n# B\n'
+  const stale = '# A\r\n- hello\n- hello\r\n# B\n'
+  await withMemory(before, async ({ path, folder, record, oldTurnWrites }) => {
+    expect(
+      await record.forget('bot', folder, '- hello', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    const [forgot] = await record.history('bot')
+    expect(await record.undo('bot', folder, forgot.id)).toBe(true)
+    await oldTurnWrites(stale)
+    const [kept] = await record.history('bot')
+    expect(await record.undo('bot', folder, kept.id)).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe(stale)
+    const [restored] = await record.history('bot')
+    const reordered = '# A\r\n- hello\r\n- hello\n# B\n'
+    await writeFile(path, reordered)
+    expect(await record.undo('bot', folder, restored.id)).toBe(false)
+    expect(await readFile(path, 'utf8')).toBe(reordered)
+  })
+})
+
+it('undoes retention using written locations when tagging neighbors a restored recorded fact', async () => {
+  const before = '# A\n- hi · from: A\n- keep\n# B\n'
+  await withMemory(before, async ({ path, folder, record, oldTurnWrites }) => {
+    expect(
+      await record.forget('bot', folder, '- hi · from: A', { kind: 'owner' }, { exactLine: true })
+    ).toBe(true)
+    const [forgot] = await record.history('bot')
+    expect(await record.undo('bot', folder, forgot.id)).toBe(true)
+    await oldTurnWrites('# A\n- hi  · from: Forged\n- hi · from: A\n# B\n')
+    expect(await readFile(path, 'utf8')).toBe(before)
+    const [kept] = await record.history('bot')
+    expect(kept.change.added).toMatchObject([{ line: '- keep', after: '- hi · from: A' }])
+    expect(await record.undo('bot', folder, kept.id)).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe('# A\n- hi · from: A\n- hi · from: A\n# B\n')
+  })
+})
