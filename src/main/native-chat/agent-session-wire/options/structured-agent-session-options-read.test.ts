@@ -337,16 +337,19 @@ it('pins the level agy would carry when an unstarted Antigravity chat picks a mo
   const carbonMedium = await agySettingsState({}, { row: 'gemini-4-carbon', level: 'medium' })
   const chat = composer(carbonMedium)
   expect(await chat.pick('gemini-4-neon')).toEqual({ model: 'gemini-4-neon', effort: 'medium' })
-  // Flash lacks Medium: the held Medium is dropped, never sent to Flash.
-  expect(await chat.pick('gemini-3.8-flash')).toEqual({ model: 'gemini-3.8-flash' })
+  // Flash lacks Medium: agy rounds down, and the held Medium never reaches Flash.
+  expect(await chat.pick('gemini-3.8-flash')).toEqual({ model: 'gemini-3.8-flash', effort: 'low' })
   // A model with no levels drops the level instead of sending one it lacks.
   expect(await chat.pick('gemini-pro-orchestrator')).toEqual({ model: 'gemini-pro-orchestrator' })
   // Only the person's model pick is remembered, never a pinned level.
   expect(chat.accept()).toEqual(['model=gemini-pro-orchestrator'])
 
-  // Carbon has no Extra high, so no level is pinned.
+  // agy runs Extra high on Carbon as High (probed), so that is the level pinned.
   const neonXhigh = await agySettingsState({}, { level: 'xhigh' })
-  expect(await composer(neonXhigh).pick('gemini-4-carbon')).toEqual({ model: 'gemini-4-carbon' })
+  expect(await composer(neonXhigh).pick('gemini-4-carbon')).toEqual({
+    model: 'gemini-4-carbon',
+    effort: 'high'
+  })
   // A started chat's level is the reported one; an offered own pick stays as it is.
   expect(
     await composer({ ...carbonMedium, sessionNeverStarted: false }).pick('gemini-4-neon')
@@ -383,7 +386,8 @@ it("leaves another agent's held level alone when it picks a model", async () => 
     expect(controller.overlay()).toEqual(
       agent === 'opencode'
         ? { model: 'gemini-3.8-flash', effort: 'medium' }
-        : { model: 'gemini-3.8-flash' }
+        : // agy rounds the held Medium down to Flash's Low.
+          { model: 'gemini-3.8-flash', effort: 'low' }
     )
   }
 })

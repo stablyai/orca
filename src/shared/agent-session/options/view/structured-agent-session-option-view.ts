@@ -16,6 +16,7 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { appliesConfiguredEffortUnpicked } from '../model-catalog/agent-model-catalog-ownership'
+import { ANTIGRAVITY_EFFORT_LEVELS } from '../catalog-providers/agent-session-option-catalog-antigravity'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -76,13 +77,10 @@ export function structuredAgentSessionShownSnapshot(
   // The configured level is the settings' launch, not the model's: only an unpicked chat that has
   // not started yet runs it. Older hosts omit the start flag; there a resumed chat is the signal.
   const configuredLaunch = appliesConfiguredEffortUnpicked(view.record.agent)
-  const launches =
-    view.sessionNeverStarted === true ||
-    (view.sessionNeverStarted === undefined && !view.defaultsUnsent)
   if (
     view.record.values.effort !== undefined ||
     descriptor?.valueSource === 'reported' ||
-    (configuredLaunch && launches && descriptor?.valueSource === 'default') ||
+    (configuredLaunch && notStarted(view) && descriptor?.valueSource === 'default') ||
     typeof model !== 'string' ||
     descriptor?.kind.type !== 'select'
   ) {
@@ -122,26 +120,50 @@ export function structuredAgentSessionShownSnapshot(
   )
 }
 
-/** agy keeps its level across a model switch, so an unstarted chat's first model pick keeps the
- *  settings level it shows as its own pick, sent and run like one, while the model offers it. */
+/** Older hosts omit the start flag; there a resumed chat is the signal. */
+function notStarted(view: StructuredAgentSessionOptionState): boolean {
+  return (
+    view.sessionNeverStarted === true ||
+    (view.sessionNeverStarted === undefined && !view.defaultsUnsent)
+  )
+}
+
+const AGY_LEVELS: readonly string[] = ANTIGRAVITY_EFFORT_LEVELS
+const levelRank = (level: string) => AGY_LEVELS.indexOf(level)
+
+/** agy keeps its level across a model switch and rounds down to one the new model offers (probed on
+ *  agy 1.5.28). An unstarted chat's model pick makes that level its own pick, so the level shown is
+ *  the one sent and run; undefined when its pick already applies or no level is known. */
 export function structuredAgentSessionCarriedEffort(
   view: StructuredAgentSessionOptionState,
   model: string
 ): string | undefined {
-  if (
-    !appliesConfiguredEffortUnpicked(view.record.agent) ||
-    view.record.values.effort !== undefined
-  ) {
+  if (!appliesConfiguredEffortUnpicked(view.record.agent) || !notStarted(view)) {
     return undefined
   }
+  const described = structuredAgentSessionDescribedModel(view, model)
+  const kind = described?.options.find((option) => option.id === 'effort')?.kind
+  const offered = kind?.type === 'select' ? kind.choices.map((choice) => choice.value) : []
+  const picked = view.record.values.effort?.value
   const shown = structuredAgentSessionShownSnapshot(view).find((entry) => entry.id === 'effort')
   const level =
-    shown?.valueSource === 'default' && shown.kind.type === 'select'
+    (typeof picked === 'string' ? picked : undefined) ??
+    (shown?.valueSource === 'default' && shown.kind.type === 'select'
       ? shown.kind.currentValue
-      : undefined
-  return level && structuredAgentSessionModelOffers(view, model)?.('effort', level)
-    ? level
-    : undefined
+      : undefined) ??
+    described?.declaredDefaultEffort ??
+    undefined
+  if (!level || offered.length === 0) {
+    return undefined
+  }
+  const carried = offered.includes(level) ? level : roundDown(level, offered)
+  return carried === picked ? undefined : carried
+}
+
+/** The nearest offered level below; with none below, the lowest offered. */
+function roundDown(level: string, offered: readonly string[]): string | undefined {
+  const highestFirst = [...offered].sort((a, b) => levelRank(b) - levelRank(a))
+  return highestFirst.find((entry) => levelRank(entry) < levelRank(level)) ?? highestFirst.at(-1)
 }
 
 const MODEL_SCOPED_OPTION_IDS: readonly string[] = ['effort', 'fastMode', 'serviceTier']

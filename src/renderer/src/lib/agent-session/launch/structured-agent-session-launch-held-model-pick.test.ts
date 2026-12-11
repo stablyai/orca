@@ -93,8 +93,11 @@ it('never holds Medium under Flash after Carbon at Medium, then Neon, then Flash
     effort: 'medium'
   })
   await writer.setOption('model', 'gemini-3.8-flash')
-  // Flash lacks Medium: the held Medium is dropped, not sent.
-  expect(structuredLaunchOptionOverlay(launch)).toEqual({ model: 'gemini-3.8-flash' })
+  // agy runs Medium on Flash as Low; the held Medium is dropped, not sent.
+  expect(structuredLaunchOptionOverlay(launch)).toEqual({
+    model: 'gemini-3.8-flash',
+    effort: 'low'
+  })
   // A model with no levels drops the held level rather than sending one it lacks.
   await writer.setOption('model', 'gemini-pro-orchestrator')
   expect(structuredLaunchOptionOverlay(launch)).toEqual({ model: 'gemini-pro-orchestrator' })

@@ -145,6 +145,11 @@ export const pickedFromSettings = picker(
   picked({ saved: {}, newLaunch: true }, 'model', 'gemini-4-neon')
 )
 
+/** A picked model without the settings level: agy rounds Medium down to Flash's Low, so that is pinned. */
+export const pickedWithoutSettingsLevel = picker(
+  picked({ saved: {}, newLaunch: true }, 'model', 'gemini-3.8-flash')
+)
+
 /** An idle chat that picked Neon and ran at Medium resumes there. */
 export const restingAfterRun = picker({
   saved: { model: 'gemini-4-neon' },
