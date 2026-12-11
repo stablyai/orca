@@ -31292,6 +31292,11 @@
       "webhooksNotReaching": "Orca Cloud ne parvient pas à joindre {{name}}, ce qui empêche pour l’instant la création de webhooks."
     },
     "settingsView": {
+      "project": "Projet",
+      "boundProject": "Projet associé",
+      "boundProjectDetail": "Facultatif. Laissez vide pour conserver ce bot en tant que bot de dossier autonome.",
+      "standaloneBot": "Aucun (autonome)",
+      "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "pathCopied": "Chemin copié",
       "computerOnHostFoot": "Ses connecteurs, outils et fichiers se trouvent sur {{host}}. Les paramètres de tous les bots de {{host}} se trouvent dans Paramètres › Bots.",
       "computerFoot": "Ses connecteurs, outils et fichiers se trouvent sur cet ordinateur.",

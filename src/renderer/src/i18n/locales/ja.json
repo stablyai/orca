@@ -30992,6 +30992,11 @@
       "homeTitle": "ホーム"
     },
     "settingsView": {
+      "project": "プロジェクト",
+      "boundProject": "連携プロジェクト",
+      "boundProjectDetail": "任意。未設定にすると、この bot はスタンドアロンのフォルダー bot として動作します。",
+      "standaloneBot": "なし（スタンドアロン）",
+      "secretGrantDetail": "bot のオーナーが承認した実行で、この bot がこのプロジェクトシークレットを使用できるようにします。",
       "pathCopied": "パスをコピーしました",
       "computerOnHostFoot": "コネクター、ツール、ファイルは {{host}} にあります。{{host}} のすべてのボットの設定は「設定 › Bots」にあります。",
       "computerFoot": "コネクター、ツール、ファイルはこのコンピュータにあります。",
