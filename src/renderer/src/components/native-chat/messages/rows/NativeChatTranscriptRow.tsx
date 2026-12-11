@@ -57,7 +57,6 @@ export type NativeChatTranscriptRowContext = {
   /** Opens a subagent's own view; absent where the transcript has none to open. */
   onOpenSubagent?: (agentId: string) => void
   onScrollMessageToTop: (element: HTMLElement) => void
-  readerAtEnd: () => boolean
   onRevealDiff: (target: NativeChatDiffTarget) => void
 }
 
@@ -71,8 +70,24 @@ function newRowsMarkerSpacing(
   slot: Extract<NativeChatTranscriptSlot, { kind: 'message' }>
 ): string {
   // A turn with no prompt opens on its bar, which needs the deeper trim too.
-  return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
+  return place === 'above-row' && !(slot.statusAbove && slot.status)
+    ? '-mb-0.5'
+    : cn('-mb-1', NEW_LINE_UNDER_PROMPT_STRIP)
 }
+
+/**
+ * Where a pointer hovers, a prompt's or an earlier reply's actions take no height: they draw over
+ * the gap below (`data-native-chat-hover-strip`). The "New" line under them moves down by enough
+ * that their glyphs clear its label by about 14px, whether or not they show,
+ * so hovering never moves it. A prompt's buttons hang 24px below its bubble, a reply's 20px.
+ */
+// Anchored on the prompt's own container (`data-native-chat-prompt-row`), not its hover group:
+// a took-over prompt sits in a wrapper that must not reveal its actions on hovering the divider.
+const NEW_LINE_UNDER_PROMPT_STRIP =
+  'can-hover:[[data-native-chat-prompt-row]:has([data-native-chat-hover-strip=prompt])+&]:mt-3'
+/** The same room when the line opens the next row: the row above it grows by it. */
+const ROW_ABOVE_NEW_LINE_STRIP_ROOM =
+  'can-hover:has-[>:last-child_[data-native-chat-hover-strip=prompt]]:pb-3 can-hover:has-[>:last-child_[data-native-chat-hover-strip=reply]]:pb-2'
 
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
 export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
@@ -137,8 +152,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const marker = newRowsMarker ? (
     <NativeChatNewRowsMarker
       marker={newRowsMarker}
-      readerAtEnd={context.readerAtEnd}
-      onReveal={context.onScrollMessageToTop}
       className={newRowsMarkerSpacing(newRowsMarker.place, slot)}
     />
   ) : null
@@ -182,6 +195,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           !(slot.endsResponse && !slot.activeTurnIsWorking) &&
           !newRowsMarkerBelow &&
           '-mb-2',
+        newRowsMarkerBelow && ROW_ABOVE_NEW_LINE_STRIP_ROOM,
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
         // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
         joinsActivityAbove && '-mt-2.5'

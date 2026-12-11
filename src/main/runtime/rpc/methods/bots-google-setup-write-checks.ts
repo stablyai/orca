@@ -13,11 +13,37 @@ import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { markGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import {
   GoogleSetupError,
+  GoogleSetupOwnerCardError,
   googleSetupRuns,
   type GoogleSetupActor,
   type GoogleSetupChange
 } from '../../../google/google-setup-runs'
+import { rewriteGoogleSetupWaitingCard } from '../../../google/google-setup-chat-cards'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError } from '../core'
+import { setupChatOf } from './bots-setup-home'
+
+/** A change refused because only the owner's press on a card makes it, for the RPC caller. */
+export class OwnerCardRefusedError extends InvalidArgumentError {}
+
+/** A bot's change refused for want of the owner (`isOwnerRefusal`): their card goes back to the
+ *  bottom of the chat. */
+export async function ownerCardOnRefusal<T>(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  act: () => T | Promise<T>,
+  isOwnerRefusal: (error: unknown) => boolean = () => true
+): Promise<T> {
+  try {
+    return await act()
+  } catch (error) {
+    const run = isOwnerRefusal(error) ? googleSetupRuns().get(botId) : null
+    if (run) {
+      rewriteGoogleSetupWaitingCard(setupChatOf(runtime, 'google', botId), run)
+    }
+    throw error
+  }
+}
 
 /** Applies a change and returns the run before and after it, for the cards it calls for. */
 export function applied(
@@ -29,6 +55,9 @@ export function applied(
   try {
     return { prev, run: googleSetupRuns().apply(botId, actor, change) }
   } catch (error) {
+    if (error instanceof GoogleSetupOwnerCardError) {
+      throw new OwnerCardRefusedError(error.message)
+    }
     if (error instanceof GoogleSetupError) {
       throw new InvalidArgumentError(error.message)
     }

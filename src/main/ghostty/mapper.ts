@@ -118,11 +118,11 @@ export function mapGhosttyToOrca(
     },
 
     'background-opacity': (v) => {
-      const num = Number(v)
-      if (!Number.isFinite(num) || num < 0 || num > 1) {
-        return null
-      }
-      return { key: 'terminalBackgroundOpacity', value: num }
+      // Blank value resets Ghostty's background-opacity to its opaque default (1).
+      const num = v.trim() ? Number(v) : 1
+      return Number.isFinite(num) && num >= 0 && num <= 1
+        ? { key: 'terminalBackgroundOpacity', value: num }
+        : null
     },
 
     background: (v) => {
@@ -305,7 +305,7 @@ export function mapGhosttyToOrca(
       continue
     }
 
-    if (!value.trim()) {
+    if (!value.trim() && key !== 'background-opacity') {
       unsupportedKeys.push(key)
       continue
     }

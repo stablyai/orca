@@ -21,6 +21,7 @@ import {
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import { useTranslate } from '@/i18n/use-translate'
@@ -101,8 +102,18 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     if (absoluteQuery) {
       return [{ path: parsedTarget.pathQuery, score: 0 }]
     }
-    return rankQuickOpenFilesWithHistory(effectiveTarget.pathQuery, files, history)
-  }, [absoluteQuery, parsedTarget.pathQuery, effectiveTarget.pathQuery, files, history])
+    return rankQuickOpenFilesWithHistory(effectiveTarget.pathQuery, files, history, () =>
+      worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+    )
+  }, [
+    absoluteQuery,
+    parsedTarget.pathQuery,
+    effectiveTarget.pathQuery,
+    files,
+    history,
+    activeWorktreeId,
+    worktreePath
+  ])
 
   const handleSelect = useCallback(
     async (selectedPath: string) => {
