@@ -6,7 +6,7 @@ import {
   type NativeChatComposerDraftOwner,
   type NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
-import { getNativeChatStagedDraftPaths } from './native-chat-draft-attachment-staging'
+import { getNativeChatStagedPaths } from './native-chat-draft-attachment-staging'
 import { setNativeChatStagedPathListener } from './native-chat-staged-upload-queue'
 import {
   ephemeralDrafts,
@@ -157,10 +157,7 @@ export function updateNativeChatComposerDraft(
     )
   )
   const stagedPaths = pruneNativeChatDraftStagedPaths(
-    [
-      ...(change.stagedPaths ?? current.stagedPaths ?? []),
-      ...getNativeChatStagedDraftPaths(scopeKey)
-    ],
+    [...(change.stagedPaths ?? current.stagedPaths ?? []), ...getNativeChatStagedPaths(scopeKey)],
     text,
     pastedTextFiles
   )
