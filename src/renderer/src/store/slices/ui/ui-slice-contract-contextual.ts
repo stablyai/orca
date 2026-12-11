@@ -1,10 +1,7 @@
 import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import type {
-  FeatureTipId,
-  FeatureTipSeenId
-} from '../../../../../shared/feature-education/feature-tips'
+import type { FeatureTipSeenId } from '../../../../../shared/feature-education/feature-tips'
 import type { ChatUiLaunchTipVariant } from '../../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { ContextualTourId } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type { OrcaHookTrustKind } from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
@@ -68,7 +65,7 @@ export type UISliceContextual = {
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void
   featureTipsSeenIds: FeatureTipSeenId[]
-  markFeatureTipsSeen: (ids: FeatureTipId[]) => void
+  markFeatureTipsSeen: (ids: FeatureTipSeenId[]) => void
   /** Main's once-decided Chat UI launch tip variant; null until read. */
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant | null
   setChatUiLaunchTipVariant: (variant: ChatUiLaunchTipVariant) => void

@@ -13,6 +13,8 @@ import {
   trackCmdJPaletteFeatureTipShown,
   trackOrcaCliFeatureTipShown
 } from '../../components/feature-tips/feature-tip-telemetry'
+import { trackAutomaticAccountSwitchingCard } from '../../components/feature-tips/automatic-account-switching-card-actions'
+import { AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID } from '../../../../shared/feature-education/feature-tips'
 import { useAppStore } from '../../store/index'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
@@ -26,6 +28,7 @@ export function useOnboardingAndFeatureTips() {
   const [onboardingLoaded, setOnboardingLoaded] = useState(false)
   const [featureTipCliInstalled, setFeatureTipCliInstalled] = useState<boolean | null>(null)
   const [chatUiHereCornerCardOpen, setChatUiHereCornerCardOpen] = useState(false)
+  const [automaticAccountSwitchingCardOpen, setAutomaticAccountSwitchingCardOpen] = useState(false)
   const promptedThisSessionRef = useRef(false)
   const suppressedByOnboardingThisSessionRef = useRef(false)
 
@@ -144,6 +147,14 @@ export function useOnboardingAndFeatureTips() {
       return
     }
 
+    if (featureTipsDecision.kind === 'open-automatic-account-switching-card') {
+      promptedThisSessionRef.current = true
+      actions.markFeatureTipsSeen([AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID])
+      trackAutomaticAccountSwitchingCard('shown')
+      setAutomaticAccountSwitchingCardOpen(true)
+      return
+    }
+
     if (featureTipsDecision.kind !== 'open') {
       return
     }
@@ -198,8 +209,16 @@ export function useOnboardingAndFeatureTips() {
       setOnboarding,
       shouldRender,
       chatUiHereCornerCardOpen,
-      setChatUiHereCornerCardOpen
+      setChatUiHereCornerCardOpen,
+      automaticAccountSwitchingCardOpen,
+      setAutomaticAccountSwitchingCardOpen
     }),
-    [applyStartupOnboardingState, onboarding, shouldRender, chatUiHereCornerCardOpen]
+    [
+      applyStartupOnboardingState,
+      onboarding,
+      shouldRender,
+      chatUiHereCornerCardOpen,
+      automaticAccountSwitchingCardOpen
+    ]
   )
 }

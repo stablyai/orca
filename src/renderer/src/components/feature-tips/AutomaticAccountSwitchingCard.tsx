@@ -1,0 +1,199 @@
+import { useEffect, useEffectEvent, useRef, useState, type JSX } from 'react'
+import { ArrowLeftRight, Check, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
+import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useAppStore } from '@/store'
+import {
+  enableAutomaticAccountSwitchingFromCard,
+  openAutomaticAccountSwitchingSettings,
+  trackAutomaticAccountSwitchingCard
+} from './automatic-account-switching-card-actions'
+import { FeatureTipSettingsLine } from './FeatureTipDialogFrame'
+
+const AUTO_DISMISS_MS = 12_000
+const EXIT_ANIMATION_MS = 150
+
+type Stage = 'prompt' | 'saving' | 'done'
+
+/** Offers automatic account switching to people with 2+ saved accounts for one agent. */
+export function AutomaticAccountSwitchingCard({ onClose }: { onClose: () => void }): JSX.Element {
+  const t = useTranslate()
+  const mountedRef = useMountedRef()
+  const prefersReducedMotion = usePrefersReducedMotion()
+  const switchingOn = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
+  const [stage, setStage] = useState<Stage>('prompt')
+  const [exiting, setExiting] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const exitTimerRef = useRef<number | null>(null)
+
+  const leave = (): void => {
+    if (prefersReducedMotion) {
+      onClose()
+      return
+    }
+    setExiting(true)
+    if (exitTimerRef.current === null) {
+      exitTimerRef.current = window.setTimeout(onClose, EXIT_ANIMATION_MS)
+    }
+  }
+  const dismiss = (): void => {
+    if (stage !== 'prompt' || exiting) {
+      return
+    }
+    trackAutomaticAccountSwitchingCard('dismissed')
+    leave()
+  }
+  const leaveFromEffect = useEffectEvent(leave)
+  const dismissFromEffect = useEffectEvent(dismiss)
+  useEffect(
+    () => () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current)
+      }
+    },
+    []
+  )
+
+  useEffect(() => {
+    // Turned on elsewhere, e.g. in Settings, so the offer is moot.
+    if (switchingOn && stage === 'prompt') {
+      leaveFromEffect()
+    }
+  }, [switchingOn, stage])
+
+  useEffect(() => {
+    if (stage !== 'done' || hovered || focused) {
+      return
+    }
+    const timer = setTimeout(leaveFromEffect, AUTO_DISMISS_MS)
+    return () => clearTimeout(timer)
+  }, [stage, hovered, focused])
+
+  useEffect(() => {
+    if (stage !== 'prompt') {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      // Why: menus, dialogs and the chat composer consume Escape with preventDefault but still bubble here.
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeOwnedKeyboardEvent(event)) {
+        dismissFromEffect()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [stage])
+
+  const handleEnable = async (): Promise<void> => {
+    if (stage !== 'prompt') {
+      return
+    }
+    setStage('saving')
+    const saved = await enableAutomaticAccountSwitchingFromCard()
+    if (saved) {
+      trackAutomaticAccountSwitchingCard('enabled')
+    }
+    if (!mountedRef.current) {
+      return
+    }
+    if (saved) {
+      setStage('done')
+    } else {
+      leave()
+    }
+  }
+
+  const handleOpenSettings = (): void => {
+    onClose()
+    openAutomaticAccountSwitchingSettings()
+  }
+
+  const animationClass = prefersReducedMotion
+    ? ''
+    : exiting
+      ? 'animate-update-card-exit'
+      : 'animate-update-card-enter'
+  const dismissLabel = t('featureTips.automaticAccountSwitching.dismiss', 'Dismiss')
+
+  if (stage === 'done') {
+    return (
+      <Card
+        size="notice"
+        role="status"
+        aria-live="polite"
+        aria-labelledby="automatic-account-switching-done-heading"
+        className={`relative ${exiting ? animationClass : ''}`}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setFocused(false)
+          }
+        }}
+      >
+        <NoticeCloseButton label={dismissLabel} onClick={leave} />
+        <div className="flex flex-col gap-2.5 p-3.5">
+          <div className="flex items-center gap-2">
+            <span className="flex size-4.5 items-center justify-center rounded-full bg-status-success-background text-status-success">
+              <Check className="size-3" aria-hidden="true" />
+            </span>
+            <h3 id="automatic-account-switching-done-heading" className="text-sm font-semibold">
+              {t('featureTips.automaticAccountSwitching.doneTitle', 'Automatic switching is on')}
+            </h3>
+          </div>
+          <p className="text-sm">
+            <FeatureTipSettingsLine
+              text={t(
+                'featureTips.automaticAccountSwitching.changeInSettings',
+                'Change it anytime in <link>Settings › Accounts</link>.'
+              )}
+              onClick={handleOpenSettings}
+            />
+          </p>
+        </div>
+      </Card>
+    )
+  }
+
+  const saving = stage === 'saving'
+  return (
+    <Card
+      size="notice"
+      role="complementary"
+      aria-labelledby="automatic-account-switching-heading"
+      className={`relative ${animationClass}`}
+    >
+      <NoticeCloseButton label={dismissLabel} disabled={saving} onClick={dismiss} />
+      <div className="flex flex-col gap-2.5 p-3.5">
+        <div className="flex items-center gap-2">
+          <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
+          <h3 id="automatic-account-switching-heading" className="text-sm font-semibold">
+            {t('accounts.automaticSwitch.title', 'Switch accounts automatically')}
+          </h3>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'accounts.automaticSwitch.description',
+            "When an agent's account runs out of usage, Orca will switch to your next saved account."
+          )}
+        </p>
+        <Button className="mt-0.5 w-full" disabled={saving} onClick={() => void handleEnable()}>
+          {saving ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              {t('auto.components.feature.tips.FeatureTipActions.turningOn', 'Turning on...')}
+            </>
+          ) : (
+            t('featureTips.automaticAccountSwitching.enable', 'Enable')
+          )}
+        </Button>
+      </div>
+    </Card>
+  )
+}

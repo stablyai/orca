@@ -14,8 +14,13 @@ export type FeatureTipId =
   | 'agent-session-search'
 
 const CHAT_UI_HERE_EXTRA_SEEN_IDS = ['chat-ui-here-rollout-v1', 'chat-ui-here-v2'] as const
+/** The corner card that offers automatic account switching; not a tips-dialog page. */
+export const AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID = 'automatic-account-switching-card'
 
-export type FeatureTipSeenId = FeatureTipId | (typeof CHAT_UI_HERE_EXTRA_SEEN_IDS)[number]
+export type FeatureTipSeenId =
+  | FeatureTipId
+  | (typeof CHAT_UI_HERE_EXTRA_SEEN_IDS)[number]
+  | typeof AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID
 
 type ChatUiLaunchTipSavedSettings = Pick<
   TelemetrySettings,
@@ -47,7 +52,7 @@ function wasChatUiLaunchTipHeldBackOffChatUi(
 }
 
 export function getFeatureTipSeenId(
-  id: FeatureTipId,
+  id: FeatureTipSeenId,
   telemetry: ChatUiLaunchTipSavedSettings | undefined
 ): FeatureTipSeenId {
   if (id !== 'chat-ui-here') {
@@ -158,7 +163,8 @@ export const FEATURE_TIPS = [
 export const FEATURE_TIP_IDS = FEATURE_TIPS.map((tip) => tip.id)
 export const FEATURE_TIP_SEEN_IDS: readonly FeatureTipSeenId[] = [
   ...FEATURE_TIP_IDS,
-  ...CHAT_UI_HERE_EXTRA_SEEN_IDS
+  ...CHAT_UI_HERE_EXTRA_SEEN_IDS,
+  AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID
 ]
 
 export function isFeatureTipId(value: unknown): value is FeatureTipId {

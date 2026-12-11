@@ -1,6 +1,7 @@
 import {
   automaticAccountSwitchAttemptSchema,
-  automaticAccountSwitchContinuedSchema
+  automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchingCardSchema
 } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
@@ -308,6 +309,7 @@ export const eventSchemas = {
 
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switching_card: automaticAccountSwitchingCardSchema,
 
   ...browserExtensionsEventSchemas
 } as const

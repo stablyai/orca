@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID,
   getCompletedFeatureTipIds,
   getOrderedUnseenFeatureTips,
   type FeatureTip,
@@ -16,6 +17,7 @@ import { shouldShowOnboarding } from '../onboarding/should-show-onboarding'
 
 export type FeatureTipsAppOpenDecision =
   | { kind: 'open'; tipId: FeatureTipId }
+  | { kind: 'open-automatic-account-switching-card' }
   | { kind: 'skip' }
   | { kind: 'suppress-for-onboarding' }
 
@@ -30,6 +32,9 @@ export type FeatureTipSettings = {
   aiVaultSearch?: GlobalSettings['aiVaultSearch']
   botsEnabled?: GlobalSettings['botsEnabled']
   telemetry?: GlobalSettings['telemetry']
+  automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
+  claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
+  codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
 }
 
 export function isSessionSearchFeatureTipCompleted(
@@ -47,6 +52,19 @@ export function botsTipAudience(
   botsEnabled?: boolean
 ): boolean {
   return !webClient && (botsEnabled ?? isBotsEnabled(settings))
+}
+
+/** Switching is off and one agent has 2+ saved accounts; a paired web client can't change its server's setting. */
+export function automaticAccountSwitchingCardAudience(
+  settings: FeatureTipSettings | null | undefined,
+  webClient: boolean
+): boolean {
+  return (
+    !webClient &&
+    settings?.automaticAccountSwitching !== true &&
+    ((settings?.claudeManagedAccounts?.length ?? 0) >= 2 ||
+      (settings?.codexManagedAccounts?.length ?? 0) >= 2)
+  )
 }
 
 /** Unseen tips whose feature the user has not already set up, in display order. */
@@ -127,5 +145,12 @@ export function getFeatureTipsAppOpenDecision(args: {
     webClient: args.webClient,
     botsEnabled: args.botsEnabled
   })[0]
-  return nextTip ? { kind: 'open', tipId: nextTip.id } : { kind: 'skip' }
+  if (nextTip) {
+    return { kind: 'open', tipId: nextTip.id }
+  }
+  // Last in line, so it never stacks on a tip; seen on show, so it never returns.
+  return !args.featureTipsSeenIds.includes(AUTOMATIC_ACCOUNT_SWITCHING_CARD_SEEN_ID) &&
+    automaticAccountSwitchingCardAudience(args.settings, args.webClient)
+    ? { kind: 'open-automatic-account-switching-card' }
+    : { kind: 'skip' }
 }

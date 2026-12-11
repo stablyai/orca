@@ -12,7 +12,6 @@ import {
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
@@ -130,14 +129,16 @@ export function AutomaticAccountSwitchingSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
-  const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
   return (
     <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SettingsGroup>
         <SearchableSetting title={label} forceVisible>
           <SettingsSwitchRow
-            label={<SettingsTitleWithBadge title={label} badge={badge} />}
-            ariaLabel={label}
+            label={label}
+            description={t(
+              'accounts.automaticSwitch.description',
+              "When an agent's account runs out of usage, Orca will switch to your next saved account."
+            )}
             checked={enabled}
             disabled={saving}
             onChange={() => startTransition(() => saveSetting(!enabled))}

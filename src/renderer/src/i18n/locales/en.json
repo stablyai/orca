@@ -26777,6 +26777,12 @@
       "description": "Search worktrees, switch tabs, tweak settings, or spin up a new worktree, all without leaving the keyboard."
     },
     "gotIt": "Got it",
+    "automaticAccountSwitching": {
+      "dismiss": "Dismiss",
+      "enable": "Enable",
+      "doneTitle": "Automatic switching is on",
+      "changeInSettings": "Change it anytime in <link>Settings › Accounts</link>."
+    },
     "chatUiHere": {
       "title": "Chat UI is here",
       "offIntro": "Agents can now open as a chat, with rich messages, visuals and images.",
@@ -28007,7 +28013,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically"
+      "title": "Switch accounts automatically",
+      "description": "When an agent's account runs out of usage, Orca will switch to your next saved account."
     },
     "pause": {
       "pause": "Pause account from auto switching",
