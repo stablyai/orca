@@ -146,6 +146,13 @@ export function patchPackagedProcessPath(): void {
     process.platform !== 'win32' &&
     home !== '' &&
     (path === join(home, 'bin') || path === join(home, '.local/bin'))
+  // A stale npm Claude must not outrank a native install already on PATH (#64287).
+  const isWindowsPackageManagerBin = (path: string): boolean =>
+    process.platform === 'win32' &&
+    home !== '' &&
+    (path === join(home, 'AppData', 'Roaming', 'npm') ||
+      path === join(home, 'AppData', 'Local', 'pnpm') ||
+      path === join(home, 'AppData', 'Local', 'Yarn', 'bin'))
   const appendPaths: string[] = []
   // Version-manager shims must lead to preserve the selected runtime.
   const prependPaths: string[] = []
@@ -183,7 +190,7 @@ export function patchPackagedProcessPath(): void {
   // env-node shebangs require runtime shims; exclude generic user bins so arbitrary wrappers cannot shadow system tools.
   // An empty home would seed cwd-relative entries like `.volta/bin`.
   for (const path of home ? getVersionManagerBinPaths({ homePath: home }) : []) {
-    if (isWindowsFnmDefaultAliasDir(path)) {
+    if (isWindowsFnmDefaultAliasDir(path) || isWindowsPackageManagerBin(path)) {
       appendPaths.push(path)
     } else if (!isGenericUserBinDir(path)) {
       prependPaths.push(path)
