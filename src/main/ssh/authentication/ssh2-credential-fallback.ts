@@ -279,12 +279,15 @@ export async function recoverFailedSsh2Attempt(
       }
       throw isAuthError(gssapiError) ? tagGssapiAuthError(gssapiError) : gssapiError
     }
+    const gssapiConfigured =
+      resolved?.gssapiAuthentication === true || host.target.gssapiAuthentication === true
     const advertised = getAdvertisedAuthMethods(effectiveConfig) ?? []
     const suffix = advertised.length > 0 ? ` (${advertised.join(', ')})` : ''
     throw tagGssapiAuthError(
       new Error(
-        `Kerberos (GSSAPI) authentication failed for ${config.host || host.target.label}${suffix}`
-      )
+        `Kerberos (GSSAPI) authentication required for ${config.host || host.target.label}${suffix}`
+      ),
+      { gssapiDisabled: !gssapiConfigured }
     )
   }
 

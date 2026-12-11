@@ -69,13 +69,13 @@ export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
   return err.message.startsWith('Handshake failed: no matching ')
 }
 
-const PERMISSION_DENIED_METHODS = /permission denied \(([^)]+)\)/i
+const TERMINAL_PERMISSION_DENIED_METHODS = /(?:^|[\r\n:]\s*)permission denied \(([^)]+)\)\.?\s*$/i
 
 export function isGssapiOnlyPermissionDenied(err: unknown): boolean {
   if (!(err instanceof Error)) {
     return false
   }
-  const match = PERMISSION_DENIED_METHODS.exec(err.message)
+  const match = TERMINAL_PERMISSION_DENIED_METHODS.exec(err.message)
   if (!match) {
     return false
   }
@@ -90,8 +90,16 @@ export function isGssapiAuthError(err: unknown): boolean {
   return isGssapiOnlyPermissionDenied(err) || ('gssapiOnly' in err && err.gssapiOnly === true)
 }
 
-export function tagGssapiAuthError(err: Error): Error {
-  return Object.assign(err, { level: 'client-authentication', gssapiOnly: true })
+export function isGssapiDisabledAuthError(err: unknown): boolean {
+  return err instanceof Error && 'gssapiDisabled' in err && err.gssapiDisabled === true
+}
+
+export function tagGssapiAuthError(err: Error, options?: { gssapiDisabled?: boolean }): Error {
+  return Object.assign(err, {
+    level: 'client-authentication',
+    gssapiOnly: true,
+    ...(options?.gssapiDisabled ? { gssapiDisabled: true } : {})
+  })
 }
 
 // ssh2 lacks GSSAPI; use system SSH for config-enabled Kerberos only after auth-shaped failures, preserving network retry semantics.

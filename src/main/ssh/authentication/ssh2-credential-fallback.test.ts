@@ -252,7 +252,7 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     const err = expectError(thrown)
     expect(isGssapiAuthError(err)).toBe(true)
     expect(isAuthError(err)).toBe(true)
-    expect(describeSshConnectFailure(err)).toContain('kinit')
+    expect(describeSshConnectFailure(err)).toContain('GSSAPIAuthentication yes')
     expect(requestCredential).not.toHaveBeenCalled()
     expect(connect).not.toHaveBeenCalled()
   })
@@ -283,7 +283,9 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     expect(isGssapiOnlyPermissionDenied(err)).toBe(true)
     expect(isGssapiAuthError(err)).toBe(true)
     expect(isAuthError(err)).toBe(true)
-    expect(describeSshConnectFailure(err)).toContain('kinit')
+    const guidance = describeSshConnectFailure(err)
+    expect(guidance).toContain('kinit')
+    expect(guidance).not.toContain('GSSAPIAuthentication yes')
     expect(connection.getState().status).toBe('auth-failed')
     expect(connection.usesSystemSshTransport()).toBe(false)
     expect(runSsh2HandshakeMock).not.toHaveBeenCalled()
@@ -366,11 +368,18 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
       identityFile: [keyFile.path]
     })
     const proactiveErr = new Error(
-      'System SSH probe failed (exit 255). stderr: alice@cn-dev.example.com: Permission denied (publickey,password).'
+      'System SSH probe failed (exit 255). stderr: If you see Permission denied (gssapi-with-mic). run kinit.\nalice@cn-dev.example.com: Permission denied (publickey,password).'
     )
     expect(isGssapiOnlyPermissionDenied(proactiveErr)).toBe(false)
     expect(
       isGssapiOnlyPermissionDenied(new Error('Permission denied (publickey,gssapi-with-mic).'))
+    ).toBe(false)
+    expect(
+      isGssapiOnlyPermissionDenied(
+        new Error(
+          'System SSH probe failed (exit 255). stderr: If you see Permission denied (gssapi-with-mic). run kinit.'
+        )
+      )
     ).toBe(false)
 
     const config: ConnectConfig = {
