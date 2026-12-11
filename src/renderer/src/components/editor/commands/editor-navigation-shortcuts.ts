@@ -1,5 +1,6 @@
 import type { editor } from 'monaco-editor'
 import { translate } from '@/i18n/i18n'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import {
   getNavigationModelContext,
@@ -10,7 +11,17 @@ import {
   navigateEditorHistory
 } from '@/lib/editor/navigation/monaco-navigation-history-controller'
 import { useAppStore } from '@/store/index'
-import { editorShortcutMatches } from './editor-shortcuts'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+
+function matchesEditorShortcut(actionId: KeybindingActionId, event: KeyboardEvent): boolean {
+  return keybindingMatchesAction(
+    actionId,
+    event,
+    getShortcutPlatform(),
+    useAppStore.getState().keybindings
+  )
+}
 
 const IGNORED_MOUSE_HISTORY_SELECTOR =
   'input, textarea, select, [contenteditable], .view-zones, .find-widget, .zone-widget, .monaco-hover, .suggest-widget'
@@ -37,9 +48,9 @@ export function installEditorHistoryNavigationShortcut(
       return
     }
     let direction: 'back' | 'forward' | null = null
-    if (editorShortcutMatches('editor.navigateBack', event)) {
+    if (matchesEditorShortcut('editor.navigateBack', event)) {
       direction = 'back'
-    } else if (editorShortcutMatches('editor.navigateForward', event)) {
+    } else if (matchesEditorShortcut('editor.navigateForward', event)) {
       direction = 'forward'
     }
     if (!direction || event.repeat) {
@@ -101,7 +112,7 @@ function installEditorWorkspaceSymbolShortcut(
       event.defaultPrevented ||
       event.isComposing ||
       !canHandle() ||
-      !editorShortcutMatches('editor.goToSymbolInWorkspace', event)
+      !matchesEditorShortcut('editor.goToSymbolInWorkspace', event)
     ) {
       return
     }
