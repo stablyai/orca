@@ -1,4 +1,5 @@
 import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { BareRecipientResolution } from './recipient-routing'
 
 /** Shared action order; supplied readers may be command queries or covered invocation-local facts. */
@@ -13,6 +14,8 @@ export function selectBareRecipientOwner(params: {
   ownerRunIds: () => string[]
   /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
   chatRecipient: boolean
+  /** Whether a Run still has a reader (a live coordinator) that mail sent now would reach. */
+  ownerRunReadable?: (runId: string) => boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
@@ -46,6 +49,15 @@ export function selectBareRecipientOwner(params: {
 
   const owners = params.ownerRunIds()
   const chatReach = owners.length > 0 && params.chatRecipient ? params.fallback() : undefined
+  const ended =
+    chatReach && !chatReach.ok && chatReach.code === CODES.notLive ? chatReach : undefined
+  // A chat that ended keeps its Runs, but only a Run someone reads now may take the mail; one nobody reads would hold it silently.
+  const readableOwners = ended
+    ? owners.filter((id) => params.ownerRunReadable?.(id) === true)
+    : undefined
+  if (ended && readableOwners?.length === 0) {
+    return ended
+  }
   const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
@@ -57,7 +69,7 @@ export function selectBareRecipientOwner(params: {
       : undefined
   const ownerRunIds = chatReach?.ok
     ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
-    : owners
+    : (readableOwners ?? owners)
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(
