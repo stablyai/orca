@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 
 /** Desktop uses Chromium session/proxy state and user agent; headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
@@ -24,7 +25,7 @@ export type MainHttpClient = {
 }
 
 const nodeHttpClient: MainHttpClient = {
-  fetch: (url, init) => globalThis.fetch(url, init),
+  fetch: (url, init) => fetchWithNodeEnvProxy(url, init),
   proxySession: () => null
 }
 

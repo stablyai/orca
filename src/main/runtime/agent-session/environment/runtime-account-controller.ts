@@ -1,5 +1,4 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
@@ -13,7 +12,6 @@ import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexAccountService } from '../../../codex-accounts/service'
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -24,7 +22,6 @@ import type {
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
-  RateLimitState,
   RuntimeTargetUsageProvider
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
@@ -35,6 +32,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../../claude-accounts/selection/runtime-selection'
 import {
+  ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   hostAccountsManagedByDesktopMessage,
   type HostAccountLaunchEnv
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
@@ -48,20 +46,8 @@ import {
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
-
-export type RuntimeAccountServices = {
-  claudeAccounts: ClaudeAccountService
-  codexAccounts: CodexAccountService
-  rateLimits: RateLimitService
-}
-
-export type AccountsSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
-  rateLimits: RateLimitState
-}
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
+import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -138,6 +124,11 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.listAccounts()
   }
 
+  /** Undefined on a host whose desktop manages its Claude accounts. */
+  async readClaudeAccountsAsync() {
+    return this.services?.claudeAccounts.listAccountsAsync()
+  }
+
   async getSnapshot(): Promise<AccountsSnapshot> {
     const { snapshot } = await readRuntimeAccountsSnapshot(this.requireServices(), () =>
       this.dataAccountsSnapshot()
@@ -181,12 +172,21 @@ export class RuntimeAccountController {
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
+    // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
+    const duringPhoneRefresh = <T>(read: () => Promise<T>): Promise<T> =>
+      displayedAccounts ? withCodexUsageRetry(read) : read()
     await Promise.allSettled([
-      rateLimits.refresh(displayedAccounts),
+      duringPhoneRefresh(() => rateLimits.refresh(displayedAccounts)),
       // Keep the RPC within the mobile 30s timeout while the shared passes finish and stream results.
       withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
-      withTimeout(rateLimits.fetchInactiveCodexAccountsOnOpen(), 10_000, undefined)
+      // The Codex pass keeps the Refresh retry window open after the RPC stops waiting.
+      withTimeout(
+        duringPhoneRefresh(() => rateLimits.fetchInactiveCodexAccountsOnOpen()),
+        10_000,
+        undefined
+      )
     ])
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
   async refreshForMobileSubscriber(): Promise<void> {
@@ -337,11 +337,12 @@ export class RuntimeAccountController {
 
   private requireServices(): RuntimeAccountServices {
     if (!this.services) {
-      throw new Error(
-        this.hostAccounts.current
-          ? hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)
-          : 'Account services are not configured on this runtime'
-      )
+      throw this.hostAccounts.current
+        ? Object.assign(
+            new Error(hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)),
+            { code: ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE }
+          )
+        : new Error('Account services are not configured on this runtime')
     }
     return this.services
   }

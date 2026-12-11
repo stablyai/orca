@@ -1,3 +1,4 @@
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 // Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
@@ -72,21 +73,26 @@ export function parseGitLabIssueOrMRLink(input: string): {
     return null
   }
 
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return null
+  }
+
   const match = GL_ITEM_PATH_FULL_RE.exec(toGitLabIssueRoutePath(url.pathname))
   if (!match) {
     return null
   }
 
   const path = match[1]
+  const number = Number(match[3])
   // Projects require group/project, unlike single-segment user/group roots.
-  if (!path.includes('/')) {
+  if (!path.includes('/') || !isPositiveSafeInteger(number)) {
     return null
   }
 
   return {
     slug: { host: url.host, path },
     type: match[2].toLowerCase() === 'merge_requests' ? 'mr' : 'issue',
-    number: Number.parseInt(match[3], 10)
+    number
   }
 }
 

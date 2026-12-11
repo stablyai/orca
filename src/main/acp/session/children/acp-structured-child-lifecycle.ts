@@ -253,19 +253,19 @@ export class AcpStructuredChildren {
       session.ended = true
       session.exitObservedAt = observedAt
       session.dispose()
+      const { connection } = session
+      const kill = connection.lastCloseResult?.killDelivered && !connection.exited
       this.deps.onEvent?.({
         type: 'ended',
-        ...(session.connection.lastCloseResult?.killDelivered && !session.connection.exited
-          ? { deathEvidenceKind: 'kill-delivered' as const }
-          : {}),
+        ...(kill ? { deathEvidenceKind: 'kill-delivered' as const } : {}),
+        ...(connection.exitStatus?.outcomeLost ? { outcomeLost: true as const } : {}),
         sessionId: session.sessionId,
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration,
         ...(session.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
         observedAt,
         cause: session.closeRequested ? 'requested-close' : 'unexpected-exit',
-        reason:
-          session.connection.stderrTail() || `${session.spec.agent} ACP agent ended while starting`,
+        reason: connection.stderrTail() || `${session.spec.agent} ACP agent ended while starting`,
         failure: acpStartupEndFailure(session)
       })
     }

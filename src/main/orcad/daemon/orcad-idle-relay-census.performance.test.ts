@@ -150,6 +150,7 @@ it.skipIf(process.platform === 'win32')(
         line() {},
         ackWanted() {},
         disconnected() {},
+        hostStopped() {},
         unbound() {}
       })
       // Bypass channel attach so the completion can only be learned from the stream.

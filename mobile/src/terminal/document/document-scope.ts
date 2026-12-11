@@ -111,6 +111,7 @@ export type TerminalDocumentState = {
   interactionActive: boolean
   tapCandidate: TerminalDocumentTapCandidate | null
   bottomRowBackdrop: string
+  container: HTMLElement | null
   surface: HTMLElement | null
   pendingTerm: TerminalDocumentTerminal | null
   // The anchor the pending replay will restore; null after a clear or an alternate-screen snapshot.
@@ -242,6 +243,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     tapCandidate: null,
     wheelAccumDeltaY: 0,
     bottomRowBackdrop: '',
+    container: null,
     surface: null,
     pendingTerm: null,
     pendingReplayScrollAnchorRows: null,

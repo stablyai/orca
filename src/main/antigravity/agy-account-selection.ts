@@ -97,6 +97,11 @@ export class AgyAccountSelection {
     return this.updatedAts.get(accountId)
   }
 
+  /** Monotonic counter bumped on every host selection or login change. */
+  selectionRevision(): number {
+    return this.revision
+  }
+
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
     this.savedIds.delete(accountId)
@@ -324,7 +329,8 @@ export class AgyAccountSelection {
     }
   }
 
-  private hasTrackedProcess(key: string): boolean {
+  /** Whether any live Orca-started agy process is currently tracked for `key`. */
+  hasTrackedProcess(key: string): boolean {
     return (this.processCounts.get(key) ?? 0) > 0
   }
 
