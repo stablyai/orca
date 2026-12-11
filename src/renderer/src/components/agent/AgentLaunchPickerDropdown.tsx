@@ -22,7 +22,10 @@ import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
-import { listAgentPickerEntries } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import {
+  agentPickerOpeningAgent,
+  listAgentPickerEntries
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
@@ -53,11 +56,15 @@ type AgentLaunchPickerDropdownProps = {
   entries: AgentPickerEntry[]
   /** The agent the form holds now. */
   agent: Agent | null
+  /** The agent already running, which the picker opens on and keeps listed though no row is ready. */
+  keptAgent?: Agent
   value?: AgentPickerDraft
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
+  /** Rail tabs and search agent rows only browse; picking a model commits. */
+  browseOnTab?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -72,6 +79,9 @@ type AgentLaunchPickerDropdownProps = {
   blankTerminal?: AgentPickerChoice
   /** Visual variant; `switcher` matches the in-chat switcher mock with a fixed whole-row list. */
   variant?: AgentPickerRailVariant
+  effortDefault?: boolean
+  /** Returns why a rail agent is locked out, or null when selectable. */
+  agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   /** A row under the setup. */
   footer?: ReactNode
 }
@@ -85,16 +95,9 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState<Agent | null>(() => {
-    const ready = entries.filter((entry) => entry.rows.some(agentMenuRowReady))
-    const pool = ready.length > 0 ? ready : entries
-    return (
-      pool.find((entry) => entry.agent === agent)?.agent ??
-      pool.find((entry) => entry.surfaces.length > 0)?.agent ??
-      pool[0]?.agent ??
-      agent
-    )
-  })
+  const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
+    agentPickerOpeningAgent(entries, agent, props.keptAgent)
+  )
   // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
   const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
   const railPane = useAgentPickerRailPane()
@@ -151,7 +154,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
-  const listedEntries = listAgentPickerEntries(entries, '', pane.agent)
+  const listedEntries = listAgentPickerEntries(entries, '', [pane.agent, props.keptAgent, agent])
   const railEntries = searching
     ? entries.filter(
         (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)
@@ -164,10 +167,15 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
     matchingAgents: isSwitcher && searching ? matchingAgents : undefined,
+    agentDisabledReason: props.agentDisabledReason,
     onSelect: (next) => {
+      const nextEntry = entries.find((entry) => entry.agent === next)
+      if (nextEntry && props.agentDisabledReason?.(nextEntry)) {
+        return
+      }
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && next !== agent) {
+      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
         props.onPick(next)
       }
     },
@@ -254,66 +262,45 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   )
 }
 
-function AgentLaunchPickerPane({
-  entry,
-  entries,
-  agent,
-  value,
-  draftForEntry,
-  draftScope,
-  disabled,
-  selectAgentOnTab,
-  initialQuery,
-  searchInputRef,
-  choices,
-  leadingChoices,
-  blankTerminal,
-  variant,
-  onPick,
-  onClose,
-  onShowAgent,
-  onSearchQueryChange,
-  onSearchMatches,
-  searchPick,
-  frame,
-  searchSlot,
-  effortSlot
-}: AgentLaunchPickerDropdownProps & {
-  leadingChoices?: readonly AgentPickerChoice[]
-  entry: AgentPickerEntry
-  searchPick?: AgentPickerDraft
-  /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
-  onShowAgent: (agent: Agent, picked?: AgentPickerDraft) => void
-  onSearchQueryChange: (query: string) => void
-  onSearchMatches: (agents: readonly string[]) => void
-  frame: (search: ReactNode) => ReactNode
-  searchSlot: HTMLElement | null
-  effortSlot: HTMLElement | null
-}) {
+function AgentLaunchPickerPane(
+  props: AgentLaunchPickerDropdownProps & {
+    leadingChoices?: readonly AgentPickerChoice[]
+    entry: AgentPickerEntry
+    searchPick?: AgentPickerDraft
+    /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
+    onShowAgent: (agent: Agent, picked?: AgentPickerDraft) => void
+    onSearchQueryChange: (query: string) => void
+    onSearchMatches: (agents: readonly string[]) => void
+    frame: (search: ReactNode) => ReactNode
+    searchSlot: HTMLElement | null
+    effortSlot: HTMLElement | null
+  }
+) {
+  const { entry, entries, agent, value, draftForEntry, onPick, onClose, onShowAgent } = props
+  const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
+  const current = agent === entry.agent
+  const browsing = Boolean(props.browseOnTab) && !current
   const setup = useAgentPickerSetup({
     entry,
     // Without a form source, the form's own value is what a kept setup must still derive from.
-    initial: searchPick ?? source ?? selected,
-    seed: searchPick ?? selected ?? source,
-    surface: selected?.surface ?? source?.surface ?? searchPick?.surface,
-    draftScope,
+    initial: props.searchPick ?? source ?? selected,
+    seed: props.searchPick ?? selected ?? source,
+    surface: selected?.surface ?? source?.surface ?? props.searchPick?.surface,
+    draftScope: props.draftScope,
     mode: 'select',
-    open: true
+    open: true,
+    discardOnUnmount: browsing
   })
-  const current = agent === entry.agent
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
   /** Takes the pane's setup into the form; `surface` when the user named where it opens. */
   const commit = (close: boolean, surface?: AgentPickerSurface) => {
     const draft = setup.getDraft()
-    if (!draft) {
-      return
-    }
-    const accepted = acceptAgentPickerArguments(entry, draft)
-    const picked = surface ? { ...accepted, surface } : accepted
-    if (!setup.accept(picked, !close)) {
+    const accepted = draft && acceptAgentPickerArguments(entry, draft)
+    const picked = accepted && (surface ? { ...accepted, surface } : accepted)
+    if (!picked || !setup.accept(picked, !close)) {
       return
     }
     onPick(entry.agent, picked, entry, surface, permissionPicked.current)
@@ -354,6 +341,9 @@ function AgentLaunchPickerPane({
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
+    if (props.browseOnTab) {
+      return onShowAgent(picked.agent)
+    }
     const held = value?.agent === picked.agent ? value : undefined
     if (held) {
       onPick(picked.agent, held, picked)
@@ -373,32 +363,43 @@ function AgentLaunchPickerPane({
     ;(close ? onClose : () => onShowAgent(picked.agent))()
   }
   if (!setup.ready) {
-    return frame(null)
+    return props.frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
+  const searchEntries = props.agentDisabledReason
+    ? entries.filter((candidate) => !props.agentDisabledReason?.(candidate))
+    : entries
+  const searchPlaceholder = props.agentDisabledReason
+    ? t('components.native-chat.composer.searchModels', 'Search models…')
+    : undefined
   return (
     <AgentLaunchSetupPanel
-      entry={entry}
+      {...{ entry, browseOnTab: props.browseOnTab, browsing }}
       mode="select"
       draft={setup.draft}
       getDraft={setup.getDraft}
-      disabled={disabled}
+      disabled={props.disabled}
       autoFocus={false}
-      initialQuery={initialQuery}
-      searchInputRef={searchInputRef}
-      onSearchQueryChange={onSearchQueryChange}
-      frame={frame}
-      searchSlot={searchSlot}
-      effortSlot={effortSlot}
-      density={variant === 'switcher' ? 'switcher' : 'model'}
+      initialQuery={props.initialQuery}
+      searchInputRef={props.searchInputRef}
+      searchPlaceholder={searchPlaceholder}
+      onSearchQueryChange={props.onSearchQueryChange}
+      frame={props.frame}
+      searchSlot={props.searchSlot}
+      effortSlot={props.effortSlot}
+      effortDefault={props.effortDefault}
+      density={props.variant === 'switcher' ? 'switcher' : 'model'}
       search={{
-        entries,
+        entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
-        choices,
-        searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])],
-        onMatches: onSearchMatches
+        choices: props.choices,
+        searchChoices: [
+          ...(props.leadingChoices ?? []),
+          ...(props.blankTerminal ? [props.blankTerminal] : [])
+        ],
+        onMatches: props.onSearchMatches
       }}
       onDraftChange={(draft, edit) => {
         // Same as chats clears the permission through a choice edit, so a changed one counts too.
@@ -417,11 +418,11 @@ function AgentLaunchPickerPane({
       onPickModel={pickModel}
       onUse={(draft) => commit(true, draft.surface)}
     >
-      {selectAgentOnTab || entry.textGeneration ? null : (
+      {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn
           entry={entry}
           surface={openSurface}
-          disabled={disabled}
+          disabled={props.disabled}
           onChoose={(surface) => commit(true, surface)}
         />
       )}

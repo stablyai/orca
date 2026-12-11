@@ -14,7 +14,7 @@ import {
   antigravityQuestionRequest
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import { antigravityChildUpdate } from './antigravity-child-sessions'
+import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
@@ -32,7 +32,8 @@ import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
   antigravityListedFamilySelection,
-  antigravityModelChoices
+  antigravityModelChoices,
+  antigravitySwitchedEffort
 } from './antigravity-model-families'
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
@@ -160,6 +161,22 @@ const TURN_FAILURE_NOTICE =
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
+// agy 1.5.28 keys ERROR_MESSAGE chunks with `step-<N>` and always wraps them in `\n⚠ ...\n`.
+const FRAMED_FAILURE_NOTICE = {
+  test: (text: string) => {
+    const framed = unwrapAntigravityWarningFrame(text)
+    if (framed === undefined) {
+      return false
+    }
+    return (
+      isAntigravityProviderFailureNotice(text) ||
+      isCorruptedThoughtSignature(framed) ||
+      isAntigravityVerificationNotice(framed) ||
+      isAntigravityQuotaNotice(framed)
+    )
+  }
+}
+
 const FAILURE_NOTICE = {
   // Raw chunk first so agy's `\n⚠ ...\n` framing is preserved; trimmed fallback keeps no trailing
   // `\s*` after `[^\n]*`, which would backtrack quadratically on spaces.
@@ -209,14 +226,20 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   usageEndsModelStep: true,
   // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
   inTurnBackgroundExecute: true,
+  // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
+  // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
+  canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
   promptErrorDetail,
   sessionLost: (error, sessionId) => {
     const detail = acpErrorDataWords(error.data)
+    // Older agy puts the loss in data; 1.5.25 sends it as the message alone (-32002).
+    const lost = `Session not found: ${sessionId}`
     return (
-      detail === `Session not found: ${sessionId}` ||
+      detail === lost ||
+      error.message === lost ||
       detail?.startsWith(REBUILD_FAILED) === true ||
       isAntigravityMissingPlanModelError(error.message) ||
       isAntigravityMissingPlanModelError(detail) ||
@@ -242,11 +265,12 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     isAntigravityUnknownModelIdError(error.message, value),
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
+  toolCallAgentId: antigravityChildToolAgentId,
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {
       provisional: true,
-      unkeyedOnly: true
+      keyedNotice: FRAMED_FAILURE_NOTICE
     }),
   promptFailure: (error, at) => {
     const dataWords = acpErrorDataWords(error.data)
@@ -284,7 +308,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
-  listedSelection: antigravityListedFamilySelection
+  listedSelection: antigravityListedFamilySelection,
+  switchedEffort: antigravitySwitchedEffort
 }
 
 // agy answers "Authentication required" alone; on Orca's home it couldn't use the saved method

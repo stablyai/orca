@@ -10,6 +10,7 @@ import {
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../../../platform/text-input/text-input-fit-height'
 import { useTextInputSelectionReveal } from '../../../../platform/text-input/text-input-selection-reveal.web'
 import {
   composerInputStylesSheet,
@@ -23,6 +24,7 @@ import {
   submitMobileChatKeyboardEvent
 } from './mobile-chat-keyboard-submit'
 import { hostOs } from '../../../../platform/host-os'
+import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -70,6 +72,7 @@ export function MobileNativeChatComposerField({
   const [fieldHeight, setFieldHeight] = useState(0)
   const ownRef = useRef<TextInputInstance>(null)
   const composing = useRef(false)
+  const composingText = useRef('')
   const enterToSend = useChatHardwareEnterToSend()
   const hardwareReturnEnabled =
     enterToSend && Boolean(onKeyboardSubmit) && !dictating && !dictationPreview
@@ -107,9 +110,14 @@ export function MobileNativeChatComposerField({
     const listener = (event: ClipboardEvent) => paste(event)
     const startComposition = () => {
       composing.current = true
+      composingText.current = ''
+    }
+    const updateComposition = (event: CompositionEvent) => {
+      composingText.current = event.data
     }
     const endComposition = () => {
       composing.current = false
+      composingText.current = ''
     }
     const returnListener = () => {
       if (document.activeElement === field) {
@@ -118,11 +126,13 @@ export function MobileNativeChatComposerField({
     }
     field.addEventListener('paste', listener)
     field.addEventListener('compositionstart', startComposition)
+    field.addEventListener('compositionupdate', updateComposition)
     field.addEventListener('compositionend', endComposition)
     field.addEventListener('orca-chat-hardware-return', returnListener)
     return () => {
       field.removeEventListener('paste', listener)
       field.removeEventListener('compositionstart', startComposition)
+      field.removeEventListener('compositionupdate', updateComposition)
       field.removeEventListener('compositionend', endComposition)
       field.removeEventListener('orca-chat-hardware-return', returnListener)
     }
@@ -155,12 +165,9 @@ export function MobileNativeChatComposerField({
     allocation?.fieldMaxHeight ?? shareMaxHeight,
     maxHeight ?? shareMaxHeight
   )
+  const fitHeight = Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
   const sizing = {
-    height:
-      Math.min(
-        resolvedMaxHeight,
-        Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
-      ) || undefined,
+    ...(fitHeight > 0 ? fitTextInputHeight(fitHeight, resolvedMaxHeight) : undefined),
     maxHeight: resolvedMaxHeight
   }
   const copied = Boolean(skillToken || dictationPreview)
@@ -189,29 +196,22 @@ export function MobileNativeChatComposerField({
         onKeyPress={(event) => {
           onKeyPress?.(event)
           const key = event.nativeEvent
-          if (
-            event.defaultPrevented ||
-            !(key instanceof KeyboardEvent) ||
-            composing.current ||
-            key.isComposing ||
-            key.keyCode === 229
-          ) {
+          if (event.defaultPrevented || !(key instanceof KeyboardEvent)) {
             return
           }
-          if (
-            onAcceptSuggestion &&
-            !dictating &&
-            !dictationPreview &&
-            value === '' &&
-            !key.shiftKey &&
-            !key.altKey &&
-            !key.metaKey &&
-            !key.ctrlKey &&
-            (key.key === 'Tab' || key.key === 'ArrowRight')
-          ) {
+          const action = mobileNativeChatComposerFieldKeyAction(key, {
+            composingText: composingText.current,
+            primaryModifier: primaryModifierKey(),
+            canSubmit: onKeyboardSubmit !== undefined,
+            canAcceptSuggestion:
+              onAcceptSuggestion !== undefined && value === '' && !dictating && !dictationPreview
+          })
+          if (action !== 'pass') {
             event.preventDefault()
-            if (!key.repeat) {
-              onAcceptSuggestion()
+            if (action === 'submit') {
+              onKeyboardSubmit?.()
+            } else if (action === 'accept-suggestion') {
+              onAcceptSuggestion?.()
             }
             return
           }

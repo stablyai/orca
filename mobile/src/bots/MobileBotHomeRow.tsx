@@ -97,6 +97,16 @@ export function MobileBotHomeRow({
     !down && !limitText && line?.kind === 'activity' ? (line.place?.source ?? null) : null
   const count = view.lineageChildCount ?? 0
   const Chevron = view.lineageCollapsed ? ChevronRight : ChevronDown
+  // As on the desktop, every bot folds; a down host's bot is its row alone.
+  const fold =
+    !down && onToggle
+      ? {
+          label: view.lineageCollapsed
+            ? t('bots.chats.unfold', 'Unfold {{name}}', { name: item.displayName })
+            : t('bots.chats.fold', 'Fold {{name}}', { name: item.displayName }),
+          toggle: onToggle
+        }
+      : null
   return (
     <MobileBotRowView
       avatar={
@@ -130,6 +140,10 @@ export function MobileBotHomeRow({
       disabled={isReadOnly}
       onPress={onPress}
       onLongPress={onLongPress}
+      // The chevron sits inside the row's button, which VoiceOver reads as one element.
+      accessibilityAction={
+        fold ? { label: fold.label, run: fold.toggle, expanded: !view.lineageCollapsed } : undefined
+      }
       titleTrailing={
         <>
           {/* The line already says "N need you": the count once. */}
@@ -137,24 +151,14 @@ export function MobileBotHomeRow({
             <MobileBotNeedsYouCount count={needsYou} />
           ) : null}
           {bot.upNext ? <MobileBotUpNextCount count={bot.upNext} /> : null}
-          {/* Its live chats list under it unfolded, so only a folded bot, or one whose chats this host
-              can't list, keeps a chevron; a down host's bot is its row alone. */}
-          {!down && (view.lineageCollapsed || (!bot.listsChats && count > 0)) && onToggle ? (
+          {fold ? (
             <Pressable
               onPress={(event) => {
                 event.stopPropagation()
-                onToggle()
+                fold.toggle()
               }}
               accessibilityRole="button"
-              accessibilityLabel={
-                view.lineageCollapsed
-                  ? t('bots.workspaces.show', 'Show {{name}}’s workspaces', {
-                      name: item.displayName
-                    })
-                  : t('bots.workspaces.hide', 'Hide {{name}}’s workspaces', {
-                      name: item.displayName
-                    })
-              }
+              accessibilityLabel={fold.label}
               accessibilityState={{ expanded: !view.lineageCollapsed }}
               aria-expanded={!view.lineageCollapsed}
               style={styles.fold}
@@ -256,7 +260,8 @@ export function MobileBotRowView({
   onPress,
   onLongPress,
   titleTrailing = null,
-  titleMark = null
+  titleMark = null,
+  accessibilityAction
 }: {
   avatar: React.ReactNode
   title: string
@@ -282,6 +287,8 @@ export function MobileBotRowView({
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
+  /** A control inside the row offered as a screen reader action on the row itself. */
+  accessibilityAction?: { label: string; run: () => void; expanded: boolean }
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -293,6 +300,21 @@ export function MobileBotRowView({
       onLongPress={onLongPress}
       delayLongPress={400}
       disabled={disabled}
+      accessibilityActions={
+        accessibilityAction ? [{ name: 'rowAction', label: accessibilityAction.label }] : undefined
+      }
+      onAccessibilityAction={
+        accessibilityAction
+          ? (event) => {
+              if (event.nativeEvent.actionName === 'rowAction') {
+                accessibilityAction.run()
+              }
+            }
+          : undefined
+      }
+      accessibilityState={
+        accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
+      }
       accessibilityRole="button"
       accessibilityLabel={[
         title,

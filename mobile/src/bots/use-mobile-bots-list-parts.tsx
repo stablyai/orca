@@ -1,20 +1,23 @@
-import type { ReactElement, RefObject } from 'react'
+import { useCallback, type ReactElement, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import type {
   Section,
+  WorkspaceListItem,
   Worktree,
   WorktreeRowView
 } from '../worktree/workspace-list/workspace-list-types'
 import {
   MobileBotsListEnd,
+  MobileBotsPausedHeader,
   MobileBotsSectionHeader,
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
+import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
-import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
  *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
@@ -26,14 +29,26 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
       view.botWorkspace ||
       view.botChat ||
       view.botChatPaging ||
-      view.botsShowMore)
+      view.botsShowMore ||
+      view.botsPaused)
   )
 }
 
-/** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
-export function useMobileBotsListParts(controller: HostScreenController) {
-  const groupEditor = useMobileBotGroupEditor(controller)
+/** The host list's bot parts: the Bots header and its "+", its end lines, and group rows. */
+export function useMobileBotsListParts(
+  controller: HostScreenController,
+  groupEditor: MobileBotGroupEditor
+) {
   const { newBot, hostId } = controller
+  /** Opens or folds a bot's chats on this phone alone. */
+  const toggleBot = useCallback(
+    ({ view }: WorkspaceListItem) => {
+      if (hostId && view.lineageGroupKey) {
+        toggleHostBotListOpen(hostId, view.lineageGroupKey)
+      }
+    },
+    [hostId]
+  )
   /** The Bots header for its section; null for every other section. */
   const header = (
     section: Section,
@@ -97,6 +112,14 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         />
       )
     }
+    if (view.botsPaused) {
+      return (
+        <MobileBotsPausedHeader
+          facts={view.botsPaused}
+          onToggle={() => hostId && toggleHostBotListOpen(hostId, HOST_BOTS_PAUSED_OPEN_KEY)}
+        />
+      )
+    }
     if (view.botChatPaging) {
       return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
     }
@@ -112,5 +135,5 @@ export function useMobileBotsListParts(controller: HostScreenController) {
       />
     ) : null
   }
-  return { header, footer, groupRow, sheets: groupEditor.sheets }
+  return { header, footer, groupRow, toggleBot }
 }
