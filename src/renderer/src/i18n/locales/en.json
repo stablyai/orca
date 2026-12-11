@@ -2608,8 +2608,8 @@
     "pairedServerAccess": {
       "thisServer": "this server",
       "sectionTitle": "Messages from other computers",
-      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
-      "switchLabel": "Let agents on {{server}} message bots here",
+      "tooltip": "Always allow agents on a computer to message bots here without asking. When off, Orca asks each time.",
+      "switchLabel": "Always allow agents on {{server}} to message bots here",
       "updateServer": "Update Orca on {{server}}",
       "sharedAgent": "{{agent}} (shared)"
     },

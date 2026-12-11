@@ -1608,8 +1608,8 @@
     "pairedServerAccess": {
       "thisServer": "este servidor",
       "sectionTitle": "Mensajes de otros equipos",
-      "tooltip": "Los agentes de los equipos permitidos pueden enviar mensajes y solicitudes a los bots de aquí.",
-      "switchLabel": "Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí",
+      "tooltip": "Permite siempre que los agentes de un equipo envíen mensajes a los bots de aquí sin preguntar. Si está desactivado, Orca pregunta cada vez.",
+      "switchLabel": "Permitir siempre que los agentes de {{server}} envíen mensajes a los bots de aquí",
       "updateServer": "Actualiza Orca en {{server}}",
       "sharedAgent": "{{agent}} (compartido)"
     },

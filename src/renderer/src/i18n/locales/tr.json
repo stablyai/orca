@@ -2375,8 +2375,8 @@
     "pairedServerAccess": {
       "thisServer": "bu sunucu",
       "sectionTitle": "Diğer bilgisayarlardan gelen mesajlar",
-      "tooltip": "İzin verilen bilgisayarlardaki ajanlar buradaki botlara mesaj ve istek gönderebilir.",
-      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin ver",
+      "tooltip": "Bir bilgisayardaki ajanların sormadan buradaki botlara mesaj göndermesine her zaman izin verir. Kapalıyken Orca her seferinde sorar.",
+      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine her zaman izin ver",
       "updateServer": "{{server}} üzerindeki Orca’yı güncelleyin",
       "sharedAgent": "{{agent}} (paylaşılan)"
     },

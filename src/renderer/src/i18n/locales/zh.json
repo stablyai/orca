@@ -1633,8 +1633,8 @@
     "pairedServerAccess": {
       "thisServer": "此服务器",
       "sectionTitle": "来自其他电脑的消息",
-      "tooltip": "已允许电脑上的代理可以向这里的机器人发送消息和请求。",
-      "switchLabel": "允许 {{server}} 上的代理向这里的机器人发送消息",
+      "tooltip": "开启后始终允许该计算机上的代理直接向这里的机器人发送消息，不再询问。关闭时，Orca 每次都会询问。",
+      "switchLabel": "始终允许 {{server}} 上的代理向这里的机器人发送消息",
       "updateServer": "请更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共享）"
     },

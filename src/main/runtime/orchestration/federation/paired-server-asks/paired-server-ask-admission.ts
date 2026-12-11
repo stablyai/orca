@@ -7,7 +7,6 @@ import { deliverPeerMailToBot } from '../../../rpc/methods/orchestration/federat
 import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
 import {
   dropPairedServerAsk,
-  getPairedServerAccess,
   getPairedServerAsk,
   listPairedServerAsks,
   type PairedServerAskRow
@@ -46,16 +45,8 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     .resolveOrchestrationWorkerServer(row.environment_id)
     .then((server) => toSafeDisplayLine(pairedServerLabel(server).name))
     .catch(() => '')
-  // Settled while the name was read (declined, or delivered by another pass): nothing to deliver.
+  // Settled while the name was read (declined, reheld on switch off, or delivered): nothing to deliver.
   if (getPairedServerAsk(db, row.message_id)?.state !== 'admit') {
-    return
-  }
-  // Turned off since it was admitted: checked after the last await, so nothing lands after a revoke.
-  if (getPairedServerAccess(db, row.server_key)?.state === 'dismissed') {
-    declineHeldPairedServerAsk(runtime, row, {
-      kind: 'server_blocked',
-      serverName: serverName || 'this server'
-    })
     return
   }
   try {

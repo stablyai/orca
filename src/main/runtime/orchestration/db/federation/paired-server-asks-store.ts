@@ -32,7 +32,7 @@ CREATE INDEX IF NOT EXISTS idx_paired_server_allowances_environment
 CREATE TABLE IF NOT EXISTS paired_server_access (
   server_key             TEXT PRIMARY KEY,
   environment_id         TEXT NOT NULL,
-  -- 'dismissed': turned off in Settings (or Not now on an earlier build); no row: asks once.
+  -- 'dismissed': switch turned off (ask each time); no row also asks each time.
   state                  TEXT NOT NULL CHECK(state IN ('allowed', 'dismissed')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -192,6 +192,17 @@ export function admitPairedServerCard(db: OrchestrationDb, messageId: string): b
     db.db
       .prepare(
         `UPDATE paired_server_asks SET state = 'admit' WHERE message_id = ? AND state = 'card'`
+      )
+      .run(messageId).changes > 0
+  )
+}
+
+/** Switch turned off: an undelivered auto-admitted ask returns to waiting behind a prompt. */
+export function reholdPairedServerAsk(db: OrchestrationDb, messageId: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE paired_server_asks SET state = 'card' WHERE message_id = ? AND state = 'admit'`
       )
       .run(messageId).changes > 0
   )

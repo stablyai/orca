@@ -2373,8 +2373,8 @@
     "pairedServerAccess": {
       "thisServer": "diesem Server",
       "sectionTitle": "Nachrichten von anderen Computern",
-      "tooltip": "Agenten auf erlaubten Computern können Bots hier Nachrichten und Anfragen senden.",
-      "switchLabel": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden",
+      "tooltip": "Agenten auf einem Computer immer erlauben, Bots hier ohne Rückfrage Nachrichten zu senden. Wenn aus, fragt Orca jedes Mal.",
+      "switchLabel": "Agenten auf {{server}} immer erlauben, Bots hier Nachrichten zu senden",
       "updateServer": "Orca auf {{server}} aktualisieren",
       "sharedAgent": "{{agent}} (geteilt)"
     },

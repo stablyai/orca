@@ -2387,8 +2387,8 @@
     "pairedServerAccess": {
       "thisServer": "此伺服器",
       "sectionTitle": "來自其他電腦的訊息",
-      "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
-      "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
+      "tooltip": "開啟時一律允許該電腦上的代理程式直接傳訊息給這裡的機器人，不再詢問。關閉時，Orca 每次都會詢問。",
+      "switchLabel": "一律允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
       "updateServer": "請更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共用）"
     },

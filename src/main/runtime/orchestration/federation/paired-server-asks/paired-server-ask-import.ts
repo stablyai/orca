@@ -1,7 +1,7 @@
 // What this computer does with an item a paired server queued for it, decided once at import, in
-// one write, so a slow admission never holds the pull: an ask from an allowed server is admitted
-// after the acknowledgment, one from a server no one chose about yet waits behind that server's one
-// prompt, and one from a dismissed server, or for no active agent, is declined.
+// one write, so a slow admission never holds the pull: an ask from an always-allowed server is
+// admitted after the acknowledgment; one from any other server (unset or switch off) waits behind
+// that server's prompt; one for no active agent is declined.
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { isGeneratedId } from '../../db/generated-id'
@@ -57,15 +57,10 @@ function isDeclined(db: OrchestrationDb, conversationId: string, messageId: stri
 }
 
 /** Why an ask was declined, as its asker reads it; plain "Declined" when no reason helps it. */
-export type PairedServerDeclineReason =
-  | { kind: 'declined' }
-  | { kind: 'server_blocked'; serverName: string }
-  | { kind: 'no_active_bot' }
+export type PairedServerDeclineReason = { kind: 'declined' } | { kind: 'no_active_bot' }
 
 function declineBody(machine: string, to: string, reason: PairedServerDeclineReason): string {
   switch (reason.kind) {
-    case 'server_blocked':
-      return `${machine} doesn't let agents on ${reason.serverName} message its bots. The owner can turn it on in Settings → Bots → Messages from other computers.`
     case 'no_active_bot':
       return `No active bot named ${parseBotAddress(to) ?? to} on ${machine}.`
     case 'declined':
@@ -215,13 +210,12 @@ function decideAsk(
       reason
     )
   const access = getPairedServerAccess(db, asks.serverKey)?.state
-  if (access === 'dismissed') {
-    decline({ kind: 'server_blocked', serverName: asks.serverName })
-  } else if (!bot || bot.paused || !runtime.bots.enabled()) {
+  if (!bot || bot.paused || !runtime.bots.enabled()) {
     decline({ kind: 'no_active_bot' })
   } else if (access === 'allowed') {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })
   } else {
+    // Unset or switch off ('dismissed'): ask each time, never decline silently.
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'card' })
     // Only the server's first waiting ask shows a prompt; a later one joins its waiting list, which
     // the server chat's ask rows read on a chats notice.
