@@ -272,16 +272,6 @@ export const cardFullLeft = cardFixture(PRESETS.full, 'remaining')
 export const cardFableUsed = cardFixture(PRESETS.fable, 'used')
 export const cardFableLeft = cardFixture(PRESETS.fable, 'remaining')
 
-export const rosterToggleFocused = defineFixture({
-  ...rosterFixture(PRESETS.low, 'used'),
-  interact: (frame) => {
-    const toggle = frame.ownerDocument.querySelector<HTMLElement>('[data-usage-display-toggle]')
-    toggle?.focus()
-    // Why Enter: proves the keyboard path flips the setting and the menu stays open.
-    toggle?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  }
-})
-
 function focusToggle(frame: HTMLElement): void {
   const toggle = frame.ownerDocument.querySelector<HTMLElement>('[data-usage-display-toggle]')
   toggle?.focus()

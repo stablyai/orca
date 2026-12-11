@@ -1,13 +1,19 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { ProviderIcon } from './provider-usage-panel'
+import { formatTimeAgo, ProviderIcon } from './provider-usage-panel'
+import { UsageOptionsMenu } from './UsageOptionsMenu'
+import type {
+  StatusBarUsageAgentId,
+  StatusBarUsageAgentItem
+} from '../composition/StatusBarVisibilityMenu'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
@@ -23,7 +29,6 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
-import { UsageDisplayToggle } from './usage-meter'
 import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
@@ -200,6 +205,8 @@ export function UsageRosterPanel({
   canSignIn,
   onManageAccounts,
   onUsageDetails,
+  agentItems,
+  onToggleAgent,
   actionsAvailable = true,
   renderRow
 }: {
@@ -217,6 +224,8 @@ export function UsageRosterPanel({
   onManageAccounts: () => void
   actionsAvailable?: boolean
   onUsageDetails: () => void
+  agentItems?: readonly StatusBarUsageAgentItem[]
+  onToggleAgent?: (id: StatusBarUsageAgentId) => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (
     p: ProviderRateLimits,
@@ -252,60 +261,55 @@ export function UsageRosterPanel({
     [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
+  const latestUpdatedAt = providers.reduce(
+    (max, provider) => (provider.updatedAt > max ? provider.updatedAt : max),
+    0
+  )
+  // Why: formatTimeAgo reads Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
+  const updatedLabel = isRefreshing
+    ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
+    : latestUpdatedAt > 0
+      ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
+          time: recomputeOn([now], () => formatTimeAgo(latestUpdatedAt, t))
+        })
+      : null
+
   return (
     <div className="@container w-full text-xs">
       <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
-        <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-          <span className="text-[13px] font-semibold text-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-          </span>
-          <span className="truncate text-[11px]">
-            · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
-          </span>
+        <span className="text-[13px] font-semibold text-foreground">
+          {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+        </span>
+        <div className="flex min-w-0 items-center gap-1 text-muted-foreground">
+          {updatedLabel ? <span className="truncate text-[11px]">{updatedLabel}</span> : null}
           <DropdownMenuItem
+            asChild
             onSelect={(event) => {
               event.preventDefault()
               onRefresh()
             }}
             disabled={!actionsAvailable}
-            aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0"
           >
-            <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={t(
+                'auto.components.status.bar.StatusBar.3325d996cb',
+                'Refresh rate limits'
+              )}
+            >
+              <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+            </Button>
           </DropdownMenuItem>
+          <UsageOptionsMenu
+            display={display}
+            statusBarUsageMode={statusBarUsageMode}
+            onStatusBarUsageModeChange={onStatusBarUsageModeChange}
+            agentItems={agentItems}
+            onToggleAgent={onToggleAgent}
+          />
         </div>
-        <UsageDisplayToggle asMenuItem />
-      </div>
-      {/* Keep the density picker in the popover so both usage modes are discoverable. */}
-      <div className="px-3.5 pb-2.5">
-        <SettingsSegmentedControl<StatusBarUsageMode>
-          value={statusBarUsageMode}
-          onChange={onStatusBarUsageModeChange}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
-          )}
-          size="sm"
-          equalWidth
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
