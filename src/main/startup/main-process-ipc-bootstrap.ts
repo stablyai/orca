@@ -1,5 +1,4 @@
 import { ipcMain } from 'electron'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
 import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
@@ -60,11 +59,10 @@ export function registerMainProcessIpcHandlers(): void {
           })
         } finally {
           // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
-          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-            const { placeUnshownLiveTerminalsBestEffort } =
-              await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-            await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
-          }
+
+          const { placeUnshownLiveTerminalsBestEffort } =
+            await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
         }
       },
       onDeferredRecoveryError: (error) => {

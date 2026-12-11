@@ -13,7 +13,6 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 import {
   forgetRemoteLayoutSnapshot,
@@ -46,9 +45,9 @@ export function retireRemovedRuntimeEnvironment(
   // Retained session partitions make listings advertise the removed server as a known host.
   const removedHostId = toRuntimeExecutionHostId(environmentId)
   store.removeWorkspaceSessionHost(removedHostId)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    forgetSavedPartitionLayout(store, removedHostId)
-  }
+
+  forgetSavedPartitionLayout(store, removedHostId)
+
   forgetRemoteLayoutSnapshot(store, environmentId)
   store.setHostRepoCatalogSnapshot(environmentId, null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)

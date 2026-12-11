@@ -1,5 +1,4 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import {
@@ -224,7 +223,7 @@ export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): vo
       incarnationId,
       hostId: resolvePtyExecutionHost(id)
     })
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && incarnationId !== undefined) {
+    if (incarnationId !== undefined) {
       session.announcedSpawnedIncarnationByPty.set(id, {
         webContents: slot.webContents,
         lifecycleResetCount: session.rendererLifecycleResetCount,
@@ -240,7 +239,7 @@ function hasAnnouncedPtySpawnToRenderer(
   incarnationId?: string
 ): boolean {
   const slot = session.ptyWindowHolders.resolveLiveSlot(id)
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !slot) {
+  if (!slot) {
     return false
   }
   const effectiveIncarnationId = incarnationId ?? ptyIncarnationById.get(id)

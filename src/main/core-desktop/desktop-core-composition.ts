@@ -40,7 +40,6 @@ import {
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -239,9 +238,7 @@ export async function composeDesktopCore(
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.quitResumeRecordsFor(session),
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
-      : undefined,
+    (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
     {
       ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
       shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
@@ -304,8 +301,8 @@ export async function composeDesktopCore(
   }
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await repairDuplicatePtyPanesOnStart(store, runtime)
-  }
+
+  await repairDuplicatePtyPanesOnStart(store, runtime)
+
   logStartupMilestone('services-initialized')
 }
