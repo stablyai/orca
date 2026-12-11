@@ -24,6 +24,7 @@ import { LINEAR_AGENT_ACCESS_METHODS } from './integrations/linear/linear-agent-
 import { JIRA_METHODS } from './integrations/jira/jira'
 import { COMPUTER_METHODS } from './computer/computer'
 import { AUTOMATION_METHODS } from './automations/automations'
+import { PIPELINE_METHODS } from './pipelines/pipelines'
 import { AUTOMATIC_WORK_METHODS } from './automations/automatic-work'
 import { ARTIFACT_METHODS } from './artifacts/artifacts'
 import { SKILL_METHODS } from './skills/skills'
@@ -102,6 +103,7 @@ const CORE_RPC_METHODS = [
   ...WORKTREE_METHODS,
   ...ARTIFACT_METHODS,
   ...AUTOMATION_METHODS,
+  ...PIPELINE_METHODS,
   ...CONNECTOR_METHODS,
   ...CONNECTOR_SLACK_MIRROR_METHODS,
   ...AI_VAULT_METHODS,

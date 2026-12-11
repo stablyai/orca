@@ -6,6 +6,7 @@ import type {
   SshTarget
 } from '../remote-runtime/ssh/ssh-types'
 import type { Automation } from '../automations/automation-definition'
+import type { SavedPipeline } from '../pipelines/pipeline-schema'
 import type { AutomationRun } from '../automations/history/automation-run'
 import type { Bot } from '../bot-types'
 import type { BotShareStore } from '../bots/bot-share-store'
@@ -121,6 +122,7 @@ export type PersistedState = {
   migrationUnsupportedPtyEntries: MigrationUnsupportedPtyEntry[]
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
   automations: Automation[]
+  pipelines?: SavedPipeline[]
   automationRuns: AutomationRun[]
   /** Absent until the first bot is created, so profiles without bots save unchanged. */
   bots?: Bot[]

@@ -344,6 +344,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   ): Record<string, RemoteLayoutSnapshot> =>
     this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
 
+  async listPipelines(repoSelector?: string) {
+    const { readPipelineCatalog } = await import('../pipelines/read-pipelines')
+    const repo = repoSelector ? await this.showRepo(repoSelector) : undefined
+    return readPipelineCatalog(repo, this.requireStore().listSavedPipelines?.() ?? [])
+  }
+
   /** Return the already-open record store without waiting. */
   openedAgentSessionRecordStore = (): AgentSessionRecordStore | null =>
     peekOpenedAgentSessionRecordStore()

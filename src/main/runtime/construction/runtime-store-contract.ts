@@ -110,6 +110,7 @@ export type RuntimeStore = {
   updateUI?: Store['updateUI']
   recordFeatureInteraction?: Store['recordFeatureInteraction']
   listAutomations?: Store['listAutomations']
+  listSavedPipelines?: Store['listSavedPipelines']
   listAutomationsForScope?: Store['listAutomationsForScope']
   assertAutomationOwnerFence?: Store['assertAutomationOwnerFence']
   automationOwnerPrecondition?: Store['automationOwnerPrecondition']
