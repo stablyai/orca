@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { MobileAutomation, MobileAutomationRun } from './automation-reply-schema'
 import { AutomationManager } from './AutomationManager'
+import { hostQueryKey } from '../query/host-query-key'
 
 const pendingTimings: ((finished: boolean) => void)[] = []
 let deferCloseTimings = false
@@ -164,8 +165,11 @@ describe('AutomationManager late Run now reply', () => {
       startOnAutomation?: string
       startOnRun?: string
       rooted?: { leave: () => void; openRuns: (automationId: string) => void }
+      /** An earlier visit's list, read before the automation existed, and a refresh that fails. */
+      staleList?: boolean
     } = {}
   ) {
+    const { staleList, ...props } = focus
     const client = createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
     const runsScopes: (string | undefined)[] = []
     let pendingRunNow: { resolve: (run: MobileAutomationRun) => void } | null = null
@@ -173,6 +177,9 @@ describe('AutomationManager late Run now reply', () => {
     const originalSend = client.sendRequest
     client.sendRequest = (method, params, options) => {
       if (method === 'automation.list') {
+        if (staleList) {
+          return Promise.reject(new Error('list failed'))
+        }
         return Promise.resolve(
           reply('list', {
             automations: [AUTO_A, AUTO_B],
@@ -216,6 +223,13 @@ describe('AutomationManager late Run now reply', () => {
     queryClient = new QueryClient({
       defaultOptions: { queries: { networkMode: 'always', retry: false } }
     })
+    if (staleList) {
+      queryClient.setQueryData(hostQueryKey('host-1', 'automation.list', { exec: 'local' }, {}), {
+        rows: [],
+        capabilities: [],
+        epoch: 'earlier'
+      })
+    }
 
     await act(async () => {
       renderer = create(
@@ -225,7 +239,7 @@ describe('AutomationManager late Run now reply', () => {
           createElement(AutomationManager, {
             client,
             hostId: 'host-1',
-            ...focus,
+            ...props,
             renderHeader: (tabs, bar) =>
               createElement(
                 'Header',
@@ -449,5 +463,15 @@ describe('AutomationManager late Run now reply', () => {
 
     expect(harness.hasText('This automation no longer exists')).toBe(true)
     expect(harness.hasText('Alpha')).toBe(false)
+  })
+
+  it('offers Retry when a refresh fails before a cached list has the automation it was opened on', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-c',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() },
+      staleList: true
+    })
+
+    expect(harness.hasText('Retry')).toBe(true)
   })
 })

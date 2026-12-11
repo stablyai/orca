@@ -271,7 +271,9 @@ export function AutomationManager(props: {
   const header = (bar: AutomationHeaderBar) =>
     props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs
   const runsTab = tab === 'runs'
-  const loadFailed = !catalog.loaded && catalog.error !== null
+  // A target a cached list didn't have yet stays unresolved while reads fail, so it offers Retry too.
+  const pending = !!onLeave && !!props.startOnAutomation && !missing && !opened && !openedRun
+  const loadFailed = catalog.error !== null && (!catalog.loaded || (pending && !runsTab))
   const notes = (failedLoad: boolean) => (
     <AutomationCatalogNotes
       connected={catalog.connected}
