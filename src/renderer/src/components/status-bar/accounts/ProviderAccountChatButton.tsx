@@ -21,7 +21,7 @@ export function ProviderAccountChatButton({
   onKeyDown,
   ...buttonProps
 }: ComponentProps<typeof Button> & {
-  provider: 'claude' | 'antigravity'
+  provider: 'claude' | 'codex' | 'antigravity'
   target: RuntimeClientTarget
   add?: boolean
   disabled: boolean
@@ -81,7 +81,7 @@ export function ProviderAccountChatButton({
 }
 
 export function providerChatAccountControl(
-  provider: 'claude' | 'antigravity',
+  provider: 'claude' | 'codex' | 'antigravity',
   action: ChatAccountAction | undefined,
   loaded: boolean,
   signedInCount: number,

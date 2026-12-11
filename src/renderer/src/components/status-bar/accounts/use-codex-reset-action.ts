@@ -27,7 +27,7 @@ async function runResetAttempt(run: () => Promise<unknown>): Promise<boolean> {
 
 /** The status bar's Codex reset: this desktop's login locally, the owning host's account remotely. */
 export function useCodexResetAction(
-  codex: ProviderRateLimits,
+  codex: ProviderRateLimits | null,
   hostEnvironmentId: string | null,
   hostSnapshot: ProviderAccountsSnapshot | null,
   menuOpen: boolean,
@@ -55,11 +55,14 @@ export function useCodexResetAction(
   const updateSettings = useAppStore((s) => s.updateSettings)
   const consumeLocalResetCredit = useAppStore((s) => s.consumeCodexRateLimitResetCredit)
   const resetBlocked =
-    codex.status === 'fetching' || (codex.status === 'error' && isCodexUsageSignInRequired(codex))
-  const offerCount = codex.rateLimitResetCredits?.availableCount ?? 0
+    codex === null ||
+    codex.status === 'fetching' ||
+    (codex.status === 'error' && isCodexUsageSignInRequired(codex))
+  const offerCount = codex?.rateLimitResetCredits?.availableCount ?? 0
   // Why: a confirmation names the offer it was opened for; a refresh that changes it must not spend.
-  const offerKey = `${offerCount}:${codex.rateLimitResetCredits?.nextExpiresAt ?? ''}`
-  const offerAvailable = canOfferReset(codex, { canRedeemReset: !resetBlocked && offerCount > 0 })
+  const offerKey = `${offerCount}:${codex?.rateLimitResetCredits?.nextExpiresAt ?? ''}`
+  const offerAvailable =
+    codex !== null && canOfferReset(codex, { canRedeemReset: !resetBlocked && offerCount > 0 })
   const offerAvailableRef = useRef(offerAvailable)
 
   // Why: scope the host's spend to the account and offer this menu shows.
@@ -72,7 +75,7 @@ export function useCodexResetAction(
       : null
   const resetScopeKey = hostEnvironmentId
     ? `${hostEnvironmentId}:${hostScope?.accountId ?? ''}:${hostScope?.accountRevision ?? ''}:${hostScope?.offerRevision ?? ''}:${offerKey}`
-    : `local:${localActiveAccountId ?? ''}:${codex.usageMetadata?.readingAccount?.accountId ?? ''}:${offerKey}`
+    : `local:${localActiveAccountId ?? ''}:${codex?.usageMetadata?.readingAccount?.accountId ?? ''}:${offerKey}`
   const canReusePendingAttempt =
     hostEnvironmentId !== null
       ? hasUnansweredHostCodexReset(hostEnvironmentId)
@@ -193,7 +196,13 @@ export function useCodexResetAction(
       hostSupport.supported
     : true
   return {
-    ...getCodexResetProjection(codex, enabled && redeemable, t),
+    ...(codex !== null
+      ? getCodexResetProjection(codex, enabled && redeemable, t)
+      : {
+          canRedeemReset: false,
+          resetCreditCount: null,
+          resetCreditExpiry: null
+        }),
     /** The host account the open confirmation will spend for, so its label can't drift. */
     confirmedResetAccountId: confirmedScope?.accountId ?? null,
     handleConfirmReset,

@@ -149,7 +149,12 @@ function managed(account: SampleAccount): CodexManagedAccount {
   }
 }
 
-function FixtureSwitcher(props: React.ComponentProps<typeof CodexSwitcherMenu>) {
+function FixtureSwitcher(
+  props: Extract<
+    React.ComponentProps<typeof CodexSwitcherMenu>,
+    { ownerUsage: OwnerUsageRateLimits }
+  >
+) {
   const rateLimits = useAppStore((state) => state.rateLimits)
   const local = useAccountOwnerUsage({ target: { kind: 'local' }, wslHostDistro: null }, rateLimits)
   if (props.ownerUsage.owner?.target.kind !== 'local' || !local.rateLimits.codex) {

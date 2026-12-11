@@ -1,18 +1,17 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
-import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
 import type { CodexRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
-import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
+import { runCodexLoginSession } from './login/codex-login-session'
+import { killLoginProcessTree } from './login/codex-login-process-tree'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
@@ -29,41 +28,9 @@ import type {
   CodexResetCreditConsumeResult
 } from './account-management/codex-account-service-types'
 import { toCodexManagedAccountSummary } from './account-management/codex-account-service-types'
+import { CodexHostSelectionTracker } from './account-management/codex-host-selection-tracker'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
-
-const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
-
-function killLoginProcessTree(
-  child: CodexLoginChild,
-  interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
-): void {
-  const pid = interactiveLogin?.getTerminationPid?.() ?? child.pid
-  if (
-    process.platform === 'win32' &&
-    typeof pid === 'number' &&
-    (child.exitCode ?? child.signalCode) === null &&
-    // Record only attempted kills; Electron-owned PIDs fall back to a direct signal.
-    admitSelfInitiatedTreeKill({
-      pid,
-      site: 'codex-account-login-teardown',
-      scope: 'win-taskkill-tree'
-    })
-  ) {
-    try {
-      // Kill descendants too: their Windows file handles can block post-login home operations.
-      execFileSync(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
-        windowsHide: true,
-        timeout: WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS,
-        stdio: 'ignore'
-      })
-      return
-    } catch {
-      // If the tree already exited, still try signaling the direct child.
-    }
-  }
-  child.kill()
-}
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
@@ -74,6 +41,7 @@ export class CodexAccountService {
     return this.mutations.person(operation)
   }
   private readonly renameListeners = new Set<() => void>()
+  private readonly selectionTracker: CodexHostSelectionTracker
   private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
@@ -93,6 +61,7 @@ export class CodexAccountService {
     lifecycle: CodexAccountServiceLifecycle = {}
   ) {
     this.mutations = new HostAccountMutationQueue('codex', store)
+    this.selectionTracker = new CodexHostSelectionTracker(() => store.getSettings())
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
     this.identity = new CodexAccountIdentity((path, accountId) =>
@@ -226,7 +195,9 @@ export class CodexAccountService {
 
   async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.remove(accountId))
+    return this.serializeMutation(() =>
+      this.selectionTracker.track(() => this.selection.remove(accountId))
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -254,9 +225,15 @@ export class CodexAccountService {
     }
   }
 
+  onSelectionApplied(listener: (committed: () => boolean) => void): () => void {
+    return this.selectionTracker.onSelectionApplied(listener)
+  }
+
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId))
+    return this.serializeMutation(() =>
+      this.selectionTracker.track(() => this.selection.select(accountId))
+    )
   }
 
   async selectAccountForTarget(
@@ -264,12 +241,16 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId, target))
+    return this.serializeMutation(() =>
+      this.selectionTracker.track(() => this.selection.select(accountId, target))
+    )
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
     return this.mutations.automaticSwitchIfIdle((stillIdle) =>
-      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      this.selectionTracker.track(() =>
+        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      )
     )
   }
 

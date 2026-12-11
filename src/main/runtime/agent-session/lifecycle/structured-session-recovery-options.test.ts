@@ -63,4 +63,16 @@ it('finds compressed recovery context in the pinned account but excludes the leg
       { cache: {}, assertCurrent }
     )
   ).toEqual({ canSwitchAccount: false })
+  expect(
+    await structuredSessionRecoveryOptions(record, {}, { cache: {}, codexHistoryShared: true })
+  ).toEqual({
+    canSwitchAccount: true,
+    transcriptPath: join(accountHome, rolloutPath)
+  })
+  expect(
+    await structuredSessionRecoveryOptions(record, {}, { cache: {}, codexHistoryShared: false })
+  ).toEqual({
+    canSwitchAccount: false,
+    transcriptPath: join(accountHome, rolloutPath)
+  })
 })

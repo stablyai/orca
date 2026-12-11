@@ -15,6 +15,7 @@ import { AgentSessionContinuationDialog } from '@/components/agent-session-conti
 import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitcherMenu'
+import { CodexSwitcherMenu } from '@/components/status-bar/accounts/CodexSwitcherMenu'
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -176,18 +177,42 @@ export function NativeChatUsageLimitActionsProvider({
         />
       )
     }
-    if (pane.agent === 'claude' && hasUsageLimitStop && pane.isVisible) {
+    if (
+      (pane.agent === 'claude' || pane.agent === 'codex') &&
+      hasUsageLimitStop &&
+      pane.isVisible
+    ) {
+      const switcherProvider = pane.agent === 'claude' ? 'claude' : 'codex'
       if (canSwitchAccount === undefined) {
-        return <ProviderAccountChatButton provider="claude" target={pane.target} disabled busy />
+        return (
+          <ProviderAccountChatButton
+            provider={switcherProvider}
+            target={pane.target}
+            disabled
+            busy
+          />
+        )
       }
       if (canSwitchAccount) {
         if (!active) {
-          return <ProviderAccountChatButton provider="claude" target={pane.target} disabled />
+          return (
+            <ProviderAccountChatButton provider={switcherProvider} target={pane.target} disabled />
+          )
         }
-        return (
+        return switcherProvider === 'claude' ? (
           <ClaudeSwitcherMenu
             key={hostId}
             claude={null}
+            iconOnly
+            chatAction={{
+              target: pane.target,
+              canSwitch: () => stillSwitchable((result) => result.canSwitchAccount === true)
+            }}
+          />
+        ) : (
+          <CodexSwitcherMenu
+            key={hostId}
+            codex={null}
             iconOnly
             chatAction={{
               target: pane.target,

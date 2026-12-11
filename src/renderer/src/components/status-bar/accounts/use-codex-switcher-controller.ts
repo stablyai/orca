@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ChatAccountAction } from './ProviderAccountChatButton'
 import { useAppStore } from '../../../store/index'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -40,10 +42,11 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsState()
 
 export function useCodexSwitcherController(
-  codex: ProviderRateLimits,
+  codex: ProviderRateLimits | null,
   ownerUsage: OwnerUsageRateLimits,
   owner: AccountOwner,
-  checkHostSupport = false
+  checkHostSupport = false,
+  chatAction?: ChatAccountAction
 ) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -122,6 +125,15 @@ export function useCodexSwitcherController(
     const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
     setIsSwitching(true)
     try {
+      if (chatAction && !(await chatAction.canSwitch())) {
+        toast.error(
+          t(
+            'components.native-chat.usageLimitActions.accountUnavailable',
+            'This chat cannot move to another account. Hand it off to another agent instead.'
+          )
+        )
+        return
+      }
       const next = await selectCodexProviderAccount(runtimeTarget, {
         accountId,
         runtime: target.runtime,
@@ -134,7 +146,7 @@ export function useCodexSwitcherController(
         await fetchSettings()
       }
       const nextActiveAccountId = getCodexStatusActiveId(next, target)
-      if (previousActiveAccountId !== nextActiveAccountId) {
+      if (!chatAction && previousActiveAccountId !== nextActiveAccountId) {
         await markLiveCodexSessionsForRestart({
           previousAccountLabel: resolveCodexRestartPromptAccountLabel(
             accountState.accounts,
@@ -218,7 +230,7 @@ export function useCodexSwitcherController(
       (!hasActiveRuntimeEnvironment && shouldIncludeSettingsWslRuntime(settings)),
     hostLabel: providerAccountHostLabel
   })
-  const authFailureAccount = codex.usageMetadata?.authFailureAccount
+  const authFailureAccount = codex?.usageMetadata?.authFailureAccount
   // A default WSL reading can identify a concrete recovery account without pinning the runtime.
   const accountRuntimeKey =
     requestedTarget.runtime === 'wsl' &&
@@ -233,6 +245,7 @@ export function useCodexSwitcherController(
   const isHostResetEligible = wslHostDistro === null && codexTarget.runtime !== 'wsl'
   const mayOfferRowReset =
     checkHostSupport &&
+    codex !== null &&
     canOfferReset(codex, {
       canRedeemReset: isHostResetEligible && (codex.rateLimitResetCredits?.availableCount ?? 0) > 0
     })

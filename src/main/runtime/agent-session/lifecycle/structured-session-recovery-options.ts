@@ -1,8 +1,9 @@
 import { realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { codexDatedRolloutRelativePath } from '../../../codex/history/resume/codex-session-resume-home'
 import { findCodexStoreRollout } from '../../../codex/history/rollouts/codex-store-rollout'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
@@ -61,6 +62,7 @@ export async function structuredSessionRecoveryOptions(
     cache: RecoveryContextCache
     resolveWorkspacePath?: (workspaceId: string) => Promise<string>
     assertCurrent?: () => void
+    codexHistoryShared?: boolean
   }
 ): Promise<{ canSwitchAccount: boolean; transcriptPath?: string }> {
   const metadata = record && structuredAgentRuntimeMetadata(record.provider)
@@ -133,6 +135,16 @@ export async function structuredSessionRecoveryOptions(
       } catch {
         canSwitchAccount = false
       }
+    } else if (
+      record.provider === 'codex' &&
+      record.location.wslDistro === null &&
+      metadata.launchFollowsSelection?.() &&
+      input.codexHistoryShared !== false
+    ) {
+      const rollout = await realpath(transcriptPath).catch(() => null)
+      canSwitchAccount = Boolean(
+        rollout && codexDatedRolloutRelativePath(resolve(rollout, '../../../..'), rollout)
+      )
     }
     return { canSwitchAccount, transcriptPath }
   } catch (error) {

@@ -115,6 +115,7 @@ export async function installOnJournal(
     ...(deps.canSwitchAntigravityAccount
       ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
       : {}),
+    ...(deps.isCodexHistoryShared ? { isCodexHistoryShared: deps.isCodexHistoryShared } : {}),
     logger: deps.logger,
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),

@@ -22,29 +22,45 @@ import { canOfferReset } from '../usage/usage-row-actions'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
-import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
+import {
+  useAccountOwnerUsage,
+  type OwnerUsageRateLimits
+} from '../usage/use-owner-usage-rate-limits'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import { getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
-import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import {
+  accountOwnerFor,
+  wslHostDistroForTarget,
+  type AccountOwner
+} from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getAccountOwnerKey } from './owner-account-rows'
+import { useAppStore } from '@/store/index'
+import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 
 type CodexSwitcherProps = {
-  codex: ProviderRateLimits
-  ownerUsage: OwnerUsageRateLimits
+  codex: ProviderRateLimits | null
+  iconOnly?: boolean
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
   renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
-}
+} & (
+  | { chatAction: ChatAccountAction; ownerUsage?: never }
+  | { ownerUsage: OwnerUsageRateLimits; chatAction?: never }
+)
 
-export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
+export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element | null {
   const t = useTranslate()
+  if (props.chatAction) {
+    return <ChatCodexSwitcherMenu {...props} chatAction={props.chatAction} />
+  }
   const owner = props.ownerUsage.owner
   if (!owner) {
     return (
       <ProviderDetailsMenu
         provider={props.codex}
+        iconOnly={props.iconOnly}
         asSubmenu={props.asSubmenu}
         triggerContent={props.triggerContent}
         ariaLabel={t(
@@ -54,17 +70,52 @@ export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element 
       />
     )
   }
-  return <CodexSwitcherForOwner {...props} owner={owner} key={getAccountOwnerKey(owner)} />
+  return (
+    <CodexSwitcherForOwner
+      {...props}
+      owner={owner}
+      ownerUsage={props.ownerUsage}
+      key={getAccountOwnerKey(owner)}
+    />
+  )
+}
+
+function ChatCodexSwitcherMenu(
+  props: CodexSwitcherProps & { chatAction: ChatAccountAction }
+): React.JSX.Element | null {
+  const target = props.chatAction.target
+  const distro = useAppStore((s) => wslHostDistroForTarget(target, s.runtimeEnvironments))
+  const owner = React.useMemo(() => accountOwnerFor(target, distro), [target, distro])
+  const ownerUsage = useAccountOwnerUsage(
+    owner,
+    useAppStore((s) => s.rateLimits),
+    null,
+    { includeAntigravity: false }
+  )
+  return (
+    <CodexSwitcherForOwner
+      {...props}
+      key={getAccountOwnerKey(owner)}
+      owner={owner}
+      ownerUsage={ownerUsage}
+    />
+  )
 }
 
 function CodexSwitcherForOwner({
   codex,
   ownerUsage,
+  chatAction,
+  iconOnly = false,
   asSubmenu = false,
   triggerContent,
   renderTriggerContent,
   owner
-}: CodexSwitcherProps & { owner: AccountOwner }): React.JSX.Element {
+}: Omit<CodexSwitcherProps, 'chatAction' | 'ownerUsage'> & {
+  chatAction?: ChatAccountAction
+  owner: AccountOwner
+  ownerUsage: OwnerUsageRateLimits
+}): React.JSX.Element | null {
   const t = useTranslate()
   const {
     activeTarget,
@@ -97,23 +148,37 @@ function CodexSwitcherForOwner({
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     switchGroups
-  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
+  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu, chatAction)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
-  const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
-  const authFailureAccount = codex.usageMetadata?.authFailureAccount
+  const signInRequired =
+    codex !== null && codex.status === 'error' && isCodexUsageSignInRequired(codex)
+  const authFailureAccount = codex?.usageMetadata?.authFailureAccount
   const authFailureMatchesActive =
     authFailureAccount !== undefined &&
     activeTarget !== undefined &&
     authFailureAccount.accountId === activeTarget.id &&
     getCodexStatusRuntimeKey(authFailureAccount) ===
       getCodexStatusRuntimeKey(activeTarget.runtimeTarget)
-  const displayedCodex = scopeCodexAuthFailure(
-    codex,
-    authFailureMatchesActive ? authFailureAccount.accountId : null
-  )
+  const displayedCodex =
+    codex === null
+      ? null
+      : scopeCodexAuthFailure(codex, authFailureMatchesActive ? authFailureAccount.accountId : null)
   const activeSignInRequired = signInRequired && displayedCodex === codex
   const canSignInLocally = !hasActiveRuntimeEnvironment && authFailureMatchesActive
+  const accountControl = providerChatAccountControl(
+    'codex',
+    chatAction,
+    rosterKnown,
+    selectedGroup?.targets.filter((target) => target.id !== null).length ?? 0,
+    isBusy
+  )
+  if (chatAction && ownerUsage.remoteUnreachable) {
+    return null
+  }
+  if (accountControl?.add) {
+    return owner.target.kind === 'local' ? accountControl.button : null
+  }
   const rows = (selectedGroup?.targets ?? []).map((target) => {
     const usageId = target.id ?? hostSystemDefaultUsageId('codex', target.runtimeTarget)
     const inactiveUsage = usageId
@@ -175,13 +240,13 @@ function CodexSwitcherForOwner({
     inactiveUsage: (typeof rows)[number]['inactiveUsage']
   ): React.ReactNode {
     if (active) {
-      return (
+      return displayedCodex ? (
         <AccountUsageGauge
           limits={displayedCodex}
           isFetching={displayedCodex.status === 'fetching'}
           detailed
         />
-      )
+      ) : null
     }
     if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
       return <InlineUsageSkeleton />
@@ -197,7 +262,8 @@ function CodexSwitcherForOwner({
 
   const showRowReset =
     resetCreditCount !== null &&
-    (isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset }))
+    (isRedeemingReset ||
+      (displayedCodex !== null && canOfferReset(displayedCodex, { canRedeemReset })))
   const rowResetAction = showRowReset ? (
     <CodexResetActionButton
       resetCreditCount={resetCreditCount}
@@ -217,8 +283,13 @@ function CodexSwitcherForOwner({
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
+      iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={renderTriggerContent ? renderTriggerContent(rowResetAction) : triggerContent}
+      triggerContent={
+        renderTriggerContent
+          ? renderTriggerContent(rowResetAction)
+          : (accountControl?.button ?? triggerContent)
+      }
       dialog={
         <CodexResetConfirmation
           open={resetConfirmOpen}
@@ -259,7 +330,10 @@ function CodexSwitcherForOwner({
             }
             resetCreditCount={resetCreditCount}
             resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
+            canRedeemReset={
+              isRedeemingReset ||
+              (displayedCodex !== null && canOfferReset(displayedCodex, { canRedeemReset }))
+            }
             isRedeemingReset={isRedeemingReset}
             resetFailed={resetFailed}
             disabled={resetBlocked}
@@ -292,7 +366,7 @@ function CodexSwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       {/* Why: restarting sessions onto a login that needs signing in again would break them. */}
-      {open && !signInRequired && displayedCodex.status !== 'fetching' ? (
+      {!chatAction && open && !signInRequired && displayedCodex?.status !== 'fetching' ? (
         <CodexRestartStatusPrompt />
       ) : null}
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}

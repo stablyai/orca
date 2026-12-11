@@ -13,7 +13,10 @@ type RecoverySession = {
 }
 type RecoveryDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'resolveLaunchEnv' | 'resolveWorkspacePath' | 'canSwitchAntigravityAccount'
+  | 'resolveLaunchEnv'
+  | 'resolveWorkspacePath'
+  | 'canSwitchAntigravityAccount'
+  | 'isCodexHistoryShared'
 > & {
   store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'>
 }
@@ -66,10 +69,12 @@ export async function readStructuredSessionRecovery(
         : process.env),
       ...overlay
     }
+    const codexHistoryShared = deps.isCodexHistoryShared?.() ?? true
     const [options, canSwitchAntigravityAccount] = await Promise.all([
       structuredSessionRecoveryOptions(record, launchEnv, {
         cache,
-        resolveWorkspacePath: deps.resolveWorkspacePath
+        resolveWorkspacePath: deps.resolveWorkspacePath,
+        codexHistoryShared
       }),
       // Picking a saved account swaps the login a chat runs on; it needs no saved transcript.
       deps.canSwitchAntigravityAccount?.(record).catch((error: unknown) => {

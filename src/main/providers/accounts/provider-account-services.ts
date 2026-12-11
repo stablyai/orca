@@ -69,6 +69,15 @@ export function createProviderAccountServices(
         console.warn('[accounts] Failed to release idle chats after Claude account switch:', error)
       })
   })
+  codexAccounts.onSelectionApplied((committed) => {
+    void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
+      .then(({ releaseIdleChatsOnOtherAccount }) =>
+        releaseIdleChatsOnOtherAccount(getStructuredAgentSessionHost(), 'codex', committed)
+      )
+      .catch((error: unknown) => {
+        console.warn('[accounts] Failed to release idle chats after Codex account switch:', error)
+      })
+  })
   // agy's saved accounts swap its one login, which a chat's running agy keeps: same as above, and
   // a chat still running a turn on the previous account says so.
   AGY_HOST_SELECTION.onChanged((committed) => {
