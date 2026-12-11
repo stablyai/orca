@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
+import { useLayoutEffect, useRef } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { BotRowHoverCard } from './BotPanelRow'
+import { BotItemRowsWindow } from './items/BotItemRowsWindow'
+import { useBotItemsViewport } from './items/bot-items-viewport'
 
 const rect = (left: number, top: number, width: number, height: number): DOMRect =>
   DOMRect.fromRect({ x: left, y: top, width, height })
@@ -55,6 +59,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.runOnlyPendingTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -120,4 +125,117 @@ it('lets the pointer reach a card below its row when the card scrolls', async ()
     await vi.advanceTimersByTimeAsync(500)
   })
   expect(card()?.dataset.state).toBe('open')
+})
+
+const LONG_GROUP_ITEMS = Array.from({ length: 55 }, (_, index) =>
+  makeTestBotItem(index + 1, { title: `Item ${index + 1}` })
+)
+
+function LongGroupPanel() {
+  const scrollerRef = useRef<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const viewport = useBotItemsViewport()
+  useLayoutEffect(() => {
+    viewport.attach(scrollerRef.current, listRef.current)
+    viewport.flush()
+    return () => viewport.attach(null, null)
+  }, [viewport])
+  return (
+    <div data-right-sidebar-panel="">
+      <div ref={scrollerRef} data-testid="scroller" style={{ height: 200, overflowY: 'auto' }}>
+        <div ref={listRef}>
+          <BotItemRowsWindow
+            items={LONG_GROUP_ITEMS}
+            placed={null}
+            viewport={viewport}
+            label="Waiting"
+            renderRow={(item, tabbable) => (
+              <BotRowHoverCard card={<p>{`Details for ${item.title}`}</p>}>
+                <button type="button" data-bot-item-open="" tabIndex={tabbable ? undefined : -1}>
+                  {item.title}
+                </button>
+              </BotRowHoverCard>
+            )}
+            backUid={null}
+            onBackFocused={() => {}}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+it('previews rows navigated with ArrowDown, End, ArrowUp, and Home in a long virtualized group', async () => {
+  const boxOf = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    if (this.hasAttribute('data-right-sidebar-panel')) {
+      return rect(600, 0, 280, 600)
+    }
+    if (this.dataset.testid === 'scroller') {
+      return rect(600, 0, 280, 200)
+    }
+    if (this.getAttribute('role') === 'grid') {
+      return rect(600, 0, 280, 1650)
+    }
+    if (this.dataset.botItemIndex !== undefined) {
+      return rect(600, 0, 280, 30)
+    }
+    if (this.dataset.slot === 'hover-card-trigger') {
+      return rect(632, 104, 200, 20)
+    }
+    return boxOf.call(this)
+  })
+  render(<LongGroupPanel />)
+  expect(screen.queryByRole('button', { name: 'Item 55' })).toBeNull()
+
+  const press = async (
+    from: HTMLElement,
+    key: string,
+    expectedName: string
+  ): Promise<HTMLElement> => {
+    fireEvent.keyDown(from, { key })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    const next = screen.getByRole('button', { name: expectedName })
+    expect(document.activeElement).toBe(next)
+    expect(card()?.textContent).toBe(`Details for ${expectedName}`)
+    return next
+  }
+
+  const item1 = screen.getByRole('button', { name: 'Item 1' })
+  act(() => item1.focus())
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500)
+  })
+  expect(card()).toBeNull()
+
+  const item2 = await press(item1, 'ArrowDown', 'Item 2')
+  const item55 = await press(item2, 'End', 'Item 55')
+  const item54 = await press(item55, 'ArrowUp', 'Item 54')
+  await press(item54, 'Home', 'Item 1')
+})
+
+it('does not open the card on modified row keys or non-navigation keys', async () => {
+  const title = renderRow(600)
+  for (const init of [
+    { key: 'ArrowDown', shiftKey: true },
+    { key: 'ArrowUp', altKey: true },
+    { key: 'Home', ctrlKey: true },
+    { key: 'End', metaKey: true },
+    { key: 'Escape' }
+  ]) {
+    fireEvent.keyDown(document.body, init)
+    act(() => title.focus())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    expect(card()).toBeNull()
+    act(() => title.blur())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+  }
 })
