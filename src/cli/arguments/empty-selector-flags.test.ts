@@ -8,8 +8,9 @@ import { RuntimeClient } from '../runtime/client'
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
-// slack find --workspace / --search and slack read --before / --download / --out were dropped, and
-// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root.
+// slack find --workspace / --search and slack read --before / --download / --out were dropped,
+// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root, and
+// computer --window-id / --window-index acted on the app's last window.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -162,6 +163,24 @@ describe('empty selector flags', () => {
         ['values', '[["a"]]']
       ],
       '   '
+    ],
+    [
+      'computer click',
+      'window-id',
+      ['computer', 'click'],
+      [
+        ['app', 'x'],
+        ['element-index', '1']
+      ]
+    ],
+    [
+      'computer wait',
+      'window-index',
+      ['computer', 'wait'],
+      [
+        ['app', 'x'],
+        ['text', 'hi']
+      ]
     ],
     ['snapshot', 'selector', ['snapshot'], [['page', 'page-1']]],
     [
