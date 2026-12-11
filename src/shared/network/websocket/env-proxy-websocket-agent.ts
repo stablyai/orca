@@ -2,6 +2,7 @@ import { Agent, type ClientRequestArgs } from 'node:http'
 import type { Duplex } from 'node:stream'
 import WebSocket, { type ClientOptions } from 'ws'
 import {
+  firstNonEmptyEnv,
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   withDefaultHttpProxyScheme
@@ -33,19 +34,6 @@ const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
-
-function firstNonEmptyEnv(
-  env: Record<string, string | undefined>,
-  keys: readonly string[]
-): string | null {
-  for (const key of keys) {
-    const value = env[key]?.trim()
-    if (value) {
-      return value
-    }
-  }
-  return null
-}
 
 export function resolveEnvProxyForUrl(
   targetUrl: string | URL,

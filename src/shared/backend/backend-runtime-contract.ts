@@ -6,6 +6,7 @@ import {
   type RuntimeRpcResponse
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { BackendChannelLimits } from './backend-port-rpc-limits'
+import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 
 /** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
@@ -18,6 +19,7 @@ export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
+export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
 /** Row 5 invoke channels: terminal process identity, attach/spawn, inspection and restoration. */
 export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
@@ -83,71 +85,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'aiVault:setSearchEnabled',
   'aiVault:clearSearchIndex',
   'aiVault:getScanProgress',
-  // Row 11a: GitHub, hosted review, and link preview
-  'gh:prForBranch',
-  'gh:refreshPRNow',
-  'gh:enqueuePRRefresh',
-  'gh:reportVisiblePRRefreshCandidates',
-  'gh:issue',
-  'gh:listIssues',
-  'gh:createIssue',
-  'gh:listWorkItems',
-  'gh:countWorkItems',
-  'gh:workItem',
-  'gh:workItemByOwnerRepo',
-  'gh:workItemDetails',
-  'gh:notifyWorkItemMutated',
-  'gh:prFileContents',
-  'gh:repoSlug',
-  'gh:repoUpstream',
-  'gh:prChecks',
-  'gh:prCheckDetails',
-  'gh:prComments',
-  'gh:setPRCommentReaction',
-  'gh:resolveReviewThread',
-  'gh:listAccessibleProjects',
-  'gh:resolveProjectRef',
-  'gh:listProjectViews',
-  'gh:getProjectViewTable',
-  'gh:projectWorkItemDetailsBySlug',
-  'gh:updateProjectItemField',
-  'gh:clearProjectItemField',
-  'gh:updateIssueBySlug',
-  'gh:updatePullRequestBySlug',
-  'gh:addIssueCommentBySlug',
-  'gh:updateIssueCommentBySlug',
-  'gh:deleteIssueCommentBySlug',
-  'gh:listLabelsBySlug',
-  'gh:listAssignableUsersBySlug',
-  'gh:listIssueTypesBySlug',
-  'gh:updateIssueTypeBySlug',
-  'gh:setPRFileViewed',
-  'gh:addPRReviewCommentReply',
-  'gh:addPRReviewComment',
-  'gh:updatePRTitle',
-  'gh:mergePR',
-  'gh:setPRAutoMerge',
-  'gh:updatePRState',
-  'gh:markPRReadyForReview',
-  'gh:rerunPRChecks',
-  'gh:requestPRReviewers',
-  'gh:removePRReviewers',
-  'gh:updateIssue',
-  'gh:addIssueComment',
-  'gh:listLabels',
-  'gh:listAssignableUsers',
-  'gh:viewer',
-  'gh:checkOrcaStarred',
-  'gh:starOrca',
-  'gh:rateLimit',
-  'gh:diagnoseAuth',
-  'gh:listBindableAccounts',
-  'gh:validateAccountBinding',
-  'hostedReview:forBranch',
-  'hostedReview:getCreationEligibility',
-  'hostedReview:create',
-  'hostedReview:createStacked',
-  'linkPreview:get'
+  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS
 ] as const
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
@@ -270,6 +208,40 @@ export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
 
+export const JiraImageGrantSnapshotSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reference: z.string().uuid(),
+      siteId: z.string().min(1).max(256),
+      meta: z
+        .object({
+          id: z.string().min(1).max(256),
+          filename: z.string().max(1024),
+          mimeType: z.string().min(1).max(128),
+          size: z.number().nonnegative(),
+          contentUrl: z.string().max(4096).optional()
+        })
+        .strip(),
+      expiresAt: z.number().finite()
+    })
+    .strip()
+)
+export type JiraImageGrantSnapshot = z.infer<typeof JiraImageGrantSnapshotSchema>
+
+export const BackendRuntimeJiraImageParamsSchema = lazyZodSchema(() =>
+  z
+    .object({ reference: z.string().uuid(), fallback: JiraImageGrantSnapshotSchema.optional() })
+    .strip()
+)
+
+export const BackendRuntimeJiraImageResultSchema = lazyZodSchema(() =>
+  z
+    .object({ mimeType: z.string().min(1).max(128), dataBase64: z.string() })
+    .strip()
+    .nullable()
+)
+export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraImageResultSchema>
+
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z
@@ -284,6 +256,19 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       .object({
         op: z.literal('trash'),
         path: z.string().min(1)
+      })
+      .strip(),
+    z
+      .object({
+        op: z.literal('jiraGrant'),
+        grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
+      })
+      .strip(),
+    z
+      .object({
+        op: z.literal('proxySettings'),
+        httpProxyUrl: z.string().max(2048).nullable().optional(),
+        httpProxyBypassRules: z.string().max(16_384).nullable().optional()
       })
       .strip()
   ])

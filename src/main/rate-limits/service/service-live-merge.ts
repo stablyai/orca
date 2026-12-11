@@ -1,6 +1,7 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import { isStaleClaudeUsageWindow } from '../providers/claude/claude-usage-window'
+import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import { MIN_REFETCH_MS } from './service-types'
 
@@ -46,6 +47,7 @@ export function mergeFetchAlongsideLive(options: {
     current.usageMetadata?.source !== 'live-session' ||
     hasKnownProvenanceChange(current, fresh) ||
     fresh.status === 'unavailable' ||
+    isClaudeNonSubscriptionUsage(fresh) ||
     (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
   ) {
     return applyStalePolicy(fresh, before)

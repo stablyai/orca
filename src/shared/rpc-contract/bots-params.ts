@@ -15,6 +15,7 @@ import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
+import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -165,7 +166,12 @@ export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
-    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'itemsCleared'
+    | 'itemActivityMarks'
+    | 'shares'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -296,6 +302,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         telegramBotIds.has(member.workspaceId)
     )
   }
+  if (rest.larkApps) {
+    // Drop Lark access entries for apps removed from this record.
+    const appIds = new Set(rest.larkApps.map((app) => app.appId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'lark' ||
+        member.workspaceId === undefined ||
+        appIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {
@@ -306,5 +322,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
   }
-  return next
+  return rest.agent !== undefined && rest.agent !== bot.agent
+    ? withUnrecordedBotHomeAgents(next, bot.agent)
+    : next
 }

@@ -58,6 +58,8 @@ type AgentLaunchPickerDropdownProps = {
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
+  /** Rail tabs and search agent rows only browse; picking a model commits. */
+  browseOnTab?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -175,7 +177,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       }
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && next !== agent) {
+      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
         props.onPick(next)
       }
     },
@@ -342,6 +344,9 @@ function AgentLaunchPickerPane(
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
+    if (props.browseOnTab) {
+      return onShowAgent(picked.agent)
+    }
     const held = value?.agent === picked.agent ? value : undefined
     if (held) {
       onPick(picked.agent, held, picked)
@@ -372,7 +377,7 @@ function AgentLaunchPickerPane(
     : undefined
   return (
     <AgentLaunchSetupPanel
-      entry={entry}
+      {...{ entry, browseOnTab: props.browseOnTab }}
       mode="select"
       draft={setup.draft}
       getDraft={setup.getDraft}
@@ -387,6 +392,7 @@ function AgentLaunchPickerPane(
       effortSlot={props.effortSlot}
       effortDefault={props.effortDefault}
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
+      browsing={Boolean(props.browseOnTab) && !current}
       search={{
         entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,

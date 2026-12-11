@@ -99,8 +99,11 @@ export type SwitchOrcaProfileArgs = {
   profileId: string
 }
 
+/** A committed switch or move always quits; relaunch-failed means the user must reopen Orca. */
+export type OrcaProfileAppExit = 'relaunching' | 'relaunch-failed'
+
 export type SwitchOrcaProfileResult = {
-  status: 'already-active' | 'relaunching'
+  status: 'already-active' | OrcaProfileAppExit
 }
 
 export type TransferOrcaProfileProjectMode = 'move' | 'copy'
@@ -140,7 +143,7 @@ export type TransferOrcaProfileProjectResult =
       sourceRepoId: string
       targetRepoId: string
       targetProjectId: string | null
-      willRelaunch?: boolean
+      appExit?: OrcaProfileAppExit
     }
   | {
       status: 'duplicate-target'

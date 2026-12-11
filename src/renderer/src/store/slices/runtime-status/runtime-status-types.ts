@@ -51,6 +51,7 @@ export type RuntimeStatusStoreState = RuntimeStatusSlice &
       | 'markEnvironmentSshStateStale'
       | 'purgeStaleRuntimeHostState'
       | 'forgetAgentCliUpdateHosts'
+      | 'forgetRemoteServerUpdates'
       | 'clearHostWorkspaceStatuses'
       | 'pairedTerminalTabCloseIntentsByEnvironment'
       | 'recordPairedTerminalTabCloseIntent'

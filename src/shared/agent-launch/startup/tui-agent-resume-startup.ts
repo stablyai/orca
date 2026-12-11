@@ -13,6 +13,7 @@ import {
   resolveStartupShell,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import { withPowerShellCallOperator } from './powershell-call-operator'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
@@ -21,6 +22,13 @@ import { normalizeRuntimePathForComparison } from '../../file-access/cross-platf
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
+import {
+  agentSessionRecordedOnAnotherOs,
+  sessionPathUnopenableOnHost
+} from './agent-resume-recorded-os'
+
+// These open their session by path (Hermes by store), which reads across the WSL boundary.
+const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
 
 export function buildAgentResumeStartupPlan(args: {
   agent: ResumableTuiAgent
@@ -52,6 +60,24 @@ export function buildAgentResumeStartupPlan(args: {
     ? getAgentForkArgv(args.agent, args.providerSession)
     : getAgentResumeArgv(args.agent, args.providerSession, args.ompResumeFilePath)
   if (!resumeArgv) {
+    return null
+  }
+  // Why: WSL and Windows chats can't resume on each other by id, nor open the other's Linux session path.
+  const { cwd, transcriptPath } = args.providerSession
+  const agentHostPlatform =
+    args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
+  const opensByPath = OPENS_SESSION_BY_PATH.has(args.agent)
+  const openedPath =
+    args.agent === 'omp' ? args.ompResumeFilePath?.trim() || transcriptPath : transcriptPath
+  if (
+    agentSessionRecordedOnAnotherOs(
+      { cwd, transcriptPath: opensByPath ? undefined : transcriptPath },
+      agentHostPlatform
+    ) ||
+    (opensByPath &&
+      args.agent !== 'hermes' &&
+      sessionPathUnopenableOnHost(openedPath, agentHostPlatform))
+  ) {
     return null
   }
   // Codex otherwise asks for its old folder, even if deleted (#17745). Keep before resume so argv removal preserves the folder choice.
@@ -103,7 +129,12 @@ export function buildAgentResumeStartupPlan(args: {
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
-  const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell)}`
+  // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
+  const agentLaunch = withPowerShellCallOperator(
+    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
+    args.shell
+  )
+  const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =

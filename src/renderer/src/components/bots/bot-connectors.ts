@@ -9,22 +9,28 @@ import { Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
+import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
+import { useBotTelegram } from '@/lib/bot-telegram-state'
 import {
   botDiscordServers,
+  botLarkApps,
   botLinearWorkspaces,
   botSlackApps,
+  botTelegramBots,
   type Bot
 } from '../../../../shared/bot-types'
 import { DiscordIcon } from '../icons/DiscordIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { GoogleIcon } from '../icons/GoogleIcon'
+import { LarkIcon } from '../icons/LarkIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
+import { TelegramIcon } from '../icons/TelegramIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
-  id: 'slack' | 'discord' | 'google' | 'linear' | 'github' | 'webhooks'
+  id: 'slack' | 'discord' | 'telegram' | 'lark' | 'google' | 'linear' | 'github' | 'webhooks'
   label: string
   Icon: ComponentType<{ className?: string }>
   /** False shows the connector as "Coming soon"; see useBotConnectorAvailable for Linear and GitHub. */
@@ -37,6 +43,24 @@ export type BotConnector = {
 export const BOT_CONNECTORS: readonly BotConnector[] = [
   { id: 'slack', label: 'Slack', Icon: SlackIcon, available: true, add: 'link' },
   { id: 'discord', label: 'Discord', Icon: DiscordIcon, available: true, add: 'link' },
+  {
+    id: 'telegram',
+    get label() {
+      return translate('bots.telegram.serviceName', 'Telegram')
+    },
+    Icon: TelegramIcon,
+    available: true,
+    add: 'link'
+  },
+  {
+    id: 'lark',
+    get label() {
+      return translate('bots.lark.service.combined', 'Feishu / Lark')
+    },
+    Icon: LarkIcon,
+    available: true,
+    add: 'link'
+  },
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
@@ -61,15 +85,23 @@ export function useBotConnectorAvailable(
   const linear = useBotLinear(hostId)
   const github = useBotGitHub(hostId)
   const discord = useBotDiscord(hostId)
+  const telegram = useBotTelegram(hostId)
+  const lark = useBotLark(hostId)
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
-    discord: discord.status === 'ready' && discord.discord.allowed
+    discord: discord.status === 'ready' && discord.discord.allowed,
+    telegram: telegram.status === 'ready',
+    lark: lark.status === 'ready'
   }
   return (connector) =>
     connector.available &&
     connector.add === 'link' &&
-    (connector.id === 'linear' || connector.id === 'github' || connector.id === 'discord'
+    (connector.id === 'linear' ||
+    connector.id === 'github' ||
+    connector.id === 'discord' ||
+    connector.id === 'telegram' ||
+    connector.id === 'lark'
       ? cloudOn[connector.id]
       : true)
 }
@@ -79,10 +111,23 @@ export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
   return (
     (id === 'slack' && botSlackApps(bot).length > 0) ||
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
+    (id === 'telegram' && botTelegramBots(bot).length > 0) ||
+    (id === 'lark' && botLarkApps(bot).length > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
     (id === 'google' && bot.google === true)
   )
+}
+
+/** A computer's line for a connector whose links live on its bots. */
+export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | 'telegram' | 'lark'): string {
+  return bots.some((bot) => connectorAdded(bot, id))
+    ? translate('settings.bots.slackConnected', 'Connected')
+    : id === 'discord'
+      ? translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
+      : id === 'telegram'
+        ? translate('settings.bots.noTelegramBots', 'No bots on Telegram yet')
+        : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
 }
 
 /**
@@ -100,7 +145,12 @@ export function useBotConnectorState(bot: Bot): {
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   return {
-    catalog: BOT_CONNECTORS.filter((connector) => connector.id !== 'webhooks' || webhooks !== null),
+    catalog: BOT_CONNECTORS.filter(
+      (connector) =>
+        (connector.id !== 'webhooks' || webhooks !== null) &&
+        (connector.id !== 'telegram' || accountAvailable(connector)) &&
+        (connector.id !== 'lark' || accountAvailable(connector))
+    ),
     available: (connector) =>
       connector.id === 'webhooks'
         ? webhooks !== null

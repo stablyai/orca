@@ -6,7 +6,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { firstMarkdownPlainLine } from '../markdown/markdown-plain-line'
-import { BOT_ITEM_LIMITS, type BotItem } from './bot-items'
+import { BOT_ITEM_LIMITS } from './bot-items'
 
 export const BOT_ITEM_ASK_LIMITS = {
   questions: 5,
@@ -67,10 +67,17 @@ export const BotItemAskSchema = lazyZodSchema(() =>
 
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
-/** A question's first line with words, as plain words, for a one-line row, so a question the agent wrote in
- *  Markdown reads cleanly there. */
+// Older builds pair answers by the head this writes, so it keeps the single `*`/`_` pass from before #63060.
+const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
+
+function headSingleEmphasis(line: string): string {
+  return line.replace(HEAD_SINGLE_EMPHASIS, '$1$2')
+}
+
+/** A question's first line with words, as plain words, for a one-line row and as the head of its
+ *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text)
+  return firstMarkdownPlainLine(text, { singleEmphasis: headSingleEmphasis })
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then
@@ -83,7 +90,7 @@ export function botItemQuestionLeads(text: string): string[] {
     .replace(/^(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
+    .replace(HEAD_SINGLE_EMPHASIS, '$1$2')
     .replace(/`([^`]*)`/g, '$1')
     .trim()
   const line = botItemQuestionLine(text)
@@ -337,19 +344,4 @@ function pickedOptions(
     return match(0, 0, 0)
   }
   return search(true) ?? search(false)
-}
-
-/** The open question as views get it with the item, so the hover card never waits on its event's
- *  page: its words, its body's first line as a gist, and its question lines with their quick replies. */
-export function botItemQuestionView(
-  eventId: string,
-  data: Record<string, unknown>
-): NonNullable<BotItem['question']> {
-  const shape = botItemQuestionShape(data)
-  return {
-    eventId,
-    text: typeof data.text === 'string' ? data.text : '',
-    gist: botItemQuestionLine(shape.body),
-    ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {})
-  }
 }

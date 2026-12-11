@@ -466,4 +466,22 @@ describe('redactLocalPaths', () => {
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
     expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('My Docs\\deck.pdf')
   })
+
+  it.each([
+    ["![](/Users/ada/shots/before.png 'before shot')", 'before.png'],
+    ["[](/Users/ada/My Docs/a.png 'dir/sub')", 'a.png'],
+    ["[deck](</Users/ada/My Docs/deck.pdf> 'Q4 deck')", 'deck'],
+    ['![](/Users/ada/shots/before.png (before shot))', 'before.png'],
+    ['[deck](</Users/ada/My Docs/deck.pdf> (Q4 deck))', 'deck'],
+    [String.raw`[deck](</Users/ada/My Docs/deck.pdf> "Q4 \"final\" deck")`, 'deck'],
+    [String.raw`![](/Users/ada/shots/before.png "a \"b\" c")`, 'before.png'],
+    [String.raw`![](/Users/ada/shots/before.png 'it\'s a shot')`, 'before.png'],
+    [String.raw`![](/Users/ada/shots/before.png "a\\")`, 'before.png']
+  ])(
+    'strips single-quoted, parenthesized and escaped Markdown titles from local targets %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
 })

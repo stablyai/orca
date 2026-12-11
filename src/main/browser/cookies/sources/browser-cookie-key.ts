@@ -179,7 +179,7 @@ export async function getWindowsEncryptionKey(
 
     const key = await unprotectWindowsDpapiCurrentUser(localStateKey.wrappedKey)
     if (!key) {
-      diag('  Windows DPAPI key extraction failed: PowerShell exited non-zero')
+      diag('  Windows DPAPI key extraction failed: DPAPI refused the key blob')
       return null
     }
 

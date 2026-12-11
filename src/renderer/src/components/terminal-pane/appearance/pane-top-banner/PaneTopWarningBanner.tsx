@@ -220,6 +220,11 @@ export function PaneTopBanner({
             actionPlacement === 'end' && 'flex-1'
           )}
         >
+          {badge ? (
+            <Badge variant="paneLabel" className="mr-1.5">
+              {badge}
+            </Badge>
+          ) : null}
           {title}
         </p>
         {primaryAction}

@@ -17,7 +17,7 @@ import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-lis
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
-import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
  *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
@@ -34,9 +34,11 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
   )
 }
 
-/** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
-export function useMobileBotsListParts(controller: HostScreenController) {
-  const groupEditor = useMobileBotGroupEditor(controller)
+/** The host list's bot parts: the Bots header and its "+", its end lines, and group rows. */
+export function useMobileBotsListParts(
+  controller: HostScreenController,
+  groupEditor: MobileBotGroupEditor
+) {
   const { newBot, hostId } = controller
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
@@ -133,5 +135,5 @@ export function useMobileBotsListParts(controller: HostScreenController) {
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot, sheets: groupEditor.sheets }
+  return { header, footer, groupRow, toggleBot }
 }

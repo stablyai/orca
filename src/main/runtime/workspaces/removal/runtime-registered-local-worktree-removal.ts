@@ -36,6 +36,7 @@ import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/remo
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
+import type { CallerStopAcceptedFields } from './reply-before-caller-stop'
 
 // Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
 function withArchiveFields(
@@ -87,7 +88,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Legacy callers join accepted policy; explicit requests must match it. */
   requestedDeleteBranch?: boolean
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  stopPtys: () => Promise<void>
+  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
+  stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
   /** Runs after every refusal and the teardown, before any checkout file is deleted. */
   beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
   closeWatchers: (path: string) => Promise<void>
@@ -188,7 +190,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: async () => {
-        await args.stopPtys()
+        await args.stopPtys(acceptedFields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
       }
     })
@@ -211,7 +213,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     const gate = await args.acquireWatcherRemoval(canonicalPath)
     let accepted = false
     try {
-      await args.stopPtys()
+      await args.stopPtys(acceptedFields)
       if (args.beforeCheckoutDelete) {
         await guard.verify()
       }

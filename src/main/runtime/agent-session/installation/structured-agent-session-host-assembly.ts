@@ -11,7 +11,11 @@ import {
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversation-files/native-chat-visuals-sweep'
+import {
+  bindHostChatFileCleanup,
+  createChatFileCleanup,
+  type ChatFileCleanup
+} from '../../../native-chat/chat-files/chat-file-cleanup'
 import {
   createPendingWritesDrainer,
   type InstalledRuntime
@@ -42,6 +46,7 @@ export async function installOnJournal(
 ): Promise<InstalledRuntime> {
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
+  let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
     noteOutcomeLost: (event) => host?.eventRecovery.noteLost(event),
@@ -114,6 +119,10 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    onChildEnded: (sessionId) => {
+      const record = store.getRecord(sessionId)
+      return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
+    },
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
@@ -208,7 +217,7 @@ export async function installOnJournal(
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
   let stopTurnAttention: (() => void) | undefined
-  let stopVisualsSweep: (() => void) | undefined
+  let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   try {
@@ -231,13 +240,20 @@ export async function installOnJournal(
         : undefined,
       logger: deps.logger
     })
-    stopVisualsSweep = deps.nativeChatVisuals
-      ? scheduleNativeChatVisualsSweep({
-          stateDirectory: deps.stateDirectory,
-          listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
-          logger: deps.logger
-        })
-      : undefined
+    const installedHost = host
+    chatFileCleanup = createChatFileCleanup({
+      stateDirectory: deps.stateDirectory,
+      listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+      listRecords: () => (store.readOnly ? null : store.listRecords()),
+      getRecord: (sessionId) => store.getRecord(sessionId),
+      hasLiveChild: (sessionId) => installedHost.agentRunning(sessionId),
+      serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
+      reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
+      deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),
+      logger: deps.logger
+    })
+    bindHostChatFileCleanup(installedHost, chatFileCleanup)
+    stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )
@@ -250,7 +266,7 @@ export async function installOnJournal(
     stopTurnAttention?.()
     detachCatalog?.()
     stopCommands?.()
-    stopVisualsSweep?.()
+    stopChatFileSweep?.()
     await providerNaming.stop()
     throw error
   }
@@ -270,7 +286,7 @@ export async function installOnJournal(
       const namingStopped = providerNaming.stop()
       detachCatalog?.()
       stopCommands?.()
-      stopVisualsSweep?.()
+      stopChatFileSweep?.()
       return namingStopped
     }
   }

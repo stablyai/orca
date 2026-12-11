@@ -246,7 +246,10 @@ export function startUsageBackend(usageWorktrees: UsageWorktreeHistory): {
   const backend = new BackendSupervisor(usageWorktrees, { role: 'usage' })
   state.backend = backend
   // Paired clients get a renderer's usage privileges, never the automation-only methods.
-  provideHostUsageAnalytics((call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call))
+  provideHostUsageAnalytics(
+    (call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call),
+    () => app.getPath('userData')
+  )
   return {
     claudeUsage: backend.automationClient('claudeUsage'),
     codexUsage: backend.automationClient('codexUsage')

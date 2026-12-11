@@ -4,6 +4,7 @@ import type {
   AgentSessionQuestionAnswer
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
+import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
 import {
   claudePromptQuestions,
   isClaudePromptRecord,
@@ -52,9 +53,10 @@ function questionAnswer(prompt: ClaudePendingPrompt, questionId: string, optionI
   const question = claudePromptQuestions(prompt.input)[questionIndex]
   const options = Array.isArray(question?.options) ? question.options : []
   const option = options[optionIndex]
-  const label = isClaudePromptRecord(option) ? readClaudePromptString(option.label) : null
+  const record = isClaudePromptRecord(option) ? option : null
+  const label = record ? readClaudePromptString(record.label) : null
   if (decoded.questionId === `q${questionIndex + 1}` && label) {
-    return label
+    return optionAnswerWithDescription(label, record?.description)
   }
   if (decoded.questionId === `q${questionIndex + 1}`) {
     return decoded.answer

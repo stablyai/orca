@@ -16,6 +16,7 @@ import type {
   BotToolSignInProgress
 } from '../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -122,9 +123,14 @@ export async function connectBotTool(
     return signInOnHost(bot, name, 'paste')
   }
   if (owned) {
-    const mode =
-      bot.hostId !== LOCAL_EXECUTION_HOST_ID && destination === 'regular' ? 'paste' : 'routed'
-    return signInOnHost(bot, name, mode, destination)
+    const target =
+      destination ??
+      connectorBrowserChoices('loopback', {
+        hostId: bot.hostId,
+        pairedFallback: true
+      })[0]
+    const mode = bot.hostId !== LOCAL_EXECUTION_HOST_ID && target === 'regular' ? 'paste' : 'routed'
+    return signInOnHost(bot, name, mode, target)
   }
   const answer = await callBotRpc<ConnectAnswer>(bot, 'bots.tools.connect', {
     botId: bot.id,
@@ -146,7 +152,13 @@ export async function connectBotTool(
   }
   if (answer.authorizationUrl) {
     const target = destination ?? connectorBrowserChoices('loopback', { hostId: bot.hostId })[0]
-    void openConnectorPageIn(target, bot, answer.authorizationUrl, new AbortController().signal)
+    void openConnectorPageIn(target, bot, answer.authorizationUrl, new AbortController().signal, {
+      onOpenedInOrca: (page) => {
+        if (page) {
+          requestAnimationFrame(() => focusOpenedBrowserLink(page))
+        }
+      }
+    })
   }
   return answer.authorizationUrl
 }

@@ -1,5 +1,5 @@
 import { serialize } from 'node:v8'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
@@ -15,6 +15,10 @@ import type { JournalSqlPointRead } from './journal-sql-point-read-types'
 import { journalSqlFailure, restoreJournalSqlFailure } from './journal-sql-failure'
 import { createJournalHistoryItems, type JournalHistoryItem } from './journal-history-items'
 import { journalKeyBatches } from './journal-key-batches'
+import { readJournalDomainHistoryPage } from './journal-domain-history-page'
+import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
+import { BOUNDED_FRAME_ROW_BYTES } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
+import { selectJournalDomainHistoryWindow } from './journal-domain-history-window'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const MiB = 2 ** 20
@@ -361,6 +365,488 @@ describe('history-items continuation', () => {
       { key: 'gone-later', canonicalItemId: 'gone-later', itemId: null, removed: false },
       { key: 'hidden-later', canonicalItemId: 'hidden-later', itemId: null, removed: true }
     ])
+  })
+})
+
+type SequencedRow = Row & { sequence: number; sequenceIndex?: number }
+
+function openSequencedDb(rows: readonly SequencedRow[]): Database.Database {
+  const db = new Database(':memory:')
+  migrateJournalDomainSchema(db)
+  const lastSequence = rows.reduce((max, row) => Math.max(max, row.sequence), 0)
+  db.prepare(
+    `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',?,1)`
+  ).run(lastSequence)
+  runJournalTransaction(db, () => {
+    for (const [index, row] of rows.entries()) {
+      const item: AgentJournalRenderItem = {
+        itemId: row.itemId,
+        revision: 1,
+        sequence: row.sequence,
+        ...(row.sequenceIndex !== undefined ? { sequenceIndex: row.sequenceIndex } : {}),
+        observedAt: index + 1,
+        body: row.body,
+        ...(row.turnScope ? { turnScope: row.turnScope } : {})
+      }
+      writeJournalDomainCurrentItem(db, target, {
+        item,
+        hidden: false,
+        ownerFence: 1
+      })
+    }
+  })
+  return db
+}
+
+describe('history window crossing sequence groups', () => {
+  const countBodyReads = <T>(
+    db: Database.Database,
+    run: () => T
+  ): { result: T; decodedIds: string[] } => {
+    const decodedIds: string[] = []
+    const originalPrepare = db.prepare.bind(db)
+    const wrapped = new Set<object>()
+    const spies: { mockRestore: () => void }[] = []
+    const prepareSpy = vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
+      const stmt = originalPrepare(sql)
+      if (!sql.includes('AS client_json') || !sql.includes('json_each') || wrapped.has(stmt)) {
+        return stmt
+      }
+      wrapped.add(stmt)
+      const originalIterate = stmt.iterate.bind(stmt)
+      spies.push(
+        vi.spyOn(stmt, 'iterate').mockImplementation((...args) => {
+          const iter = originalIterate(...args)
+          return (function* () {
+            for (const row of iter) {
+              decodedIds.push(String(row.item_id))
+              yield row
+            }
+          })()
+        })
+      )
+      return stmt
+    })
+    try {
+      return { result: run(), decodedIds }
+    } finally {
+      prepareSpy.mockRestore()
+      for (const spy of spies) {
+        spy.mockRestore()
+      }
+    }
+  }
+
+  const exactBoundedReply = (
+    itemId: string,
+    sequence: number,
+    observedAt: number,
+    targetBytes = BOUNDED_FRAME_ROW_BYTES
+  ): SequencedRow => {
+    const base: AgentJournalRenderItem = {
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt,
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        state: 'completed',
+        blocks: [{ type: 'text', text: '' }]
+      },
+      turnScope: THREAD
+    }
+    const pad = targetBytes - Buffer.byteLength(JSON.stringify(base), 'utf8')
+    return { ...reply(itemId, THREAD, pad), sequence }
+  }
+
+  const readBoundedQueued = (db: Database.Database, itemId: string) =>
+    countBodyReads(db, () =>
+      readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'hydrate',
+        reader: { form: 'bounded', queuedImages: { ids: [[itemId, false]], imageIds: [] } }
+      })
+    )
+
+  it('keeps a 114-row crossing sequence group on hydrate after newer rows and pages older cleanly', () => {
+    const olderRows: SequencedRow[] = Array.from({ length: 5 }, (_, i) => ({
+      ...user(`old-${i}`),
+      sequence: i + 1
+    }))
+    const batchRows: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 128),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    const newerRows: SequencedRow[] = [
+      { ...user('sent-user'), sequence: 11 },
+      { ...turn('sent-turn', 'sent-user'), sequence: 12 }
+    ]
+    const db = openSequencedDb([...olderRows, ...batchRows, ...newerRows])
+    try {
+      const hydrate = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'hydrate'
+      })
+      expect(hydrate.ok).toBe(true)
+      if (!hydrate.ok) {
+        return
+      }
+      expect(hydrate.page.items).toHaveLength(116)
+      expect(hydrate.page.items.map((item) => item.itemId)).toEqual([
+        ...batchRows.map((row) => row.itemId),
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(hydrate.page.hasOlder).toBe(true)
+      expect(hydrate.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 10 })
+
+      const earlier = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'before',
+        cursor: hydrate.page.window.nextCursor
+      })
+      expect(earlier.ok).toBe(true)
+      if (!earlier.ok) {
+        return
+      }
+      expect(earlier.page.items.map((item) => item.itemId)).toEqual(
+        olderRows.map((row) => row.itemId)
+      )
+      expect(earlier.page.hasOlder).toBe(false)
+      const combined = [...earlier.page.items, ...hydrate.page.items].map((item) => item.itemId)
+      expect(new Set(combined).size).toBe(combined.length)
+      expect(combined).toEqual([...olderRows, ...batchRows, ...newerRows].map((row) => row.itemId))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('enforces the strict 1 MiB tail budget for singleton rows while still admitting a fitting crossing group', () => {
+    const db = openSequencedDb(
+      Array.from({ length: 5 }, (_, i) => ({
+        ...reply(`big-${i}`, THREAD, 300 * 1024),
+        sequence: i + 1
+      }))
+    )
+    try {
+      const hydrate = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'hydrate'
+      })
+      expect(hydrate.ok).toBe(true)
+      if (!hydrate.ok) {
+        return
+      }
+      expect(hydrate.page.items.map((item) => item.itemId)).toEqual(['big-2', 'big-3', 'big-4'])
+      expect(Buffer.byteLength(JSON.stringify(hydrate.page.items), 'utf8')).toBeLessThanOrEqual(MiB)
+      expect(hydrate.page.hasOlder).toBe(true)
+      expect(hydrate.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 3 })
+
+      const earlier = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'before',
+        cursor: hydrate.page.window.nextCursor
+      })
+      expect(earlier.ok).toBe(true)
+      if (!earlier.ok) {
+        return
+      }
+      expect(earlier.page.items.map((item) => item.itemId)).toEqual(['big-0', 'big-1'])
+      expect(earlier.page.hasOlder).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('rejects an over-budget 114-row crossing group with zero wasted body reads on queuedImages and legacy readers', () => {
+    const olderRows: SequencedRow[] = Array.from({ length: 5 }, (_, i) => ({
+      ...user(`old-${i}`),
+      sequence: i + 1
+    }))
+    const overBudgetBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 10 * 1024),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    const newerRows: SequencedRow[] = [
+      { ...user('sent-user'), sequence: 11 },
+      { ...turn('sent-turn', 'sent-user'), sequence: 12 }
+    ]
+
+    const db = openSequencedDb([...olderRows, ...overBudgetBatch, ...newerRows])
+    try {
+      const queuedClient = countBodyReads(db, () =>
+        readJournalDomainHistoryPage(db, {
+          sessionId: target.sessionId,
+          direction: 'hydrate',
+          reader: {
+            form: 'client',
+            queuedImages: { ids: [['sent-user', false]], imageIds: [] }
+          }
+        })
+      )
+      expect(queuedClient.result.ok).toBe(true)
+      if (!queuedClient.result.ok) {
+        return
+      }
+      expect(queuedClient.result.page.items.map((item) => item.itemId)).toEqual([
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(queuedClient.result.page.hasOlder).toBe(true)
+      expect(queuedClient.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(queuedClient.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+      expect([...new Set(queuedClient.decodedIds)].sort()).toEqual(['sent-turn', 'sent-user'])
+
+      const queuedBounded = readBoundedQueued(db, 'sent-user')
+      expect(queuedBounded.result.ok).toBe(true)
+      if (!queuedBounded.result.ok) {
+        return
+      }
+      expect(queuedBounded.result.page.items.map((item) => item.itemId)).toEqual([
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(queuedBounded.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+
+      db.prepare(
+        'UPDATE journal_items SET wire_version = NULL, wire_bytes = NULL, wire_json = NULL'
+      ).run()
+      const legacyWindow = selectJournalDomainHistoryWindow(
+        db,
+        'item.session_id=? AND item.epoch=? AND item.hidden=0',
+        [target.sessionId, target.epoch],
+        Number.MAX_SAFE_INTEGER,
+        50
+      )
+      expect(legacyWindow.every((header) => header.bytes === null)).toBe(true)
+      const legacy = countBodyReads(db, () =>
+        readJournalDomainHistoryPage(db, {
+          sessionId: target.sessionId,
+          direction: 'hydrate'
+        })
+      )
+      expect(legacy.result.ok).toBe(true)
+      if (!legacy.result.ok) {
+        return
+      }
+      expect(legacy.result.page.items.map((item) => item.itemId)).toEqual([
+        'sent-user',
+        'sent-turn'
+      ])
+      expect(legacy.result.page.hasOlder).toBe(true)
+      expect(legacy.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(legacy.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+      expect([...new Set(legacy.decodedIds)].sort()).toEqual(['sent-turn', 'sent-user'])
+    } finally {
+      db.close()
+    }
+
+    const fittingBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`fit-${i}`, THREAD, 128),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    const fittingDb = openSequencedDb([...olderRows, ...fittingBatch, ...newerRows])
+    try {
+      const queuedFit = readJournalDomainHistoryPage(fittingDb, {
+        sessionId: target.sessionId,
+        direction: 'hydrate',
+        reader: {
+          form: 'client',
+          queuedImages: { ids: [['sent-user', false]], imageIds: [] }
+        }
+      })
+      expect(queuedFit.ok).toBe(true)
+      if (!queuedFit.ok) {
+        return
+      }
+      expect(queuedFit.page.items).toHaveLength(116)
+
+      fittingDb
+        .prepare(
+          'UPDATE journal_items SET wire_version = NULL, wire_bytes = NULL, wire_json = NULL'
+        )
+        .run()
+      const legacyFit = readJournalDomainHistoryPage(fittingDb, {
+        sessionId: target.sessionId,
+        direction: 'hydrate'
+      })
+      expect(legacyFit.ok).toBe(true)
+      if (!legacyFit.ok) {
+        return
+      }
+      expect(legacyFit.page.items).toHaveLength(116)
+    } finally {
+      fittingDb.close()
+    }
+  })
+
+  it('stops decoding before a 114-row group when a bounded queuedImages page hits the exact budget', () => {
+    const overBudgetBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 80 * 1024),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    // 8 rows * 73,728 bytes = 589,824 bytes === BOUNDED_FRAME_CONTENT_BUDGET_BYTES.
+    const exactPageRows: SequencedRow[] = Array.from({ length: 8 }, (_, i) =>
+      exactBoundedReply(`fill-${i}`, 11 + i, overBudgetBatch.length + i + 1)
+    )
+    const db = openSequencedDb([...overBudgetBatch, ...exactPageRows])
+    try {
+      const storedFillBytes = db
+        .prepare(
+          `SELECT SUM(COALESCE(wire_bytes, octet_length(payload_json))) AS total
+          FROM journal_items WHERE item_id LIKE 'fill-%'`
+        )
+        .get()
+      expect(Number(storedFillBytes?.total)).toBe(BOUNDED_FRAME_CONTENT_BUDGET_BYTES)
+
+      const currentBounded = readBoundedQueued(db, 'fill-0')
+      expect(currentBounded.result.ok).toBe(true)
+      if (!currentBounded.result.ok) {
+        return
+      }
+      expect(currentBounded.result.page.items).toHaveLength(8)
+      expect(currentBounded.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(currentBounded.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+
+      db.prepare(
+        'UPDATE journal_items SET wire_version = NULL, wire_bytes = NULL, wire_json = NULL'
+      ).run()
+      const legacyBounded = readBoundedQueued(db, 'fill-0')
+      expect(legacyBounded.result.ok).toBe(true)
+      if (!legacyBounded.result.ok) {
+        return
+      }
+      expect(legacyBounded.result.page.items).toHaveLength(8)
+      expect(legacyBounded.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(legacyBounded.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('does not reject a fitting bounded row whose stored wire_bytes equals BOUNDED_FRAME_ROW_BYTES before shortening', () => {
+    // Sequence 1 has 256 identical-length text blocks + 1 short padding block + itemOwner so stored
+    // wire_bytes (without itemOwner) equals BOUNDED_FRAME_ROW_BYTES (73,728), while owner hydration +
+    // bounded shortening cuts all 256 blocks together, shrinking the formed item >200 bytes below 73,728.
+    const blockCount = 256
+    const ownerRowBase: AgentJournalRenderItem = {
+      itemId: 'owned-1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        state: 'completed',
+        blocks: [
+          ...Array.from({ length: blockCount }, () => ({ type: 'text' as const, text: '' })),
+          { type: 'text' as const, text: '' }
+        ]
+      },
+      turnScope: THREAD
+    }
+    const remaining =
+      BOUNDED_FRAME_ROW_BYTES - Buffer.byteLength(JSON.stringify(ownerRowBase), 'utf8')
+    const perBlock = Math.floor(remaining / blockCount)
+    const extra = remaining - perBlock * blockCount
+    const ownedRow: SequencedRow = {
+      itemId: 'owned-1',
+      sequence: 1,
+      turnScope: THREAD,
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        state: 'completed',
+        itemOwner: { botId: 'bot-1', name: 'Helper Bot' },
+        blocks: [
+          ...Array.from({ length: blockCount }, () => ({
+            type: 'text' as const,
+            text: 'x'.repeat(perBlock)
+          })),
+          { type: 'text' as const, text: 'y'.repeat(extra) }
+        ]
+      }
+    }
+
+    // Sequences 2..9: 1 small user row (~150 bytes) + 7 exact 73,728-byte rows.
+    // Remaining budget is ~73,578 bytes (< 73,728), which fits the shortened owned-1 row.
+    const fillerRows: SequencedRow[] = [
+      { ...user('u-2'), sequence: 2 },
+      ...Array.from({ length: 7 }, (_, i) => exactBoundedReply(`r-${i + 3}`, i + 3, i + 3))
+    ]
+    const db = openSequencedDb([ownedRow, ...fillerRows])
+    try {
+      const storedOwned = db
+        .prepare(
+          `SELECT COALESCE(wire_bytes, octet_length(payload_json)) AS stored_bytes FROM journal_items WHERE item_id = 'owned-1'`
+        )
+        .get()
+      expect(Number(storedOwned?.stored_bytes)).toBe(BOUNDED_FRAME_ROW_BYTES)
+
+      const page = readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'hydrate',
+        reader: {
+          form: 'bounded',
+          queuedImages: { ids: [['u-2', false]], imageIds: [] }
+        }
+      })
+      expect(page.ok).toBe(true)
+      if (!page.ok) {
+        return
+      }
+      expect(page.page.items).toHaveLength(9)
+      expect(page.page.items[0]?.itemId).toBe('owned-1')
+      expect(page.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 1 })
+      expect(page.page.hasOlder).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('stops decoding before an unowned 114-row group when a bounded queuedImages page is 1 byte below the cap', () => {
+    const overBudgetBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 10 * 1024),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    // 7 * 73,728 + 73,727 = 589,823 bytes (1 byte below BOUNDED_FRAME_CONTENT_BUDGET_BYTES).
+    const nearCapRows: SequencedRow[] = Array.from({ length: 8 }, (_, i) =>
+      exactBoundedReply(
+        `fill-${i}`,
+        11 + i,
+        overBudgetBatch.length + i + 1,
+        i === 0 ? BOUNDED_FRAME_ROW_BYTES - 1 : BOUNDED_FRAME_ROW_BYTES
+      )
+    )
+    const db = openSequencedDb([...overBudgetBatch, ...nearCapRows])
+    try {
+      const storedFillBytes = db
+        .prepare(
+          `SELECT SUM(COALESCE(wire_bytes, octet_length(payload_json))) AS total
+          FROM journal_items WHERE item_id LIKE 'fill-%'`
+        )
+        .get()
+      expect(Number(storedFillBytes?.total)).toBe(BOUNDED_FRAME_CONTENT_BUDGET_BYTES - 1)
+
+      const nearCapBounded = readBoundedQueued(db, 'fill-0')
+      expect(nearCapBounded.result.ok).toBe(true)
+      if (!nearCapBounded.result.ok) {
+        return
+      }
+      expect(nearCapBounded.result.page.items).toHaveLength(8)
+      expect(nearCapBounded.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(nearCapBounded.result.page.hasOlder).toBe(true)
+      expect(nearCapBounded.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
+    } finally {
+      db.close()
+    }
   })
 })
 

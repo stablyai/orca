@@ -231,7 +231,7 @@ describe('bots.telegram.* RPCs', () => {
     const updateBot = async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
       bot = { ...bot, ...updater(bot) }
     }
-    const started = await startTelegramPairing(pairingClient, bot.id, bot.name, 1_000)
+    const started = await startTelegramPairing(pairingClient, bot, undefined, 1_000)
     if (!started.ok) {
       throw new Error(started.error)
     }
@@ -256,7 +256,7 @@ describe('bots.telegram.* RPCs', () => {
 
     // Past expiry, and after another pairing swept old sessions, the created bot is still claimable.
     const late = expiresAt + 120_000
-    await startTelegramPairing(pairingClient, bot.id, bot.name, late)
+    await startTelegramPairing(pairingClient, bot, undefined, late)
     expect((await poll(late)).status).toBe('webhook_conflict')
     const finished = await clearWebhookAndFinishPairing({
       host,

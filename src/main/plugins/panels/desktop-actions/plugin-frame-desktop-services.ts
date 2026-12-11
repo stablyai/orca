@@ -10,6 +10,10 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import type { createPluginConfirmationGate } from '../../consent/plugin-confirmation-gate'
 import { translateMain } from '../../../i18n/main-i18n'
+import {
+  PLUGIN_OPEN_HTTP_LINK_CHANNEL,
+  type PluginOpenHttpLinkRequest
+} from '../../../../shared/plugins/view/plugin-view-protocol'
 
 /** Backstop behind the frame host's one-call-per-gesture check: a few dialogs or tabs at most. */
 const DESKTOP_FRAME_RATE_LIMIT = {
@@ -167,6 +171,21 @@ export function installPluginDesktopFrameServices(
       }
       // The prompt may have stayed open while the plugin was disabled or removed.
       scope.assertActive()
+      // Why: only a click on Orca's Link or Markdown link control follows the link setting; a
+      // frame's own call (often sign-in) keeps the system browser, with its accounts.
+      const { click } = scope
+      const parsed = new URL(url)
+      if (
+        click !== undefined &&
+        /^https?:$/.test(parsed.protocol) &&
+        !window.isDestroyed() &&
+        !window.webContents.isDestroyed()
+      ) {
+        // Parsed: the renderer takes only canonical http(s)://, which ' https:host' is not.
+        const request: PluginOpenHttpLinkRequest = { url: parsed.href, click }
+        window.webContents.send(PLUGIN_OPEN_HTTP_LINK_CHANNEL, request)
+        return { opened: true }
+      }
       await shell.openExternal(url)
       return { opened: true }
     },

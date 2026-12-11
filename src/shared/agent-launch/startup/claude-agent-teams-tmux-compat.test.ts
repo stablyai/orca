@@ -3,6 +3,7 @@ import {
   addClaudeTeammateModeAuto,
   addClaudeTeammateModeInProcess,
   isDirectClaudeCommand,
+  tmuxPaneCommand,
   tmuxSendKeysText
 } from './claude-agent-teams-tmux-compat'
 
@@ -28,4 +29,13 @@ it('keeps a command led by any other assignment indirect, as before', () => {
   expect(isDirectClaudeCommand('FOO=bar claude')).toBe(false)
   expect(isDirectClaudeCommand("CLAUDE_CONFIG_DIR='/a' FOO=bar claude")).toBe(false)
   expect(isDirectClaudeCommand('CLAUDE_CONFIG_DIR=~/.claude-work claude')).toBe(false)
+})
+
+it('quotes only the tmux pane arguments a login shell would not parse bare', () => {
+  expect(tmuxPaneCommand(['echo one && echo two'], 'darwin')).toBe('echo one && echo two')
+  const argv = ['/opt/node@20/bin/node', '--agent-id', 'researcher@team', './x/y:z', 'a b', '']
+  expect(tmuxPaneCommand(argv, 'linux')).toBe(
+    "/opt/node@20/bin/node --agent-id researcher@team ./x/y:z 'a b' ''"
+  )
+  expect(tmuxPaneCommand(['cmd', 'a b'], 'win32')).toBe('cmd a b')
 })

@@ -18,6 +18,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -166,7 +167,7 @@ export async function getBotTargetFlags(
   schedule: { dtstart: number },
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
-  const selector = getOptionalStringFlag(flags, 'bot')
+  const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
     // Only a bot's automations start on events.

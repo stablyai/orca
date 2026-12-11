@@ -38,6 +38,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   runCancelled: 'Cancelled before Orca saw it finish.',
   wslDistroStopped:
     'The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.',
+  wslBridgeOffline:
+    'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
   botsOff: 'Bots are turned off in Settings, so Orca skipped this run.',
   botsOffByTeam: 'Bots are turned off by your team, so Orca skipped this run.',
   botMissing: 'The bot this automation runs as no longer exists.',
@@ -73,6 +75,7 @@ export function automationRunFailure(
     AutomationRunFailureCode,
     | 'projectSetupNotReady'
     | 'wslDistroStopped'
+    | 'wslBridgeOffline'
     | 'managedHostServer'
     | 'botPaused'
     | AutomationLaunchStepTimeoutCode
@@ -83,7 +86,7 @@ export function automationRunFailure(
   params: { setupState: string }
 ): AutomationRunFailure
 export function automationRunFailure(
-  errorCode: 'wslDistroStopped',
+  errorCode: 'wslDistroStopped' | 'wslBridgeOffline',
   params: { distro: string }
 ): AutomationRunFailure
 export function automationRunFailure(

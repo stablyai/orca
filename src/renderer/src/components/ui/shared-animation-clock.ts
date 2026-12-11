@@ -2,6 +2,8 @@ import type React from 'react'
 
 // Shared keyframes for every stepped spinner (main.css); one clock keeps their steps on the same frames.
 const SPINNER_ANIMATION_NAME = 'agent-spinner-rotate'
+// Working badge dots (main.css); stepped on the same clock so they land on the rings' frames.
+const PULSE_ANIMATION_NAME = 'agent-working-pulse'
 // The stale-review shimmer (text-shimmer.css); unanchored rows each repaint on their own frames.
 const SHIMMER_ANIMATION_NAME = 'tw-shimmer'
 // The worker chip's dot grid (main.css); every chip's wave lands on the same beat.
@@ -80,6 +82,10 @@ function anchorToDocumentClock(event: React.AnimationEvent<HTMLElement>, name: s
 
 export function handleSpinnerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
   anchorToDocumentClock(event, SPINNER_ANIMATION_NAME)
+}
+
+export function handlePulseAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
+  anchorToDocumentClock(event, PULSE_ANIMATION_NAME)
 }
 
 export function handleShimmerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {

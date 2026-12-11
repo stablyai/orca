@@ -50,7 +50,8 @@ it.skipIf(process.platform === 'win32')(
     const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
     const chat = await leavingChat({
       bStays: true,
-      runDaemon: { instance: INSTANCE, pid: process.pid, startedAtMs }
+      runDaemon: { instance: INSTANCE, pid: process.pid, startedAtMs },
+      acquiredProcess: { pid: process.pid, processStartTimeMs: startedAtMs }
     })
     chats.push(chat)
     // Quit reads the server's open work before handing it off; its last read is answered late.

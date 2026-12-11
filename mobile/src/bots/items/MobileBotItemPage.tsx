@@ -49,7 +49,10 @@ import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
-import { useBotItemActivityFollow } from './use-bot-item-activity-follow'
+import {
+  useBotItemActivityFollow,
+  useBotItemAnsweredThisVisit
+} from './use-bot-item-activity-follow'
 import { usePhoneBotItemView } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
@@ -107,13 +110,13 @@ export function MobileBotItemPage({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const view = usePhoneBotItemView({ client, uid, reads })
+  // One item on one host: its view, its pending comments and its asks' held answers.
+  const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
+  const view = usePhoneBotItemView({ client, itemKey, uid, reads })
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
   const stagesImages = useRouteCapability(BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY)
-  // One item on one host: its pending comments and its asks' held answers.
-  const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
   const pending = usePhoneBotItemPendingComments({
     client,
     key: itemKey,
@@ -122,7 +125,6 @@ export function MobileBotItemPage({
     hostName,
     showToast,
     draftKey: botItemCommentDraftKey(hostId, uid),
-    refresh: view.retry,
     shareViewer: bot.shareViewer
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
@@ -130,8 +132,12 @@ export function MobileBotItemPage({
     scopeKey: itemKey,
     hasItems: view.events.length + pending.shown.length > 0
   })
-  const sendComment: BotItemQuestionStepsSend = (text, paths = [], ...rest) => {
-    pending.send(text, paths, lastEventId || null, ...rest)
+  const answered = useBotItemAnsweredThisVisit(itemKey)
+  const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
+    if (questionId) {
+      answered.mark(questionId)
+    }
+    pending.send(text, paths, lastEventId || null, questionId, ...rest)
     jump.jumpToTail()
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
@@ -155,9 +161,7 @@ export function MobileBotItemPage({
     ask: openAsk,
     online: online && !view.failed,
     replying,
-    loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
-    onOpenWithCard: jump.top,
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
     hasDraft: !boxEmpty
@@ -303,12 +307,6 @@ export function MobileBotItemPage({
               ) : null}
               {links.section}
               <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
-              {view.hasEarlier ? (
-                <MobileBotTextButton
-                  label={t('bots.items.view.showEarlier', 'Show earlier')}
-                  onPress={view.loadEarlier}
-                />
-              ) : null}
               <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
                   viewer={bot}
@@ -320,7 +318,11 @@ export function MobileBotItemPage({
                   pending={pending}
                   onReveal={jump.center}
                   sent={sent}
+                  answeredThisVisit={answered.ids}
                   asking={askOpen}
+                  hasEarlier={view.hasEarlier}
+                  onLoadEarlier={view.loadEarlier}
+                  onExpandEarlier={jump.tail.releaseFollow}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

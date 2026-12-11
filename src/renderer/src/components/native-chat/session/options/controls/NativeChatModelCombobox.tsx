@@ -24,6 +24,7 @@ import { modelPickerSections } from '../../../../../../../shared/agent-session/o
 import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
+import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
 
 type NativeChatModelComboboxProps = {
@@ -56,6 +57,7 @@ export function NativeChatModelCombobox({
   const searchLabel =
     placeholder ?? t('components.native-chat.composer.searchModels', 'Search models…')
   const search = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
     choices.some((choice) => choice.value === currentValue && choice.legacy)
@@ -110,60 +112,76 @@ export function NativeChatModelCombobox({
       />
     )
   }
+  const start =
+    currentValue !== undefined &&
+    (sections.rows.some((choice) => choice.value === currentValue) ||
+      sections.legacy?.rows.some((choice) => choice.value === currentValue))
+      ? currentValue
+      : undefined
+  const highlight = useSetupModelHighlight(list, start, searching ? query : '', choices.length)
   return (
-    <Command
-      surface="inline"
-      density="model"
-      // The agent picker's flat surface, so this list matches every other agent's.
-      data-agent-launch-setup=""
-      label={searchLabel}
-      filter={modelChoiceFilter}
-      defaultValue={currentValue}
-    >
-      <CommandInput ref={search} placeholder={searchLabel} value={query} onValueChange={setQuery} />
-      {readOnly && readOnlyReason ? (
-        <div className="px-3 py-1.5 text-xs text-muted-foreground">{readOnlyReason}</div>
-      ) : null}
-      <CommandList
-        animateHeight
-        className="max-h-[min(233px,60vh)] h-[min(var(--cmdk-list-height),233px,60vh)]"
-        // cmdk rows override inherited aria-disabled, so announce pending writes on the list too.
-        aria-busy={busy}
-        // Keep focus in search; model changes can remove or disable the clicked option.
-        onMouseDown={(event) => {
-          event.preventDefault()
-          search.current?.focus()
-        }}
+    <div className="contents" onKeyDown={highlight.endKey}>
+      <Command
+        ref={list}
+        surface="inline"
+        density="model"
+        // The agent picker's flat surface, so this list matches every other agent's.
+        data-agent-launch-setup=""
+        label={searchLabel}
+        filter={modelChoiceFilter}
+        {...highlight.command}
+        onKeyDown={highlight.onKeyDown}
       >
-        <CommandEmpty>
-          {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
-        </CommandEmpty>
-        <NativeChatSessionOptionWriteGroup busy={busy}>
-          <CommandGroup>
-            {/* One keyed array, so a row moving between sections keeps its highlight. */}
-            {[
-              ...(cliUpdate
-                ? needsUpdate.map((model) => (
-                    <NativeChatModelNeedsCliUpdateRow
-                      key={`cli-update:${model.id}`}
-                      model={model}
-                      update={cliUpdate}
-                    />
-                  ))
-                : []),
-              ...sections.rows.map(renderChoice),
-              ...(sections.legacy?.rows ?? []).map(renderChoice),
-              <AgentPickerLegacyModelsToggle
-                key="legacy-toggle"
-                total={sections.legacy?.count ?? 0}
-                expanded={legacyExpanded}
-                selection="palette"
-                onToggle={toggleLegacy}
-              />
-            ]}
-          </CommandGroup>
-        </NativeChatSessionOptionWriteGroup>
-      </CommandList>
-    </Command>
+        <CommandInput
+          ref={search}
+          placeholder={searchLabel}
+          value={query}
+          onValueChange={setQuery}
+        />
+        {readOnly && readOnlyReason ? (
+          <div className="px-3 py-1.5 text-xs text-muted-foreground">{readOnlyReason}</div>
+        ) : null}
+        <CommandList
+          animateHeight
+          className="max-h-[min(233px,60vh)] h-[min(var(--cmdk-list-height),233px,60vh)]"
+          // cmdk rows override inherited aria-disabled, so announce pending writes on the list too.
+          aria-busy={busy}
+          // Keep focus in search; model changes can remove or disable the clicked option.
+          onMouseDown={(event) => {
+            event.preventDefault()
+            search.current?.focus()
+          }}
+        >
+          <CommandEmpty>
+            {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
+          </CommandEmpty>
+          <NativeChatSessionOptionWriteGroup busy={busy}>
+            <CommandGroup>
+              {/* One keyed array, so a row moving between sections keeps its highlight. */}
+              {[
+                ...(cliUpdate
+                  ? needsUpdate.map((model) => (
+                      <NativeChatModelNeedsCliUpdateRow
+                        key={`cli-update:${model.id}`}
+                        model={model}
+                        update={cliUpdate}
+                      />
+                    ))
+                  : []),
+                ...sections.rows.map(renderChoice),
+                ...(sections.legacy?.rows ?? []).map(renderChoice),
+                <AgentPickerLegacyModelsToggle
+                  key="legacy-toggle"
+                  total={sections.legacy?.count ?? 0}
+                  expanded={legacyExpanded}
+                  selection="palette"
+                  onToggle={toggleLegacy}
+                />
+              ]}
+            </CommandGroup>
+          </NativeChatSessionOptionWriteGroup>
+        </CommandList>
+      </Command>
+    </div>
   )
 }

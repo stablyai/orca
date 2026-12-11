@@ -107,6 +107,8 @@ docs/**
 !docs/agents-md-refs/
 !docs/agents-md-refs/**
 !docs/mobile-terminal-shortcut-bar.md
+!docs/connectors/
+!docs/connectors/**
 
 .stably/*
 !.stably/docs/

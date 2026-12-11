@@ -2,6 +2,7 @@ import { normalizeFeatureTipIds } from '../../../../shared/feature-education/fea
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { chatHistoryDeletionUpdates } from '../../../../shared/settings/workspace-chat-history-settings'
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
@@ -14,10 +15,7 @@ import {
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipVariant
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import {
-  updateSettings as updateSettingsOperation,
-  type SettingsMutationOperations
-} from '../../applying-settings/settings-update'
+import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
 import { getPersistedUI } from '../../applying-settings/ui-state-read'
 import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
 import {
@@ -53,16 +51,25 @@ type ProfilePreferencesRuntime = Pick<
 >
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
+const chatHistorySwitches = [
+  'deleteOrcaChatsWithWorkspace',
+  'deleteAgentTranscriptsWithWorkspace'
+] as const
 type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
+  chatHistoryWrites: Record<(typeof chatHistorySwitches)[number], number>
 }
 
 export class ProfilePreferences {
   readonly [profilePreferencesContext]: ProfilePreferencesContext
 
   constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
-    this[profilePreferencesContext] = { runtime, scheduling }
+    this[profilePreferencesContext] = {
+      runtime,
+      scheduling,
+      chatHistoryWrites: { deleteOrcaChatsWithWorkspace: 0, deleteAgentTranscriptsWithWorkspace: 0 }
+    }
   }
 
   getSettings(): GlobalSettings {
@@ -93,20 +100,41 @@ export class ProfilePreferences {
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
-    return updateSettingsOperation(getSettingsMutationOperations(this), updates, options)
+    const { runtime, scheduling, chatHistoryWrites } = this[profilePreferencesContext]
+    return updateSettingsOperation(
+      {
+        state: runtime.state,
+        bumpLocalWorktreeScanGeneration,
+        removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+        scheduleSave: () => {
+          for (const key of chatHistorySwitches) {
+            if (key in updates || 'deleteChatHistoryWithWorkspace' in updates) {
+              chatHistoryWrites[key] += 1
+            }
+          }
+          scheduleSave(scheduling, ['settings'])
+        },
+        notifySettingsChanged: (changed, originWebContentsId) =>
+          notifySettingsChanged(this, changed, originWebContentsId)
+      },
+      updates,
+      options
+    )
   }
 
   async updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): Promise<GlobalSettings> {
-    const { runtime } = this[profilePreferencesContext]
+    const { runtime, chatHistoryWrites } = this[profilePreferencesContext]
     let changedUpdates: Partial<GlobalSettings> = {}
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
+      const chatHistoryKeys = Object.keys(chatHistoryDeletionUpdates(previous, updates))
+      const written = { ...chatHistoryWrites }
       changedUpdates = Object.fromEntries(
         Object.entries(next).filter(
           ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
@@ -115,16 +143,22 @@ export class ProfilePreferences {
       return {
         value: undefined,
         rollback: () => {
+          const rollbackKeys = new Set([...updateKeys, ...chatHistoryKeys])
+          for (const key of chatHistorySwitches) {
+            if (chatHistoryWrites[key] !== written[key]) {
+              rollbackKeys.delete(key)
+            }
+          }
           const currentEntries = new Map(Object.entries(runtime.state.settings))
           const nextEntries = new Map(Object.entries(next))
           const restoredUpdates: Record<string, unknown> = Object.fromEntries(
             Object.entries(previous).filter(
               ([key]) =>
-                updateKeys.has(key) && Object.is(currentEntries.get(key), nextEntries.get(key))
+                rollbackKeys.has(key) && Object.is(currentEntries.get(key), nextEntries.get(key))
             )
           )
           const restoredSettings = { ...runtime.state.settings, ...restoredUpdates }
-          for (const key of updateKeys) {
+          for (const key of rollbackKeys) {
             if (
               !previousEntries.has(key) &&
               Object.is(currentEntries.get(key), nextEntries.get(key))
@@ -132,6 +166,13 @@ export class ProfilePreferences {
               Reflect.deleteProperty(restoredSettings, key)
               restoredUpdates[key] = undefined
             }
+          }
+          if (chatHistoryKeys.length > 0) {
+            // A concurrent settings write can change either part during the disk wait.
+            restoredSettings.deleteChatHistoryWithWorkspace = chatHistoryDeletionUpdates(
+              restoredSettings,
+              { deleteOrcaChatsWithWorkspace: restoredSettings.deleteOrcaChatsWithWorkspace }
+            ).deleteChatHistoryWithWorkspace
           }
           createAgentModelCatalogSettingsExpiry(agentModelCatalogStore, runtime.state.settings)(
             restoredUpdates,
@@ -260,20 +301,6 @@ export function notifyUIChanged(owner: ProfilePreferences): void {
     } catch (error) {
       console.error('[preferences] UI change listener failed:', error)
     }
-  }
-}
-
-export function getSettingsMutationOperations(
-  owner: ProfilePreferences
-): SettingsMutationOperations {
-  return {
-    state: owner[profilePreferencesContext].runtime.state,
-    bumpLocalWorktreeScanGeneration,
-    removeRetainedBlob: (slot) =>
-      owner[profilePreferencesContext].runtime.protectedSecrets.removeRetainedBlob(slot),
-    scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling, ['settings']),
-    notifySettingsChanged: (updates, originWebContentsId) =>
-      notifySettingsChanged(owner, updates, originWebContentsId)
   }
 }
 

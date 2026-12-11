@@ -14,9 +14,9 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
-import { drainTelegramOutboxForBot } from './telegram-bridge-delivery'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
+import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
 
@@ -541,6 +541,7 @@ describe('TelegramBridge', () => {
       stateStore,
       getBot: () => bot,
       finishSlot: async () => undefined,
+      progress: new TelegramAnswerProgress(),
       onRetryAfter,
       now: () => FIXED_NOW_MS
     })

@@ -23,6 +23,7 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
+import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
@@ -148,9 +149,18 @@ export function scanAiVaultSessionsInService(
 
 export function resolveAiVaultSessionTitlesInService(
   requests: AiVaultSessionTitleRequest[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
 ): Promise<AiVaultSessionTitlesResult> {
-  return getSharedClient().request({ type: 'request', operation: 'titles', requests }, signal)
+  return getSharedClient().request(
+    {
+      type: 'request',
+      operation: 'titles',
+      requests,
+      ...(wslOpenCodeReaders ? { wslOpenCodeReaders } : {})
+    },
+    signal
+  )
 }
 
 export function listAiVaultSubagentSessionsInService(

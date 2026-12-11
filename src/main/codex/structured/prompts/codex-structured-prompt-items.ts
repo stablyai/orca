@@ -67,7 +67,7 @@ function boundNullablePromptText(value: string | null): string | null {
   return value === null ? null : boundJournalPromptText(value)
 }
 
-function boundPromptOptionLabel(value: string): string {
+function boundPromptOptionText(value: string): string {
   return boundInlineText(value, PROMPT_OPTION_LIMITS).text
 }
 
@@ -214,10 +214,12 @@ function questionOptions(
     const option = readParams(entry)
     const label = readString(option, 'label')
     if (label !== null) {
+      const description = readString(option, 'description')
       // Clients return option IDs; encode the question needed by Codex's answer map.
       mapped.push({
         id: encodeCodexJournalQuestionOptionId(questionId, label),
-        label: boundPromptOptionLabel(label)
+        label: boundPromptOptionText(label),
+        ...(description ? { description: boundPromptOptionText(description) } : {})
       })
     }
   }

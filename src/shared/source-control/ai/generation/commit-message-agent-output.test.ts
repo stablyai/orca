@@ -62,4 +62,22 @@ describe('agent failure excerpts', () => {
       `head ${emoji}${'e'.repeat(93)}… … ${'e'.repeat(130)}…`
     )
   })
+
+  it('falls back to stdout when stderr contains only ANSI control sequences', () => {
+    const esc = String.fromCharCode(27)
+    const bel = String.fromCharCode(7)
+    const csiOnly = `${esc}[?25l${esc}[2K\r${esc}[?25h`
+    const oscAndReset = `${esc}]0;agent${bel}${esc}[0m   \n`
+    const longAnsi = `${esc}[0m`.repeat(3000)
+
+    expect(excerptAgentFailureOutput('Error: Not authenticated. Run /login.', csiOnly)).toBe(
+      'Error: Not authenticated. Run /login.'
+    )
+    expect(excerptAgentFailureOutput('Invalid API key', oscAndReset)).toBe('Invalid API key')
+    expect(excerptAgentFailureOutput('Rate limit exceeded', longAnsi)).toBe('Rate limit exceeded')
+    expect(excerptAgentFailureOutput(`${esc}[0m  `, csiOnly)).toBeNull()
+    expect(excerptAgentFailureOutput('stdout error', `${esc}[31mFatal stderr error${esc}[0m`)).toBe(
+      'Fatal stderr error'
+    )
+  })
 })

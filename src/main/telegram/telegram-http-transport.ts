@@ -119,7 +119,12 @@ export class TelegramHttpTransport {
     return this.execute(method, { method: 'POST', body: form, signal: params.signal })
   }
 
-  async downloadFile(filePath: string, signal?: AbortSignal): Promise<Uint8Array> {
+  /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */
+  async downloadFile(
+    filePath: string,
+    signal?: AbortSignal,
+    maxBytes = TELEGRAM_MAX_INBOUND_FILE_BYTES
+  ): Promise<Uint8Array> {
     const clean = filePath.replace(/^\/+/, '')
     if (!clean || /\.\.|%2e/i.test(clean)) {
       throw new TelegramApiError({
@@ -148,11 +153,15 @@ export class TelegramHttpTransport {
       })
     }
     const contentLength = Number(response.headers.get('content-length') ?? '0')
-    if (contentLength > TELEGRAM_MAX_INBOUND_FILE_BYTES) {
+    if (contentLength > maxBytes) {
       await response.body?.cancel().catch(() => undefined)
       throw downloadTooLargeError()
     }
-    return readBoundedResponse(response, TELEGRAM_MAX_INBOUND_FILE_BYTES, signal)
+    return readBoundedResponse(
+      response,
+      Math.min(maxBytes, TELEGRAM_MAX_INBOUND_FILE_BYTES),
+      signal
+    )
   }
 
   private async execute<T>(method: string, init: RequestInit, timeoutMs?: number): Promise<T> {

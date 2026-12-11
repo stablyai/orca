@@ -271,14 +271,16 @@ export async function ensureLazyRelayClient(
   return ensurePromise
 }
 
-/** Disconnects all clients to lazy relay daemons without killing live relays on ordinary quit. */
+/** Disconnects all clients to lazy relay daemons without killing live relays on ordinary quit;
+ *  returns the current-protocol client it disconnected. */
 export async function shutdownLazyRelayClient(options?: {
   killDaemon?: boolean
   primaryRuntimeDir?: string | null
-}): Promise<void> {
+}): Promise<DaemonClient | null> {
   shutdownEpoch += 1
   lastShutdownKillDaemon = Boolean(options?.killDaemon)
   const clients = [...adoptedClients.entries()]
+  const currentClient = adoptedClients.get(PROTOCOL_VERSION) ?? null
   const handle = cachedHandle
   // Platforms that never launch a relay daemon have no cold one to find; skip their endpoint probes.
   const runtimeDir =
@@ -324,4 +326,5 @@ export async function shutdownLazyRelayClient(options?: {
     }
     await Promise.all(kills)
   }
+  return currentClient
 }

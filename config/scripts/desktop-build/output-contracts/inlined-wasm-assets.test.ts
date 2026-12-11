@@ -10,6 +10,7 @@ import {
   extractShikiOnigWasmBytes,
   transformPierreHighlighterWasmBytes
 } from '../../../build-plugins/inlined-wasm-assets'
+import { createPierreHighlightsCoreAliasPlugin } from '../../../build-plugins/pierre-highlights-core-alias'
 
 const require = createRequire(import.meta.url)
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d])
@@ -270,6 +271,48 @@ export { loadSyntaxLanguage } from './src/renderer/src/lib/syntax-highlighting/s
       for (const imp of chunk?.imports ?? []) {
         pending.push(imp)
       }
+    }
+  })
+
+  it('keeps top-level await out of the renderer highlighter and diff graph', async () => {
+    const virtualEntry = '\0virtual-renderer-diffs-highlights'
+    const result = await viteBuild({
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
+        createPierreHighlightsCoreAliasPlugin(),
+        {
+          name: 'virtual-renderer-diffs-highlights',
+          resolveId(id) {
+            return id === virtualEntry ? virtualEntry : null
+          },
+          load(id) {
+            if (id !== virtualEntry) {
+              return null
+            }
+            return `export { preloadHighlighter } from '@pierre/diffs'
+export { init, createHighlighter } from '@pierre/highlights/core'
+`
+          }
+        }
+      ],
+      build: {
+        write: false,
+        target: 'es2022',
+        minify: 'oxc',
+        rollupOptions: { input: virtualEntry, preserveEntrySignatures: 'strict' }
+      }
+    })
+    const chunks = (Array.isArray(result) ? result : [result])
+      .flatMap((entry) => ('output' in entry ? entry.output : []))
+      .filter((item) => item.type === 'chunk')
+    expect(chunks.length).toBeGreaterThan(0)
+    for (const chunk of chunks) {
+      // One top-level await turns off chunk merging for the whole renderer (64 -> 800+ boot chunks).
+      expect(chunk.code).not.toMatch(/\bawait\s+fetch\(/)
+      // The 397 KB highlights module stays a .wasm asset.
+      expect(chunk.code).not.toMatch(/AGFzbQ[A-Za-z0-9+/=]{100000}/)
     }
   })
 })

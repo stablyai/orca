@@ -1,6 +1,7 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
+import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
 import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
@@ -238,14 +239,8 @@ export function useSettingsPageEffects(
     } else if (settingsNavigationTarget.pane === 'general') {
       setGeneralSubPage(resolveGeneralSubPage(settingsNavigationTarget.sectionId))
     } else if (settingsNavigationTarget.pane === 'mcp-servers') {
-      const id = settingsNavigationTarget.sectionId
-      const host = runtimeTargetEnvironmentId(
-        settingsNavigationTarget.hostScope ?? settingsHostScope.target
-      )
       setMcpServerSubPage(
-        id
-          ? { id, title: translate('settings.mcpServers.serverFallbackTitle', 'MCP server'), host }
-          : null
+        mcpServerSubPageFromNavigation(settingsNavigationTarget, settingsHostScope.target)
       )
     }
     cancelSettingsListReveal()

@@ -7,6 +7,7 @@ import type {
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   RuntimeTargetUsageRead,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -32,6 +33,8 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview, force),
   fetchInactiveCodexAccounts: (force?: boolean): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts', force),
+  fetchInactiveAntigravityAccounts: (force?: boolean): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveAntigravityAccounts', force),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
   refreshKimi: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshKimi'),
   refreshCursor: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCursor'),
@@ -44,7 +47,7 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
-    providers: RuntimeTargetUsageProvider[],
+    providers: TargetUsageReadProvider[],
     explicit?: boolean
   ): Promise<RuntimeTargetUsageRead | null> =>
     ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),

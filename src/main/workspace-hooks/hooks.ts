@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
@@ -109,6 +110,10 @@ export function orcaYamlPath(repoPath: string): string {
 }
 
 export function loadHooks(repoPath: string): OrcaHooks | null {
+  // An offline bridge project's orca.yaml is reached only over 9P (slice 10): it has no hooks now.
+  if (wslBridgeOfflineDistroOfPath(repoPath)) {
+    return null
+  }
   const yamlPath = orcaYamlPath(repoPath)
   if (!existsSync(yamlPath)) {
     return null
@@ -124,6 +129,9 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 
 /** `loadHooks` off the main thread's sync fs: a missing or unreadable file is no hooks either way. */
 export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
+  if (wslBridgeOfflineDistroOfPath(repoPath)) {
+    return null
+  }
   try {
     return parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
   } catch {

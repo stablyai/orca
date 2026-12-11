@@ -7,7 +7,7 @@ import {
   resolveGitCommand
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
-import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import { baseGitProcessEnv } from './git-environment/git-process-env'
 import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -73,7 +73,7 @@ async function gitExecFileAsyncBufferInSpan(
         stdin: options.stdin,
         maxBuffer: options.maxBuffer,
         timeout: timeoutMs,
-        env: untranslatedGitOutputEnv(options.env),
+        env: baseGitProcessEnv(options.env),
         admissionTier: options.admissionTier,
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.

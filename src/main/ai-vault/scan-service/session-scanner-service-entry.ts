@@ -29,6 +29,7 @@ import {
   type CachedAiVaultSessionTitle
 } from '../session-titles/session-title-file-reader'
 import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
+import { mergeOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -96,6 +97,9 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
       return await sessionSearch.execute(request, controller.signal)
     }
     if (request.operation === 'titles') {
+      if (request.wslOpenCodeReaders) {
+        mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
+      }
       const requests = await resolveHostReadableAiVaultTitleRequests(
         request.requests,
         controller.signal
@@ -287,7 +291,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
   }
   if (raw?.type === 'wslDistroNote' && typeof raw.distro === 'string') {
     if (raw.kind === 'stopped') {
-      noteWslDistroMayHaveStopped(raw.distro)
+      noteWslDistroMayHaveStopped(raw.distro, { shellExit: raw.shellExit === true })
     } else {
       noteWslDistroWoken(raw.distro)
     }

@@ -1,5 +1,5 @@
 /** WSL bash wrapper readiness: one marker per pane, and one even when a profile execs another shell (#62268). */
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -12,6 +12,8 @@ const BASHES = ['bash', '/bin/bash'].filter(
 )
 
 const markerCount = (output: string): number => output.split(MARKER).length - 1
+// The guard arms only for startup files that mention exec; a redirection-only exec arms it harmlessly.
+const ARM_GUARD = 'exec 9>/dev/null\n'
 
 describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s)', (bash) => {
   let home: string
@@ -24,10 +26,16 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
     rmSync(home, { recursive: true, force: true })
   })
 
-  function run(profile: string, input: string, extraEnv: Record<string, string> = {}): string {
+  function run(
+    profile: string,
+    input: string,
+    extraEnv: Record<string, string> = {},
+    loginFile = '.bash_profile',
+    editRcfile: (rcfile: string) => string = (rcfile) => rcfile
+  ): string {
     const rcfile = join(home, 'rcfile')
-    writeFileSync(join(home, '.bash_profile'), profile)
-    writeFileSync(rcfile, getBashShellReadyRcfileContent())
+    writeFileSync(join(home, loginFile), profile)
+    writeFileSync(rcfile, editRcfile(getBashShellReadyRcfileContent()))
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
       HOME: home,
@@ -105,7 +113,7 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
     ['set x -T', 'FT-OFF']
   ])('leaves functrace as the profile set it: %j', (profileLine, expected) => {
     const output = run(
-      `${profileLine}\n`,
+      `${ARM_GUARD}${profileLine}\n`,
       'case $- in *T*) echo FT-ON;; *) echo FT-OFF;; esac\nexit 0\n',
       { WSL_DISTRO_NAME: 'Ubuntu' }
     )
@@ -132,9 +140,13 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
   })
 
   it('keeps running a profile and session that turn on extdebug', () => {
-    const output = run('shopt -s extdebug\necho PROFILE-DONE\n', 'echo TYPED-RAN\nexit 0\n', {
-      WSL_DISTRO_NAME: 'Ubuntu'
-    })
+    const output = run(
+      `${ARM_GUARD}shopt -s extdebug\necho PROFILE-DONE\n`,
+      'echo TYPED-RAN\nexit 0\n',
+      {
+        WSL_DISTRO_NAME: 'Ubuntu'
+      }
+    )
     expect(output).toContain('PROFILE-DONE')
     expect(output).toContain('TYPED-RAN')
     expect(markerCount(output)).toBe(1)
@@ -142,6 +154,7 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
 
   it('survives a profile tool that chains the previous DEBUG trap by its first word', () => {
     const profile = [
+      ARM_GUARD,
       `__prev=$(trap -p DEBUG | cut -d' ' -f3)`,
       `__prev=\${__prev//\\'/}`,
       '__tool_hook() { :; }',
@@ -158,6 +171,7 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
   it('keeps $_ for profile lines that reuse the previous argument', () => {
     writeFileSync(join(home, '.bash_aliases'), 'echo ALIASES-SOURCED\n')
     const profile = [
+      ARM_GUARD,
       'test -f "$HOME/.bash_aliases" && . "$_"',
       'mkdir -p "$HOME/made" && cd "$_" && echo "CD-INTO:$PWD"'
     ].join('\n')
@@ -166,6 +180,58 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
     expect(output).toMatch(/CD-INTO:.*\/made/)
     expect(output).not.toContain('__orca_exec_ready_guard')
     expect(markerCount(output)).toBe(1)
+  })
+
+  it('runs a WSL profile without exec with no DEBUG trap or functrace and one marker', () => {
+    writeFileSync(join(home, '.bashrc'), 'alias ll="ls -l" # executed for interactive shells\n')
+    const profile = [
+      '. "$HOME/.bashrc"',
+      'trap -p DEBUG',
+      'case $- in *T*) echo PROFILE-FT-ON;; *) echo PROFILE-FT-OFF;; esac'
+    ].join('\n')
+    // Host /etc startup files may mention exec; keep this pane's scan to the test's own files.
+    const output = run(
+      `${profile}\n`,
+      'exit 0\n',
+      { WSL_DISTRO_NAME: 'Ubuntu' },
+      '.bash_profile',
+      (rc) => rc.replaceAll('/etc/profile', join(home, 'etc-profile'))
+    )
+    expect(output).toContain('PROFILE-FT-OFF')
+    expect(output).not.toContain('__orca_exec_ready_guard')
+    expect(markerCount(output)).toBe(1)
+  })
+
+  it('marks readiness before an exec in ~/.profile when there is no ~/.bash_profile', () => {
+    const zsh = stubShell()
+    const output = run(`exec "${zsh}"\n`, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' }, '.profile')
+    expect(markerCount(output)).toBe(1)
+    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
+    expect(output).toContain('RAN:claude')
+  })
+
+  it('marks readiness before an exec in ~/.profile that ~/.bash_profile sources', () => {
+    const zsh = stubShell()
+    writeFileSync(join(home, '.profile'), `exec "${zsh}"\n`)
+    const output = run('. "$HOME/.profile"\n', 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
+    expect(markerCount(output)).toBe(1)
+    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
+    expect(output).toContain('RAN:claude')
+  })
+
+  it('marks readiness before an exec in an /etc/profile.d script', () => {
+    const zsh = stubShell()
+    const profileD = join(home, 'profile.d')
+    mkdirSync(profileD)
+    writeFileSync(join(profileD, 'shell.sh'), `exec "${zsh}"\n`)
+    // Stands in for /etc/profile, which sources profile.d; the scan reads the real path, so point it here.
+    const profile = `for f in "${profileD}"/*.sh; do . "$f"; done\n`
+    const output = run(profile, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' }, '.bash_profile', (rc) =>
+      rc.replaceAll('/etc/profile.d/', `${profileD}/`)
+    )
+    expect(markerCount(output)).toBe(1)
+    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
+    expect(output).toContain('RAN:claude')
   })
 
   it('leaves non-WSL bash panes without the exec guard', () => {

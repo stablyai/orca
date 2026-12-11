@@ -1,5 +1,6 @@
 import {
   closeCachedAntigravitySummaryDb,
+  queryCachedAntigravitySummaryTitles,
   queryCachedAntigravitySummaryWorkspaces
 } from '../../antigravity/session-scanner-antigravity-summaries-db-cache'
 import {
@@ -86,6 +87,10 @@ export async function handleOpenCodeSqliteRequest(
     if (request.kind === 'antigravity-summary-workspaces-close') {
       closeCachedAntigravitySummaryDb(request.dbPath)
       return { id: request.id, ok: true, value: null }
+    }
+    if (request.kind === 'antigravity-summary-titles') {
+      const value = queryCachedAntigravitySummaryTitles(request.dbPath, request.conversationIds)
+      return { id: request.id, ok: true, value }
     }
     if (request.kind === 'hermes-history') {
       return { id: request.id, ok: true, value: readHermesChatTranscript(request) }

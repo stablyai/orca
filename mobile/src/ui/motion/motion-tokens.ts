@@ -13,6 +13,12 @@ export const duration = {
   max: 300
 } as const
 
+// Endless loops, in ms: a spinner's turn and a skeleton's full pulse (there and back).
+export const loop = {
+  spin: 500,
+  pulse: 3000
+} as const
+
 // Cubic-bezier control points, for Easing.bezier(...curve) natively and cubic-bezier() on pages.
 // No ease-in: it starts slow, at the moment people watch.
 export const ease = {

@@ -102,6 +102,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return target !== null
   }
 
+  /** Re-settle a mailbox for restored-mail redrive and wait until its pass and any queued rerun finish. */
+  deliverRestoredForHandle(mailboxHandle: string): Promise<void> {
+    this.settledState.invalidate(mailboxHandle)
+    this.deliverForHandle(mailboxHandle)
+    return this.passes.whenIdle(mailboxHandle)
+  }
+
   /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
    *  isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {
@@ -125,11 +132,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
   statusChanged(sessionId: string, status: string | null): boolean {
-    return this.settledState.statusChanged(
-      sessionId,
-      status,
-      this.deps.host.currentFence(sessionId)
-    )
+    const fence = this.deps.host.currentFence(sessionId)
+    return this.settledState.statusChanged(sessionId, status, fence)
   }
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */

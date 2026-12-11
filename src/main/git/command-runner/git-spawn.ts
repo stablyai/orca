@@ -5,7 +5,7 @@ import { startGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
 import { resolveGitCommand } from './host-routing/git-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
-import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import { baseGitProcessEnv } from './git-environment/git-process-env'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { acquireGitAdmission } from './admission/git-subprocess-admission'
@@ -172,7 +172,7 @@ export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildP
     resolved.args,
     {
       ...spawnOptions,
-      env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env),
+      env: baseGitProcessEnv(spawnOptions.env ?? process.env),
       windowsHide: true,
       cwd: resolved.cwd
     },

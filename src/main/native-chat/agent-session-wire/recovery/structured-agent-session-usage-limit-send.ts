@@ -77,13 +77,14 @@ export async function sendUsageLimitContinue(args: {
     at
   }
   try {
+    const mutation = await usageLimitContinueMutation({
+      sessionId: id,
+      cut,
+      at,
+      expectedRuntimeFence: runtimeFence
+    })
     const result = await deps.send({
-      ...(await usageLimitContinueMutation({
-        sessionId: id,
-        cut,
-        at,
-        expectedRuntimeFence: runtimeFence
-      })),
+      ...mutation,
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
         const read = await cold.read(id)
@@ -102,6 +103,7 @@ export async function sendUsageLimitContinue(args: {
     })
     if (result.ok) {
       onAccepted?.()
+      void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {

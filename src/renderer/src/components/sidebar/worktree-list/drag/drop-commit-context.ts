@@ -54,7 +54,7 @@ export type WorktreeDropCommitContext = {
     pickedCopies: DraggedWorktreeCopies,
     parentIdentity: string
   ) => boolean
-  captureFolderRetention?: (
+  captureParentRetention?: (
     point: WorktreeReorderDropPoint | undefined,
     pickedCopies: DraggedWorktreeCopies,
     sourceGroupKey: string

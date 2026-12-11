@@ -206,6 +206,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
+  'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',

@@ -35,6 +35,7 @@ import {
   getOptionalRepoKind,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
@@ -192,7 +193,8 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatProjectHostSetupCreateResult)
   },
   'project setup-update': async ({ flags, client, cwd, json }) => {
-    const path = getOptionalStringFlag(flags, 'path')
+    // An explicitly empty --path must fail: the update would report success while keeping the old path.
+    const path = getPresentStringFlag(flags, 'path')
     const setupId = getRequiredStringFlag(flags, 'setup')
     const hostId = await getOptionalSetupHostId(flags, client)
     const args: ProjectHostSetupUpdateArgs = {

@@ -34,6 +34,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'chat-exists'; sessionId: string }
   | { kind: 'chat-copy-state'; sessionId: string }
   | { kind: 'message-chats'; messageId: string }
+  | { kind: 'chat-bytes'; sessionIds: readonly string[] }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
   | { kind: 'attachment-sessions'; uploadId: string }
@@ -68,6 +69,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
+  | { kind: 'chat-bytes'; bytes: [string, number][] }
   | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
   | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)
   | { kind: 'retired-heads'; heads: JournalRetiredHead[]; through: string | null }

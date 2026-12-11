@@ -143,6 +143,8 @@ export async function initializeAcpStructuredSession(
       ? null
       : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
   }
+  const openSession = <T>(openCwd: string, open: () => Promise<T>): Promise<T> =>
+    connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -151,7 +153,7 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await withAcpSessionOpen(launch, cwd, () =>
+          const opened = await openSession(cwd, () =>
             connection.start(
               {
                 cwd,
@@ -198,7 +200,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await withAcpSessionOpen(launch, launch.cwd, () =>
+    started = await openSession(launch.cwd, () =>
       connection.start(
         {
           cwd: launch.cwd,

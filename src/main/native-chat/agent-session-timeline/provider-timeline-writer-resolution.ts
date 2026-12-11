@@ -199,7 +199,8 @@ export function resolveProviderTimelineSettlement(
     if (!held || !item || !pendingPrompt(item.body)) {
       return []
     }
-    const cancelled = cancelledJournalPromptBody(item.body)
+    // Providers withdraw a request for an agent withdrawal, a Stop or their own exit alike.
+    const cancelled = cancelledJournalPromptBody(item.body, 'aborted')
     return cancelled
       ? [
           {

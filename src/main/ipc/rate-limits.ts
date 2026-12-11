@@ -3,6 +3,7 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import type {
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   UseClaudeResetGrantRequest
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
@@ -47,6 +48,9 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:fetchInactiveCodexAccounts', (_event, force?: boolean) =>
     rateLimits.fetchInactiveCodexAccountsOnOpen(force === true)
   )
+  ipc.handle('rateLimits:fetchInactiveAntigravityAccounts', (_event, force?: boolean) =>
+    rateLimits.fetchInactiveAntigravityAccountsOnOpen(force === true)
+  )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
   ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())
@@ -63,7 +67,7 @@ export function registerRateLimitHandlers(
     (
       _event,
       target: RateLimitRuntimeTarget,
-      providers: RuntimeTargetUsageProvider[],
+      providers: TargetUsageReadProvider[],
       explicit?: boolean
     ) =>
       rateLimits.readUsageForRuntimeTarget(

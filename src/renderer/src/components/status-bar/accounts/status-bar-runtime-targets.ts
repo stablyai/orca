@@ -32,6 +32,7 @@ export type CodexStatusSwitchGroup = {
 export type ClaudeStatusSwitchTarget = {
   usageAccountId?: string
   usableAccountId?: string | null
+  runsOnSystemDefault?: boolean
   detail?: string
   id: string | null
   label: string

@@ -22,7 +22,11 @@ import {
   readPairedFolderChildren,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
+import {
+  readWorkspaceCleanupTerminalActivity,
+  TERMINAL_ACTIVITY_BLOCKER
+} from './workspace-cleanup-terminal-activity'
+import { evaluateWithCleanupBlocker } from './workspace-cleanup-host-evidence'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
 import {
   createBotUsageLimitHoldChecker,
@@ -61,14 +65,10 @@ async function decideWorkspaceCleanup(
     workspace.ref.worktreeId,
     workspace.paneAgentStates
   )
-  if (terminals !== 'idle') {
+  const terminalBlocker = TERMINAL_ACTIVITY_BLOCKER[terminals]
+  if (terminalBlocker) {
     // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
-    const blocker = terminals === 'running' ? 'running-terminal' : 'terminal-liveness-unknown'
-    return evaluateWorkspaceCleanup(
-      { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
-      workspace.policy,
-      now
-    )
+    return evaluateWithCleanupBlocker(workspace.input, terminalBlocker, workspace.policy, now)
   }
   // Cold usage-limit reads run ONLY after every cheaper blocker and live terminal check passed.
   if (usageLimitChecker) {
@@ -78,9 +78,9 @@ async function decideWorkspaceCleanup(
       repo: workspace.repo
     })
     if (waitOutcome !== 'none') {
-      const blocker = waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified'
-      return evaluateWorkspaceCleanup(
-        { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
+      return evaluateWithCleanupBlocker(
+        workspace.input,
+        waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified',
         workspace.policy,
         now
       )
@@ -290,6 +290,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         workspace: entry.workspace,
         recheck: entry.evaluation,
         readAutomationIndex,
+        now: args.now,
         signal
       })
       if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {

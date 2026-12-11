@@ -69,8 +69,7 @@ async function connectCodexAppServer(
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised
       })
-  const reattached = relayed?.reattached === true
-  const keptInitialize = reattached ? keptInitializeResult(relayed.child) : null
+  const keptInitialize = relayed?.reattached === true ? keptInitializeResult(relayed.child) : null
   requestFloor = relayed?.child.attachResult?.maxClientRequestId ?? 0
 
   // A reattached agent already saw the last app's requests; new ids start above them.
@@ -287,10 +286,12 @@ async function connectCodexAppServer(
 
   let handshaking = false
   try {
-    // A spawn that failed has no pid; the handshake below reports why.
+    // A spawn that failed has no pid; its error is already recorded.
     await awaitProviderChildSpawn(child)
     if (child.pid !== undefined) {
       await handlers.onSpawned?.(child.pid)
+    } else if (terminalError) {
+      throw terminalError
     }
     if (initialize) {
       handshaking = true

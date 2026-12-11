@@ -33,8 +33,6 @@ export type MobileBotAvatarSource =
 export type MobileBotRowFacts = {
   botId: string
   avatar: MobileBotAvatarSource
-  /** The chats a folded row would list, once its chats are read. */
-  chatCount?: number
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus
   /** The row's dot: the bot's own turn only. */

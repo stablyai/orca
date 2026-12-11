@@ -70,12 +70,16 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
-/** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
- *  was sent nothing since: no new work met the limit. A stall reminder is no new cutoff. */
-function lastReportWasUsageLimit(
+// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
+const REPEATABLE_START_FAILURES = new Set(['providerStartFailed', 'startFailed', 'restartFailed'])
+
+/** This Dispatch's latest mail to its coordinator is its escalation of this same failure kind, and the
+ *  worker was sent nothing since: no new work met it. A stall reminder is no new cutoff. */
+function lastReportWasSameFailure(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
-  from: string
+  from: string,
+  failureKind: string
 ): boolean {
   const row = db.db
     .prepare(
@@ -85,20 +89,17 @@ function lastReportWasUsageLimit(
          FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
     )
     .get(dispatchReportMailbox(db, dispatch), from)
-  if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {
-    return false
-  }
-  const cutoff = escalationSequence(db, dispatch.id, row)
-  if (cutoff === undefined) {
-    return false
-  }
-  const sentSince = db.db
-    .prepare(
-      'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
-    )
-    // A background task's wake is no new work.
-    .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
-  return sentSince === undefined
+  const cutoff =
+    row?.kind === failureKind && row.dispatch === dispatch.id
+      ? escalationSequence(db, dispatch.id, row)
+      : undefined
+  // A background task's wake is no new work.
+  const mailSql =
+    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
+  return (
+    cutoff !== undefined &&
+    !db.db.prepare(mailSql).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
+  )
 }
 
 /** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
@@ -291,6 +292,8 @@ export async function escalateChatWorkerError(
           continue
         }
       }
+      const repeatKind =
+        kind && (limit?.continues || REPEATABLE_START_FAILURES.has(kind)) ? kind : undefined
       const report = (target: WorkerTurnStopDispatch) =>
         observeWorker(
           db,
@@ -300,7 +303,7 @@ export async function escalateChatWorkerError(
             fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
             legacyStopKey: `request:${request.kind}:${request.id}`,
             legacyReportId: chatWorkerErrorEscalationId(dispatch.id, request),
-            ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
+            ...(repeatKind && lastReportWasSameFailure(db, dispatch, from, repeatKind)
               ? { unreported: true as const }
               : {}),
             rest: { from, reason: 'errored', lastOutput: undefined, requestError }

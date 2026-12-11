@@ -18,6 +18,15 @@ import {
   refreshWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import {
+  assertWslBridgePathOnline,
+  WslBridgeOfflineError
+} from '../host-lifecycle/wsl-bridge-offline'
+
+export {
+  assertWslBridgePathOnline,
+  WslBridgeOfflineError
+} from '../host-lifecycle/wsl-bridge-offline'
 
 export {
   blockedWslDistroForPath,
@@ -94,6 +103,7 @@ export async function guardWslUncPathAccess<T>(
   access: () => Promise<T>,
   options: { wake?: boolean; wslDistro?: string | null } = {}
 ): Promise<T> {
+  assertWslBridgePathOnline(path)
   if (options.wake) {
     await refreshWslMappedDriveFromGate(path)
     const actStartedAt = performance.now()
@@ -152,6 +162,9 @@ export async function assertWslUncPathRunning(
   wslDistro?: string | null
 ): Promise<void> {
   const blocked = await blockedWslDistroForPath(path, wslDistro)
+  if (blocked?.state === 'offline') {
+    throw new WslBridgeOfflineError(blocked.distro)
+  }
   if (blocked?.state === 'stopped') {
     throw new WslDistroStoppedError(blocked.distro)
   }

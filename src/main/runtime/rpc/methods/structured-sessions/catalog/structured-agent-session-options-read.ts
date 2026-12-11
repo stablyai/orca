@@ -29,9 +29,48 @@ import {
   clientRequestsCommands,
   clientReadsOptionsWithoutModel
 } from '../structured-agent-session-policy'
-import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionCommandsResult,
+  AgentSessionModelCatalogResult,
+  AgentSessionSlashCommand
+} from '../../../../../../shared/agent-session/agent-session-wire'
+import {
+  boundPickerText,
+  PICKER_ARGUMENT_HINT_MAX_CHARS
+} from '../../../../../../shared/native-chat/input/composer/bound-picker-text'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+
+function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
+  const {
+    description: rawDescription,
+    argumentHint: rawHint,
+    unavailableReason: rawUnavailable,
+    path,
+    ...rest
+  } = command
+  const description = boundPickerText(rawDescription)
+  const argumentHint = boundPickerText(rawHint, PICKER_ARGUMENT_HINT_MAX_CHARS)
+  const unavailableReason = boundPickerText(rawUnavailable)
+  const keepPath =
+    command.kind === 'skill' ||
+    (command.name.startsWith('skill:') && command.name.length > 'skill:'.length)
+  return {
+    ...rest,
+    ...(description ? { description } : {}),
+    ...(argumentHint ? { argumentHint } : {}),
+    ...(keepPath && path ? { path } : {}),
+    ...(unavailableReason ? { unavailableReason } : {})
+  }
+}
+
+function projectCommandsReplyForMobile(
+  reply: AgentSessionCommandsResult
+): AgentSessionCommandsResult {
+  return reply.commands
+    ? { ...reply, commands: reply.commands.map(projectCommandForMobile) }
+    : reply
+}
 
 export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
@@ -55,11 +94,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: OptionsParams,
-    handler: async (params, ctx) =>
-      (await requireInstalledStructuredHost(ctx, params.sessionId)).readCommands(
-        params.sessionId,
-        clientRequestsCommands(ctx)
-      )
+    handler: async (params, ctx) => {
+      const reply = await (
+        await requireInstalledStructuredHost(ctx, params.sessionId)
+      ).readCommands(params.sessionId, clientRequestsCommands(ctx))
+      return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
+    }
   }),
   defineMethod({
     name: 'agentSession.options',

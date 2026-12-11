@@ -100,6 +100,18 @@ export function getPresentStringFlag(
   throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
 }
 
+// A present but blank selector (e.g. `--site "$UNSET"`) must fail, not fall back to the default.
+export function getPresentNonBlankStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | undefined {
+  const value = getPresentStringFlag(flags, name)?.trim()
+  if (value === '') {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return value
+}
+
 // A missing valued flag must fail: silently regenerating mutation IDs can submit prompts twice.
 export function rejectValuelessFlag(value: string | boolean | undefined, name: string): void {
   if (value === true) {
