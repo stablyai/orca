@@ -3,8 +3,18 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import type { JournalDomainImportHeader } from '../journal-domain-import'
 import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalWriterCommit } from '../journal-writer-changes'
+import type { JournalWriterEffect } from '../journal-writer-effects'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 import type { DeletedChat } from '../../chat-deletion/deleted-chats'
+
+const NON_INSERTING_PR_WATCH_EFFECTS = new Set([
+  'active',
+  'retire',
+  'delete-chats',
+  'end',
+  'delete-moved',
+  'delete-head'
+])
 
 /** Tracks startup-empty table flags captured during `records-install` to avoid spawning reader utility processes. */
 export class JournalStartupInstallCache {
@@ -26,9 +36,14 @@ export class JournalStartupInstallCache {
     return cached ?? null
   }
 
-  onEffects(effects: readonly { kind: string }[]): void {
-    if (effects.some((effect) => effect.kind === 'pr-watch')) {
-      this.prWatchEmpty = false
+  onEffects(effects: readonly JournalWriterEffect[]): void {
+    for (const effect of effects) {
+      if (
+        effect.kind === 'pr-watch' &&
+        !NON_INSERTING_PR_WATCH_EFFECTS.has(effect.operation.kind)
+      ) {
+        this.prWatchEmpty = false
+      }
     }
   }
 
