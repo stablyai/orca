@@ -52,7 +52,8 @@ export class LarkHostService {
     this.deps = deps
     this.isEnabled = deps.isEnabled ?? larkConnectorOn
     this.credentialStore =
-      deps.credentialStore ?? new LarkCredentialStore(defaultLarkCredentialStorePath())
+      deps.credentialStore ??
+      new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
     this.bridge = new LarkBridge({
