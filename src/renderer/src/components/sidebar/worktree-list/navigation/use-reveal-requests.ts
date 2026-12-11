@@ -19,8 +19,7 @@ import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import { isRepoHiddenFromProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { getRepoIdsFromHeaderRowKey } from './reveal-ancestors'
+import { getFilterHiddenProjectRevealWorkspace } from './filter-hidden-project-reveal'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
@@ -99,21 +98,14 @@ export function useSidebarRevealRequests(args: {
         if (approvedProjectReveal.current === pendingRevealSidebarRow) {
           return
         }
-        const repoIds = getRepoIdsFromHeaderRowKey(rowKey, repoMap, projectGrouping)
-        // A workspace that already passes filters only needs its collapsed ancestors unfolded.
-        if (
-          repoIds.length === 0 ||
-          visibleWorktrees.some((worktree) => repoIds.includes(worktree.repoId))
-        ) {
-          return
-        }
-        const worktree = worktrees.find(
-          (candidate) =>
-            !candidate.isArchived &&
-            repoIds.includes(candidate.repoId) &&
-            !isRepoHiddenFromProjects(repoMap.get(candidate.repoId))
-        )
-        if (!worktree) {
+        const hiddenProjectWorkspace = getFilterHiddenProjectRevealWorkspace({
+          rowKey,
+          repoMap,
+          projectGrouping,
+          visibleWorktrees,
+          worktrees
+        })
+        if (!hiddenProjectWorkspace) {
           return
         }
         // Stop the missing-row retries while the user decides whether to widen the filters.
@@ -143,7 +135,14 @@ export function useSidebarRevealRequests(args: {
             ) {
               return
             }
-            revealWorkspaceFilters(worktree)
+            const latest = latestArgs.current
+            // Filters or workspaces may have changed while the dialog was open; widen for the current target.
+            const latestHiddenProjectWorkspace = latest.hasFilters
+              ? getFilterHiddenProjectRevealWorkspace({ ...latest, rowKey })
+              : null
+            if (latestHiddenProjectWorkspace) {
+              revealWorkspaceFilters(latestHiddenProjectWorkspace)
+            }
             revealSidebarRow(rowKey, {
               behavior: pendingRevealSidebarRow.behavior,
               highlight: pendingRevealSidebarRow.highlight === true
