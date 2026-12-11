@@ -537,6 +537,64 @@ describe('closeFinishedBotChat', () => {
     expect(place()).toBe('closed')
   })
 
+  it.each([
+    { lastState: 'loaded', unload: false },
+    { lastState: 'unloaded', unload: true }
+  ])(
+    'keeps a $lastState review task chat if a person follows up before the serialized close',
+    async ({ unload }) => {
+      const realNow = Date.now
+      const shift = HOST_TEST_NOW + 3 * 60 * 60 * 1000 - realNow()
+      const later = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift)
+      onTestFinished(() => later.mockRestore())
+      const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+      await background(r)
+      addDoneItem(store, bot.id, TASK_CHAT, 'Review PR #29', HOST_TEST_NOW + 60_000)
+      const close = r.host.close.bind(r.host)
+      let loadedAtAdmission: boolean | undefined
+      const raced = vi.spyOn(r.host, 'close').mockImplementationOnce(async (...args) => {
+        // The early "latest person send" read already passed. Let a real journal send and its turn
+        // settle before entering the close lane, so the ordinary idle guard sees no running work.
+        await r.settleAccepted(await r.workingSend(), 'new-review-follow-up')
+        await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+        if (unload) {
+          await r.host.releaseIdleSession(TASK_CHAT)
+        }
+        loadedAtAdmission = r.host.hasSession(TASK_CHAT)
+        return close(...args)
+      })
+      onTestFinished(() => raced.mockRestore())
+
+      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+      expect(raced).toHaveBeenCalledTimes(1)
+      expect(loadedAtAdmission).toBe(!unload)
+      expectTabPlace(TASK_CHAT, 'background')
+    }
+  )
+
+  it('keeps an unloaded review task chat when the admission journal read fails', async () => {
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT, 'Review PR #29')
+    await r.host.releaseIdleSession(TASK_CHAT)
+    expect(r.host.hasSession(TASK_CHAT)).toBe(false)
+
+    const readers = r.host.deps.journalDatabase.readers
+    const point = readers.point.bind(readers)
+    let personReads = 0
+    const read = vi.spyOn(readers, 'point').mockImplementation((request, ...options) => {
+      if (request.operation.kind === 'latest-person-accepted-at' && ++personReads === 2) {
+        return Promise.reject(new Error('journal became unavailable'))
+      }
+      return point(request, ...options)
+    })
+    onTestFinished(() => read.mockRestore())
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(personReads).toBe(2)
+    expectTabPlace(TASK_CHAT, 'background')
+  })
+
   it('closes a finished task chat after the mail turn its owner close starts', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)

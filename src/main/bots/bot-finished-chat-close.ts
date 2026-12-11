@@ -267,7 +267,8 @@ export async function closeIdleFinishedChat(
   }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
-    admitClose: (work) => work.state === 'idle' && recheck()
+    admitClose: (work) => work.state === 'idle' && recheck(),
+    keepPersonInputAfter: taskClosedAt ?? undefined
   })
   return outcome.stopped
 }

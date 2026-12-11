@@ -46,6 +46,8 @@ export type StructuredAgentSessionCloseOptions = {
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  /** With admitClose, an accepted person send after this cut-off keeps the chat open. */
+  keepPersonInputAfter?: number
   /** Worker auto-release can close a held tab after its Keep open countdown. */
   closesHeldTab?: true
   /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
@@ -81,21 +83,16 @@ export async function closeStructuredAgentSessionChild(
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
   const wasStarting = startingOrWindingDown()
   let admitted = admitClose === undefined
+  const guardAdmission = (work: StructuredAgentSessionCloseWork): boolean => {
+    admitted =
+      (options.closesHeldTab === true ||
+        !isHeldInChatTab(host.deps.store, sessionId, options.runtime)) &&
+      admitClose?.(work) === true
+    return admitted
+  }
   let closeFailure: string | undefined
   try {
-    await host.close(
-      sessionId,
-      'evict',
-      admitClose
-        ? (work) => {
-            admitted =
-              (options.closesHeldTab === true ||
-                !isHeldInChatTab(host.deps.store, sessionId, options.runtime)) &&
-              admitClose(work)
-            return admitted
-          }
-        : undefined
-    )
+    await host.close(sessionId, 'evict', admitClose && guardAdmission, options.keepPersonInputAfter)
   } catch (error) {
     closeFailure = error instanceof Error ? error.message : String(error)
   } finally {
