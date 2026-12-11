@@ -24,8 +24,14 @@ beforeEach(async () => {
 })
 
 type Settings = typeof NativeChatTextSettings
-/** What a build of any age can leave under the key; `v` and `font` are absent on some. */
-type SavedText = { size: number; font?: string; lineSpacing: string; v?: number }
+/** What a build of any age can leave under the key; `v`, `font` and `pinchToResize` are absent on some. */
+type SavedText = {
+  size: number
+  font?: string
+  lineSpacing: string
+  pinchToResize?: boolean
+  v?: number
+}
 
 // Reopening resets module state while retaining storage within the same case.
 async function open(saved?: SavedText) {
@@ -245,6 +251,24 @@ describe('native chat text settings: font', () => {
     expect(page.shown().font).toBe('system')
     await page.settings.updateNativeChatTextSettings({ size: 16 })
     expect(await page.stored()).toEqual({ size: 16, font: 'system', lineSpacing: 'default', v: 2 })
+  })
+})
+
+describe('native chat text settings: pinch to resize', () => {
+  it('is on by default, stays off across later changes and a reopen, and on again saves nothing', async () => {
+    const page = await open()
+    expect(page.shown().pinchToResize).toBe(true)
+
+    await page.settings.updateNativeChatTextSettings({ pinchToResize: false })
+    await page.settings.updateNativeChatTextSettings({ size: 18 })
+    const saved = { size: 18, lineSpacing: 'default', pinchToResize: false, v: 2 }
+    expect(await page.stored()).toEqual(saved)
+
+    const reopened = await open(saved)
+    expect(reopened.shown().pinchToResize).toBe(false)
+    await reopened.settings.updateNativeChatTextSettings({ pinchToResize: true })
+    expect(reopened.shown().pinchToResize).toBe(true)
+    expect(await reopened.stored()).toEqual({ size: 18, lineSpacing: 'default', v: 2 })
   })
 })
 

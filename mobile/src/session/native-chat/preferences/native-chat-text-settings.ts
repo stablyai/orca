@@ -22,6 +22,8 @@ export type NativeChatTextSettings = {
   size: number
   font: NativeChatFont
   lineSpacing: NativeChatLineSpacing
+  /** Whether a pinch in a chat changes the size. */
+  pinchToResize: boolean
 }
 
 export const NATIVE_CHAT_TEXT_SIZE_MIN = 11
@@ -43,7 +45,8 @@ export function defaultNativeChatTextSettings(): NativeChatTextSettings {
   return {
     size: tablet ? TABLET_TEXT_SIZE : BASE_TEXT_SIZE,
     font: DEFAULT_FONT,
-    lineSpacing: 'default'
+    lineSpacing: 'default',
+    pinchToResize: true
   }
 }
 
@@ -76,6 +79,7 @@ function parseSettings(raw: string | null): StoredSettings | null {
   const size = 'size' in parsed ? parsed.size : undefined
   const font = 'font' in parsed && isNativeChatFont(parsed.font) ? parsed.font : null
   const lineSpacing = 'lineSpacing' in parsed ? parsed.lineSpacing : undefined
+  const pinchToResize = 'pinchToResize' in parsed ? parsed.pinchToResize : undefined
   const fallback = defaultNativeChatTextSettings()
   return {
     settings: {
@@ -84,7 +88,8 @@ function parseSettings(raw: string | null): StoredSettings | null {
       lineSpacing:
         lineSpacing === 'compact' || lineSpacing === 'default' || lineSpacing === 'relaxed'
           ? lineSpacing
-          : fallback.lineSpacing
+          : fallback.lineSpacing,
+      pinchToResize: typeof pinchToResize === 'boolean' ? pinchToResize : fallback.pinchToResize
     },
     font
   }
@@ -94,7 +99,12 @@ type Snapshot = { settings: NativeChatTextSettings; stored: boolean }
 
 // The phone default until the first storage read, which measures the screen; importing never does.
 let snapshot: Snapshot = {
-  settings: { size: BASE_TEXT_SIZE, font: DEFAULT_FONT, lineSpacing: 'default' },
+  settings: {
+    size: BASE_TEXT_SIZE,
+    font: DEFAULT_FONT,
+    lineSpacing: 'default',
+    pinchToResize: true
+  },
   stored: false
 }
 // A change made while a read is in flight wins over that older read.
@@ -111,7 +121,8 @@ function adopt(settings: NativeChatTextSettings | null): void {
     snapshot.stored === stored &&
     held.size === next.size &&
     held.font === next.font &&
-    held.lineSpacing === next.lineSpacing
+    held.lineSpacing === next.lineSpacing &&
+    held.pinchToResize === next.pinchToResize
   ) {
     return
   }
@@ -169,13 +180,16 @@ const hydration = reloadNativeChatTextSettings().then(() => {
   hydrated = true
 })
 
+// Pinch is on unless turned off, so only `false` is written.
 function serialize(settings: NativeChatTextSettings, font: NativeChatFont | null): string {
-  const { size, lineSpacing } = settings
-  return JSON.stringify(
-    font === null
-      ? { size, lineSpacing, v: SETTINGS_VERSION }
-      : { size, font, lineSpacing, v: SETTINGS_VERSION }
-  )
+  const { size, lineSpacing, pinchToResize } = settings
+  return JSON.stringify({
+    size,
+    ...(font === null ? {} : { font }),
+    lineSpacing,
+    ...(pinchToResize ? {} : { pinchToResize }),
+    v: SETTINGS_VERSION
+  })
 }
 
 function persist(

@@ -62,6 +62,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const { defaultView, setDefaultView } = useMobileDefaultSessionViewPreference()
   const chatDefault = defaultView === 'chat'
   const label = t('settings.nativeChatSettingsScreen.openInChat', 'Open agent sessions in chat')
+  const pinchLabel = t('settings.nativeChatText.pinchToResize', 'Pinch to resize')
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
@@ -84,10 +85,11 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
         <SettingsSection
           first
           title={t('settings.nativeChatText.heading', 'Text')}
-          footer={t(
-            'settings.nativeChatText.footer',
-            'Pinch in a chat to change it; it saves here.'
-          )}
+          footer={
+            settings.pinchToResize
+              ? t('settings.nativeChatText.footer', 'Pinch in a chat to change it; it saves here.')
+              : undefined
+          }
         >
           <StackedRow
             key="size"
@@ -125,6 +127,20 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
+          <ListRow
+            key="pinch"
+            title={pinchLabel}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={pinchLabel}
+                value={settings.pinchToResize}
+                onValueChange={(pinchToResize) =>
+                  void updateNativeChatTextSettings({ pinchToResize })
+                }
+                testID="chat-text-pinch"
+              />
+            }
+          />
         </SettingsSection>
 
         <SettingsSection
