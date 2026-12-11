@@ -4,6 +4,7 @@ import type { GiteaRepoRef } from '../repository-ref'
 import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from './gitea-api-url'
 import { z } from 'zod'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 
 // Shared Gitea REST plumbing used by both the pull-request client and the
 // issue/task-source operations: resolves the API base + token for a repo
@@ -83,7 +84,7 @@ export async function giteaGetJsonAtBase<T>(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   try {
-    const response = await fetch(giteaApiUrl(baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(giteaApiUrl(baseUrl, path, options.searchParams), {
       headers: { Accept: 'application/json', ...authHeaders(options.token ?? null) },
       redirect: redirectPolicy(options.token ?? null),
       signal: controller.signal
@@ -158,11 +159,14 @@ export async function giteaRepoGetText(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   try {
-    const response = await fetch(giteaApiUrl(auth.apiBaseUrl, path, options.searchParams), {
-      headers: authHeaders(auth.token),
-      redirect: redirectPolicy(auth.token),
-      signal: controller.signal
-    })
+    const response = await mainSessionFetch(
+      giteaApiUrl(auth.apiBaseUrl, path, options.searchParams),
+      {
+        headers: authHeaders(auth.token),
+        redirect: redirectPolicy(auth.token),
+        signal: controller.signal
+      }
+    )
     if (!response.ok) {
       await cancelUnreadResponseBody(response)
       return null
@@ -206,7 +210,7 @@ export async function giteaRepoWrite<T>(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), init.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   try {
-    const response = await fetch(giteaApiUrl(auth.apiBaseUrl, path), {
+    const response = await mainSessionFetch(giteaApiUrl(auth.apiBaseUrl, path), {
       method: init.method,
       headers: {
         Accept: 'application/json',
