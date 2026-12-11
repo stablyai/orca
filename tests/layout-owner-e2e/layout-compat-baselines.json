@@ -2306,7 +2306,7 @@
     },
     "old-desktop-on-new-server.layout-owner": {
       "linux": {
-        "oldDesktopVersion": "1.4.280",
+        "oldDesktopVersion": "1.4.304",
         "steps": [
           {
             "step": "paired, workspace not opened",
@@ -2597,7 +2597,7 @@
     },
     "old-desktop-on-new-server.orcad.layout-owner": {
       "linux": {
-        "oldDesktopVersion": "1.4.280",
+        "oldDesktopVersion": "1.4.304",
         "steps": [
           {
             "step": "paired, workspace not opened",
@@ -3824,7 +3824,7 @@
                   "tab": "tab1",
                   "leaf": "leaf2",
                   "pty": "pty@@2",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.5,
@@ -3892,7 +3892,7 @@
                   "tab": "tab1",
                   "leaf": "leaf2",
                   "pty": "pty@@2",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.8,
@@ -3946,7 +3946,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "pty@@1",
-                  "title": "host-made",
+                  "title": "renamed-pane",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.8,
@@ -3960,7 +3960,7 @@
                   "tab": "tab1",
                   "leaf": "leaf2",
                   "pty": "pty@@2",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.8,
@@ -4014,7 +4014,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "pty@@1",
-                  "title": "host-made",
+                  "title": "renamed-pane",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.8,
@@ -4028,7 +4028,7 @@
                   "tab": "tab1",
                   "leaf": "leaf2",
                   "pty": "pty@@2",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.8,

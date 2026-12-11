@@ -30,8 +30,46 @@ export const PR_E2E_SOURCE_ROUTES = [
       /^(?:src\/(?:main|shared)\/(?:window|runtime\/window-ownership|window-ownership)\/|src\/main\/ipc\/(?:session\.ts|pty\/delivery\/pty-window-holder)|src\/renderer\/src\/(?:lib\/workspace\/ownership|runtime\/window-ownership|components\/window-ownership|app-shell\/chrome\/WorkspaceWindowHeader|components\/sidebar\/chrome\/ProjectWindowHeader)|tests\/e2e\/golden-journeys\/(?:golden-multi-window\.spec\.ts|helpers\/multi-window-golden-assertions\.ts))/.test(
         file
       )
+  },
+  {
+    id: 'workspace-layout.empty-split-groups',
+    specs: ['tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts'],
+    // Covers held empty split groups across reloads, relaunches, sleep/wake, and downgrade reads.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/shared\/workspace-layout\/(?:tab-groups|commands|persistence)\/|src\/main\/persistence\/terminal-topology\/|src\/main\/runtime\/terminal\/surface\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|store\/slices\/tabs)\/|tests\/layout-owner-e2e\/(?:empty-split-group-lifecycle\.spec\.ts|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+        file
+      )
+  },
+  {
+    id: 'workspace-layout.paired-compat',
+    specs: [
+      'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
+      'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
+    ],
+    // Covers paired-server layout frames, upgrade/downgrade handover, cold reboot recovery, and older client compatibility.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|profile-state\/(?:backup|startup)\/|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|lib\/workspace\/persistence)\/|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+        file
+      )
   }
 ]
+
+const ORCAD_E2E_SPEC_PATTERN =
+  /^tests\/layout-owner-e2e\/(?:.*orcad.*|workspace-layout-oracle-headless|server-layout-owner-isolation|layout-compat-(?:new-desktop-on-old-server|old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
+
+const OLD_RELEASE_E2E_SPECS = new Set([
+  'tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts',
+  'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
+  'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+  'tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts',
+  'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
+  'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
+])
 
 export function selectPrE2eSpecs(
   changedPaths,
@@ -42,7 +80,9 @@ export function selectPrE2eSpecs(
     ? changedPaths.filter((file) => file !== DAEMON_INIT_TEST_SUPPORT)
     : changedPaths
   // A changed spec always runs itself.
-  const specs = new Set(changedPaths.filter((file) => /^tests\/e2e\/.+\.spec\.ts$/.test(file)))
+  const specs = new Set(
+    changedPaths.filter((file) => /^tests\/(?:e2e|layout-owner-e2e)\/.+\.spec\.ts$/.test(file))
+  )
   for (const route of PR_E2E_SOURCE_ROUTES) {
     const matchedFiles = routePaths.filter(route.matches)
     if (matchedFiles.length === 0) {
@@ -63,6 +103,26 @@ export function hasWslSourceChange(changedPaths) {
     (candidate) => candidate.id === 'terminal.windows-wsl-launch-and-paste'
   )
   return changedPaths.some(route.matches)
+}
+
+export function needsOrcadForPrE2e(changedPaths, options = {}) {
+  return selectPrE2eSpecs(changedPaths, undefined, options).some((spec) =>
+    ORCAD_E2E_SPEC_PATTERN.test(spec)
+  )
+}
+
+export function needsOldReleaseForPrE2e(changedPaths, options = {}) {
+  return selectPrE2eSpecs(changedPaths, undefined, options).some((spec) =>
+    OLD_RELEASE_E2E_SPECS.has(spec)
+  )
+}
+
+export function needsLayoutCacheOracleForPrE2e(changedPaths, options = {}) {
+  return selectPrE2eSpecs(changedPaths, undefined, options).some(
+    (spec) =>
+      spec.startsWith('tests/layout-owner-e2e/') ||
+      spec === 'tests/e2e/golden-journeys/golden-multi-window.spec.ts'
+  )
 }
 
 /** A route naming a deleted spec fails every later PR that touches its sources, so refuse it here. */
@@ -101,6 +161,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(`${shouldRunReusablePrE2e(changedPaths, options)}\n`)
   } else if (process.argv.includes('--wsl-source')) {
     process.stdout.write(`${hasWslSourceChange(changedPaths)}\n`)
+  } else if (process.argv.includes('--needs-orcad')) {
+    process.stdout.write(`${needsOrcadForPrE2e(changedPaths, options)}\n`)
+  } else if (process.argv.includes('--needs-old-release')) {
+    process.stdout.write(`${needsOldReleaseForPrE2e(changedPaths, options)}\n`)
+  } else if (process.argv.includes('--layout-cache-oracle')) {
+    process.stdout.write(`${needsLayoutCacheOracleForPrE2e(changedPaths, options)}\n`)
   } else {
     const specs = selectPrE2eSpecs(changedPaths, (message) => console.error(message), options)
     process.stdout.write(`${JSON.stringify(specs)}\n`)
