@@ -1,4 +1,5 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -135,6 +136,15 @@ export async function prepareRuntimePtySpawn(
     }
   }
   ctx.env = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
+  // After the selection's patch: a pinned terminal keeps its own Claude folder over it.
+  const pinned = applyClaudeAccountPinEnv(
+    ctx.env,
+    !args.connectionId && ctx.codexSelectionTarget.runtime === 'host'
+  )
+  ctx.env = pinned.env
+  if (pinned.envToDelete.length > 0) {
+    args.envToDelete = [...(args.envToDelete ?? []), ...pinned.envToDelete]
+  }
   ctx.requestedAgentTeamsPath = ctx.env?.ORCA_AGENT_TEAMS_TEAM_ID
     ? ctx.env[resolvePathEnvKey(ctx.env, process.platform)]
     : undefined
