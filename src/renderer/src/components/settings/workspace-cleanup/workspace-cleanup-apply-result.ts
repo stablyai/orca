@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate as t } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
@@ -168,6 +169,7 @@ export async function applyWorkspaceCleanupRules({
   publish(copy.title, {
     id,
     description: copy.description,
+    classNames: TRAILING_ACTIONS_CLASS_NAMES,
     action:
       result?.status !== 'not-saved'
         ? {

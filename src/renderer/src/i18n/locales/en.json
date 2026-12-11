@@ -34145,9 +34145,9 @@
       "notSavedDescription": "Nothing was deleted and your rules weren't changed.",
       "notSavedTitle": "Couldn't turn on auto-cleanup",
       "partialError": "{{summary}}. Your rules are on, and the next run will try the rest.",
+      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>.",
       "unknownDescription": "Check Workspace Cleanup in Settings for what was deleted.",
       "unknownTitle": "Cleanup may still be running",
-      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>.",
       "title": "Automatic workspace cleanup"
     },
     "removal": {
