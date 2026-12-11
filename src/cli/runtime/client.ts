@@ -229,8 +229,9 @@ export class RuntimeClient {
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
       const response = await this.call<RuntimeStatus>('status.get')
-      this.remoteCompat.noteVerifiedStatus(response.result)
-      const graphState = response.result.graphStatus
+      const status = response.result
+      this.remoteCompat.noteVerifiedStatus(status)
+      const graphState = status.graphStatus
       return {
         id: response.id,
         ok: true,
@@ -239,21 +240,19 @@ export class RuntimeClient {
             kind: 'environment',
             environment: this.environmentSelector ?? 'pairing-code'
           },
-          app: projectRemoteAppStatus(response.result),
+          app: projectRemoteAppStatus(status),
           runtime: {
             state: graphState === 'ready' ? 'ready' : 'graph_not_ready',
             reachable: true,
-            connectionState: runtimeHostConnectionState({
-              hasStatusEntry: true,
-              status: response.result
-            }),
-            runtimeId: response.result.runtimeId,
-            ...(response.result.appVersion ? { appVersion: response.result.appVersion } : {}),
-            ...(response.result.remoteUpdateSupport
-              ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
+            connectionState: runtimeHostConnectionState({ hasStatusEntry: true, status }),
+            runtimeId: status.runtimeId,
+            ...(status.appVersion ? { appVersion: status.appVersion } : {}),
+            ...(status.remoteUpdateSupport
+              ? { remoteUpdateSupport: status.remoteUpdateSupport }
               : {}),
-            ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
-            ...(response.result.degradations ? { degradations: response.result.degradations } : {})
+            ...(status.updateStatus ? { updateStatus: status.updateStatus } : {}),
+            ...(status.capabilities ? { capabilities: status.capabilities } : {}),
+            ...(status.degradations ? { degradations: status.degradations } : {})
           },
           graph: {
             state: graphState

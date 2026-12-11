@@ -7,6 +7,7 @@ import type { AgentSenderPublicationDelta } from '../../orchestration/mailbox/ag
 import type { MobileProjectSectionCatalog } from '../../sidebar-list/catalog/mobile-project-sections-contract'
 import type { AgentStatusOrchestrationContext } from '../../agent-status/contracts/agent-status-types'
 import type { RemoteServerUpdateSupport } from '../host-catalog/remote-server-update'
+import type { UpdateStatus } from '../../updater/update-status-types'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../control/remote-runtime-shared-control-types'
 import type { RuntimeHostConnectionState } from '../host-status/runtime-host-connection-state'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -92,6 +93,7 @@ export type RuntimeStatus = {
   degradations?: RuntimeDegradation[]
   appVersion?: string
   remoteUpdateSupport?: RemoteServerUpdateSupport
+  updateStatus?: UpdateStatus
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   hostPlatform?: NodeJS.Platform
   /** Optional display name reported by the answering runtime. */
@@ -132,6 +134,7 @@ export type CliStatusResult = {
     runtimeId: string | null
     appVersion?: string
     remoteUpdateSupport?: RemoteServerUpdateSupport
+    updateStatus?: UpdateStatus
     capabilities?: RuntimeCapability[]
     degradations?: RuntimeDegradation[]
   }
