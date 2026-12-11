@@ -33,6 +33,18 @@ export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
   clearPredecessors: Map<string, Set<string>>
 }
 
+// Store commits replace rows, so their views can be shared for the lifetime of each row.
+const conversationViews = new WeakMap<AgentSessionRecord, AgentSessionConversationView>()
+
+function conversationViewFor(record: AgentSessionRecord): AgentSessionConversationView {
+  let view = conversationViews.get(record)
+  if (view === undefined) {
+    view = agentSessionConversationView(record)
+    conversationViews.set(record, view)
+  }
+  return view
+}
+
 export function heldAgentSessionIds(state: AgentSessionStoreState): string[] {
   return [...state.records.keys(), ...state.unreadableRecords.keys()]
 }
@@ -43,7 +55,7 @@ export function getAgentSessionConversation(
 ): AgentSessionConversationView | null {
   const record = state.records.get(id)
   return record
-    ? agentSessionConversationView(record)
+    ? conversationViewFor(record)
     : (state.unreadableRecords.get(id)?.conversation ?? null)
 }
 
@@ -54,8 +66,21 @@ export function hasAgentSessionConversation(state: AgentSessionStoreState, id: s
 export function listAgentSessionConversations(
   state: AgentSessionStoreState
 ): AgentSessionConversationView[] {
+  return projectAgentSessionConversations(state, conversationViewFor)
+}
+
+export function listUncachedAgentSessionConversations(
+  state: AgentSessionStoreState
+): AgentSessionConversationView[] {
+  return projectAgentSessionConversations(state, agentSessionConversationView)
+}
+
+function projectAgentSessionConversations(
+  state: AgentSessionStoreState,
+  project: (record: AgentSessionRecord) => AgentSessionConversationView
+): AgentSessionConversationView[] {
   return [...state.records.values()]
-    .map(agentSessionConversationView)
+    .map(project)
     .concat(
       [...state.unreadableRecords.values()].flatMap((row) =>
         row.conversation ? [row.conversation] : []

@@ -14,7 +14,7 @@ import {
   forkMobileStructuredAgentSession
 } from './native-chat/agent-session/mobile-structured-agent-session-launch'
 import {
-  AGENT_LAUNCH_UNCONFIRMED_MESSAGE,
+  agentLaunchUnconfirmedMessage,
   launchAgentInExistingWorkspace
 } from './agent-launch/mobile-existing-agent-launch'
 import { readAgentLaunchSupport } from './agent-launch/agent-launch-request'
@@ -230,7 +230,7 @@ export async function startMobileChatWithMessage(
       }
     }
   } catch {
-    reportLaunchError(scope, AGENT_LAUNCH_UNCONFIRMED_MESSAGE)
+    reportLaunchError(scope, agentLaunchUnconfirmedMessage())
   } finally {
     scope.pendingSelectionRef.current = withoutUnansweredLaunch(
       scope.pendingSelectionRef.current,

@@ -1419,10 +1419,6 @@
         "symlink": "Symbolic links cannot be attached.",
         "unsupported": "Unsupported file type."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
-      },
       "feedback": {
         "image": {
           "attachments": {
@@ -1505,7 +1501,6 @@
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
           "tokenRefreshFailed": "Token refresh failed",
-          "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
@@ -1612,6 +1607,7 @@
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
@@ -1674,6 +1670,7 @@
       "reachGoogleSheets": "Read and edit your Sheets",
       "reachGoogleUnknown": "Your Google account, as far as you allowed it when you signed in",
       "reachHeading": "What {{name}} can reach",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from Settings → Agents",
@@ -2476,6 +2473,7 @@
         "invalidBrowserProfile": "Invalid browser profile name.",
         "macFullDiskAccess": "macOS denied access to {{browser}} cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access, then restart Orca.",
         "noCookies": "No cookies found in {{browser}}.",
+        "noCookiesForSites": "No cookies found for {{sites}}.",
         "noValidCookies": "No valid cookies found in {{browser}}.",
         "notAuthorized": "Not authorized",
         "pageChanged": "This page closed or changed profile during the import. Try again.",
@@ -3528,7 +3526,11 @@
         },
         "done": {
           "failedLine_one": "{{count}} couldn't be deleted.",
-          "failedLine_other": "{{count}} couldn't be deleted."
+          "failedLine_other": "{{count}} couldn't be deleted.",
+          "singleTitleWithKept_one": "Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout",
+          "singleTitleWithKept_other": "Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts",
+          "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
+          "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts"
         },
         "footer": {
           "delete_one": "Delete {{count}} workspace",
@@ -3697,6 +3699,14 @@
       "descriptionOneHour_other": "You have {{count}} tabs you haven't viewed in over an hour. Turn on Memory Saver to free up their memory.",
       "description_one": "You have {{count}} tab you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up its memory.",
       "description_other": "You have {{count}} tabs you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up their memory."
+    },
+    "orcaChatHistory": {
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "deleted_one": "Deleted {{count, number}} old chat",
+      "deleted_other": "Deleted {{count, number}} old chats",
+      "left_one": "{{count, number}} chat wasn't deleted this time.",
+      "left_other": "{{count, number}} chats weren't deleted this time."
     }
   },
   "pet": {
@@ -4046,7 +4056,6 @@
         "chat": "Chat",
         "editors": "Editors",
         "fileExplorer": "File Explorer",
-        "global": "Global",
         "quickCommands": "Quick Commands",
         "settings": "Settings",
         "tabNavigation": "Tab Navigation",
@@ -4427,6 +4436,29 @@
       "showLinked_other": "Show {{count}} linked reviews and tasks"
     }
   },
+  "workspaceCleanup": {
+    "removal": {
+      "toast": {
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more"
+      }
+    },
+    "setup": {
+      "deletedWithSize_one": "Deleted {{count}} workspace and freed {{size}}",
+      "deletedWithSize_other": "Deleted {{count}} workspaces and freed {{size}}",
+      "deleted_one": "Deleted {{count}} workspace",
+      "deleted_other": "Deleted {{count}} workspaces",
+      "deleting_one": "Deleting {{count}} workspace…",
+      "deleting_other": "Deleting {{count}} workspaces…",
+      "kept_one": "{{count}} wasn't deleted because it changed or is in use. {{continues}}",
+      "kept_other": "{{count}} weren't deleted because they changed or are in use. {{continues}}",
+      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>."
+    }
+  },
   "workspaceDeletion": {
     "branchRefusal": {
       "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
@@ -4443,7 +4475,6 @@
   },
   "worktree": {
     "delete": {
-      "detachFailed": "Could not detach all child workspaces. The parent was not deleted. {{error}}",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",
