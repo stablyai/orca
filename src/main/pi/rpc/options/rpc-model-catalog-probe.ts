@@ -11,6 +11,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -143,12 +144,17 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         if (release.status === 'tooOld') {
           throw new Error(`pi at ${command} does not run structured chats`)
         }
+        const tools =
+          release.status === 'ready' && compareAppVersions(release.version, '1.0.4') >= 0
+            ? ('none' as const)
+            : undefined
         const launch = buildPiRpcLaunch({
           command,
           prefixArgs,
           cwd,
           ...piRpcSessionlessEnvironment(env),
-          fullAccess: true
+          fullAccess: true,
+          ...(tools ? { tools } : {})
         })
         const success = await runAgentModelCatalogSession(
           () =>

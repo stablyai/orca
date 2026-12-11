@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { PI_RPC_AGENT } from '../../rpc-agent-definition'
 import { createPiModelCatalogProbe } from './rpc-model-catalog-probe'
@@ -53,4 +53,29 @@ it('re-stamps the Pi catalog when models, settings, or signed-in providers chang
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('disables MCP and tools during the probe on Pi 1.0.4+ and omits --no-mcp on older versions', async () => {
+  const account = agentSessionAccountHome(PI_RPC_AGENT, '/pi-account')
+  const runWithVersion = async (version: string) => {
+    const connect = vi.fn((_launch: { args: readonly string[] }) => ({
+      request: async (method: string) =>
+        method === 'get_state'
+          ? { model: { provider: 'anthropic', id: 'claude-sonnet-4-5' } }
+          : { models: [{ provider: 'anthropic', id: 'claude-sonnet-4-5', name: 'Sonnet' }] },
+      close: async () => undefined
+    }))
+    const probe = createPiModelCatalogProbe({
+      resolveEnvironment: async () => ({}),
+      resolveCommandSettings: () => ({ agentCmdOverrides: { pi: `"${process.execPath}"` } }),
+      probeVersion: async () => ({ version }),
+      connect: connect as never,
+      homePath: '/fallback-home'
+    })
+    await (await probe.resolve?.(account, '', 'recover'))?.run()
+    return connect.mock.calls[0]![0].args
+  }
+
+  expect(await runWithVersion('1.5.0')).toEqual(expect.arrayContaining(['--no-tools', '--no-mcp']))
+  expect(await runWithVersion('0.90.0')).not.toContain('--no-mcp')
 })
