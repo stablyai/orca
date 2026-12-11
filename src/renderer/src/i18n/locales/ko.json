@@ -5167,6 +5167,7 @@
             "74f6c16279": "뒤로"
           },
           "backgroundRemoval": {
+            "failed": "삭제되지 않은 워크스페이스: {{value0}}",
             "error": "워크스페이스 정리 실패",
             "skippedAncestor": "중첩된 워크스페이스를 제거할 수 없어 건너뛰었습니다.",
             "timedOut": "{{value0}} 제거가 예상보다 오래 걸리고 있습니다. 백그라운드에서 계속 실행됩니다.",
@@ -34071,7 +34072,8 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다"
+      "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
+      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
     },
     "setup": {
       "matchesChanged": "일치하는 워크스페이스가 변경되었습니다. 업데이트된 목록을 검토한 후 다시 적용하세요.",

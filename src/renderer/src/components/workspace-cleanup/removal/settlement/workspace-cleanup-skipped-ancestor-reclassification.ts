@@ -47,10 +47,8 @@ export function reclassifySkippedWorkspaceCleanupAncestors({
         entry.failure.message = getSkippedAncestorMessage(provisional)
         entry.failure.provisional = provisional
         if (provisional) {
-          delete entry.failure.reasonCode
           provisionallyBlocked.add(entry.candidate)
         } else {
-          entry.failure.reasonCode = 'nested-workspace-failed'
           provisionallyBlocked.delete(entry.candidate)
         }
         updatedFailures.push(entry.failure)

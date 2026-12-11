@@ -258,11 +258,10 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
 
     expect(removal.removedIds).toEqual([])
     expect(removal.removedIdentities).toEqual([])
-    expect(removal.failures).toEqual([])
-    expect(removal.keptReplacementFolders).toEqual([
+    expect(removal.failures).toEqual([
       expect.objectContaining({
         worktreeId: WORKTREE_ID,
-        displayName: candidate.displayName
+        message: 'A new checkout now uses this folder, so it was kept'
       })
     ])
     expect(store.getState().workspaceCleanupScan?.candidates).toEqual([candidate])
