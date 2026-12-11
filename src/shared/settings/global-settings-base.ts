@@ -1,3 +1,6 @@
+import type { CustomAcpAgentNameSettings } from '../agent-launch/catalog/custom-acp-agent-name'
+import type { CustomAcpAgentIconSettings } from '../agent-launch/catalog/custom-acp-agent-icon'
+import type { AssistantSettings } from '../assistants/assistant-types'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -125,7 +128,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
-  WslBridgeRemovalNoticeSetting & {
+  WslBridgeRemovalNoticeSetting &
+  CustomAcpAgentNameSettings &
+  CustomAcpAgentIconSettings &
+  AssistantSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder
