@@ -9,6 +9,7 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
+import { refreshIdleClaudeLogin, type ClaudeOAuthRefreshOutcome } from './claude-oauth-refresh'
 import { fetchClaudeResetGrants } from './claude-reset-grants'
 import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
@@ -25,7 +26,7 @@ import { resolveLoginShellEnvironment } from '../../../startup/shell-environment
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 
-/** Usage observes the account; only a user-started Claude process may refresh its login. */
+/** Usage observes the account; it renews only an idle saved account's lapsed login. */
 export async function fetchActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
@@ -34,6 +35,26 @@ export async function fetchActiveClaudeRateLimits(
     await readActiveClaudeRateLimits(options),
     options?.authPreparation?.readingAccount
   )
+}
+
+/** A saved account's lapsed login renews here only while no Claude runs in its folder; otherwise
+ *  Claude renews it when it next runs there. Undefined when no renewal was tried. */
+async function renewIdleManagedLogin(
+  credentials: ClaudeOAuthCredentialReadResult,
+  options: ClaudeRateLimitFetchOptions | undefined
+): Promise<ClaudeOAuthRefreshOutcome | undefined> {
+  const preparation = options?.authPreparation
+  if (
+    !preparation?.envPatch.CLAUDE_CONFIG_DIR ||
+    preparation.runtime === 'wsl' ||
+    credentials.source !== 'credentials-file' ||
+    !credentials.hasRefreshableCredentials ||
+    (credentials.accessTokenExpiresAt ?? Infinity) > Date.now() ||
+    options?.signal?.aborted
+  ) {
+    return undefined
+  }
+  return refreshIdleClaudeLogin(preparation.configDir, options?.signal)
 }
 
 async function readActiveClaudeRateLimits(
@@ -50,12 +71,23 @@ async function readActiveClaudeRateLimits(
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const credentials = await readClaudeOAuthCredentials(
-    resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
-  )
+  const readOptions = resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
+  let credentials = await readClaudeOAuthCredentials(readOptions)
+  const renewal = await renewIdleManagedLogin(credentials, options)
+  if (renewal === 'refreshed') {
+    credentials = await readClaudeOAuthCredentials(readOptions)
+  }
   const metadata = {
     credentialSource: credentials.source,
     authProvenance: options?.authPreparation?.provenance ?? 'system'
+  }
+  // The server refused the refresh token: the login itself expired, so only signing in helps.
+  if (renewal === 'rejected') {
+    return makeClaudeUsageResult('error', 'Sign in again to use this account.', {
+      ...metadata,
+      failureKind: 'missing-credentials',
+      attemptedSources: ['oauth']
+    })
   }
   // System Default without login may be an API-key/non-Claude user, not a signed-out account.
   if (
