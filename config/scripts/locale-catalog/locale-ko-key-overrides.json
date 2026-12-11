@@ -1568,9 +1568,6 @@
   "auto.components.settings.AdvancedNetworkSettingsSection.0adfce9fa7": {
     "ko": "http, https, SOCKS, SOCKS4, SOCKS5 URL을 지원합니다."
   },
-  "auto.components.settings.AgentsPane.2d133152fa": {
-    "ko": "기본 환경 없음"
-  },
   "auto.components.settings.AgentsPane.6f99bf5dd0": {
     "ko": "기본 인수 없음"
   },
