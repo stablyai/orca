@@ -77,8 +77,15 @@ export function MobileSessionCommandDock({
   const phoneBar =
     useTerminalInInstalledApp() &&
     !getResponsiveLayoutMetrics(windowSize.width, windowSize.height).isTabletLayout
-  const { insets } = controller
+  const { insets, liveInputHiddenRef } = controller
+  const dockShown = sessionCommandDockShown(controller)
   const phoneDock = phoneBar && !rail.keysInRail
+  useLayoutEffect(() => {
+    liveInputHiddenRef.current = dockShown && phoneDock
+    return () => {
+      liveInputHiddenRef.current = false
+    }
+  }, [dockShown, liveInputHiddenRef, phoneDock])
   const expansion = usePhoneDockExpansion({
     controller,
     enabled: phoneDock,
@@ -104,7 +111,7 @@ export function MobileSessionCommandDock({
     isAttachmentBusy,
     attachImage
   } = controller
-  if (!sessionCommandDockShown(controller)) {
+  if (!dockShown) {
     return null
   }
   const dictating =
