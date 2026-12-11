@@ -199,3 +199,29 @@ export function partitionHostGroups(
   )
   return { remoteGroups, localGroups, localGroupIdMap, originalLocalGroupIds }
 }
+
+export function partitionSplitLandingMarks(
+  splitMarks: Record<string, string> | undefined,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  localGroupIdMap: ReadonlyMap<string, string>,
+  localGroupIds: ReadonlySet<string>,
+  remoteGroupIds: ReadonlySet<string>
+): Record<string, string> | undefined {
+  if (!splitMarks || !Object.values(splitMarks).includes(oldWorktreeId)) {
+    return undefined
+  }
+  const nextMarks: Record<string, string> = { ...splitMarks }
+  for (const [groupId, ownerId] of Object.entries(splitMarks)) {
+    if (ownerId !== oldWorktreeId) {
+      continue
+    }
+    const mintedId = localGroupIdMap.get(groupId)
+    if (mintedId) {
+      nextMarks[mintedId] = newWorktreeId
+    } else if (localGroupIds.has(groupId) && !remoteGroupIds.has(groupId)) {
+      nextMarks[groupId] = newWorktreeId
+    }
+  }
+  return nextMarks
+}

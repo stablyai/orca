@@ -18,6 +18,10 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../../record-transitions/keyed-record-transitions'
+import {
+  renameWorktreeLayoutKeys,
+  type WorktreeLayoutRenameValues
+} from '../../tabs/rename-worktree-layout'
 import { getTabIdFromPaneKey } from '../../../terminals/pty/terminal-pty-identities'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
@@ -26,6 +30,7 @@ import {
   partitionActivePointer,
   partitionHostGroups,
   partitionRecordEntry,
+  partitionSplitLandingMarks,
   partitionTabBuckets,
   partitionTabOrder,
   pickActiveId,
@@ -37,30 +42,20 @@ function isRemoteHost(executionHostId: string | undefined): boolean {
 }
 
 export function hasRemoteFolderTwin(s: AppState, oldWorktreeId: string): boolean {
-  if (
+  return (
     (selectFolderWorkspaces(s) ?? []).some(
       (folder) =>
         folderWorkspaceKey(folder.id) === oldWorktreeId &&
         getFolderWorkspaceHostId(folder, s.projectGroups ?? []) !== LOCAL_EXECUTION_HOST_ID
-    )
-  ) {
-    return true
-  }
-  if (
-    (s.unifiedTabsByWorktree[oldWorktreeId] ?? []).some((tab) => isRemoteHost(tab.executionHostId))
-  ) {
-    return true
-  }
-  if (
+    ) ||
+    (s.unifiedTabsByWorktree[oldWorktreeId] ?? []).some((tab) =>
+      isRemoteHost(tab.executionHostId)
+    ) ||
     (s.openFiles ?? []).some(
       (file) => file.worktreeId === oldWorktreeId && Boolean(file.runtimeEnvironmentId)
-    )
-  ) {
-    return true
-  }
-  return (
-    s.activeWorktreeId === oldWorktreeId &&
-    isRemoteHost(s.activeWorkspaceExecutionHostId ?? undefined)
+    ) ||
+    (s.activeWorktreeId === oldWorktreeId &&
+      isRemoteHost(s.activeWorkspaceExecutionHostId ?? undefined))
   )
 }
 
@@ -98,13 +93,11 @@ export function buildLocalFolderUpgradeRenameState(
     (tab) => remoteTabIds.has(tab.id) || remoteTerminalIds.has(tab.id)
   )
 
+  const layoutValues: WorktreeLayoutRenameValues = {
+    unifiedBuckets: unified.next,
+    terminalBuckets: tabs.next
+  }
   const patch: Partial<AppState> = {}
-  if (unified.next) {
-    patch.unifiedTabsByWorktree = unified.next
-  }
-  if (tabs.next) {
-    patch.tabsByWorktree = tabs.next
-  }
 
   let remoteGroups: TabGroup[] = []
   let localGroups: TabGroup[] = []
@@ -118,18 +111,18 @@ export function buildLocalFolderUpgradeRenameState(
       remoteTabIds,
       unified.remoteTabs.length > 0
     ))
-    if (localGroupIdMap.size > 0 && patch.unifiedTabsByWorktree?.[newWorktreeId]) {
-      patch.unifiedTabsByWorktree = replaceTabBuckets(patch.unifiedTabsByWorktree, [
+    if (localGroupIdMap.size > 0 && layoutValues.unifiedBuckets?.[newWorktreeId]) {
+      layoutValues.unifiedBuckets = replaceTabBuckets(layoutValues.unifiedBuckets, [
         [
           newWorktreeId,
-          patch.unifiedTabsByWorktree[newWorktreeId].map((tab) => {
+          layoutValues.unifiedBuckets[newWorktreeId].map((tab) => {
             const nextGroupId = localGroupIdMap.get(tab.groupId)
             return nextGroupId ? { ...tab, groupId: nextGroupId } : tab
           })
         ]
       ])
     }
-    patch.groupsByWorktree = replaceRecordEntries(s.groupsByWorktree, [
+    layoutValues.groups = replaceRecordEntries(s.groupsByWorktree, [
       [oldWorktreeId, remoteGroups.length > 0 ? remoteGroups : null],
       ...(localGroups.length > 0 ? [[newWorktreeId, localGroups] as const] : [])
     ])
@@ -144,7 +137,7 @@ export function buildLocalFolderUpgradeRenameState(
       originalLocalGroupIds,
       localGroupIdMap
     )
-    patch.layoutByWorktree = replaceRecordEntries(s.layoutByWorktree, [
+    layoutValues.layout = replaceRecordEntries(s.layoutByWorktree, [
       [oldWorktreeId, pruneAndRemapLayoutForGroups(existingLayout, remoteGroupIds)],
       ...(localLayout ? [[newWorktreeId, localLayout] as const] : [])
     ])
@@ -155,7 +148,7 @@ export function buildLocalFolderUpgradeRenameState(
       ? (localGroupIdMap.get(prevActive) ?? prevActive)
       : prevActive
     const localActive = pickActiveId(mappedPrevActive, localGroupIds, localGroups[0]?.id ?? null)
-    patch.activeGroupIdByWorktree = replaceRecordEntries(s.activeGroupIdByWorktree, [
+    layoutValues.activeGroup = replaceRecordEntries(s.activeGroupIdByWorktree, [
       [oldWorktreeId, pickActiveId(prevActive, remoteGroupIds, remoteGroups[0]?.id ?? null)],
       ...(localActive ? [[newWorktreeId, localActive] as const] : [])
     ])
@@ -164,7 +157,7 @@ export function buildLocalFolderUpgradeRenameState(
     const localTabIds = new Set(unified.localTabs.map((tab) => tab.id))
     const localTermIds = new Set(tabs.localTabs.map((tab) => tab.id))
     const remoteTermIds = new Set(tabs.remoteTabs.map((tab) => tab.id))
-    const nextActiveTab = partitionActivePointer(
+    layoutValues.activeTerminalTab = partitionActivePointer(
       s.activeTabIdByWorktree,
       oldWorktreeId,
       newWorktreeId,
@@ -175,23 +168,18 @@ export function buildLocalFolderUpgradeRenameState(
       tabs.localTabs[0]?.id ?? null,
       tabs.localTabs.length > 0
     )
-    if (nextActiveTab) {
-      patch.activeTabIdByWorktree = nextActiveTab
-    }
-    const nextOrder = partitionTabOrder(
+    layoutValues.tabOrder = partitionTabOrder(
       s.tabBarOrderByWorktree,
       oldWorktreeId,
       newWorktreeId,
       remoteTabIds,
       localTabIds
     )
-    if (nextOrder) {
-      patch.tabBarOrderByWorktree = nextOrder
-    }
-    const nextTabType = copyWorktreeEntry(s.activeTabTypeByWorktree, oldWorktreeId, newWorktreeId)
-    if (nextTabType) {
-      patch.activeTabTypeByWorktree = nextTabType
-    }
+    layoutValues.activeTabKinds = copyWorktreeEntry(
+      s.activeTabTypeByWorktree,
+      oldWorktreeId,
+      newWorktreeId
+    )
     const nextDefaults = copyWorktreeEntry(
       s.defaultTerminalTabsAppliedByWorktreeId,
       oldWorktreeId,
@@ -200,20 +188,15 @@ export function buildLocalFolderUpgradeRenameState(
     if (nextDefaults) {
       patch.defaultTerminalTabsAppliedByWorktreeId = nextDefaults
     }
-    const splitMarks = s.splitLandingGroupIds ?? {}
-    if (Object.values(splitMarks).includes(oldWorktreeId)) {
-      const nextMarks: Record<string, string> = { ...splitMarks }
-      for (const [groupId, ownerId] of Object.entries(splitMarks)) {
-        if (ownerId !== oldWorktreeId) {
-          continue
-        }
-        const mintedId = localGroupIdMap.get(groupId)
-        if (mintedId) {
-          nextMarks[mintedId] = newWorktreeId
-        } else if (localGroupIds.has(groupId) && !remoteGroupIds.has(groupId)) {
-          nextMarks[groupId] = newWorktreeId
-        }
-      }
+    const nextMarks = partitionSplitLandingMarks(
+      s.splitLandingGroupIds,
+      oldWorktreeId,
+      newWorktreeId,
+      localGroupIdMap,
+      localGroupIds,
+      remoteGroupIds
+    )
+    if (nextMarks) {
       patch.splitLandingGroupIds = nextMarks
     }
   }
@@ -230,17 +213,14 @@ export function buildLocalFolderUpgradeRenameState(
     .map(remapBrowser)
   const localBrowserIds = new Set(localBrowsers.map((ws) => ws.id))
   if (localBrowsers.length > 0) {
-    const nextBrowsers = partitionRecordEntry(
+    layoutValues.browserBuckets = partitionRecordEntry(
       s.browserTabsByWorktree,
       oldWorktreeId,
       newWorktreeId,
       remoteBrowsers.length > 0 ? remoteBrowsers : undefined,
       localBrowsers
     )
-    if (nextBrowsers) {
-      patch.browserTabsByWorktree = nextBrowsers
-    }
-    const nextActiveBrowsers = partitionActivePointer(
+    layoutValues.activeBrowser = partitionActivePointer(
       s.activeBrowserTabIdByWorktree,
       oldWorktreeId,
       newWorktreeId,
@@ -251,37 +231,49 @@ export function buildLocalFolderUpgradeRenameState(
       localBrowsers[0]?.id ?? null,
       true
     )
-    if (nextActiveBrowsers) {
-      patch.activeBrowserTabIdByWorktree = nextActiveBrowsers
-    }
   }
 
   const currentBrowserPages = s.browserPagesByWorkspace ?? {}
-  const movedBrowserPageWorkspaceIds = new Set(
-    Object.entries(currentBrowserPages)
-      .filter(
-        ([workspaceId, pages]) =>
-          localBrowserIds.has(workspaceId) &&
-          pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))
-      )
-      .map(([workspaceId]) => workspaceId)
+  let browserPagesChanged = false
+  const nextBrowserPages = Object.fromEntries(
+    Object.entries(currentBrowserPages).map(([workspaceId, pages]) => {
+      if (
+        !localBrowserIds.has(workspaceId) ||
+        !pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))
+      ) {
+        return [workspaceId, pages]
+      }
+      browserPagesChanged = true
+      return [workspaceId, pages.map(remapBrowser)]
+    })
   )
-  if (movedBrowserPageWorkspaceIds.size > 0) {
-    patch.browserPagesByWorkspace = Object.fromEntries(
-      Object.entries(currentBrowserPages).map(([workspaceId, pages]) => [
-        workspaceId,
-        movedBrowserPageWorkspaceIds.has(workspaceId) ? pages.map(remapBrowser) : pages
-      ])
-    )
+  if (browserPagesChanged) {
+    patch.browserPagesByWorkspace = nextBrowserPages
   }
 
-  const shouldMoveFile = (file: NonNullable<AppState['openFiles']>[number]) =>
+  const openFiles = s.openFiles ?? []
+  const shouldMoveFile = (file: (typeof openFiles)[number]) =>
     file.worktreeId === oldWorktreeId &&
     !remoteEditorEntityIds.has(file.id) &&
     !file.runtimeEnvironmentId
-  if (s.openFiles?.some(shouldMoveFile)) {
-    patch.openFiles = s.openFiles.map((file) =>
+  const localFiles = openFiles.filter(shouldMoveFile)
+  if (localFiles.length > 0) {
+    layoutValues.files = openFiles.map((file) =>
       shouldMoveFile(file) ? { ...file, worktreeId: newWorktreeId } : file
+    )
+    const remoteFiles = openFiles.filter(
+      (file) => file.worktreeId === oldWorktreeId && !shouldMoveFile(file)
+    )
+    layoutValues.activeFile = partitionActivePointer(
+      s.activeFileIdByWorktree,
+      oldWorktreeId,
+      newWorktreeId,
+      new Set(remoteFiles.map((file) => file.id)),
+      remoteFiles[0]?.id ?? null,
+      remoteFiles.length > 0,
+      new Set(localFiles.map((file) => file.id)),
+      localFiles[0]?.id ?? null,
+      true
     )
   }
 
@@ -308,5 +300,9 @@ export function buildLocalFolderUpgradeRenameState(
       patch.activeWorkspaceKey = workspaceKeyOfRow(newWorktreeId)
     }
   }
-  return patch
+
+  return {
+    ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, remapBrowser, layoutValues),
+    ...patch
+  }
 }
