@@ -100,4 +100,27 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(after).toContain(now)
     expect(after).not.toContain(old)
   })
+
+  it('keeps each old pointer that a held-back combined pointer rewords', () => {
+    const later = '- 2026-01-01 Later notes: memory/later.md'
+    const other = '- 2026-01-01 Other notes: memory/other.md'
+    const combined = '- 2026-01-01 Notes: memory/later.md and memory/other.md'
+    const start = `${later}\n${other}\n${before}`
+    const checked = checkTidyUpDraft(start, {
+      index: `${pointer}\n${combined}\n${lines(range(25, 40))}`,
+      topics: new Map([
+        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
+        ['later', range(TIDY_UP_MAX_FILED, 23).map(fact)],
+        ['other', range(23, 25).map(fact)]
+      ]),
+      replaced: []
+    })
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    const after = applyBotMemoryChange(start, checked.plan.change)
+    expect(after).toContain(later)
+    expect(after).toContain(other)
+    expect(after).not.toContain(combined)
+  })
 })

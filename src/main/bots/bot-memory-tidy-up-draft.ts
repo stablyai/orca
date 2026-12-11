@@ -170,14 +170,17 @@ export function checkTidyUpDraft(
   )
   // A new pointer to a topic that files nothing tonight waits with its lines, and so does the
   // pointer it rewords.
-  const deferredPath = (line: string): string | undefined =>
-    deferred.find((path) => line.includes(path))
-  const held = new Set(diff.added.flatMap(({ line }) => deferredPath(line) ?? []))
+  const deferredPaths = (line: string): string[] => deferred.filter((path) => line.includes(path))
+  const held = new Set(diff.added.flatMap(({ line }) => deferredPaths(line)))
   const change = {
-    added: diff.added.filter(({ line }) => deferredPath(line) === undefined),
+    added: diff.added.filter(({ line }) => deferredPaths(line).length === 0),
     removed: diff.removed.filter(({ line }) => {
       const key = keyOf(line) ?? ''
-      return !undated.has(key) && !unfiled.has(key) && !held.has(deferredPath(line) ?? '')
+      return (
+        !undated.has(key) &&
+        !unfiled.has(key) &&
+        !deferredPaths(line).some((path) => held.has(path))
+      )
     })
   }
   const filed = keysOf(filedLines)
