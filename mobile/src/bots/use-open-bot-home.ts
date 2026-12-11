@@ -27,6 +27,8 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
 }
 
 type OpenBotHomeOptions = {
+  /** An existing side chat named by the row; never creates a Home Chat. */
+  sideChatPaneKey?: string
   homeDraft?: string
   current?: () => boolean
   item?: number
@@ -48,23 +50,25 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const clients = useRpcClientContext()
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, current, item, hostBots = [] } = options
-      const openHome = (homeChatId?: string | null, itemUid?: string, home: HostBot = bot) =>
+      const { homeDraft, current, item, sideChatPaneKey, hostBots = [] } = options
+      const openHome = (paneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
           worktreeId: botHomeWorktreeId(home),
           name: home.name,
-          ...(itemUid
-            ? { paneKey: botItemPaneKey(itemUid) }
-            : homeChatId
-              ? { paneKey: chatPaneKey(homeChatId) }
-              : {}),
+          ...(itemUid ? { paneKey: botItemPaneKey(itemUid) } : paneKey ? { paneKey } : {}),
           standalone,
           ...(homeDraft ? { homeDraft } : {}),
           ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
             ? {}
             : { executionHost: place.executionHost })
         })
+      if (sideChatPaneKey && item === undefined && !homeDraft) {
+        if (current?.() !== false) {
+          openHome(sideChatPaneKey)
+        }
+        return
+      }
       const client = clients
         .getAllClients()
         .find((entry) => entry.hostId === place.pairedHostId)?.client
@@ -95,7 +99,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
         if (current?.() !== false) {
-          openHome(sessionId)
+          openHome(sessionId ? chatPaneKey(sessionId) : null)
         }
       })
     },
