@@ -5,7 +5,7 @@ import type {
 
 export type DocPreviewGrantOwner = {
   kind: 'runtime'
-  environmentId: string | null
+  environmentId: string
   worktreeSelector: string
   worktreeRoot: string
   fileAccess?: 'terminal-artifact'

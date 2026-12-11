@@ -105,7 +105,7 @@ export function useBrowserGuestAnnotateTools({
   )
   const grabElementShortcut = useShortcutLabel('browser.grabElement')
   const annotateElementShortcut = useShortcutLabel('browser.annotateElement')
-  const grab = useGrabMode(toolTargetId, transport, paletteKeys, isActive)
+  const grab = useGrabMode(toolTargetId, transport, paletteKeys)
   const annotationSend = useBrowserPageAnnotationSend({ browserTabId: browserPageId, worktreeId })
   const grabAnnotations = useBrowserPageGrabAnnotations({
     browserTabId: browserPageId,

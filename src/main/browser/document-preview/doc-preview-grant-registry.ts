@@ -5,8 +5,7 @@ import { parseDocPreviewUrl } from '../../../shared/document-preview/doc-preview
 
 export type DocPreviewOwner = {
   kind: 'runtime'
-  /** Null addresses this desktop's in-process runtime. */
-  environmentId: string | null
+  environmentId: string
   worktreeSelector: string
   /** File reads are scoped to this root on the runtime host. */
   worktreeRoot: string

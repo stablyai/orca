@@ -32,7 +32,6 @@ import {
   type DocPreviewMediaSource
 } from './doc-preview-ranged-read'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
-import { readLocalDocPreviewFile } from './doc-preview-local-runtime'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
@@ -128,17 +127,9 @@ function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewRea
 }
 
 async function readRuntimeDocPreviewFile(
-  environmentId: string | null,
+  environmentId: string,
   params: RuntimeDocPreviewReadParams
 ): Promise<PreviewFileBytes> {
-  if (environmentId === null) {
-    const preview = await readLocalDocPreviewFile(params)
-    return {
-      content: preview.content,
-      isBinary: preview.isBinary,
-      ...(preview.mimeType ? { mimeType: preview.mimeType } : {})
-    }
-  }
   const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
@@ -169,7 +160,7 @@ async function readRuntimeDocPreviewFile(
 /** A file too large for one reply, read by range under the same grant checks as a whole read. */
 async function readRuntimeDocPreviewFileInChunks(
   grant: DocPreviewGrant,
-  environmentId: string | null,
+  environmentId: string,
   params: RuntimeDocPreviewReadParams
 ): Promise<{ bytes: Buffer; mimeType?: string }> {
   const chunks: Buffer[] = []

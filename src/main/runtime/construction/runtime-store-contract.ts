@@ -29,7 +29,6 @@ export type RuntimeStore = {
   moveProjectToGroup?: Store['moveProjectToGroup']
   getProjectGroup?: Store['getProjectGroup']
   getFolderWorkspace?: Store['getFolderWorkspace']
-  getFolderWorkspacesById?: Store['getFolderWorkspacesById']
   getFolderWorkspaces?: Store['getFolderWorkspaces']
   createFolderWorkspace?: Store['createFolderWorkspace']
   updateFolderWorkspace?: Store['updateFolderWorkspace']

@@ -38,15 +38,11 @@ export type PreviewableLanguage = 'html'
 function getLocalFilePreviewPlan(
   state: AppState,
   worktreeId: string,
-  filePath: string,
-  sandboxed = false
+  filePath: string
 ): WorkspaceFilePreviewPlan {
   const availability = getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser']
   if (availability.state !== 'enabled') {
     return { status: 'unsupported', message: availability.reason, reason: 'no-channel' }
-  }
-  if (sandboxed) {
-    return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
   return {
     status: 'browser-tab',
@@ -65,12 +61,10 @@ export function getWorkspaceFilePreviewPlan(
   state: AppState,
   worktreeId: string,
   filePath: string,
-  clientLocal = false,
-  options?: { sandboxed?: boolean }
+  clientLocal = false
 ): WorkspaceFilePreviewPlan {
-  const sandboxed = options?.sandboxed === true
   if (clientLocal) {
-    return getLocalFilePreviewPlan(state, worktreeId, filePath, sandboxed)
+    return getLocalFilePreviewPlan(state, worktreeId, filePath)
   }
   // Why: a twin reads as "no server" below, which would open this machine's copy of the path.
   if (isTwinWorkspace(state, worktreeId)) {
@@ -101,7 +95,15 @@ export function getWorkspaceFilePreviewPlan(
       reason: 'no-channel'
     }
   }
-  return getLocalFilePreviewPlan(state, worktreeId, filePath, sandboxed)
+  const availability = getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser']
+  if (availability.state !== 'enabled') {
+    return { status: 'unsupported', message: availability.reason, reason: 'no-channel' }
+  }
+  return {
+    status: 'browser-tab',
+    url: absolutePathToFileUri(filePath),
+    title: basename(filePath) || filePath
+  }
 }
 
 export function canShowWorkspaceFileBrowserAction(
@@ -199,19 +201,16 @@ export function openFileInBrowserTab(
   params: FileBrowserLinkTarget & {
     targetGroupId?: string
     clientLocal?: boolean
-    sandboxed?: boolean
     linkContext?: BrowserLinkOpenContext
     onLinkOutcome?: (outcome: BrowserOpenOutcome) => void
   }
 ): WorkspaceFilePreviewPlan {
   const state = useAppStore.getState()
-  const planOptions = params.sandboxed ? { sandboxed: true } : undefined
   const plan = getWorkspaceFilePreviewPlan(
     state,
     params.worktreeId,
     params.filePath,
-    params.clientLocal,
-    planOptions
+    params.clientLocal
   )
   if (plan.status === 'unsupported') {
     params.onLinkOutcome?.({ status: 'unsupported' })
@@ -223,8 +222,7 @@ export function openFileInBrowserTab(
         current,
         params.worktreeId,
         params.filePath,
-        params.clientLocal,
-        planOptions
+        params.clientLocal
       )
       return (
         currentPlan.status === plan.status &&

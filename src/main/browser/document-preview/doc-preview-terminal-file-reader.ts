@@ -64,17 +64,13 @@ export async function readDocPreviewTerminalFile(
   absolutePath: string
 ): Promise<DocPreviewTerminalRead> {
   const owner = grant.owner
-  if (owner.environmentId === null) {
-    throw new Error('Not found')
-  }
-  const environmentId = owner.environmentId
   const root = getRuntimeEnvironmentRegistryRoot()
-  const environment = await resolveEnvironment(root, environmentId)
+  const environment = await resolveEnvironment(root, owner.environmentId)
   const revision = environment.pairingRevision ?? environment.createdAt
   const call = async (method: string, params: unknown): Promise<unknown> => {
     const response = await callRuntimeEnvironment(
       root,
-      environmentId,
+      owner.environmentId,
       method,
       params,
       TIMEOUT_MS,
@@ -131,7 +127,7 @@ export async function readDocPreviewTerminalFile(
   ) {
     return {
       grantedFile: {
-        environmentId,
+        environmentId: owner.environmentId,
         worktree: owner.worktreeSelector,
         grantId: target.grantId,
         absolutePath: targetPath,

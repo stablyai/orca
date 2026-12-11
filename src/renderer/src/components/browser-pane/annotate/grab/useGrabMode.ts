@@ -48,8 +48,7 @@ function nextOpId(): string {
 export function useGrabMode(
   browserPageId: string,
   transport: BrowserGuestToolsTransport = ipcBrowserGuestToolsTransport,
-  paletteKeys = true,
-  isActive = true
+  paletteKeys = true
 ): GrabModeHook {
   const [state, setState] = useState<GrabModeState>('idle')
   const [payload, setPayload] = useState<BrowserGrabPayload | null>(null)
@@ -229,43 +228,40 @@ export function useGrabMode(
   }, [transport])
 
   useEffect(() => {
-    if (state !== 'confirming' || !payload || !isActive) {
+    if (state !== 'confirming' || !payload) {
       return
     }
     let live = true
     let checking = false
     // A rearm moves the live request refs before this effect cleans up; a reply for this pick must not cancel it.
     const generation = armGenerationRef.current
-    const checkPresence = (): void => {
-      if (checking) {
-        return
-      }
-      checking = true
-      void transport
-        .grabPickedElementPresent({
-          browserPageId,
-          selectionId: payload.page.selectionId ?? payload.page.capturedAt
-        })
-        .catch(() => null)
-        .then((present) => {
-          checking = false
-          if (live && present === false && armGenerationRef.current === generation) {
-            cancel()
-          }
-        })
-    }
-    // Revalidate immediately on activation so a pick invalidated while hidden clears on return.
-    checkPresence()
     const stop = installWindowVisibilityInterval({
       intervalMs: 300,
       slowWhileUnfocused: true,
-      run: checkPresence
+      run: () => {
+        if (checking) {
+          return
+        }
+        checking = true
+        void transport
+          .grabPickedElementPresent({
+            browserPageId,
+            selectionId: payload.page.selectionId ?? payload.page.capturedAt
+          })
+          .catch(() => null)
+          .then((present) => {
+            checking = false
+            if (live && present === false && armGenerationRef.current === generation) {
+              cancel()
+            }
+          })
+      }
     })
     return () => {
       live = false
       stop()
     }
-  }, [browserPageId, cancel, isActive, payload, state, transport])
+  }, [browserPageId, cancel, payload, state, transport])
 
   useEffect(
     () =>

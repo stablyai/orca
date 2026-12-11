@@ -205,7 +205,7 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
         worktree: await this.resolveGitWorktreeSelector(selector, requiredHostId)
       }
     }
-    const catalog = folderCatalogOf(this.store, folderId)
+    const catalog = folderCatalogOf(this.store)
     if (folderId !== undefined && options.anyFolderHost) {
       const row = catalog.folderWorkspaces.find((folder) => folder.id === folderId)
       return selectWorkspaceCandidate(selector, row ? [folderCandidate(catalog, row)] : [], catalog)

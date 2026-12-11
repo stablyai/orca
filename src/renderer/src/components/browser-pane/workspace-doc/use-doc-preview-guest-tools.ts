@@ -30,7 +30,7 @@ export function useDocPreviewGuestTools({
     // No tool target exists before the first grant commits; do not queue requests for a page without a document.
     toolTargetId: grantId === null ? '' : previewId,
     worktreeId,
-    isActive: isActive && toolsReady,
+    isActive: toolsReady,
     // Nothing has painted on a loading or failed preview, so there is no element to pick.
     toolsDisabled: !toolsReady,
     markupIsActive: markup.isActive,
