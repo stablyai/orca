@@ -11,6 +11,8 @@ import {
 import {
   confirmedWslRunningFloor,
   recordWslDistroMayHaveStopped,
+  wslStopConfirmFloor,
+  wslStopSettleFloor,
   recordWslDistroWoken,
   recordWslRunningListObserved,
   settledWslRunningFloor as settledRunningFloor,
@@ -166,7 +168,9 @@ export async function confirmWslRunningReadAnchor(
   anchor: number | undefined,
   waitUntil = Infinity
 ): Promise<number | undefined | 'capped'> {
-  const floor = confirmedWslRunningFloor(distro)
+  // A wake since the read began voids no running answer; a stop does, even one a list saw end
+  // (noted when that list landed): a read begun inside its settle window may predate it.
+  const floor = Math.max(wslStopSettleFloor(distro), wslStopConfirmFloor(distro))
   if (floor <= (anchor ?? -Infinity)) {
     return undefined
   }
