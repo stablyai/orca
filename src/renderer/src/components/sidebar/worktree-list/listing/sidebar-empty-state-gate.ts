@@ -1,7 +1,4 @@
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '../../../../store/workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaces } from '../../../../store/workspaces/catalog/workspace-record-fields'
 
 /** Count folder workspaces too; active filters must not replace surviving rows with an empty state. */
 export function shouldFiltersHideAllRows(counts: {
@@ -20,15 +17,16 @@ export function shouldFiltersHideAllRows(counts: {
   )
 }
 
-/** Why: before anything is listed, zero rows means "still loading", not "filters hid everything". */
+/** Why: before anything is listed, zero rows means "still loading", not "filters hid everything".
+ * worktreesByRepo can't tell: session hydration seeds it with remote placeholders before any listing. */
 export function selectHasListedWorkspaces(state: {
   startupWorktreeRefreshCompleted: boolean
+  hasAppliedWorktreeListing: boolean
   folderWorkspaces: readonly unknown[]
-  worktreesByRepo: Readonly<Record<string, unknown>>
 }): boolean {
   return (
     state.startupWorktreeRefreshCompleted ||
-    selectFolderWorkspaces(state).length > 0 ||
-    Object.keys(selectWorktreesByRepo(state)).length > 0
+    state.hasAppliedWorktreeListing ||
+    selectFolderWorkspaces(state).length > 0
   )
 }
