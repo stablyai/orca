@@ -32,7 +32,8 @@ import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
   antigravityListedFamilySelection,
-  antigravityModelChoices
+  antigravityModelChoices,
+  antigravitySwitchedEffort
 } from './antigravity-model-families'
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
@@ -307,7 +308,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
-  listedSelection: antigravityListedFamilySelection
+  listedSelection: antigravityListedFamilySelection,
+  switchedEffort: antigravitySwitchedEffort
 }
 
 // agy answers "Authentication required" alone; on Orca's home it couldn't use the saved method
