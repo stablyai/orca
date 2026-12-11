@@ -132,3 +132,19 @@ it('accepts the item when the worker is linked to three or more items', async ()
   )
   expect(found.uid).toBe(third.uid)
 })
+
+it('finds a link on the first step of a follow-up chain longer than 100', async () => {
+  const { add, runtime, db, contexts, store } = setup()
+  const item = add('Compare tools', [{ kind: 'dispatch', ref: 'ctx_0' }])
+  contexts.ctx_0 = { follow_up_of_dispatch_id: null, origin_ref: null }
+  for (let i = 1; i <= 150; i++) {
+    contexts[`ctx_${i}`] = { follow_up_of_dispatch_id: `ctx_${i - 1}`, origin_ref: null }
+  }
+  const found = await resolveItemOfRunningWorker(
+    runtime,
+    db,
+    'ctx_150',
+    String(store.get(item.uid)!.number)
+  )
+  expect(found.uid).toBe(item.uid)
+})

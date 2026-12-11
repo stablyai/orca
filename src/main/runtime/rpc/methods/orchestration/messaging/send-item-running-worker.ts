@@ -19,7 +19,8 @@ export async function resolveItemOfRunningWorker(
 ): Promise<BotItemRecord> {
   const store = runtime.botItems.store()
   const item = await resolveItem(store, forItem)
-  const chain = lineageAncestors(db, dispatchId)
+  // The whole chain: a link on its first step still counts after any number of follow-ups.
+  const chain = lineageAncestors(db, dispatchId, Number.POSITIVE_INFINITY)
   const linked =
     chain.some((id) => dispatchItemUid(db, id) === item.uid) ||
     (await store.itemsLinking('dispatch', chain)).includes(item.uid)
