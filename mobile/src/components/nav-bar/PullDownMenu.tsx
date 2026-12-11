@@ -37,8 +37,12 @@ const { menuOpen, menuClose } = MOTION_ROLES
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
-type ClosedPullDownMenuItem = Omit<ActionSheetAction, 'onPress' | 'renderIcon'> & {
+type ClosedPullDownMenuItem = Omit<
+  ActionSheetAction,
+  'onPress' | 'renderIcon' | 'renderLeading'
+> & {
   renderedIcon?: ReactNode
+  renderedLeading?: ReactNode
 }
 
 type ClosedPullDownMenuSnapshot = {
@@ -50,9 +54,11 @@ function freezeMenuGroups(
   groups: PullDownMenuGroups
 ): readonly (readonly ClosedPullDownMenuItem[])[] {
   return groups.map((group) =>
-    group.map(({ onPress: _onPress, renderIcon, ...display }) =>
-      renderIcon ? { ...display, renderedIcon: renderIcon() } : display
-    )
+    group.map(({ onPress: _onPress, renderIcon, renderLeading, ...display }) => ({
+      ...display,
+      ...(renderIcon ? { renderedIcon: renderIcon() } : {}),
+      ...(renderLeading ? { renderedLeading: renderLeading() } : {})
+    }))
   )
 }
 
@@ -214,8 +220,16 @@ export function PullDownMenu({
                               action.disabled && styles.itemDisabled
                             ]}
                           >
+                            {'renderedLeading' in action
+                              ? action.renderedLeading
+                              : 'renderLeading' in action && action.renderLeading
+                                ? action.renderLeading()
+                                : null}
                             <View style={styles.labelBlock}>
-                              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                              <Text
+                                style={[styles.label, { color: tint }]}
+                                numberOfLines={action.labelLines ?? 1}
+                              >
                                 {action.label}
                               </Text>
                               {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
@@ -367,6 +381,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   labelBlock: {
     flexShrink: 1,
+    minWidth: 0,
     gap: 2
   },
   label: {

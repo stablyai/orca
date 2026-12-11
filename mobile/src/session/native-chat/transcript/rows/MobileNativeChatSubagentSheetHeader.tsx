@@ -1,6 +1,9 @@
-import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, X } from 'lucide-react-native'
+import { useRef, useState } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { ChevronDown, ChevronLeft, X } from 'lucide-react-native'
 import { AgentStateDot, AGENT_STATE_DOT_SIZE } from '../../../../agents/presentation/AgentStateDot'
+import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
+import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { nativeChatSubagentDotState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-dot-state'
 import {
   normalizeSubagentState,
@@ -8,8 +11,12 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { subagentRoleLabel } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import { subagentStateLabel } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import type { NativeChatSubagentSwitcherItem } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
-import type { NativeChatSubagentEntry } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type {
+  NativeChatSubagentEntry,
+  NativeChatSubagentState
+} from '../../../../../../src/shared/native-chat/native-chat-types'
 import { pressedStyle, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -18,10 +25,16 @@ import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { Elapsed } from '../messages/MobileNativeChatSubagentGroup'
 import { mobileNativeChatSubagentGroupSay } from '../messages/native-chat-subagent-group-copy'
 
-/** Tops a subagent's sheet: its parent, its status, name, role and Needs you, then its state, time and tokens. */
+// Desktop's menu indents a child by 0.875rem a level; the phone's menu keeps to its spacing scale.
+const SWITCHER_INDENT = spacing.md
+
+/** Tops a subagent's sheet: its parent, its name, which opens the subagent menu, its status, role and Needs you, then its state, time and tokens. */
 export function MobileNativeChatSubagentSheetHeader({
   title,
+  agentId,
   entry,
+  entries,
+  switcher,
   needsYou,
   stop,
   fontScale,
@@ -31,7 +44,12 @@ export function MobileNativeChatSubagentSheetHeader({
   onOpen
 }: {
   title: string
+  /** The open subagent's id, checked in the menu. */
+  agentId: string | undefined
   entry: NativeChatSubagentEntry | undefined
+  /** Every subagent the sheet can open, in roster order, each child right under its spawner. */
+  entries: ReadonlyMap<string, NativeChatSubagentEntry>
+  switcher: readonly NativeChatSubagentSwitcherItem[]
   /** This subagent's own prompt waits on the person. */
   needsYou: boolean
   /** The open subagent's Stop, while its row in the agents strip can stop. */
@@ -40,17 +58,50 @@ export function MobileNativeChatSubagentSheetHeader({
   parentId: string | null
   parentLabel: string | undefined
   onClose: () => void
+  /** Null is the main agent, which closes the drawer. */
   onOpen: (agentId: string | null) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const say = mobileNativeChatSubagentGroupSay(t)
+  const menuAnchor = useRef<HostInstance>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const parentName = parentLabel ?? t('chat.subagentGroup.unnamed', 'Subagent')
   const state = entry ? normalizeSubagentState(entry.state) : null
   const role = subagentRoleLabel(entry?.agentType)
   const counting = state === 'working'
   const meta = scaledType(typography.metaSize, fontScale, 4)
+  const stateWord = (value: NativeChatSubagentState): string =>
+    capitalized(subagentStateLabel(value, 0, 1, say))
+  const menuGroups: (readonly ActionSheetAction[])[] = [
+    [
+      {
+        label: t('chat.subagentGroup.mainAgent', 'Main agent'),
+        onPress: () => onOpen(null)
+      }
+    ],
+    switcher.map((item): ActionSheetAction => {
+      const listed = entries.get(item.id)
+      const listedState = listed ? normalizeSubagentState(listed.state) : null
+      return {
+        id: item.id,
+        label: item.label,
+        // As desktop's switcher, a label wraps to two lines rather than ellipsizing.
+        labelLines: 2,
+        status: listedState ? stateWord(listedState) : undefined,
+        checked: item.id === agentId,
+        renderLeading: () => (
+          <View style={[styles.switcherDot, { marginLeft: item.depth * SWITCHER_INDENT }]}>
+            {listedState ? (
+              <AgentStateDot state={nativeChatSubagentDotState(listedState)} decorative />
+            ) : null}
+          </View>
+        ),
+        onPress: () => onOpen(item.id)
+      }
+    })
+  ]
   return (
     <View style={styles.header}>
       <View style={styles.main}>
@@ -72,9 +123,21 @@ export function MobileNativeChatSubagentSheetHeader({
             </Pressable>
           ) : null}
           {state ? <AgentStateDot state={nativeChatSubagentDotState(state)} decorative /> : null}
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
+          <Pressable
+            ref={menuAnchor}
+            testID="subagent-menu"
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.subagentGroup.openMenu', 'Open subagent menu: {{name}}', {
+              name: title
+            })}
+            onPress={() => setMenuOpen(true)}
+            style={({ pressed }) => [styles.nameButton, pressed && pressedStyle]}
+          >
+            <Text style={styles.title} numberOfLines={1}>
+              {title}
+            </Text>
+            <ChevronDown size={16} color={colors.textMuted} strokeWidth={2.2} />
+          </Pressable>
           {role ? (
             <Text
               style={[styles.pill, styles.rolePill, scaledType(typography.metaSize, fontScale, 4)]}
@@ -95,7 +158,7 @@ export function MobileNativeChatSubagentSheetHeader({
         {/* Keeps its height without an entry, so the header never jumps between subagents. */}
         <View style={{ height: meta.lineHeight, paddingLeft: AGENT_STATE_DOT_SIZE + spacing.xs }}>
           <Text style={[styles.meta, meta]} numberOfLines={1}>
-            {state ? capitalized(subagentStateLabel(state, 0, 1, say)) : null}
+            {state ? stateWord(state) : null}
             {entry?.startedAt !== undefined ? (
               <>
                 {' · '}
@@ -124,6 +187,12 @@ export function MobileNativeChatSubagentSheetHeader({
           <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       </View>
+      <PullDownMenu
+        visible={menuOpen}
+        anchorRef={menuAnchor}
+        groups={menuGroups}
+        onClose={() => setMenuOpen(false)}
+      />
     </View>
   )
 }
@@ -163,11 +232,25 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  nameButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    minHeight: 44,
+    flexShrink: 1,
+    minWidth: 0
+  },
   title: {
     ...type.navTitle,
     flexShrink: 1,
     minWidth: 0,
     color: colors.textPrimary
+  },
+  switcherDot: {
+    width: AGENT_STATE_DOT_SIZE,
+    height: AGENT_STATE_DOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   meta: {
     color: colors.textMuted
