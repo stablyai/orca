@@ -27239,6 +27239,7 @@
       "windowsGitTooOld": "请将 Git for Windows 更新到 2.31 或更高版本（当前版本为 {{version}}），再选择“修复”。",
       "blockedTitle": "修复未做任何更改",
       "blockedMissing": "{{path}}（文件夹已不存在）",
+      "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）",
       "blockedOutOfReach": "{{path}}（此 Git 无法访问该路径）",
       "blockedOtherRepo": "{{path}}（文件夹中现在是另一仓库的工作树）",
       "blockedWindowsGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在项目目录中用 Git for Windows 执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
@@ -27455,9 +27456,6 @@
       "move": "移到 {{distro}} 主机…",
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。"
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）"
     }
   },
   "automations": {
