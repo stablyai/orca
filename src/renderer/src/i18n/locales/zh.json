@@ -24550,7 +24550,7 @@
         "protection": {
           "title": "保护",
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
-          "keepIgnoredFilesDescription": "适用于你的工作区，不适用于机器人工作区。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
+          "keepIgnoredFilesDescription": "此保护不适用于“删除已完成的机器人工作区”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
           "alwaysKeptLabel": "始终保留",
           "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
         },

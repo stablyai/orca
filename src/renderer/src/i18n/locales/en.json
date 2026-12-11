@@ -23906,6 +23906,18 @@
           "alreadyRedeemed": "That reset credit was already used."
         }
       },
+      "mcpApp": {
+        "closed": "The {{server}} app was closed",
+        "confirmRun": "Run",
+        "confirmSubtitle": "Your agent doesn't ask before running tools an app calls.",
+        "confirmTitle": "Let the {{server}} app run {{tool}}?",
+        "loading": "Loading the {{server}} app",
+        "retry": "Try again",
+        "show": "Show app",
+        "stopped": "The {{server}} app stopped",
+        "title": "{{server}} app",
+        "unavailable": "The {{server}} app is unavailable"
+      },
       "mcp": {
         "title": "MCP servers",
         "close": "Close",
@@ -25449,7 +25461,7 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "keepIgnoredFilesDescription": "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
           "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
         },

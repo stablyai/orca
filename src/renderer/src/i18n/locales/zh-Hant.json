@@ -22627,7 +22627,7 @@
         "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
       },
       "composer": {
-        "planMode": "規劃",
+        "planMode": "計畫",
         "send": "傳送",
         "alternateSteerHint": "{{shortcut}} 引導",
         "alternateInterruptHint": "{{shortcut}} 中斷並傳送",
@@ -25388,7 +25388,7 @@
         "protection": {
           "title": "保護",
           "keepIgnoredFiles": "有 Git 忽略的檔案時保留工作區",
-          "keepIgnoredFilesDescription": "適用於你的工作區，不適用於機器人工作區。.env 和本機設定之類的檔案無法復原。node_modules 和建置輸出不算在內。",
+          "keepIgnoredFilesDescription": "這項保護不適用於「刪除工作已結束的機器人工作區」規則。.env 和本機設定之類的檔案無法復原。node_modules 和建置輸出不算在內。",
           "alwaysKeptLabel": "一律保留",
           "alwaysKeptList": "已固定的工作區、執行中的代理程式或終端機、編輯器中未儲存的變更、未提交的變更、未推送的提交。"
         },

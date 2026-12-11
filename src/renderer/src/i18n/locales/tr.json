@@ -25432,7 +25432,7 @@
         "protection": {
           "title": "Koruma",
           "keepIgnoredFiles": "Yok sayılan dosyalar içeren çalışma alanlarını koru",
-          "keepIgnoredFilesDescription": "Bot çalışma alanları için değil, sizin çalışma alanlarınız için geçerlidir. .env ve yerel yapılandırma gibi dosyalar kurtarılamaz. node_modules ve derleme çıktıları sayılmaz.",
+          "keepIgnoredFilesDescription": "Bu koruma “Tamamlanmış bot çalışma alanlarını sil” kuralı için geçerli değildir. .env ve yerel yapılandırma gibi dosyalar kurtarılamaz. node_modules ve derleme çıktıları sayılmaz.",
           "alwaysKeptLabel": "Her zaman korunur",
           "alwaysKeptList": "Sabitlenmiş çalışma alanları, çalışan ajan veya terminaller, düzenleyicide kaydedilmemiş değişiklikler, commit edilmemiş değişiklikler ve push edilmemiş commit’ler."
         },
