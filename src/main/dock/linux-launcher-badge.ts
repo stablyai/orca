@@ -1,7 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { app } from 'electron'
 import { access } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
 /**
@@ -13,6 +13,7 @@ import type { Readable, Writable } from 'node:stream'
  */
 
 const HELPER_RELATIVE_PATH = ['linux-launcher-badge', 'launcher-badge.py'] as const
+const DEFAULT_LAUNCHER_DESKTOP_FILE = 'orca-ide.desktop'
 const HELPER_UNSUPPORTED_EXIT_CODE = 2
 const HELPER_EXIT_GRACE_MS = 1500
 const STDERR_TAIL_BYTES = 1024
@@ -67,9 +68,9 @@ export async function resolveLauncherBadgeHelperPath(): Promise<string | null> {
   return null
 }
 
-/** electron-builder names the Linux desktop file after the executable (`orca-ide.desktop`). */
+/** Matches `package.json`'s `desktopName` and electron-builder's `orca-ide.desktop` entry. */
 export function defaultLauncherDesktopFileName(): string {
-  return `${basename(process.execPath)}.desktop`
+  return DEFAULT_LAUNCHER_DESKTOP_FILE
 }
 
 export function createLinuxLauncherBadge(deps: LinuxLauncherBadgeDeps): LinuxLauncherBadge {

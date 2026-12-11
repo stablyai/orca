@@ -33,6 +33,12 @@ except (ImportError, ValueError) as error:
     print(f"launcher-badge: GObject introspection unavailable: {error}", file=sys.stderr)
     sys.exit(2)
 
+try:
+    gi.require_version("GLibUnix", "2.0")
+    from gi.repository import GLibUnix
+except (ImportError, ValueError):
+    GLibUnix = None
+
 LAUNCHER_ENTRY_INTERFACE = "com.canonical.Unity.LauncherEntry"
 LAUNCHER_ENTRY_PATH_PREFIX = "/com/canonical/unity/launcherentry/"
 DOCK_BUS_NAME = "com.canonical.Unity"
@@ -48,9 +54,9 @@ def object_path_for(desktop_file_name: str) -> str:
 
 def parse_count(line: str):
     text = line.strip()
-    if not text.isdigit():
+    if not (text.isascii() and text.isdigit()):
         return None
-    return int(text)
+    return min(int(text), (1 << 63) - 1)
 
 
 class LauncherBadge:
@@ -92,7 +98,11 @@ def main(argv) -> int:
 
     def publish(count: int) -> None:
         current["count"] = count
-        badge.publish(count)
+        try:
+            badge.publish(count)
+        except GLib.Error as error:
+            print(f"launcher-badge: failed to publish count: {error.message}", file=sys.stderr)
+            loop.quit()
 
     def consume(line: bytes) -> None:
         text = line.decode("utf-8", "replace")
@@ -122,18 +132,18 @@ def main(argv) -> int:
     def on_dock_appeared(_connection, _name, _owner):
         # A hidden badge needs no replay: a dock that just started shows none.
         if current["count"] > 0:
-            badge.publish(current["count"])
+            publish(current["count"])
 
     def on_signal():
         loop.quit()
         return GLib.SOURCE_REMOVE
 
     # The main loop, not a blocking stdin read, so a dock restart is handled between counts.
-    GLib.unix_fd_add_full(
-        GLib.PRIORITY_DEFAULT, sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, on_stdin
-    )
+    unix_fd_add = GLibUnix.fd_add_full if GLibUnix is not None else GLib.unix_fd_add_full
+    unix_signal_add = GLibUnix.signal_add if GLibUnix is not None else GLib.unix_signal_add
+    unix_fd_add(GLib.PRIORITY_DEFAULT, sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, on_stdin)
     for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, on_signal)
+        unix_signal_add(GLib.PRIORITY_DEFAULT, signum, on_signal)
     Gio.bus_watch_name_on_connection(
         bus, DOCK_BUS_NAME, Gio.BusNameWatcherFlags.NONE, on_dock_appeared, None
     )
