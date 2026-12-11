@@ -1,4 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { Translate } from '../i18n/mobile-i18n'
 import type { ReactNode } from 'react'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { Plus } from 'lucide-react-native'
@@ -64,6 +65,18 @@ export function AutomationCatalogNotes(props: {
 }
 
 // The bar's Automations / Runs switch, inset like Source Control's.
+/** A page opened on one target shows no list, so its bar only goes back; on its runs it names
+ *  the automation they belong to. */
+export function automationRootedListBar(
+  runs: boolean,
+  automationName: string | undefined,
+  onBack: () => void,
+  t: Translate
+): AutomationHeaderBar {
+  const title = runs ? t('automations.mobile.runs', 'Runs') : ''
+  return { page: { title, subtitle: runs ? automationName : undefined, onBack } }
+}
+
 export function AutomationTabs(props: {
   selected: 'automations' | 'runs'
   onSelect: (tab: 'automations' | 'runs') => void

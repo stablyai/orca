@@ -202,7 +202,19 @@ export function useAutomationRunFilters(rows: readonly MobileAutomationRow[]) {
       setScope(automationRunScope(selected))
     }
   }
-  return { scope, selectAutomation, outcome, setOutcome, query, setQuery, barHeight, setBarHeight }
+  const automationName = rows.find(({ automation }) => automation.id === scope?.automationId)
+    ?.automation.name
+  return {
+    scope,
+    automationName,
+    selectAutomation,
+    outcome,
+    setOutcome,
+    query,
+    setQuery,
+    barHeight,
+    setBarHeight
+  }
 }
 type RunFilters = ReturnType<typeof useAutomationRunFilters>
 

@@ -12,6 +12,7 @@ import { AutomationPages } from './AutomationPages'
 import {
   AutomationCatalogNotes,
   AutomationNewButton,
+  automationRootedListBar,
   AutomationTabs,
   type AutomationHeaderBar
 } from './AutomationControls'
@@ -282,7 +283,7 @@ export function AutomationManager(props: {
   )
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
-    ? { page: { title: runsTab ? t('automations.mobile.runs', 'Runs') : '', onBack: onLeave } }
+    ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
     : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
   const listPage = (
     <View style={styles.screen}>
