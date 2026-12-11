@@ -199,4 +199,29 @@ describe('telegram-format', () => {
     expect(shouldAttachReplyDocument(shortMd, ['1', '2', '3', '4'])).toBe(true)
     expect(buildReplyDocumentSummary('a '.repeat(500), 100).length).toBeLessThanOrEqual(100)
   })
+
+  it('replaces CommonMark fenced code blocks in reply.md summaries without corrupting inline spans', () => {
+    const fourBacktick = ['Intro', '````md', '```ts', 'const x = 1', '```', '````', 'After'].join(
+      '\n'
+    )
+    expect(buildReplyDocumentSummary(fourBacktick)).toBe('Intro [code block] After')
+
+    const tildeFence = ['Intro', '~~~python', 'print(1)', '~~~', 'After'].join('\n')
+    expect(buildReplyDocumentSummary(tildeFence)).toBe('Intro [code block] After')
+
+    const inlineThenFence = [
+      'Use ```foo``` in prose.',
+      '```foo```',
+      '```js',
+      '1 + 1',
+      '```',
+      'Done.'
+    ].join('\n')
+    expect(buildReplyDocumentSummary(inlineThenFence)).toBe(
+      'Use ```foo``` in prose. ```foo``` [code block] Done.'
+    )
+
+    const unclosedFence = ['Summary line.', '```ts', 'const hidden = 42'].join('\n')
+    expect(buildReplyDocumentSummary(unclosedFence)).toBe('Summary line. [code block]')
+  })
 })

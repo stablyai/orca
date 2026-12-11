@@ -52,6 +52,26 @@ export function readFencedCodeBlock(
   }
 }
 
+/** Replaces fenced code blocks (backtick or tilde, 3+ chars) with a placeholder string. */
+export function replaceFencedCodeBlocks(markdown: string, replacement: string): string {
+  if (!markdown.includes('```') && !markdown.includes('~~~')) {
+    return markdown
+  }
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length;) {
+    const fenced = readFencedCodeBlock(lines, i)
+    if (fenced) {
+      out.push(replacement)
+      i = fenced.nextLine
+    } else {
+      out.push(lines[i] ?? '')
+      i += 1
+    }
+  }
+  return out.join('\n')
+}
+
 /** Replaces code spans delimited by equal-length backtick runs; unmatched runs stay literal. */
 export function replaceInlineCodeSpans(raw: string, onCodeSpan: (code: string) => string): string {
   if (!raw.includes('`')) {

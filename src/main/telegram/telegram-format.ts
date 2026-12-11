@@ -1,5 +1,9 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
-import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
+import {
+  readFencedCodeBlock,
+  replaceFencedCodeBlocks,
+  replaceInlineCodeSpans
+} from './telegram-markdown-code'
 import { replaceInlineLinks } from './telegram-markdown-links'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
@@ -278,10 +282,7 @@ export function shouldAttachReplyDocument(markdown: string, chunks: readonly str
 }
 
 export function buildReplyDocumentSummary(markdown: string, maxChars = 600): string {
-  const plain = markdown
-    .replace(/```[\s\S]*?```/g, '[code block]')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const plain = replaceFencedCodeBlocks(markdown, '[code block]').replace(/\s+/g, ' ').trim()
   if (plain.length <= maxChars) {
     return plain
   }
