@@ -224,6 +224,18 @@ function HostAutomations(props: {
     ]
   )
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
+  // Both sides say the same while the desktop is away; Runs would otherwise claim it has none.
+  const offlineState =
+    props.state === 'connected' ? null : (
+      <AutomationsEmpty
+        title={emptyTitle}
+        message={t(
+          'home.automationsTab.connectDesktop',
+          'Connect {{desktop}} to view and run automations.',
+          { desktop }
+        )}
+      />
+    )
   const emptyState = () => {
     if (!catalog.loaded) {
       if (catalog.error) {
@@ -242,17 +254,8 @@ function HostAutomations(props: {
           />
         )
       }
-      if (props.state !== 'connected') {
-        return (
-          <AutomationsEmpty
-            title={emptyTitle}
-            message={t(
-              'home.automationsTab.connectDesktop',
-              'Connect {{desktop}} to view and run automations.',
-              { desktop }
-            )}
-          />
-        )
+      if (offlineState) {
+        return offlineState
       }
       return (
         <MobileStateView loading title={t('home.automationsTab.loading', 'Loading automations…')} />
@@ -286,6 +289,7 @@ function HostAutomations(props: {
         tabTitle={props.tabTitle}
         header={props.titleHeader}
         width={props.width}
+        offline={offlineState}
         onOpen={props.onOpen}
         onBarHeightChange={onBarHeightChange}
       />

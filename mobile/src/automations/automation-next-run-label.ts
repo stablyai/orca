@@ -58,3 +58,46 @@ export function automationNextRunShortLabel(
     date: automationDate(runAt, t, intlLocale)
   })
 }
+
+/** A date and time without the year when it is this year: "Dec 18, 9:00 AM". */
+export function automationShortDate(at: number, intlLocale: string, now = Date.now()): string {
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear()
+  return new Intl.DateTimeFormat(intlLocale, {
+    ...(sameYear ? {} : { year: 'numeric' }),
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  }).format(at)
+}
+
+/** When it next runs, for a row whose group already says it is upcoming: "Today 11:51 PM". */
+export function automationNextRunWhen(
+  automation: NextRunFields,
+  t: Translate,
+  intlLocale: string,
+  now = Date.now()
+): string {
+  const dueAt = automation.enabled ? automationDueAt(automation) : undefined
+  if (dueAt === undefined) {
+    return automationNextRunShortLabel(automation, t, intlLocale, now)
+  }
+  const runAt = shownNextRunAt(dueAt, now)
+  const time = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' }).format(
+    runAt
+  )
+  const days = localDay(runAt) - localDay(now)
+  if (days === 0) {
+    return t('automations.mobile.whenToday', 'Today {{time}}', { time })
+  }
+  if (days === 1) {
+    return t('automations.mobile.whenTomorrow', 'Tomorrow {{time}}', { time })
+  }
+  if (days > 1 && days < 7) {
+    return t('automations.mobile.whenWeekday', '{{day}} {{time}}', {
+      day: new Intl.DateTimeFormat(intlLocale, { weekday: 'long' }).format(runAt),
+      time
+    })
+  }
+  return automationShortDate(runAt, intlLocale, now)
+}

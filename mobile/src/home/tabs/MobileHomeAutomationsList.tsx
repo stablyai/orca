@@ -2,7 +2,7 @@ import { Plus, SlidersHorizontal } from 'lucide-react-native'
 import { useLayoutEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
-import { automationNextRunShortLabel } from '../../automations/automation-next-run-label'
+import { automationNextRunWhen } from '../../automations/automation-next-run-label'
 import { automationRunStatusLabel } from '../../automations/automation-run-presentation'
 import { automationScheduleText } from '../../automations/automation-schedule-label'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -64,7 +64,8 @@ export function HomeAutomationListItemView(props: {
               : undefined
           }
           onAsidePress={folds ? props.onToggleDone : undefined}
-          first={item.first}
+          // The first group keeps the same gap under the switch as between groups.
+          first={false}
         />
       </View>
     )
@@ -80,7 +81,7 @@ export function HomeAutomationListItemView(props: {
       {item.first ? null : <View style={[list.separator, list.fullSeparator]} />}
       <MobileHomeAutomationRow
         row={item.row}
-        subtitle={homeAutomationSubtitle(
+        {...homeAutomationSubtitle(
           item.row,
           item.group,
           props.project(item.row.automation),
@@ -107,27 +108,27 @@ function homeAutomationSubtitle(
   now: number,
   t: Translate,
   intlLocale: string
-): { text: string; alert: boolean } | undefined {
+): { subtitle?: string; alert?: boolean; subtitleEnd?: string } {
   const { automation, item } = row
   if (item.selector.kind === 'orphan') {
-    return undefined
+    return {}
   }
   const status = item.usageSummary?.lastRunStatus
   const lastRunAt = item.usageSummary?.lastRunAt
   if (group === 'attention' && status) {
     const ago = lastRunAt ? formatTimeAgo(lastRunAt, now, t) : null
     return {
-      text: [automationRunStatusLabel(status, t), ago].filter(Boolean).join(' · '),
+      subtitle: [automationRunStatusLabel(status, t), ago].filter(Boolean).join(' · '),
       alert: true
     }
   }
   if (group === 'active') {
     const once =
       automation.once === undefined ? null : automationScheduleText(automation, t, intlLocale)
-    const next = automationNextRunShortLabel(automation, t, intlLocale, now)
-    return { text: [once, next, project].filter(Boolean).join(' · '), alert: false }
+    const next = automationNextRunWhen(automation, t, intlLocale, now)
+    return { subtitle: [once, next].filter(Boolean).join(' · '), subtitleEnd: project }
   }
-  return undefined
+  return {}
 }
 
 /** A bar that goes away covers nothing, so the list and Home's dictation clearance drop its

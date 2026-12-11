@@ -36,6 +36,8 @@ export function MobileHomeAutomationRuns(props: {
   tabTitle: MobileHomeTabTitleState
   header: ReactElement
   width: false | ViewStyle
+  /** Shown instead of an empty list while the desktop is away, so Runs never says it has none. */
+  offline: ReactElement | null
   onOpen: (automationId: string, runId: string) => void
   onBarHeightChange: (height: number) => void
 }) {
@@ -99,7 +101,9 @@ export function MobileHomeAutomationRuns(props: {
         }
         ListEmptyComponent={
           <View style={styles.inset}>
-            <AutomationRunsEmpty history={history} connected={catalog.connected} />
+            {props.offline ?? (
+              <AutomationRunsEmpty history={history} connected={catalog.connected} />
+            )}
           </View>
         }
         ListFooterComponent={
