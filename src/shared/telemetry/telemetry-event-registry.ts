@@ -54,6 +54,10 @@ import {
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
+  bunAotRuntimeHealthSchema,
+  bunAotRuntimeLifecycleSchema
+} from './schemas/telemetry-bun-aot-event-schemas'
+import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
   editorExternalChangeConflictActionSchema,
@@ -185,6 +189,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
+  bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,

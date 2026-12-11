@@ -11,6 +11,7 @@ import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/go
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
+import { pickTab } from './google-sheets-tab'
 import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -27,6 +28,7 @@ const SpreadsheetSchema = z.object({
     .array(
       z.object({
         properties: z.object({
+          sheetId: z.number().optional(),
           title: z.string(),
           gridProperties: z
             .object({ rowCount: z.number().optional(), columnCount: z.number().optional() })
@@ -50,7 +52,7 @@ export async function getSpreadsheet(api: GoogleApi, ref: string): Promise<Sprea
   const url = new URL(`${SHEETS}/${encodeURIComponent(id)}`)
   url.searchParams.set(
     'fields',
-    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(title,gridProperties(rowCount,columnCount))'
+    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))'
   )
   const sheet = await api.find('sheets', url.toString(), parseGoogleJson(SpreadsheetSchema))
   if (!sheet) {
@@ -65,25 +67,6 @@ const tabsOf = (sheet: Spreadsheet): SheetsTab[] =>
     rows: properties.gridProperties?.rowCount ?? 0,
     columns: properties.gridProperties?.columnCount ?? 0
   }))
-
-/** The tab asked for, matched as written or ignoring case; the first tab when none is named. */
-function pickTab(sheet: Spreadsheet, wanted: string | undefined): string {
-  const titles = sheet.sheets.map((entry) => entry.properties.title)
-  if (!wanted) {
-    const first = titles[0]
-    if (first === undefined) {
-      throw new GoogleToolError('This spreadsheet has no tabs.')
-    }
-    return first
-  }
-  const found =
-    titles.find((title) => title === wanted) ??
-    titles.find((title) => title.toLowerCase() === wanted.toLowerCase())
-  if (found === undefined) {
-    throw new GoogleToolError(`No tab "${wanted}". Its tabs: ${titles.join(', ')}.`)
-  }
-  return found
-}
 
 const valuesUrl = (id: string, range: string, suffix = '') =>
   new URL(`${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}${suffix}`)
@@ -116,7 +99,7 @@ export async function readSheet(
   args: { ref: string; tab?: string; range?: string }
 ): Promise<SheetsReadView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const tab = pickTab(sheet, args.tab)
+  const tab = pickTab(sheet, args)
   const answer = await api.get(
     'sheets',
     valuesUrl(
@@ -204,7 +187,7 @@ export async function writeSheet(
   args: ValuesWrite & { range: string }
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const range = `${quotedTab(pickTab(sheet, args.tab))}!${args.range}`
+  const range = `${quotedTab(pickTab(sheet, args))}!${args.range}`
   const url = valuesUrl(sheet.spreadsheetId, range)
   url.searchParams.set('valueInputOption', 'USER_ENTERED')
   const values = cellsForInput(args.values, args.formulas === true)
@@ -233,7 +216,7 @@ async function appendRows(api: GoogleApi, sheet: Spreadsheet, tab: string, value
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const values = cellsForInput(args.values, args.formulas === true)
-  const range = await appendRows(api, sheet, pickTab(sheet, args.tab), values)
+  const range = await appendRows(api, sheet, pickTab(sheet, args), values)
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
 }
 
@@ -243,7 +226,7 @@ export async function upsertSheet(
   args: ValuesWrite & { key: string }
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const tab = pickTab(sheet, args.tab)
+  const tab = pickTab(sheet, args)
   const current = await api.get(
     'sheets',
     valuesUrl(sheet.spreadsheetId, quotedTab(tab)).toString(),
