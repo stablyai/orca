@@ -63,10 +63,7 @@ export function WorkspaceCleanupRunCardContent({
               aria-hidden="true"
             />
           ) : (
-            <WorkspaceCleanupRunOutcomeIcon
-              hasFailures={counts.failed > 0}
-              keptOnly={counts.failed === 0 && counts.deleted === 0 && counts.kept > 0}
-            />
+            <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
           )}
           <span className="min-w-0 flex-1 truncate text-sm font-semibold" aria-hidden="true">
             {running ? runningTitle : finishedTitle}
@@ -103,33 +100,13 @@ export function WorkspaceCleanupRunCardContent({
             value={counts.total === 0 ? 0 : (counts.settled / counts.total) * 100}
             className="h-1.5"
           />
-        ) : counts.failed > 0 || counts.kept > 0 ? (
-          <div className="flex flex-col gap-1 text-xs">
-            {counts.failed > 0 ? (
-              <p className="text-destructive">
-                {t(
-                  'components.workspace.cleanup.done.failedLine',
-                  "{{count}} couldn't be deleted.",
-                  {
-                    count: counts.failed,
-                    defaultValue_one: "{{count}} couldn't be deleted."
-                  }
-                )}
-              </p>
-            ) : null}
-            {counts.kept > 0 ? (
-              <p className="text-muted-foreground">
-                {t(
-                  'workspaceCleanup.removal.toast.keptFolders',
-                  '{{count}} folders kept for new checkouts',
-                  {
-                    count: counts.kept,
-                    defaultValue_one: '{{count}} folder kept for new checkout'
-                  }
-                )}
-              </p>
-            ) : null}
-          </div>
+        ) : counts.failed > 0 ? (
+          <p className="text-xs text-destructive">
+            {t('components.workspace.cleanup.done.failedLine', "{{count}} couldn't be deleted.", {
+              count: counts.failed,
+              defaultValue_one: "{{count}} couldn't be deleted."
+            })}
+          </p>
         ) : null}
         <div className="flex justify-end">
           <Button variant="outline" size="xs" onClick={openWorkspaceCleanupRunView}>

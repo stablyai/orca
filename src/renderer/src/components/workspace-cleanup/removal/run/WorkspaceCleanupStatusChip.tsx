@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AlertCircle, Check, InfoIcon } from 'lucide-react'
+import { AlertCircle, Check } from 'lucide-react'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '@/components/status-bar/composition/status-bar-context-menu-policy'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +10,7 @@ import {
   getWorkspaceCleanupRunPhase,
   useWorkspaceCleanupRunStore
 } from './workspace-cleanup-run-store'
-import { getWorkspaceCleanupChipFinishedLabel } from './workspace-cleanup-run-view'
+import { getWorkspaceCleanupRunFinishedTitle } from './workspace-cleanup-run-view'
 
 const RING_RADIUS = 4.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
@@ -94,8 +94,7 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
     total: counts.total
   })
   const runningTitle = t('components.workspace.cleanup.runCard.title', 'Deleting workspaces')
-  const finishedTitle = getWorkspaceCleanupChipFinishedLabel(t, counts)
-  const keptOnly = counts.failed === 0 && counts.deleted === 0 && counts.kept > 0
+  const finishedTitle = getWorkspaceCleanupRunFinishedTitle(t, counts)
   const ariaLabel = running
     ? t(
         'components.workspace.cleanup.runCard.restoreAria',
@@ -139,8 +138,6 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
                 className="size-3 shrink-0 text-status-warning-text"
                 aria-hidden="true"
               />
-            ) : keptOnly ? (
-              <InfoIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
               <Check className="size-3 shrink-0 text-status-success" aria-hidden="true" />
             )}

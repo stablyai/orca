@@ -18,10 +18,8 @@ import { getWorktreeOperationOwnerHostIds } from '@/lib/workspace/ownership/work
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 import {
-  getWorkspaceCleanupBlockerReasonCode,
   getWorkspaceCleanupGitUnavailableFailure,
   getWorkspaceCleanupMissingFailure,
-  getWorkspaceCleanupPreflightFailure,
   getWorkspaceCleanupRepoScanFailure,
   hasValidWorkspaceCleanupUnverifiedConsent,
   hasWorkspaceCleanupRiskEscalated
@@ -73,7 +71,6 @@ function ambiguousHostFailure(
     failure: {
       worktreeId,
       displayName,
-      reasonCode: 'host-owner-unclear',
       message: translate(
         'auto.store.slices.workspace.cleanup.hostUnresolved',
         'Orca cannot tell which host owns this workspace. Refresh projects and review it again.'
@@ -256,19 +253,20 @@ export function evaluateWorkspaceCleanupPreflight(
   if (!candidate) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
-  const failure = (
-    message: string,
-    reasonCode?: WorkspaceCleanupFailure['reasonCode']
-  ): WorkspaceCleanupPreflightResult => ({
+  const failure = (message: string): WorkspaceCleanupPreflightResult => ({
     ok: false,
-    failure: getWorkspaceCleanupPreflightFailure(target, candidate, message, reasonCode)
+    failure: {
+      worktreeId: target.worktreeId,
+      ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
+      displayName: candidate.displayName,
+      message
+    }
   })
   if (!canQueueWorkspaceCleanupCandidate(candidate)) {
     return failure(
       candidate.blockers.length
         ? candidate.blockers.join(', ')
-        : 'Workspace needs another look before removal.',
-      getWorkspaceCleanupBlockerReasonCode(candidate.blockers)
+        : 'Workspace needs another look before removal.'
     )
   }
   const candidateIdentity = getWorkspaceCleanupCandidateIdentity(candidate)
@@ -289,8 +287,7 @@ export function evaluateWorkspaceCleanupPreflight(
       translate(
         'auto.store.slices.workspace.cleanup.forceNeedsApproval',
         'Review and confirm this workspace before force deleting it.'
-      ),
-      'force-needs-approval'
+      )
     )
   }
   const approvedCandidate = target.approvedCandidate
@@ -300,8 +297,7 @@ export function evaluateWorkspaceCleanupPreflight(
         translate(
           'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
           'Workspace changed after confirmation. Refresh to review it before removing.'
-        ),
-        'changed-since-confirmation'
+        )
       )
     }
   }

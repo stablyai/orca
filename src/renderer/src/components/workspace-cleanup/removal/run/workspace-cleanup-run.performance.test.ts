@@ -106,7 +106,6 @@ describe('workspace cleanup run completion replay perf contract', () => {
     expect(getWorkspaceCleanupRunCounts(store().run!)).toEqual({
       total: 50,
       deleted: 10,
-      kept: 0,
       failed: 40,
       settled: 50
     })
@@ -124,7 +123,6 @@ describe('workspace cleanup run completion replay perf contract', () => {
     expect(getWorkspaceCleanupRunCounts(store().run!)).toEqual({
       total: 500,
       deleted: 50,
-      kept: 0,
       failed: 450,
       settled: 500
     })

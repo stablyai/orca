@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
-  WorkspaceCleanupKeptReplacementFolder,
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
@@ -16,7 +15,6 @@ import {
 } from './workspace-cleanup-ancestor-skips'
 import { createPostBatchLateSettlementReporter } from './workspace-cleanup-post-batch-late-settlement'
 import {
-  createWorkspaceCleanupErrorFailure,
   getWorkspaceCleanupTimeoutFailure,
   trackWorkspaceCleanupLateSettlement,
   waitForWorkspaceCleanupRemovalWithTimeout,
@@ -58,7 +56,6 @@ export type WorkspaceCleanupBackgroundRemovalArgs = {
   /** Rows delete one at a time; these let a step show which row is current and which finished. */
   onRowStarted?: (candidate: WorkspaceCleanupCandidate) => void
   onRowRemoved?: (candidate: WorkspaceCleanupCandidate) => void
-  onRowKept?: (candidate: WorkspaceCleanupCandidate) => void
   removalTimeoutMs?: number
   removalSettlementGraceMs?: number
   snapshotPruneBatch?: {
@@ -80,7 +77,6 @@ export function startWorkspaceCleanupBackgroundRemoval({
   onRowFailed,
   onRowStarted,
   onRowRemoved,
-  onRowKept,
   removalTimeoutMs = DEFAULT_WORKSPACE_CLEANUP_REMOVAL_TIMEOUT_MS,
   removalSettlementGraceMs = DEFAULT_WORKSPACE_CLEANUP_SETTLEMENT_GRACE_MS,
   snapshotPruneBatch,
@@ -98,7 +94,6 @@ export function startWorkspaceCleanupBackgroundRemoval({
   const removedIds: string[] = []
   const removedIdentities: string[] = []
   const failures: WorkspaceCleanupFailure[] = []
-  const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: NonNullable<WorkspaceCleanupRemoveResult['preservedBranches']> = []
   const blockerIndex = new WorkspaceCleanupBlockerIndex()
   const lateSettlementTrackers: WorkspaceCleanupLateSettlementTracker[] = []
@@ -148,9 +143,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
       worktreeId: candidate.worktreeId,
       executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
       displayName: candidate.displayName,
-      ...(candidate.branch ? { branch: candidate.branch } : {}),
       provisional,
-      ...(!provisional ? { reasonCode: 'nested-workspace-failed' as const } : {}),
       message: getSkippedAncestorMessage(provisional)
     }
     if (provisional) {
@@ -231,15 +224,11 @@ export function startWorkspaceCleanupBackgroundRemoval({
                 provisionallyBlocked.delete(candidate)
                 removedIds.push(...lateResult.removedIds)
                 removedIdentities.push(...(lateResult.removedIdentities ?? []))
-                keptReplacementFolders.push(...(lateResult.keptReplacementFolders ?? []))
                 preservedBranches.push(...(lateResult.preservedBranches ?? []))
                 reportFailures(lateResult.failures)
-                const lateKept = Boolean(lateResult.keptReplacementFolders?.length)
                 if (lateResult.failures.length === 0) {
-                  if (!lateKept) {
-                    blockerIndex.remove(candidate)
-                  }
-                  notifyWorkspaceCleanupRowObserver(lateKept ? onRowKept : onRowRemoved, candidate)
+                  blockerIndex.remove(candidate)
+                  notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
                 }
                 resettleSkippedAncestors()
                 emitProgress()
@@ -250,19 +239,23 @@ export function startWorkspaceCleanupBackgroundRemoval({
           const result = outcome.result
           removedIds.push(...result.removedIds)
           removedIdentities.push(...(result.removedIdentities ?? []))
-          keptReplacementFolders.push(...(result.keptReplacementFolders ?? []))
           preservedBranches.push(...(result.preservedBranches ?? []))
           reportFailures(result.failures)
-          const rowKept = Boolean(result.keptReplacementFolders?.length)
-          if (result.failures.length > 0 || rowKept) {
+          if (result.failures.length > 0) {
             blockerIndex.add(candidate)
-          }
-          if (result.failures.length === 0) {
-            notifyWorkspaceCleanupRowObserver(rowKept ? onRowKept : onRowRemoved, candidate)
+          } else {
+            notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
           }
         } catch (error: unknown) {
           blockerIndex.add(candidate)
-          reportFailures([createWorkspaceCleanupErrorFailure(candidate, error)])
+          reportFailures([
+            {
+              worktreeId: candidate.worktreeId,
+              executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
+              displayName: candidate.displayName,
+              message: error instanceof Error ? error.message : String(error)
+            }
+          ])
         } finally {
           processedCount += 1
           emitProgress()
@@ -296,7 +289,6 @@ export function startWorkspaceCleanupBackgroundRemoval({
       removedIds,
       removedIdentities,
       failures,
-      ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
       ...(preservedBranches.length > 0 ? { preservedBranches } : {})
     }
     try {
