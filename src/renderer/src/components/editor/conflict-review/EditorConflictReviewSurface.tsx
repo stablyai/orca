@@ -181,6 +181,7 @@ export function EditorConflictReviewSurface({
     if (selectedLanguage === 'notebook' && selectedContent.length > NOTEBOOK_RAW_TEXT_MAX_CHARS) {
       return (
         <div className={className}>
+          {contentFile.conflict && <ConflictBanner file={contentFile} entry={entry} />}
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             {t('editor.diffTooLarge.title', 'File too large to diff')}
           </div>
