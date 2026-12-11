@@ -369,7 +369,6 @@ export function UsageRosterPanel({
         onSelect={onOpenUsageDetails}
       >
         {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
-        <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuItem>
       <DropdownMenuItem
         disabled={!actionsAvailable}
