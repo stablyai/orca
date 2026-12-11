@@ -30,7 +30,7 @@ import { sendMobileStructuredAgentSessionMessage } from '../../agent-session/mob
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
 import type { MobileStructuredSendsOut } from './use-mobile-structured-stop-offer'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
-import { UNCONFIRMED_SEND_MESSAGE } from './use-mobile-native-chat-unconfirmed-sends'
+import { unconfirmedSendMessage } from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
 import {
   prepareMobileStructuredSendBody,
@@ -126,12 +126,14 @@ export function useMobileStructuredSendWithOutcome(args: {
     ): Promise<MobileNativeChatSendOutcome> => {
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || (currentFence === null && !fenceless)) {
-        onSendError('Message not sent (disconnected)')
+        onSendError(
+          translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
+        )
         return 'rejected'
       }
       const timeoutMs = timeoutForDeadline(deadline)
       if (timeoutMs === null || (attachments === undefined && (images?.length ?? 0) > 0)) {
-        onSendError('Message not sent')
+        onSendError(translate('session.structuredSendDelivery.messageNotSent', 'Message not sent'))
         return 'rejected'
       }
       const sendAttachments = attachments ?? []
@@ -170,15 +172,10 @@ export function useMobileStructuredSendWithOutcome(args: {
         controller.snapshot.some((entry) => entry.id === 'interactionMode')
           ? parsedInteraction
           : null
-      const dispatchCommand = (
-        commandText: string,
-        commandHasAttachments: boolean,
-        fence: number,
-        requireConfirmed?: boolean
-      ) =>
+      const dispatchCommand = (t: string, att: boolean, fence: number, confirmed?: boolean) =>
         dispatchMobileStructuredCommand({
-          text: commandText,
-          hasAttachments: commandHasAttachments,
+          text: t,
+          hasAttachments: att,
           client,
           sessionId,
           fence,
@@ -194,7 +191,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           onClearSent,
           timeoutMs,
           hostUpdate,
-          ...(requireConfirmed ? { requireConfirmed } : {})
+          ...(confirmed ? { requireConfirmed: confirmed } : {})
         })
       // A command needs the chat's fence; without one (its host away) the words go as a message.
       const commandOutcome =
@@ -216,7 +213,11 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (!prepared.ok) {
         if (prepared.reason === 'skill-limit') {
           onSendError(
-            `Message not sent. Keep at most ${MAX_SKILL_REFS} selected skill files and try again.`
+            translate(
+              'chat.sendError.skillFileLimit',
+              'Message not sent. Keep at most {{max}} selected skill files and try again.',
+              { max: MAX_SKILL_REFS }
+            )
           )
         } else if (prepared.reason === 'too-large') {
           onSendError(prepared.error)
@@ -274,7 +275,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         reject(send.clientMessageId)
       } else if (outcome === 'unknown') {
         // Answers and continuations have no box to return to: drop the bubble with a warning. The composer re-holds its sends to hand them back.
-        holdUnconfirmed(send.clientMessageId, () => onSendError(UNCONFIRMED_SEND_MESSAGE))
+        holdUnconfirmed(send.clientMessageId, () => onSendError(unconfirmedSendMessage()))
       }
       return outcome
     },

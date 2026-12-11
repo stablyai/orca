@@ -13,45 +13,53 @@ import type {
   GitHubWorkItem
 } from '../mobile-tasks-provider-detail-types'
 import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import type { Translate } from '../../i18n/mobile-i18n'
+import { translate, type Translate } from '../../i18n/mobile-i18n'
 
-export const LINEAR_PRIORITY_LABELS: Record<number, string> = {
-  0: 'None',
-  1: 'Urgent',
-  2: 'High',
-  3: 'Medium',
-  4: 'Low'
-}
-
-export function getLinearPriorityLabel(priority: number): string {
-  return LINEAR_PRIORITY_LABELS[priority] ?? `P${priority}`
+export function getLinearPriorityLabel(t: Translate, priority: number): string {
+  switch (priority) {
+    case 0:
+      return t('tasks.itemFieldEditors.none', 'None')
+    case 1:
+      return t('tasks.hostedReview.priorityUrgent', 'Urgent')
+    case 2:
+      return t('chat.sessionOptionCopy.high', 'High')
+    case 3:
+      return t('chat.sessionOptionCopy.medium', 'Medium')
+    case 4:
+      return t('chat.sessionOptionCopy.low', 'Low')
+    default:
+      return `P${priority}`
+  }
 }
 
 export function getLinearPriorityRank(priority: number): number {
   return priority === 0 ? 5 : priority
 }
 
-export function formatGitHubReviewState(state: string | null | undefined): string {
-  switch (state) {
-    case 'APPROVED':
-      return 'Approved'
-    case 'CHANGES_REQUESTED':
-      return 'Changes requested'
-    case 'COMMENTED':
-      return 'Commented'
-    case 'DISMISSED':
-      return 'Dismissed'
-    case 'PENDING':
-      return 'Pending'
-    default:
-      return 'Reviewed'
-  }
+const REVIEW_STATE_LABELS: Record<string, (t: Translate) => string> = {
+  APPROVED: (t) => t('pullRequest.reviewersSection.approved', 'Approved'),
+  CHANGES_REQUESTED: (t) => t('pullRequest.reviewersSection.changesRequested', 'Changes requested'),
+  COMMENTED: (t) => t('pullRequest.reviewersSection.commented', 'Commented'),
+  DISMISSED: (t) => t('pullRequest.reviewersSection.dismissed', 'Dismissed'),
+  PENDING: (t) => t('pullRequest.reviewersSection.pending', 'Pending')
 }
 
-export function getGitHubReviewerRows(item: {
-  reviewRequests?: GitHubAssignableUser[]
-  latestReviews?: GitHubPRReviewSummary[]
-}): GitHubPRReviewerRow[] {
+export function formatGitHubReviewState(
+  state: string | null | undefined,
+  t: Translate = translate
+): string {
+  const known =
+    state && Object.hasOwn(REVIEW_STATE_LABELS, state) ? REVIEW_STATE_LABELS[state] : undefined
+  return known ? known(t) : t('pullRequest.reviewersSection.reviewed', 'Reviewed')
+}
+
+export function getGitHubReviewerRows(
+  item: {
+    reviewRequests?: GitHubAssignableUser[]
+    latestReviews?: GitHubPRReviewSummary[]
+  },
+  t: Translate = translate
+): GitHubPRReviewerRow[] {
   const byLogin = new Map<string, GitHubPRReviewerRow>()
   for (const user of item.reviewRequests ?? []) {
     const login = user.login.trim()
@@ -62,7 +70,7 @@ export function getGitHubReviewerRows(item: {
       login,
       name: user.name,
       avatarUrl: user.avatarUrl,
-      stateLabel: 'Requested'
+      stateLabel: t('pullRequest.reviewersSection.requested', 'Requested')
     })
   }
   for (const review of item.latestReviews ?? []) {
@@ -75,26 +83,29 @@ export function getGitHubReviewerRows(item: {
       login,
       name: null,
       avatarUrl: review.avatarUrl,
-      stateLabel: formatGitHubReviewState(review.state)
+      stateLabel: formatGitHubReviewState(review.state, t)
     })
   }
   return Array.from(byLogin.values())
 }
 
-export function getGitHubReviewSummary(item: {
-  reviewDecision?: string | null
-  reviewRequests?: GitHubAssignableUser[]
-  latestReviews?: GitHubPRReviewSummary[]
-}): string {
+export function getGitHubReviewSummary(
+  item: {
+    reviewDecision?: string | null
+    reviewRequests?: GitHubAssignableUser[]
+    latestReviews?: GitHubPRReviewSummary[]
+  },
+  t: Translate = translate
+): string {
   if (item.reviewDecision === 'APPROVED') {
-    return 'Approved'
+    return t('pullRequest.reviewersSection.approved', 'Approved')
   }
   if (item.reviewDecision === 'CHANGES_REQUESTED') {
-    return 'Changes requested'
+    return t('pullRequest.reviewersSection.changesRequested', 'Changes requested')
   }
-  const rows = getGitHubReviewerRows(item)
+  const rows = getGitHubReviewerRows(item, t)
   if (rows.length === 0) {
-    return 'No reviewers'
+    return t('tasks.hostedReview.noReviewers', 'No reviewers')
   }
   if (rows.length === 1) {
     return `${rows[0]!.login} - ${rows[0]!.stateLabel}`
@@ -102,7 +113,7 @@ export function getGitHubReviewSummary(item: {
   return `${rows[0]!.login} +${rows.length - 1}`
 }
 
-export function formatGitHubPRDelta(item: GitHubWorkItem): string | null {
+export function formatGitHubPRDelta(item: GitHubWorkItem, t: Translate = translate): string | null {
   const parts: string[] = []
   if (typeof item.additions === 'number') {
     parts.push(`+${item.additions}`)
@@ -111,22 +122,27 @@ export function formatGitHubPRDelta(item: GitHubWorkItem): string | null {
     parts.push(`-${item.deletions}`)
   }
   if (typeof item.changedFiles === 'number') {
-    parts.push(`${item.changedFiles} ${item.changedFiles === 1 ? 'file' : 'files'}`)
+    parts.push(
+      t('sourceControl.commitDetail.files', '{{count}} files', {
+        count: item.changedFiles,
+        defaultValue_one: '{{count}} file'
+      })
+    )
   }
   return parts.length > 0 ? parts.join(' ') : null
 }
 
-export function hostedBranchSummary(item: TaskItem): { head: string; base: string } | null {
-  if (item.provider === 'github' && item.source.type === 'pr') {
+export function hostedBranchSummary(
+  item: TaskItem,
+  t: Translate = translate
+): { head: string; base: string } | null {
+  if (
+    (item.provider === 'github' && item.source.type === 'pr') ||
+    (item.provider === 'gitlab' && item.source.type === 'mr')
+  ) {
     return {
-      head: item.source.branchName?.trim() || 'unknown head',
-      base: item.source.baseRefName?.trim() || 'base'
-    }
-  }
-  if (item.provider === 'gitlab' && item.source.type === 'mr') {
-    return {
-      head: item.source.branchName?.trim() || 'unknown head',
-      base: item.source.baseRefName?.trim() || 'base'
+      head: item.source.branchName?.trim() || t('tasks.hostedReview.unknownHead', 'unknown head'),
+      base: item.source.baseRefName?.trim() || t('tasks.hostedReview.base', 'base')
     }
   }
   return null
@@ -153,35 +169,23 @@ function mergeConfirmMessage(
   number: number | null
 ): string {
   if (provider === 'gitlab') {
-    if (method === 'squash') {
-      return t(
-        'tasks.hostedMerge.confirmGitLabSquash',
-        'Squash and merge merge request #{{number}}?',
-        { number }
-      )
-    }
-    if (method === 'rebase') {
-      return t(
-        'tasks.hostedMerge.confirmGitLabRebase',
-        'Rebase and merge merge request #{{number}}?',
-        { number }
-      )
-    }
-    return t('tasks.hostedMerge.confirmGitLabMerge', 'Merge merge request #{{number}}?', {
-      number
-    })
+    return method === 'squash'
+      ? t('tasks.hostedMerge.confirmGitLabSquash', 'Squash and merge merge request #{{number}}?', {
+          number
+        })
+      : method === 'rebase'
+        ? t(
+            'tasks.hostedMerge.confirmGitLabRebase',
+            'Rebase and merge merge request #{{number}}?',
+            { number }
+          )
+        : t('tasks.hostedMerge.confirmGitLabMerge', 'Merge merge request #{{number}}?', { number })
   }
-  if (method === 'squash') {
-    return t('tasks.hostedMerge.confirmGitHubSquash', 'Squash and merge PR #{{number}}?', {
-      number
-    })
-  }
-  if (method === 'rebase') {
-    return t('tasks.hostedMerge.confirmGitHubRebase', 'Rebase and merge PR #{{number}}?', {
-      number
-    })
-  }
-  return t('tasks.hostedMerge.confirmGitHubMerge', 'Merge PR #{{number}}?', { number })
+  return method === 'squash'
+    ? t('tasks.hostedMerge.confirmGitHubSquash', 'Squash and merge PR #{{number}}?', { number })
+    : method === 'rebase'
+      ? t('tasks.hostedMerge.confirmGitHubRebase', 'Rebase and merge PR #{{number}}?', { number })
+      : t('tasks.hostedMerge.confirmGitHubMerge', 'Merge PR #{{number}}?', { number })
 }
 
 export function getHostedMergeConfirmMessage(t: Translate, pending: PendingHostedMerge): string {
@@ -195,48 +199,124 @@ export function getProjectGitHubMergeConfirmMessage(
   return mergeConfirmMessage(t, 'github', pending.method, pending.row.content.number)
 }
 
-export function hostedStateChangeAction(nextState: PendingHostedStateChange['nextState']): string {
-  return nextState === 'closed' ? 'Close' : 'Reopen'
-}
+type HostedStateChangeKind = 'pr' | 'mr' | 'issue'
 
-export function hostedStateChangeTarget(pending: PendingHostedStateChange): {
-  titleTarget: string
-  labelTarget: string
+function hostedStateChangeKind(pending: PendingHostedStateChange): {
+  kind: HostedStateChangeKind
   number: number | null
 } {
   if (pending.source === 'project') {
-    const type = projectRowType(pending.row)
     return {
-      titleTarget: type === 'pr' ? 'Pull Request' : 'Issue',
-      labelTarget: type === 'pr' ? 'PR' : 'Issue',
+      kind: projectRowType(pending.row) === 'pr' ? 'pr' : 'issue',
       number: pending.row.content.number
     }
   }
-  if (pending.item.provider === 'gitlab') {
-    return {
-      titleTarget: pending.item.source.type === 'mr' ? 'Merge Request' : 'Issue',
-      labelTarget: pending.item.source.type === 'mr' ? 'MR' : 'Issue',
-      number: pending.item.source.number
+  const kind: HostedStateChangeKind =
+    pending.item.provider === 'gitlab'
+      ? pending.item.source.type === 'mr'
+        ? 'mr'
+        : 'issue'
+      : pending.item.source.type === 'pr'
+        ? 'pr'
+        : 'issue'
+  return { kind, number: pending.item.source.number }
+}
+
+const HOSTED_STATE_CONFIRM_COPY = {
+  pr: {
+    closed: {
+      title: (t: Translate) => t('tasks.hostedReview.closePullRequestTitle', 'Close Pull Request'),
+      message: (t: Translate, number: number | null) =>
+        t('tasks.hostedReview.closePrConfirm', 'Close PR #{{number}}?', { number }),
+      label: (t: Translate) => t('tasks.hostedReview.closePrLabel', 'Close PR')
+    },
+    open: {
+      title: (t: Translate) =>
+        t('tasks.hostedReview.reopenPullRequestTitle', 'Reopen Pull Request'),
+      message: (t: Translate, number: number | null) =>
+        t('tasks.hostedReview.reopenPrConfirm', 'Reopen PR #{{number}}?', { number }),
+      label: (t: Translate) => t('tasks.hostedReview.reopenPrLabel', 'Reopen PR')
+    }
+  },
+  mr: {
+    closed: {
+      title: (t: Translate) =>
+        t('tasks.hostedReview.closeMergeRequestTitle', 'Close Merge Request'),
+      message: (t: Translate, number: number | null) =>
+        t('tasks.hostedReview.closeMrConfirm', 'Close MR #{{number}}?', { number }),
+      label: (t: Translate) => t('tasks.hostedReview.closeMrLabel', 'Close MR')
+    },
+    open: {
+      title: (t: Translate) =>
+        t('tasks.hostedReview.reopenMergeRequestTitle', 'Reopen Merge Request'),
+      message: (t: Translate, number: number | null) =>
+        t('tasks.hostedReview.reopenMrConfirm', 'Reopen MR #{{number}}?', { number }),
+      label: (t: Translate) => t('tasks.hostedReview.reopenMrLabel', 'Reopen MR')
+    }
+  },
+  issue: {
+    closed: {
+      title: (t: Translate) => t('tasks.hostedReview.closeIssueTitle', 'Close Issue'),
+      message: (t: Translate, number: number | null) =>
+        t('tasks.hostedReview.closeIssueConfirm', 'Close Issue #{{number}}?', { number }),
+      label: (t: Translate) => t('tasks.hostedReview.closeIssueTitle', 'Close Issue')
+    },
+    open: {
+      title: (t: Translate) => t('tasks.hostedReview.reopenIssueTitle', 'Reopen Issue'),
+      message: (t: Translate, number: number | null) =>
+        t('tasks.hostedReview.reopenIssueConfirm', 'Reopen Issue #{{number}}?', { number }),
+      label: (t: Translate) => t('tasks.hostedReview.reopenIssueTitle', 'Reopen Issue')
     }
   }
-  return {
-    titleTarget: pending.item.source.type === 'pr' ? 'Pull Request' : 'Issue',
-    labelTarget: pending.item.source.type === 'pr' ? 'PR' : 'Issue',
-    number: pending.item.source.number
+} as const
+
+export function hostedStateChangeAction(
+  nextState: PendingHostedStateChange['nextState'],
+  t: Translate = translate
+): string {
+  return nextState === 'closed'
+    ? t('common.close', 'Close')
+    : t('pullRequest.prActionsSection.reopenButton', 'Reopen')
+}
+
+export function hostedStateChangeTarget(
+  pending: PendingHostedStateChange,
+  t: Translate = translate
+): { titleTarget: string; labelTarget: string; number: number | null } {
+  const { kind, number } = hostedStateChangeKind(pending)
+  if (kind === 'pr') {
+    return {
+      titleTarget: t('sourceControl.hostedReview.prCopy.titleLabel', 'Pull Request'),
+      labelTarget: 'PR',
+      number
+    }
   }
+  if (kind === 'mr') {
+    return {
+      titleTarget: t('sourceControl.hostedReview.mrCopy.titleLabel', 'Merge Request'),
+      labelTarget: 'MR',
+      number
+    }
+  }
+  const issue = t('tasks.projectDetailDrawer.issue', 'Issue')
+  return { titleTarget: issue, labelTarget: issue, number }
 }
 
-export function getHostedStateConfirmTitle(pending: PendingHostedStateChange): string {
-  const target = hostedStateChangeTarget(pending)
-  return `${hostedStateChangeAction(pending.nextState)} ${target.titleTarget}`
+// GitLab reopens with 'opened'; every state but 'closed' is a reopen.
+function hostedStateConfirmCopy(p: PendingHostedStateChange) {
+  return HOSTED_STATE_CONFIRM_COPY[hostedStateChangeKind(p).kind][
+    p.nextState === 'closed' ? 'closed' : 'open'
+  ]
 }
 
-export function getHostedStateConfirmMessage(pending: PendingHostedStateChange): string {
-  const target = hostedStateChangeTarget(pending)
-  return `${hostedStateChangeAction(pending.nextState)} ${target.labelTarget} #${target.number}?`
+export function getHostedStateConfirmTitle(p: PendingHostedStateChange, t = translate): string {
+  return hostedStateConfirmCopy(p).title(t)
 }
 
-export function getHostedStateConfirmLabel(pending: PendingHostedStateChange): string {
-  const target = hostedStateChangeTarget(pending)
-  return `${hostedStateChangeAction(pending.nextState)} ${target.labelTarget}`
+export function getHostedStateConfirmMessage(p: PendingHostedStateChange, t = translate): string {
+  return hostedStateConfirmCopy(p).message(t, hostedStateChangeKind(p).number)
+}
+
+export function getHostedStateConfirmLabel(p: PendingHostedStateChange, t = translate): string {
+  return hostedStateConfirmCopy(p).label(t)
 }

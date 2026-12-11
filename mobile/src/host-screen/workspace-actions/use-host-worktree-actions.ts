@@ -8,6 +8,7 @@ import { holdSessionLeave } from '../../session/session-leave-guard'
 import { savePinnedIds } from '../../storage/preferences'
 import type { useForgetHostClient } from '../../transport/connection/host-client-hooks'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
+import { translate } from '../../i18n/mobile-i18n'
 import { isPageHostRemovalUnavailable } from '../../host-catalog/page-host-removal-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -139,10 +140,9 @@ export function useHostWorktreeActions(args: {
       }
       const { worktreeId } = item
       const worktree = worktrees.find((w) => w.worktreeId === worktreeId)
-      const currentlyPinned = worktree
+      const newPinned = !(worktree
         ? isWorktreePinned(worktree, pinnedIds)
-        : pinnedIds.has(worktreeId)
-      const newPinned = !currentlyPinned
+        : pinnedIds.has(worktreeId))
 
       setWorktrees((prev) =>
         prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
@@ -155,10 +155,7 @@ export function useHostWorktreeActions(args: {
 
       if (client) {
         worktreePinWrite
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            isPinned: newPinned
-          })
+          .request(client, { worktree: `id:${worktreeId}`, isPinned: newPinned })
           .catch(() => {})
       }
     },
@@ -222,15 +219,23 @@ export function useHostWorktreeActions(args: {
       await removeHostAndCloseClient(hostId, forgetHostClient, queryClient)
       leaveHostRoute(router)
     } catch (error) {
-      if (isPageHostRemovalUnavailable(error)) {
-        // Page removal is unsupported; do not offer a confirm or retry that cannot work.
-        setActionError(error.message)
-        return
+      const unavailable = isPageHostRemovalUnavailable(error)
+      if (!unavailable) {
+        // Reopen the confirm after removal failure; ConfirmModal closes on confirm.
+        setConfirmRemoveHost(true)
       }
-      // Reopen the confirm after removal failure; ConfirmModal closes on confirm.
-      setConfirmRemoveHost(true)
       // React Native Web Alert is a no-op; show a dismissible action error while keeping the list, header and confirm usable.
-      setActionError('Could not remove host. Please try again.')
+      setActionError(
+        unavailable
+          ? translate(
+              'host.removalRefusal.useAppHostList',
+              'Remove this host from the host list in the Orca app.'
+            )
+          : translate(
+              'hostScreen.worktreeActions.removeHostFailed',
+              'Could not remove host. Please try again.'
+            )
+      )
     }
   }, [hostId, router, forgetHostClient, queryClient, setActionError, setConfirmRemoveHost])
 
@@ -251,11 +256,7 @@ export function useHostWorktreeActions(args: {
       if (noop) {
         return
       }
-      if (pathname === `/h/${hostId}`) {
-        router.push(target)
-        return
-      }
-      router.replace(target)
+      router[pathname === `/h/${hostId}` ? 'push' : 'replace'](target)
     },
     [embedded, hostId, pathname, router]
   )

@@ -336,7 +336,7 @@ export function MobileHomeScreen() {
                     actionTargetConnected && actionTargetPath
                       ? mobileConnectionPathLabel(actionTargetPath, t)
                       : null,
-                    hostEndpointLabel(actionTarget.endpoint)
+                    hostEndpointLabel(t, actionTarget.endpoint)
                   ]
                     .filter(Boolean)
                     .join(' · '),

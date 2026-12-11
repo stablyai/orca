@@ -63,14 +63,14 @@ export function taskRowStatus(
 }
 
 // Where the item lives and how fresh it is; the glyph carries kind and state except for Jira and todos.
-function taskRowMeta(item: TaskItem): string {
+function taskRowMeta(item: TaskItem, t: Translate): string {
   const lead =
     item.provider === 'gitlabTodo'
       ? `${item.status} · ${item.subtitle}`
       : item.provider === 'jira'
         ? `${item.subtitle} · ${item.status}`
         : item.subtitle
-  return [lead, formatUpdatedAt(item.updatedAt)].filter(Boolean).join(' · ')
+  return [lead, formatUpdatedAt(item.updatedAt, t)].filter(Boolean).join(' · ')
 }
 
 /** One task as a grouped-list row: state glyph, one-line title, "acme-web #482 · 1h". */
@@ -78,7 +78,7 @@ export function MobileTaskRow({
   item,
   first,
   last,
-  meta = taskRowMeta(item),
+  meta,
   onPress
 }: {
   item: TaskItem
@@ -93,17 +93,18 @@ export function MobileTaskRow({
   const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const status = taskRowStatus(item, t, colors)
+  const rowMeta = meta ?? taskRowMeta(item, t)
   return (
     <View style={[styles.cell, first && styles.first, last && styles.last]}>
       <ListRow
         emphasis="content"
         leading={<glyph.icon size={18} color={glyph.color} strokeWidth={2} />}
         title={item.title}
-        subtitle={meta}
+        subtitle={rowMeta}
         subtitleLines={1}
         subtitleLead={status ?? undefined}
         accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}
-        accessibilityLabel={[item.title, taskKindLabel(item), item.status, status?.text, meta]
+        accessibilityLabel={[item.title, taskKindLabel(item, t), item.status, status?.text, rowMeta]
           .filter(Boolean)
           .join(', ')}
         onPress={onPress}

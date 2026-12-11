@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuedMessageMoveResult
@@ -67,7 +68,12 @@ export function useMobileQueuedMessageComposerActions(args: {
       if (!accepted) {
         setPreview((held) => (held?.scope === sessionKey && held.source === messages ? null : held))
         if (result.status === 'accepted' && currentScope.current === sessionKey) {
-          args.onSendError('This queue changed. Try moving the message again.')
+          args.onSendError(
+            translate(
+              'chat.queuedMessages.queueChangedMove',
+              'This queue changed. Try moving the message again.'
+            )
+          )
         }
       }
       return accepted

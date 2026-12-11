@@ -2,6 +2,7 @@ import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/f
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
 import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-uri-path'
+import { translate } from '../../i18n/mobile-i18n'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
@@ -109,7 +110,11 @@ function fileTapTransportErrorMessage(error: unknown, pathText: string): string 
     error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   ).trim()
   if (FILE_TAP_TIMEOUT_PATTERN.test(raw)) {
-    return pathText ? `Timed out opening ${pathText}` : 'Timed out waiting for the host'
+    return pathText
+      ? translate('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', {
+          path: pathText
+        })
+      : translate('files.markdownFileLink.timedOutHost', 'Timed out waiting for the host')
   }
   return !raw || RAW_TRANSPORT_DETAIL_PATTERN.test(raw) || raw.length > 160 ? undefined : raw
 }
@@ -298,23 +303,18 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
   // Why: a host with no desktop window opens no editor tabs; the preview route reads the file through files.read.
   if (isRendererUnavailableReply(openResponse)) {
     // Not a failure: the user moved off the source tab during the call.
-    if (!shouldActivateOpenedMobileSessionTab(options.getActivationState(false))) {
-      return
+    if (shouldActivateOpenedMobileSessionTab(options.getActivationState(false))) {
+      pushWorktreePreview()
     }
-    pushWorktreePreview()
     return
   }
   const opened = fileTapOpenRun.interpret(openResponse)
-  if (!opened.accepted) {
+  if (!opened.accepted || !opened.value.opened) {
     reportOpenFailure(options, {
       kind: 'failed',
       pathText: target.pathText,
-      message: openResponse.ok ? undefined : openResponse.error.message
+      message: !opened.accepted && !openResponse.ok ? openResponse.error.message : undefined
     })
-    return
-  }
-  if (!opened.value.opened) {
-    reportOpenFailure(options, { kind: 'failed', pathText: target.pathText })
     return
   }
   scheduleOpenedWorktreeTabActivation(options, openedPath)
