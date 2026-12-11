@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type {
   AgentSessionRecord,
   AgentSessionWorkspaceKind
@@ -54,6 +57,25 @@ export function collectWorkspaceRekeySessionIds(
     }
   }
   return [...sessionIds]
+}
+
+export function hasLocalFolderWorkspaceRecords(
+  state: AgentSessionStoreState,
+  keyIndexes: AgentSessionConversationKeyIndexes,
+  workspaceId: string
+): boolean {
+  const index = keyIndexes.get(state, workspaceConversationKeys)
+  for (const id of index.sessionIds(workspaceId)) {
+    const record = state.records.get(id)
+    if (
+      record?.location.workspaceId === workspaceId &&
+      record.location.workspaceId.startsWith('folder:') &&
+      record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 export function rekeyAgentSessionRecordWorkspaces(

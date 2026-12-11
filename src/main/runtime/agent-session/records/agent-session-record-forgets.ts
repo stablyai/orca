@@ -7,6 +7,7 @@ import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deleti
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
 import {
   collectWorkspaceRekeySessionIds,
+  hasLocalFolderWorkspaceRecords,
   type AgentSessionWorkspaceRekey
 } from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
@@ -131,27 +132,36 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     if (rekeys.length === 0) {
       return []
     }
-    await this.transactions.drain()
-    const sessionIds = collectWorkspaceRekeySessionIds(
-      this.transactions.state,
-      this.transactions.keyIndexes,
-      rekeys
-    )
-    if (sessionIds.length === 0) {
+    const applied = await this.transactions.commandIfNeeded(() => {
+      const sessionIds = collectWorkspaceRekeySessionIds(
+        this.transactions.state,
+        this.transactions.keyIndexes,
+        rekeys
+      )
+      return sessionIds.length > 0
+        ? { kind: 'rekey-workspace-locations' as const, sessionIds, rekeys }
+        : null
+    })
+    if (!applied || applied.length === 0) {
       return []
     }
-    const applied = await this.commitStoreCommand({
-      kind: 'rekey-workspace-locations',
-      sessionIds,
-      rekeys
-    })
     const localFromIds = new Set(
       rekeys
-        .filter((entry) => entry.executionHostId === LOCAL_EXECUTION_HOST_ID)
+        .filter(
+          (entry) => !entry.executionHostId || entry.executionHostId === LOCAL_EXECUTION_HOST_ID
+        )
         .map((entry) => entry.fromWorkspaceId)
     )
     for (const entry of applied) {
-      if (localFromIds.has(entry.fromWorkspaceId)) {
+      if (
+        localFromIds.has(entry.fromWorkspaceId) &&
+        this.loadedLocalFolderWorkspaceIds.has(entry.fromWorkspaceId) &&
+        !hasLocalFolderWorkspaceRecords(
+          this.transactions.state,
+          this.transactions.keyIndexes,
+          entry.fromWorkspaceId
+        )
+      ) {
         this.loadedLocalFolderWorkspaceIds.delete(entry.fromWorkspaceId)
       }
     }
