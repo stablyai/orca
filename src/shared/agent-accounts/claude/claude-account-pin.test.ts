@@ -70,6 +70,7 @@ describe('applyClaudeAccountPinEnv', () => {
         env: {
           ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
           CLAUDE_CONFIG_DIR: '/data/claude-profiles/a',
+          ORCA_CLAUDE_PINNED_CONFIG_DIR: '/data/claude-profiles/a',
           TERM: 'xterm-256color'
         },
         envToDelete: ['ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN']
@@ -95,12 +96,17 @@ describe('applyClaudeAccountPinEnv', () => {
         CLAUDE_CODE_OAUTH_TOKEN: 'inherited-token',
         TERM: 'xterm-256color'
       },
-      envToDelete: ['ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'ORCA_CLAUDE_PROFILE_POINTER']
+      envToDelete: [
+        'ORCA_CLAUDE_INJECTED_CONFIG_DIR',
+        'ORCA_CLAUDE_PINNED_CONFIG_DIR',
+        'ORCA_CLAUDE_PROFILE_POINTER'
+      ]
     })
     expect(
       applyClaudeAccountPinEnv({ ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, true).envToDelete
     ).toEqual([
       'ORCA_CLAUDE_INJECTED_CONFIG_DIR',
+      'ORCA_CLAUDE_PINNED_CONFIG_DIR',
       'ORCA_CLAUDE_PROFILE_POINTER',
       'CLAUDE_CONFIG_DIR'
     ])
@@ -203,8 +209,44 @@ describe('a pinned terminal in every POSIX shell', () => {
   }
 })
 
+describe('a pinned terminal whose startup files export the user’s own folder', () => {
+  for (const { name, fn, path } of posixShells.filter((shell) => shell.fn)) {
+    it.skipIf(!path)(`${name} still launches claude in the pinned folder`, () => {
+      const root = makeRoot()
+      const bin = join(root, 'bin')
+      mkdirSync(bin)
+      writeFileSync(
+        join(bin, 'claude'),
+        '#!/bin/sh\nprintf "%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}"\n'
+      )
+      chmodSync(join(bin, 'claude'), 0o755)
+      const [homeA, homeB, own] = ['a', 'b', 'own'].map((home) => join(root, `claude-${home}`))
+      const pointer = join(root, 'selected-host')
+      writeFileSync(pointer, homeB)
+      const exportOwn =
+        name === 'fish' ? `set -gx CLAUDE_CONFIG_DIR '${own}'` : `export CLAUDE_CONFIG_DIR='${own}'`
+      const result = spawnSync(path!, ['-c', [fn, exportOwn, 'claude'].join('\n')], {
+        env: pinnedEnv(
+          pointer,
+          homeB,
+          { kind: 'config-dir', configDir: homeA },
+          { HOME: root, PATH: bin, ORCA_CLAUDE_USER_CONFIG_DIR: own }
+        ),
+        encoding: 'utf8'
+      })
+      expect(result.stderr).toBe('')
+      expect(outputLines(result.stdout)).toEqual([homeA])
+    })
+  }
+})
+
 describe('a pinned terminal in Windows shells', () => {
-  function windowsRun(shell: 'powershell' | 'cmd', pin: ClaudeAccountPin): string[] {
+  /** `profileExport`: the user's own folder, which a PowerShell profile sets before claude runs. */
+  function windowsRun(
+    shell: 'powershell' | 'cmd',
+    pin: ClaudeAccountPin,
+    profileExport?: string
+  ): string[] {
     const root = makeRoot()
     const bin = join(root, 'bin')
     mkdirSync(bin)
@@ -226,9 +268,14 @@ describe('a pinned terminal in Windows shells', () => {
       }
     }
     const system32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
-    const env = pinnedEnv(pointer, homeB, pin, { ...ambient, PATH: `${bin};${system32}` })
+    const env = pinnedEnv(pointer, homeB, pin, {
+      ...ambient,
+      PATH: `${bin};${system32}`,
+      ...(profileExport ? { ORCA_CLAUDE_USER_CONFIG_DIR: profileExport } : {})
+    })
     const script = [
       getPowerShellAgentWrappers(),
+      ...(profileExport ? [`$env:CLAUDE_CONFIG_DIR = '${profileExport}'`] : []),
       'claude --resume s',
       `Set-Content -NoNewline -LiteralPath '${pointer}' -Value '${homeC}'`,
       'claude'
@@ -264,4 +311,13 @@ describe('a pinned terminal in Windows shells', () => {
       )
     }
   }
+
+  it.skipIf(process.platform !== 'win32')(
+    'powershell keeps the pinned folder after a profile sets the user’s own one',
+    () => {
+      expect(
+        windowsRun('powershell', { kind: 'config-dir', configDir }, 'C:\\Users\\me\\.claude')
+      ).toEqual([`${configDir}|--resume s`, `${configDir}|`])
+    }
+  )
 })
