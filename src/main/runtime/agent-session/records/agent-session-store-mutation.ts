@@ -3,9 +3,92 @@ import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   applyAgentSessionStoreCommand,
-  agentSessionStoreCommandSelection,
   type AgentSessionStoreCommand
 } from './agent-session-store-command'
+
+function commandSelection(command: AgentSessionStoreCommand): {
+  recordIds: string[]
+  operation?: { callerKey: string; operationId: string }
+  adoptedNativeId?: string
+  legacyRecordIds?: readonly string[]
+  missingPermission?: boolean
+  fromWorkspaceIds?: readonly string[]
+  allCallers?: boolean
+  tabs?: boolean
+  pruneAt?: number
+} {
+  switch (command.kind) {
+    case 'reserve':
+    case 'found':
+      return {
+        recordIds: [command.request.sessionId],
+        operation: command.request.operation,
+        adoptedNativeId: command.request.adoptedHandleLink?.handle.nativeId,
+        legacyRecordIds: command.legacyTabIds,
+        tabs: true,
+        pruneAt: command.request.now
+      }
+    case 'failed-acquisition':
+      return { recordIds: [command.args.sessionId], operation: command.args }
+    case 'renew':
+      return { recordIds: command.renewals.map((renewal) => renewal.sessionId) }
+    case 'replace-options-batch':
+      return { recordIds: command.replacements.map((entry) => entry.sessionId) }
+    case 'rekey-workspace-locations':
+      return {
+        recordIds: [],
+        fromWorkspaceIds: [...new Set(command.rekeys.map((entry) => entry.fromWorkspaceId))]
+      }
+    case 'restart':
+      return { recordIds: [...command.probes.keys()], pruneAt: command.now }
+    case 'admit':
+    case 'global-admit':
+    case 'admit-launch':
+    case 'claim':
+      return {
+        recordIds: [],
+        operation: command.args,
+        allCallers: command.kind === 'global-admit',
+        ...('now' in command.args ? { pruneAt: command.args.now } : {})
+      }
+    case 'admit-mutation':
+      return {
+        recordIds: [command.args.envelope.sessionId],
+        operation: {
+          callerKey: command.args.callerKey,
+          operationId: command.args.envelope.clientOperationId
+        },
+        allCallers: command.args.operationIdScope === 'global',
+        pruneAt: command.args.now
+      }
+    case 'tabs-initialize':
+      return { recordIds: [], legacyRecordIds: command.legacyTabIds, tabs: true }
+    case 'tabs-show':
+      return {
+        recordIds: [...command.sessionIds],
+        legacyRecordIds: command.legacyTabIds,
+        tabs: true
+      }
+    case 'tab-visibility':
+      return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
+    case 'tabs-background-backfill':
+      return { recordIds: [...command.sessionIds], tabs: true }
+    case 'permission-backfill':
+      return { recordIds: [], missingPermission: true }
+    case 'forget-idle':
+      return {
+        recordIds: [command.sessionId],
+        legacyRecordIds: command.tabless === true ? [] : command.legacyTabIds,
+        tabs: command.tabless !== true
+      }
+    case 'forget-chat':
+      return {
+        recordIds: [...command.sessionIds],
+        legacyRecordIds: command.legacyTabIds,
+        tabs: true
+      }
+  }
+}
 import type {
   AgentSessionForkedFrom,
   AgentSessionRecord
@@ -73,11 +156,12 @@ export function agentSessionStoreMutationKeys(mutation: AgentSessionStoreMutatio
   adoptedNativeId?: string
   legacyRecordIds?: readonly string[]
   missingPermission?: boolean
+  fromWorkspaceIds?: readonly string[]
   tabs?: boolean
   pruneAt?: number
 } {
   if (mutation.kind === 'command') {
-    const selection = agentSessionStoreCommandSelection(mutation.command)
+    const selection = commandSelection(mutation.command)
     const operation = selection.operation
     return {
       ...selection,

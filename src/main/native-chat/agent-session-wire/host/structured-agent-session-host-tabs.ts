@@ -1,7 +1,11 @@
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { seedSavedStructuredSessionTabs } from '../observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionRecord,
+  AgentSessionExecutionLocation
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -47,13 +51,43 @@ export type StructuredAgentSessionTab = {
   agent: AgentSessionRecord['provider']
 }
 
-type TabSessions = ReadonlyMap<
+type LocationSyncSession = {
+  journal: { identity: { workspaceId: string } }
+  params: { location: AgentSessionExecutionLocation }
+}
+
+type TabSessions = Map<
   string,
-  {
+  LocationSyncSession & {
     child?: unknown
-    params: { location: { workspaceId: string }; provider: AgentSessionRecord['provider'] }
+    params: { location: AgentSessionExecutionLocation; provider: AgentSessionRecord['provider'] }
   }
 >
+
+export function syncStructuredSessionLocationFromStore(
+  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  sessionId: string,
+  session: LocationSyncSession
+): AgentSessionRecord | null {
+  const current = store.getRecord(sessionId)
+  if (!current) {
+    return null
+  }
+  session.params = { ...session.params, location: current.location }
+  session.journal.identity.workspaceId = current.location.workspaceId
+  return current
+}
+
+const hostWorkspaceRekeys = new WeakMap<object, (sessionIds: readonly string[]) => void>()
+
+export function rekeyHostWorkspaceLocations(
+  host: object | null,
+  sessionIds: readonly string[]
+): void {
+  if (host) {
+    hostWorkspaceRekeys.get(host)?.(sessionIds)
+  }
+}
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
@@ -64,6 +98,7 @@ export function createStructuredAgentSessionTabSurface(
         | 'getSessionTabId'
         | 'showSessionTabs'
         | 'getConversation'
+        | 'getRecord'
         | 'listConversations'
         | 'listVisibleSessionIds'
         | 'isSessionTabVisible'
@@ -73,10 +108,44 @@ export function createStructuredAgentSessionTabSurface(
   sessions: TabSessions,
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'forgetStatus' | 'publishStatus' | 'publishSavedStatusGroup' | 'removeStatus'
+    | 'forgetStatus'
+    | 'publishStatus'
+    | 'publishSavedStatusGroup'
+    | 'readStatusSummary'
+    | 'removeStatus'
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
+  hostWorkspaceRekeys.set(host, (sessionIds) => {
+    const atRestConversations: AgentSessionConversationView[] = []
+    for (const sessionId of sessionIds) {
+      const session = sessions.get(sessionId)
+      if (session) {
+        if (!syncStructuredSessionLocationFromStore(host.deps.store, sessionId, session)) {
+          continue
+        }
+        delivery.publishStatus(sessionId)
+        continue
+      }
+      if (!host.deps.store.getRecord(sessionId)) {
+        continue
+      }
+      if (delivery.readStatusSummary(sessionId)) {
+        const conversation = host.deps.store.getConversation(sessionId)
+        delivery.forgetStatus(sessionId)
+        if (conversation && host.deps.store.isSessionTabVisible(sessionId)) {
+          atRestConversations.push(conversation)
+        }
+      }
+    }
+    if (atRestConversations.length > 0) {
+      delivery.publishSavedStatusGroup((publish) => {
+        for (const conversation of atRestConversations) {
+          publish(conversation)
+        }
+      })
+    }
+  })
   return {
     listSessionTabs: (): StructuredAgentSessionTab[] =>
       host.deps.store.listVisibleSessionIds().flatMap((sessionId) => {

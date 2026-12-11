@@ -5,7 +5,7 @@ import type {
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { remapBrowserPageDocLocation } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   remapClosedTerminalTabSnapshotCwds,
@@ -269,8 +269,8 @@ export function buildWorktreeRenameState(
       : {}),
     ...(s.activeWorktreeId === oldWorktreeId ? { activeWorktreeId: newWorktreeId } : {}),
     // The active workspace key derives from the worktree id, so keep it in sync when the active worktree is renamed.
-    ...(s.activeWorkspaceKey === worktreeWorkspaceKey(oldWorktreeId)
-      ? { activeWorkspaceKey: worktreeWorkspaceKey(newWorktreeId) }
+    ...(s.activeWorkspaceKey === workspaceKeyOfRow(oldWorktreeId)
+      ? { activeWorkspaceKey: workspaceKeyOfRow(newWorktreeId) }
       : {}),
     ...(s.renamingWorktreeId?.worktreeId === oldWorktreeId
       ? { renamingWorktreeId: { ...s.renamingWorktreeId, worktreeId: newWorktreeId } }

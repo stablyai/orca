@@ -51,6 +51,10 @@ import {
   replaceAtRestAgentSessionOptionsBatch,
   type AtRestAgentSessionOptionsReplacement
 } from './agent-session-record-options'
+import {
+  rekeyAgentSessionRecordWorkspaces,
+  type AgentSessionWorkspaceRekey
+} from './agent-session-workspace-rekey'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionStoreCommand =
@@ -64,6 +68,7 @@ export type AgentSessionStoreCommand =
   | { kind: 'failed-acquisition'; args: AgentSessionFailedAcquisitionSettlement; attached: boolean }
   | { kind: 'renew'; renewals: readonly AgentSessionLeaseRenewal[]; leaseTtlMs: number }
   | { kind: 'replace-options-batch'; replacements: readonly AtRestAgentSessionOptionsReplacement[] }
+  | { kind: 'rekey-workspace-locations'; rekeys: readonly AgentSessionWorkspaceRekey[] }
   | { kind: 'restart'; probes: ReadonlyMap<string, AgentSessionRestartProbe>; now: number }
   | { kind: 'admit' | 'global-admit' | 'admit-launch'; args: AgentSessionOperationAdmission }
   | { kind: 'admit-mutation'; args: AgentSessionMutationOperationAdmission }
@@ -111,89 +116,16 @@ export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> =
                 ? AgentSessionOperationClaim
                 : C extends { kind: 'tab-visibility' }
                   ? string | null
-                  : C extends { kind: 'tabs-background-backfill' | 'replace-options-batch' }
+                  : C extends {
+                        kind:
+                          | 'tabs-background-backfill'
+                          | 'replace-options-batch'
+                          | 'rekey-workspace-locations'
+                      }
                     ? string[]
                     : C extends { kind: 'forget-idle' | 'forget-chat' }
                       ? boolean
                       : void
-
-export function agentSessionStoreCommandSelection(command: AgentSessionStoreCommand): {
-  recordIds: string[]
-  operation?: { callerKey: string; operationId: string }
-  adoptedNativeId?: string
-  legacyRecordIds?: readonly string[]
-  missingPermission?: boolean
-  allCallers?: boolean
-  tabs?: boolean
-  pruneAt?: number
-} {
-  switch (command.kind) {
-    case 'reserve':
-    case 'found':
-      return {
-        recordIds: [command.request.sessionId],
-        operation: command.request.operation,
-        adoptedNativeId: command.request.adoptedHandleLink?.handle.nativeId,
-        legacyRecordIds: command.legacyTabIds,
-        tabs: true,
-        pruneAt: command.request.now
-      }
-    case 'failed-acquisition':
-      return { recordIds: [command.args.sessionId], operation: command.args }
-    case 'renew':
-      return { recordIds: command.renewals.map((renewal) => renewal.sessionId) }
-    case 'replace-options-batch':
-      return { recordIds: command.replacements.map((entry) => entry.sessionId) }
-    case 'restart':
-      return { recordIds: [...command.probes.keys()], pruneAt: command.now }
-    case 'admit':
-    case 'global-admit':
-    case 'admit-launch':
-    case 'claim':
-      return {
-        recordIds: [],
-        operation: command.args,
-        allCallers: command.kind === 'global-admit',
-        ...('now' in command.args ? { pruneAt: command.args.now } : {})
-      }
-    case 'admit-mutation':
-      return {
-        recordIds: [command.args.envelope.sessionId],
-        operation: {
-          callerKey: command.args.callerKey,
-          operationId: command.args.envelope.clientOperationId
-        },
-        allCallers: command.args.operationIdScope === 'global',
-        pruneAt: command.args.now
-      }
-    case 'tabs-initialize':
-      return { recordIds: [], legacyRecordIds: command.legacyTabIds, tabs: true }
-    case 'tabs-show':
-      return {
-        recordIds: [...command.sessionIds],
-        legacyRecordIds: command.legacyTabIds,
-        tabs: true
-      }
-    case 'tab-visibility':
-      return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
-    case 'tabs-background-backfill':
-      return { recordIds: [...command.sessionIds], tabs: true }
-    case 'permission-backfill':
-      return { recordIds: [], missingPermission: true }
-    case 'forget-idle':
-      return {
-        recordIds: [command.sessionId],
-        legacyRecordIds: command.tabless === true ? [] : command.legacyTabIds,
-        tabs: command.tabless !== true
-      }
-    case 'forget-chat':
-      return {
-        recordIds: [...command.sessionIds],
-        legacyRecordIds: command.legacyTabIds,
-        tabs: true
-      }
-  }
-}
 
 export function applyAgentSessionStoreCommand(
   state: AgentSessionStoreState,
@@ -224,6 +156,8 @@ export function applyAgentSessionStoreCommand(
       return renewAgentSessionLeases(state, command.renewals, command.leaseTtlMs)
     case 'replace-options-batch':
       return replaceAtRestAgentSessionOptionsBatch(state.records, command.replacements)
+    case 'rekey-workspace-locations':
+      return rekeyAgentSessionRecordWorkspaces(state.records, command.rekeys)
     case 'restart':
       return applyAgentSessionRestartProbes(state, command.probes, command.now)
     case 'admit':

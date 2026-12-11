@@ -34,6 +34,25 @@ export function applyJournalWriterStoreEffect(
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
   writeAgentSessionStoreRows(db, resolved.writes)
+  if (input.kind === 'command' && input.command.kind === 'rekey-workspace-locations') {
+    const updatedSessionIds = Array.isArray(resolved.value)
+      ? resolved.value.filter((id): id is string => typeof id === 'string')
+      : []
+    if (updatedSessionIds.length > 0) {
+      const updatedSessionIdsJson = JSON.stringify(updatedSessionIds)
+      const rekeyChatState = db.prepare(
+        `UPDATE journal_chat_state
+         SET workspace_id = ?
+         WHERE session_id IN (SELECT value FROM json_each(?))
+           AND workspace_id = ?`
+      )
+      for (const entry of input.command.rekeys) {
+        if (entry.fromWorkspaceId !== entry.toWorkspaceId) {
+          rekeyChatState.run(entry.toWorkspaceId, updatedSessionIdsJson, entry.fromWorkspaceId)
+        }
+      }
+    }
+  }
   const forgotten =
     input.kind === 'command' && resolved.value === true
       ? input.command.kind === 'forget-idle'

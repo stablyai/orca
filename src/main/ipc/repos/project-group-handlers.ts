@@ -51,7 +51,13 @@ function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
 export function registerProjectGroupHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks' | 'assertNoLiveChildWorker'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'checkProjectGroupHooks'
+    | 'assertNoLiveChildWorker'
+    | 'assertAgentSessionStoreWritable'
+    | 'rekeyMigratedWorkspaceSessions'
+  >
 ): void {
   ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
@@ -129,15 +135,42 @@ export function registerProjectGroupHandlers(
 
   ipcMain.handle(
     'projectGroups:upgradeToMultiRepoProject',
-    (_event, rawArgs: unknown): { upgraded: boolean; projectId?: string; repoId?: string } => {
+    async (
+      _event,
+      rawArgs: unknown
+    ): Promise<{
+      upgraded: boolean
+      projectId?: string
+      repoId?: string
+      migratedWorktreeIds?: readonly (readonly [string, string])[]
+    }> => {
       const args = parseProjectGroupIpcArgs(
         ProjectGroupSelectorArgs,
         rawArgs,
         'invalid_project_group_upgrade_args'
       )
-      const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
+      const groupSubtree = getProjectGroupSubtreeIds(store.getProjectGroups(), args.groupId)
+      const hasFolderWorkspaces = store
+        .getFolderWorkspaces()
+        .some((workspace) => groupSubtree.has(workspace.projectGroupId))
+      if (hasFolderWorkspaces) {
+        await runtime.assertAgentSessionStoreWritable()
+      }
+      const result = store.upgradeProjectGroupToMultiRepoProject({
+        groupId: args.groupId
+      })
       if (result.upgraded) {
-        notifyReposChanged(mainWindow)
+        try {
+          if (result.migratedWorktreeIds?.length) {
+            await store.flushPendingOrThrowAsync({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            })
+            await runtime.rekeyMigratedWorkspaceSessions(result.migratedWorktreeIds)
+          }
+        } finally {
+          notifyReposChanged(mainWindow)
+        }
       }
       return result
     }

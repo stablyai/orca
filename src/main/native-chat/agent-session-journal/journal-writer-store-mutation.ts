@@ -82,21 +82,25 @@ export function resolveJournalWriterStoreMutation(
     ...(state.sessionTabs === null ? (identity.legacyRecordIds ?? []) : [])
   ]
   const extraPredicates: string[] = []
+  const extraParams: string[] = []
   if (identity.adoptedNativeId !== undefined) {
     extraPredicates.push('adopted_native_id = ?')
+    extraParams.push(identity.adoptedNativeId)
   }
   if (identity.missingPermission) {
     extraPredicates.push(`CASE WHEN json_valid(record_json)
       THEN json_type(record_json,'$.permissionMode') IS NULL ELSE 0 END`)
   }
+  if (identity.fromWorkspaceIds && identity.fromWorkspaceIds.length > 0) {
+    extraPredicates.push(`CASE WHEN json_valid(record_json)
+      THEN json_extract(record_json,'$.location.workspaceId') IN (SELECT value FROM json_each(?)) ELSE 0 END`)
+    extraParams.push(JSON.stringify(identity.fromWorkspaceIds))
+  }
   for (const row of db
     .prepare(`SELECT session_id,record_json FROM agent_session_records
       WHERE session_id IN (SELECT value FROM json_each(?))
         ${extraPredicates.map((predicate) => `OR (${predicate})`).join(' ')} ORDER BY rowid`)
-    .all(
-      JSON.stringify(recordIds),
-      ...(identity.adoptedNativeId !== undefined ? [identity.adoptedNativeId] : [])
-    )) {
+    .all(JSON.stringify(recordIds), ...extraParams)) {
     loadAgentSessionStoreRecordRow(state, String(row.session_id), String(row.record_json), false)
   }
   const loadRecord = (id: string) => {

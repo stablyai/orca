@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
+import type { AgentSessionWorkspaceRekey } from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { AgentSessionRecordTabs } from './agent-session-tab-table'
 
@@ -111,6 +112,11 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
       tabs !== null && tabs.tabIdFor(sessionId) === undefined && !tabs.isInBackground(sessionId)
     )
   }
+
+  rekeyWorkspaceLocations = (rekeys: readonly AgentSessionWorkspaceRekey[]): Promise<string[]> =>
+    rekeys.length === 0
+      ? Promise.resolve([])
+      : this.commitStoreCommand({ kind: 'rekey-workspace-locations', rekeys })
 
   /** Deletes every session of a chat for good with their tabs and its tombstone, in one commit, or
    *  none: each must be at rest. The caller holds every session's conversation lane; each journal

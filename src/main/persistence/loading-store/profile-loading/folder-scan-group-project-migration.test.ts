@@ -188,4 +188,62 @@ describe('folder-scan ProjectGroup migration to Multi-Repo Project', () => {
     expect(manualUpgrade.upgraded).toBe(true)
     expect(state.projectGroups?.map((g) => g.id)).toEqual(['grp-manual'])
   })
+
+  it('returns migrated folder workspace -> worktree id pairs when upgrading a group', () => {
+    const root = makeTempDir('orca-mig-rekey-')
+    const workspaceUuid = '11111111-2222-4333-8444-555555555555'
+    const state = buildBaseState({
+      projectGroups: [
+        {
+          id: 'grp-1',
+          name: 'Workspace',
+          parentPath: root,
+          parentGroupId: null,
+          createdFrom: 'folder-scan',
+          tabOrder: 0,
+          isCollapsed: false,
+          color: null,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      repos: [
+        {
+          id: 'repo-api',
+          path: path.join(root, 'api'),
+          displayName: 'api',
+          badgeColor: '#6366f1',
+          addedAt: 1,
+          kind: 'git',
+          projectGroupId: 'grp-1'
+        }
+      ],
+      folderWorkspaces: [
+        {
+          id: workspaceUuid,
+          projectGroupId: 'grp-1',
+          name: 'Existing chat',
+          folderPath: root,
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ]
+    })
+
+    const result = upgradeFolderScanGroupToMultiRepoProject(state, 'grp-1', {
+      allowCustomHooks: true
+    })
+
+    expect(result.upgraded).toBe(true)
+    expect(result.migratedWorktreeIds).toEqual([
+      [`folder:${workspaceUuid}`, `${result.repoId}::${root}::workspace:${workspaceUuid}`]
+    ])
+  })
 })

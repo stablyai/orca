@@ -23,6 +23,9 @@ import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selec
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { rekeyHostWorkspaceLocations } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-tabs'
+import type { AgentSessionWorkspaceRekey } from '../../agent-session/records/agent-session-workspace-rekey'
+import { collectMigratedFolderWorktreePairs } from './migrated-folder-workspace-rekey'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
 
 function workspaceIdOfSelector(selector: string): string {
@@ -71,6 +74,69 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   async listWorkspaceStructuredSessions(worktreeId: string) {
     const location = await this.resolveStructuredAgentSessionLocation(`id:${worktreeId}`)
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
+  }
+
+  async assertAgentSessionStoreWritable(): Promise<void> {
+    const store = await this.openAgentSessionRecordStore()
+    if (store.readOnly) {
+      throw new Error(
+        'Cannot upgrade project group while native chat history is open read-only from a newer Orca build.'
+      )
+    }
+  }
+
+  async reconcileMigratedFolderWorkspaceSessions(): Promise<void> {
+    if (!this.store || collectMigratedFolderWorktreePairs(this.store).length === 0) {
+      return
+    }
+    try {
+      await this.store.flushPendingOrThrowAsync?.({
+        drainToStableGeneration: false,
+        trackedOnly: true
+      })
+      const pairs = collectMigratedFolderWorktreePairs(this.store)
+      if (pairs.length === 0) {
+        return
+      }
+      await this.rekeyMigratedWorkspaceSessions(pairs)
+    } catch (error) {
+      getStructuredAgentSessionHost()?.deps.logger.warn(
+        'reconciling migrated folder workspace chats failed',
+        { scope: 'startup-workspace-rekey', error }
+      )
+    }
+  }
+
+  async rekeyMigratedWorkspaceSessions(
+    worktreeIds: readonly (readonly [string, string])[]
+  ): Promise<void> {
+    if (worktreeIds.length === 0) {
+      return
+    }
+    const store = await this.openAgentSessionRecordStore()
+    if (store.readOnly) {
+      return
+    }
+    const rekeys: AgentSessionWorkspaceRekey[] = []
+    for (const [fromWorkspaceId, toWorkspaceId] of worktreeIds) {
+      if (fromWorkspaceId === toWorkspaceId) {
+        continue
+      }
+      const target = await this.resolveStructuredAgentSessionLocation(`id:${toWorkspaceId}`).catch(
+        () => null
+      )
+      rekeys.push({
+        fromWorkspaceId,
+        toWorkspaceId,
+        toWorkspaceKind: target?.workspaceKind ?? 'git-worktree',
+        executionHostId: target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+        ...(target ? { toWslDistro: target.wslDistro } : {})
+      })
+    }
+    const updatedSessionIds = await store.rekeyWorkspaceLocations(rekeys)
+    if (updatedSessionIds.length > 0) {
+      rekeyHostWorkspaceLocations(getStructuredAgentSessionHost(), updatedSessionIds)
+    }
   }
 
   protected async resolveStructuredAgentSessionLocation(

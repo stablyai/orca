@@ -5,6 +5,11 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import { partitionHostLayoutState } from './partition-host-worktree-layout'
+
+export type RenameWorktreeLayoutOptions = {
+  preserveRemoteHost?: boolean
+}
 
 function rekeyWorktreeEntry<T>(
   map: Record<string, T> | undefined,
@@ -41,8 +46,12 @@ export function renameWorktreeLayoutKeys(
   s: AppState,
   oldWorktreeId: string,
   newWorktreeId: string,
-  renameBrowserWorkspace: (workspace: BrowserWorkspace) => BrowserWorkspace
+  renameBrowserWorkspace: (workspace: BrowserWorkspace) => BrowserWorkspace,
+  options?: RenameWorktreeLayoutOptions
 ): Partial<WorktreeLayoutPatch> {
+  const partitioned = options?.preserveRemoteHost
+    ? partitionHostLayoutState(s, oldWorktreeId, newWorktreeId, renameBrowserWorkspace)
+    : undefined
   const withNewWorktreeId = <T extends { worktreeId: string }>(value: T): T =>
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
   const rekey = <T>(map: Record<string, T> | undefined, mapValue?: (value: T) => T) =>
@@ -68,25 +77,46 @@ export function renameWorktreeLayoutKeys(
       patch[key] = value
     }
   }
-  assign('tabsByWorktree', rekeyTabBuckets(s.tabsByWorktree))
+  assign('tabsByWorktree', partitioned ? partitioned.nextTabs : rekeyTabBuckets(s.tabsByWorktree))
   assign(
     'browserTabsByWorktree',
-    rekey(s.browserTabsByWorktree, (workspaces) => workspaces.map(renameBrowserWorkspace))
+    partitioned
+      ? partitioned.nextBrowsers
+      : rekey(s.browserTabsByWorktree, (workspaces) => workspaces.map(renameBrowserWorkspace))
   )
-  assign('activeBrowserTabIdByWorktree', rekey(s.activeBrowserTabIdByWorktree))
-  assign('activeFileIdByWorktree', rekey(s.activeFileIdByWorktree))
-  assign('activeTabTypeByWorktree', rekey(s.activeTabTypeByWorktree))
-  assign('activeTabIdByWorktree', rekey(s.activeTabIdByWorktree))
-  assign('tabBarOrderByWorktree', rekey(s.tabBarOrderByWorktree))
-  assign('unifiedTabsByWorktree', rekeyTabBuckets(s.unifiedTabsByWorktree))
+  assign(
+    'activeBrowserTabIdByWorktree',
+    partitioned ? partitioned.nextActiveBrowsers : rekey(s.activeBrowserTabIdByWorktree)
+  )
+  assign('activeFileIdByWorktree', partitioned ? undefined : rekey(s.activeFileIdByWorktree))
+  assign('activeTabTypeByWorktree', partitioned ? undefined : rekey(s.activeTabTypeByWorktree))
+  assign('activeTabIdByWorktree', partitioned ? undefined : rekey(s.activeTabIdByWorktree))
+  assign('tabBarOrderByWorktree', partitioned ? undefined : rekey(s.tabBarOrderByWorktree))
+  assign(
+    'unifiedTabsByWorktree',
+    partitioned ? partitioned.nextUnified : rekeyTabBuckets(s.unifiedTabsByWorktree)
+  )
   assign(
     'groupsByWorktree',
-    rekeyRecord(s.groupsByWorktree, (groups) => groups.map(withNewWorktreeId))
+    partitioned
+      ? partitioned.nextGroups
+      : rekeyRecord(s.groupsByWorktree, (groups) => groups.map(withNewWorktreeId))
   )
-  assign('layoutByWorktree', rekeyRecord(s.layoutByWorktree))
-  assign('activeGroupIdByWorktree', rekeyRecord(s.activeGroupIdByWorktree))
-  if (s.openFiles?.some((f) => f.worktreeId === oldWorktreeId)) {
-    assign('openFiles', s.openFiles.map(withNewWorktreeId))
+  assign('layoutByWorktree', partitioned ? partitioned.nextLayout : rekeyRecord(s.layoutByWorktree))
+  assign(
+    'activeGroupIdByWorktree',
+    partitioned ? partitioned.nextActiveGroup : rekeyRecord(s.activeGroupIdByWorktree)
+  )
+  const shouldMoveFile = (file: NonNullable<AppState['openFiles']>[number]) =>
+    file.worktreeId === oldWorktreeId &&
+    (!partitioned || (!partitioned.remoteTabIds.has(file.id) && !file.runtimeEnvironmentId))
+  if (s.openFiles?.some(shouldMoveFile)) {
+    assign(
+      'openFiles',
+      s.openFiles.map((file) =>
+        shouldMoveFile(file) ? { ...file, worktreeId: newWorktreeId } : file
+      )
+    )
   }
   return patch
 }
