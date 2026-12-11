@@ -1,3 +1,4 @@
+import { AccountBudgetsSchema } from '../agent-accounts/account-capacity'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -58,9 +59,8 @@ export function automaticAccountSwitchAfter(
     finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
   )
 }
-function finiteTimestamp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
-}
+const finiteTimestamp = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0
 /** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
 export function dismissAutomaticAccountSwitchCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>,
@@ -153,6 +153,7 @@ const HostOwnedSettingsSchema = z.object({
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
+  accountBudgets: AccountBudgetsSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
@@ -195,6 +196,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
+  accountBudgets: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,

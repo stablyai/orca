@@ -3,7 +3,7 @@ import type { NextHostAccountResolution } from './next-account-resolution'
 
 export type SkippedAccountCandidate = {
   id: string
-  reason: 'paused' | 'notSignedIn' | 'coolingDown' | 'couldNotCheck' | 'historyBlocked'
+  reason: 'paused' | 'notSignedIn' | 'coolingDown' | 'couldNotCheck' | 'historyBlocked' | 'reserved'
 }
 
 /** The last no-account result logged per provider, so a repeated pass logs it once. */

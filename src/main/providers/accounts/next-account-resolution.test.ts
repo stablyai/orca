@@ -19,6 +19,63 @@ import {
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
 
+it('never automatically spends a protected reserve, including when usage cannot be verified', async () => {
+  await withClaudeAccounts(
+    ['personal', 'work'],
+    ['personal', 'work'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      settings.accountBudgets = {
+        claude: {
+          work: {
+            windows: {
+              session: { minimumPercent: 20, otherUsePerDayPercent: 0, inFlightPercent: 5 }
+            }
+          }
+        }
+      }
+      const base = {
+        provider: 'claude' as const,
+        settings,
+        cooldowns: undefined,
+        launchEnv: {},
+        activeAccount: { id: 'personal', home: homeOf('personal') },
+        affectedChats: [
+          {
+            record: agentSessionRecordFixture({
+              sessionId: 'reserve-chat',
+              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('personal') }
+            }),
+            transcriptPath
+          }
+        ],
+        now: NOW
+      }
+      for (const usage of [
+        sessionReading('work', 80, 2),
+        sessionReading('work', 0, 2, NOW - 300_001),
+        null
+      ]) {
+        expect(
+          await resolveNextHostAccount({
+            ...base,
+            observations: indexAccountUsageObservations(null, [
+              { accountId: 'work', rateLimits: usage }
+            ])
+          })
+        ).toMatchObject({ reason: 'capacity-reserved' })
+      }
+      expect(
+        await resolveNextHostAccount({
+          ...base,
+          observations: indexAccountUsageObservations(null, [
+            { accountId: 'work', rateLimits: sessionReading('work', 70, 2) }
+          ])
+        })
+      ).toMatchObject({ candidate: { id: 'work' } })
+    }
+  )
+})
+
 function sessionReading(
   accountId: string | null,
   usedPercent: number,

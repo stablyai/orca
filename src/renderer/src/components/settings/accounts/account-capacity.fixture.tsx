@@ -1,0 +1,72 @@
+import { useState } from 'react'
+import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { AccountCapacityDashboard, type CapacityDashboardRow } from './AccountCapacityDashboard'
+
+const now = Date.UTC(2026, 11, 11, 12)
+const rows: CapacityDashboardRow[] = [
+  {
+    id: 'personal',
+    provider: 'claude',
+    name: 'Personal Claude',
+    reading: {
+      provider: 'claude',
+      status: 'ok',
+      error: null,
+      updatedAt: now,
+      session: null,
+      weekly: {
+        usedPercent: 75,
+        windowMinutes: 10080,
+        resetsAt: now + 86_400_000,
+        resetDescription: null
+      }
+    }
+  },
+  {
+    id: 'work',
+    provider: 'claude',
+    name: 'Work Claude',
+    budget: {
+      windows: {
+        weekly: { minimumPercent: 10, otherUsePerDayPercent: 15, inFlightPercent: 5 }
+      }
+    },
+    reading: {
+      provider: 'claude',
+      status: 'ok',
+      error: null,
+      updatedAt: now,
+      session: null,
+      weekly: {
+        usedPercent: 40,
+        windowMinutes: 10080,
+        resetsAt: now + 2 * 86_400_000,
+        resetDescription: null
+      }
+    }
+  }
+]
+function Dashboard() {
+  const [accounts, setAccounts] = useState(rows)
+  return (
+    <AccountCapacityDashboard
+      now={now}
+      rows={accounts}
+      save={async (row, budget) => {
+        setAccounts((previous) =>
+          previous.map((entry) => (entry.id === row.id ? { ...entry, budget } : entry))
+        )
+      }}
+    />
+  )
+}
+export const desktop = defineFixture({ width: 640, render: () => <Dashboard /> })
+export const mobile = defineFixture({ width: 360, render: () => <Dashboard /> })
+
+export const editWork = defineFixture({
+  width: 640,
+  render: () => <Dashboard />,
+  interact: (frame) => {
+    frame.querySelectorAll<HTMLButtonElement>('button')[1]?.click()
+  }
+})

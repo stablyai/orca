@@ -1,3 +1,4 @@
+import { AccountCapacitySection } from './AccountCapacitySection'
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
@@ -311,6 +312,13 @@ export function AccountsPane({
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const devinKey = `devin:${accountOwnerKey}`
   const visibleSections = [
+    !wslHostDistro && (!searchQuery || /capacity|reserve|budget|account/i.test(searchQuery)) ? (
+      <AccountCapacitySection
+        key={`capacity:${accountOwnerKey}`}
+        model={model}
+        environmentId={scopeEnvironmentId}
+      />
+    ) : null,
     automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
       <AutomaticAccountSwitchingSetting
         key={`automatic-switch:${accountOwnerKey}`}

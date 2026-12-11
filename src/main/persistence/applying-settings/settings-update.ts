@@ -1,3 +1,4 @@
+import { AccountBudgetsSchema } from '../../../shared/agent-accounts/account-capacity'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
@@ -62,6 +63,15 @@ export function updateSettings(
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
+  if (updates.accountBudgets !== undefined) {
+    const patch = AccountBudgetsSchema.parse(updates.accountBudgets)
+    const previous = operations.state.settings.accountBudgets
+    sanitizedUpdates.accountBudgets = {
+      ...previous,
+      ...(patch.claude ? { claude: { ...previous?.claude, ...patch.claude } } : {}),
+      ...(patch.codex ? { codex: { ...previous?.codex, ...patch.codex } } : {})
+    }
+  }
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
     Object.keys(updates).length === 1 &&

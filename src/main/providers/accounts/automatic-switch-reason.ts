@@ -24,7 +24,12 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     AutomaticAccountSwitchSettings,
     'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
+  Partial<
+    Pick<
+      GlobalSettings,
+      'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts' | 'accountBudgets'
+    >
+  >
 
 export type ManagedAccountLane = {
   provider: OrderedAccountProvider
@@ -45,6 +50,7 @@ export function sameAutomaticSwitchSettings(
   }
   const shared =
     latest.automaticAccountSwitching === before.automaticAccountSwitching &&
+    latest.accountBudgets === before.accountBudgets &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
@@ -133,6 +139,7 @@ const translate = (key: string, fallback: string, values: Record<string, string>
 
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'
+  | 'capacity-reserved'
   | 'all-cooling-down'
   | 'all-paused'
   | 'not-signed-in'
@@ -145,18 +152,21 @@ export const pickAutomaticSwitchSkipReason = (flags: {
   notSignedIn?: boolean
   couldNotCheck?: boolean
   paused?: boolean
+  reserved?: boolean
 }): AutomaticAccountSwitchSkipReason =>
-  flags.historyBlocked
-    ? 'history-cannot-move'
-    : flags.coolingDown
-      ? 'all-cooling-down'
-      : flags.couldNotCheck
-        ? 'could-not-check'
-        : flags.paused
-          ? 'all-paused'
-          : flags.notSignedIn
-            ? 'not-signed-in'
-            : 'no-other-account'
+  flags.reserved
+    ? 'capacity-reserved'
+    : flags.historyBlocked
+      ? 'history-cannot-move'
+      : flags.coolingDown
+        ? 'all-cooling-down'
+        : flags.couldNotCheck
+          ? 'could-not-check'
+          : flags.paused
+            ? 'all-paused'
+            : flags.notSignedIn
+              ? 'not-signed-in'
+              : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
   accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[],
@@ -181,6 +191,12 @@ export function automaticAccountSwitchReasonText(
   agent: string
 ): string {
   switch (reason) {
+    case 'capacity-reserved':
+      return translate(
+        'accounts.automaticSwitchReason.reserved',
+        'Other {{agent}} capacity is reserved for you or could not be verified. Adjust reserves in Settings → Accounts, or wait for capacity.',
+        { agent }
+      )
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',

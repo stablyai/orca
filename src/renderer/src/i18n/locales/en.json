@@ -27635,7 +27635,8 @@
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
-      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
+      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
+      "reserved": "Other {{agent}} capacity is reserved for you or could not be verified. Adjust reserves in Settings → Accounts, or wait for capacity."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
@@ -27946,6 +27947,37 @@
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "capacity": {
+      "session": "Session",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "modelWeekly": "Model weekly",
+      "minimum": "Always keep (%)",
+      "daily": "Other use per day (%)",
+      "margin": "In-flight margin (%)",
+      "saveFailed": "Could not save reserve",
+      "edit": "Edit reserve",
+      "explanation": "Each percentage uses that window’s allowance. Other use is reserved for the time left until reset.",
+      "moreToday": "+20% for 24 hours",
+      "clearTemporary": "Clear temporary reserve",
+      "noReserve": "No reserve",
+      "save": "Save reserve",
+      "available": "Available",
+      "reserved": "Reserved for you",
+      "exhausted": "Provider limit reached",
+      "unknown": "Refresh usage to verify capacity",
+      "title": "Account capacity",
+      "description": "Keep capacity for other work until reset. Use the account order below to put coding accounts first.",
+      "switchScope": "Reserves constrain automatic switches. They do not yet stop an already running session or a manual launch.",
+      "claude": "Claude",
+      "codex": "Codex",
+      "remaining": "Remaining",
+      "protected": "Reserved + margin",
+      "orca": "Available to Orca",
+      "resets": "Limiting window resets: {{time}}",
+      "checked": "Usage checked: {{time}}",
+      "system": "{{email}} (System default)"
     }
   },
   "fileSearch": {

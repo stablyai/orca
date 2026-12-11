@@ -1,3 +1,9 @@
+export { hostCooldownAccountKey } from './next-account-usage'
+import {
+  accountCapacity,
+  hasAccountReserve,
+  CAPACITY_READING_MAX_AGE_MS
+} from '../../../shared/agent-accounts/account-capacity'
 import { join } from 'node:path'
 import {
   accountsAfterInOrder,
@@ -8,12 +14,15 @@ import {
   type OrderedAccountProvider
 } from '../../../shared/agent-accounts/provider-account-order'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
-import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import {
+  hostCooldownAccountKey,
+  latestAccountReading,
+  recoveryModelWindow
+} from './next-account-usage'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
@@ -45,6 +54,7 @@ export type AccountCandidateSettings = Partial<
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
     | 'pausedAccounts'
+    | 'accountBudgets'
     | 'managedAccountDisplayNames'
   >
 >
@@ -53,36 +63,6 @@ export type AccountCandidate = {
   id: string
   label: string
 }
-
-export function hostCooldownAccountKey(
-  provider: OrderedAccountProvider,
-  accountId: string | null,
-  coveredBySystemDefault = false
-): string {
-  return coveredBySystemDefault || accountId === null
-    ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
-    : accountId
-}
-
-function latestAccountReading(
-  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
-  accountId: string | null
-) {
-  return (
-    (observations &&
-      getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
-    null
-  )
-}
-
-const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
-  chats.some((entry) =>
-    /^(?:claude-)?fable(?:-|$)/i.test(
-      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
-    )
-  )
-    ? 'fableWeekly'
-    : undefined
 
 export type RejectedAccountCandidate = {
   id: string
@@ -99,9 +79,7 @@ export type NextHostAccountResolution =
       skipped?: SkippedAccountCandidate[]
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
- *  one vetoes until the account signs in again. */
+/** Protected accounts require verified surplus; others retain existing unknown-usage behavior. */
 export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
@@ -144,7 +122,8 @@ export async function resolveNextHostAccount(input: {
     coolingDown: false,
     notSignedIn: false,
     couldNotCheck: false,
-    paused: false
+    paused: false,
+    reserved: false
   }
   const rejected: RejectedAccountCandidate[] = []
   const skipped: SkippedAccountCandidate[] = []
@@ -234,7 +213,12 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+    const budget =
+      settings.accountBudgets?.[provider]?.[candidateKey] ??
+      settings.accountBudgets?.[provider]?.[account.id]
+    const protectedAccount = hasAccountReserve(budget, now)
+    const maxAge = protectedAccount ? CAPACITY_READING_MAX_AGE_MS : STALE_THRESHOLD_MS
+    let reading = latest && now - latest.updatedAt <= maxAge ? latest : null
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
       skip(account, 'coolingDown')
       continue
@@ -275,6 +259,9 @@ export async function resolveNextHostAccount(input: {
         skip(account, 'notSignedIn')
         continue
       }
+      if (check.kind === 'ok') {
+        reading = check.reading
+      }
       if (check.kind === 'unchecked') {
         skip(account, 'couldNotCheck')
         continue
@@ -286,6 +273,13 @@ export async function resolveNextHostAccount(input: {
         skip(account, 'coolingDown')
         continue
       }
+    }
+    if (
+      protectedAccount &&
+      accountCapacity(reading, budget, now, modelWindow).status !== 'available'
+    ) {
+      skip(account, 'reserved')
+      continue
     }
     return {
       candidate: {
