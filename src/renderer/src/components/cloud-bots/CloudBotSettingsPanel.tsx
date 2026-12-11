@@ -8,12 +8,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
 import type {
   GetBotResponse,
-  GetSetupChecksResponse
+  GetSetupChecksResponse,
+  GrantInput
 } from '../../../../shared/cloud-bots/cloud-bots-wire'
 import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
+import { CloudBotSharingGroup } from './CloudBotSharingGroup'
 import { CloudBotStatusGroup, type CloudBotStatusHandlers } from './CloudBotStatusGroup'
 import { cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 import {
@@ -40,6 +42,7 @@ export function CloudBotSettingsPanel({
   login,
   status,
   slack,
+  sharing,
   focusSection
 }: {
   bot: Bot
@@ -54,6 +57,8 @@ export function CloudBotSettingsPanel({
   status?: CloudBotStatusHandlers
   /** The bot's Slack section, for a caller who may configure it. */
   slack?: React.ReactNode
+  /** Who can use the bot: saves its grants, for a caller who may configure it. */
+  sharing?: { put: (grants: GrantInput[]) => Promise<boolean>; saving: boolean }
   /** Scrolls this section into view on open (a Needs-you item's deep link). */
   focusSection?: 'slack'
 }): React.JSX.Element {
@@ -95,6 +100,10 @@ export function CloudBotSettingsPanel({
           })}
         />
       </SettingsInsetGroup>
+      <CloudBotSharingGroup
+        bot={bot}
+        {...(sharing ? { onPutGrants: sharing.put, saving: sharing.saving } : {})}
+      />
       {bot.agentLogin ? (
         <SettingsInsetGroup title={t('cloudBots.settings.login', 'Agent login')}>
           <CloudBotAgentLoginRow

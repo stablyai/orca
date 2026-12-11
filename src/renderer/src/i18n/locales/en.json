@@ -37586,6 +37586,18 @@
       "needsChecks": "Run the setup checks below until they pass, then turn it on.",
       "needsLogin": "It needs a member’s {{provider}} login first. Use yours or ask a member under Agent login.",
       "admissionClosed": "Orca Cloud isn’t taking new bot work for this team right now. Try again later."
+    },
+    "sharing": {
+      "foot": "Only people on your Orca team. Orca checks again on every request, so someone who leaves the team loses access.",
+      "everyone": "Everyone on the team",
+      "everyoneDetail": "Can ask {{name}} and see its runs",
+      "admins": "Team owners and admins",
+      "adminsDetail": "Can also change its settings and who can use it",
+      "aMember": "A team member",
+      "removeTitle": "Remove {{name}}?",
+      "removeTeamOn": "Everyone on the team can still ask {{bot}}, so they keep that until you turn it off.",
+      "removeTeamOff": "They can no longer ask {{bot}} or see its runs.",
+      "remove": "Remove"
     }
   },
   "activityInbox": {
