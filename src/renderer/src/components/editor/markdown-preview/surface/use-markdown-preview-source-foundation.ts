@@ -65,13 +65,14 @@ export function useMarkdownPreviewSourceFoundation({
   const activateMarkdownLink = useAppStore((s) => s.activateMarkdownLink)
   const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
   const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
-  const frontmatterVisibleByFile = useAppStore((s) => s.markdownFrontmatterVisible)
+  const frontmatterVisible = useAppStore((s) =>
+    sourceFileId ? (s.markdownFrontmatterVisible[sourceFileId] ?? true) : true
+  )
   const addDiffComment = useAppStore((s) => s.addDiffComment)
   const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
   const updateDiffComment = useAppStore((s) => s.updateDiffComment)
   const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
   const keybindings = useAppStore((s) => s.keybindings)
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const sourceOpenFile = useAppStore((s) =>
     findMarkdownPreviewSourceOpenFile(s.openFiles, {
       sourceFileId,
@@ -85,10 +86,12 @@ export function useMarkdownPreviewSourceFoundation({
     sourceRuntimeEnvironmentId !== undefined
       ? sourceRuntimeEnvironmentId
       : sourceOpenFile?.runtimeEnvironmentId
-  const sourceWorktree = resolveMarkdownPreviewSourceWorktree(
-    worktreesByRepo,
-    resolvedSourceWorktreeId,
-    filePath
+  const sourceWorktree = useAppStore((s) =>
+    resolveMarkdownPreviewSourceWorktree(
+      selectWorktreesByRepo(s),
+      resolvedSourceWorktreeId,
+      filePath
+    )
   )
   // Notes and their owner come from the copy this preview's content does: its source tab's own
   // provenance and host. The row lookup above only supplies the id and path every copy shares.
@@ -199,13 +202,12 @@ export function useMarkdownPreviewSourceFoundation({
     activateMarkdownLink,
     openMarkdownPreview,
     setMarkdownViewMode,
-    frontmatterVisibleByFile,
+    frontmatterVisible,
     addDiffComment,
     deleteDiffComment,
     updateDiffComment,
     clearDeliveredDiffComments,
     keybindings,
-    worktreesByRepo,
     commentOwner,
     notesKnown: allDiffComments !== undefined,
     sourceWorktree,

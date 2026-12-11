@@ -112,14 +112,18 @@ export default function MonacoEditor({
     readOnly && liveTail ? 'read-only-live-tail' : 'undoable'
   const contentSyncModeRef = useRef<MonacoContentSyncMode>(contentSyncMode)
 
-  const settings = useAppStore((s) => s.settings)
+  const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap)
+  const editorInlineBlame = useAppStore((s) => s.settings?.editorInlineBlame === true)
+  const editorMinimapEnabled = useAppStore((s) => resolveFileEditorMinimapEnabled(s.settings))
+  const primarySelectionMiddleClickPaste = useAppStore(
+    (s) => s.settings?.primarySelectionMiddleClickPaste
+  )
   const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
   const setEditorCursorLine = useAppStore((s) => s.setEditorCursorLine)
   const typography = useEditorTypography()
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
   const autoHeightLineHeight = typography.lineHeight || Math.ceil(typography.fontSize * 1.45)
-  const editorWordWrap = settings?.editorWordWrap
   const unownedModelOwnerKey = useMemo(
     () => JSON.stringify([null, `unresolved:${fileId}`]),
     [fileId]
@@ -216,7 +220,7 @@ export default function MonacoEditor({
     mountedEditor,
     fileId,
     passiveMirror,
-    inlineEnabled: settings?.editorInlineBlame === true
+    inlineEnabled: editorInlineBlame
   })
 
   const decorations = useMonacoEditorDecorations({
@@ -328,7 +332,7 @@ export default function MonacoEditor({
           // This global option also affects diff and Peek; it is defense in depth, not protection from Monarch embedding recursion below the cap.
           maxTokenizationLineLength: MAX_TOKENIZATION_LINE_LENGTH,
           // Monaco 0.55 forcibly disables diff sub-editor minimaps; only file editors honor this setting.
-          minimap: { enabled: resolveFileEditorMinimapEnabled(settings) },
+          minimap: { enabled: editorMinimapEnabled },
           scrollBeyondLastLine: false,
           ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
           ...buildFileEditorWordWrapOptions(editorWordWrap),
@@ -350,7 +354,7 @@ export default function MonacoEditor({
           padding: autoHeight ? { top: 0 } : MONACO_TOP_PADDING,
           find: monacoFindOptions,
           // Monaco owns rendered lines, so its selection clipboard must enforce the app opt-out independently of the global DOM hook.
-          selectionClipboard: settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
+          selectionClipboard: primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
         }}
         // Build a model URI because the React wrapper’s Uri.parse treats Windows drive letters as schemes.
         path={modelUri}

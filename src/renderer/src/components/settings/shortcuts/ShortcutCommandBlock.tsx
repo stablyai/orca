@@ -46,7 +46,7 @@ type ShortcutCommandBlockProps = {
   onEnableAction: (actionId: KeybindingActionId) => void
 }
 
-export function ShortcutCommandBlock({
+export const ShortcutCommandBlock = React.memo(function ShortcutCommandBlock({
   item,
   groupTitle,
   platform,
@@ -392,4 +392,4 @@ export function ShortcutCommandBlock({
       ) : null}
     </SearchableSetting>
   )
-}
+})
