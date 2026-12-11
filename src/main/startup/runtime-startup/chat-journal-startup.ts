@@ -1,5 +1,8 @@
 import { app } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
@@ -61,6 +64,13 @@ export function chatJournalHostServing(): void {
         return
       }
       agentSessionRecordStoreHostServing(runtime)
+      // Skip loading managed-runtime installers when this profile has never installed one.
+      const hasManagedRuntimes = await access(join(getProfileUserDataPath(), 'agent-runtimes'))
+        .then(() => true)
+        .catch(() => false)
+      if (!hasManagedRuntimes || isHostShuttingDown()) {
+        return
+      }
       const { reclaimManagedRuntimeReleasesAtLaunch, startManagedRuntimeAutoUpdates } =
         await import('../../runtime/rpc/methods/host-management/managed-runtime-install')
       if (isHostShuttingDown()) {

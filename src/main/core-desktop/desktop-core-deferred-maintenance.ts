@@ -1,3 +1,5 @@
+import { access, readdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import type { DesktopCore } from './desktop-core'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -23,6 +25,16 @@ const STAR_NAG_IPC_CHANNELS = [
 
 // Headless serve has no first window; timer fallback must still sweep trash.
 export const WORKTREE_TRASH_SWEEP_FALLBACK_MS = 15_000
+const PLUGIN_GIT_TEMP_SWEEP_DELAY_MS = 30_000
+
+async function hasStalePluginGitTempEntries(): Promise<boolean> {
+  try {
+    const entries = await readdir(tmpdir())
+    return entries.some((name) => name.startsWith('orca-plugin-'))
+  } catch {
+    return false
+  }
+}
 
 export function registerDeferredDesktopCoreServices(
   core: DesktopCore,
@@ -51,22 +63,55 @@ export function registerDeferredDesktopCoreServices(
     starNag.registerIpcHandlers(ipc)
   })
 
+  const startCleanupRunnerIfNeeded = (): Promise<void> => {
+    if (store.getRepos().length === 0 && store.getFolderWorkspaces().length === 0) {
+      const unsub = store.onStateWritten(() => {
+        if (store.getRepos().length === 0 && store.getFolderWorkspaces().length === 0) {
+          return
+        }
+        unsub()
+        void ensureCleanupRunner().catch((error: unknown) =>
+          console.warn('[workspace-cleanup] deferred startup failed:', error)
+        )
+      })
+      return Promise.resolve()
+    }
+    return ensureCleanupRunner()
+      .then(() => undefined)
+      .catch((error: unknown) =>
+        console.warn('[workspace-cleanup] deferred startup failed:', error)
+      )
+  }
+
   void providerMaintenanceReady.then(async () => {
     if (isQuitting()) {
       return
     }
-    const [{ scheduleStalePluginGitTempSweep }] = await Promise.all([
-      import('../plugins/installation/plugin-git-temp-sweep'),
-      ensureCleanupRunner().catch((error: unknown) =>
-        console.warn('[workspace-cleanup] deferred startup failed:', error)
-      ),
+    await Promise.all([
+      startCleanupRunnerIfNeeded(),
       ensureStarNag().catch((error: unknown) =>
         console.warn('[star-nag] deferred startup failed:', error)
       )
     ])
-    if (!isQuitting()) {
-      scheduleStalePluginGitTempSweep()
+    if (isQuitting()) {
+      return
     }
+    setTimeout(() => {
+      if (isQuitting()) {
+        return
+      }
+      void hasStalePluginGitTempEntries()
+        .then((hasEntries) =>
+          hasEntries
+            ? import('../plugins/installation/plugin-git-temp-sweep').then(
+                ({ sweepStalePluginGitTempDirs }) => sweepStalePluginGitTempDirs()
+              )
+            : undefined
+        )
+        .catch((error) =>
+          console.warn('[plugins] failed to sweep stale plugin Git temp folders:', error)
+        )
+    }, PLUGIN_GIT_TEMP_SWEEP_DELAY_MS).unref?.()
   })
 }
 
@@ -132,7 +177,7 @@ export function scheduleDeferredMaintenance(
       })
   })
   // The startup pass ran before browser sessions and any window existed, so `browser-cookies` paused.
-  if (wslHostsServing()) {
+  if (process.platform === 'win32' && wslHostsServing()) {
     afterFirstWindow(() => {
       void import('../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite')
         .then(({ runGatedWslMoveDesktopRewritePass }) =>
@@ -141,4 +186,50 @@ export function scheduleDeferredMaintenance(
         .catch((error) => console.warn('[wsl-move] Failed to run deferred desktop rewrite:', error))
     })
   }
+}
+
+export function startDeferredCodexAndMcpMaintenance(
+  providerMaintenanceReady: Promise<void>,
+  registerCleanup: (cleanup: () => void) => void
+): void {
+  void providerMaintenanceReady.then(async () => {
+    const { resolveOrcaManagedCodexHomePath } =
+      await import('../codex/configuration/homes/codex-home-paths')
+    const managedHomePath = resolveOrcaManagedCodexHomePath()
+    const hasManagedHome = await access(managedHomePath)
+      .then(() => true)
+      .catch(() => false)
+    if (!hasManagedHome) {
+      return
+    }
+    const { startCodexStateDbBackfillRecoveryInBackground } =
+      await import('../codex/history/index/codex-state-db-backfill-recovery')
+    startCodexStateDbBackfillRecoveryInBackground(managedHomePath)
+  })
+  // Grok's, Cursor's and Droid's own MCP files follow the host list.
+  void providerMaintenanceReady.then(async () => {
+    const [{ mcpHostListFolder }, { onMcpHostListChanged }] = await Promise.all([
+      import('../mcp-servers/mcp-host-list-folder'),
+      import('../mcp-servers/mcp-host-list-changes')
+    ])
+    const startSync = (): void => {
+      void import('../mcp-servers/agent-files/mcp-agent-file-sync').then(
+        ({ startMcpAgentFileSync }) => {
+          registerCleanup(startMcpAgentFileSync())
+        }
+      )
+    }
+    const hasMcpFolder = await access(mcpHostListFolder())
+      .then(() => true)
+      .catch(() => false)
+    if (hasMcpFolder) {
+      startSync()
+      return
+    }
+    const unsub = onMcpHostListChanged(() => {
+      unsub()
+      startSync()
+    })
+    registerCleanup(unsub)
+  })
 }

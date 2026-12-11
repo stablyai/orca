@@ -308,6 +308,14 @@ export function scheduleHistoryGc(getOwners: () => Promise<HistoryGcOwners>): vo
     scheduledHistoryGcTimer = null
     historyGcStarting = true
     try {
+      const [localEntries, wslRoots, fishEntries] = await Promise.all([
+        readdir(getHistoryRoot()).catch(() => []),
+        process.platform === 'win32' ? listWslHistoryRootsAsync() : Promise.resolve([]),
+        readdir(resolveFishHistoryDir()).catch(() => [])
+      ])
+      if (localEntries.length === 0 && wslRoots.length === 0 && fishEntries.length === 0) {
+        return
+      }
       const { liveWorktreeIds, liveSessionIds, ...sessionFolderOwners } = await getOwners()
       if (historyGcCancelled) {
         return

@@ -36,6 +36,7 @@ import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-
 import {
   registerDeferredDesktopCoreServices,
   scheduleDeferredMaintenance,
+  startDeferredCodexAndMcpMaintenance,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
@@ -274,19 +275,7 @@ export async function composeDesktopCore(
   )
   scheduleDeferredMaintenance(runtime, store, deps, () => releaseProviderMaintenance())
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  void providerMaintenanceReady.then(async () => {
-    const [{ startCodexStateDbBackfillRecoveryInBackground }, { getOrcaManagedCodexHomePath }] =
-      await Promise.all([
-        import('../codex/history/index/codex-state-db-backfill-recovery'),
-        import('../codex/configuration/homes/codex-home-paths')
-      ])
-    startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
-  })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list.
-  void providerMaintenanceReady.then(async () => {
-    const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
-    deps.registerCleanup(startMcpAgentFileSync())
-  })
+  startDeferredCodexAndMcpMaintenance(providerMaintenanceReady, deps.registerCleanup)
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,

@@ -86,13 +86,27 @@ export async function registerSshHandlers(
 
   const result = await started
   if (runtime) {
-    const { installDesktopBrowserBridge } = await import('../browser/desktop-browser-bridge-wiring')
-    installDesktopBrowserBridge({
-      userDataPath: getAppEnvironment().getPath('userData'),
-      runtime,
-      getMainWindow: getCurrentMainWindow,
-      getConnectionManager: () => connectionManager
-    })
+    const attachDesktopBrowserBridge = async (): Promise<void> => {
+      const { installDesktopBrowserBridge } =
+        await import('../browser/desktop-browser-bridge-wiring')
+      installDesktopBrowserBridge({
+        userDataPath: getAppEnvironment().getPath('userData'),
+        runtime,
+        getMainWindow: getCurrentMainWindow,
+        getConnectionManager: () => connectionManager
+      })
+    }
+    if (store.getSshTargets().length > 0) {
+      await attachDesktopBrowserBridge()
+    } else {
+      const unsub = store.onStateWritten(() => {
+        if (store.getSshTargets().length === 0) {
+          return
+        }
+        unsub()
+        void attachDesktopBrowserBridge()
+      })
+    }
   }
   return result
 }

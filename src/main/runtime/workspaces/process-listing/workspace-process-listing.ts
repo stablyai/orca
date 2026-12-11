@@ -11,7 +11,11 @@ import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalo
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
-import { openAgentSessionRecordStoreOnce } from '../../agent-session/records/agent-session-record-store-slot'
+import {
+  openAgentSessionRecordStoreOnce,
+  peekOpenedAgentSessionRecordStore
+} from '../../agent-session/records/agent-session-record-store-slot'
+import { hasPersistedStructuredAgentSessionDatabaseFile } from '../../agent-session/records/persisted-agent-session-database-file'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import {
@@ -217,20 +221,35 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     return (await openAgentSessionRecordStoreOnce(this.recordStoreLocation())).store
   }
 
+  private pullRequestWatchesAdmitted = false
+
   /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
   startPullRequestWatches(options: { admit?: boolean } = {}): void {
-    void import('../../agent-session/installation/runtime-structured-agent-session-bootstrap').then(
-      ({ startRuntimePullRequestWatches }) =>
-        startRuntimePullRequestWatches(
-          {
-            legacySessionTabIds: this.legacyStructuredSessionTabIds,
-            teammateHomeBots: this.teammateHomeBots,
-            resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
-            store: () => this.requireStore()
-          },
-          options
-        )
-    )
+    if (options.admit) {
+      this.pullRequestWatchesAdmitted = true
+    }
+    const effectiveOptions = this.pullRequestWatchesAdmitted ? { ...options, admit: true } : options
+    void (async () => {
+      if (
+        !peekOpenedAgentSessionRecordStore() &&
+        !(await hasPersistedStructuredAgentSessionDatabaseFile(
+          this.recordStoreLocation().stateDirectory
+        ))
+      ) {
+        return
+      }
+      const { startRuntimePullRequestWatches } =
+        await import('../../agent-session/installation/runtime-structured-agent-session-bootstrap')
+      await startRuntimePullRequestWatches(
+        {
+          legacySessionTabIds: this.legacyStructuredSessionTabIds,
+          teammateHomeBots: this.teammateHomeBots,
+          resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
+          store: () => this.requireStore()
+        },
+        effectiveOptions
+      )
+    })()
   }
 
   /** Defer host creation until profile paths are final and chat is used; reuse an admission-opened record store. */

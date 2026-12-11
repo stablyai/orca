@@ -6,6 +6,8 @@ import {
   getOrcaUserDataPath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import { resolveHostCodexSessionSourceHome } from '../rollouts/codex-session-source-home'
 import {
   hasIncompleteHostCodexIndexHeal,
   isCodexAccountHistoryWorkStopping,
@@ -230,8 +232,13 @@ export class CodexAccountHistoryPasses {
     getSettings: () => CodexHistoryImportSettings,
     options: { settingChanged?: boolean } = {}
   ): Promise<void> {
-    const imports = await this.loadImports()
-    return imports.importHistory(getSettings, options)
+    if (!this.importsPromise) {
+      const s = getSettings()
+      if (!resolveHostCodexSessionSourceHome(s) || !isCodexHistorySharedAcrossAccounts(s)) {
+        return
+      }
+    }
+    return (await this.loadImports()).importHistory(getSettings, options)
   }
 
   private async runPass(
