@@ -12,6 +12,7 @@ import {
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import {
   useWslHostsAcceptNewWork,
@@ -65,7 +66,16 @@ export function useWslMoveTargetForPath(
   const serverFilesMissing = useWslHostServerFilesMissing()
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const offered = enabled && !serverFilesMissing && isLocal && path ? path : null
-  const share = useWslMappedDriveShare(offered)
+  // Only a drive that could map into a registered host's distro is asked about: with no WSL host,
+  // or on C:, a right-click sends main nothing (main's answer may run a drive classifier).
+  const askDrive =
+    offered &&
+    wslMappedDriveLetterOf(offered) !== 'C' &&
+    typeof window.api?.wslDriveProject?.mappedDrives === 'function' &&
+    environments.some(isWslHostRuntimeEnvironment)
+      ? offered
+      : null
+  const share = useWslMappedDriveShare(askDrive)
   return offered ? wslMoveTargetOfPath(offered, share, environments) : null
 }
 

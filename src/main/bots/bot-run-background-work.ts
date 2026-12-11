@@ -1,4 +1,3 @@
-import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import type {
   AgentJournalSnapshot,
@@ -10,94 +9,48 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { isLiveChildWork } from '../../shared/agent-status/child-work/agent-status-child-work-liveness'
-import type { AgentChildWorkView } from '../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { LiveBackgroundWorkListener } from '../../shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { awakeNow } from '../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 
-/** Whether any non-monitor child work is still live and blocking run settlement. */
-export const hasLiveBackgroundWork = (
-  children: readonly AgentChildWorkView[] | undefined
-): boolean => children?.some((c) => c.kind !== 'monitor' && isLiveChildWork(c)) ?? false
-
-/** Whether a subscribe event reports live non-monitor child work, or undefined if omitted. */
-export function backgroundEventBlocking(
-  event: Exclude<AgentSessionSubscribeEvent, { type: 'end' }>
-): boolean | undefined {
-  const bg =
-    event.backgroundTasks === undefined && event.type !== 'batch'
-      ? event.page?.backgroundTasks
-      : event.backgroundTasks
-  return bg === undefined ? undefined : hasLiveBackgroundWork(bg?.children)
-}
-
-export type BackgroundWaitCap = { expired: () => boolean; stop: () => void }
-
-/** Awake-time cap for holding an automation run on background work. */
-function createBackgroundWaitCap(
-  limitMs: number,
-  power: Pick<BackgroundRunPower, 'awakeNow'> | undefined,
-  onTimeout: () => void
-): BackgroundWaitCap {
-  const clock = awakeClock(power ?? { awakeNow })
-  const done = Promise.withResolvers<void>()
-  void clock.limit(done.promise, limitMs).then((res) => res === 'timed_out' && onTimeout())
-  return { expired: () => clock.awakeFor() >= limitMs, stop: () => done.resolve() }
-}
-
-export type BackgroundWaitOptions = {
-  power?: Pick<BackgroundRunPower, 'awakeNow'>
-  backgroundWaitLimitMs?: number
-}
-
-/** Tracks post-turn background-work hold wakes, closing clear-before-wait races. */
-export function createBackgroundWaitTracker(
-  enabled: boolean,
-  options: BackgroundWaitOptions | undefined,
-  readChildWork: () => readonly AgentChildWorkView[] | undefined,
-  onTimeout: () => void
+/** Awake-time wait cap and blocking -> clear subscription for a bot run's background work. */
+export function createBackgroundWait(
+  subscribe: ((fn: LiveBackgroundWorkListener, id?: string) => () => void) | undefined,
+  sessionId: string,
+  opts: {
+    enabled: boolean
+    limitMs: number
+    power?: Pick<BackgroundRunPower, 'awakeNow'>
+    onClear: () => void
+    onExpire: () => void
+  }
 ) {
-  const limitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
-  let waiting = false
-  let lastBlocking: boolean | undefined
-  let cap: BackgroundWaitCap | undefined
+  let cap: { expired: () => boolean; stop: () => void } | undefined
+  const off =
+    opts.enabled && subscribe
+      ? subscribe((_, { blocking }) => !blocking && opts.onClear(), sessionId)
+      : () => {}
   return {
     expired: () => cap?.expired() ?? false,
-    stop: () => cap?.stop(),
-    onEvent: (event: Exclude<AgentSessionSubscribeEvent, { type: 'end' }>): boolean => {
-      const blocking = backgroundEventBlocking(event)
-      if (event.type === 'snapshot' || event.type === 'reset') {
-        lastBlocking = blocking
-        return false
+    arm: () => {
+      if (cap) {
+        return
       }
-      const cleared = enabled && waiting && blocking === false && lastBlocking !== false
-      lastBlocking = blocking ?? lastBlocking
-      return cleared
+      const clock = awakeClock(opts.power ?? { awakeNow })
+      const done = Promise.withResolvers<void>()
+      cap = { expired: () => clock.awakeFor() >= opts.limitMs, stop: () => done.resolve() }
+      void clock.limit(done.promise, opts.limitMs).then((r) => r === 'timed_out' && opts.onExpire())
     },
-    /** Returns true when a live child already cleared before waiting started and the loop must re-read now. */
-    enterWait: (childLive: boolean): boolean => {
-      waiting = true
-      if (childLive) {
-        lastBlocking = true
-        if (!hasLiveBackgroundWork(readChildWork())) {
-          return true
-        }
-      }
-      cap ??= createBackgroundWaitCap(limitMs, options?.power, onTimeout)
-      return false
-    },
-    leaveWait: (): void => {
-      waiting = false
-    }
+    stop: () => (cap?.stop(), off())
   }
 }
 
-/** Resolve a settled Turn 1 against live non-monitor children and unsteered wake turns rooted at Turn 1. */
+/** Resolve a settled Turn 1 against live background work and unsteered wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
-  liveChildren: readonly AgentChildWorkView[] | undefined,
+  backgroundBlocking: boolean,
   capExpired: boolean
 ) {
   const { items } = journal
@@ -134,10 +87,9 @@ export function resolveRunBackgroundWork(
     }
     return ''
   }
-  const childLive = hasLiveBackgroundWork(liveChildren)
-  const active = chain.some((e) => e.turn.state === 'running') || childLive
+  const active = chain.some((e) => e.turn.state === 'running') || backgroundBlocking
   if (active && !capExpired) {
-    return childLive ? ('waiting-background-child' as const) : ('waiting-background' as const)
+    return 'waiting-background' as const
   }
   const last = chain.at(-1)!
   const lastOutcome =

@@ -14,6 +14,8 @@ export type PtyProviderAttachSequence = {
   generation: 'continued' | 'reset'
   /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
   connection?: number
+  /** Where the painted snapshot ends when a later re-snapshot covers more than `value`, the stream's attach point. */
+  snapshotValue?: number
   /** Only an exact match to the admitted process can reset the sequence without replacing it. */
   sameProcessIncarnationId?: string
 }
@@ -77,4 +79,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
   coldRestore?: TerminalColdRestore
+  /** Main-only flag: daemon holds seeded scrollback from a replaced session; prefer daemon snapshots without re-parsing on main. */
+  historySeeded?: true
 }

@@ -2,6 +2,7 @@ import type { PtyProviderAttachSequence } from '../../../providers/pty/spawn-res
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import {
+  providerSnapshotLead,
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
 } from '../output/provider-sequence-reconciliation'
@@ -154,10 +155,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     ) {
       return undefined
     }
-    return this.translateProviderSnapshotSequence(
-      ptyId,
-      providerSequence,
-      runtimeSequenceAtSpawnStart
+    // The cut is where the painted snapshot ends; add the lead after any loss cap so the cap cannot cancel it.
+    return (
+      this.translateProviderSnapshotSequence(ptyId, providerSequence, runtimeSequenceAtSpawnStart) +
+      providerSnapshotLead(providerSequence)
     )
   }
 

@@ -42,6 +42,7 @@ import {
 import {
   createMobileNativeChatGrowthHold,
   MobileNativeChatGrowthHoldContext,
+  resolveHeldRowDisclosure,
   resolveMobileNativeChatHeldRows
 } from './mobile-native-chat-growth-hold'
 
@@ -117,9 +118,10 @@ export function MobileNativeChatPageList({
   const [, release] = useState(0)
   const redraw = useCallback(() => release((n) => n + 1), [])
   const held = heldRef.current?.layoutKey === layoutKey ? heldRef.current : null
+  const heldRows = held?.rows
   const { rows, heldFrom, heldAt } = useMemo(
-    () => resolveMobileNativeChatHeldRows(held?.rows, liveRows, rowKeys.keyOf, runs),
-    [held, liveRows, rowKeys.keyOf, runs]
+    () => resolveMobileNativeChatHeldRows(heldRows, liveRows, rowKeys.keyOf, runs),
+    [heldRows, liveRows, rowKeys.keyOf, runs]
   )
   const keys = useMemo(() => rows.map(rowKeys.keyOf), [rows, rowKeys.keyOf])
   const indexOf = useMemo(() => new Map(keys.map((key, at) => [key, at])), [keys])
@@ -138,10 +140,12 @@ export function MobileNativeChatPageList({
     itemJump?.rowKey
   )
   const rowHeightsRef = useRef<chatWindow.RowHeightsState | null>(null)
-  const heights = chatWindow.syncRowHeights(rowHeightsRef, rowKeys.scope, layoutKey)
-  const rowState: chatWindow.ResolveRowDisclosure = (i, item) =>
-    held && i >= heldFrom ? held.resolveRow?.(i - heldAt, item) : resolveRow?.(i, item)
-  const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, heights, rowState)
+  const rowHeights = chatWindow.syncRowHeights(rowHeightsRef, rowKeys.scope, layoutKey)
+  const resolve = useMemo(
+    () => resolveHeldRowDisclosure(held, resolveRow, heldFrom, heldAt),
+    [held, resolveRow, heldFrom, heldAt]
+  )
+  const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, rowHeights, resolve)
   const own = useRef<number | null>(null)
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
@@ -152,10 +156,11 @@ export function MobileNativeChatPageList({
   const live = useRef(liveSnap)
   const ask = useRef(onNearTop)
   // Read latest committed geometry from event handlers between renders.
+  const { heights } = rowHeights
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
-  const latest = useRef({ ...commit, resolveRow: rowState })
+  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve })
   useLayoutEffect(() => {
-    latest.current = { ...commit, resolveRow: rowState }
+    latest.current = { ...commit, rowHeights, resolveRow: resolve }
     ask.current = onNearTop
     live.current = liveSnap
     if (heldRef.current && heldRef.current.layoutKey !== layoutKey) {

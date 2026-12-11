@@ -91,6 +91,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
+          variant="switcher"
           onChange={(setup) => void setAgentSetup(setup)}
         />
       </div>
@@ -365,7 +366,7 @@ export function BotPermissionSettings({
         <p className="px-3 text-xs leading-[17px] text-muted-foreground">
           {t(
             'settings.bots.permissionsDescription',
-            'The starting permission for new sessions. Anything beyond it asks in the session.',
+            'Applies to new chats and existing Home Chats.',
             { name: bot.name }
           )}
         </p>

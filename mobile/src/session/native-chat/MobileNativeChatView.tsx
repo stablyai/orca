@@ -396,9 +396,7 @@ export function MobileNativeChatView({
                         {...{ rows: turns.listMessages, runs: turns.presentation.workRuns.heads }}
                         {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                         {...{ itemJump, pinchGesture, promptCardState }}
-                        resolveRow={(i, m) =>
-                          Object.assign(turns.resolveRow(i, m), { hasReceipt: receipts?.has(m.id) })
-                        }
+                        resolveRow={turns.resolveRow}
                       />
                     </MobileWorkerApprovalReceiptsContext>
                   </MobileNativeChatScrollRootsBoundary>

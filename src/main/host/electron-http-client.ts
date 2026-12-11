@@ -124,6 +124,7 @@ async function fetchFromPartition(
 /** Chromium honors session/proxy state; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
   fetch: fetchFromDefaultSession,
+  appliesConfiguredProxy: true,
   fetchThroughProxy,
   fetchFromPartition,
   proxySession: () => session.defaultSession,

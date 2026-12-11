@@ -28,6 +28,7 @@ import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './la
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
 import '../spawn/spawn-outcome'
+import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
 import {
@@ -168,7 +169,10 @@ export async function completePaneAdoption(
           : cachedShell
       : undefined
     const provedSnapshotSeq =
-      continuedSnapshotSeq ?? (beforeReconcile <= beforeAttach ? snapshotSeq : undefined)
+      continuedSnapshotSeq ??
+      (beforeReconcile <= beforeAttach && snapshotSeq !== undefined && result.providerSequence
+        ? snapshotSeq + providerSnapshotLead(result.providerSequence)
+        : undefined)
     const response = {
       ...provenSpawnResponse(result, provedSnapshotSeq),
       ...(effectiveShellOverride ? { effectiveShellOverride } : {})

@@ -21,6 +21,8 @@ export type ConnectionDiagnosticCode =
   | 'relay-connected'
   | 'direct-connected'
   | 'relay-credential-unavailable'
+  | 'relay-hedge-fired'
+  | 'relay-hedge-aborted'
   | 'host-open-failed'
   // OTA web shell lifecycle; diagnostics only, never read as connection failures.
   | 'web-shell-flow'

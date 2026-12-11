@@ -18,8 +18,11 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import {
   formatDocsRead,
@@ -91,7 +94,9 @@ async function pairs(flags: Flags, cwd: string) {
   }
   const replacement = flags.get('new')
   if (typeof replacement !== 'string') {
-    invalid('Give the exact old text and the new text: orca docs replace <doc> "<old>" "<new>".')
+    invalid(
+      `Give the exact old text and the new text: ${resolveInvokedCliCommand()} docs replace <doc> "<old>" "<new>".`
+    )
   }
   return [{ old: getRequiredStringFlag(flags, 'old'), new: replacement }]
 }
@@ -115,9 +120,9 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     })
     const inFolder = getOptionalStringFlag(flags, 'in')
     const again = [
-      'orca drive search',
-      ...(query ? [JSON.stringify(query)] : []),
-      ...(inFolder ? [`--in ${JSON.stringify(inFolder)}`] : [])
+      `${resolveInvokedCliCommand()} drive search`,
+      ...(query ? [quoteCliCommandArgument(query)] : []),
+      ...(inFolder ? [`--in ${quoteCliCommandArgument(inFolder)}`] : [])
     ]
     printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
   },
@@ -131,7 +136,10 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, (view) =>
-      formatDriveList(view, `orca drive list ${JSON.stringify(folder)}`)
+      formatDriveList(
+        view,
+        `${resolveInvokedCliCommand()} drive list ${quoteCliCommandArgument(folder)}`
+      )
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {
@@ -203,7 +211,8 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       with: people,
-      role: getOptionalStringFlag(flags, 'role') ?? 'reader',
+      // Why: `--role ""` must fail instead of silently sharing as reader.
+      role: getPresentStringFlag(flags, 'role') ?? 'reader',
       ...(flags.get('no-notify') === true ? { notify: false } : {})
     })
     printResult(result, json, formatDriveWrite)

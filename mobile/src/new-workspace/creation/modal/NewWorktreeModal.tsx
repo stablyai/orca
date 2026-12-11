@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
@@ -84,13 +84,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostId,
     visible,
     defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
-    defaultWorktreeHostReady: !desktopClient || desktopDefaultHost.settingsLoaded,
-    relayHostsLoaded: props.relayHostsLoaded,
-    initialRepo: folderLaunch
-      ? { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
-      : undefined
+    initialRepo: folderLaunch && {
+      id: folderLaunch.repoId,
+      executionHostId: folderLaunch.executionHostId
+    }
   })
-  const { repos, selectedRepo } = repoCatalog
+  const { repos, selectedRepo, lockAutoSelection, lockWith } = repoCatalog
   const navigation = useNewWorktreeDrawerNavigation(visible)
   // A folder's form adds to that folder's repos only, so it offers no new project.
   const addProject = useNewWorkspaceAddProject({
@@ -111,18 +110,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const { groupPick } = addProject
   // A picked group's workspace opens its folder on the group's computer: a name, no source, no repo setup.
   const group = groupPick.selected
-  const { repoServer, client } = resolveFormHost({
-    group,
-    selectedRepo,
-    serverClients,
-    desktopClient
-  })
+  const formHost = resolveFormHost({ group, selectedRepo, serverClients, desktopClient })
+  const { repoServer, client } = formHost
   // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
   // because the tablet sidebar's native host list has no shell to bind it.
-  const [note, setNote] = useDurableDraftField(
-    visible ? durableDraftRowKey('workspaceCreate', '', hostId ?? '') : null,
-    'note'
-  )
+  const noteKey = visible ? durableDraftRowKey('workspaceCreate', '', hostId ?? '') : null
+  const [note, setNote] = useDurableDraftField(noteKey, 'note')
   const [error, setError] = useState('')
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
@@ -135,6 +128,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     connectionId: selectedRepoConnectionId,
     repoId: group ? undefined : selectedRepo?.id,
+    ready: group != null || repoCatalog.selectionSettled,
     visible
   })
   const setupScript = useNewWorkspaceSetupScript({
@@ -157,6 +151,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     worktreeBranches: selectedRepoWorktreeBranches,
     onError: setError
   })
+  const hasManualSource = Boolean(group || composer.createSelection || composer.resolvingBase)
+  useLayoutEffect(() => {
+    if (hasManualSource) {
+      lockAutoSelection()
+    }
+  }, [hasManualSource, lockAutoSelection])
   // The folder's name, seeded once per opening; the user's edits stand.
   const seededFolderName = useRef(false)
   useEffect(() => {
@@ -361,19 +361,19 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onOpenRunTarget={group ? undefined : () => openPicker('runTarget')}
         onOpenSource={navigation.openSourceDrawer}
         onClearError={() => setError('')}
-        onConnect={() => void executionTarget.connect()}
+        onConnect={lockWith(() => void executionTarget.connect())}
         onOpenAgent={() => openPicker('agent')}
-        onShowAdvancedChange={(show) => {
+        onShowAdvancedChange={lockWith((show) => {
           if (!show) {
             setNoteOptions('folded')
           }
           setupScript.setShowAdvanced(show)
-        }}
+        })}
         onNoteChange={setNote}
-        onSetupDecisionChange={setupScript.setSetupDecisionChoice}
-        onRunSetupChange={setupScript.setRunSetup}
-        onWaitForSetupChange={setupScript.setWaitForSetup}
-        onCreate={() => void (group ? groupCreate.create() : createSubmit.create())}
+        onSetupDecisionChange={lockWith(setupScript.setSetupDecisionChoice)}
+        onRunSetupChange={lockWith(setupScript.setRunSetup)}
+        onWaitForSetupChange={lockWith(setupScript.setWaitForSetup)}
+        onCreate={lockWith(() => void (group ? groupCreate.create() : createSubmit.create()))}
       />
 
       <NewWorktreeModalDrawers
@@ -407,10 +407,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           composer.handleClearSmartNameSelection()
           groupPick.pick(picked)
         }}
-        onAgentChange={(agent) => {
+        onAgentChange={lockWith((agent) => {
           agentSelection.setAgentOverridden(true)
           agentSelection.setSelectedAgent(agent)
-        }}
+        })}
         onTransitionToForm={() => navigation.transitionDrawer('form')}
         onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
         onSkipSetupTrust={createSubmit.skipSetupTrust}

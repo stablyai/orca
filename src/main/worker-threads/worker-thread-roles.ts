@@ -28,6 +28,7 @@ export type WorkerThreadRole =
   | 'orca-rex-launch'
   | 'orca-rex-snapshot'
   | 'orca-row-cache-checkpoint'
+  | 'orca-screenshot-stitch'
   | 'orca-session-search'
   | 'orca-usage-scan'
   | 'orca-warp-theme-parser'

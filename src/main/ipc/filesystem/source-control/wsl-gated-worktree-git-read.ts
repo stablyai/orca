@@ -24,6 +24,7 @@ export async function readWorktreeGitUnlessWslStopped<T>(
   taskFolderWorktreeId?: string
 ): Promise<T> {
   const wakeDistros = wake ? await wslWakeDistrosForWorktree(store, requestedPath) : []
+  const actStartedAt = performance.now()
   const result = await runAsWslUserAct(wakeDistros, async () => {
     // Resolving the path realpaths a UNC root, which boots the distro on its own.
     await assertWslUncPathRunning(requestedPath)
@@ -38,7 +39,7 @@ export async function readWorktreeGitUnlessWslStopped<T>(
     return read(worktreePath, gitOptions)
   })
   for (const distro of wakeDistros) {
-    noteWslDistroWokenForPath(requestedPath, distro)
+    noteWslDistroWokenForPath(requestedPath, distro, actStartedAt)
   }
   return result
 }

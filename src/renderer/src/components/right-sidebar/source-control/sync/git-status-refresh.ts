@@ -18,8 +18,9 @@ import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
   claimAutomaticUpstreamRefreshApply,
+  claimAutomaticUpstreamStatusApply,
   finishAutomaticUpstreamRefresh,
-  shouldApplyAutomaticUpstreamRefresh,
+  shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
 } from './git-status-refresh-ordering'
 
@@ -66,7 +67,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   shouldApply?: () => boolean
   background?: boolean
 }): Promise<GitUpstreamStatus | null> {
-  if (!shouldApplyAutomaticUpstreamRefresh(worktreeId, order, shouldApply)) {
+  if (!shouldApplyAutomaticUpstreamStatus(worktreeId, order, shouldApply)) {
     return null
   }
   const upstreamStatus = await deps.fetchUpstreamStatus(
@@ -89,7 +90,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     }
     return null
   }
-  if (!claimAutomaticUpstreamRefreshApply(worktreeId, order, shouldApply)) {
+  if (!claimAutomaticUpstreamStatusApply(worktreeId, order, shouldApply)) {
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
@@ -215,7 +216,7 @@ export async function refreshGitStatusForWorktree({
         })
         return
       }
-      if (claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, request?.shouldApply)) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
       }
       return

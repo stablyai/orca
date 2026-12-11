@@ -17,11 +17,8 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import {
-  createBackgroundWaitTracker,
-  resolveRunBackgroundWork,
-  type BackgroundWaitOptions
-} from './bot-run-background-work'
+import type { BackgroundRunPower } from './bot-background-run'
+import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -83,8 +80,9 @@ type BotTurnHost = Pick<
   StructuredAgentSessionHost,
   'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
 > & {
-  sessionAgent?: StructuredAgentSessionHost['sessionAgent']
-  reads?: Pick<StructuredAgentSessionHost['reads'], 'readChildWork'>
+  reads?: Partial<
+    Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
+  >
 }
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
@@ -99,7 +97,7 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | 'waiting-background' | 'waiting-background-child' | null> {
+): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card?.state === 'waiting'
@@ -152,7 +150,7 @@ async function readRunTurn(
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
-      host.reads?.readChildWork(send.sessionId),
+      host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
       capExpired
     )
   }
@@ -213,8 +211,14 @@ function batchChangesTurnEvidence(
  *  Chat other turns end first, and a turn end is announced only once no queued send is owed. */
 export function watchBotTurnEnds(
   host: BotTurnHost,
-  options?: { waitForBackgroundWork?: boolean } & BackgroundWaitOptions
+  options?: {
+    waitForBackgroundWork?: boolean
+    power?: Pick<BackgroundRunPower, 'awakeNow'>
+    backgroundWaitLimitMs?: number
+  }
 ): BotTurnWatch {
+  const waitForBackground = options?.waitForBackgroundWork === true
+  const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
   const turnEnds = new Map<string, number>()
   const abort = new AbortController()
   let ended = false
@@ -251,24 +255,21 @@ export function watchBotTurnEnds(
       if (ended) {
         throw stopped()
       }
-      const waitForBackground =
-        options?.waitForBackgroundWork === true && host.sessionAgent?.(send.sessionId) === 'claude'
       let changes = 0
       let lastWorkSignature: string | undefined
-      const bg = createBackgroundWaitTracker(
-        waitForBackground,
-        options,
-        () => host.reads?.readChildWork(send.sessionId),
-        () => !ended && ((changes += 1), wake())
-      )
+      let waitingBackground = false
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
-      disposeJournal = () => {
-        bg.stop()
-        journalChanged.dispose()
-      }
+      const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
+        enabled: waitForBackground,
+        limitMs: bgLimitMs,
+        power: options?.power,
+        onClear: () => !ended && ((changes += 1), waitingBackground && wake()),
+        onExpire: () => !ended && ((changes += 1), wake())
+      })
+      disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
         .subscribe({
@@ -280,15 +281,16 @@ export function watchBotTurnEnds(
             }
             if (event.type === 'snapshot' || event.type === 'reset') {
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
-              bg.onEvent(event)
               journalChanged.schedule(send.sessionId)
               return
             }
             if (event.type === 'batch') {
               const signature = batchWorkSignature(event)
               const workChanged = signature !== undefined && signature !== lastWorkSignature
-              lastWorkSignature = signature ?? lastWorkSignature
-              if (batchChangesTurnEvidence(event, workChanged || bg.onEvent(event))) {
+              if (signature !== undefined) {
+                lastWorkSignature = signature
+              }
+              if (batchChangesTurnEvidence(event, workChanged)) {
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -297,8 +299,8 @@ export function watchBotTurnEnds(
         .catch(() => () => {})
       disposeJournal = () => {
         disposeJournal = () => {}
-        bg.stop()
         journalChanged.dispose()
+        bgWait.stop()
         unsubscribe()
       }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
@@ -311,18 +313,13 @@ export function watchBotTurnEnds(
             send,
             abort.signal,
             waitForBackground,
-            bg.expired()
+            bgWait.expired()
           ).catch(() => unavailable('unread'))
-          if (end === 'waiting-background' || end === 'waiting-background-child') {
-            if (bg.enterWait(end === 'waiting-background-child')) {
-              changes += 1
-              continue
-            }
-          } else {
-            bg.leaveWait()
-            if (end && !ended) {
-              return end
-            }
+          waitingBackground = end === 'waiting-background'
+          if (end === 'waiting-background') {
+            bgWait.arm()
+          } else if (end && !ended) {
+            return end
           }
           while (!ended && seen() === before) {
             await new Promise<void>((resolve) => (wake = resolve))
