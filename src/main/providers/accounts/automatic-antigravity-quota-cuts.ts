@@ -3,7 +3,24 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
-import { agyCooldownKey, parseEligibleAgySwitchCut } from '../../antigravity/agy-quota-group'
+import {
+  agyCooldownKey,
+  agyReadingVetoesGroup,
+  isAgyAccountCoolingDown,
+  parseEligibleAgySwitchCut,
+  type AgyQuotaGroup
+} from '../../antigravity/agy-quota-group'
+import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
+import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
+import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
+import type { SwitchAccountCheckResult } from '../../rate-limits/service/service-types'
+import {
+  markAntigravityVaultAccountSignedOut,
+  persistRejectedSwitchAccounts,
+  pickAutomaticSwitchSkipReason,
+  type AutomaticAccountSwitchSkipReason
+} from './automatic-switch-reason'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
@@ -141,4 +158,133 @@ export async function saveLateAgyCooldowns(
     })
     await deps.flushState()
   }
+}
+
+export type AgySwitchCandidateResolution =
+  | {
+      candidate: { accountId: string; label: string }
+      rejected?: { id: string; signedOutAt: number }[]
+    }
+  | {
+      reason: AutomaticAccountSwitchSkipReason
+      rejected?: { id: string; signedOutAt: number }[]
+      couldNotCheck?: true
+    }
+
+export function createAgyCandidatePicker(
+  backups: readonly { account: StoredAntigravityAccount }[],
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  target: RateLimitRuntimeTarget,
+  now: number,
+  staleMs: number,
+  rateLimits: {
+    verifyAccountForSwitch: (
+      provider: 'antigravity',
+      accountId: string,
+      lastAuthenticatedAt: number
+    ) => Promise<SwitchAccountCheckResult>
+  } | null,
+  isCurrent: () => boolean
+) {
+  const verifyAccount = rateLimits
+    ? (id: string, at: number) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
+    : undefined
+  const byGroup = new Map<AgyQuotaGroup, AgySwitchCandidateResolution>()
+  return async (group: AgyQuotaGroup): Promise<AgySwitchCandidateResolution | undefined> => {
+    if (!byGroup.has(group)) {
+      const picked = await resolveAgySwitchCandidate(
+        backups,
+        cooldowns,
+        group,
+        target,
+        now,
+        staleMs,
+        { verifyAccount, isCurrent }
+      )
+      if (!picked) {
+        return undefined
+      }
+      byGroup.set(group, picked)
+    }
+    return byGroup.get(group)
+  }
+}
+
+export async function resolveAgySwitchCandidate(
+  backups: readonly { account: StoredAntigravityAccount }[],
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  group: AgyQuotaGroup,
+  target: RateLimitRuntimeTarget,
+  now: number,
+  staleMs: number,
+  options?: {
+    verifyAccount?: (
+      accountId: string,
+      lastAuthenticatedAt: number
+    ) => Promise<SwitchAccountCheckResult>
+    isCurrent?: () => boolean
+  }
+): Promise<AgySwitchCandidateResolution | undefined> {
+  const flags = { coolingDown: false, notSignedIn: false, couldNotCheck: false }
+  const rejected: { id: string; signedOutAt: number }[] = []
+  for (const { account } of backups) {
+    if (options?.isCurrent && !options.isCurrent()) {
+      return undefined
+    }
+    if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
+      flags.coolingDown = true
+      continue
+    }
+    const stored = storedAntigravityReading(account, target)
+    const freshReading =
+      stored && stored.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
+        ? stored
+        : null
+    if (agyReadingVetoesGroup(freshReading, group, now, staleMs)) {
+      flags.coolingDown = true
+      continue
+    }
+    if (options?.verifyAccount && !freshReading) {
+      const check = await options.verifyAccount(account.id, account.updatedAt)
+      if (options.isCurrent && !options.isCurrent()) {
+        return undefined
+      }
+      if (check.kind === 'rejected') {
+        rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
+        flags.notSignedIn = true
+        continue
+      }
+      if (check.kind === 'unchecked') {
+        flags.couldNotCheck = true
+        continue
+      }
+      if (check.kind === 'ok' && agyReadingVetoesGroup(check.reading, group, now, staleMs)) {
+        flags.coolingDown = true
+        continue
+      }
+    }
+    return {
+      candidate: {
+        accountId: account.id,
+        label: getOptionalEmailAccountInlineLabel(account, 'Google account')
+      },
+      ...(rejected.length ? { rejected } : {})
+    }
+  }
+  return {
+    reason: pickAutomaticSwitchSkipReason(flags),
+    ...(rejected.length ? { rejected } : {}),
+    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {})
+  }
+}
+
+export function persistAgyRejectedAccounts(
+  service: Parameters<typeof markAntigravityVaultAccountSignedOut>[0],
+  rejected: readonly { id: string; signedOutAt: number }[]
+): Promise<void> {
+  return persistRejectedSwitchAccounts(rejected, (id, at) =>
+    markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
+  ).catch((error: unknown) => {
+    console.warn('[runtime] could not persist rejected Antigravity switch accounts', error)
+  })
 }

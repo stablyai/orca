@@ -69,6 +69,8 @@ export type AgentSessionAcquisition = {
   acquisitionGeneration: string
   /** The account home this child launched under, when its launch follows the selection. */
   accountHome?: AgentSessionAccountHome
+  /** A kept agent was reattached: it still runs under the account of its own launch. */
+  reattached?: true
   /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
   movedAccountHome?: AgentSessionAccountHome
   /** Which saved account this child launched on, when the home alone can't say (see

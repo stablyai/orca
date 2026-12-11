@@ -6045,7 +6045,6 @@
             "74f6c16279": "Back"
           },
           "backgroundRemoval": {
-            "failed": "Workspaces not removed: {{value0}}",
             "error": "Workspace cleanup failed",
             "skippedAncestor": "Skipped because a nested workspace could not be removed.",
             "timedOut": "Removing {{value0}} is taking longer than expected. It will keep running in the background.",
@@ -23911,7 +23910,11 @@
         "confirmRun": "Run",
         "confirmSubtitle": "Your agent doesn't ask before running tools an app calls.",
         "confirmTitle": "Let the {{server}} app run {{tool}}?",
+        "exitFullscreen": "Exit full screen",
         "loading": "Loading the {{server}} app",
+        "messageSend": "Send",
+        "messageTitle": "Send this message from the {{server}} app?",
+        "messageTrust": "Don't ask again for this app in this chat",
         "retry": "Try again",
         "show": "Show app",
         "stopped": "The {{server}} app stopped",
@@ -24897,7 +24900,11 @@
           "failedLine_one": "{{count}} couldn't be deleted.",
           "failedLine_other": "{{count}} couldn't be deleted.",
           "title": "Deleted {{deleted}} of {{total}} workspaces",
+          "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
+          "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts",
           "singleTitle": "Deleted {{deleted}} of {{total}} workspace",
+          "singleTitleWithKept_one": "Deleted {{deleted}} of {{total}} workspace · {{count}} folder kept for new checkout",
+          "singleTitleWithKept_other": "Deleted {{deleted}} of {{total}} workspace · {{count}} folders kept for new checkouts",
           "button": "Done"
         },
         "deleting": {
@@ -24908,6 +24915,7 @@
           "statusDeleted": "Deleted",
           "statusDeleting": "Deleting…",
           "statusFailed": "Couldn't delete",
+          "statusKept": "Folder kept",
           "statusWaiting": "Waiting",
           "unconfirmed": "Couldn't confirm this was deleted. Refresh to check."
         }
@@ -25453,7 +25461,7 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "keepIgnoredFilesDescription": "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
           "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
         },
@@ -34107,7 +34115,28 @@
     },
     "removal": {
       "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
-      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+      "toast": {
+        "failedSingle": "Couldn't remove \"{{name}}\"",
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount_one": "+{{count}} more",
+        "moreCount_other": "+{{count}} more",
+        "details": "Details",
+        "reason": {
+          "uncommittedChanges": "Uncommitted changes",
+          "lockedByGit": "Locked by Git",
+          "agentRunning": "Agent is running",
+          "gitStatusUnavailable": "Couldn't check Git status",
+          "changedSinceConfirmation": "Changed since confirmation",
+          "nestedWorkspaceFailed": "Nested workspace couldn't be removed",
+          "workspaceMissing": "Workspace no longer exists",
+          "forceNeedsApproval": "Needs confirmation before force delete",
+          "hostOwnerUnclear": "Host owner unclear",
+          "removalFailed": "Removal failed"
+        }
+      }
     }
   },
   "hosts": {

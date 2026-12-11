@@ -20709,7 +20709,6 @@
             "74f6c16279": "Voltar"
           },
           "backgroundRemoval": {
-            "failed": "Espaços de trabalho não removidos: {{value0}}",
             "error": "Falha na limpeza de espaços de trabalho",
             "skippedAncestor": "Ignorado porque um espaço de trabalho aninhado não pôde ser removido.",
             "timedOut": "Remover {{value0}} está demorando mais do que o esperado. Vai continuar em execução em segundo plano.",
@@ -26664,7 +26663,7 @@
         "protection": {
           "title": "Proteção",
           "keepIgnoredFiles": "Manter espaços de trabalho com arquivos ignorados",
-          "keepIgnoredFilesDescription": "Aplica-se aos seus workspaces, não aos workspaces de bots. Arquivos como .env e configurações locais não podem ser recuperados. node_modules e saídas de build não contam.",
+          "keepIgnoredFilesDescription": "Esta proteção não se aplica à regra “Excluir espaços de trabalho de bots concluídos”. Arquivos como .env e configurações locais não podem ser recuperados. node_modules e saídas de build não contam.",
           "alwaysKeptLabel": "Sempre mantidos",
           "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas, commits não enviados."
         },
@@ -34649,8 +34648,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",
-      "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
+      "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída"
     },
     "setup": {
       "matchesChanged": "Os espaços de trabalho correspondentes mudaram. Revise a lista atualizada e aplique novamente.",
