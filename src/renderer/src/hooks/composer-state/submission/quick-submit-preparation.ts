@@ -15,6 +15,8 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store/index'
+import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
@@ -111,9 +113,10 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         if (!commit || !commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)) {
           return null
         }
+        const submitSetupRepo = withClientSetupSettings(selectedRepo, useAppStore.getState().repos)
         const submitSetup = deriveWorkspaceSetupState(
-          selectedRepo,
-          getSetupConfig(selectedRepo, commit.hooks),
+          submitSetupRepo,
+          getSetupConfig(submitSetupRepo, commit.hooks),
           setupDecision
         )
         submitSetupConfig = submitSetup.setupConfig

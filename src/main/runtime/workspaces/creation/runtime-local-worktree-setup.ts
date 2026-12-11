@@ -20,60 +20,11 @@ import {
   folderSharedSetupLacksApproval
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
-import type { ShippedRepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
+import { mergeShippedHookSettings } from '../../../../shared/workspace-setup/hooks/merge-shipped-hook-settings'
 import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-
-/** One-shot merge for this create only; this host's own local setup script always wins over a client's. */
-export function mergeShippedHookSettings(
-  repo: WorkspaceHookOwner,
-  shipped: ShippedRepoHookSettings | undefined
-): WorkspaceHookOwner {
-  if (
-    !shipped?.scripts?.setup &&
-    !shipped?.scripts?.archive &&
-    !shipped?.setupRunPolicy &&
-    !shipped?.commandSourcePolicy
-  ) {
-    return repo
-  }
-  if (repo.hookSettings?.scripts.setup?.trim()) {
-    return repo
-  }
-  console.log(`[hooks] applying client-provided hook settings for repo ${repo.id} on this host`)
-  const defaults = getDefaultRepoHookSettings()
-  return {
-    ...repo,
-    hookSettings: {
-      ...defaults,
-      ...repo.hookSettings,
-      scripts: {
-        setup: shipped.scripts?.setup?.trim()
-          ? shipped.scripts.setup
-          : (repo.hookSettings?.scripts.setup ?? defaults.scripts.setup),
-        archive: shipped.scripts?.archive?.trim()
-          ? shipped.scripts.archive
-          : (repo.hookSettings?.scripts.archive ?? defaults.scripts.archive)
-      },
-      ...(shipped.setupRunPolicy ? { setupRunPolicy: shipped.setupRunPolicy } : {}),
-      // A shipped setup script is this host's only local one, so the client's effective policy
-      // (unset resolves to local-only) must replace a host policy chosen for a repo without one.
-      ...(shipped.scripts?.setup?.trim()
-        ? {
-            commandSourcePolicy: resolveHookCommandSourcePolicy(shipped.commandSourcePolicy, {
-              hasLocalScript: true
-            })
-          }
-        : shipped.commandSourcePolicy
-          ? { commandSourcePolicy: shipped.commandSourcePolicy }
-          : {})
-    }
-  }
-}
 
 /** Share setup decision between pre-add admission and post-add execution so allowed creates cannot fail after making the worktree. */
 export function resolveRuntimeSetupDecision(
@@ -104,9 +55,13 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   hookFound: boolean
   shouldRunSetup: boolean
   didStartInProcessSetupHook: boolean
+  inProcessSetupOutcome?: 'succeeded' | 'failed'
 }> {
   const { request, repo: daemonRepo, worktreePath, settings } = args
   const repo = mergeShippedHookSettings(daemonRepo, request.hookSettings)
+  if (repo !== daemonRepo) {
+    console.log(`[hooks] applying client-provided hook settings for repo ${repo.id} on this host`)
+  }
   let warning = args.warning
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(worktreePath))
@@ -160,6 +115,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     console.warn(`[hooks] ${missing} (${worktreePath})`)
   }
   let didStartInProcessSetupHook = false
+  let inProcessSetupOutcome: 'succeeded' | 'failed' | undefined
   if (shouldRunSetup && hooks?.scripts.setup) {
     if (args.shouldUseSetupRunner) {
       try {
@@ -192,12 +148,14 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
             hooks
           }
         )
+        inProcessSetupOutcome = result.success ? 'succeeded' : 'failed'
         if (!result.success) {
           console.error(`[hooks] setup hook failed for ${worktreePath}:`, result.output)
           const failed = `Setup did not run: the setup hook failed in ${worktreePath}.`
           warning = warning ? `${warning} ${failed}` : failed
         }
       } catch (error) {
+        inProcessSetupOutcome = 'failed'
         console.error(`[hooks] setup hook failed for ${worktreePath}:`, error)
         const failed = `Setup did not run: the setup hook failed in ${worktreePath}.`
         warning = warning ? `${warning} ${failed}` : failed
@@ -216,7 +174,8 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
     hookFound: Boolean(hooks?.scripts.setup),
     shouldRunSetup,
-    didStartInProcessSetupHook
+    didStartInProcessSetupHook,
+    ...(inProcessSetupOutcome ? { inProcessSetupOutcome } : {})
   }
 }
 
@@ -234,10 +193,9 @@ export function buildRuntimeSetupReceipt(
       ? 'not_configured'
       : effectiveDecision === 'skip' || !shouldRunSetup
         ? 'skipped'
-        : // The in-process setup hook already started; spawn_failed would strand retrying callers.
-          didSpawnSetup || prepared.didStartInProcessSetupHook
-          ? 'running'
-          : 'spawn_failed',
+        : // The in-process hook already finished; spawn_failed would strand retrying callers.
+          (prepared.inProcessSetupOutcome ??
+          (didSpawnSetup || prepared.didStartInProcessSetupHook ? 'running' : 'spawn_failed')),
     ...(terminalHandle ? { terminalHandle } : {})
   }
 }

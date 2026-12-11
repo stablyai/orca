@@ -42,10 +42,8 @@ import {
   openWorktreeCreatePathClaim,
   type WorktreeCreatePathClaim
 } from '../../../workspaces/creation/worktree-create-in-flight'
-import {
-  mergeShippedHookSettings,
-  resolveRuntimeSetupDecision
-} from './runtime-local-worktree-setup'
+import { resolveRuntimeSetupDecision } from './runtime-local-worktree-setup'
+import { mergeShippedHookSettings } from '../../../../shared/workspace-setup/hooks/merge-shipped-hook-settings'
 import { WorktreeCreateSetupChoiceRefusedError } from './worktree-create-setup-choice-refusal'
 import type { PreparationRearmHolder } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 import {
