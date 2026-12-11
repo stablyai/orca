@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 
 const mocks = vi.hoisted(() => ({
   state: { settings: null, tabsByWorktree: {}, setActiveTabType: vi.fn() },
@@ -37,10 +39,19 @@ const WORKSPACE = 'folder:bot-home'
 function thread(paneKey: string, tabId: string): AgentPaneThread {
   return {
     paneKey,
-    worktree: { id: WORKSPACE, repoId: 'folder' },
+    paneTitle: 'Agent',
+    worktree: makeWorktree({ id: WORKSPACE, repoId: 'folder' }),
     repo: null,
-    tab: { id: tabId }
-  } as unknown as AgentPaneThread
+    tab: makeTab({ id: tabId, worktreeId: WORKSPACE }),
+    agentType: 'codex',
+    currentAgentState: 'waiting',
+    currentAgentEntry: null,
+    responsePreview: '',
+    latestTimestamp: 1,
+    latestEvent: null,
+    events: [],
+    unread: true
+  }
 }
 
 function selectThread(target: AgentPaneThread): void {
