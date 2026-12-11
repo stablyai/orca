@@ -14,9 +14,9 @@ const zhHant: Record<string, string> = {
   'agentOptions.modelDescription.claudeOpus': '最適合日常複雜任務',
   'agentOptions.modelDescription.claudeSonnet': '適合日常例行任務，效率高',
   'agentOptions.modelDescription.claudeHaiku': '速度最快，適合快速解答',
-  'agentOptions.modelDescription.grok47': 'xAI 最新的前沿模型',
-  'agentOptions.modelDescription.grok46': 'xAI 上一代前沿模型',
-  'agentOptions.modelDescription.grok45': '較早期的 xAI 前沿模型'
+  'agentOptions.modelDescription.grok47': 'xAI 最新的尖端模型',
+  'agentOptions.modelDescription.grok46': 'xAI 上一代尖端模型',
+  'agentOptions.modelDescription.grok45': '較早期的 xAI 尖端模型'
 }
 
 const t: CopyTranslate = (key, fallback) => zhHant[key] ?? fallback
@@ -42,7 +42,7 @@ describe('builtin model description translation', () => {
       "xAI's latest frontier model"
     )
     expect(translateGrokBuiltinModelDescription(grok47.id, grok47.description, t)).toBe(
-      'xAI 最新的前沿模型'
+      'xAI 最新的尖端模型'
     )
     expect(
       translateGrokBuiltinModelDescription('grok-custom', "xAI's latest frontier model", t)
