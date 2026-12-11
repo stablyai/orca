@@ -11,7 +11,6 @@ import { spacing, type as typeScale } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
-import { useMobileBackgroundTaskStops } from '../../input/tasks/use-mobile-background-task-stops'
 import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 
 function rowFor(
@@ -40,7 +39,6 @@ export function MobileNativeChatSubagentSheetStop({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { stopping, onStop } = useMobileBackgroundTaskStops(tasks)
   const { view, rowContext } = tasks
   const say = useMemo(() => mobileBackgroundTaskSay(t), [t])
   const stopId = useMemo(() => {
@@ -66,8 +64,8 @@ export function MobileNativeChatSubagentSheetStop({
       style={styles.stop}
       labelStyle={styles.label}
       spinnerColor={colors.textPrimary}
-      pending={stopping.taskIds.has(stopId)}
-      onPress={() => onStop(stopId)}
+      pending={tasks.stopping.taskIds.has(stopId)}
+      onPress={() => tasks.onStop(stopId)}
     />
   )
 }
