@@ -4,7 +4,6 @@ import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { applyCodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
 import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-code-font'
 import { useSplitDividerSetting } from '@/hooks/theme/use-split-divider-setting'
-import { rebuildAllTerminalWebglRenderers } from '@/lib/pane-manager/pane-manager-registry'
 import { applyThemeBackground } from './theme-background'
 import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
@@ -31,6 +30,13 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+
+function rebuildTerminalWebglForFontSmoothing(): void {
+  void import('@/lib/pane-manager/pane-manager-registry').then(
+    ({ rebuildAllTerminalWebglRenderers }) =>
+      rebuildAllTerminalWebglRenderers('code-font-smoothing')
+  )
+}
 
 export function useDocumentAppearance(): void {
   const {
@@ -168,7 +174,7 @@ export function useDocumentAppearance(): void {
   useEffect(() => {
     // WebGL glyph atlases keep the smoothing they were created with; rebuild only on a real change.
     if (applyCodeFontSmoothing(codeFontSmoothing)) {
-      rebuildAllTerminalWebglRenderers('code-font-smoothing')
+      rebuildTerminalWebglForFontSmoothing()
     }
   }, [codeFontSmoothing])
 }

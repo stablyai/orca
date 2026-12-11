@@ -17,6 +17,7 @@ import {
   type StoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
+import { registerActiveWebEnvironmentReader } from './web-runtime-session-bridge'
 
 import { translate } from '@/i18n/i18n'
 
@@ -251,3 +252,5 @@ export function updateEnvironmentFromResponse(
     pairedDeviceId
   )
 }
+
+registerActiveWebEnvironmentReader(requireActiveEnvironmentOrNull)

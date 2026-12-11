@@ -1,19 +1,22 @@
-import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
-import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-prompts/browser-webauthn-account-dialog'
-import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
-import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
 import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
-import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
-import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
+import {
+  AccountSwitchDialog,
+  BrowserExtensionInstallDialog,
+  BrowserPagePrompts,
+  BrowserWebAuthnAccountDialog,
+  PlainSshTerminalPanels,
+  PluginUpdateReviewHost,
+  WorktreeBaseFallbackDialog
+} from './app-shell/root-surfaces/app-root-lazy-surfaces'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
@@ -45,7 +48,6 @@ import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-write
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
 import { useWindowVisibilityEffects } from './app-shell/chrome/use-window-visibility-effects'
 import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWindowStatePublisher'
-import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSshTerminalPanels'
 import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
@@ -137,7 +139,9 @@ function App(): React.JSX.Element {
         ) : (
           <>
             <ConfirmationDialogProvider>
-              <BrowserPagePrompts />
+              <Suspense fallback={null}>
+                <BrowserPagePrompts />
+              </Suspense>
               <AddToChatPointMenuHost />
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
@@ -150,13 +154,17 @@ function App(): React.JSX.Element {
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
                 />
-                <BrowserWebAuthnAccountDialog />
-                <BrowserExtensionInstallDialog />
+                <Suspense fallback={null}>
+                  <BrowserWebAuthnAccountDialog />
+                  <BrowserExtensionInstallDialog />
+                </Suspense>
               </LinkRoutingPreferenceDialogProvider>
             </ConfirmationDialogProvider>
-            <PlainSshTerminalPanels />
+            <Suspense fallback={null}>
+              <PlainSshTerminalPanels />
+              <PluginUpdateReviewHost />
+            </Suspense>
             <PluginShotReplayMount />
-            <PluginUpdateReviewHost />
           </>
         )}
         {createPortal(
@@ -168,9 +176,11 @@ function App(): React.JSX.Element {
         <>
           <SkillFreshnessNudge />
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
-          <WorktreeBaseFallbackDialog />
-          <AccountSwitchDialog agent="claude" />
-          <AccountSwitchDialog agent="antigravity" />
+          <Suspense fallback={null}>
+            <WorktreeBaseFallbackDialog />
+            <AccountSwitchDialog agent="claude" />
+            <AccountSwitchDialog agent="antigravity" />
+          </Suspense>
           <PinnedTabCloseDialog />
           <RunningTerminalCloseDialog />
           {/* Mount last: key owners run in registration order, and the global handler must follow them. */}

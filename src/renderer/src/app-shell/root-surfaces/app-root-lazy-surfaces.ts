@@ -70,3 +70,85 @@ export const FloatingTerminalPanel = lazy(() =>
 export const PetOverlay = lazy(() => import('../../components/pet/PetOverlay'))
 // Avoid fetching onboarding assets for users past first launch.
 export const OnboardingFlow = lazy(() => import('../../components/onboarding/OnboardingFlow'))
+export const CrashReportDialog = lazy(() =>
+  import('../../components/crash-report/CrashReportDialog').then((m) => ({
+    default: m.CrashReportDialog
+  }))
+)
+export const MarkdownTemplatePicker = lazy(() =>
+  import('../../components/editor/markdown/documents/MarkdownTemplatePicker').then((m) => ({
+    default: m.MarkdownTemplatePicker
+  }))
+)
+export const SkillFreshnessUpdateDialogHost = lazy(() =>
+  import('../../components/skills/freshness/SkillFreshnessUpdateDialogHost').then((m) => ({
+    default: m.SkillFreshnessUpdateDialogHost
+  }))
+)
+export const LanguagePackDiscoveryHost = lazy(() =>
+  import('../../components/languages/LanguagePackDiscoveryHost').then((m) => ({
+    default: m.LanguagePackDiscoveryHost
+  }))
+)
+export const PluginInstallTrustDialogHost = lazy(() =>
+  import('../../components/plugins/dialogs/PluginInstallTrustDialogHost').then((m) => ({
+    default: m.PluginInstallTrustDialogHost
+  }))
+)
+export const TelemetryFirstLaunchSurface = lazy(() =>
+  import('../../components/onboarding/telemetry/TelemetryFirstLaunchSurface').then((m) => ({
+    default: m.TelemetryFirstLaunchSurface
+  }))
+)
+export const WslMoveDialogHost = lazy(() =>
+  import('../../components/wsl-move/WslMoveDialog').then((m) => ({
+    default: m.WslMoveDialogHost
+  }))
+)
+export const AgentCliUpdateFailedDialogHost = lazy(() =>
+  import('../../components/agent-cli-update/AgentCliUpdateFailedDialogHost').then((m) => ({
+    default: m.AgentCliUpdateFailedDialogHost
+  }))
+)
+export const OrcaYamlTrustDialogHost = lazy(() =>
+  import('../../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost').then(
+    (m) => ({ default: m.OrcaYamlTrustDialogHost })
+  )
+)
+export const MacosUpdateRequirementHost = lazy(() =>
+  import('../../components/macos-update-requirement/MacosUpdateRequirementHost').then((m) => ({
+    default: m.MacosUpdateRequirementHost
+  }))
+)
+export const PluginUpdateReviewHost = lazy(() =>
+  import('../../components/plugins/dialogs/PluginUpdateReviewHost').then((m) => ({
+    default: m.PluginUpdateReviewHost
+  }))
+)
+export const BrowserWebAuthnAccountDialog = lazy(() =>
+  import('../../components/browser-pane/page-prompts/browser-webauthn-account-dialog').then(
+    (m) => ({ default: m.BrowserWebAuthnAccountDialog })
+  )
+)
+export const BrowserExtensionInstallDialog = lazy(() =>
+  import('../../components/browser-pane/page-prompts/browser-extension-install-dialog').then(
+    (m) => ({ default: m.BrowserExtensionInstallDialog })
+  )
+)
+export const BrowserPagePrompts = lazy(() =>
+  import('../../components/browser-pane/page-prompts/browser-page-prompts').then((m) => ({
+    default: m.BrowserPagePrompts
+  }))
+)
+export const WorktreeBaseFallbackDialog = lazy(
+  () =>
+    import('../../components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog')
+)
+export const AccountSwitchDialog = lazy(
+  () => import('../../components/provider-accounts/account-switch/AccountSwitchDialog')
+)
+export const PlainSshTerminalPanels = lazy(() =>
+  import('../../components/plain-ssh-terminal/PlainSshTerminalPanels').then((m) => ({
+    default: m.PlainSshTerminalPanels
+  }))
+)

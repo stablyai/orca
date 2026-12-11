@@ -25,7 +25,7 @@ import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remo
 import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
 import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { provideQueuedWebReadCheck } from '@/store/slices/ui/activity-mark-write-rebase'
-import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
+import { readActiveWebEnvironmentOrNull as requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session-bridge'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 

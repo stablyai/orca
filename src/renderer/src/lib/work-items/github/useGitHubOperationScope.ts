@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { normalizeGhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { useShallow } from 'zustand/react/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { webRuntimeState } from '@/web/runtime/client/web-runtime-session'
+import { readActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session-bridge'
 import { useAppStore } from '@/store/index'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -18,9 +18,10 @@ export function useGitHubOperationOwner(args: {
 }) {
   const selected = useAppStore(
     useShallow((state) => {
+      const activeWebEnv = isWebClientLocation() ? readActiveWebEnvironmentOrNull() : null
       const requested =
-        args.target?.kind === 'local' && isWebClientLocation() && webRuntimeState.activeEnvironment
-          ? { kind: 'environment' as const, environmentId: webRuntimeState.activeEnvironment.id }
+        args.target?.kind === 'local' && activeWebEnv
+          ? { kind: 'environment' as const, environmentId: activeWebEnv.id }
           : args.target
       const { repo, target } = resolveGitHubRepoOperationOwner(state, {
         ...args,

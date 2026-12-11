@@ -16,7 +16,7 @@ import { livePaneKeysToRetain } from '@/store/slices/ui/hydrate-chat-read-marks'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { noteActivityMarkPatchInFlight } from '@/store/slices/ui/activity-mark-write-rebase'
-import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
+import { readActiveWebEnvironmentOrNull as requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session-bridge'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
 
