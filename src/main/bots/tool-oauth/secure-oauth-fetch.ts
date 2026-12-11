@@ -95,21 +95,31 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     !options.fetch && (await isProxiedByClient(url))
   let resourcePublic: Promise<boolean> | null = null
   const checkAddress = async (url: URL): Promise<void> => {
-    resourcePublic ??= (async () => {
-      const resource = new URL(options.resource)
-      // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
-      if (await isProxied(resource)) {
-        return !isKnownPrivateHost(resource)
-      }
-      return hostAddresses(resource, resolve).then(
-        // Why: any public record makes the app public; otherwise one private record added beside it
-        // would switch off every endpoint check below.
-        (addresses) => addresses.some(isPublicIpAddress),
-        () => {
-          throw new OAuthFetchRefused('lookup-failed', resource.origin)
+    if (!resourcePublic) {
+      const pending = (async () => {
+        const resource = new URL(options.resource)
+        // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
+        if (await isProxied(resource)) {
+          return !isKnownPrivateHost(resource)
         }
-      )
-    })()
+        return hostAddresses(resource, resolve).then(
+          // Why: any public record makes the app public; otherwise one private record added beside it
+          // would switch off every endpoint check below.
+          (addresses) => addresses.some(isPublicIpAddress),
+          () => {
+            throw new OAuthFetchRefused('lookup-failed', resource.origin)
+          }
+        )
+      })()
+      // Never pin a transient lookup failure across later requests on the same fetch instance.
+      const tracked = pending.catch((error: unknown) => {
+        if (resourcePublic === tracked) {
+          resourcePublic = null
+        }
+        throw error
+      })
+      resourcePublic = tracked
+    }
     // An app the user runs on a private address commonly signs in on that network too.
     if (!(await resourcePublic)) {
       return

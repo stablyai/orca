@@ -372,4 +372,33 @@ describe('secureOAuthFetch proxy routing', () => {
       origin: APP_ORIGIN
     })
   })
+
+  it('does not cache a transient resource lookup failure across subsequent requests', async () => {
+    let resourceLookups = 0
+    const lookup = async (host: string) => {
+      if (host === APP_HOST) {
+        resourceLookups += 1
+        if (resourceLookups === 1) {
+          throw new Error('EAI_AGAIN')
+        }
+        return ['93.184.216.34']
+      }
+      return ['93.184.216.34']
+    }
+    const fetch = async () => new Response('{"ok":true}', { status: 200 })
+    const secure = secureOAuthFetch({ resource: APP_URL, lookup, fetch })
+
+    await expect(secure('https://auth.example/token')).rejects.toMatchObject({
+      code: 'lookup-failed',
+      origin: APP_ORIGIN
+    })
+    expect(resourceLookups).toBe(1)
+
+    expect(await (await secure('https://auth.example/token')).text()).toBe('{"ok":true}')
+    expect(resourceLookups).toBe(2)
+
+    // Once resolved, resourcePublic stays cached across subsequent requests.
+    expect(await (await secure('https://auth.example/token')).text()).toBe('{"ok":true}')
+    expect(resourceLookups).toBe(2)
+  })
 })
