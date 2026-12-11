@@ -41,6 +41,10 @@ const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const blank = (span: string) => ' '.repeat(span.length)
 
+export function blankBotGroupQuotedReply(text: string): string {
+  return text.replace(QUOTED_ROOM_HISTORY, blank).replace(UNADDRESSED_REPLY, blank)
+}
+
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
 export function botGroupMentions(

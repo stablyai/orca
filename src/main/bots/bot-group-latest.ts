@@ -15,6 +15,7 @@ import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { isBotGroupReportSource, publishBotGroupReport } from './bot-group-report-routing'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -44,9 +45,11 @@ export async function noteBotGroupMemberReply(
     reply: groups.store.reserveReplyOrder(),
     endedAt: Date.now()
   }
-  const saved = groups.store.reserveReplyIntent(intent)
+  let saved = groups.store.reserveReplyIntent(intent)
   try {
-    await settleReply(groups, saved ?? intent, !!saved, false)
+    await settleReply(groups, saved ?? intent, !!saved, false, () => {
+      saved ??= groups.store.reserveReplyIntent(intent, undefined, true)
+    })
     if (saved && current(groups)) {
       groups.store.deleteReplyIntent(saved.reply)
     }
@@ -137,7 +140,8 @@ async function settleReply(
   groups: BotGroupRuntime,
   intent: BotGroupReplyIntent,
   saved: boolean,
-  restoring: boolean
+  restoring: boolean,
+  keepReportIntent?: () => void
 ): Promise<void> {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   const wakeOperation = endedAt === 0 ? turnId.slice(5) : undefined
@@ -183,7 +187,7 @@ async function settleReply(
     !turn ||
     message.groupId !== groupId ||
     message.threadId !== threadId ||
-    (restoring && !message.mailFollowUp)
+    (restoring && !message.mailFollowUp && !isBotGroupReportSource(message))
   ) {
     return
   }
@@ -192,6 +196,13 @@ async function settleReply(
     : null
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
+  const routeReport = finished && isBotGroupReportSource(message)
+  if (routeReport && !saved) {
+    const settings = groups.store.room(groupId, threadId).autoRouting
+    if (settings?.topicClassification || settings?.recipientSelection) {
+      keepReportIntent?.()
+    }
+  }
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
     finished && message.mailFollowUp
@@ -251,7 +262,10 @@ async function settleReply(
   if (changed) {
     groups.changed(groupId)
   }
-  if (finished) {
+  if (finished && current(groups)) {
     await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+    if (current(groups) && routeReport) {
+      await publishBotGroupReport(groups, message, turn, finished.text, at)
+    }
   }
 }

@@ -55,6 +55,7 @@ const KEPT_FIELDS = [
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp'],
   ['bot_group_messages', 'displayPlacement'],
+  ['bot_group_messages', 'reportOperationId'],
   ['bot_group_messages', 'routing']
 ] as const
 

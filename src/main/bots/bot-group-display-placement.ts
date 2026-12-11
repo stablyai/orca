@@ -9,6 +9,7 @@ import type { BotGroupMessage } from '../../shared/bots/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotGroupStore } from './bot-group-store'
+import { botGroupReportId } from '../../shared/bots/bot-group-report'
 
 export function botGroupDisplayTarget(
   store: BotGroupStore,
@@ -26,7 +27,11 @@ export function botGroupDisplayTarget(
     throw new Error('The display parent must be an existing message in the same room.')
   }
   const { operationId } = placement
-  if (operationId !== undefined && !parent.turns.some((turn) => turn.operationId === operationId)) {
+  if (
+    operationId !== undefined &&
+    operationId !== parent.reportOperationId &&
+    !parent.turns.some((turn) => turn.operationId === operationId)
+  ) {
     throw new Error('The display parent does not have that turn.')
   }
   return parent
@@ -43,7 +48,10 @@ function assertNoDisplayCycle(
       throw new Error('Attaching this message would create a display cycle.')
     }
     seen.add(parent.id)
-    const next = botGroupDisplayParent(parent, (id) => store.operationMessage(id))
+    const next = botGroupDisplayParent(
+      parent,
+      (id) => store.message(botGroupReportId(id)) ?? store.operationMessage(id)
+    )
     parent = next ? store.message(next.messageId) : null
   }
 }

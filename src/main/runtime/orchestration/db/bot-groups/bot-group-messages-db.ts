@@ -190,6 +190,7 @@ export function updateBotGroupMessage(
   {
     sequence: _sequence,
     displayPlacement: _placement,
+    reportOperationId: _reportOperationId,
     routing: _routing,
     ...message
   }: StoredMessage

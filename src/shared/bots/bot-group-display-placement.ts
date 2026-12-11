@@ -37,7 +37,8 @@ export function botGroupDisplayParent(
       source &&
       source.id !== message.id &&
       sameBotGroupRoom(source, message) &&
-      source.turns.some((turn) => turn.operationId === operationId)
+      (source.reportOperationId === operationId ||
+        source.turns.some((turn) => turn.operationId === operationId))
     ) {
       return { kind: 'attach', messageId: source.id, operationId }
     }

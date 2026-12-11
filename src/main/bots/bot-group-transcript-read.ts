@@ -4,6 +4,7 @@ import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { botGroupReportId } from '../../shared/bots/bot-group-report'
 
 const REPLY_BUDGET = 512 * 1024 - Buffer.byteLength(',"replies":[]')
 const DETACHED_ROW_LIMIT = 40
@@ -23,7 +24,7 @@ export function readBotGroupReplies(
   let position = range.after
   const wakes = groups.store.roomReplies.listBotGroupRoomReplyWakes(groupId, threadId, range)
   for (const { reply, position: next } of wakes) {
-    if (reply) {
+    if (reply && !groups.store.message(botGroupReportId(reply.turn.operationId))) {
       const turn = reply.turn
       const visible: BotGroupPostedReply = {
         order: reply.order,

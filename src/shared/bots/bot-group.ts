@@ -173,6 +173,7 @@ export function botGroupContext(
         )
       : remoteMemberAsked(message, remoteKey)
   )
+  const reported = new Set(messages.map(({ reportOperationId }) => reportOperationId))
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
     ...(seen !== -1 && index === 0
       ? []
@@ -187,7 +188,7 @@ export function botGroupContext(
         ]),
     ...message.turns.flatMap((turn) => {
       const text = completed.get(turn.operationId)
-      return text && turn.botId !== local?.botId
+      return text && !reported.has(turn.operationId) && turn.botId !== local?.botId
         ? [{ author: { kind: 'bot' as const, id: turn.botId, name: turn.botName }, text }]
         : []
     }),

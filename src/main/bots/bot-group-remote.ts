@@ -221,6 +221,9 @@ export async function deliverRemoteAsks(
           })
           try {
             for (const ask of computerAsks) {
+              if (message.reportOperationId && !routedAskStillOwed(groups, message, ask)) {
+                continue
+              }
               try {
                 await deliverPeerMail(groups.runtime, server, conversation, {
                   id: ask.requestId,

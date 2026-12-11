@@ -16,6 +16,7 @@ import { routingRecipients } from './bot-group-router-decision'
 import { BOT_GROUP_ROUTER_TIMEOUT_MS, runBotGroupRouterTurn } from './bot-group-router-turn'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { uninvitedBotGroupReportRecipients } from './bot-group-report-recipients'
 
 type BotGroupRouteResult = Awaited<ReturnType<typeof runBotGroupRouterTurn>>
 type Unreserved = Extract<BotGroupRoutingReceipt, { stage: 'running' | 'pending' }>
@@ -189,11 +190,16 @@ async function settleRoute(
       undefined,
       current.sequence
     )
-    const remote = remoteAsksFor(room, audience, history, completed, current, room.name)
+    const recipients = uninvitedBotGroupReportRecipients(groups, current, audience)
+    const remote = remoteAsksFor(room, recipients, history, completed, current, room.name)
     groups.store.transaction(() => {
       const latest = groups.store.message(current.id) ?? current
       groups.routing.reserve(
-        { ...latest, turns, ...(remote ? { remoteAsks: remote.asks } : {}) },
+        {
+          ...latest,
+          turns: turns.filter(({ botId }) => recipients.includes(botId)),
+          ...(remote ? { remoteAsks: remote.asks } : {})
+        },
         contexts
       )
       if (placement) {
