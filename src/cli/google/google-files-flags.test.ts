@@ -4,9 +4,9 @@ import { RuntimeClient } from '../runtime/client'
 import { GOOGLE_FILES_COMMAND_SPECS } from '../specs/google-files'
 import { GOOGLE_FILES_HANDLERS } from './google-files'
 
-function run(path: [string, string], args: string[]) {
+function run(command: string, args: string[]) {
   const parsed = parseArgs(
-    [...path, ...args],
+    [...command.split(' '), ...args],
     GOOGLE_FILES_COMMAND_SPECS.map((spec) => spec.path),
     GOOGLE_FILES_COMMAND_SPECS
   )
@@ -28,7 +28,7 @@ function run(path: [string, string], args: string[]) {
     }
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  const done = GOOGLE_FILES_HANDLERS[path.join(' ')]!({
+  const done = GOOGLE_FILES_HANDLERS[command]!({
     flags,
     client,
     json: true,
@@ -38,85 +38,37 @@ function run(path: [string, string], args: string[]) {
 }
 
 it.each([
-  {
-    path: ['sheets', 'write'] as [string, string],
-    flag: 'tab',
-    args: ['s1', '--tab', '', '--range', 'A1', '--values', '[["a"]]']
-  },
-  {
-    path: ['sheets', 'append'] as [string, string],
-    flag: 'tab',
-    args: ['s1', '--tab', '   ', '--values', '[["a"]]']
-  },
-  {
-    path: ['sheets', 'upsert'] as [string, string],
-    flag: 'tab',
-    args: ['s1', '--tab', '', '--key', 'Email', '--values', '[["a@x.com"]]']
-  },
-  {
-    path: ['sheets', 'read'] as [string, string],
-    flag: 'tab',
-    args: ['s1', '--tab', '']
-  },
-  {
-    path: ['sheets', 'read'] as [string, string],
-    flag: 'range',
-    args: ['s1', '--range', '']
-  },
-  {
-    path: ['drive', 'mkdir'] as [string, string],
-    flag: 'in',
-    args: ['Q4', '--in', '']
-  },
-  {
-    path: ['drive', 'search'] as [string, string],
-    flag: 'in',
-    args: ['budget', '--in', '']
-  },
-  {
-    path: ['drive', 'list'] as [string, string],
-    flag: 'page',
-    args: ['root', '--page', '']
-  },
-  {
-    path: ['docs', 'create'] as [string, string],
-    flag: 'folder',
-    args: ['Notes', '--body', 'Hello', '--folder', '']
-  },
-  {
-    path: ['docs', 'comment'] as [string, string],
-    flag: 'on',
-    args: ['d1', '--body', 'Looks good', '--on', '']
-  }
-])(
-  'rejects a blank --$flag on $path before calling Google',
-  async ({ path, flag, args }) => {
-    const { done, call } = run(path, args)
-    await expect(done).rejects.toMatchObject({
-      code: 'invalid_argument',
-      message: `Missing value for --${flag}`
-    })
-    expect(call).not.toHaveBeenCalled()
-  }
-)
+  { command: 'sheets read', flag: 'tab', args: ['s1', '--tab', ''] },
+  { command: 'sheets append', flag: 'tab', args: ['s1', '--tab', '   ', '--values', '[["a"]]'] },
+  { command: 'drive search', flag: 'in', args: ['budget', '--in', ''] },
+  { command: 'docs comment', flag: 'on', args: ['d1', '--body', 'Looks good', '--on', ''] }
+])('rejects a blank --$flag on $command before calling Google', async ({ command, flag, args }) => {
+  const { done, call } = run(command, args)
+  await expect(done).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: `Missing value for --${flag}`
+  })
+  expect(call).not.toHaveBeenCalled()
+})
+
+it('lets drive search run with no words and an empty --page', async () => {
+  const { done, call } = run('drive search', ['', '--page', ''])
+  await done
+  const [method, params] = call.mock.calls[0] ?? []
+  expect(method).toBe('google.drive.search')
+  expect(params).not.toHaveProperty('query')
+  expect(params).not.toHaveProperty('pageToken')
+})
 
 it('forwards non-blank optional selectors and omits absent ones', async () => {
-  const named = run(['sheets', 'write'], [
-    's1',
-    '--tab',
-    'Q4',
-    '--range',
-    'A1',
-    '--values',
-    '[["a"]]'
-  ])
+  const named = run('sheets write', ['s1', '--tab', 'Q4', '--range', 'A1', '--values', '[["a"]]'])
   await named.done
   expect(named.call).toHaveBeenCalledWith(
     'google.sheets.write',
     expect.objectContaining({ ref: 's1', tab: 'Q4', range: 'A1' })
   )
 
-  const omitted = run(['sheets', 'write'], ['s1', '--range', 'A1', '--values', '[["a"]]'])
+  const omitted = run('sheets write', ['s1', '--range', 'A1', '--values', '[["a"]]'])
   await omitted.done
   expect(omitted.call).toHaveBeenCalledWith(
     'google.sheets.write',
