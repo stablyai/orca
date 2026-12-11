@@ -16,6 +16,7 @@ import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
 import { matchesAppQuery } from '@/components/bots/apps/bot-app-catalog'
 import type { AppsView } from '@/components/bots/apps/BotAppsChips'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppUrlPlace } from '../../../../../shared/bots/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
@@ -53,12 +54,23 @@ export function mcpCategoryName(category: McpServerCatalogCategory, t: Translate
   }
 }
 
-/** The host's server an entry is on as, by its name or its address. */
+/** The host's server an entry is on as, by its name, its address, or a filled URL template. */
 export function mcpCatalogServer(
   entry: McpServerCatalogEntry,
   servers: readonly McpServerView[]
 ): McpServerView | undefined {
-  return servers.find((server) => server.name === entry.id || server.detail === entry.url)
+  const entryUrl = entry.url.replace(/\/$/, '')
+  return servers.find(
+    (server) =>
+      server.name === entry.id ||
+      server.detail === entry.url ||
+      (!entry.variable &&
+        server.transport === 'http' &&
+        server.detail.replace(/\/$/, '') === entryUrl) ||
+      (entry.variable !== undefined &&
+        server.transport === 'http' &&
+        botMcpAppUrlPlace(entry, server.detail) !== null)
+  )
 }
 
 export function McpServersCatalog({

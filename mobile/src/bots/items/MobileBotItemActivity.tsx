@@ -2,271 +2,63 @@
 // agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
-import {
-  AlarmClock,
-  AlarmClockOff,
-  Hourglass,
-  ChevronDown,
-  CircleCheck,
-  CircleX,
-  Link,
-  Pencil,
-  Play,
-  Plus
-} from 'lucide-react-native'
+import { ChevronDown } from 'lucide-react-native'
 import {
   botItemActivity,
   botItemLiveAskKey,
   botItemWaitEntryKey,
-  botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
-import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
-import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
-import {
-  BOT_ITEM_STATUSES,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+import type { Bot } from '../../../../src/shared/bot-types'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
-import { botItemPendingWordsBesideAnswers } from '../../../../src/shared/bots/bot-item-sent-answers'
-import {
-  isBotItemSentComment,
-  type BotItemSentAnswers
-} from '../../../../src/shared/bots/use-bot-item-question-steps'
-import {
-  mobileBotItemCommentWords,
-  type MobileBotItemAttachmentSource
-} from './MobileBotItemCommentAttachments'
-import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
-import { fieldName, statusWord, str } from './bot-item-activity-words'
-import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { botItemPendingCommentRow } from '../../../../src/shared/bots/bot-item-pending-comment-row'
+import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import type { MobileBotItemAttachmentSource } from './MobileBotItemCommentAttachments'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import { MobileBotTextButton } from '../MobileBotTextButton'
+import {
+  botItemFoldedAskSummary,
+  splitBotItemActivityBeforeLiveAsk
+} from './bot-item-activity-fold'
+import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
+import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItemActivityEventLine'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
-import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
+import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
 
-/** "changed done means ⌄": the before and after open on tap, as on the desktop. */
-function FieldChange({ by, field, change }: { by: string; field: string; change: unknown }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const [open, setOpen] = useState(false)
-  const diff: { from?: unknown; to?: unknown } =
-    typeof change === 'object' && change !== null ? change : {}
-  return (
-    <View>
-      <Pressable
-        onPress={() => setOpen(!open)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        style={styles.inline}
-      >
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
-        </Text>
-        <ChevronDown
-          size={12}
-          color={colors.textMuted}
-          style={open ? undefined : styles.chevronClosed}
-        />
-      </Pressable>
-      {open ? (
-        <View style={styles.diff}>
-          {str(diff.from) ? <Text style={styles.removed}>{str(diff.from)}</Text> : null}
-          {str(diff.to) ? <Text style={styles.added}>{str(diff.to)}</Text> : null}
-        </View>
-      ) : null}
-    </View>
-  )
-}
-
-function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const by = botItemActorName(event, item, t)
-  const { data } = event
-  switch (event.kind) {
-    case 'commented':
-      return <Text style={styles.line}>{mobileBotItemCommentWords(data)}</Text>
-    case 'edited': {
-      const fields = typeof data.fields === 'object' && data.fields !== null ? data.fields : {}
-      return (
-        <>
-          {Object.entries(fields).map(([field, change]) => (
-            <FieldChange key={field} by={by} field={field} change={change} />
-          ))}
-        </>
-      )
-    }
-    case 'status': {
-      const note = str(data.note)
-      const closed = (value: unknown) => value === 'done' || value === 'canceled'
-      const reopened = closed(data.from) && !closed(data.to)
-      return (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {data.to === 'done'
-            ? t('bots.items.activity.closed', 'marked this done')
-            : data.to === 'canceled'
-              ? t('bots.items.activity.canceled', 'canceled this')
-              : reopened
-                ? t('bots.items.activity.reopened', 'reopened this')
-                : t('bots.items.activity.moved', 'moved this to')}
-          {closed(data.to) || reopened ? null : (
-            <>
-              {' '}
-              <Text style={styles.actor}>{statusWord(data.to, t)}</Text>
-            </>
-          )}
-          {note ? `: ${note}` : null}
-        </Text>
-      )
-    }
-    case 'made':
-      return (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {data.status === 'needs_you'
-            ? t('bots.items.activity.madeNeedsYou', 'added this item as Needs you')
-            : t('bots.items.activity.made', 'added this item')}
-        </Text>
-      )
-    case 'linked': {
-      const waits = linkedWaitsOnly(data)
-      return waits ? (
-        <MobileItemWaitSetLine by={by} automations={waits} />
-      ) : (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.linked', 'linked {{links}}', {
-            links: Array.isArray(data.links) ? data.links.join(', ') : ''
-          })}
-        </Text>
-      )
-    }
-    case 'wait_ended':
-      return <MobileItemWaitEndedLine data={data} />
-    case 'snoozed':
-      return (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {typeof data.until === 'number'
-            ? t('bots.items.activity.snoozed', 'snoozed this until {{when}}', {
-                when: formatPhoneSnoozeTime(data.until, event.at, intlLocale)
-              })
-            : t('bots.items.activity.snoozedBare', 'snoozed this')}
-        </Text>
-      )
-    case 'unsnoozed':
-      // Ended early by a new question, a close or the owner's own move: the next line says which.
-      return data.early ? (
-        <Text style={styles.line}>
-          {t('bots.items.activity.snoozeEnded', 'Back from snooze early')}
-        </Text>
-      ) : (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.unsnoozed', 'unsnoozed this')}
-        </Text>
-      )
-  }
-}
-
-function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'worker' }> }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const title = <Text style={styles.actor}>{entry.link.title ?? entry.link.ref}</Text>
-  if (entry.phase === 'started') {
-    return (
-      <Text style={styles.line}>
-        {t('bots.items.activity.workerStarted', 'Worker started:')} {title}
-      </Text>
-    )
-  }
-  const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
-  const reason = botItemWorkerStopReason(entry.link)
-  return (
-    <View>
-      <Text style={styles.line}>
-        {failed
-          ? t('bots.items.activity.workerFailed', 'Worker stopped:')
-          : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
-        {title}
-        {reason ? ` - ${reason}` : null}
-      </Text>
-      {entry.link.report ? (
-        <Text style={styles.line} numberOfLines={2}>
-          {entry.link.report.subject}
-        </Text>
-      ) : null}
-    </View>
-  )
-}
-
-type LineEntry = Exclude<BotItemActivityEntry, { kind: 'comment' }>
-
-function EntryIcon({ entry }: { entry: LineEntry }) {
-  const colors = useMobileColors()
-  if (entry.kind === 'worker') {
-    if (entry.phase === 'started') {
-      return <Play size={ICON} color={colors.textMuted} />
-    }
-    return entry.link.state === 'failed' || entry.link.state === 'stopped' ? (
-      <CircleX size={ICON} color={colors.statusRed} />
-    ) : (
-      <CircleCheck size={ICON} color={colors.statusGreen} />
-    )
-  }
-  const { event } = entry
-  switch (event.kind) {
-    case 'made':
-      return <Plus size={ICON} color={colors.textMuted} />
-    case 'edited':
-      return <Pencil size={ICON} color={colors.textMuted} />
-    case 'linked':
-      return <Link size={ICON} color={colors.textMuted} />
-    case 'wait_ended':
-      return <Hourglass size={ICON} color={colors.textMuted} />
-    case 'snoozed':
-      return <AlarmClock size={ICON} color={colors.textMuted} />
-    case 'unsnoozed':
-      return <AlarmClockOff size={ICON} color={colors.textMuted} />
-    case 'status': {
-      const status = BOT_ITEM_STATUSES.find((value) => value === event.data.to)
-      return status ? <MobileBotItemStatusIcon status={status} /> : null
-    }
-    case 'commented':
-      return null
-  }
-}
-
 export function MobileBotItemActivity({
+  viewer,
   item,
   events,
+  botName,
   attachments,
   botAvatar,
   pending,
   onReveal,
   sent,
-  asking
+  answeredThisVisit,
+  asking,
+  hasEarlier = false,
+  onLoadEarlier,
+  onExpandEarlier
 }: {
+  /** The bot as this phone has it: a teammate's copy names who is looking. */
+  viewer: Pick<Bot, 'shareViewer'>
   item: BotItem
   events: readonly BotItemEvent[]
+  botName: string
   /** Comments sent from the box that the item's read doesn't show yet: last, as sent. */
   pending: Pick<BotItemPendingComments, 'shown' | 'retry' | 'discard'>
   attachments: MobileBotItemAttachmentSource
@@ -276,27 +68,88 @@ export function MobileBotItemActivity({
   onReveal: (y: number, height: number, animated: boolean) => void
   /** Answers just posted as one comment. */
   sent: BotItemSentAnswers | null
+  /** Ask event ids answered during this visit; stay expanded after the host confirms them. */
+  answeredThisVisit?: ReadonlySet<string>
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
+  /** Host has older activity pages beyond the loaded events. */
+  hasEarlier?: boolean
+  onLoadEarlier?: () => void
+  /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
+  onExpandEarlier?: () => void
 }) {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const time = useMobileMessageTime()
-  const still = useReducedMotionEnabled() === true
+  const still = useReduceMotion() === true
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
+  // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
+  const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
+  const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
+  const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
   const endFlash = useCallback(() => setFlash(null), [])
   const entries = botItemActivity(item, events)
   // Its move shows as the Status row's subtitle while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
-  const liveAsk = botItemLiveAskKey(entries)
+  const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
+  const liveAsk = botItemLiveAskKey(visibleEntries)
+  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(visibleEntries, liveAsk)
+  const waitingOn = item.waitingAsk ?? item.question?.eventId
+  const waitingLoading =
+    hasEarlier === true &&
+    waitingOn !== undefined &&
+    !events.some((event) => event.id === waitingOn)
+  const nextFold: 'pending' | 'open' | { askId: string } =
+    foldVisit === 'open' || (typeof foldVisit === 'object' && liveAsk !== foldVisit.askId)
+      ? 'open'
+      : foldVisit === 'pending' && events.length > 0 && !waitingLoading
+        ? liveAsk !== null && earlier.length > 0
+          ? { askId: liveAsk }
+          : 'open'
+        : foldVisit
+  if (nextFold !== foldVisit) {
+    setFoldVisit(nextFold)
+  }
+  const earlierKeys = new Set(earlier.map((entry) => entry.key))
+  const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
+  const shownEntries = earlierFolded ? recent : visibleEntries
   const comments = new Set(
-    entries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
+    visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
+  // Measure and flash a card after expanding it from a collapsed ask or earlier-activity fold.
+  useEffect(() => {
+    if (!pendingReveal) {
+      return
+    }
+    const { id, at } = pendingReveal
+    const frame = requestAnimationFrame(() => {
+      cards.current.get(id)?.measureInWindow((_x, y, _width, height) => {
+        onReveal(y, height, !still)
+        setFlash({ id, at })
+      })
+      setPendingReveal((current) => (current?.at === at ? null : current))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [pendingReveal, onReveal, still])
   // Null while the question isn't in the Activity read so far.
   const showQuestion = (id: string | undefined): (() => void) | null =>
     id && comments.has(id)
       ? () => {
+          const needsUnfoldEarlier = earlierFolded && earlierKeys.has(id)
+          const needsExpandAsk = !expandedAsks.has(id) && !cards.current.has(id)
+          if (needsUnfoldEarlier || needsExpandAsk) {
+            onExpandEarlier?.()
+            if (needsUnfoldEarlier) {
+              setFoldVisit('open')
+            }
+            if (needsExpandAsk) {
+              setExpandedAsks((prev) => new Set(prev).add(id))
+            }
+            setPendingReveal({ id, at: Date.now() })
+            return
+          }
           // Measured now: on the web, layout events miss a card moved by Show more or Show earlier.
           cards.current.get(id)?.measureInWindow((_x, y, _width, height) => {
             onReveal(y, height, !still)
@@ -306,81 +159,129 @@ export function MobileBotItemActivity({
       : null
   // The questions replies on their way answer, read once rather than per row.
   const replied = botItemRepliedAsks(pending.shown)
+  const expandAsk = (id: string) => {
+    onExpandEarlier?.()
+    setExpandedAsks((prev) => new Set(prev).add(id))
+  }
+  const renderEntry = (entry: BotItemActivityEntry) => {
+    if (entry.kind !== 'comment') {
+      return (
+        <View
+          key={entry.key}
+          style={[
+            styles.event,
+            entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
+          ]}
+        >
+          <View style={styles.eventIcon}>
+            <MobileBotItemActivityIcon entry={entry} size={ICON} />
+          </View>
+          <View style={styles.eventBody}>
+            {entry.kind === 'worker' ? (
+              <MobileBotItemWorkerLine entry={entry} actor={botName} />
+            ) : (
+              <MobileBotItemEventLine event={entry.event} item={item} viewer={viewer} />
+            )}
+          </View>
+          <Text style={styles.meta} accessibilityLabel={time.full(entry.at)}>
+            {time.label(entry.at)}
+          </Text>
+        </View>
+      )
+    }
+    const effective =
+      entry.waiting && (replied.unknown || replied.asks.has(entry.event.id))
+        ? { ...entry, waiting: false }
+        : entry
+    const keepExpanded =
+      expandedAsks.has(entry.key) ||
+      answeredThisVisit?.has(entry.event.id) === true ||
+      sent?.askId === entry.event.id ||
+      replied.asks.has(entry.event.id) ||
+      (entry.waiting && replied.unknown)
+    const foldedSummary = botItemFoldedAskSummary(effective, { keepExpanded })
+    if (foldedSummary) {
+      return (
+        <MobileBotItemFoldedAskCard
+          key={entry.key}
+          summary={foldedSummary}
+          at={entry.at}
+          onExpand={() => expandAsk(entry.key)}
+        />
+      )
+    }
+    return (
+      <MobileBotItemCommentCard
+        viewer={viewer}
+        key={entry.key}
+        item={item}
+        // A reply already sent for this question answers it, before the host's read says so.
+        entry={effective}
+        attachments={attachments}
+        botAvatar={botAvatar}
+        ref={(node) => {
+          if (node) {
+            cards.current.set(entry.key, node)
+          } else {
+            cards.current.delete(entry.key)
+          }
+        }}
+        onShowQuestion={showQuestion(entry.replyTo?.eventId)}
+        onShowLive={
+          entry.ended === 'replaced' && liveAsk !== entry.key
+            ? showQuestion(liveAsk ?? undefined)
+            : null
+        }
+        sent={sent}
+        asking={asking}
+        {...(flash?.id === entry.key ? { flash: { at: flash.at, still, end: endFlash } } : {})}
+      />
+    )
+  }
   return (
     <View>
-      {entries.map((entry) =>
-        // Its wait shows under Status; an answer reads on its question's lines.
-        entry.key === waitKey ? null : entry.kind === 'comment' ? (
-          entry.onAsk ? null : (
-            <MobileBotItemCommentCard
-              key={entry.key}
-              item={item}
-              // A reply already sent for this question answers it, before the host's read says so.
-              entry={
-                entry.waiting && (replied.unknown || replied.asks.has(entry.event.id))
-                  ? { ...entry, waiting: false }
-                  : entry
-              }
-              attachments={attachments}
-              botAvatar={botAvatar}
-              ref={(node) => {
-                if (node) {
-                  cards.current.set(entry.key, node)
-                } else {
-                  cards.current.delete(entry.key)
-                }
-              }}
-              onShowQuestion={showQuestion(entry.replyTo?.eventId)}
-              onShowLive={
-                entry.ended === 'replaced' && liveAsk !== entry.key
-                  ? showQuestion(liveAsk ?? undefined)
-                  : null
-              }
-              sent={sent}
-              asking={asking}
-              {...(flash?.id === entry.key
-                ? { flash: { at: flash.at, still, end: endFlash } }
-                : {})}
-            />
-          )
-        ) : (
-          <View key={entry.key} style={styles.event}>
-            <View style={styles.eventIcon}>
-              <EntryIcon entry={entry} />
-            </View>
-            <View style={styles.eventBody}>
-              {entry.kind === 'worker' ? (
-                <WorkerLine entry={entry} />
-              ) : (
-                <EventLine event={entry.event} item={item} />
-              )}
-            </View>
-            <Text style={styles.meta} accessibilityLabel={time.full(entry.at)}>
-              {time.label(entry.at)}
-            </Text>
-          </View>
-        )
-      )}
-      {pending.shown.map((sending) => {
-        const { event, failed, mayHaveArrived, intent } = sending
-        // Answers posted as one comment show on their lines already: only the owner's words beside them.
-        const onLines = isBotItemSentComment({ failed, intent }, sent)
-        const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
-        return onLines && beside === null ? null : (
+      {earlierFolded ? (
+        <Pressable
+          testID="bot-item-show-earlier"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: false }}
+          onPress={() => {
+            onExpandEarlier?.()
+            setFoldVisit('open')
+          }}
+          style={({ pressed }) => [styles.earlierButton, pressed && pressedStyle]}
+        >
+          <ChevronDown size={ICON} color={colors.textMuted} strokeWidth={2} />
+          <Text style={styles.earlierLabel}>
+            {t('bots.items.view.showEarlierCount', 'Show {{count}} earlier', {
+              count: earlier.length
+            })}
+          </Text>
+        </Pressable>
+      ) : hasEarlier && onLoadEarlier ? (
+        <MobileBotTextButton
+          label={t('bots.items.view.showEarlier', 'Show earlier')}
+          onPress={() => {
+            onExpandEarlier?.()
+            setFoldVisit('open')
+            onLoadEarlier()
+          }}
+        />
+      ) : null}
+      {shownEntries.map(renderEntry)}
+      {pending.shown.map((comment) => {
+        const row = botItemPendingCommentRow(comment, { sent })
+        return (
           <MobileBotItemCommentCard
-            key={event.id}
+            key={comment.event.id}
+            viewer={viewer}
             item={item}
-            entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
+            entry={row.entry}
             attachments={attachments}
             botAvatar={botAvatar}
-            failed={
-              failed
-                ? {
-                    retry: mayHaveArrived ? null : () => pending.retry(event.id),
-                    discard: () => pending.discard(event.id)
-                  }
-                : undefined
-            }
+            notice={row.notice}
+            onRetry={() => pending.retry(comment.event.id)}
+            onDiscard={() => pending.discard(comment.event.id)}
           />
         )
       })}
@@ -392,35 +293,3 @@ export function MobileBotItemActivity({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  event: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: LIST_ROW_PADDING
-  },
-  eventIcon: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
-  eventBody: { flex: 1, minWidth: 0 },
-  line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
-  none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
-  actor: { fontWeight: '500', color: colors.textSecondary },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  chevronClosed: { transform: [{ rotate: '-90deg' }] },
-  diff: {
-    marginTop: 2,
-    paddingLeft: spacing.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    gap: 2
-  },
-  removed: {
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    color: colors.textMuted,
-    textDecorationLine: 'line-through'
-  },
-  added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
-  meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
-}))

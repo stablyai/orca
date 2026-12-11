@@ -71,6 +71,7 @@ describe('Waiting for a client that predates it', () => {
       botItems: {
         store: () => ({ get: async (id: string) => store.get(id) }),
         changed: () => {},
+        numbers: { saw: () => {} },
         views: async (records: readonly { status: BotItemStatus }[]) =>
           records.map((record) => makeTestBotItem(1, { status: record.status })),
         sendOwedMail: async () => {}

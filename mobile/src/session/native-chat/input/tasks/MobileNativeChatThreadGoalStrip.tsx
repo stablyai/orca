@@ -265,6 +265,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.statusRed
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   }
 }))

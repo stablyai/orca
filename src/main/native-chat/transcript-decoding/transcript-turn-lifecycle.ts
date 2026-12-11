@@ -8,6 +8,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
+import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import {
   claudeInterruptedMessageId,
   CODEX_EVENT_TURN_ABORTED,
@@ -76,7 +77,6 @@ export function decodeClaudeTurnLifecycle(
   if (!record) {
     return null
   }
-  const message = asRecord(record.message)
   const timestamp = lifecycleTimestamp(record.timestamp)
   const interruptedMessageId = claudeInterruptedMessageId(record)
   if (interruptedMessageId) {
@@ -84,17 +84,22 @@ export function decodeClaudeTurnLifecycle(
     return { state: 'interrupted', turnId: interruptedMessageId, timestamp }
   }
   if (record.type === 'assistant') {
-    const stopReason = message?.stop_reason
-    // Legacy rows may omit stop_reason; only complete prose without tool_use can supply that fallback.
+    const stripped = claudeMessageWithoutSyntheticText(record)
+    if (!stripped) {
+      return null
+    }
+    const strippedMessage = asRecord(stripped.message)
+    const stopReason = strippedMessage?.stop_reason
+    // A tool_use row never ends a turn, even with a terminal stop_reason (Code Mode's virtual
+    // REPL rows); legacy rows may omit stop_reason, so complete prose supplies that fallback.
     const isTerminal =
-      isClaudeTerminalStopReason(stopReason) ||
-      (stopReason == null &&
-        assistantHasRenderableContent(message) &&
-        !assistantHasToolUse(message))
+      !assistantHasToolUse(strippedMessage) &&
+      (isClaudeTerminalStopReason(stopReason) ||
+        (stopReason == null && assistantHasRenderableContent(strippedMessage)))
     if (isTerminal) {
       return {
         state: 'completed',
-        turnId: extractString(record.uuid) ?? extractString(message?.id) ?? fallbackId,
+        turnId: extractString(stripped.uuid) ?? extractString(strippedMessage?.id) ?? fallbackId,
         timestamp
       }
     }

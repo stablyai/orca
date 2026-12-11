@@ -12,6 +12,8 @@ import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/ta
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -47,6 +49,10 @@ export function createInitialTerminalSeeder(
     if (ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false
     }
+    // Looking at a teammate's workspace is never its first open.
+    if (isTeammateViewOwner(environmentId)) {
+      return false
+    }
     const state = useAppStore.getState()
     return shouldBootstrapInitialWebRuntimeTerminal({
       event,
@@ -70,7 +76,8 @@ export function createInitialTerminalSeeder(
       hasSplitLandingGroup(state, worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
       findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
-      hasStructuredAgentLaunchInWorktree(worktreeId)
+      hasStructuredAgentLaunchInWorktree(worktreeId) ||
+      awaitsWorktreeDeleteRetry(worktreeId)
     ) {
       return
     }

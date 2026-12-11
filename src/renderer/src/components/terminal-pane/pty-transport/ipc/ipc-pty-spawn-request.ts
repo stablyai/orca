@@ -6,6 +6,7 @@ import {
 } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeTerminalWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
+import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 
 type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
 const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCreateOperation>()
@@ -14,6 +15,39 @@ const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCr
 export type IpcPtySpawnResponse = PtyConnectResult & {
   isReattach?: boolean
   incarnationId?: string
+  effectiveShellOverride?: string
+  wslDistro?: string | null
+}
+
+/** Main held no terminal for an attach-only view: an answer the caller reads, never an error. */
+export class PaneAttachMissError extends Error {
+  constructor() {
+    super('pane_attach_miss')
+  }
+}
+
+/** Built from the allow-list only, ahead of every start branch: an attach cannot start anything. */
+async function attachIpcPane(
+  { worktreeId, tabId, leafId }: IpcPtyTransportOptions,
+  connectOptions: PtyConnectOptions,
+  onReply: (reply: PaneAttachReply<unknown>) => void
+): Promise<IpcPtySpawnResponse> {
+  if (!worktreeId || !tabId || !leafId) {
+    throw new Error('pane_attach_request_invalid')
+  }
+  const reply = await window.api.pty.attachPane({
+    worktreeId,
+    tabId,
+    leafId,
+    cols: connectOptions.cols ?? 80,
+    rows: connectOptions.rows ?? 24,
+    ...(connectOptions.initiallyHidden ? { initiallyHidden: true as const } : {})
+  })
+  onReply(reply)
+  if (reply.state !== 'attached') {
+    throw new PaneAttachMissError()
+  }
+  return reply.terminal
 }
 
 export async function spawnIpcPty(
@@ -21,6 +55,9 @@ export async function spawnIpcPty(
   connectOptions: PtyConnectOptions,
   admittedSessionId?: string
 ): Promise<IpcPtySpawnResponse> {
+  if (connectOptions.attachPane) {
+    return attachIpcPane(transportOptions, connectOptions, connectOptions.attachPane.onReply)
+  }
   if (
     !admittedSessionId &&
     transportOptions.launchAgent === 'opencode' &&
@@ -95,8 +132,8 @@ export async function spawnIpcPty(
     agentLaunch
   } = transportOptions
   const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
-  const spawnIntent =
-    resumesAgent && !admittedSessionId ? connectOptions.resumeSpawnIntent : undefined
+  // Live reattaches return before the daemon's spawn gate; dead-session cold restores still spawn and must declare intent.
+  const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
   // Why: a reattach under an admitted session id must never stop the PTY it is reattaching.
   const replacesPtyId = admittedSessionId ? null : (connectOptions.claimReplacedPtyId?.() ?? null)
   return window.api.pty.spawn({

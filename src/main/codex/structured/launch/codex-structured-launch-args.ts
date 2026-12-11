@@ -24,7 +24,10 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--cd',
   '--add-dir',
   '-i',
-  '--image'
+  '--image',
+  // Terminal-only: a chat runs its own app-server over stdio.
+  '--remote',
+  '--remote-auth-token-env'
 ])
 
 const DROPPED_SWITCHES = new Set([
@@ -57,7 +60,8 @@ function inlineValue(token: string, option: string): string | undefined {
   if (token === option) {
     return undefined
   }
-  return token.startsWith('--') ? token.slice(option.length + 1) : token.slice(2)
+  // Why: clap drops one `=` after a short flag, so `-c=k=v` carries `k=v`.
+  return token.slice(option.length + (token[option.length] === '=' ? 1 : 0))
 }
 
 function isPermissionConfig(value: string): boolean {
@@ -74,9 +78,6 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
-    if (option === '--remote' || option === '--remote-auth-token-env') {
-      throw new StructuredAgentArgumentsError('Codex', option, 'unsupportedOption')
-    }
     if (DROPPED_SWITCHES.has(option)) {
       continue
     }
@@ -126,8 +127,7 @@ export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
     if (option !== '-c' && option !== '--config') {
       continue
     }
-    // Codex also takes `-c=key=value`.
-    const value = (inlineValue(token, option) ?? tokens[++index] ?? '').replace(/^=(?=.*=)/, '')
+    const value = inlineValue(token, option) ?? tokens[++index] ?? ''
     const set = configMcpServerNames(value)
     if (set.table) {
       names = new Set()

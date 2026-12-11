@@ -52,8 +52,12 @@ export async function moveChatsToSelectedAccount(
   host: SwitchHost | null,
   agent: string,
   /** The account a running chat should be on now (null: unknown, or moving there fails), and a
-   *  key's email. */
-  selection: { target(): string | null; email(key: string): string | null },
+   *  key's display label (or email). */
+  selection: {
+    target(): string | null
+    email(key: string): string | null
+    label?(key: string): string | null
+  },
   committed: () => boolean
 ): Promise<void> {
   if (!host) {
@@ -84,8 +88,8 @@ export async function moveChatsToSelectedAccount(
       }
       notes.set(sessionId, id)
       const notice = {
-        from: selection.email(from) ?? 'the previous account',
-        to: selection.email(to) ?? 'the selected account'
+        from: selection.label?.(from) ?? selection.email(from) ?? 'the previous account',
+        to: selection.label?.(to) ?? selection.email(to) ?? 'the selected account'
       }
       await writeStructuredAgentSessionOrcaNote(
         host,

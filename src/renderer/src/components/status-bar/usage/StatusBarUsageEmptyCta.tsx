@@ -128,6 +128,7 @@ export function StatusBarUsageEmptyCta({
               </span>
               <ClaudeIcon size={13} />
               <OpenAIIcon size={13} />
+              <AgentIcon agent="gemini" size={13} />
               <OpenCodeGoIcon size={13} />
               <AgentIcon agent="kimi" size={13} />
             </div>

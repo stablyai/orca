@@ -1,7 +1,12 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
-import type { DiffContent, FileContent, ReloadContentOptions } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  FileContent,
+  OutstandingDiffRead,
+  ReloadContentOptions
+} from './editor-panel-content-types'
 import {
   useEditorPanelExternalContentEvents,
   usePruneClosedEditorContent
@@ -59,7 +64,7 @@ export function useEditorPanelContentState({
   const fileReadGenerationCounterRef = useRef(0)
   const diffReadGenerationCounterRef = useRef(0)
   const outstandingFileReadsRef = useRef<Record<string, number>>({})
-  const outstandingDiffReadsRef = useRef<Record<string, number>>({})
+  const outstandingDiffReadsRef = useRef<Record<string, OutstandingDiffRead>>({})
   const openFilesRef = useRef(openFiles)
   const editorViewModeRef = useRef(editorViewMode)
   const isVisibleRef = useRef(isVisible)

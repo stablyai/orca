@@ -12,6 +12,7 @@ import {
 import {
   FolderWorkspaceHookCreateShape,
   FolderWorkspaceDelete,
+  FolderWorkspaceSelector,
   assertFolderWorkspaceStartup
 } from '../../../shared/rpc-contract/workspaces/folder-workspace-params'
 
@@ -96,6 +97,8 @@ export const FolderWorkspaceSelectorArgs = lazyZodSchema(() =>
 
 export const FolderWorkspaceDeleteArgs = FolderWorkspaceDelete
 
+export const FolderWorkspaceGetArgs = FolderWorkspaceSelector
+
 export const FolderWorkspacePathStatusArgs = lazyZodSchema(() =>
   z.discriminatedUnion('scope', [
     z.object({
@@ -131,6 +134,14 @@ export const ProjectGroupCancelNestedScanArgs = lazyZodSchema(() =>
 
 export const ProjectGroupImportNestedArgs = lazyZodSchema(() =>
   z.discriminatedUnion('mode', [
+    z.object({
+      parentPath: z.string().min(1),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
+      connectionId: z.string().min(1).optional(),
+      scanId: z.string().min(1).optional(),
+      mode: z.literal('project')
+    }),
     z.object({
       parentPath: z.string().min(1),
       groupName: z.string().optional().default(''),

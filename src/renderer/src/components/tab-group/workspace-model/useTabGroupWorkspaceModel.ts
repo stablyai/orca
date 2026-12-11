@@ -1,16 +1,19 @@
+import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { useTabGroupItemProjections } from './useTabGroupItemProjections'
+import {
+  createTabGroupItemSelectors,
+  useTabGroupItemProjections
+} from './useTabGroupItemProjections'
 import { useTabGroupTabCloseCommands } from './useTabGroupTabCloseCommands'
 import { useTabGroupCloseScopeCommands } from './useTabGroupCloseScopeCommands'
 import { useTabGroupActivationCommands } from './useTabGroupActivationCommands'
 import { useTabGroupCreationCommands } from './useTabGroupCreationCommands'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
-const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_BROWSER_TABS: readonly BrowserWorkspace[] = []
 const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 const EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID: NonNullable<
@@ -24,13 +27,16 @@ export function useTabGroupWorkspaceModel({
   groupId: string
   worktreeId: string
 }) {
+  const { selectGroupTabs, selectEditorItems } = useMemo(
+    () => createTabGroupItemSelectors(worktreeId, groupId),
+    [worktreeId, groupId]
+  )
   const worktreeState = useAppStore(
     useShallow((state) => ({
       // Why: reuse stable EMPTY_* fallbacks; fresh `?? []` arrays break Zustand v5 snapshot identity and cause an infinite render loop.
       groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
-      unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
+      groupTabs: selectGroupTabs(state),
       terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
-      openFiles: state.openFiles,
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
       expandedPaneByTabId: state.expandedPaneByTabId,
       terminalLayoutsByTabId: state.terminalLayoutsByTabId ?? EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID,
@@ -38,6 +44,7 @@ export function useTabGroupWorkspaceModel({
       mobileEmulatorEnabled: state.settings?.mobileEmulatorEnabled !== false
     }))
   )
+  const editorItems = useAppStore(selectEditorItems)
 
   const focusGroup = useAppStore((state) => state.focusGroup)
   const makePreviewFilePermanent = useAppStore((state) => state.makePreviewFilePermanent)
@@ -50,7 +57,6 @@ export function useTabGroupWorkspaceModel({
     groupTabs,
     activeTab,
     terminalTabs,
-    editorItems,
     browserItems,
     agentSessionItems,
     tabBarOrder

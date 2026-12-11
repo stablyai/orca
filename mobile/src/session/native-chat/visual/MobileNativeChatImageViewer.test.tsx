@@ -64,7 +64,7 @@ vi.mock('../../../files/media/presentation/MobilePanZoomImage', () => ({
 }))
 vi.mock('../../../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../../../platform/accessibility/use-reduced-motion', () => ({
-  useReducedMotionEnabled: () => motion.reduced
+  useReduceMotion: () => motion.reduced
 }))
 
 import { MobileImageViewer } from '../../../files/media/presentation/MobileImageViewer'

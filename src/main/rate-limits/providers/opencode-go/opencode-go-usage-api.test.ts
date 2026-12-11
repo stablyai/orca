@@ -135,5 +135,12 @@ describe('fetchOpenCodeGoUsageWithApiKey transport failures', () => {
     const outcome = await fetchOpenCodeGoUsageWithApiKey('placeholder-go-key', controller.signal)
     expect(outcome).toMatchObject({ kind: 'failed', failureKind: 'network' })
     expect(calls()).toBe(1)
+
+    const nextCalls = failTransportThen(nodeFetchFailure('ECONNRESET'), 1)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const next = fetchOpenCodeGoUsageWithApiKey('placeholder-go-key')
+    await vi.runAllTimersAsync()
+    expect((await next).kind).toBe('ok')
+    expect(nextCalls()).toBe(2)
   })
 })

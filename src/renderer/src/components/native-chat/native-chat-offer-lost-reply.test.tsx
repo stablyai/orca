@@ -28,6 +28,8 @@ const host = vi.hoisted(
     failure: RuntimeRpcCallError | null
     /** Why the answer never reached the server, or the server refused it before telling the agent. */
     refusal: Error | null
+    /** Why the call failed before it left this window, such as the server's compatibility check. */
+    preflight: Error | null
     refusedClaims: number
     toasts: number
     toast: string
@@ -37,6 +39,7 @@ const host = vi.hoisted(
     lose: false,
     failure: null,
     refusal: null,
+    preflight: null,
     refusedClaims: 0,
     toasts: 0,
     toast: ''
@@ -57,7 +60,16 @@ vi.mock('@/lib/bot-catalog', () => ({
   }
 }))
 vi.mock('@/lib/bot-hosts', () => ({
-  callBotRpc: async (_ref: unknown, _method: string, params: { text: string }) => {
+  callBotRpc: async (
+    _ref: unknown,
+    _method: string,
+    params: { text: string },
+    options?: { beforeSend?: () => void }
+  ) => {
+    if (host.preflight) {
+      throw host.preflight
+    }
+    options?.beforeSend?.()
     if (host.refusal) {
       throw host.refusal
     }
@@ -105,6 +117,7 @@ afterEach(() => {
   host.lose = false
   host.failure = null
   host.refusal = null
+  host.preflight = null
   host.refusedClaims = 0
   host.toasts = 0
   host.toast = ''
@@ -157,6 +170,19 @@ it.each([
   await vi.waitFor(() => expect(host.toasts).toBe(1))
   expect(host.toast).not.toMatch(/may already have it/)
   host.refusal = null
+  press()
+  await vi.waitFor(() => expect(host.told).toHaveLength(1))
+  expect(host.refusedClaims).toBe(0)
+})
+
+it('lets the card be pressed again when the call fails before it leaves for the server', async () => {
+  // The same plain runtime error after sending keeps the card answered; before sending, nothing reached the server.
+  host.preflight = failure('runtime_error', 'read ECONNRESET')
+  press()
+  await vi.waitFor(() => expect(host.answers).toEqual([{ cardId: 'card' }]))
+  await vi.waitFor(() => expect(host.toasts).toBe(1))
+  expect(host.toast).not.toMatch(/may already have it/)
+  host.preflight = null
   press()
   await vi.waitFor(() => expect(host.told).toHaveLength(1))
   expect(host.refusedClaims).toBe(0)

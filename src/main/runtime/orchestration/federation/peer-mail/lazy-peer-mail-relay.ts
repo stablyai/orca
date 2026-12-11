@@ -13,9 +13,11 @@ export class LazyPeerMailRelay {
     private readonly getTransport: () => OrchestrationEnvironmentTransport | null
   ) {}
 
-  ensure(environmentId?: string): void {
+  ensure(environmentId?: string, options?: { listen: true }): void {
+    const run = (relay: PeerMailRelay) =>
+      options?.listen ? relay.listen() : relay.ensure(environmentId)
     if (this.relay) {
-      this.relay.ensure(environmentId)
+      run(this.relay)
       return
     }
     const generation = this.generation
@@ -27,7 +29,7 @@ export class LazyPeerMailRelay {
         if (this.generation !== generation) {
           return
         }
-        relay.ensure(environmentId)
+        run(relay)
       })
       .catch((error: unknown) => {
         if (this.generation === generation && this.loadPromise === load) {

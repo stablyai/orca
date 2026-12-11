@@ -30,18 +30,22 @@ export function throwIfAdmissionAborted(signal: AbortSignal | undefined): void {
 }
 
 /** Waits for `work`, or rejects as soon as `signal` aborts; `work` keeps running either way. */
-export function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function untilAborted<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+  reason: () => unknown = () => new PageAdmissionCancelledError()
+): Promise<T> {
   if (!signal) {
     return work
   }
   if (signal.aborted) {
     void work.catch(() => {})
-    return Promise.reject(new PageAdmissionCancelledError())
+    return Promise.reject(reason())
   }
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => {
       void work.catch(() => {})
-      reject(new PageAdmissionCancelledError())
+      reject(reason())
     }
     signal.addEventListener('abort', onAbort, { once: true })
     work.then(

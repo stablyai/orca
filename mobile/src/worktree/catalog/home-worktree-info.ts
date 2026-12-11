@@ -1,4 +1,5 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import type { Worktree } from '../workspace-list/workspace-list-types'
@@ -30,6 +31,8 @@ export type HomeAgentEntry = Readonly<{
   agent: RuntimeWorktreeAgentRow
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
+  /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
+  executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
 export type HomeAgentBot = Readonly<{ id: string; name: string; avatar: string | null }>
@@ -48,6 +51,8 @@ export type HostWorktreeInfo = {
   /** The agents of a read the connection has since lost: what they were, not what they are. */
   lastSeenAgents?: readonly HomeAgentEntry[]
   catalogUnavailable?: boolean
+  /** Its relayed hosts whose rows can't be sent in one reply: their agents aren't listed. */
+  tooLargeHosts?: readonly { hostId: string; label: string }[]
   // The counts are the last proven ones, kept across a failed refresh.
   staleCounts?: boolean
   // Epoch ms of the last proven counts.
@@ -55,7 +60,11 @@ export type HostWorktreeInfo = {
 }
 
 export function homeAgentEntries(
-  worktrees: readonly HomeWorktreeSummary[],
+  // A WSL host's rows carry these too, so its agents list as the desktop's own do.
+  worktrees: readonly Pick<
+    HomeWorktreeSummary,
+    'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
+  >[],
   botByHomeId: ReadonlyMap<string, HomeAgentBot> = new Map()
 ): HomeAgentEntry[] {
   return worktrees.flatMap((worktree) => {
@@ -134,10 +143,11 @@ export function homeHostWorktreeSummary(info: HostWorktreeInfo | undefined): str
   }
   // Never claim a count the host has not proven (STA-3123).
   if (info.catalogUnavailable && !info.staleCounts) {
-    return 'Worktree list unavailable'
+    return 'Workspace list unavailable'
   }
   // Retained counts read the same as fresh ones; a "Last known" prefix cost the row too much width.
-  return `${info.totalWorktrees} worktree${info.totalWorktrees === 1 ? '' : 's'}${
+  // "Workspaces", as the computer's page it opens calls them.
+  return `${info.totalWorktrees} workspace${info.totalWorktrees === 1 ? '' : 's'}${
     info.activeCount > 0 ? ` · ${info.activeCount} active` : ''
   }`
 }

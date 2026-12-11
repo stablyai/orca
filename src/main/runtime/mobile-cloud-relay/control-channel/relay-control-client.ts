@@ -40,6 +40,8 @@ export class RelayControlClient {
   private connectReject: ((error: Error) => void) | null = null
   private connectTimer: ReturnType<typeof setTimeout> | null = null
   private controlErrorCode: string | null = null
+  // How far a failed connect got; phones see every one of these only as 4404.
+  private handshakePhase: 'opening' | 'awaiting-challenge' | 'awaiting-ack' = 'opening'
 
   constructor(private readonly options: RelayControlClientOptions) {
     const endpoint = controlWebSocketUrl(options.cellUrl)
@@ -79,6 +81,7 @@ export class RelayControlClient {
     })
     socket.once('error', (error) => {
       if (this.state === 'opening' || this.state === 'proving') {
+        this.logConnectFailure('error')
         this.connectReject?.(error)
         this.clearConnectPromise()
       }
@@ -176,6 +179,7 @@ export class RelayControlClient {
       return
     }
     this.state = 'proving'
+    this.handshakePhase = 'awaiting-challenge'
     this.socket.send(
       encodeRelayHostHello({
         ...this.options,
@@ -253,6 +257,7 @@ export class RelayControlClient {
           proofB64: proof.proofB64
         })
       )
+      this.handshakePhase = 'awaiting-ack'
       return
     }
     const ack = RelayHostHelloAckMessageSchema.safeParse(message)
@@ -288,6 +293,7 @@ export class RelayControlClient {
     this.state = 'closed'
     this.liveness.stop()
     if (wasConnecting) {
+      this.logConnectFailure(`closed_${code}`)
       this.connectReject?.(
         new Error(
           this.controlErrorCode
@@ -305,9 +311,16 @@ export class RelayControlClient {
     if (this.state !== 'opening' && this.state !== 'proving') {
       return
     }
+    this.logConnectFailure('timeout')
     this.connectReject?.(new Error('relay_control_connect_timeout'))
     this.clearConnectPromise()
     this.socket?.terminate()
+  }
+
+  private logConnectFailure(cause: string): void {
+    if (this.connectReject) {
+      console.warn(`[relay] control connect failed phase=${this.handshakePhase} cause=${cause}`)
+    }
   }
 
   private clearConnectPromise(): void {

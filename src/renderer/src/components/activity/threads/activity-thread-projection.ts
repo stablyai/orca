@@ -18,6 +18,10 @@ import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activi
 import type { AgentPaneThread } from './activity-thread-types'
 import { publishActivityThreadChanges } from './activity-thread-change-feed'
 import {
+  releaseInboxOverflowThreads,
+  withInboxOverflowThreads
+} from './activity-inbox-overflow-threads'
+import {
   activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
   sameActivityProjectionStoreInputs,
@@ -114,6 +118,7 @@ function releaseAll(): void {
     snapshots[mode] = null
     publishActivityThreadChanges(mode, null)
   }
+  releaseInboxOverflowThreads()
   currentInputs = null
   currentState = null
   currentNames = null
@@ -141,6 +146,9 @@ function attach(): () => void {
 function releaseMode(mode: ActivityThreadMode): void {
   threadProjections[mode] = createThreadProjection()
   snapshots[mode] = null
+  if (mode === 'all') {
+    releaseInboxOverflowThreads()
+  }
   publishActivityThreadChanges(mode, null)
   if (listenerCount() === 0) {
     releaseAll()
@@ -295,6 +303,14 @@ export function readActivityThreadSnapshot(
     snapshots[mode] = current
   }
   return current.snapshot
+}
+
+/** The `all` snapshot plus threads for read panes past the history budget, which only the inbox lists. */
+export function readActivityInboxThreadSnapshot(
+  inputs: ActivityThreadInputs
+): ActivityThreadSnapshot {
+  const base = readActivityThreadSnapshot('all', inputs)
+  return withInboxOverflowThreads(base, threadProjections.all.build)
 }
 
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */

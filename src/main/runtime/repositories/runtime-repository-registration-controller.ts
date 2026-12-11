@@ -8,6 +8,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
@@ -15,7 +16,7 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
-import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
+import { refuseWindowsDriveProject } from './windows-drive-folder-exemption'
 import {
   WslHostWindowsDriveRefusalError,
   type WslHostWindowsDriveRefusal
@@ -38,13 +39,14 @@ export class RuntimeRepositoryRegistrationController {
     path: string,
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
-    displayName?: string
+    displayName?: string,
+    options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
   ): Promise<Repo> {
     const store = this.requireStore()
     if (!isAbsolute(path)) {
       throw new Error('Project path must be an absolute path')
     }
-    await refuseWslHostWindowsDrivePath(path)
+    await refuseWindowsDriveProject(path, { kind, allowWindowsDrive: options?.allowWindowsDrive })
     if (kind === 'folder') {
       const [{ getResolvedFolderWorkspacePathStatus }, { describeWslUncAccessDenied }] =
         await Promise.all([
@@ -106,8 +108,9 @@ export class RuntimeRepositoryRegistrationController {
       findAtPath() ??
       (await findProjectAtSameRealPath(sameHostRepos(), repoPath)) ??
       sameHostRepos().find(isMainCheckout)
+    const reopen = kind === 'folder' && !options?.preserveExistingKind
     if (existing) {
-      return this.reuseExisting(store, existing, executionHostId)
+      return this.reuseExisting(store, existing, reopen, executionHostId)
     }
     // This controller validated/read the path locally; runtime: is the paired-client address, not another machine.
     const { detectRepoLocalMetadata } = await import('../../repository-icons/repo-icon-autodetect')
@@ -119,7 +122,7 @@ export class RuntimeRepositoryRegistrationController {
     // A concurrent add of the same folder can finish while the awaits above are pending.
     const raceWinner = findAtPath() ?? sameHostRepos().find(isMainCheckout)
     if (raceWinner) {
-      return this.reuseExisting(store, raceWinner, executionHostId)
+      return this.reuseExisting(store, raceWinner, reopen, executionHostId)
     }
     const repo: Repo = {
       id: randomUUID(),
@@ -140,22 +143,36 @@ export class RuntimeRepositoryRegistrationController {
     return store.getRepo(repo.id) ?? repo
   }
 
-  private reuseExisting(
+  private async reuseExisting(
     store: RuntimeStore,
     existing: Repo,
+    reopen: boolean,
     executionHostId: ExecutionHostId | null | undefined
-  ): Repo {
-    if (
-      existing.executionHostId == null &&
-      parseExecutionHostId(executionHostId)?.kind === 'runtime'
-    ) {
-      const adopted =
-        store.updateRepo(existing, { executionHostId }) ??
-        ({ ...existing, executionHostId } as Repo)
-      this.invalidate(existing.id)
+  ): Promise<Repo> {
+    const previousKind = existing.kind
+    let repo = existing
+    if (reopen && !isFolderRepo(existing)) {
+      const { reopenProjectAsFolder } =
+        await import('../../workspaces/catalog/reopen-project-as-folder')
+      repo = await reopenProjectAsFolder(store, existing)
+    }
+    const kindChanged = repo.kind !== previousKind
+    if (kindChanged) {
+      invalidateAuthorizedRootsCache()
+    }
+    const host = parseExecutionHostId(executionHostId)
+    if (repo.executionHostId == null && host?.kind === 'runtime') {
+      const adopted = store.updateRepo(repo, { executionHostId: host.id }) ?? {
+        ...repo,
+        executionHostId: host.id
+      }
+      this.invalidate(repo.id)
       return adopted
     }
-    return existing
+    if (kindChanged) {
+      this.deps.notifyReposChanged()
+    }
+    return repo
   }
 
   async create(
@@ -184,7 +201,7 @@ export class RuntimeRepositoryRegistrationController {
       return repoCreateFailure('parentNotAbsolute')
     }
     try {
-      await refuseWslHostWindowsDrivePath(trimmedParentPath)
+      await refuseWindowsDriveProject(trimmedParentPath)
     } catch (error) {
       // An optional field: older clients read only `error`.
       return error instanceof WslHostWindowsDriveRefusalError

@@ -1,4 +1,3 @@
-import { open, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeFileCommandHost } from './file-command-host'
@@ -24,6 +23,10 @@ import {
   previewableBinaryByteLimit
 } from './file-preview-budget'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
+import {
+  openLocalRegularFile,
+  readLocalFilePrefix
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
@@ -233,8 +236,7 @@ export class RuntimeFileReads {
       }
       const buffer = await readPreviewBytes(
         windowsFsPath(imagePath),
-        binaryPreviewMaxBytes(maxContentBytes),
-        { regularFileOnly: true }
+        binaryPreviewMaxBytes(maxContentBytes)
       )
       const mimeType =
         preview?.kind === 'image' ? preview.mimeType : detectImageFileSignature(buffer)?.mimeType
@@ -255,13 +257,9 @@ function binaryPreviewMaxBytes(maxContentBytes: number | undefined): number {
     : previewableBinaryByteLimit(maxContentBytes)
 }
 
-async function readPreviewBytes(
-  filePath: string,
-  maxBytes: number,
-  options?: { regularFileOnly: true }
-): Promise<Buffer> {
+async function readPreviewBytes(filePath: string, maxBytes: number): Promise<Buffer> {
   try {
-    return (await readNodeFileWithinLimit(filePath, maxBytes, options)).buffer
+    return (await readNodeFileWithinLimit(filePath, maxBytes, { regularFileOnly: true })).buffer
   } catch (error) {
     if (error instanceof NodeFileReadTooLargeError) {
       throw new Error('file_too_large')
@@ -289,14 +287,12 @@ export async function readLocalRuntimeFilePrefix(
   store: RuntimeStore,
   maxBytes: number
 ): Promise<{ bytes: Buffer; size: number }> {
-  const authorizedPath = windowsFsPath(await resolveRuntimeAuthorizedPath(filePath, store))
-  const fileStat = await stat(authorizedPath)
-  const readLimit = Math.min(fileStat.size, maxBytes)
-  const handle = await open(authorizedPath, 'r')
+  const { handle, stats } = await openLocalRegularFile(
+    await resolveRuntimeAuthorizedPath(filePath, store)
+  )
   try {
-    const buffer = Buffer.alloc(readLimit)
-    const { bytesRead } = await handle.read(buffer, 0, readLimit, 0)
-    return { bytes: buffer.subarray(0, bytesRead), size: fileStat.size }
+    const bytes = await readLocalFilePrefix(handle, Math.min(stats.size, maxBytes))
+    return { bytes, size: stats.size }
   } finally {
     await handle.close()
   }

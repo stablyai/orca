@@ -28,7 +28,7 @@ import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
 } from '../../../components/motion/sheet-motion-values'
-import { useReducedMotionEnabled } from '../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import type { MobilePanZoomDismiss } from './use-mobile-pan-zoom'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 
@@ -207,7 +207,7 @@ function viewerTiming(value: Animated.Value, toValue: number, ms: number, reduce
 // Grows from the centre while fading in. A swipe at the fitted size follows the finger in both axes,
 // then leaves or springs back; Reduce Motion fades from where the finger stopped.
 function useViewerPresence(onClose: () => void, windowWidth: number, windowHeight: number) {
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion() === true
   const shown = useRef(new Animated.Value(0)).current
   const dragX = useRef(new Animated.Value(0)).current
   const dragY = useRef(new Animated.Value(0)).current

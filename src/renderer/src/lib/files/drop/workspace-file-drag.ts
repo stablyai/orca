@@ -11,9 +11,27 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  clearActiveWorkspaceFileDragForTest,
+  encodeWorkspaceFilePaths,
+  getOrIssueWorkspaceFileDragToken,
+  hasActiveWorkspaceFileDragToken,
+  hasValidWorkspaceFileDragToken,
+  matchesActiveWorkspaceFileDragToken,
+  WORKSPACE_FILE_DRAG_TOKEN_MIME,
+  WORKSPACE_FILE_PATH_MIME,
+  WORKSPACE_FILE_PATHS_MIME,
+  writeWorkspaceFileDragPaths
+} from './workspace-file-drag-session'
 
-export const WORKSPACE_FILE_PATH_MIME = 'text/x-orca-file-path'
-export const WORKSPACE_FILE_PATHS_MIME = 'text/x-orca-file-paths'
+export {
+  clearActiveWorkspaceFileDragForTest,
+  encodeWorkspaceFilePaths,
+  WORKSPACE_FILE_PATH_MIME,
+  WORKSPACE_FILE_PATHS_MIME,
+  writeWorkspaceFileDragPaths
+}
+
 export const WORKSPACE_FILE_DRAG_SOURCE_MIME = 'application/x-orca-workspace-file-source'
 
 const WORKSPACE_FILE_DRAG_SOURCE_MAX_BYTES = 4096
@@ -50,15 +68,16 @@ type WorkspaceFilePathDecodeResult =
   | { pathCount: number; paths: string[]; status: 'accepted' }
   | { pathCount: number; reason: 'too-many-paths'; status: 'rejected' }
 
-export function encodeWorkspaceFilePaths(paths: readonly string[]): string {
-  return paths.length === 1 ? paths[0] : JSON.stringify(paths)
-}
-
 export function writeWorkspaceFileDragSource(
   dataTransfer: Pick<DataTransfer, 'setData'>,
   source: WorkspaceFileDragSource
 ): void {
-  dataTransfer.setData(WORKSPACE_FILE_DRAG_SOURCE_MIME, JSON.stringify({ ...source, version: 1 }))
+  const token = getOrIssueWorkspaceFileDragToken()
+  dataTransfer.setData(WORKSPACE_FILE_DRAG_TOKEN_MIME, token)
+  dataTransfer.setData(
+    WORKSPACE_FILE_DRAG_SOURCE_MIME,
+    JSON.stringify({ ...source, version: 1, token })
+  )
 }
 
 /** Stamp only when both halves resolve: an unstamped drag fails closed at the
@@ -86,6 +105,9 @@ export function writeWorkspaceFileDragSourceIfResolved(
 export function readWorkspaceFileDragSource(
   dataTransfer: Pick<DataTransfer, 'getData'>
 ): WorkspaceFileDragSource | null {
+  if (!hasActiveWorkspaceFileDragToken()) {
+    return null
+  }
   const data = dataTransfer.getData(WORKSPACE_FILE_DRAG_SOURCE_MIME)
   if (!data) {
     return null
@@ -100,6 +122,10 @@ export function readWorkspaceFileDragSource(
   try {
     const parsed: unknown = JSON.parse(data)
     if (!parsed || typeof parsed !== 'object') {
+      return null
+    }
+    const token = 'token' in parsed ? parsed.token : null
+    if (!matchesActiveWorkspaceFileDragToken(token)) {
       return null
     }
     const executionHostValue = 'executionHostId' in parsed ? parsed.executionHostId : null
@@ -124,6 +150,9 @@ export function readWorkspaceFileDragSource(
 }
 
 export function hasWorkspaceFileDragType(dataTransfer: Pick<DataTransfer, 'types'>): boolean {
+  if (!hasActiveWorkspaceFileDragToken()) {
+    return false
+  }
   return (
     dataTransfer.types.includes(WORKSPACE_FILE_PATH_MIME) ||
     dataTransfer.types.includes(WORKSPACE_FILE_PATHS_MIME)
@@ -231,6 +260,9 @@ export function readWorkspaceFileDragPaths(
     collapseDescendantsForMove?: boolean
   } = {}
 ): WorkspaceFileDragPathsReadResult {
+  if (!hasValidWorkspaceFileDragToken(dataTransfer)) {
+    return { byteLength: 0, pathCount: 0, paths: [], status: 'accepted' }
+  }
   const maxPathBytes = options.maxPathBytes ?? NATIVE_FILE_DROP_MAX_PATH_BYTES
   const maxPaths = options.maxPaths ?? NATIVE_FILE_DROP_MAX_PATHS
   const multiPathData = dataTransfer.getData(WORKSPACE_FILE_PATHS_MIME)

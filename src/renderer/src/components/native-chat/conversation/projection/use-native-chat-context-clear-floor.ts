@@ -67,8 +67,8 @@ export function useNativeChatContextClearFloor(
 
   let current = state
   if (epoch !== state.epoch) {
-    // A new journal (first read or a rewind) remounts the list on its own; nothing to fade or wait on.
-    current = { ...state, epoch, floor: latest, fading: null, fadedSince: null, sent: null }
+    // A new journal (first read, rewind, or chat swap) starts with its own clear floor and 0 live clears.
+    current = { epoch, floor: latest, fading: null, fadedSince: null, clears: 0, sent: null }
     setState(current)
   } else if (latest > (state.fading ?? state.floor)) {
     // A divider past the press answers it, so the press stops hiding anything.
