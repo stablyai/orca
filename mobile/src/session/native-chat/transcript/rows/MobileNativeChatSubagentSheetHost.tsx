@@ -5,6 +5,7 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
 import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
@@ -19,6 +20,8 @@ export type MobileNativeChatSubagentsProp = {
   openId: string | null
   onOpen?: (agentId: string) => void
   onClose: () => void
+  /** Gives the open subagent's Stop, as the agents strip's row for it. */
+  backgroundTasks?: MobileStructuredBackgroundTasks | null
 }
 
 /** The chat's receipts and open prompts, which the sheet shows read-only and never answers. */
@@ -27,6 +30,8 @@ export type MobileNativeChatSubagentPrompts = {
   actionablePromptIds: readonly string[] | undefined
   /** The shown child's own prompt card, drawn at the bottom of the drawer while it is open. */
   promptCard?: React.ReactNode
+  /** Whose prompt waits on the person, as desktop's sheet host: undefined none, null the main agent. */
+  waiting?: string | null
 }
 
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
@@ -62,11 +67,6 @@ export function MobileNativeChatSubagentSheetHost({
   return (
     <MobileNativeChatSubagentSheet
       title={entry?.label ?? t('chat.subagentGroup.unnamed', 'Subagent')}
-      subtitle={
-        entry
-          ? [entry.agentType, entry.model, entry.effort].filter(Boolean).join(' · ') || undefined
-          : undefined
-      }
       messages={sheet.messages}
       fontScale={fontScale}
       entry={entry}
@@ -76,6 +76,8 @@ export function MobileNativeChatSubagentSheetHost({
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
       promptCard={prompts.promptCard}
+      needsYou={prompts.waiting === sheet.agentId}
+      backgroundTasks={subagents.backgroundTasks}
       visible={openId !== null}
       onClose={subagents.onClose}
       onAfterClose={() => setShownId(null)}

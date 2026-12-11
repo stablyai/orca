@@ -278,7 +278,6 @@ export function MobileNativeChatView({
     turnIndicator?.afterStop
   )
   const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
-
   // The open subagent's own prompt is answered in its drawer, so the chat must not draw it too.
   const drawer = useMobileNativeChatDrawerPrompt({
     subagents,
@@ -363,7 +362,7 @@ export function MobileNativeChatView({
           prompts={{
             receipts,
             actionablePromptIds,
-            promptCard: drawer.inDrawer ? promptCard : null
+            ...drawer.forSheet(promptCard)
           }}
           history={{ header, onLoadEarlier: loadEarlierNearTop }}
         />

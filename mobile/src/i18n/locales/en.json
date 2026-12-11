@@ -4148,7 +4148,10 @@
       "unnamed": "Subagent",
       "openTranscript": "Open transcript",
       "backToParent": "Back to {{name}}",
-      "noSteps": "No steps yet"
+      "noSteps": "No steps yet",
+      "needsYou": "Needs you",
+      "stop": "Stop",
+      "stopNamed": "Stop {{name}}"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Unreadable attachment reply. Try again.",

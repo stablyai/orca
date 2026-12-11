@@ -50,7 +50,7 @@ function subagentDetails(
 }
 
 /** Leaf so the shared 1s clock re-renders only the digits, never the group. */
-function Elapsed({
+export function Elapsed({
   startedAt,
   settledAt,
   counting

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { activeMobileNativeChatPrompt } from './input/prompts/use-mobile-prompt-typing-deferral'
 import type { MobileNativeChatSubagentsProp } from './transcript/rows/MobileNativeChatSubagentSheetHost'
@@ -24,7 +24,12 @@ export function useMobileNativeChatDrawerPrompt({
   permission?: MobileChatPermission | null
   question?: MobileChatQuestion | null
   collapsed: boolean
-}): { inDrawer: boolean; autoFocus: boolean } {
+}): {
+  inDrawer: boolean
+  autoFocus: boolean
+  /** What the drawer draws: the card while it belongs there, and whose prompt waits. */
+  forSheet: (card: ReactNode) => { promptCard: ReactNode; waiting: string | null | undefined }
+} {
   const activePromptId =
     activeMobileNativeChatPrompt({ surfaceId, ask, askKey, permission, promptKey, question })?.id ??
     null
@@ -40,5 +45,11 @@ export function useMobileNativeChatDrawerPrompt({
   if (nextDrawnId !== drawnId) {
     setDrawnId(nextDrawnId)
   }
-  return { inDrawer, autoFocus: activePromptId === null || drawnId !== activePromptId }
+  // An ask is always the main agent's; a permission or question names the subagent that raised it.
+  const waiting = ask ? null : shown ? (shown.subagentId ?? null) : undefined
+  return {
+    inDrawer,
+    autoFocus: activePromptId === null || drawnId !== activePromptId,
+    forSheet: (card) => ({ promptCard: inDrawer ? card : null, waiting })
+  }
 }
