@@ -7,7 +7,6 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { maskStorePaths } from './bot-group-store-path-mask'
-import { addressedBotGroupReportRecipients } from './bot-group-report-recipients'
 
 const RecipientIds = lazyZodSchema(() => z.array(z.string().min(1).max(512)).max(63))
 const Decision = lazyZodSchema(() =>
@@ -28,7 +27,7 @@ export type BotGroupRouterDecision = Exclude<z.infer<typeof Decision>, { topic: 
 function identifiers(text: string): Set<string> {
   const ids = new Set<string>()
   for (const match of text.matchAll(
-    /\b(pr|pull request|issue|ticket|item)\s*#?\s*(\d+)\b|#(\d+)\b/gi
+    /\b(pr|pull request|issue|ticket|item)\s*(?:#\s*)?(\d+)\b|#(\d+)\b/gi
   )) {
     ids.add(`${match[1]?.toLowerCase() === 'item' ? 'item' : 'issue'}:${match[2] ?? match[3]}`)
   }
@@ -49,25 +48,27 @@ function topicCandidates(groups: BotGroupRuntime, message: BotGroupMessage) {
       !topic.turns.some((turn) => turn.operationId === message.reportOperationId) &&
       !botGroupDisplayParent(topic, (id) => groups.store.operationMessage(id))
   )
-  const older = requested.size
-    ? groups.routing
-        .olderTopicIds(
-          message,
-          recent[0]?.sequence ?? message.sequence,
-          [...requested].map((id) => id.split(':')[1])
-        )
-        .flatMap((id) => {
-          const topic = groups.store.message(id)
-          return topic &&
+  const older: BotGroupMessage[] = []
+  if (requested.size) {
+    const needles = [...requested].map((id) => id.split(':')[1])
+    let before = recent[0]?.sequence ?? message.sequence
+    while (older.length < 8) {
+      const batch = groups.routing.olderTopics(message, before, needles)
+      if (!batch.length) {
+        break
+      }
+      older.push(
+        ...batch.filter(
+          (topic) =>
             !topic.turns.some((turn) => turn.operationId === message.reportOperationId) &&
             matches(topic)
-            ? [topic]
-            : []
-        })
-        .slice(0, 8)
-    : []
+        )
+      )
+      before = batch.at(-1)!.sequence
+    }
+  }
   return [
-    ...older,
+    ...older.slice(0, 8),
     ...roots.toReversed().filter(matches),
     ...roots.toReversed().filter((topic) => !matches(topic))
   ].slice(0, 20)
@@ -124,9 +125,7 @@ export async function buildBotGroupRouterRequest(
   const roster = routingRecipients(groups, group, message.sequence)
   const isReport = message.reportOperationId !== undefined
   const addressed =
-    isReport && plan.selectRecipients
-      ? await addressedBotGroupReportRecipients(message, roster)
-      : undefined
+    isReport && plan.selectRecipients ? (plan.addressedRecipientIds ?? []) : undefined
   const descriptions = (await groups.runtime.bots.roster?.().catch(() => [])) ?? []
   const preview = (text: string, limit: number) =>
     sliceAtCodeUnitLimit(maskStorePaths(text, '[attachment]'), limit)
@@ -162,13 +161,18 @@ export async function buildBotGroupRouterRequest(
       }))
     })
   ].join('\n')
-  return { prompt, candidates, roster, addressed }
+  return { prompt, candidates, roster, addressed, isReport }
 }
 
 export function parseBotGroupRouterDecision(
   text: string,
   plan: BotGroupRoutingPlan,
-  { candidates, roster, addressed }: Awaited<ReturnType<typeof buildBotGroupRouterRequest>>
+  {
+    candidates,
+    roster,
+    addressed,
+    isReport
+  }: Awaited<ReturnType<typeof buildBotGroupRouterRequest>>
 ): BotGroupRouterDecision | undefined {
   if (text.length > 24_000) {
     return undefined
@@ -190,7 +194,8 @@ export function parseBotGroupRouterDecision(
     }
     if (
       plan.selectRecipients &&
-      (new Set(decision.recipientBotIds).size !== decision.recipientBotIds.length ||
+      ((!isReport && decision.recipientBotIds.length > 1) ||
+        new Set(decision.recipientBotIds).size !== decision.recipientBotIds.length ||
         decision.recipientBotIds.some((id) => !roster.some((member) => member.id === id)))
     ) {
       return undefined

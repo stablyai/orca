@@ -135,7 +135,17 @@ export function buildBotGroupThreadForest(
   const parents = new Map<string, ParentLink>()
   const offPageHandoffs = new Map<string, string>()
   for (const message of ordered) {
-    const link = botGroupDisplayParent(message, (id) => byOperation.get(id))
+    let link = botGroupDisplayParent(message, (id) => byOperation.get(id))
+    if (message.displayPlacement?.kind === 'attach' && link?.operationId) {
+      const report = byOperation.get(link.operationId)
+      if (
+        report?.reportOperationId === link.operationId &&
+        report.reportSourceMessageId === link.messageId &&
+        sameBotGroupRoom(message, report)
+      ) {
+        link = { ...link, messageId: report.id }
+      }
+    }
     const operationId = message.displayPlacement
       ? undefined
       : botGroupHandoffOperationId(message.id)

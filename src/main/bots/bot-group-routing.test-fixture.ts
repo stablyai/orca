@@ -32,6 +32,8 @@ import { eventually } from '../native-chat/agent-session-wire/host/testing/struc
 import type { StructuredAgentSessionDispatchInput } from '../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { toolFreeSession } from './bot-look-around-policy'
+import { routerTestPolicy, stubRouterNativeStart } from './bot-group-router.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -114,10 +116,12 @@ export async function setup(
   >()
   const routedPrompts: string[] = []
   const deliveries: StructuredAgentSessionDispatchInput[] = []
+  const readOnlySession = routerTestPolicy()
   const rig = await createQueuedMessageTestRig({
     sessionId: ROUTER,
     restartable: true,
     hostDeps: {
+      toolFreeSession: (sessionId) => toolFreeSession(readOnlySession(sessionId)),
       assertQueuedMessageAllowed: (sessionId, operationId) =>
         current.groups.assertQueuedMessageAllowed(sessionId, operationId)
     },
@@ -181,6 +185,7 @@ export async function setup(
       )
     ).toMatchObject({ ok: true })
   }
+  const routerStart = stubRouterNativeStart(attach)
   for (const sessionId of [WRITER, SCOUT]) {
     await attach(sessionId)
   }
@@ -212,6 +217,8 @@ export async function setup(
       return nativeTurns.get(id)!
     },
     routedPrompts,
+    readOnlySession,
+    routerStart,
     rig,
     events,
     attach,

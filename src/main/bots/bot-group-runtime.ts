@@ -55,6 +55,7 @@ import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
 import { BotGroupRoutingStore } from '../runtime/orchestration/db/bot-groups/bot-group-routing-db'
+import { isBotGroupRouterSession } from './bot-look-around-policy'
 
 const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
@@ -150,7 +151,7 @@ export function assertBotGroupQueuedMessageAllowed(
   sessionId: string,
   messageId: string
 ): void {
-  if (isBotGroupMemberSession(sessionId)) {
+  if (isBotGroupMemberSession(sessionId) || isBotGroupRouterSession(sessionId)) {
     runtimeBotGroups(runtime).assertQueuedMessageAllowed(sessionId, messageId)
   }
 }
@@ -209,7 +210,16 @@ export class BotGroupRuntime {
   readonly store: BotGroupStore
   readonly routing: BotGroupRoutingStore
   readonly activeRoutes = new Set<string>()
-  readonly activeRouterTurns = new Set<string>()
+  readonly activeRouterTurns = new Map<
+    string,
+    {
+      sessionId: string
+      groupId: string
+      threadId: string | undefined
+      botId: string
+      controller: AbortController
+    }
+  >()
   private readonly homeFolderIdSet = new Set<string>()
   private homeFolderIdSnapshot: readonly string[] = []
   /** Serializes membership, send and stop per room. */
@@ -223,10 +233,14 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    const db = runtime.getOrchestrationDb()
-    this.store = new BotGroupStore(db)
-    this.routing = new BotGroupRoutingStore(db)
+    this.database = runtime.getOrchestrationDb()
+    this.store = new BotGroupStore(this.database)
+    this.routing = new BotGroupRoutingStore(this.database)
   }
+
+  private readonly database: ReturnType<OrcaRuntimeService['getOrchestrationDb']>
+
+  ownsDatabase = () => this.runtime.getOrchestrationDb() === this.database
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {

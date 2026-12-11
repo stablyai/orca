@@ -37,6 +37,23 @@ function shape(nodes: readonly BotGroupThreadNode[]): Shape[] {
 }
 
 describe('building a group thread forest', () => {
+  it('keeps explicit replies under a turn promoted to a report', () => {
+    const answer = turn('op')
+    const source = post('source', 1)
+    const child = post('child', 2, {
+      displayPlacement: { kind: 'attach', messageId: 'source', operationId: 'op' }
+    })
+    const report = post('report:op', 3, {
+      reportOperationId: 'op',
+      reportSourceMessageId: source.id,
+      turns: [answer]
+    })
+    expect(shape(buildBotGroupThreadForest([source, child, report]))).toEqual([
+      ['source'],
+      ['report:op', ['turn:op', ['child']]]
+    ])
+  })
+
   it('keeps legacy replies on their handoff turn or causal post and keeps roots in post order', () => {
     const forest = buildBotGroupThreadForest([
       post('update', 5, { rootRequestId: 'first', rootSequence: 1 }),

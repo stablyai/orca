@@ -95,7 +95,7 @@ export async function updateBotGroup(
     }
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)
-    validateAutoRouting(input.autoRouting, bots)
+    validateAutoRouting(input.autoRouting ?? previous.autoRouting, bots)
     const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
     const joiningBots = bots.filter(
       (bot) => !previous.members.some((member) => member.botId === bot.id)

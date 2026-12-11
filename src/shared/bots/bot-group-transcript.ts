@@ -203,7 +203,23 @@ function upsert(
   for (const message of incoming) {
     byId.set(message.id, message)
   }
-  return [...byId.values()].sort((left, right) => left.sequence - right.sequence)
+  return withoutPromotedSourceTurns(
+    [...byId.values()].sort((left, right) => left.sequence - right.sequence)
+  )
+}
+
+function withoutPromotedSourceTurns(messages: BotGroupMessage[]): BotGroupMessage[] {
+  const reports = new Map(
+    messages.map((message) => [message.reportOperationId, message.reportSourceMessageId])
+  )
+  reports.delete(undefined)
+  if (!reports.size) {
+    return messages
+  }
+  return messages.map((message) => {
+    const turns = message.turns.filter((turn) => reports.get(turn.operationId) !== message.id)
+    return turns.length === message.turns.length ? message : { ...message, turns }
+  })
 }
 
 function placementRevision(group: BotGroup): number {

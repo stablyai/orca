@@ -9,6 +9,7 @@ const RoutingPlan = lazyZodSchema(() =>
     routerBotId: z.string(),
     sessionId: z.string(),
     revision: z.number(),
+    addressedRecipientIds: z.array(z.string()).optional(),
     fallback: z.array(z.object({ id: z.string(), session: z.string() }))
   })
 )

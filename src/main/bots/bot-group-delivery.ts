@@ -7,6 +7,7 @@ import {
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { requireStructuredHost } from './bot-chat-session'
+import { isBotGroupRouterSession } from './bot-look-around-policy'
 import { assertBotGroupRouterActive } from './bot-group-router-turn'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
@@ -18,16 +19,16 @@ export function assertGroupQueuedMessageAllowed(
   sessionId: string,
   operationId: string
 ): void {
-  if (!isBotGroupMemberSession(sessionId)) {
-    return
-  }
-  const routingId = groups.routing.messageId(operationId)
-  if (routingId) {
-    const routingMessage = groups.store.message(routingId)
+  if (isBotGroupRouterSession(sessionId)) {
+    const routingId = groups.routing.messageId(operationId)
+    const routingMessage = routingId && groups.store.message(routingId)
     if (!routingMessage) {
       throw new BotFailureError('groupTurnInactive')
     }
     assertBotGroupRouterActive(groups, routingMessage, sessionId)
+    return
+  }
+  if (!isBotGroupMemberSession(sessionId)) {
     return
   }
   const found = groupOperationTurn(groups, sessionId, operationId)

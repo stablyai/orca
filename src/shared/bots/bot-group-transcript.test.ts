@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import type { BotGroup } from './bot-group'
+import {
+  botGroupContext,
+  type BotGroup,
+  type BotGroupMessage,
+  type BotGroupTurn
+} from './bot-group'
 import { reduceBotGroupTranscript, type BotGroupTranscript } from './bot-group-transcript'
 
 const group: BotGroup = {
@@ -62,4 +67,56 @@ it('opens another group even if its placement revision is lower', () => {
     hasEarlier: false
   }
   expect(reduceBotGroupTranscript(recent, { kind: 'recent', page: next })).toEqual(next)
+})
+
+const reportedTurn: BotGroupTurn = {
+  operationId: 'automation',
+  botId: 'scout',
+  botName: 'Scout',
+  agent: 'codex',
+  avatar: null,
+  sessionId: 'scout-session',
+  answer: 'Peer finding',
+  reply: 'Report done'
+}
+const source: BotGroupMessage = {
+  ...recent.messages[0],
+  id: 'source',
+  sequence: 1,
+  turns: [reportedTurn]
+}
+const report: BotGroupMessage = {
+  ...recent.messages[0],
+  id: 'report:automation',
+  sequence: 51,
+  author: { kind: 'bot', id: 'scout', name: 'Scout' },
+  text: 'Report done',
+  reportOperationId: 'automation',
+  reportSourceMessageId: 'source',
+  turns: [reportedTurn]
+}
+
+it('keeps a promoted turn on the report only when its source is on a retained page', () => {
+  const current = { ...recent, messages: [source, ...recent.messages] }
+  const next = reduceBotGroupTranscript(current, {
+    kind: 'recent',
+    page: { ...recent, messages: [...recent.messages, report] }
+  })
+  expect(
+    next?.messages.map(({ id, turns }) => [id, turns.map(({ operationId }) => operationId)])
+  ).toEqual([
+    ['source', []],
+    ['current-post', []],
+    ['report:automation', ['automation']]
+  ])
+})
+
+it('keeps a separate peer answer in context beside the published report text', () => {
+  const text = botGroupContext(
+    [source, report],
+    new Map([['automation', 'Peer finding\n\nReport done']]),
+    { botId: 'writer', sessionId: 'writer-session' }
+  )
+  expect(text.match(/Peer finding/g)).toHaveLength(1)
+  expect(text.match(/Report done/g)).toHaveLength(1)
 })
