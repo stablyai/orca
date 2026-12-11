@@ -21,7 +21,9 @@ export function watchRelayedWslMachineContact(deps: {
       const now = deps.machineConnected(machine)
       const before = connected.get(machine)
       connected.set(machine, now)
-      if (before === true && !now) {
+      // A machine first seen out of contact counts as lost too: its hosts may have been listed
+      // since the last look, from a list read before the loss.
+      if (before !== false && !now) {
         markRelayedWslMachineUnverified(machine)
       } else if (before === false && now) {
         noteRelayedWslMachineContactRegained(machine)

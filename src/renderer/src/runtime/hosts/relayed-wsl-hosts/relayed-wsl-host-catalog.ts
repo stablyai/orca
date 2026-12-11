@@ -1,12 +1,12 @@
 // Paired machines' own WSL hosts (runtime.client-relay.v1), as main lists them. Each is a host this
 // window loads catalogs from and opens terminals on, through the machine it runs on.
+import type { RelayedWslMachinesListed } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type {
   RelayedWslHostMachine,
   RelayedWslHostView
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   loadableRelayedWslHostIds,
-  noteRelayedWslMachinesListed,
   relayedWslContactEpoch,
   relayedWslHostOf,
   setRelayedWslHosts
@@ -30,7 +30,8 @@ export class RelayedWslHostCatalog {
     private readonly list: () => Promise<RelayedWslHostMachine[] | undefined>,
     private readonly publish: (
       views: readonly RelayedWslHostView[],
-      answeredMachineIds: readonly string[]
+      answeredMachineIds: readonly string[],
+      listed?: RelayedWslMachinesListed
     ) => void
   ) {}
 
@@ -73,13 +74,17 @@ export class RelayedWslHostCatalog {
         }
       }
       this.byMachine = next
-      noteRelayedWslMachinesListed(
-        machines.flatMap((machine) => (machine.hosts ? [machine.pairedEnvironmentId] : [])),
-        readStartedAt
-      )
     }
     const views = [...this.byMachine.values()].flat()
-    this.publish(views, [...this.byMachine.keys()])
+    // Verified with the list it answered, never before it: the list from before the outage must
+    // not be followed for even one pass (a stream, a project refresh) once its machine verifies.
+    const listed = machines && {
+      machineIds: machines.flatMap((machine) =>
+        machine.hosts ? [machine.pairedEnvironmentId] : []
+      ),
+      readStartedAt
+    }
+    this.publish(views, [...this.byMachine.keys()], listed)
     return views
   }
 }
@@ -105,8 +110,8 @@ export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | 
 
 const catalog = new RelayedWslHostCatalog(
   async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
-  (views, answeredMachineIds) => {
-    setRelayedWslHosts(views, answeredMachineIds)
+  (views, answeredMachineIds, listed) => {
+    setRelayedWslHosts(views, answeredMachineIds, listed)
     forgetChangedListings(views)
     if (statusStore) {
       void syncRelayedWslHostStatuses(views, statusStore)

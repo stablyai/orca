@@ -49,19 +49,34 @@ export function noteRelayedWslMachineContactRegained(pairedEnvironmentId: string
   }
 }
 
-/** These machines answered a host list read that started at `readStartedAt`: theirs is current
- *  again, unless their contact dropped or came back after that read started. */
+/** The machines a host-list read answered for, and when that read started. */
+export type RelayedWslMachinesListed = {
+  machineIds: readonly string[]
+  readStartedAt: number
+}
+
+/** Unverified machines once `listed` answered: each is current again unless its contact dropped
+ *  or came back after that read started. */
+function verifiedBy(listed: RelayedWslMachinesListed | undefined): ReadonlySet<string> {
+  if (!listed) {
+    return unverifiedMachines
+  }
+  const next = new Set(unverifiedMachines)
+  for (const id of listed.machineIds) {
+    if ((contactChangedAt.get(id) ?? 0) <= listed.readStartedAt) {
+      next.delete(id)
+    }
+  }
+  return next.size === unverifiedMachines.size ? unverifiedMachines : next
+}
+
+/** These machines answered a host list read: theirs is current again (see verifiedBy). */
 export function noteRelayedWslMachinesListed(
   pairedEnvironmentIds: readonly string[],
   readStartedAt: number
 ): void {
-  const next = new Set(unverifiedMachines)
-  for (const id of pairedEnvironmentIds) {
-    if ((contactChangedAt.get(id) ?? 0) <= readStartedAt) {
-      next.delete(id)
-    }
-  }
-  if (next.size !== unverifiedMachines.size) {
+  const next = verifiedBy({ machineIds: pairedEnvironmentIds, readStartedAt })
+  if (next !== unverifiedMachines) {
     unverifiedMachines = next
     republish()
   }
@@ -71,22 +86,31 @@ export function isRelayedWslMachineUnverified(pairedEnvironmentId: string): bool
   return unverifiedMachines.has(pairedEnvironmentId)
 }
 
+/** Publishes a list, and verifies the machines it answered for in the same step: no listener ever
+ *  sees a machine verified alongside the list from before it answered (E9). */
 export function setRelayedWslHosts(
   next: readonly RelayedWslHostView[],
-  answeredMachineIds?: readonly string[]
+  answeredMachineIds?: readonly string[],
+  listed?: RelayedWslMachinesListed
 ): void {
   const nextViewsKey = JSON.stringify(next)
   const nextAnswered = answeredMachineIds
     ? new Set(answeredMachineIds)
     : new Set(next.map((view) => view.pairedEnvironmentId))
   const nextAnsweredKey = [...nextAnswered].sort().join('\u0000')
-  if (nextViewsKey === viewsKey && nextAnsweredKey === answeredMachinesKey) {
+  const nextUnverified = verifiedBy(listed)
+  if (
+    nextViewsKey === viewsKey &&
+    nextAnsweredKey === answeredMachinesKey &&
+    nextUnverified === unverifiedMachines
+  ) {
     return
   }
   views = new Map(next.map((view) => [view.environmentId, view]))
   viewsKey = nextViewsKey
   answeredMachines = nextAnswered
   answeredMachinesKey = nextAnsweredKey
+  unverifiedMachines = nextUnverified
   listeners.forEach((listener) => listener())
 }
 

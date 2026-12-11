@@ -62,7 +62,7 @@ it('stops following a machine’s hosts when contact drops, and lists again on r
   // The machine answers that the host is still awake: it is followed again.
   const catalog = new RelayedWslHostCatalog(
     async () => [{ pairedEnvironmentId: 'win', hosts: [awake] }],
-    (views, answered) => setRelayedWslHosts(views, answered)
+    (views, answered, listed) => setRelayedWslHosts(views, answered, listed)
   )
   await catalog.refresh()
   expect(isFollowableRelayedWslHost(awake)).toBe(true)
@@ -75,7 +75,7 @@ it('keeps a machine’s hosts unfollowed when its fresh list fails to answer', a
   contact.set(false)
   const catalog = new RelayedWslHostCatalog(
     async () => [{ pairedEnvironmentId: 'win', hosts: null }],
-    (views, answered) => setRelayedWslHosts(views, answered)
+    (views, answered, listed) => setRelayedWslHosts(views, answered, listed)
   )
   await catalog.refresh()
   expect(isFollowableRelayedWslHost(awake)).toBe(false)
@@ -92,7 +92,7 @@ it('does not trust a list read that began before the drop and answered after the
       new Promise((resolve) => {
         answerStale = () => resolve([{ pairedEnvironmentId: 'win', hosts: [awake] }])
       }),
-    (views, answered) => setRelayedWslHosts(views, answered)
+    (views, answered, listed) => setRelayedWslHosts(views, answered, listed)
   )
   const staleRead = stale.refresh()
   contact.set(false)
@@ -105,7 +105,7 @@ it('does not trust a list read that began before the drop and answered after the
   // The read the reconnect asks for, started after it, vouches for the machine again.
   const fresh = new RelayedWslHostCatalog(
     async () => [{ pairedEnvironmentId: 'win', hosts: [awake] }],
-    (views, answered) => setRelayedWslHosts(views, answered)
+    (views, answered, listed) => setRelayedWslHosts(views, answered, listed)
   )
   await fresh.refresh()
   expect(isFollowableRelayedWslHost(awake)).toBe(true)
@@ -122,12 +122,23 @@ it('does not trust a read that began during the outage and answered after the re
       new Promise((resolve) => {
         answer = () => resolve([{ pairedEnvironmentId: 'win', hosts: [awake] }])
       }),
-    (views, answered) => setRelayedWslHosts(views, answered)
+    (views, answered, listed) => setRelayedWslHosts(views, answered, listed)
   )
   const read = catalog.refresh()
   contact.set(true)
   answer()
   await read
+  expect(isFollowableRelayedWslHost(awake)).toBe(false)
+  contact.stop()
+})
+
+it('marks a machine lost when its hosts were listed after the last look', () => {
+  // The watch first looks before any host of this machine is listed.
+  const contact = machineContact(true)
+  setRelayedWslHosts([awake])
+  expect(isFollowableRelayedWslHost(awake)).toBe(true)
+  // Its next status change is the loss.
+  contact.set(false)
   expect(isFollowableRelayedWslHost(awake)).toBe(false)
   contact.stop()
 })
