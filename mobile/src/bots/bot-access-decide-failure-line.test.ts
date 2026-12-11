@@ -3,14 +3,17 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessDecideFailureLine, phoneRequesterName } from './bot-access-request-copy'
 
-const fill = (text: string, values?: object) =>
-  text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
-    values && name in values ? String((values as Record<string, unknown>)[name]) : match
+const fill = (text: string, values?: unknown): string => {
+  const entries =
+    typeof values === 'object' && values !== null ? new Map(Object.entries(values)) : null
+  return text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+    entries?.has(name) ? String(entries.get(name)) : match
   )
+}
 const translator =
   (table: Record<string, string>): Translate =>
   (key, fallback, options) =>
-    fill(table[key] ?? fallback, options as object | undefined)
+    fill(table[key] ?? fallback, options)
 const english = translator({})
 const keyOf: Translate = (key) => key
 const portuguese = translator({

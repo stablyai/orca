@@ -4,6 +4,7 @@ import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TranslationScopeContext, type Translate } from '@/i18n/use-translate'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 
 const updateBot = vi.fn()
@@ -23,13 +24,15 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 const { useBotWhoCanAsk } = await import('./use-bot-who-can-ask')
 
 // A language as the provider hands it out: a new translator identity per language, as in the app.
-const fill = (text: string, values?: object) =>
-  text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
-    values && name in values ? String((values as Record<string, unknown>)[name]) : match
+const fill = (text: string, values?: unknown): string => {
+  const entries =
+    typeof values === 'object' && values !== null ? new Map(Object.entries(values)) : null
+  return text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+    entries?.has(name) ? String(entries.get(name)) : match
   )
+}
 const language = (table: Record<string, string>): { t: Translate; intlLocale: string } => ({
-  t: ((key: string, fallback: string, options?: object) =>
-    fill(table[key] ?? fallback, options)) as Translate,
+  t: (key, fallback, options) => fill(table[key] ?? fallback, options),
   intlLocale: 'x'
 })
 const ENGLISH = language({})
@@ -44,22 +47,47 @@ const RUSSIAN = language({
   'bots.people.guestSuffix': ' (гость)'
 })
 
-const bot = { id: 'b1', name: 'Scout', hostId: 'local', members: [] } as unknown as Bot
-const service = {
+const bot: Bot = {
+  id: 'b1',
+  name: 'Scout',
+  hostId: LOCAL_EXECUTION_HOST_ID,
+  folder: 'scout',
+  folderWorkspaceId: 'folder-b1',
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: null,
+  createdAt: 0,
+  updatedAt: 0
+}
+const service: BotWhoCanAskService = {
   listed: (members: readonly BotMember[]) => [...members],
   stamp: { source: 'slack', workspaceId: 'T1' },
   max: 50,
+  search: async () => ({ ok: true, value: { members: [], complete: true } }),
+  errorMessage: (code: string) => code,
+  searchPlaceholder: 'Search',
+  peopleHeading: 'People',
+  noMatch: () => ({ title: 'No match', detail: '' }),
+  ownerId: null,
   ownerName: null,
   kind: 'slack',
   connector: 'Slack',
-  workspace: 'Acme'
-} as unknown as BotWhoCanAskService
-const kelvin = {
+  workspace: 'Acme',
+  outsiders: 'Only listed people',
+  notYet: 'Not connected'
+}
+const kelvin: BotMember = {
   id: 'U1',
   name: 'Kelvin (guest)',
   standing: 'guest',
   plainName: 'Kelvin'
-} as BotMember
+}
 
 function harness() {
   let scope = GERMAN

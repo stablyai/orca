@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BotMemberSchema, type Bot } from '../bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { ConnectorAccessRequest } from '../connector-bot-access-contract'
 import { ConnectorBotSlackMembersResponse } from '../connector-bot-slack-contract'
 import { ConnectorLinearMembersResponse } from '../connector-bot-linear-contract'
@@ -122,13 +123,25 @@ describe('standing on the wire and on disk (mixed versions, malformed values)', 
 })
 
 describe('grantAccessRequest', () => {
-  const bot = {
+  const bot: Bot = {
     id: 'b1',
+    name: 'Scout',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    folder: 'scout',
+    folderWorkspaceId: 'folder-b1',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],
     slack: { teamId: 'T1', appId: 'A1' },
     slackApps: [{ teamId: 'T1', appId: 'A1' }],
-    linear: null
-  } as unknown as Bot
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 0,
+    updatedAt: 0
+  }
   const request = (requester: object): ConnectorAccessRequest => ({
     requestId: 'r1',
     botId: 'b1',
