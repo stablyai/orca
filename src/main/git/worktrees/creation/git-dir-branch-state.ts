@@ -69,12 +69,12 @@ export async function readGitDirState(
       // Settle every read before failing, so none is left behind.
       const reads = await Promise.allSettled([
         NO_FOLLOW === undefined
-          ? readOptional(join(gitDir, 'HEAD'))
+          ? readOptional(join(gitDir, 'HEAD'), MAX_REF_BYTES)
           : readRefFile(join(gitDir, 'HEAD')),
-        readOptional(join(gitDir, 'rebase-merge', 'head-name')),
-        readOptional(join(gitDir, 'rebase-apply', 'head-name')),
-        readOptional(join(gitDir, 'rebase-merge', 'update-refs')),
-        readOptional(join(gitDir, 'BISECT_START'))
+        readOptional(join(gitDir, 'rebase-merge', 'head-name'), MAX_REF_BYTES),
+        readOptional(join(gitDir, 'rebase-apply', 'head-name'), MAX_REF_BYTES),
+        readOptional(join(gitDir, 'rebase-merge', 'update-refs'), MAX_UPDATE_REFS_BYTES),
+        readOptional(join(gitDir, 'BISECT_START'), MAX_REF_BYTES)
       ])
       const [head, rebaseMerge, rebaseApply, updateRefs, bisectStart] = reads.map((read) => {
         if (read.status === 'rejected') {
@@ -83,13 +83,9 @@ export async function readGitDirState(
         return read.value
       })
       heads.set(gitDir, normalizeHead(head))
-      for (const line of [rebaseMerge, rebaseApply, updateRefs].flatMap((text) =>
-        text.split('\n')
-      )) {
-        if (line.startsWith('refs/heads/')) {
-          reserved.add(trimGitSpace(line))
-        }
-      }
+      collectReservedRefs(rebaseMerge, reserved)
+      collectReservedRefs(rebaseApply, reserved)
+      collectReservedRefs(updateRefs, reserved)
       const bisected = trimGitSpace(bisectStart)
       if (bisected) {
         reserved.add(bisected.startsWith('refs/') ? bisected : `refs/heads/${bisected}`)
@@ -128,6 +124,26 @@ export async function readRefLink(path: string): Promise<string | undefined> {
 
 // Refs are a short line; anything larger, or not a regular file, is left to Git's listing.
 const MAX_REF_BYTES = 4096
+// `rebase-merge/update-refs` can list thousands of stacked branches, but still needs an upper bound against corrupt files.
+const MAX_UPDATE_REFS_BYTES = 16 * 1024 * 1024
+
+function collectReservedRefs(text: string, reserved: Set<string>): void {
+  if (!text) {
+    return
+  }
+  let start = 0
+  while (start < text.length) {
+    const end = text.indexOf('\n', start)
+    const sliceEnd = end === -1 ? text.length : end
+    if (text.startsWith('refs/heads/', start)) {
+      reserved.add(trimGitSpace(text.slice(start, sliceEnd)))
+    }
+    if (end === -1) {
+      break
+    }
+    start = end + 1
+  }
+}
 
 /** A ref's content; '' for a directory (`refs/heads/feature/` beside an unborn `feature` holds no ref). */
 async function readSmallRef(path: string, extraFlags = 0): Promise<string> {

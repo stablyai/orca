@@ -1,4 +1,5 @@
 import { uncRouteKey } from '../../file-access/wsl-paths'
+import { normalizeRuntimePathForLocalPlatform } from '../../file-access/cross-platform-path'
 import { classifyGitCommand } from '../commands/git-command-classification'
 import { GitAdmissionWaiterQueue } from './git-admission-waiter-queue'
 import {
@@ -14,9 +15,25 @@ import {
   type GitAdmissionRequest
 } from './git-admission-state'
 
-function routeKey(request: GitAdmissionRequest): string | null {
+function routeKey(
+  request: GitAdmissionRequest,
+  admissionClass: AdmissionClass,
+  generalCap: number
+): string | null {
   const distro = request.wslDistro?.trim().toLowerCase()
-  return distro ? `wsl:${distro}` : uncRouteKey(request.cwd)
+  if (distro) {
+    return `wsl:${distro}`
+  }
+  const unc = uncRouteKey(request.cwd)
+  if (unc) {
+    return unc
+  }
+  // Isolate local general commands on >=3-slot hosts so slow status polls in one repo leave a global slot free for others (#31117).
+  if (admissionClass !== 'general' || generalCap <= 2 || !request.cwd) {
+    return null
+  }
+  const normalizedCwd = normalizeRuntimePathForLocalPlatform(request.cwd, process.platform)
+  return normalizedCwd ? `cwd:${normalizedCwd}` : null
 }
 
 export class GitAdmissionScheduler {
@@ -94,7 +111,7 @@ export class GitAdmissionScheduler {
     const admissionClass =
       request.admissionClass ??
       (classifyGitCommand(request.args) === 'network' ? 'network' : 'general')
-    const route = routeKey(request)
+    const route = routeKey(request, admissionClass, this.config.generalCap)
     const keys: string[] = [admissionClass]
     if (route) {
       keys.push(`route:${admissionClass}:${route}`)
@@ -111,23 +128,28 @@ export class GitAdmissionScheduler {
       return budget
     }
     const isRoute = key.startsWith('route:')
+    const isLocalGeneralRoute = key.startsWith('route:general:cwd:')
     const isNetwork = key === 'network'
     const isCheckout = key === 'checkout'
     budget = {
-      baseCapacity: isRoute
-        ? this.config.routeCap
-        : isNetwork
-          ? this.config.networkCap
-          : isCheckout
-            ? this.config.checkoutCap
-            : this.config.generalCap,
-      headroomCapacity: isRoute
-        ? this.config.routeHeadroom
-        : isNetwork
-          ? this.config.networkHeadroom
-          : isCheckout
-            ? this.config.checkoutHeadroom
-            : this.config.generalHeadroom,
+      baseCapacity: isLocalGeneralRoute
+        ? Math.max(2, this.config.generalCap - 1)
+        : isRoute
+          ? this.config.routeCap
+          : isNetwork
+            ? this.config.networkCap
+            : isCheckout
+              ? this.config.checkoutCap
+              : this.config.generalCap,
+      headroomCapacity: isLocalGeneralRoute
+        ? this.config.generalHeadroom
+        : isRoute
+          ? this.config.routeHeadroom
+          : isNetwork
+            ? this.config.networkHeadroom
+            : isCheckout
+              ? this.config.checkoutHeadroom
+              : this.config.generalHeadroom,
       baseUsed: 0,
       headroomUsed: 0
     }
