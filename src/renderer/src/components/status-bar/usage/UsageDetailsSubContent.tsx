@@ -18,6 +18,7 @@ import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewP
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
 import { hasUsageDetailsChart } from './usage-details-readings-fallback'
+import { UsageEmptyChart } from './UsageTrendChart'
 import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -77,15 +78,19 @@ function AgentRingsRow({
         <div className="flex h-[150px] items-center justify-center">
           <Tooltip>
             <TooltipTrigger asChild>
-              <div className="cursor-default">
-                <PooledUsageRing
-                  pool={null}
-                  display={display}
-                  size={140}
-                  failed={failed}
-                  pulse={loading}
-                  ariaLabel={`${section.name}: ${tip}`}
-                />
+              <div className={cn('cursor-default', view !== 'ring' && 'w-full')}>
+                {view === 'ring' ? (
+                  <PooledUsageRing
+                    pool={null}
+                    display={display}
+                    size={140}
+                    failed={failed}
+                    pulse={loading}
+                    ariaLabel={`${section.name}: ${tip}`}
+                  />
+                ) : (
+                  <UsageEmptyChart pulse={loading} ariaLabel={`${section.name}: ${tip}`} />
+                )}
               </div>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8}>
