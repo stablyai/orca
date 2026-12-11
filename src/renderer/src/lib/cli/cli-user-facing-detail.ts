@@ -163,7 +163,7 @@ const KNOWN_CLI_DETAILS: {
 ]
 
 function stripElectronInvokePrefix(raw: string): string {
-  const match = raw.match(/Error invoking remote method '[^']+': Error:\s*(.+)$/s)
+  const match = raw.match(/Error invoking remote method '[^']+': [A-Za-z_$][\w$]*:\s*(.+)$/s)
   return match?.[1]?.trim() || raw
 }
 

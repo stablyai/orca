@@ -32,7 +32,7 @@ describe('formatCliUserFacingDetail', () => {
     ).toBe('WSL（Ubuntu）未在時限內回應。它可能仍在啟動中；請重新整理後再試一次。')
     expect(
       formatCliUserFacingDetail(
-        'WSL (Ubuntu) did not respond in time. It may still be starting; try again.'
+        "Error invoking remote method 'cli:installWsl': WslCliUnreachableError: WSL (Ubuntu) did not respond in time. It may still be starting; try again."
       )
     ).toBe('WSL（Ubuntu）未在時限內回應。它可能仍在啟動中；請再試一次。')
     expect(formatCliUserFacingDetail('Unknown CLI status detail')).toBe('Unknown CLI status detail')
