@@ -1699,7 +1699,12 @@
           "wrap": "kaydırma",
           "markdown": "Markdown",
           "long_lines": "uzun satırlar",
-          "auto_save": "otomatik kaydetme"
+          "auto_save": "otomatik kaydetme",
+          "startup": "başlangıç",
+          "login": "oturum açma",
+          "boot": "açılış",
+          "autostart": "otomatik başlat",
+          "minimized": "küçültülmüş"
         }
       },
       "folder": {
@@ -1794,6 +1799,25 @@
         "keywordRunOn": "şurada çalıştır",
         "keywordServer": "sunucu",
         "title": "Yeni worktree'ler için varsayılan sunucu"
+      },
+      "startup": {
+        "title": "Başlangıç",
+        "launchAtLogin": {
+          "title": "Oturum açıldığında Orca’yı başlat",
+          "description": "Bilgisayarınızda oturum açtığınızda Orca’yı otomatik olarak aç."
+        },
+        "startMinimized": {
+          "title": "Oturum açıldığında simge durumunda başlat",
+          "description": "Oturum açıldığında Orca’yı gizli veya simge durumunda başlat.",
+          "descriptionWindows": "Orca oturum açıldığında başladığında ana pencereyi sistem tepsisinde gizli tut.",
+          "descriptionMac": "Orca oturum açıldığında başladığında ana pencereyi menü çubuğunda ve Dock’ta gizli tut.",
+          "descriptionLinux": "Oturum açıldığında Orca’yı görev çubuğuna küçültülmüş olarak başlat."
+        },
+        "unavailableUnpackaged": "Yüklü masaüstü uygulamasında kullanılabilir.",
+        "unavailableUnsupportedPlatform": "Oturum açıldığında başlatma bu platformda desteklenmiyor.",
+        "loadError": "Oturum açma başlangıç ayarları okunamadı.",
+        "saveError": "Oturum açma başlangıç ayarları güncellenemedi.",
+        "retry": "Yeniden dene"
       }
     },
     "updateDelay": {

@@ -733,7 +733,12 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
-          "aboutTitle": "バージョン情報"
+          "aboutTitle": "バージョン情報",
+          "startup": "スタートアップ",
+          "login": "ログイン",
+          "boot": "起動",
+          "autostart": "自動起動",
+          "minimized": "最小化"
         }
       },
       "cli": {
@@ -806,6 +811,25 @@
         "keywordRunOn": "実行先",
         "keywordServer": "サーバー",
         "title": "新しいワークツリーのデフォルトホスト"
+      },
+      "startup": {
+        "title": "起動",
+        "launchAtLogin": {
+          "title": "ログイン時に Orca を起動",
+          "description": "コンピューターにログインしたときに Orca を自動で開きます。"
+        },
+        "startMinimized": {
+          "title": "ログイン時に最小化して起動",
+          "description": "ログイン時の起動でメインウィンドウを非表示または最小化します。",
+          "descriptionWindows": "ログイン時の起動でメインウィンドウをシステムトレイに隠します。",
+          "descriptionMac": "ログイン時の起動でメインウィンドウをメニューバーと Dock に隠します。",
+          "descriptionLinux": "ログイン時の起動で Orca をタスクバーに最小化します。"
+        },
+        "unavailableUnpackaged": "インストール済みのデスクトップアプリで利用できます。",
+        "unavailableUnsupportedPlatform": "このプラットフォームではログイン時の起動に対応していません。",
+        "loadError": "ログイン起動設定を読み込めませんでした。",
+        "saveError": "ログイン起動設定を更新できませんでした。",
+        "retry": "再試行"
       }
     },
     "openInApp": {

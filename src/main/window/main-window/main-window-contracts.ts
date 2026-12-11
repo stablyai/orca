@@ -15,7 +15,7 @@ export type MainWindowLoadObserver = {
 
 export type MainWindowOpenOptions = Pick<
   CreateMainWindowOptions,
-  'revealOnDidFinishLoad' | 'revealInBackground'
+  'revealOnDidFinishLoad' | 'revealInBackground' | 'startMinimized'
 > & { loadObserver?: MainWindowLoadObserver }
 
 export type CreateMainWindowOptions = {
@@ -50,6 +50,8 @@ export type CreateMainWindowOptions = {
   revealOnDidFinishLoad?: boolean
   /** Show without taking the foreground: `orca open` asked, not the user. */
   revealInBackground?: boolean
+  /** Login-item minimized launch: keep hidden in tray/menu bar (or minimized on Linux). */
+  startMinimized?: boolean
   title?: string
   getKeybindings?: () => KeybindingOverrides | undefined
   /** Published with the `getKeybindings` map; absent = floating chords stay with the page. */

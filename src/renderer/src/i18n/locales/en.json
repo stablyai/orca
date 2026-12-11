@@ -1693,7 +1693,12 @@
           "indentation": "indentation",
           "long_lines": "long lines",
           "about": "about",
-          "aboutTitle": "About"
+          "aboutTitle": "About",
+          "startup": "startup",
+          "login": "login",
+          "boot": "boot",
+          "autostart": "autostart",
+          "minimized": "minimized"
         }
       },
       "cli": {
@@ -1769,6 +1774,25 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "startup": {
+        "title": "Startup",
+        "launchAtLogin": {
+          "title": "Launch Orca at login",
+          "description": "Automatically open Orca when you sign in to your computer."
+        },
+        "startMinimized": {
+          "title": "Start minimized at login",
+          "description": "Start Orca hidden or minimized when it launches at login.",
+          "descriptionWindows": "Keep the main window hidden in the system tray when Orca launches at login.",
+          "descriptionMac": "Keep the main window hidden in the menu bar and Dock when Orca launches at login.",
+          "descriptionLinux": "Start Orca minimized to the taskbar when it launches at login."
+        },
+        "unavailableUnpackaged": "Available in the installed desktop app.",
+        "unavailableUnsupportedPlatform": "Launch at login is not supported on this platform.",
+        "loadError": "Could not read login startup settings.",
+        "saveError": "Could not update login startup settings.",
+        "retry": "Retry"
       }
     },
     "openInApp": {

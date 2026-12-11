@@ -1446,7 +1446,12 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
-          "aboutTitle": "Info"
+          "aboutTitle": "Info",
+          "startup": "Autostart",
+          "login": "Anmeldung",
+          "boot": "Systemstart",
+          "autostart": "automatisch starten",
+          "minimized": "minimiert"
         }
       },
       "cli": {
@@ -1515,6 +1520,25 @@
         "keywordRunOn": "ausführen auf",
         "keywordServer": "Server",
         "title": "Standard-Host für neue Worktrees"
+      },
+      "startup": {
+        "title": "Systemstart",
+        "launchAtLogin": {
+          "title": "Orca bei der Anmeldung starten",
+          "description": "Orca automatisch öffnen, wenn du dich am Computer anmeldest."
+        },
+        "startMinimized": {
+          "title": "Bei der Anmeldung minimiert starten",
+          "description": "Orca beim Anmeldestart ausgeblendet oder minimiert starten.",
+          "descriptionWindows": "Hauptfenster beim Start nach der Anmeldung im Infobereich ausgeblendet halten.",
+          "descriptionMac": "Hauptfenster beim Start nach der Anmeldung in der Menüleiste und im Dock ausgeblendet halten.",
+          "descriptionLinux": "Orca beim Start nach der Anmeldung minimiert in der Taskleiste starten."
+        },
+        "unavailableUnpackaged": "In der installierten Desktop-App verfügbar.",
+        "unavailableUnsupportedPlatform": "Start bei der Anmeldung wird auf dieser Plattform nicht unterstützt.",
+        "loadError": "Starteinstellungen konnten nicht gelesen werden.",
+        "saveError": "Starteinstellungen konnten nicht aktualisiert werden.",
+        "retry": "Erneut versuchen"
       }
     },
     "openInApp": {

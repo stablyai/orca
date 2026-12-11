@@ -20,6 +20,7 @@ export function installMainWindowStateLifecycle(args: {
   mainWindow: BrowserWindow
   revealOnDidFinishLoad: boolean
   revealInBackground?: boolean
+  startMinimized?: boolean
   savedMaximized: boolean
   savedFullScreen: boolean
   nativeSettings: NativeSettingsProjection | null
@@ -28,6 +29,7 @@ export function installMainWindowStateLifecycle(args: {
     mainWindow,
     revealOnDidFinishLoad,
     revealInBackground = false,
+    startMinimized = false,
     savedMaximized,
     savedFullScreen,
     nativeSettings
@@ -46,7 +48,7 @@ export function installMainWindowStateLifecycle(args: {
   // Set while a macOS fullscreen restore waits for a focus that can take it.
   let pendingFullScreenRestore: (() => void) | null = null
   let initialRevealFallbackTimer: ReturnType<typeof setTimeout> | null =
-    process.platform === 'win32' || process.platform === 'linux'
+    (process.platform === 'win32' && !startMinimized) || process.platform === 'linux'
       ? setTimeout(() => {
           // GPU failures can suppress ready-to-show forever on Windows/Linux; reveal the only window via fallback (#8421).
           initialRevealFallbackTimer = null
@@ -75,6 +77,14 @@ export function installMainWindowStateLifecycle(args: {
 
     // Keep headless E2E off screen; Playwright uses CDP.
     if (isWindowlessLaunch()) {
+      return
+    }
+    if (startMinimized) {
+      // Windows/macOS keep the window hidden behind the tray/menu bar (and Dock); Linux has no tray so minimize to the taskbar.
+      if (process.platform === 'linux') {
+        mainWindow.showInactive()
+        mainWindow.minimize()
+      }
       return
     }
     if (revealInBackground) {

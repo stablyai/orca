@@ -1355,7 +1355,12 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
-          "aboutTitle": "Acerca de"
+          "aboutTitle": "Acerca de",
+          "startup": "inicio",
+          "login": "inicio de sesión",
+          "boot": "arranque",
+          "autostart": "inicio automático",
+          "minimized": "minimizado"
         }
       },
       "cli": {
@@ -1424,6 +1429,25 @@
         "keywordRunOn": "ejecutar en",
         "keywordServer": "servidor",
         "title": "Host predeterminado para nuevos worktrees"
+      },
+      "startup": {
+        "title": "Inicio",
+        "launchAtLogin": {
+          "title": "Iniciar Orca al iniciar sesión",
+          "description": "Abre Orca automáticamente cuando inicias sesión en el equipo."
+        },
+        "startMinimized": {
+          "title": "Iniciar minimizado al iniciar sesión",
+          "description": "Inicia Orca oculto o minimizado al abrirse al iniciar sesión.",
+          "descriptionWindows": "Mantén la ventana principal oculta en la bandeja del sistema cuando Orca se abra al iniciar sesión.",
+          "descriptionMac": "Mantén la ventana principal oculta en la barra de menús y el Dock cuando Orca se abra al iniciar sesión.",
+          "descriptionLinux": "Inicia Orca minimizado en la barra de tareas cuando se abra al iniciar sesión."
+        },
+        "unavailableUnpackaged": "Disponible en la aplicación de escritorio instalada.",
+        "unavailableUnsupportedPlatform": "El inicio al iniciar sesión no es compatible con esta plataforma.",
+        "loadError": "No se pudieron leer los ajustes de inicio al iniciar sesión.",
+        "saveError": "No se pudieron actualizar los ajustes de inicio al iniciar sesión.",
+        "retry": "Reintentar"
       }
     },
     "openInApp": {

@@ -227,6 +227,7 @@ export function createMainWindow(
     mainWindow,
     revealOnDidFinishLoad: opts?.revealOnDidFinishLoad === true,
     revealInBackground: opts?.revealInBackground,
+    startMinimized: opts?.startMinimized,
     savedMaximized,
     savedFullScreen,
     nativeSettings

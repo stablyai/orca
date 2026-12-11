@@ -1767,7 +1767,12 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
-          "aboutTitle": "À propos"
+          "aboutTitle": "À propos",
+          "startup": "démarrage",
+          "login": "connexion",
+          "boot": "ouverture de session",
+          "autostart": "lancement automatique",
+          "minimized": "réduit"
         }
       },
       "cli": {
@@ -1840,6 +1845,25 @@
         "keywordRunOn": "exécuter sur",
         "keywordServer": "serveur",
         "title": "Hôte par défaut pour les nouveaux worktrees"
+      },
+      "startup": {
+        "title": "Démarrage",
+        "launchAtLogin": {
+          "title": "Lancer Orca à la connexion",
+          "description": "Ouvrir automatiquement Orca lorsque vous vous connectez à votre ordinateur."
+        },
+        "startMinimized": {
+          "title": "Démarrer réduit à la connexion",
+          "description": "Lancer Orca masqué ou réduit lors du démarrage à la connexion.",
+          "descriptionWindows": "Garder la fenêtre principale masquée dans la zone de notification lorsqu’Orca démarre à la connexion.",
+          "descriptionMac": "Garder la fenêtre principale masquée dans la barre des menus et le Dock lorsqu’Orca démarre à la connexion.",
+          "descriptionLinux": "Démarrer Orca réduit dans la barre des tâches lors de son lancement à la connexion."
+        },
+        "unavailableUnpackaged": "Disponible dans l’application de bureau installée.",
+        "unavailableUnsupportedPlatform": "Le lancement à la connexion n’est pas pris en charge sur cette plateforme.",
+        "loadError": "Impossible de lire les paramètres de démarrage à la connexion.",
+        "saveError": "Impossible de mettre à jour les paramètres de démarrage à la connexion.",
+        "retry": "Réessayer"
       }
     },
     "openInApp": {

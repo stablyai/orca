@@ -1,6 +1,7 @@
 import { getAutomaticUpdatesSettingCopy } from '../updates/automatic-updates-copy'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
+import { getGeneralStartupSearchEntries } from './general-startup-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
 import { GENERAL_SETTING_ANCHORS, generalSetting } from './general-setting-anchors'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -217,17 +218,20 @@ export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() => [
 type GeneralPaneSearchOptions = {
   includeProjectRuntime?: boolean
   includeDefaultWorktreeHost?: boolean
+  includeStartup?: boolean
 }
 
 export function getGeneralPaneSearchEntries(
   options: GeneralPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
+  const includeStartup = options.includeStartup ?? !isWebClientLocation()
   return [
     ...getGeneralWorkspaceSearchEntries(),
     ...(isWebClientLocation() || options.includeDefaultWorktreeHost === false
       ? []
       : [getDefaultWorktreeHostSearchEntry()]),
     ...getGeneralNavigationSearchEntries(),
+    ...(includeStartup ? Object.values(getGeneralStartupSearchEntries()) : []),
     ...Object.values(getGeneralConfirmationSearchEntries()),
     ...getGeneralDestinationSearchEntries(),
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),

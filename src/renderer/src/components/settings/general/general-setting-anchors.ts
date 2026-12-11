@@ -2,6 +2,9 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import type { GeneralSubPage } from './general-sub-pages'
 
 export const GENERAL_SETTING_ANCHORS = {
+  startup: 'general-startup',
+  launchAtLogin: 'general-launch-at-login',
+  startMinimizedAtLogin: 'general-start-minimized-at-login',
   folder: 'general-workspace-folder',
   nesting: 'general-workspace-nesting',
   worktrees: 'general-global-worktree-visibility',
@@ -43,6 +46,9 @@ export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage,
 ]
 
 export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> = {
+  [GENERAL_SETTING_ANCHORS.startup]: null,
+  [GENERAL_SETTING_ANCHORS.launchAtLogin]: null,
+  [GENERAL_SETTING_ANCHORS.startMinimizedAtLogin]: null,
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',
   [GENERAL_SETTING_ANCHORS.nesting]: 'folder',
   [GENERAL_SETTING_ANCHORS.worktrees]: 'worktrees',

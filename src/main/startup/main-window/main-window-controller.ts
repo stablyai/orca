@@ -54,6 +54,7 @@ import {
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
+import { shouldStartMainWindowMinimized } from '../../window/desktop-integration/app-launch-at-login'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
@@ -64,6 +65,11 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const revealInBackground =
     options.revealInBackground ??
     (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
+  const startMinimized =
+    options.startMinimized ??
+    (!state.hasOpenedMainWindow &&
+      !state.isServeMode &&
+      (await shouldStartMainWindowMinimized(process.argv)))
   const backendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
   const keybindings = backendOwned
     ? null
@@ -159,6 +165,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
+    startMinimized,
     title: state.devInstanceIdentity?.name ?? app.name,
     getKeybindings: () => keybindings?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
@@ -211,6 +218,11 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   // Before any await: no show (or fallback reveal) can fire before these listeners attach.
   trackMainWindowShown(window)
   state.hasOpenedMainWindow = true
+  // Hidden login launches need the tray/menu bar right away instead of waiting for ready-to-show or the 12s fallback.
+  if (startMinimized && (process.platform === 'win32' || process.platform === 'darwin')) {
+    clearTimeout(trayCreateFallback)
+    createTray()
+  }
   window.on('closed', () => {
     if (state.mainWindow === window) {
       state.mainWindow = null
