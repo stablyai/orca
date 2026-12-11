@@ -34,25 +34,6 @@ async function statWatcherEventPath(eventPath: string, signal?: AbortSignal): Pr
   }
 }
 
-async function mapWatcherEvent(
-  event: ParcelWatcherEvent,
-  includeDirectoryMetadata: boolean,
-  signal?: AbortSignal
-): Promise<WatcherProcessEvent> {
-  signal?.throwIfAborted()
-  if (!includeDirectoryMetadata || event.type === 'delete') {
-    return { type: event.type, path: event.path }
-  }
-  let isDirectory = false
-  try {
-    isDirectory = await statWatcherEventPath(event.path, signal)
-  } catch {
-    signal?.throwIfAborted()
-    // Vanished paths still need parent invalidation; unknown metadata remains file-like.
-  }
-  return { type: event.type, path: event.path, isDirectory }
-}
-
 export async function prepareWatcherProcessEvents(
   events: readonly ParcelWatcherEvent[],
   delivery: WatcherProcessDeliveryOptions | undefined,
@@ -65,8 +46,38 @@ export async function prepareWatcherProcessEvents(
   if (delivery?.includeDirectoryMetadata !== true) {
     return events.map((event) => ({ type: event.type, path: event.path }))
   }
-  return mapWithConcurrency(events, DIRECTORY_STAT_CONCURRENCY, (event) =>
-    mapWatcherEvent(event, true, signal)
+  // Coalesce duplicate paths in a batch and skip stat() when the path's final event is a delete (#37020).
+  const finalTypeByPath = new Map<string, ParcelWatcherEvent['type']>()
+  for (const event of events) {
+    finalTypeByPath.set(event.path, event.type)
+  }
+  const pathsToStat: string[] = []
+  for (const [eventPath, finalType] of finalTypeByPath) {
+    if (finalType !== 'delete') {
+      pathsToStat.push(eventPath)
+    }
+  }
+  const isDirectoryByPath = new Map<string, boolean>()
+  await mapWithConcurrency(pathsToStat, DIRECTORY_STAT_CONCURRENCY, async (eventPath) => {
+    signal?.throwIfAborted()
+    let isDirectory = false
+    try {
+      isDirectory = await statWatcherEventPath(eventPath, signal)
+    } catch {
+      signal?.throwIfAborted()
+      // Vanished paths still need parent invalidation; unknown metadata remains file-like.
+    }
+    isDirectoryByPath.set(eventPath, isDirectory)
+  })
+  signal?.throwIfAborted()
+  return events.map((event) =>
+    event.type === 'delete'
+      ? { type: event.type, path: event.path }
+      : {
+          type: event.type,
+          path: event.path,
+          isDirectory: isDirectoryByPath.get(event.path) ?? false
+        }
   )
 }
 

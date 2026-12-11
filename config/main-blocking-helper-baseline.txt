@@ -1238,7 +1238,7 @@
 2 src/main/ssh/authentication/ssh2-credential-fallback.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
 3 src/main/ssh/config/ssh-config-host-picker.ts
-6 src/main/ssh/config/ssh-config-include-expander.ts
+5 src/main/ssh/config/ssh-config-include-expander.ts
 2 src/main/ssh/config/ssh-config-parser.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
