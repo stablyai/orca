@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   revealWorkspace: vi.fn(() => true),
   activateChatTab: vi.fn(() => false),
   openChat: vi.fn(async () => true),
+  cancelOpen: vi.fn(),
   focusPane: vi.fn()
 }))
 
@@ -21,6 +22,9 @@ vi.mock('@/lib/agent-session/structured-agent-session-tab-activation', () => ({
 }))
 vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
   activateAiVaultStructuredSession: mocks.openChat
+}))
+vi.mock('@/lib/agent-session/open/chat-open-intent', () => ({
+  cancelPendingChatOpen: mocks.cancelOpen
 }))
 vi.mock('@/lib/workspace/tabs/activate-tab-and-focus-pane', () => ({
   activateTabAndFocusPane: mocks.focusPane
@@ -83,5 +87,15 @@ describe('selectThread', () => {
     expect(mocks.revealWorkspace).toHaveBeenCalled()
     expect(mocks.openChat).not.toHaveBeenCalled()
     expect(mocks.focusPane).not.toHaveBeenCalled()
+  })
+
+  it('cancels a pending chat open from an earlier row before activating this one', () => {
+    mocks.activateChatTab.mockReturnValueOnce(true)
+    selectThread(thread(chatPaneKey('chat-2'), 'structured-agent-session-chat-2'))
+
+    expect(mocks.cancelOpen).toHaveBeenCalled()
+    expect(mocks.cancelOpen.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.activateChatTab.mock.invocationCallOrder[0]
+    )
   })
 })
