@@ -2978,6 +2978,18 @@
           "startup": "啟動"
         }
       }
+    },
+    "recoverServer": {
+      "errors": {
+        "busy": "此主機目前正由更新、回復舊版或復原作業鎖定中；請待其完成後再試一次。",
+        "noActivatedServer": "此主機尚未啟用 Orca 伺服器。",
+        "chatsRunning": "此伺服器上有執行中的聊天。請先關閉再重新啟動伺服器。",
+        "unverifiedRunningChats": "Orca 無法確認伺服器上是否沒有執行中的聊天。請待主機回應後再重試。",
+        "terminalCountStale": "在停止前終端機計數已過期。請再次重新啟動。",
+        "daemonKeptRunning": "此主機上的 Orca 伺服器已重新啟動，但停止時仍有終端機開啟，因此其終端機常駐程式持續執行，終端機可能仍無法存取區域網路。",
+        "stoppedButDidNotStart": "此主機上的 Orca 伺服器已停止但未能重新啟動（{{outcome}}）；請重新連線以啟動。",
+        "restartedEndedSshSession": "此主機上的 Orca 伺服器已重新啟動，但其終端機仍屬於已結束的 SSH 工作階段：其終端機常駐程式仍在執行，或此連線每次執行命令都會開啟新的 SSH 工作階段。如果此主機的 SSH 連線重複使用已關閉，請將其開啟後再重新啟動。"
+      }
     }
   },
   "menu": {
@@ -26974,7 +26986,10 @@
       "invalidResultsSkipped_one": "已跳過代理程式工作階段歷史中的 {{count}} 筆無效結果項目。"
     },
     "sessionAccount": "帳戶",
-    "sessionAccountUnknown": "未知"
+    "sessionAccountUnknown": "未知",
+    "errors": {
+      "runtimeHostsUnavailable": "無法使用執行環境主機。"
+    }
   },
   "common": {
     "new": "新增",
@@ -33054,6 +33069,24 @@
         "addAccount": "新增其他帳戶",
         "caption": "{{bot}} 可以使用的帳戶",
         "save": "儲存"
+      },
+      "setup": {
+        "unwatchableDownloads": "Orca 無法監看你的下載資料夾。請改為手動新增檔案。",
+        "teamFileTooLarge": "此檔案過大，無法作為你團隊的 Google 應用程式檔案。",
+        "stoppedWatching": "已停止監看下載資料夾。"
+      },
+      "callback": {
+        "signedIn": "已登入 Google",
+        "failed": "無法登入 Google",
+        "cancelled": "Google 登入已取消",
+        "returnToFinish": "請返回 Orca 完成操作。",
+        "notThisSignIn": "該網址並非來自 Orca 剛在這部電腦上啟動的 Google 登入。請在 Orca 中重新開始。",
+        "refusedAccessDenied": "Google 登入已取消，或存取未獲允許。",
+        "refusedAdminPolicy": "你公司的 Google 管理員已封鎖此應用程式。請要求他們允許存取。",
+        "refusedOrgInternal": "此 Google 應用程式僅限所屬公司使用。請使用該公司的帳戶登入。",
+        "pasteWholeAddress": "該網址並非來自 Orca 剛在這部電腦上啟動的 Google 登入。請在 Orca 中重新開始。請貼上瀏覽器中的完整網址。",
+        "refusedOther": "Google 拒絕此次登入（{{reason}}）。",
+        "notForThisOrca": "這次登入不是從這裡的 Orca 發起的。請返回 Orca 再試一次。"
       }
     },
     "notices": {
@@ -33477,6 +33510,12 @@
         "diagnosticsFailed": "無法匯出 {{service}} 診斷資訊。",
         "diagnosticsCopyFailed": "無法將診斷資訊複製到剪貼簿",
         "removeFailed": "無法移除 {{service}}。請再試一次。"
+      }
+    },
+    "toolOauth": {
+      "callback": {
+        "denied": "存取未獲允許。你可以關閉此分頁。",
+        "expired": "此次登入已過期。請在 Orca 中重新開始。"
       }
     }
   },
@@ -34117,6 +34156,47 @@
       "detail": "請重新開啟 Orca 以完成。",
       "switchedTitle": "已切換設定檔",
       "movedTitle": "已移動專案"
+    },
+    "auth": {
+      "errors": {
+        "differentAccount": "已儲存的登入憑證屬於不同的 Orca 帳戶。請重新登入。"
+      }
+    },
+    "session": {
+      "errors": {
+        "unsupportedFormat": "不支援的工作階段格式。",
+        "savedByHeadlessServer": "此 Orca 帳戶登入是由 Orca 無介面伺服器儲存的。請在這裡重新登入。",
+        "savedByDesktopApp": "此 Orca 帳戶登入是由 Orca 應用程式儲存的。請在此伺服器上重新登入。",
+        "osEncryptionUnavailable": "無法使用作業系統支援的加密功能。",
+        "invalidSavedSession": "已儲存的工作階段無效。",
+        "unsafeFormat": "不安全的工作階段格式。",
+        "readFailed": "無法讀取已儲存的 Orca 帳戶工作階段：讀取失敗。",
+        "decryptFailed": "無法解密已儲存的 Orca 帳戶工作階段。"
+      }
+    }
+  },
+  "auth": {
+    "callback": {
+      "couldNotSignIn": "無法登入",
+      "returnAndTryAgain": "請返回 Orca 再試一次。",
+      "closeTabReturnOrca": "你可以關閉此分頁並返回 Orca。",
+      "nothingToFinish": "這裡沒有待完成的操作。請返回 Orca。",
+      "notForThisOrca": "這次登入不是從這裡的 Orca 發起的。請返回 Orca 再試一次。",
+      "stoppedWaiting": "Orca 已停止等待此次登入。請返回 Orca 重新登入。",
+      "alreadyReturned": "已收到這次登入的回應。請返回 Orca。",
+      "htmlLang": "zh-Hant",
+      "closeTabReturnApp": "你可以關閉此分頁並返回應用程式。",
+      "orcaCancelled": "Orca 登入已取消",
+      "orcaFailed": "Orca 無法完成登入",
+      "tryAgainWithError": "請返回 Orca 再試一次。（{{error}}）",
+      "invalidOrcaResponse": "Orca 登入回應無效。",
+      "orcaCancelledMessage": "Orca 登入已取消。",
+      "orcaFailedTryAgain": "Orca 登入失敗。請返回 Orca 再試一次。"
+    }
+  },
+  "connectors": {
+    "callback": {
+      "signedInToSource": "已登入 {{source}}"
     }
   }
 }
