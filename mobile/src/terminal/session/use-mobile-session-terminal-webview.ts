@@ -56,18 +56,18 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   const orderedInputSupported = useRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
   const inputSender = useRef(new MobileTerminalInputSender()).current
   useEffect(() => {
-    const unsubscribe = client?.onStateChange((state) => {
-      if (state !== 'connected') {
-        inputSender.cancelAll()
-      }
-    })
-    const unpath = client?.onConnectionPathChange?.(() => inputSender.cancelAll())
+    const cancelAll = () => {
+      inputSender.cancelAll()
+      terminalRefs.current.forEach((ref) => ref.resetPredictiveEcho?.())
+    }
+    const unsubscribe = client?.onStateChange((state) => state !== 'connected' && cancelAll())
+    const unpath = client?.onConnectionPathChange?.(cancelAll)
     return () => {
       unsubscribe?.()
       unpath?.()
-      inputSender.cancelAll()
+      cancelAll()
     }
-  }, [client, hostId, worktreeId, inputSender])
+  }, [client, hostId, worktreeId, inputSender, terminalRefs])
   const sendTerminalOrderedInput = useCallback(
     (
       rpc: Parameters<typeof terminalInputSend.request>[0],
