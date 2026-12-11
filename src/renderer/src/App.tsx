@@ -1,19 +1,14 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
-import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-prompts/browser-webauthn-account-dialog'
-import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
-import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
 import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
-import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
-import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
-import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
@@ -44,14 +39,25 @@ import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
 import { useWindowVisibilityEffects } from './app-shell/chrome/use-window-visibility-effects'
-import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWindowStatePublisher'
-import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSshTerminalPanels'
-import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
-import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
+
+const loadDeferredOverlays = () => import('./app-shell/AppDeferredOverlays')
+const AppDeferredConfirmationPrompts = lazy(() =>
+  loadDeferredOverlays().then((m) => ({ default: m.AppDeferredConfirmationPrompts }))
+)
+const AppDeferredBrowserDialogs = lazy(() =>
+  loadDeferredOverlays().then((m) => ({ default: m.AppDeferredBrowserDialogs }))
+)
+const AppDeferredRootDialogs = lazy(() =>
+  loadDeferredOverlays().then((m) => ({ default: m.AppDeferredRootDialogs }))
+)
+const ManagedSignInGate = lazy(() =>
+  import('./components/orca-profiles/ManagedSignInGate').then((m) => ({
+    default: m.ManagedSignInGate
+  }))
+)
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
@@ -133,29 +139,30 @@ function App(): React.JSX.Element {
     >
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <Suspense fallback={null}>
+            <ManagedSignInGate />
+          </Suspense>
         ) : (
           <>
             <ConfirmationDialogProvider>
-              <BrowserPagePrompts />
-              <AddToChatPointMenuHost />
+              <Suspense fallback={null}>
+                <AppDeferredConfirmationPrompts />
+              </Suspense>
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
                 {showsDockBadge && (
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
-                <SpaceWindowStatePublisher />
                 <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
                 />
-                <BrowserWebAuthnAccountDialog />
-                <BrowserExtensionInstallDialog />
+                <Suspense fallback={null}>
+                  <AppDeferredBrowserDialogs />
+                </Suspense>
               </LinkRoutingPreferenceDialogProvider>
             </ConfirmationDialogProvider>
-            <PlainSshTerminalPanels />
-            <PluginShotReplayMount />
             <PluginUpdateReviewHost />
           </>
         )}
@@ -167,11 +174,9 @@ function App(): React.JSX.Element {
       {!managedAuthBlocked && (
         <>
           <SkillFreshnessNudge />
-          {/* One account-link confirm at a time, over whatever screen the owner is on. */}
-          <WorktreeBaseFallbackDialog />
-          <AccountSwitchDialog agent="claude" />
-          <AccountSwitchDialog agent="antigravity" />
-          <PinnedTabCloseDialog />
+          <Suspense fallback={null}>
+            <AppDeferredRootDialogs />
+          </Suspense>
           <RunningTerminalCloseDialog />
           {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
           <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
