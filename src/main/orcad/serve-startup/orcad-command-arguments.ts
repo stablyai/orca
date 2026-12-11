@@ -31,6 +31,7 @@ Options:
   --recipe-json            Print only the VM recipe line; requires --project-root.
   --project-root <dir>     Existing absolute project directory for --recipe-json.
   --web-client-root <dir>  Serve the browser client from this directory (holds web-index.html).
+  --version, -v            Print the server version and exit without starting the server.
   --help, -h               Print this text and exit without starting the server.
   --reclaim-stale-lock [--yes]
                            Without starting the server, check whether this data root's
@@ -41,7 +42,7 @@ Environment:
   ORCA_USER_DATA           Data directory for this instance's profile and state.
 `
 
-type OrcadCommandArguments = OrcadOptions & { help?: boolean }
+type OrcadCommandArguments = OrcadOptions & { help?: boolean; version?: boolean }
 
 /** Value-taking flags consume the next token even if it resembles another flag. */
 export function parseArgs(argv: string[]): OrcadCommandArguments {
@@ -50,9 +51,11 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') {
       options.help = true
+    } else if (arg === '--version' || arg === '-v') {
+      options.version = true
     } else if (arg === '--port') {
       const raw = argv[i + 1]
-      const port = Number(raw)
+      const port = raw !== undefined && raw.trim().length > 0 ? Number(raw) : Number.NaN
       if (!Number.isInteger(port) || port < 0 || port > 65535) {
         throw new Error(`--port expects an integer 0-65535, got ${raw ?? "''"}`)
       }

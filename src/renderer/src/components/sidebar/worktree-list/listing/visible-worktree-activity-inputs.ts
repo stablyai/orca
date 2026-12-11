@@ -7,6 +7,7 @@ import {
   type StructuredTab
 } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
+import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 
 export type TerminalActivityTab = Pick<TerminalTab, 'id'>
@@ -47,6 +48,7 @@ const structuredChatWorktreeIds = new WeakMap<
   readonly StructuredTab[],
   WeakMap<StructuredChatSleptAtByPaneKey, ReadonlySet<string>>
 >()
+let lastStructuredChatWorktreeIds: ReadonlySet<string> = EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
 
 /** Only explicit Sleep marks rest a structured chat; idle child teardown or restart must not hide its workspace. */
 export function getWorktreeIdsWithStructuredChat(
@@ -62,11 +64,19 @@ export function getWorktreeIdsWithStructuredChat(
   if (cached) {
     return cached
   }
-  const worktreeIds = new Set(
-    chats
-      .filter((tab) => structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null)
-      .map((tab) => tab.worktreeId)
-  )
+  const computed = new Set<string>()
+  for (const tab of chats) {
+    if (structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null) {
+      computed.add(tab.worktreeId)
+    }
+  }
+  const worktreeIds =
+    computed.size === 0
+      ? EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
+      : sameWorktreeIdSet(lastStructuredChatWorktreeIds, computed)
+        ? lastStructuredChatWorktreeIds
+        : computed
+  lastStructuredChatWorktreeIds = worktreeIds
   const bySleptAt = structuredChatWorktreeIds.get(chats) ?? new WeakMap()
   bySleptAt.set(structuredChatSleptAtByPaneKey, worktreeIds)
   structuredChatWorktreeIds.set(chats, bySleptAt)

@@ -23,8 +23,8 @@ function transition(record: WslMoveOrchestratorRecord): Props['transition'] {
       return 'waiting_for_host'
     case 'distro-gone':
       return 'distro_gone'
-    case 'restore-offered':
-      return 'restore_offered'
+    case 'distro-replaced':
+      return 'distro_replaced'
     case 'idle':
     case 'pending':
     case 'deferred':

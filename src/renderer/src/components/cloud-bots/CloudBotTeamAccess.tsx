@@ -22,7 +22,6 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import type { GetBotResponse, RouteView } from '../../../../shared/cloud-bots/cloud-bots-wire'
 import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
-import { CloudBotWhoCanGroup } from './CloudBotWhoCanGroup'
 
 type Bot = GetBotResponse
 
@@ -230,14 +229,13 @@ export function CloudBotResourcesGroup({ bot }: { bot: Bot }): React.JSX.Element
   )
 }
 
-/** Effective placement, reach, resources and access, in that order. */
+/** Effective placement, reach and resources, in that order. */
 export function CloudBotTeamAccess({ bot }: { bot: Bot }): React.JSX.Element {
   return (
     <div className="space-y-5">
       <CloudBotPlacementGroup bot={bot} />
       <CloudBotReachGroup bot={bot} />
       <CloudBotResourcesGroup bot={bot} />
-      <CloudBotWhoCanGroup bot={bot} />
     </div>
   )
 }

@@ -1,0 +1,24 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { WorktreeSelector } from './git-core-params'
+
+// Member paths are only matched against the host's own Task Folder metadata, never run as given.
+export const GitTaskFolderMember = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    memberRootPath: z.string().min(1, 'Missing member repository path')
+  })
+)
+
+export const GitTaskFolderCommitMember = lazyZodSchema(() =>
+  GitTaskFolderMember.extend({
+    message: z.string().min(1, 'Missing commit message'),
+    stageAllIfIndexEmpty: z.boolean().optional()
+  })
+)
+
+export const GitTaskFolderMemberDiff = lazyZodSchema(() =>
+  GitTaskFolderMember.extend({
+    filePath: z.string().min(1, 'Missing file path'),
+    untracked: z.boolean().optional()
+  })
+)

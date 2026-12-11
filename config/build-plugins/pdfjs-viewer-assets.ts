@@ -48,7 +48,11 @@ function copyAssets(root: string, outputDir: string): void {
     if (!existsSync(source)) {
       throw new Error(`[pdfjs-viewer-assets] missing ${source}`)
     }
-    cpSync(source, join(outputDir, directory), { recursive: true })
+    cpSync(source, join(outputDir, directory), {
+      recursive: true,
+      // Electron and modern browsers always support WebAssembly; skip JS fallback bundles.
+      filter: (src) => !src.endsWith('_nowasm_fallback.js')
+    })
   }
 }
 

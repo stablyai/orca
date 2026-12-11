@@ -134,6 +134,7 @@ export function mutateCsvTextDocument(
   const finalTerminated = Boolean(document.ends.at(-1)! > document.contentEnds.at(-1)!)
   const parts = [document.bom]
   let bytes = document.bom ? 3 : 0
+  let previousEnding = ''
   for (let index = 0; index < rows.length; index += 1) {
     const sourceRow = sourceRows[index]!
     const hasFollowing = index < rows.length - 1
@@ -141,6 +142,7 @@ export function mutateCsvTextDocument(
       sourceRow < 0
         ? ''
         : document.source.slice(document.contentEnds[sourceRow], document.ends[sourceRow])
+    const ending = hasFollowing || finalTerminated ? originalEnding || document.lineEnding : ''
     if (
       sourceRow >= 0 &&
       mutation.kind !== 'insert-column' &&
@@ -151,16 +153,21 @@ export function mutateCsvTextDocument(
         document.starts[sourceRow],
         document.contentEnds[sourceRow]
       )
+      // An empty record vanishes unterminated at EOF, or when its LF joins a preceding CR as CRLF.
+      const emptyRecordLost =
+        original === '' && (!ending || (previousEnding === '\r' && ending === '\n'))
       // A newly following row must not fall inside an unterminated quoted field.
       parts.push(
-        (!originalEnding && hasFollowing) || (!hasFollowing && !finalTerminated && original === '')
-          ? serializeCsvRecord(
-              rows[index]!,
-              document.delimiter,
-              document.rows[sourceRow],
-              csvRecordTokens(document, sourceRow)
-            )
-          : original
+        emptyRecordLost
+          ? '""'
+          : !originalEnding && hasFollowing
+            ? serializeCsvRecord(
+                rows[index]!,
+                document.delimiter,
+                document.rows[sourceRow],
+                csvRecordTokens(document, sourceRow)
+              )
+            : original
       )
     } else {
       const tokens = sourceRow < 0 ? [] : csvRecordTokens(document, sourceRow)
@@ -174,10 +181,10 @@ export function mutateCsvTextDocument(
         )
       )
     }
-    const ending = hasFollowing || finalTerminated ? originalEnding || document.lineEnding : ''
     bytes += measureUtf8ByteLength(parts.at(-1)!).byteLength + ending.length
     assertCsvTableEditBytes(bytes)
     parts.push(ending)
+    previousEnding = ending
   }
   const result = parts.join('')
   parseCsv(result, document.delimiter, {

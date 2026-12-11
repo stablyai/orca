@@ -21,11 +21,12 @@ export type CloudBotPlacement = {
   offered: boolean
   selected: boolean
   setSelected: (selected: boolean) => void
+  /** Why Orca Cloud can't run the bot's project (multi-repo, for now); the row says so and can't be picked. */
+  unavailableReason?: string | null
 }
 
-/** `initiallySelected`: New bot from a cloud bot's copy starts on Orca Cloud. */
-export function useCloudBotPlacement(initiallySelected = false): CloudBotPlacement {
+export function useCloudBotPlacement(): CloudBotPlacement {
   const offered = useCloudBotsAccess() === 'create'
-  const [selected, setSelected] = useState(initiallySelected)
+  const [selected, setSelected] = useState(false)
   return { offered, selected: offered && selected, setSelected }
 }

@@ -256,15 +256,15 @@ export function createAgentStatusEventApplicator(
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
-        const notificationPayload = {
-          ...resolvedPayload,
-          stateStartedAt: data.stateStartedAt,
-          ...pickHostTurnEnd(data)
-        }
         observeAgentHookCompletionForNotification({
           paneKey,
           worktreeId: statusWorktreeId,
-          payload: notificationPayload,
+          payload: {
+            ...resolvedPayload,
+            ...(programStatus ? { programStatus } : {}),
+            stateStartedAt: data.stateStartedAt,
+            ...pickHostTurnEnd(data)
+          },
           ...(replayed ? { seedOnly: true } : {})
         })
       }

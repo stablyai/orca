@@ -48,6 +48,7 @@ export function WorktreeSetupSteps({
   steps,
   agentLabel,
   error,
+  errorHelp,
   onRetry,
   onDismiss
 }: {
@@ -55,6 +56,7 @@ export function WorktreeSetupSteps({
   agentLabel: string
   /** Set once creation failed; the card then says why and offers Retry. */
   error: string | null
+  errorHelp?: string
   onRetry: () => void
   onDismiss: () => void
 }): React.JSX.Element {
@@ -103,6 +105,9 @@ export function WorktreeSetupSteps({
           <p role="alert" className="break-words text-xs text-foreground">
             {error}
           </p>
+          {errorHelp ? (
+            <p className="break-words text-xs text-muted-foreground">{errorHelp}</p>
+          ) : null}
           <div className="flex items-center gap-1.5">
             <Button type="button" variant="outline" size="xs" onClick={onRetry}>
               <RotateCcw />

@@ -2,9 +2,9 @@ import {
   COMMAND_START,
   shellCode,
   shellSegments,
-  withoutHeredocBodyLines,
   withoutShellRedirections
 } from '../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import { withoutHeredocBodyLines } from '../../../shared/native-chat/tools/native-chat-shell-heredocs'
 import { posixShellWords } from '../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
 
 /** One ref this push updated, as git reported it. */

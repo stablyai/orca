@@ -1,21 +1,25 @@
 // The bots on this host's paired servers, as `bot list` and an `@` pick of one read them: each
 // server's own roster, read from it, with the `--on` that reaches it.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 import { BOT_AGENTS } from '../../shared/bot-types'
+import { withoutCloudBotHosts } from '../cloud-workspaces/cloud-bot-host-exclusion'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
-const PairedRosterEntry = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  agent: z.enum(BOT_AGENTS),
-  paused: z.boolean(),
-  specialty: z.string().nullable(),
-  linked: z.array(z.string())
-})
+const PairedRosterEntry = lazyZodSchema(() =>
+  z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    agent: z.enum(BOT_AGENTS),
+    paused: z.boolean(),
+    specialty: z.string().nullable(),
+    linked: z.array(z.string())
+  })
+)
 
-const PairedRoster = z.object({ bots: z.array(z.unknown()) })
+const PairedRoster = lazyZodSchema(() => z.object({ bots: z.array(z.unknown()) }))
 
 export type PairedBotServers = {
   listOrchestrationWorkerServers(): Promise<readonly { environmentId: string; name: string }[]>
@@ -25,6 +29,13 @@ export type PairedBotServers = {
     params: unknown,
     timeoutMs?: number
   ): Promise<unknown>
+}
+
+/** The paired servers that can host bots; Orca Cloud workspaces never do. */
+async function botServers(
+  runtime: PairedBotServers
+): Promise<readonly { environmentId: string; name: string }[]> {
+  return withoutCloudBotHosts(await runtime.listOrchestrationWorkerServers().catch(() => []))
 }
 
 export type PairedBotRoster =
@@ -37,7 +48,7 @@ export async function readPairedBotRosters(
   runtime: PairedBotServers,
   only?: ReadonlySet<string>
 ): Promise<PairedBotRoster[]> {
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => [])
+  const servers = await botServers(runtime)
   const read = servers.filter((server) => !only || only.has(server.environmentId))
   return await Promise.all(
     read.map(async ({ environmentId, name }): Promise<PairedBotRoster> => {
@@ -129,7 +140,7 @@ export function pairedBotRosterCache(runtime: PairedBotServers): PairedBotRoster
   }
   return {
     read: async (servers) => {
-      const all = await runtime.listOrchestrationWorkerServers().catch(() => [])
+      const all = await botServers(runtime)
       const asked = all.filter((server) => servers.has(server.environmentId))
       refresh(asked.map((server) => server.environmentId))
       return asked.map(({ environmentId, name }) => ({

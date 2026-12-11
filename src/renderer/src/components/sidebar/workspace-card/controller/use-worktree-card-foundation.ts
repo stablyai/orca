@@ -15,20 +15,36 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import {
   useAppStoreWithHostStatuses,
-  useRuntimeHostDisconnected
+  useRuntimeHostDisconnected,
+  useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store'
 import {
   selectRuntimeAwareSshStatus,
   selectRuntimeAwareSshTargetLabel,
   selectRuntimeAwareSshTargetRemoved
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
-import { EMPTY_WORKSPACE_PORTS, type WorktreeCardProps } from './worktree-card-model'
+import {
+  EMPTY_WORKSPACE_PORTS,
+  shouldBeginWorktreeRename,
+  type WorktreeCardProps
+} from './worktree-card-model'
 import { useIsCloudHostRow } from '@/lib/orca-cloud/cloud-host-rows'
 import { useHostStateWord } from '../host/WorktreeCardHostMark'
 import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  selectDrawsNewWorktreeCards,
+  selectDrawsWorktreeCardV2
+} from '@/store/appearance/worktree-card-style'
 
+// Module-level so the status selector keeps one identity across renders.
+const selectKnownUnreachable = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isRuntimeHostKnownUnreachable(entry?.snapshot)
+
+// Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 /** Cloud lifecycle states that already explain an unreachable host (no "offline" beside them). */
 const LIFECYCLE_HOST_STATES: ReadonlySet<CloudDotState> = new Set<CloudDotState>([
@@ -41,29 +57,37 @@ const LIFECYCLE_HOST_STATES: ReadonlySet<CloudDotState> = new Set<CloudDotState>
 export function useWorktreeCardFoundation({
   worktree,
   repo,
-  compactLine = false
-}: Pick<WorktreeCardProps, 'worktree' | 'repo' | 'compactLine'>) {
-  const openModal = useAppStore((s) => s.openModal)
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
-  const setPendingAutomationRunNavigation = useAppStore((s) => s.setPendingAutomationRunNavigation)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
-  const deleteFolderWorkspace = useAppStore((s) => s.deleteFolderWorkspace)
-  const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
-  const renamingWorktreeId = useAppStore((s) => s.renamingWorktreeId)
-  const setRenamingWorktreeId = useAppStore((s) => s.setRenamingWorktreeId)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
+  compactLine = false,
+  renameRowKey
+}: Pick<WorktreeCardProps, 'worktree' | 'repo' | 'compactLine'> & { renameRowKey?: string }) {
+  // Static store actions never trigger re-renders; read once without registering 12 per-card subscriptions.
+  const {
+    openModal,
+    openTaskPage,
+    openAutomationsPage,
+    setPendingAutomationRunNavigation,
+    updateWorktreeMeta,
+    setWorkspaceUnreadByUser,
+    deleteFolderWorkspace,
+    setActiveWorktree,
+    setRenamingWorktreeId,
+    fetchHostedReviewForBranch,
+    fetchIssue,
+    fetchLinearIssue
+  } = getAppStoreState()
+  const shouldBeginRename = useAppStore((s) =>
+    shouldBeginWorktreeRename(s.renamingWorktreeId, worktree.id, renameRowKey)
+  )
   const settings = useAppStore((s) => s.settings)
-  const fetchIssue = useAppStore((s) => s.fetchIssue)
-  const fetchLinearIssue = useAppStore((s) => s.fetchLinearIssue)
   const cardProps = useAppStore((s) => s.worktreeCardProperties)
   const agentActivityDisplayMode =
     useAppStore((s) => s.agentActivityDisplayMode) ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
-  const projectGroups = useAppStore((s) => s.projectGroups)
+  const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
   // A one-line card is always the Compact card, which only the default style has.
   const drawsNewCards = useAppStore(selectDrawsNewWorktreeCards)
+  const drawsCardV2 = useAppStore(selectDrawsWorktreeCardV2)
   const newCardStyle = drawsNewCards && !compactLine
+  const newCardStyleV2 = drawsCardV2 && !compactLine
   const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
@@ -177,10 +201,11 @@ export function useWorktreeCardFoundation({
     // A sleeping VM's ports died with it: none while asleep or waking, nor after the wake until a
     // newer scan finds them again.
     if (
+      !scan ||
       vmWorkspacePortsAreStale({
         runtime: s.ephemeralVmRuntimesByWorkspaceId?.[worktree.id],
         waking: Boolean(s.wakingEphemeralVmWorkspaceIds?.[worktree.id]),
-        scannedAt: scan?.scannedAt
+        scannedAt: scan.scannedAt
       })
     ) {
       return EMPTY_WORKSPACE_PORTS
@@ -244,8 +269,12 @@ export function useWorktreeCardFoundation({
     (hostStateWord?.going === true ||
       (hostStateWord?.state != null && LIFECYCLE_HOST_STATES.has(hostStateWord.state)))
   const isRuntimeDisconnected = runtimeDisconnected && !lifecycleExplainsHost
+  // Reconnecting hosts are not 'disconnected', but a request to one only waits out the connect bound.
+  const isRuntimeKnownUnreachable = useRuntimeHostStatusSelector(
+    runtimeOwnerEnvironmentId || null,
+    selectKnownUnreachable
+  )
   const [titleRenaming, setTitleRenaming] = useState(false)
-  const [showRenameErrorDialog, setShowRenameErrorDialog] = useState(false)
   // Why: read the target label from its owning host's store instead of exposing HUB-private SSH metadata as client-local state.
   const sshTargetLabel = useAppStore((s) =>
     repo?.connectionId
@@ -260,7 +289,7 @@ export function useWorktreeCardFoundation({
     setWorkspaceUnreadByUser,
     deleteFolderWorkspace,
     setActiveWorktree,
-    renamingWorktreeId,
+    shouldBeginRename,
     setRenamingWorktreeId,
     fetchHostedReviewForBranch,
     settings,
@@ -268,8 +297,9 @@ export function useWorktreeCardFoundation({
     fetchLinearIssue,
     cardProps,
     agentActivityDisplayMode,
-    projectGroups,
+    hasProjectGroups,
     newCardStyle,
+    newCardStyleV2,
     compactCards,
     cardDetails,
     handleEditIssue,
@@ -291,10 +321,9 @@ export function useWorktreeCardFoundation({
     isRuntimeDisconnected,
     isCloudHostRow,
     hasHostStateWord,
+    isRuntimeKnownUnreachable,
     titleRenaming,
     setTitleRenaming,
-    showRenameErrorDialog,
-    setShowRenameErrorDialog,
     sshTargetLabel
   }
 }

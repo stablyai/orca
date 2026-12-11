@@ -5,6 +5,7 @@ import type {
   PolicyView,
   PublishPolicyInput
 } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
+import { cloudBotLoginAgent } from './cloud-bot-login-provider'
 
 export function policyInputFrom(view: PolicyView, publish: PublishPolicyInput): PolicyInput {
   const { repo, environment, budgets, payer } = view
@@ -21,11 +22,20 @@ export function policyInputFrom(view: PolicyView, publish: PublishPolicyInput): 
       buildId: environment.buildId,
       machineSize: environment.machineSize === 'large' ? 'large' : 'standard'
     },
-    harness: { agent: 'claude', model: view.harness.model },
+    // The bot's own harness: a Codex bot's settings save must not turn it into a Claude Code one.
+    harness: {
+      agent: cloudBotLoginAgent(view.harness.agent),
+      model: view.harness.model,
+      ...(view.harness.effort === 'low' ||
+      view.harness.effort === 'medium' ||
+      view.harness.effort === 'high'
+        ? { effort: view.harness.effort }
+        : {})
+    },
     payer:
       payer.kind === 'bot_secret' && payer.secretName
         ? { kind: 'bot_secret', secretName: payer.secretName }
-        : { kind: 'agent_login', agent: payer.agent === 'codex' ? 'codex' : 'claude' },
+        : { kind: 'agent_login', agent: cloudBotLoginAgent(payer.agent) },
     egress: { preset: 'bot-default', extraHosts: view.egress.extraHosts },
     budgets: {
       runMaxComputeMin: budgets.runMaxComputeMin,

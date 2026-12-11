@@ -69,7 +69,9 @@ async function probeGuestEnvironment(
     env: { ...process.env, WSL_UTF8: '1' },
     cwd: resolveWslInteropSpawnCwd(),
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
-    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES
+    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
+    // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+    terminationBarrier: true
   })
   if (result.timedOut) {
     return { kind: 'transient' }
@@ -180,15 +182,4 @@ export function peekWslGuestEnvironment(
   distro: string | undefined
 ): WslGuestEnvironment | undefined {
   return resolved.get(cacheKey(distro))
-}
-
-/** Test-only: pretend a distro has already been probed. */
-export function seedWslGuestEnvironmentForTests(
-  distro: string | undefined,
-  environment: WslGuestEnvironment
-): void {
-  const key = cacheKey(distro)
-  inFlight.set(key, Promise.resolve(environment))
-  resolved.set(key, environment)
-  retryAfter.delete(key)
 }

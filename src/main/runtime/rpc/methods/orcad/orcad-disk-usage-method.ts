@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import {
   ORCAD_DISK_USAGE_METHOD,
   OrcadDiskUsageParamsSchema
@@ -34,7 +34,7 @@ export const ORCAD_DISK_USAGE_METHODS = [
   defineMethod({
     name: ORCAD_DISK_USAGE_METHOD,
     // Why workspace: free space is no more sensitive than the file listings this caller can already read.
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: OrcadDiskUsageParamsSchema,
     handler: async (_params, { runtime }) => {
       const store = runtime.requireStore()

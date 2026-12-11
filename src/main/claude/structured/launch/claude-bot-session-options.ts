@@ -1,6 +1,7 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import { claudeLaunchServers } from '../../../bots/bot-tools-claude'
-import { botToolsOffInstruction, type BotLaunchTools } from '../../../bots/bot-launch-tools'
+import { botToolsOffInstruction } from '../../../bots/bot-launch-tools'
+import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
   linkedSkillsSection,
@@ -10,6 +11,7 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
+import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
  *  bot's own tools on top of the owner's (a read-only session gets none, nor one whose managed
@@ -20,14 +22,19 @@ export async function claudeBotSessionOptions(
     readOnly?: ReadOnlySessionMode | null
   },
   linked: readonly LinkedSkillProject[],
-  tools: BotLaunchTools,
-  refused: { mcpConfig: boolean }
-): Promise<Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers'> & ClaudeReadOnlyOptions> {
+  tools: SessionMcpTools,
+  { refused, mcpServersDelivery }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery'>
+): Promise<
+  Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
+    ClaudeReadOnlyOptions
+> {
   // Claude loads every linked project's skills, so the section lists none as unloaded.
   const own = await basis.instructions(linkedSkillsSection(linked, []))
   // Managed settings that refuse --mcp-config would stop Claude starting; it starts without them.
   const toolsOff = tools.servers.length > 0 && refused.mcpConfig
-  const instructions = toolsOff
+  // Only a bot's own tools are announced off; the host list's go quietly (its settings page says why).
+  const ownOff = toolsOff && tools.servers.length > tools.hostNames.size
+  const instructions = ownOff
     ? [own, botToolsOffInstruction("your organization's Claude Code managed settings refuse them")]
         .filter(Boolean)
         .join('\n\n')
@@ -37,6 +44,8 @@ export async function claudeBotSessionOptions(
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
       : {}),
     ...(basis.readOnly ? claudeReadOnlyOptions(basis.readOnly) : {}),
-    ...(tools.servers.length > 0 && !toolsOff ? { mcpServers: claudeLaunchServers(tools) } : {})
+    ...(tools.servers.length > 0 && !toolsOff
+      ? { mcpServers: claudeLaunchServers(tools), mcpServersDelivery }
+      : {})
   }
 }

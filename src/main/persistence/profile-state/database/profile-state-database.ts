@@ -100,7 +100,7 @@ export function openProfileStateDatabase(
     // journal_mode can change the header even without row writes; validate everything first.
     migrateProfileStateSchema(probe, storedVersion, profileId)
     configureProfileStatePragmas(probe)
-    // Additive tables older v3 builds ignore (no schema bump); after busy_timeout is set.
+    // Additive tables and indexes older v3 builds ignore (no schema bump); after busy_timeout is set.
     ensureProfileStateDocumentPartsTables(probe)
     hardenSqliteDatabaseFiles(dbPath)
     transferred = true
@@ -121,10 +121,15 @@ export function openProfileStateDatabase(
   }
 }
 
+export type OpenProfileStateDatabaseReadOnlyOptions = {
+  verifyIntegrity?: boolean
+}
+
 /** No migrations or journal changes; GC must fail closed when an authoritative database cannot be read. */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { verifyIntegrity = true }: OpenProfileStateDatabaseReadOnlyOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -153,7 +158,9 @@ export function openProfileStateDatabaseReadOnly(
 
   try {
     const storedVersion = profileStatePragmaNumber(db, 'user_version')
-    verifyProfileStateIntegrity(db)
+    if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      verifyProfileStateIntegrity(db)
+    }
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       throw new ProfileStateDatabaseOpenError(
         'newer-schema',
@@ -194,13 +201,15 @@ function configureProfileStatePragmas(db: Database.Database): void {
   if (typeof journalMode !== 'string' || journalMode.toLowerCase() !== 'wal') {
     throw new Error(`Profile state database does not support WAL (mode: ${String(journalMode)})`)
   }
-  db.pragma(`busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS}`)
-  db.pragma('foreign_keys = ON')
   // User state needs FULL durability; macOS checkpoints also need F_FULLFSYNC to flush drive caches.
-  db.pragma('synchronous = FULL')
-  db.pragma('checkpoint_fullfsync = ON')
   // Without a limit the WAL keeps the size of the largest transaction ever written.
-  db.pragma('journal_size_limit = 8388608')
+  db.exec(
+    `PRAGMA busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS};
+     PRAGMA foreign_keys = ON;
+     PRAGMA synchronous = FULL;
+     PRAGMA checkpoint_fullfsync = ON;
+     PRAGMA journal_size_limit = 8388608;`
+  )
 }
 
 function migrateProfileStateSchema(
@@ -210,6 +219,11 @@ function migrateProfileStateSchema(
 ): void {
   if (storedVersion >= PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
     return
+  }
+
+  if (storedVersion === 0) {
+    // Enable incremental vacuum before tables exist so the writer worker can return free pages.
+    db.pragma('auto_vacuum = INCREMENTAL')
   }
 
   return withProfileStateWriteTransaction(db, () => {

@@ -22,7 +22,9 @@ import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vaul
 import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import type { PreloadApi } from '../../api-types'
 import {
+  AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
   AI_VAULT_SCAN_PROGRESS_CHANNEL,
+  type AiVaultScanPartialSessionsUpdate,
   type AiVaultScanProgress,
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
@@ -78,5 +80,15 @@ export const aiVaultApi = {
       callback(update)
     ipcRenderer.on(AI_VAULT_SCAN_PROGRESS_CHANNEL, listener)
     return () => ipcRenderer.removeListener(AI_VAULT_SCAN_PROGRESS_CHANNEL, listener)
+  },
+  onScanPartialSessions: (
+    callback: (update: AiVaultScanPartialSessionsUpdate) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      update: AiVaultScanPartialSessionsUpdate
+    ) => callback(update)
+    ipcRenderer.on(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, listener)
   }
 } satisfies PreloadApi['aiVault']

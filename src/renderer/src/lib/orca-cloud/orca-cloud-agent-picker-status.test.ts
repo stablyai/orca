@@ -33,7 +33,7 @@ function accounts(
 describe('orcaCloudAgentPickerStatus', () => {
   it('shows nothing until the account is read', () => {
     expect(orcaCloudAgentPickerStatus('claude', accounts({ kind: 'loading' }))).toBeNull()
-    expect(orcaCloudAgentPickerStatus('gemini', accounts({ kind: 'loading' }, null))).toBeNull()
+    expect(orcaCloudAgentPickerStatus('cursor', accounts({ kind: 'loading' }, null))).toBeNull()
   })
 
   it('reads Claude and Codex from the Orca account', () => {
@@ -58,7 +58,7 @@ describe('orcaCloudAgentPickerStatus', () => {
 
   it('reads API-key agents from Cloud secret names only', () => {
     const load = { kind: 'ready', status: status() } as const
-    expect(orcaCloudAgentPickerStatus('gemini', accounts(load, ['GOOGLE_API_KEY']))).toBe('ready')
+    expect(orcaCloudAgentPickerStatus('cursor', accounts(load, ['CURSOR_API_KEY']))).toBe('ready')
     expect(orcaCloudAgentPickerStatus('cursor', accounts(load, ['GOOGLE_API_KEY']))).toBe('setUp')
     expect(orcaCloudAgentPickerStatus('copilot', accounts(load, ['COPILOT_GITHUB_TOKEN']))).toBe(
       'ready'

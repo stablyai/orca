@@ -9,6 +9,7 @@ import {
   commitCloudSessionRelink,
   readCloudSession
 } from '../cloud-session/profile-cloud-session-owner'
+import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'
 
 export async function selectCloudOrg(input: {
   config: OrcaCloudAuthConfig
@@ -17,6 +18,14 @@ export async function selectCloudOrg(input: {
   /** null clears the selection (personal account). */
   orgId: string | null
 }): Promise<OrcaProfileListState | null> {
+  const managedAllowedOrgs = getActiveManagedPolicy()?.allowedOrgIds
+  if (
+    managedAllowedOrgs?.length &&
+    // A personal account (null) is never on a managed allow-list.
+    (input.orgId === null || !managedAllowedOrgs.includes(input.orgId))
+  ) {
+    throw new Error('Organization switching is restricted by your organization policy.')
+  }
   const profileId = input.active.profile.id
   const cloud = input.active.profile.cloud
   const stored = readCloudSession(profileId, input.userDataPath)

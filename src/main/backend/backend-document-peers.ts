@@ -4,7 +4,11 @@ import {
   UsageProviderSchema,
   type BackendDocumentBinding
 } from '../../shared/backend/backend-service-contract'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import {
+  BackendPortRpc,
+  type BackendPort,
+  type BackendPortRpcOptions
+} from '../../shared/backend/backend-port-rpc'
 
 export type BackendDocumentOperation = (
   binding: BackendDocumentBinding,
@@ -29,8 +33,17 @@ export class BackendDocumentPeers {
 
   constructor(
     private readonly incarnation: string,
-    private readonly serve: BackendDocumentOperation
+    private readonly serve: BackendDocumentOperation,
+    private readonly rpcOptions?: BackendPortRpcOptions
   ) {}
+
+  get size(): number {
+    return this.peers.size
+  }
+
+  has(documentId: string): boolean {
+    return this.peers.has(documentId)
+  }
 
   admit(message: unknown, port: BackendPort): boolean {
     const admission = BackendDocumentAdmissionSchema.safeParse(message)
@@ -56,7 +69,9 @@ export class BackendDocumentPeers {
         if (this.peers.get(binding.id) === peer) {
           this.peers.delete(binding.id)
         }
-      }
+      },
+      undefined,
+      this.rpcOptions
     )
     this.peers.set(binding.id, peer)
     return true

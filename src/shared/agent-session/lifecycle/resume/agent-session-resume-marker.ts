@@ -2,6 +2,7 @@
 // No expiry: remove on a non-continuation start, successful resume, dismissal or chat close.
 
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import { AGENT_STATUS_STATES } from '../../../agent-status/contracts/agent-status-types'
 import { AGENT_CHILD_WORK_KINDS } from '../../../agent-status/child-work/agent-status-child-work'
 import {
@@ -59,49 +60,68 @@ export type AgentSessionResumeMarker = {
 }
 
 const MAX_FIELD_LENGTH = 512
+/** Journal item keys combine two 1024-char components plus prefix/delimiters. */
+export const MAX_RESUME_MARKER_ITEM_ID_LENGTH = 2560
+/** Matches MAX_NEUTRAL_HANDLE_KEY_LENGTH for providerHandleRoot (`transport/agent:JSON(nativeId)`). */
+const MAX_PROVIDER_HANDLE_ROOT_LENGTH = 8192
 
 /** Bounded because a marker is read back from a file this process did not necessarily write. */
-const markerField = z.string().min(1).max(MAX_FIELD_LENGTH)
+const markerField = lazyZodSchema(() => z.string().min(1).max(MAX_FIELD_LENGTH))
+const markerItemIdField = lazyZodSchema(() =>
+  z.string().min(1).max(MAX_RESUME_MARKER_ITEM_ID_LENGTH)
+)
+const markerProviderHandleRootField = lazyZodSchema(() =>
+  z.string().min(1).max(MAX_PROVIDER_HANDLE_ROOT_LENGTH)
+)
 
-const agentSessionResumeWorkSchema = z.object({
-  kind: z.enum(['turn', 'submission']),
-  id: markerField
-})
+const agentSessionResumeWorkSchema = lazyZodSchema(() =>
+  z.object({
+    kind: z.enum(['turn', 'submission']),
+    id: markerItemIdField
+  })
+)
 
-const activityLabel = z.string().max(AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH)
+const activityLabel = lazyZodSchema(() =>
+  z.string().max(AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH)
+)
 
-const agentSessionRestartActivitySchema = z.object({
-  state: z.enum(AGENT_STATUS_STATES),
-  prompts: z
-    .array(z.object({ kind: z.enum(['approval', 'question']), label: activityLabel }))
-    .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS),
-  tasks: z
-    .array(z.object({ kind: z.enum(AGENT_CHILD_WORK_KINDS), label: activityLabel }))
-    .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS)
-})
+const agentSessionRestartActivitySchema = lazyZodSchema(() =>
+  z.object({
+    state: z.enum(AGENT_STATUS_STATES),
+    prompts: z
+      .array(z.object({ kind: z.enum(['approval', 'question']), label: activityLabel }))
+      .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS),
+    tasks: z
+      .array(z.object({ kind: z.enum(AGENT_CHILD_WORK_KINDS), label: activityLabel }))
+      .max(AGENT_SESSION_RESTART_ACTIVITY_MAX_TASKS),
+    claudeQuestionInterrupted: z.literal(true).optional().catch(undefined)
+  })
+)
 
 /** Parse foreign/recovered capsule JSON once before unguarded consumers can launch children. Preserve unknown keys for newer builds; drop unreadable display activity without losing the offer. */
-const agentSessionResumeMarkerSchema = z.object({
-  sessionId: markerField,
-  work: agentSessionResumeWorkSchema,
-  latestUserItemId: markerField.nullable().optional(),
-  recordedAt: z.number().int().nonnegative(),
-  trigger: z.enum(AGENT_SESSION_RESUME_MARKER_TRIGGERS),
-  providerHandleRoot: markerField,
-  teardownId: markerField,
-  /** A crash offer is stored as a quit plus this, since released builds reject a capsule naming an
-   *  unknown trigger but strip unknown keys; a rollback then still reads every offer. */
-  cause: z.literal('crash').optional().catch(undefined),
-  exitUnproven: z.literal(true).optional().catch(undefined),
-  contextClearOperationId: markerField.optional().catch(undefined),
-  journalCursor: z
-    .object({ epoch: markerField, sequence: z.number().int().nonnegative() })
-    .optional()
-    .catch(undefined),
-  activity: agentSessionRestartActivitySchema.optional().catch(undefined),
-  /** State the guard replaced; null when the offer had no activity. */
-  unguardedState: z.enum(AGENT_STATUS_STATES).nullable().optional().catch(undefined)
-})
+const agentSessionResumeMarkerSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: markerField,
+    work: agentSessionResumeWorkSchema,
+    latestUserItemId: markerItemIdField.nullable().optional(),
+    recordedAt: z.number().int().nonnegative(),
+    trigger: z.enum(AGENT_SESSION_RESUME_MARKER_TRIGGERS),
+    providerHandleRoot: markerProviderHandleRootField,
+    teardownId: markerField,
+    /** A crash offer is stored as a quit plus this, since released builds reject a capsule naming an
+     *  unknown trigger but strip unknown keys; a rollback then still reads every offer. */
+    cause: z.literal('crash').optional().catch(undefined),
+    exitUnproven: z.literal(true).optional().catch(undefined),
+    contextClearOperationId: markerField.optional().catch(undefined),
+    journalCursor: z
+      .object({ epoch: markerField, sequence: z.number().int().nonnegative() })
+      .optional()
+      .catch(undefined),
+    activity: agentSessionRestartActivitySchema.optional().catch(undefined),
+    /** State the guard replaced; null when the offer had no activity. */
+    unguardedState: z.enum(AGENT_STATUS_STATES).nullable().optional().catch(undefined)
+  })
+)
 
 /** Malformed advisory markers drop as null, never throw and make sessions unreadable. */
 export function parseAgentSessionResumeMarker(value: unknown): AgentSessionResumeMarker | null {

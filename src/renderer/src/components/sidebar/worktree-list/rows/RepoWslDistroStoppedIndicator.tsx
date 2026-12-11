@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
@@ -17,10 +18,13 @@ type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStop
 /** A stopped distro is a state, not a failure: neutral, with stored rows and a click that may start it. */
 export function RepoWslDistroStoppedIndicator({
   repo,
-  notRunning
+  notRunning,
+  hostEnvironmentId
 }: {
   repo: Repo
   notRunning: WslDistroNotRunning
+  /** Set for a project on a WSL host: the click starts that host, not a local scan. */
+  hostEnvironmentId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
@@ -37,8 +41,14 @@ export function RepoWslDistroStoppedIndicator({
           "Couldn't confirm WSL distro {{value0}} is running",
           { value0: notRunning.distro }
         )
-  // The click is a user act, so this scan may start the distro; a failed start still re-lists.
+  // The click is a user act, so it may start the distro.
   const startAndScan = async (): Promise<void> => {
+    if (hostEnvironmentId) {
+      // The host's own start boots the distro, reconnects and reloads its projects.
+      await startWslHostAndReloadProjects(hostEnvironmentId)
+      return
+    }
+    // Local path: the scan may start the distro; a failed start still re-lists.
     try {
       await window.api.worktrees.scanStartingWslDistro?.({ repoId: repo.id })
     } catch {
@@ -46,10 +56,16 @@ export function RepoWslDistroStoppedIndicator({
     }
     await fetchWorktrees(repo.id, { executionHostId: getRepoExecutionHostId(repo) })
   }
-  const startAndScanLabel = t(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScan',
-    'Start distro and scan'
-  )
+  // A host project reconnects to its host rather than scanning a local path.
+  const startAndScanLabel = hostEnvironmentId
+    ? t(
+        'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostStartAndReconnect',
+        'Start distro and reconnect'
+      )
+    : t(
+        'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScan',
+        'Start distro and scan'
+      )
   return (
     <TooltipProvider disableHoverableContent={false}>
       <Tooltip>
@@ -79,18 +95,29 @@ export function RepoWslDistroStoppedIndicator({
         <TooltipContent side="bottom" sideOffset={6} className="max-w-72">
           <div className="space-y-1">
             <div className="font-medium">{title}</div>
-            <div className="text-muted-foreground">
-              {t(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.wslRetained',
-                'Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.'
-              )}
-            </div>
-            <div className="text-muted-foreground">
-              {t(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScanHint',
-                'Click the icon to start the distro and scan again.'
-              )}
-            </div>
+            {hostEnvironmentId ? (
+              <div className="text-muted-foreground">
+                {t(
+                  'auto.components.sidebar.RepoScanUnavailableIndicator.wslHostStoppedHint',
+                  'Orca reconnects to this project’s WSL host once the distro runs. Click the icon to start it.'
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.RepoScanUnavailableIndicator.wslRetained',
+                    'Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.'
+                  )}
+                </div>
+                <div className="text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.RepoScanUnavailableIndicator.wslStartAndScanHint',
+                    'Click the icon to start the distro and scan again.'
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </TooltipContent>
       </Tooltip>

@@ -12,8 +12,7 @@ import {
   SettingsScreen,
   SettingsSection
 } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { listCloudDeviceSessions, revokeCloudDeviceSession } from './cloud-control-plane-access'
 import {
   forgetAllCloudAccess,
@@ -31,7 +30,7 @@ function formatDay(ms: number | null | undefined): string {
 
 /** Which phones hold Orca Cloud access as this user; any of them can be cut off from here. */
 export function CloudAccessScreen() {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   const removal = useCloudHostRemoval()

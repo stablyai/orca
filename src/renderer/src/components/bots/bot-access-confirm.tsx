@@ -31,7 +31,7 @@ export type BotAccessConfirm = BotAccessGrant & {
 }
 
 // Fixed palette values, not theme tokens: the security surface keeps plugin themes from restyling them.
-const TONE = {
+export const TONE = {
   high: {
     tile: 'bg-red-600/16 text-red-600 dark:bg-red-400/16 dark:text-red-400',
     icon: 'text-red-600 dark:text-red-400',
@@ -109,6 +109,16 @@ function connectorRow(
         text: t('bots.access.reachSlack', BOT_ACCESS_COPY.reachSlack, { name }),
         Icon: MessageSquare
       }
+    case 'discord':
+      return {
+        text: t('bots.access.reachDiscord', BOT_ACCESS_COPY.reachDiscord, { name }),
+        Icon: MessageSquare
+      }
+    case 'telegram':
+      return {
+        text: t('bots.access.reachTelegram', BOT_ACCESS_COPY.reachTelegram, { name }),
+        Icon: MessageSquare
+      }
     case 'github':
       return {
         text: t('bots.access.confirmGitHub', BOT_ACCESS_COPY.confirmGitHub),
@@ -168,6 +178,15 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
   const t = useTranslate()
   const place = useBotAccessPlace(grant.details.bot.hostId)
   const { tone, rows } = useAccessConfirm(grant)
+  const roles = grant.people.filter((p) => p.role).map((p) => p.name)
+  const roleWarning =
+    roles.length > 0
+      ? t('bots.access.confirmRoleWarning', BOT_ACCESS_COPY.confirmRoleWarning, {
+          roles: roles.join(', '),
+          server: grant.workspace || grant.connector,
+          name: grant.botName
+        })
+      : null
   return (
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
@@ -179,6 +198,9 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
           </span>
         </p>
       </DialogDescription>
+      {roleWarning ? (
+        <p className={cn('mt-2 text-xs leading-5', TONE[tone].ink)}>{roleWarning}</p>
+      ) : null}
       <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
         {rows.map((row) => {
           const { text, Icon, warn } = rowWords(t, grant, row)

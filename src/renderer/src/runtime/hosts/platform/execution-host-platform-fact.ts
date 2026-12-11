@@ -8,6 +8,8 @@ export type ExecutionHostPlatformFact =
       hostKind: ParsedExecutionHost['kind']
       /** A paired server's own Windows terminal shell, when it reported one. */
       terminalWindowsShell?: string | null
+      /** Whether Git Bash is installed on a paired Windows server, when reported. */
+      gitBashAvailable?: boolean
     }
   | {
       kind: 'withheld'
@@ -19,4 +21,6 @@ export type ExecutionHostPlatformFact =
         | 'updateServer'
         | 'refreshProjects'
       pending?: boolean
+      /** What to do, when this host says more than its recovery kind does (a relayed WSL host). */
+      recoveryMessage?: string
     }

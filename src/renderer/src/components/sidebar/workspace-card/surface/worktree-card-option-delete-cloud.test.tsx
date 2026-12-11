@@ -68,19 +68,36 @@ afterEach(() => {
 
 describe('Option shows the trash on cloud rows', () => {
   it('the gate: a cloud primary is deletable, a local primary is not', () => {
-    const held = { deleteModifierPressed: true, isDeleting: false }
+    const held = { deleteModifierPressed: true, isDeleting: false, isRuntimeUnreachable: false }
     expect(canShowWorkspaceDeleteQuickAction({ ...held, isMainWorktree: true })).toBe(false)
     expect(
       canShowWorkspaceDeleteQuickAction({ ...held, isMainWorktree: true, cloudPrimary: true })
     ).toBe(true)
     expect(canShowWorkspaceDeleteQuickAction({ ...held, isMainWorktree: false })).toBe(true)
+    // An asleep cloud row's host is unreachable, but the cloud (not the host) destroys the sandbox.
+    expect(
+      canShowWorkspaceDeleteQuickAction({
+        ...held,
+        isMainWorktree: true,
+        cloudPrimary: true,
+        isRuntimeUnreachable: true
+      })
+    ).toBe(true)
+    expect(
+      canShowWorkspaceDeleteQuickAction({
+        ...held,
+        isMainWorktree: false,
+        isRuntimeUnreachable: true
+      })
+    ).toBe(false)
     // Never without Option, never while deleting.
     expect(
       canShowWorkspaceDeleteQuickAction({
         deleteModifierPressed: false,
         isDeleting: false,
         isMainWorktree: true,
-        cloudPrimary: true
+        cloudPrimary: true,
+        isRuntimeUnreachable: false
       })
     ).toBe(false)
     expect(
@@ -88,7 +105,8 @@ describe('Option shows the trash on cloud rows', () => {
         deleteModifierPressed: true,
         isDeleting: true,
         isMainWorktree: true,
-        cloudPrimary: true
+        cloudPrimary: true,
+        isRuntimeUnreachable: false
       })
     ).toBe(false)
   })

@@ -53,3 +53,28 @@ describe('a sign-in that times out', () => {
     }
   })
 })
+
+describe('a sign-in refused because bots hold the current account', () => {
+  const connectedAuth: OrcaProfileAuthStatus = { ...signedOut, state: 'connected' }
+  const refusal = "Remove these bots' connectors or move the bots first: Triage."
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.stubGlobal('window', { api: { orcaProfiles: { connectCurrent } } })
+    connectCurrent.mockResolvedValue({
+      status: 'failed',
+      auth: connectedAuth,
+      error: refusal,
+      accountSwitchRefused: true
+    } satisfies ConnectCurrentOrcaProfileResult)
+  })
+
+  it('says why even while this computer stays signed in to the current account', async () => {
+    const store = createTestStore()
+    store.setState({ orcaProfileAuthStatus: connectedAuth })
+    await store.getState().connectCurrentOrcaProfile()
+    expect(toastMock.error).toHaveBeenCalledWith('Still signed in to your current account', {
+      description: refusal
+    })
+  })
+})

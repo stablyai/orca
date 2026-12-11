@@ -219,6 +219,18 @@ export function releasePendingMailboxPointerForPty(this: OrchestrationDb, ptyId:
   }
 }
 
+/** Whether a pointer reservation still names this PTY (partial index idx_messages_pending_pointer_pty). */
+export function hasPendingMailboxPointerForPty(this: OrchestrationDb, ptyId: string): boolean {
+  return (
+    !this.releasedPointerPtyIds.has(ptyId) &&
+    this.db
+      .prepare(
+        'SELECT 1 FROM messages WHERE pointer_enter_pending > 0 AND pointer_pty_id = ? LIMIT 1'
+      )
+      .get(ptyId) !== undefined
+  )
+}
+
 /** An exited PTY leaves the released set; a reused id then runs one release on its first working edge. */
 export function forgetReleasedPointerPty(this: OrchestrationDb, ptyId: string): void {
   this.releasedPointerPtyIds.delete(ptyId)
@@ -292,6 +304,7 @@ export type MailboxPointerEnterStateMethods = {
   settleMailboxPointerEnter: typeof settleMailboxPointerEnter
   releaseMailboxPointerEnter: typeof releaseMailboxPointerEnter
   releasePendingMailboxPointerForPty: typeof releasePendingMailboxPointerForPty
+  hasPendingMailboxPointerForPty: typeof hasPendingMailboxPointerForPty
   forgetReleasedPointerPty: typeof forgetReleasedPointerPty
 }
 
@@ -306,6 +319,7 @@ export function attachMailboxPointerEnterState(ctor: { prototype: object }): voi
     settleMailboxPointerEnter,
     releaseMailboxPointerEnter,
     releasePendingMailboxPointerForPty,
+    hasPendingMailboxPointerForPty,
     forgetReleasedPointerPty
   })
 }

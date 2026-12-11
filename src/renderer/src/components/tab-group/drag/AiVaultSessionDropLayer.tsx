@@ -178,7 +178,10 @@ export default function AiVaultSessionDropLayer({
       }
       if (payload.structuredSession) {
         // Use Resume’s reveal path because activating a chat by ID alone cannot reopen its closed tab.
-        void activateAiVaultStructuredSession(payload)
+        void activateAiVaultStructuredSession({
+          ...payload,
+          executionHostId: payload.sessionExecutionHostId
+        })
         return true
       }
 
@@ -400,7 +403,7 @@ export default function AiVaultSessionDropLayer({
       aria-hidden="true"
       data-ai-vault-session-drop-layer="true"
       data-worktree-id={worktreeId}
-      className={`absolute inset-0 z-[10000] ${
+      className={`absolute inset-0 z-[15] ${
         isDragActive ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
       onDragOver={handleDragOver}

@@ -1,5 +1,5 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
-import { getOptionalStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
 import { printResult } from '../../output/command-result-output'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -24,6 +24,7 @@ import {
   resolvePackagedWindowsCompatibilityCommand
 } from '../recovery/runtime-compatibility'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 async function runtimeLacksAskAtOnce(client: RuntimeClient): Promise<boolean> {
   const status = await client.call<RuntimeStatus>('status.get')
@@ -40,6 +41,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       )
     }
     const timeoutMs = clampOrchestrationAskTimeoutMs(parsedTimeoutMs)
+    // An empty --to must not fall back to the coordinator while the caller named another run.
+    const toFlag = getPresentStringFlag(flags, 'to')
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const question = getOptionalStringFlag(flags, 'question')
     const resume = getOptionalStringFlag(flags, 'resume')
@@ -60,6 +63,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       resume !== undefined ||
       flags.has('wait') ||
       (await runtimeLacksAskAtOnce(client).catch(() => true))
+    const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
     const result = await callOrchestrationMutation<{
       answer: string | null
       messageId: string | null
@@ -77,7 +81,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       flags,
       'orchestration.ask',
       {
-        to: getOptionalStringFlag(flags, 'to'),
+        to,
         run: getOptionalStringFlag(flags, 'run'),
         question,
         resume,

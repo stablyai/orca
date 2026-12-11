@@ -8,6 +8,10 @@ export type ParsedJiraIssueUrl = {
 
 export const JIRA_ISSUE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*-\d+$/
 
+export function isJiraCloudHostname(hostname: string): boolean {
+  return /\.(atlassian\.net|jira\.com)$/i.test(hostname)
+}
+
 export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   let url: URL
   try {
@@ -22,15 +26,43 @@ export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   ) {
     return null
   }
-  const match = url.pathname.match(/^(.*)\/browse\/([^/]+)$/i)
-  if (!match || !JIRA_ISSUE_KEY_PATTERN.test(match[2])) {
+  const route = matchIssueRoute(url)
+  if (!route || !JIRA_ISSUE_KEY_PATTERN.test(route.issueKey)) {
     return null
   }
   return {
-    issueKey: match[2].toUpperCase(),
+    issueKey: route.issueKey.toUpperCase(),
     origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(match[1])
+    sitePath: normalizeSitePath(route.sitePath, url.hostname)
   }
+}
+
+// Where Jira's own routes begin: Cloud's /jira/<product>/..., Server/DC's /secure/..., or /projects/....
+const JIRA_ROUTE_START = /^(.*?)(?:\/jira\/(?!secure\/|projects\/)|\/secure\/|(?=\/projects\/))/i
+// Navigator: /issues or /issues/KEY at the root or under one context path; deeper paths are git tree
+// views, and lowercase slugs are not keys.
+const JIRA_NAVIGATOR_ROUTE = /^((?:\/[^/]+)?)\/issues(?:\/([A-Z][A-Z0-9_]*-\d+))?\/*$/
+
+function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | null {
+  const browse = url.pathname.match(/^(.*)\/browse\/([^/]+)\/*$/i)
+  if (browse) {
+    return { issueKey: browse[2], sitePath: browse[1] }
+  }
+  // Board, list and navigator views keep the open issue in ?selectedIssue=; issue views and service desk queues end the path with it.
+  const navigatorRoute = url.pathname.match(JIRA_NAVIGATOR_ROUTE)
+  if (navigatorRoute) {
+    const issueKey = navigatorRoute[2] ?? url.searchParams.get('selectedIssue')
+    return issueKey ? { issueKey, sitePath: navigatorRoute[1] } : null
+  }
+  const start = url.pathname.match(JIRA_ROUTE_START)
+  if (!start) {
+    return null
+  }
+  const rest = url.pathname.slice(start[0].length)
+  const issueKey =
+    rest.match(/(?:^|\/)projects\/[^/]+\/(?:issues|queues\/custom\/\d+)\/([^/]+)\/*$/i)?.[1] ??
+    url.searchParams.get('selectedIssue')
+  return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 
 export function getMatchingJiraSites(
@@ -82,11 +114,15 @@ function getJiraSiteIdentity(
   }
   return {
     origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(url.pathname)
+    sitePath: normalizeSitePath(url.pathname, url.hostname)
   }
 }
 
-function normalizeSitePath(pathname: string): string {
+function normalizeSitePath(pathname: string, hostname: string): string {
   const trimmed = pathname.replace(/\/+$/g, '')
+  // Jira Cloud's UI links issues as /jira/browse/KEY; Cloud sites have no context path.
+  if (/^\/jira$/i.test(trimmed) && isJiraCloudHostname(hostname)) {
+    return ''
+  }
   return trimmed === '/' ? '' : trimmed
 }

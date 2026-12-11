@@ -39,6 +39,46 @@ afterEach(async () => {
 })
 
 describe('AgentApiKeyStore', () => {
+  it('keeps a key saved for gemini (back as an agent) through a save', async () => {
+    const file = join(root, 'agent-api-keys.json')
+    const sealed = `sealed:${Buffer.from('AIza-saved-gemini-key-0003').toString('hex')}`
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        format: 'electron-safe-storage-v1',
+        keys: [
+          {
+            id: 'k-gemini',
+            agent: 'gemini',
+            envName: 'GEMINI_API_KEY',
+            hostScope: { kind: 'all' },
+            hint: '0003',
+            updatedAt: 1,
+            ciphertext: Buffer.from(sealed).toString('base64')
+          }
+        ]
+      })
+    )
+    const keys = store()
+    expect(await keys.list()).toEqual([
+      expect.objectContaining({ id: 'k-gemini', agent: 'gemini', envName: 'GEMINI_API_KEY' })
+    ])
+    await keys.save({
+      agent: 'claude',
+      envName: 'ANTHROPIC_API_KEY',
+      value: ANTHROPIC,
+      hostScope: { kind: 'all' }
+    })
+    const disk = JSON.parse(await readFile(file, 'utf8'))
+    expect(
+      disk.keys.map((key: { id: string; agent: string }) => [key.id, key.agent])
+    ).toContainEqual(['k-gemini', 'gemini'])
+    expect(await store().list()).toContainEqual(
+      expect.objectContaining({ id: 'k-gemini', agent: 'gemini' })
+    )
+  })
+
   it('keeps values sealed on disk and out of every summary', async () => {
     const keys = store()
     await keys.save({
@@ -131,24 +171,24 @@ describe('AgentApiKeyStore', () => {
   it('edits scope without resending the value, and removes', async () => {
     const keys = store()
     const saved = await keys.save({
-      agent: 'gemini',
+      agent: 'opencode',
       envName: 'GEMINI_API_KEY',
       value: 'AIza-gemini-value-0004',
       hostScope: { kind: 'all' }
     })
     await keys.save({
       id: saved.id,
-      agent: 'gemini',
+      agent: 'opencode',
       envName: 'GEMINI_API_KEY',
       hostScope: { kind: 'hosts', hostIds: ['local'] }
     })
-    expect(await keys.launchEnv('gemini', 'ssh:devbox')).toEqual({})
-    expect(await keys.launchEnv('gemini', 'local')).toEqual({
+    expect(await keys.launchEnv('opencode', 'ssh:devbox')).toEqual({})
+    expect(await keys.launchEnv('opencode', 'local')).toEqual({
       GEMINI_API_KEY: 'AIza-gemini-value-0004'
     })
 
     await keys.remove(saved.id)
-    expect(await keys.launchEnv('gemini', 'local')).toEqual({})
+    expect(await keys.launchEnv('opencode', 'local')).toEqual({})
   })
 
   it('redacts a handed-out value from diagnostics', async () => {

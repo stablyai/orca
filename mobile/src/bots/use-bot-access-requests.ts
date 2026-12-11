@@ -3,6 +3,7 @@ import type {
   BotAccessDecision,
   ConnectorAccessRequest
 } from '../../../src/shared/connector-bot-access-contract'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { accessDecideFailureLine } from './bot-access-request-copy'
 import { decideBotAccessRequest, readHostAccessRequests } from './bot-access-request-operations'
@@ -13,7 +14,8 @@ export type BotAccessRequests = {
   /** How many reads have landed, so a reader can wait for one that started after it asked. */
   reads: number
   deciding: boolean
-  decide: (request: ConnectorAccessRequest, decision: BotAccessDecision) => Promise<void>
+  /** Resolves whether the host took it; a refusal says why in a toast. */
+  decide: (request: ConnectorAccessRequest, decision: BotAccessDecision) => Promise<boolean>
 }
 
 const NONE: readonly ConnectorAccessRequest[] = []
@@ -30,6 +32,7 @@ export function useBotAccessRequests({
   visible: boolean
   showToast: (message: string, durationMs?: number) => void
 }): BotAccessRequests | null {
+  const t = useMobileTranslation()
   const [requests, setRequests] = useState<readonly ConnectorAccessRequest[]>(NONE)
   const [deciding, setDeciding] = useState(false)
   const [reads, setReads] = useState(0)
@@ -65,7 +68,7 @@ export function useBotAccessRequests({
   const decide = useCallback(
     async (request: ConnectorAccessRequest, decision: BotAccessDecision) => {
       if (!client) {
-        return
+        return false
       }
       setDeciding(true)
       try {
@@ -75,17 +78,18 @@ export function useBotAccessRequests({
           setRequests((rows) => rows.filter((row) => row.requestId !== request.requestId))
         }
         if (!answer.ok) {
-          showToast(accessDecideFailureLine(request, answer.error), 2400)
+          showToast(accessDecideFailureLine(request, answer.error, t), 2400)
         }
         // The host added the person; show them under People with access.
         if (answer.ok && decision === 'granted') {
           refreshRoute?.()
         }
+        return answer.ok
       } finally {
         setDeciding(false)
       }
     },
-    [client, showToast, refreshRoute]
+    [client, showToast, refreshRoute, t]
   )
 
   return botId ? { requests, reads, deciding, decide } : null

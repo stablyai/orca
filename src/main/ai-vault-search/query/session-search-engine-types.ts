@@ -64,7 +64,7 @@ export type SessionSearchHit = {
   messageCount: number
   resumeCommand: string
   score: number
-  /** Sessions folded into this hit (forks sharing an opening prefix); absent when unique. */
+  /** Sessions folded into this hit (identical short transcripts); absent when unique. */
   duplicateCount?: number
   source: SessionSearchSourcePresence
   /** Null when the operators alone put this session on the page, with no text match. */

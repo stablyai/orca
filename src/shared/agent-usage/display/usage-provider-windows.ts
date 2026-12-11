@@ -1,4 +1,13 @@
-import type { ProviderRateLimits, RateLimitWindow } from '../rate-limits/rate-limit-types'
+import {
+  CURSOR_MODELS_BUCKET_NAME,
+  CURSOR_OTHER_MODELS_BUCKET_NAME
+} from '../rate-limits/cursor-usage-buckets'
+import type {
+  PrepaidAccountBalance,
+  ProviderRateLimits,
+  RateLimitBucket,
+  RateLimitWindow
+} from '../rate-limits/rate-limit-types'
 
 export const WEEKLY_WINDOW_MINUTES = 10_080
 
@@ -10,10 +19,11 @@ type ProviderUsageWindows = {
   fableWeekly?: RateLimitWindow | null
   monthly?: RateLimitWindow | null
   buckets?: readonly (RateLimitWindow & { name: string })[]
+  prepaidBalance?: PrepaidAccountBalance | null
 }
 
 export type UsageWindowSection =
-  | { kind: 'bucket'; name: string; window: RateLimitWindow }
+  | { kind: 'bucket'; name: string; window: RateLimitBucket }
   | {
       kind: 'session' | 'weekly' | 'fableWeekly' | 'monthly' | 'plan' | 'mcp'
       window: RateLimitWindow | null
@@ -26,12 +36,14 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   gemini: 'Gemini',
   'opencode-go': 'OpenCode Go',
   kimi: 'Kimi',
-  antigravity: 'Antigravity',
   minimax: 'MiniMax',
   grok: 'Grok',
+  antigravity: 'Antigravity',
   zcode: 'ZCode',
   cursor: 'Cursor',
-  muse: 'Muse'
+  copilot: 'Copilot',
+  muse: 'Muse',
+  deepseek: 'DeepSeek'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.
@@ -47,14 +59,15 @@ export function hasUsageData(provider: ProviderUsageWindows): boolean {
     provider.weekly ||
     provider.fableWeekly ||
     provider.monthly ||
-    (provider.buckets && provider.buckets.length > 0)
+    (provider.buckets && provider.buckets.length > 0) ||
+    provider.prepaidBalance
   )
 }
 
 /** The usage windows a provider shows, in order; session and weekly stay as null placeholders. */
 export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSection[] {
   if (p.buckets?.length) {
-    // Drop the rollup only when it repeats a listed weekly pool, as Antigravity's most-used one does.
+    // Drop the rollup only when it repeats a listed weekly pool.
     const { weekly } = p
     const weeklyDuplicatesBucket =
       weekly !== null &&
@@ -64,14 +77,21 @@ export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSect
           bucket.usedPercent === weekly.usedPercent &&
           bucket.resetsAt === weekly.resetsAt
       )
+    // Omit Cursor's duplicate monthly plan total only when model pool rows are already shown (#49904).
+    const cursorShowsModelPools =
+      p.provider === 'cursor' &&
+      p.buckets.some(
+        (bucket) =>
+          bucket.name === CURSOR_MODELS_BUCKET_NAME ||
+          bucket.name === CURSOR_OTHER_MODELS_BUCKET_NAME
+      )
     return [
       ...p.buckets.map((bucket) => ({
         kind: 'bucket' as const,
         name: bucket.name,
         window: bucket
       })),
-      // Include Cursor’s monthly plan total because pools can understate proximity to its cap.
-      ...(p.monthly
+      ...(p.monthly && !cursorShowsModelPools
         ? [
             {
               kind: p.provider === 'cursor' ? ('plan' as const) : ('monthly' as const),
@@ -79,7 +99,9 @@ export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSect
             }
           ]
         : []),
-      ...(weeklyDuplicatesBucket ? [] : [{ kind: 'weekly' as const, window: p.weekly }])
+      ...(weeklyDuplicatesBucket || p.provider === 'copilot'
+        ? []
+        : [{ kind: 'weekly' as const, window: p.weekly }])
     ]
   }
   const sections: UsageWindowSection[] = [

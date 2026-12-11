@@ -1,12 +1,9 @@
-import {
-  BROWSER_TAB_LAYOUT_FIELDS,
-  BROWSER_TAB_WORKSPACE_FIELDS,
-  EDITOR_DRAFT_FIELDS
-} from './workspace-layout-beside'
+import { EDITOR_DRAFT_FIELDS } from './workspace-layout-beside'
 import { childRecord, omitStoredFields, pickStoredFields } from './stored-record-fields'
 import { editorFileKey, editorTabNamesFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
 import type { LayoutBrowserTab, LayoutEditorFile, LayoutTab } from '../workspace-layout-model'
+import { readStoredBrowserTabState, readStoredEditorDraft } from './workspace-layout-stored-views'
 
 /** Resolve disagreeing worktree IDs by record majority, falling back to the workspace key. */
 export function resolveWorktreeId({
@@ -48,8 +45,8 @@ export function loadEditorFiles(
   }
   const workspace = { worktreeId, tabs, editorFiles: files }
   return files.map((file) => {
-    const draft = pickStoredFields(file, EDITOR_DRAFT_FIELDS)
-    if (Object.keys(draft).length > 0) {
+    const draft = readStoredEditorDraft(file)
+    if (draft) {
       childRecord(view.editorDrafts, key)[editorFileKey(file)] = draft
     }
     const fileTabs = tabs.filter(
@@ -60,21 +57,30 @@ export function loadEditorFiles(
     for (const tab of demoted) {
       delete tab.isPreview
     }
-    return omitStoredFields(file, [...EDITOR_DRAFT_FIELDS, 'isPreview', 'worktreeId'])
+    return omitStoredFields(file, [
+      ...EDITOR_DRAFT_FIELDS,
+      'isPreview',
+      'worktreeId',
+      'isUntitled',
+      'deleteUntouchedOnClose'
+    ])
   })
 }
 
 export function loadBrowserTabs(args: WorkspaceLoadArgs): LayoutBrowserTab[] | undefined {
   const { session, key, facts } = args
   return session.browserTabsByWorktree?.[key]?.map((tab) => {
-    childRecord(facts.browserTabs, key)[tab.id] = omitStoredFields(tab, [
-      ...BROWSER_TAB_LAYOUT_FIELDS,
-      ...BROWSER_TAB_WORKSPACE_FIELDS
-    ])
+    childRecord(facts.browserTabs, key)[tab.id] = readStoredBrowserTabState(tab)
     return {
       id: tab.id,
       createdAt: tab.createdAt,
-      ...pickStoredFields(tab, ['label', 'sessionProfileId', 'sessionPartition', 'pageIds'])
+      ...pickStoredFields(tab, [
+        'label',
+        'sessionProfileId',
+        'sessionPartition',
+        'pageIds',
+        'clientHost'
+      ])
     }
   })
 }

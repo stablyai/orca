@@ -11,7 +11,7 @@ import {
   type CloudBotPublishDraft
 } from './cloud-bot-publish-policy'
 import { useCloudBotClaudeLoginLink, type CloudBotLoginLink } from './cloud-bot-agent-login'
-import type { CloudBotTemplate } from './cloud-bot-template'
+import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 
 export type CloudBotRepoOptionsLoad =
   | { state: 'loading' }
@@ -57,13 +57,9 @@ export function defaultEnvironment(repo: RepoOption): RepoOptionEnvironment | nu
   )
 }
 
-export function useCloudBotNewBotForm(
-  active: boolean,
-  template?: CloudBotTemplate
-): CloudBotNewBotForm {
+export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
   const [load, setLoad] = useState<CloudBotRepoOptionsLoad>({ state: 'loading' })
-  const initial = template ? { ...EMPTY, publish: template.publish } : EMPTY
-  const [values, setValuesState] = useState<CloudBotNewBotValues>(initial)
+  const [values, setValuesState] = useState<CloudBotNewBotValues>(EMPTY)
   const [attempt, setAttempt] = useState(0)
   const link = useCloudBotClaudeLoginLink(active)
   useEffect(() => {
@@ -134,16 +130,14 @@ export function useCloudBotNewBotForm(
     pickRepo,
     reload: () => setAttempt((n) => n + 1),
     ready,
-    reset: () => setValuesState(initial)
+    reset: () => setValuesState(EMPTY)
   }
 }
 
 /** The policy a create sends. Model and budgets start at the server-side defaults' values. */
 export function cloudBotPolicyInput(
   form: Pick<CloudBotNewBotForm, 'repo' | 'environment' | 'values'>,
-  instructions: string,
-  /** A copied bot's harness, budgets and check command. */
-  template?: CloudBotTemplate
+  instructions: string
 ): PolicyInput | null {
   const { repo, environment, values } = form
   if (!repo || !environment) {
@@ -163,15 +157,10 @@ export function cloudBotPolicyInput(
       machineSize: environment.machineSize === 'large' ? 'large' : 'standard'
     },
     // Claude Code is the only qualified harness at launch (DESIGN 6.5.1); the alias tracks its latest model.
-    harness: template?.harness ?? { agent: 'claude', model: 'opus' },
-    payer: { kind: 'agent_login', agent: 'claude' },
+    harness: { agent: NEW_CLOUD_BOT_AGENT, model: 'opus' },
+    payer: { kind: 'agent_login', agent: NEW_CLOUD_BOT_AGENT },
     egress: { preset: 'bot-default', extraHosts: [] },
-    budgets: template?.budgets ?? {
-      runMaxComputeMin: 120,
-      maxConcurrentWorkers: 2,
-      maxTasksPerRun: 6
-    },
-    publish: publishPolicyInput(values.publish, values.baseBranch.trim()),
-    ...(template?.checkCommand ? { checkCommand: template.checkCommand } : {})
+    budgets: { runMaxComputeMin: 120, maxConcurrentWorkers: 2, maxTasksPerRun: 6 },
+    publish: publishPolicyInput(values.publish, values.baseBranch.trim())
   }
 }

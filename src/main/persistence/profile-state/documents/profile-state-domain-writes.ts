@@ -16,9 +16,11 @@ import {
   assertProfileStateDocumentRevision
 } from '../database/profile-state-revision'
 import { clearProfileStateAutomationRuns } from '../automation-runs/profile-state-automation-runs'
+import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
+import type { CommittedAutomationRunsCheckpoints } from '../automation-runs/profile-state-automation-runs-patch-apply'
 import {
+  admitProfileStateAutomationRunsTransaction,
   applyProfileStateAutomationRuns,
-  prepareProfileStateAutomationRunsDelta,
   prepareProfileStateAutomationRunsReplacement
 } from '../automation-runs/profile-state-automation-runs-writer'
 import {
@@ -60,6 +62,8 @@ export type ProfileStateDomainTransaction = {
   replacements: readonly ProfileStateDomainMutation[]
   /** Enable selective run-row updates from Store's changed projection. */
   automationRunsAfter?: readonly unknown[]
+  /** Keyed per-run-id mutations applied directly to normalized SQLite rows. */
+  automationRunsPatch?: ProfileStateAutomationRunsPatch
   /** Changed entries of split domains, applied to their stored copies in this transaction. */
   patches?: readonly ProfileStateDomainPatch[]
   /** The writer's patch support; only the writer worker sends patches. */
@@ -114,14 +118,16 @@ export function writeProfileStateDomains(
   }
   const { patching } = transaction
   const preparePatch = patching?.prepare ?? rejectPatch
-  if (patches.length > 0 && !patching) {
+  if ((patches.length > 0 || transaction.automationRunsPatch !== undefined) && !patching) {
     rejectPatch()
   }
 
-  // Split session domains as stored once this commits, for the writer's next patch.
+  // Patched domains as stored once this commits, for the writer's next patch.
   const committed = new Map<string, CommittedPartsTree>()
+  let committedRunsCheckpoints: CommittedAutomationRunsCheckpoints | undefined
   const result = withProfileStateWriteTransaction(db, () => {
     committed.clear()
+    committedRunsCheckpoints = undefined
     const actualRevision = readProfileStateRevision(db)
     if (actualRevision !== transaction.expectedRevision) {
       throw new ProfileStateRevisionConflictError(transaction.expectedRevision, actualRevision)
@@ -207,33 +213,15 @@ export function writeProfileStateDomains(
         partsUpdates.push(mutation)
       }
     }
-    if (transaction.automationRunsAfter !== undefined) {
-      const delta = prepareProfileStateAutomationRunsDelta(
-        db,
-        transaction.automationRunsAfter,
-        PROFILE_STATE_DOCUMENT_VERSION,
-        Date.now,
-        actualRevision
-      )
-      if (delta === undefined) {
-        // Histories per-run rows can't hold (e.g. duplicate run ids) save as one replacement row.
-        admit(
-          prepareProfileStateDomainMutation({
-            domain: 'automationRuns',
-            payload: JSON.stringify(transaction.automationRunsAfter),
-            domainVersion: PROFILE_STATE_DOCUMENT_VERSION
-          })
-        )
-      } else if (delta.changed) {
-        updates.push({
-          domain: 'automationRuns',
-          payload: null,
-          domainVersion: PROFILE_STATE_DOCUMENT_VERSION,
-          payloadHash: null,
-          automationRuns: delta
-        })
-      }
-    }
+    admitProfileStateAutomationRunsTransaction(
+      db,
+      transaction,
+      PROFILE_STATE_DOCUMENT_VERSION,
+      Date.now,
+      actualRevision,
+      (payload) => admit(prepareProfileStateDomainMutation({ domain: 'automationRuns', payload })),
+      updates
+    )
 
     if (updates.length === 0 && partsUpdates.length === 0) {
       return { changed: false, revision: actualRevision, changedDomains: [] }
@@ -245,10 +233,16 @@ export function writeProfileStateDomains(
     }
     for (const mutation of updates) {
       if (mutation.automationRuns) {
-        applyProfileStateAutomationRuns(db, mutation.automationRuns, nextRevision)
+        committedRunsCheckpoints = applyProfileStateAutomationRuns(
+          db,
+          mutation.automationRuns,
+          nextRevision,
+          patching
+        )
         continue
       }
       if (mutation.domain === 'automationRuns') {
+        patching?.forgetAutomationRunsCheckpoints(db)
         clearProfileStateAutomationRuns(db)
       }
       if (mutation.payload === null) {
@@ -322,7 +316,10 @@ export function writeProfileStateDomains(
       changedDomains: [...updates, ...partsUpdates].map(({ domain }) => domain)
     }
   })
-  // Whole session writes are cached too, so the next patch doesn't re-read what was just written.
-  patching?.remember(db, committed)
+  // Whole writes are cached too, so the next patch doesn't re-read what was just written.
+  patching?.remember(db, committed, new Set(result.changedDomains))
+  if (committedRunsCheckpoints) {
+    patching?.rememberAutomationRunsCheckpoints(db, committedRunsCheckpoints)
+  }
   return result
 }

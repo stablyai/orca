@@ -13,6 +13,7 @@ import {
   type HostAgentSignInAgent
 } from '../../../../shared/host-agent-sign-in-status'
 import { cloudAgentRestartAttempt, dismissCloudAgentRestart } from './cloud-agent-restart-attempt'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 function hasLeaf(node: TerminalPaneLayoutNode | null | undefined, leafId: string): boolean {
   if (!node) {
@@ -29,7 +30,7 @@ export function restartPaneExists(state: AppState, paneKey: string): boolean {
   if (!parsed) {
     return false
   }
-  const tabExists = Object.values(state.tabsByWorktree).some((tabs) =>
+  const tabExists = ownWorkspaceValues(state.tabsByWorktree).some((tabs) =>
     tabs.some((tab) => tab.id === parsed.tabId)
   )
   return tabExists && hasLeaf(state.terminalLayoutsByTabId[parsed.tabId]?.root, parsed.leafId)

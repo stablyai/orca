@@ -10,6 +10,7 @@ import {
   withRuntimePaneAdmission
 } from '../../construction/test-context/runtime-durable-store-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import { committingSpawn } from './bind-first-pane.test-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -30,24 +31,65 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   startStatusOf(paneKey: string) {
     return this.paneStartStatuses?.peek(paneKey) ?? null
   }
+  /** The host window closed and the runtime fell back to serving without one. */
+  closeHostWindow() {
+    this.restoreHeadlessGraphAuthority()
+  }
+  writesMainRowsOf(worktreeId: string) {
+    return this.mainWritesSessionRows(worktreeId)
+  }
   resumeOutcomeOf(paneKey: string) {
     return this.paneResumeOutcomes?.peek(paneKey) ?? null
+  }
+  leafRecord(tabId: string, leafId: string) {
+    return this.leaves.get(this.getLeafKey(tabId, leafId))
+  }
+  adoptedTitleForPty(ptyId: string) {
+    const pty = this.ptysById.get(ptyId)
+    return pty ? this.getAdoptedPtyTitle(pty) : null
   }
 }
 
 export function setupLayoutOwnerRuntime() {
   let session: WorkspaceSessionState = getDefaultWorkspaceSession()
+  // As the Store does: every write tells main, which merges it into the rows it holds.
+  const written = new Set<(hostId: string | null) => void>()
+  const write = (next: WorkspaceSessionState): void => {
+    session = next
+    for (const listener of written) {
+      listener('local')
+    }
+  }
   const store = withDurableRuntimeStore(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
+        written.add(listener)
+        return () => written.delete(listener)
       },
-      applyLayoutCommand: async (command: LayoutCommand, hostIds: readonly string[] = []) => {
-        const change = applyCommandToSession(resolveHostId(hostIds[0]), session, command)
-        session = change.session ?? session
+      setWorkspaceSession: write,
+      applyLayoutCommand: async (
+        command: LayoutCommand,
+        hostIds: readonly string[] = [],
+        run: LayoutCommandRunOptions = {}
+      ) => {
+        const live = { ...run.live, visibility: run.visibility }
+        const change = applyCommandToSession(
+          resolveHostId(hostIds[0]),
+          session,
+          command,
+          undefined,
+          live
+        )
+        if (change.session) {
+          write(change.session)
+        }
+        // As the store does: a start, wake or restart's effects run after the write.
+        if (change.value.ok && change.effects) {
+          run.onEffects?.(change.effects)
+        }
         return change.value
       },
       getSettings: () => ({}),
@@ -95,5 +137,5 @@ export function setupLayoutOwnerRuntime() {
     terminalFitOverrideChanged: vi.fn(),
     terminalDriverChanged: vi.fn()
   })
-  return { runtime, spawn, renameTerminal, session: () => session }
+  return { runtime, store, spawn, renameTerminal, session: () => session }
 }

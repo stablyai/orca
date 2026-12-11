@@ -1,0 +1,129 @@
+// Paired machines' own WSL hosts (runtime.client-relay.v1), as main lists them. Each is a host this
+// window loads catalogs from and opens terminals on, through the machine it runs on.
+import type {
+  RelayedWslHostMachine,
+  RelayedWslHostView
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import {
+  loadableRelayedWslHostIds,
+  relayedWslHostOf,
+  setRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  syncRelayedWslHostStatuses,
+  type RelayedWslHostStatusStore
+} from './relayed-wsl-host-statuses'
+
+export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+
+/** Per paired machine, so one machine's failed list keeps what was last read there. Concurrent
+ *  refreshes (every all-host catalog load asks) share one list. */
+export class RelayedWslHostCatalog {
+  private byMachine = new Map<string, readonly RelayedWslHostView[]>()
+  private inflight: Promise<readonly RelayedWslHostView[]> | null = null
+
+  constructor(
+    private readonly list: () => Promise<RelayedWslHostMachine[] | undefined>,
+    private readonly publish: (views: readonly RelayedWslHostView[]) => void
+  ) {}
+
+  refresh(): Promise<readonly RelayedWslHostView[]> {
+    this.inflight ??= this.load().finally(() => {
+      this.inflight = null
+    })
+    return this.inflight
+  }
+
+  private async load(): Promise<readonly RelayedWslHostView[]> {
+    let machines: RelayedWslHostMachine[] | undefined
+    try {
+      machines = await this.list()
+    } catch (err) {
+      console.warn('Failed to list paired machines’ WSL hosts:', err)
+    }
+    if (machines) {
+      // A machine no longer vouching is dropped; calls to it are refused in main either way.
+      const next = new Map<string, readonly RelayedWslHostView[]>()
+      for (const machine of machines) {
+        const hosts = machine.hosts ?? this.byMachine.get(machine.pairedEnvironmentId)
+        if (hosts) {
+          next.set(machine.pairedEnvironmentId, hosts)
+        }
+      }
+      this.byMachine = next
+    }
+    const views = [...this.byMachine.values()].flat()
+    this.publish(views)
+    return views
+  }
+}
+
+/** Which paired machines vouch for the relay changed by gaining one: their hosts were not listed
+ *  by a load that ran before they verified, so the catalogs load again. */
+export class RelayVouchWatch {
+  private vouched: ReadonlySet<string> = new Set()
+
+  gained(next: ReadonlySet<string>): boolean {
+    const gained = [...next].some((id) => !this.vouched.has(id))
+    this.vouched = next
+    return gained
+  }
+}
+
+let statusStore: RelayedWslHostStatusStore | null = null
+
+/** Where each listed host's status goes; set once at startup (relayed-wsl-host-status-install.ts). */
+export function setRelayedWslHostStatusStore(store: RelayedWslHostStatusStore | null): void {
+  statusStore = store
+}
+
+const catalog = new RelayedWslHostCatalog(
+  async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
+  (views) => {
+    setRelayedWslHosts(views)
+    forgetChangedListings(views)
+    if (statusStore) {
+      void syncRelayedWslHostStatuses(views, statusStore)
+    }
+  }
+)
+
+export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]> {
+  return catalog.refresh()
+}
+
+// The listing each host was last re-read for. Every read publishes a new list, so the key is what
+// the machine says of the host: one still listing a down host as ready costs one re-read, not one
+// per refused call. A different listing (stopped, then ready again) re-arms it.
+const relistedListing = new Map<string, string>()
+
+function forgetChangedListings(views: readonly RelayedWslHostView[]): void {
+  const byId = new Map(views.map((view) => [view.environmentId, JSON.stringify(view)]))
+  for (const [environmentId, listing] of relistedListing) {
+    if (byId.get(environmentId) !== listing) {
+      relistedListing.delete(environmentId)
+    }
+  }
+}
+
+/** A relayed host its connected machine just refused while it is still listed as ready (it stopped
+ *  since): read the list again so every surface shows the machine's reason, once per listing. */
+export function relistRelayedWslHostAfterRefusal(
+  environmentId: string
+): Promise<readonly RelayedWslHostView[]> | null {
+  const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
+  if (!view || loadableRelayedWslHostIds([view]).length === 0) {
+    return null
+  }
+  // Why: a list read while the machine is offline omits it, dropping the host's label and status.
+  if (!statusStore?.machineConnected(view.pairedEnvironmentId)) {
+    return null
+  }
+  const listing = JSON.stringify(view)
+  if (relistedListing.get(environmentId) === listing) {
+    return null
+  }
+  relistedListing.set(environmentId, listing)
+  return catalog.refresh()
+}

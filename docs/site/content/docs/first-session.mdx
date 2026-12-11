@@ -1,11 +1,16 @@
 ---
 title: Your first 3-agent session
-description: From empty app to three agents running in parallel in under five minutes.
+description: Go from an empty Orca window to three coding agents running in parallel across isolated git worktrees, reviewed and shipped in under five minutes.
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 This is the single most important page in the docs. By the end you'll have three agents running in parallel on three different approaches to the same task, with one PR shipped.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-split-screen.mp4"
+  caption="Hero walkthrough — split pane with three agents, one per worktree"
+/>
 
 ## 1. Add a repository
 
@@ -17,6 +22,11 @@ You can change the base ref later under the repo's settings.
 
 Click the **+** next to the repo name. Type a task name ("fix-login-race" is fine — if you leave it blank, Orca names it after a marine creature).
 
+<ImagePlaceholder
+  src="/docs/videos/default-agent-opening.mp4"
+  caption="One-click workspace launcher — pick an agent or open an empty terminal. Customize the default in Settings."
+/>
+
 The launcher opens with your **default agent** preselected (configurable under [Settings → Agents](/docs/settings)) or an empty terminal if you'd rather start cold. Pinned worktrees stand out in the sidebar so the ones you actually live in stay visible.
 
 Pick a **start-from** ref. Most of the time this is your base ref (`origin/main`), but you can start from any branch or commit.
@@ -25,7 +35,7 @@ Orca creates a real git worktree under its managed directory, checks out the bra
 
 ## 3. Pick an agent
 
-In the new worktree, a terminal opens with an **agent combobox**. Pick Claude Code, Codex, Cursor CLI, or any of the [supported agents](/docs/agents/supported). Orca will launch the agent's CLI with the correct working directory and forward your subscription credentials.
+Choose an agent in the workspace launcher, or open a terminal and use its **agent combobox**. Pick Claude Code, Codex, Cursor CLI, or any of the [supported agents](/docs/agents/supported). Orca launches the agent in the worktree with the correct working directory and forwards your subscription credentials; supported agents can also use [Chat UI](/docs/agents/native-chat) when you choose Chat during setup or in Settings.
 
 ## 4. Race three agents on the same task
 

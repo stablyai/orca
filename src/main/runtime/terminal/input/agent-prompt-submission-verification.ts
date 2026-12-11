@@ -1,5 +1,9 @@
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type {
+  RuntimeTerminalPromptDelivery,
+  RuntimeTerminalPromptSubmit
+} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
 export const AGENT_PROMPT_HOOK_EFFECT_TIMEOUT_MS = AGENT_PROMPT_EFFECT_TIMEOUT_MS
 const AGENT_PROMPT_EFFECT_POLL_MS = 50
@@ -40,6 +44,7 @@ type AgentPromptVerificationOptions = {
   allowOutputEvidence?: boolean
   signal?: AbortSignal
   timeoutMs?: number
+  pollMs?: number
 }
 
 export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | undefined): number {
@@ -52,6 +57,40 @@ export function isTerminalSendSettlementAgent(
   agent: TerminalAgent | null | undefined
 ): agent is 'antigravity' | 'claude' | 'codex' {
   return agent === 'antigravity' || agent === 'claude' || agent === 'codex'
+}
+
+export function buildAcceptedAgentPromptDelivery(args: {
+  requestId: string
+  foregroundAgent: TerminalAgent | null | undefined
+  launchAgent: TerminalAgent | null | undefined
+  processIncarnation: string
+  generation: number
+  baseline: AgentPromptActivity
+  submit: RuntimeTerminalPromptSubmit
+}): {
+  settlementAgent: 'antigravity' | 'claude' | 'codex' | null
+  inputAccepted: RuntimeTerminalPromptDelivery
+} {
+  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent)
+    ? args.foregroundAgent
+    : isTerminalSendSettlementAgent(args.launchAgent)
+      ? args.launchAgent
+      : null
+  return {
+    settlementAgent,
+    inputAccepted: {
+      requestId: args.requestId,
+      stages: ['input_accepted'],
+      provider: settlementAgent ?? 'unsupported',
+      observation: settlementAgent ? 'supported' : 'unsupported',
+      processIncarnation: args.processIncarnation,
+      generation: args.generation,
+      baselineWorkingSequence: args.baseline.workingSequence,
+      baselineExplicitWorkingStartedAt: args.baseline.explicitWorkingStartedAt,
+      baselinePermissionSequence: args.baseline.permissionSequence,
+      submit: args.submit
+    }
+  }
 }
 
 export function isAgentPromptStalledError(error: unknown): boolean {
@@ -102,7 +141,7 @@ export async function verifyAgentPromptSubmission(
     ) {
       return
     }
-    await waitForAgentPromptPoll(options.signal)
+    await waitForAgentPromptPoll(options.signal, options.pollMs)
   }
 
   const current = options.readActivity()
@@ -188,9 +227,12 @@ function throwIfAgentPromptAborted(signal?: AbortSignal): void {
   }
 }
 
-async function waitForAgentPromptPoll(signal?: AbortSignal): Promise<void> {
+async function waitForAgentPromptPoll(
+  signal?: AbortSignal,
+  pollMs = AGENT_PROMPT_EFFECT_POLL_MS
+): Promise<void> {
   if (!signal) {
-    await new Promise((resolve) => setTimeout(resolve, AGENT_PROMPT_EFFECT_POLL_MS))
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
     return
   }
   await new Promise<void>((resolve, reject) => {
@@ -201,7 +243,7 @@ async function waitForAgentPromptPoll(signal?: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', onAbort)
       resolve()
-    }, AGENT_PROMPT_EFFECT_POLL_MS)
+    }, pollMs)
     signal.addEventListener('abort', onAbort, { once: true })
     if (signal.aborted) {
       onAbort()

@@ -127,6 +127,20 @@ export function sameProviderChild(
   return a.generation === b.generation && a.fence === b.fence
 }
 
+/** This child's root exit is proven and no newer child holds the session: another may start. */
+export function providerChildExitProven(
+  session: Pick<ChildBearer, 'child' | 'lastEndedChild'> | undefined,
+  child: StructuredAgentSessionProviderChildIdentity | null
+): boolean {
+  const ended = session?.lastEndedChild
+  return (
+    !!child &&
+    !!ended?.rootGone &&
+    sameProviderChild(ended, child) &&
+    !(session?.child && sameProviderChild(session.child, child))
+  )
+}
+
 function matchingChild(
   session: ChildBearer,
   identity: StructuredAgentSessionProviderChildIdentity

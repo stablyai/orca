@@ -3,6 +3,7 @@
 // code the browser asks the person to sign in, so a failed request still opens the page.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type {
   OrcaCloudConsoleBillingHint,
   OrcaCloudConsoleSection
@@ -12,13 +13,19 @@ let opening: OrcaCloudConsoleSection | null = null
 
 /**
  * `billingHint`: the plan and period picked in the plans dialog, for the billing page to preselect.
+ * `fallbackOrigin`: a console address to open plainly when main can't (e.g. the account delete flow).
  * Resolves true once the browser opened (signed in or not), false when it didn't (or a click
  * already in flight is opening it).
  */
 export async function openCloudConsole(
   section: OrcaCloudConsoleSection,
-  billingHint?: OrcaCloudConsoleBillingHint
+  billingHint?: OrcaCloudConsoleBillingHint,
+  fallbackOrigin?: string
 ): Promise<boolean> {
+  const openFallback = (): boolean =>
+    fallbackOrigin !== undefined &&
+    fallbackOrigin !== '' &&
+    openAppHttpLink(fallbackOrigin, { destination: 'system' }) !== 'none'
   // A double click mints one code, not two.
   if (opening === section) {
     return false
@@ -29,6 +36,9 @@ export async function openCloudConsole(
       billingHint ? { section, billingHint } : { section }
     )
     if (result.status !== 'opened') {
+      if (openFallback()) {
+        return true
+      }
       toast.error(
         translate('settings.cloudConsole.openFailed', 'Couldn’t open the browser. Try again.')
       )
@@ -48,6 +58,9 @@ export async function openCloudConsole(
     }
     return true
   } catch {
+    if (openFallback()) {
+      return true
+    }
     toast.error(
       translate('settings.cloudConsole.openFailed', 'Couldn’t open the browser. Try again.')
     )

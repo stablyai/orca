@@ -1,7 +1,5 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { filterEnabledMobileTuiAgents } from '../../agents/mobile-tui-agents'
-import { isTuiAgent as isMobileTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { TUI_AGENT_AUTO_PICK_ORDER as MOBILE_TUI_AGENT_AUTO_PICK_ORDER } from '../../../../src/shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
 export type MobileNewTabAgentSettings = {
@@ -23,11 +21,10 @@ export function orderMobileNewTabAgents(
   detectedAgents: Iterable<unknown>,
   disabledAgents?: unknown
 ): TuiAgent[] {
-  const detected = new Set([...detectedAgents].filter(isMobileTuiAgent))
-  const enabledDetected = filterEnabledMobileTuiAgents(
-    MOBILE_TUI_AGENT_AUTO_PICK_ORDER,
-    disabledAgents
-  ).filter((agent) => detected.has(agent))
+  const enabledDetected = listedAgentIds({
+    detected: detectedAgents,
+    disabled: disabledAgents
+  })
 
   if (defaultAgent && defaultAgent !== 'blank' && enabledDetected.includes(defaultAgent)) {
     return [defaultAgent, ...enabledDetected.filter((agent) => agent !== defaultAgent)]

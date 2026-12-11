@@ -10,7 +10,13 @@ export type BotGitHubSetupStep =
   | { kind: 'connect'; error: string | null }
   | { kind: 'waiting' }
   /** Signed in, no installation yet: `requested` when an organization owner must approve it. */
-  | { kind: 'install'; login: string; installUrl: string; requested: boolean }
+  | {
+      kind: 'install'
+      login: string
+      installUrl: string
+      requested: boolean
+      ipAllowListBlocked: boolean
+    }
   | {
       kind: 'turn-on'
       login: string
@@ -20,6 +26,8 @@ export type BotGitHubSetupStep =
   | {
       kind: 'done'
       login: string
+      /** For the asker's picture in the try-it sample. */
+      userId: string
       installations: ConnectorGitHubInstallation[]
       installUrl: string
       /** Adding another login didn't finish. */
@@ -47,12 +55,19 @@ export function botGitHubSetupStep(
   }
   if (installations.length === 0) {
     const requested = connect.status === 'linked' && connect.link.install === 'requested'
-    return { kind: 'install', login: account.login, installUrl, requested }
+    return {
+      kind: 'install',
+      login: account.login,
+      installUrl,
+      requested,
+      ipAllowListBlocked: view.github.ipAllowListBlocked === true
+    }
   }
   return on
     ? {
         kind: 'done',
         login: account.login,
+        userId: account.userId,
         installations,
         installUrl,
         error: connect.status === 'failed' ? connect.error : null

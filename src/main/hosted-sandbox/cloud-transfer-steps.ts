@@ -5,7 +5,7 @@
 // prepare: pack in the VM → download in chunks → fetch the branch into the local repo.
 // finish (after the window created the local worktree): apply staged/unstaged diffs, untracked
 // files, and install Claude/Codex sessions remapped to the new path so native resume works.
-import { cp, lstat, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { z } from 'zod'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
@@ -291,7 +291,7 @@ export async function applyPatch(
   } catch {
     // Keep the user's work even if it no longer applies (e.g. the local branch moved on).
     await mkdir(leftovers, { recursive: true })
-    await cp(patch, join(leftovers, patch.split('/').at(-1)!))
+    await copyFile(patch, join(leftovers, patch.split('/').at(-1)!))
     return false
   }
 }

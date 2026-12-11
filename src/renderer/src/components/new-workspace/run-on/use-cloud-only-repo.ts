@@ -18,6 +18,7 @@ import {
   remoteServerProjectGitHubKey
 } from './cloud-only-project'
 import { useGitHubAccessHandoff, type GitHubAccessHandoffPhase } from './use-github-access-handoff'
+import { useSelectedMultiRepoProject } from '@/lib/orca-cloud/orca-cloud-project-support'
 
 type StartRequest = { name: string; agent: string | null; firstAgent?: CloudFirstAgentLaunch }
 
@@ -214,9 +215,13 @@ function useFolderGitHubStep(repoId: string): {
   folderProject: boolean
   folderStep: CloudSetupStep | null
 } {
-  const folderProject = useAppStore(
+  // A multi-repo project's folder isn't "no GitHub repository": its repositories are its members, which
+  // Orca Cloud clones (or Run on says why it can't).
+  const multiRepo = useSelectedMultiRepoProject(repoId).project !== null
+  const plainFolder = useAppStore(
     (s) => s.repos.find((repo) => repo.id === repoId)?.kind === 'folder'
   )
+  const folderProject = plainFolder && !multiRepo
   const folderStep = useMemo<CloudSetupStep | null>(
     () =>
       folderProject
