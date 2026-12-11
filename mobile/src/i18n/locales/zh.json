@@ -364,6 +364,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "记忆已在此聊天之外编辑",
+      "soul": "已应用更新后的灵魂"
+    },
+    "tidyUp": {
+      "tidiedMemory": "已整理记忆",
+      "changes_one": "{{count}} 项更改",
+      "changes_other": "{{count}} 项更改"
+    },
     "ask": {
       "send": "发送",
       "notNow": "暂不",
@@ -1047,13 +1056,13 @@
         "takesOverOne": "将接管 1 个工作区",
         "takesOverMany": "将接管 {{count}} 个工作区",
         "created": "已创建",
-        "createdAskedOne": "已创建 · 已安排接管 1 个工作区",
-        "createdAskedMany": "已创建 · 已安排接管 {{count}} 个工作区",
+        "createdAskedOne": "已创建 · 已请求接管 1 个工作区",
+        "createdAskedMany": "已创建 · 已请求接管 {{count}} 个工作区",
         "createdTookOverSome": "已创建 · 已接管 {{count}} 个工作区中的 {{taken}} 个",
         "createdTookOverOne": "已创建 · 已接管 1 个工作区",
         "createdTookOverMany": "已创建 · 已接管 {{count}} 个工作区",
-        "askedOne": "已安排接管 1 个工作区",
-        "askedMany": "已安排接管 {{count}} 个工作区",
+        "askedOne": "已请求接管 1 个工作区",
+        "askedMany": "已请求接管 {{count}} 个工作区",
         "tookOverSome": "已接管 {{count}} 个工作区中的 {{taken}} 个",
         "tookOverOne": "已接管 1 个工作区",
         "tookOverMany": "已接管 {{count}} 个工作区",
@@ -1391,6 +1400,10 @@
       "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
       "allow": "允许",
       "notNow": "暂不"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "整理已关闭：最近 {{count}} 次整理失败。{{error}}",
+      "turnedOff_other": "整理已关闭：最近 {{count}} 次整理失败。{{error}}"
     }
   },
   "common": {

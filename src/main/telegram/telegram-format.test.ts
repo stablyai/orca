@@ -131,6 +131,30 @@ describe('telegram-format', () => {
     )
   })
 
+  it('keeps balanced and escaped parentheses in link destinations', () => {
+    expect(
+      markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">f</a>.')
+    expect(markdownToTelegramHtml('[x](https://a.example/b\\(c)')).toBe(
+      '<a href="https://a.example/b(c">x</a>'
+    )
+    expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
+      '[x](https://a.example/(b) more'
+    )
+    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe(
+      'cfg (C:\\Users\\me\\.config)'
+    )
+    expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
+      '[see <a href="https://a.example/d">docs</a>'
+    )
+    expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
+      '<a href="https://a.example">a\\[b</a>'
+    )
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe(
+      'log (C:\\logs\\(old)\\a.txt)'
+    )
+  })
+
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
     const emoji = chunkTelegramHtml(`x${'😀'.repeat(2050)}`)
