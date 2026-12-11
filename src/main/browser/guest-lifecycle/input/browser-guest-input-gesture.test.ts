@@ -14,7 +14,10 @@ import {
   buildManagedGuestChildPopupResponse,
   resolveGuestNoOpenerPopup
 } from '../popups/browser-guest-noopener-popup'
-import { isSystemBrowserChordPopupRequest } from '../popups/browser-popup-new-tab-intent'
+import {
+  isSystemBrowserChordPopupRequest,
+  waitsForPopupOpener
+} from '../popups/browser-popup-new-tab-intent'
 
 function createFakeGuest(): { guest: WebContents; emitter: EventEmitter } {
   const emitter = new EventEmitter()
@@ -193,6 +196,60 @@ describe('isSystemBrowserChordPopupRequest', () => {
       )
     ).toBe(false)
     expect(isSystemBrowserChordPopupRequest({ disposition: 'foreground-tab' }, null)).toBe(false)
+  })
+})
+
+describe('trackBrowserGuestInputGesture consumeWindowOpen transient user activation', () => {
+  it('tracks 5s desktopUserActivation, invalidation, and popup opener wait', async () => {
+    const { guest, emitter } = createFakeGuest()
+    let clock = 1_000
+    let shownHere = false
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      now: () => clock,
+      isAgentCommandShownHere: () => shownHere
+    })
+    const click = () => emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
+    const desktop = { byAgent: false, fromThisDesktop: true, systemBrowserChord: false }
+    const active = { observed: null, desktopUserActivation: true }
+    const inactive = { observed: null, desktopUserActivation: false }
+    const after = (ms: number) => ((clock += ms), gesture.consumeWindowOpen())
+
+    click()
+    expect(after(1_000)).toEqual({ observed: desktop, desktopUserActivation: true })
+    click()
+    emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
+    expect(after(1_300)).toEqual(active)
+    expect(gesture.consumeWindowOpen()).toEqual(inactive)
+    for (const [ms, want] of [
+      [5_000, active],
+      [5_001, inactive],
+      [-1, inactive]
+    ] as const) {
+      click()
+      expect(after(ms)).toEqual(want)
+    }
+    click()
+    forgetBrowserGuestInputGestures(guest)
+    expect(after(1_300)).toEqual(inactive)
+    for (const [shown, want] of [
+      [false, inactive],
+      [true, active]
+    ] as const) {
+      shownHere = shown
+      await withAgentInputInjection(guest, async () => void click(), { keyboard: false })
+      expect(after(1_300)).toEqual(want)
+    }
+    gesture.dispose()
+
+    const req = { url: 'https://example.com/r', frameName: '', disposition: 'foreground-tab' }
+    const nonDesktop = { byAgent: true, fromThisDesktop: false, systemBrowserChord: false }
+    expect(waitsForPopupOpener(req, null, true)).toBe(true)
+    expect(waitsForPopupOpener(req, null, false)).toBe(false)
+    expect(waitsForPopupOpener(req, null)).toBe(false)
+    expect(waitsForPopupOpener(req, nonDesktop, false)).toBe(false)
+    expect(waitsForPopupOpener(req, desktop)).toBe(true)
+    expect(waitsForPopupOpener({ ...req, disposition: 'background-tab' }, null, true)).toBe(false)
+    expect(waitsForPopupOpener({ ...req, url: 'file:///tmp/r.html' }, null, true)).toBe(false)
   })
 })
 

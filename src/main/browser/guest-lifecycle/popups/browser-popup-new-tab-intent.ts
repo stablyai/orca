@@ -33,10 +33,11 @@ export function isSystemBrowserChordPopupRequest(
 // A paired viewer can't see this desktop's child windows, so its opens stay tabs, as do unclicked opens, background tabs (no child) and file links.
 export function waitsForPopupOpener(
   details: NewBrowserTabPopupRequest,
-  observed: ObservedBrowserGuestGesture | null
+  observed: ObservedBrowserGuestGesture | null,
+  desktopUserActivation = observed?.fromThisDesktop === true
 ): boolean {
   return (
-    observed?.fromThisDesktop === true &&
+    (observed?.fromThisDesktop === true || desktopUserActivation) &&
     details.disposition === 'foreground-tab' &&
     isNewBrowserTabPopupIntent(details) &&
     normalizeBrowserPopupUrl(details.url) !== null

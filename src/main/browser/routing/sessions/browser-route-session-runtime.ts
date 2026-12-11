@@ -95,8 +95,8 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
   reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
   popupReleased: (opener) => browserManager.invalidateGuestMemoryProtection(opener),
-  openNewTabPopup: (source, request, observed, childOpener) =>
-    browserManager.openNewTabPopup(source, request, observed, childOpener),
+  openNewTabPopup: (source, request, observed, childOpener, desktopUserActivation) =>
+    browserManager.openNewTabPopup(source, request, observed, childOpener, desktopUserActivation),
   releaseAgentLead: (openerWebContentsId) => browserManager.releaseAgentLead(openerWebContentsId),
   isAgentCommandShownHere: (webContentsId) => browserManager.isAgentCommandShownHere(webContentsId),
   isPersonCommandRunning: (webContentsId) => browserManager.isPersonCommandRunning(webContentsId)
