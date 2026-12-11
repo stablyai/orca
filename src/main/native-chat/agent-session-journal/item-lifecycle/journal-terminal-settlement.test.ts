@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AgentJournalItemBodySchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import type {
-  AgentJournalItemBody,
   AgentJournalQuestionItem,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -17,19 +16,13 @@ const pendingQuestion: AgentJournalQuestionItem = {
   resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
 }
 
-function cancelCauseOf(body: AgentJournalItemBody | null | undefined): unknown {
-  return body?.kind === 'question' ? body.resolution.cancelCause : undefined
-}
-
 describe('cancel cause on settled prompts', () => {
   it('records why an unanswered prompt was cancelled, and the journal schema keeps it', () => {
     const settled = terminalAgentJournalBody(pendingQuestion, null, 'restarted')
 
-    expect(settled).toMatchObject({ resolution: { state: 'cancelled', selectedOptionId: null } })
-    expect(cancelCauseOf(settled)).toBe('restarted')
-    expect(cancelCauseOf(AgentJournalItemBodySchema.parse(settled) as AgentJournalItemBody)).toBe(
-      'restarted'
-    )
+    const cancelled = { resolution: { state: 'cancelled', cancelCause: 'restarted' } }
+    expect(settled).toMatchObject(cancelled)
+    expect(AgentJournalItemBodySchema.parse(settled)).toMatchObject(cancelled)
   })
 
   it('leaves answered prompts alone', () => {
@@ -54,16 +47,24 @@ describe('cancel cause on settled prompts', () => {
       sequence: 1,
       observedAt: 1
     }
-    const view = {
+    const view: JournalTimelineView = {
       item: () => null,
       itemBody: () => null,
-      unsettled: () => [item]
-    } as unknown as JournalTimelineView
+      hasVisibleProviderItemKey: () => false,
+      newestTurn: () => null,
+      newestWithKeyPrefix: () => null,
+      withKeyPrefix: () => [],
+      contextWindowHeld: () => false,
+      unsettled: () => [item],
+      stopDecidesTurn: () => false,
+      stopDecidesFailure: () => false
+    }
 
-    const [turnEnded] = providerTimelineSettlement(view, { turnItemId: 'turn' })
-    const [sessionEnded] = providerTimelineSettlement(view, 'session')
-
-    expect(turnEnded?.kind === 'item' && cancelCauseOf(turnEnded.body)).toBe('turnEnded')
-    expect(sessionEnded?.kind === 'item' && cancelCauseOf(sessionEnded.body)).toBe('agentEnded')
+    expect(providerTimelineSettlement(view, { turnItemId: 'turn' })).toMatchObject([
+      { body: { resolution: { state: 'cancelled', cancelCause: 'turnEnded' } } }
+    ])
+    expect(providerTimelineSettlement(view, 'session')).toMatchObject([
+      { body: { resolution: { state: 'cancelled', cancelCause: 'agentEnded' } } }
+    ])
   })
 })

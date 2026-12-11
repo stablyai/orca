@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { CODEX_COMMAND_APPROVAL_METHOD } from '../prompts/codex-prompt-registry'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
 function promptRig() {
-  const rows = new Map<string, unknown>()
+  const rows = new Map<string, AgentJournalItemBody>()
   const translator = createCodexJournalTranslator({
     sink: {
       appendItem: (identity, body) => rows.set(agentJournalItemKey(identity), body),
@@ -25,15 +26,14 @@ function promptRig() {
     codexItemId: 'cmd',
     promptKey: 'p1'
   })
-  const promptKey = [...rows.keys()].find((key) => {
-    const body = rows.get(key) as { kind?: string } | undefined
-    return body?.kind === 'approval'
-  })
+  const promptKey = [...rows].find(([, body]) => body.kind === 'approval')?.[0]
   if (!promptKey) {
     throw new Error('approval card was not journaled')
   }
-  const resolution = () =>
-    (rows.get(promptKey) as { resolution: { state: string; cancelCause?: string } }).resolution
+  const resolution = () => {
+    const body = rows.get(promptKey)
+    return body?.kind === 'approval' ? body.resolution : null
+  }
   return { translator, send, promptKey, resolution }
 }
 
