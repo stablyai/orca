@@ -37,10 +37,17 @@ export class SqlJournalReopenMarks {
     }
   }
 
-  /** An epoch replacement or installed fork leaves no card these floors could hold. */
-  clear(): void {
-    this.restart = null
-    this.held = null
+  /**
+   * A fork or epoch replacement that moves the chat to another physical epoch leaves no card these
+   * floors could hold. A context replacement keeps the epoch and its cards, so their floors stand.
+   */
+  keepEpoch(epoch: string): void {
+    if (this.restart?.epoch !== epoch) {
+      this.restart = null
+    }
+    if (this.held?.epoch !== epoch) {
+      this.held = null
+    }
   }
 
   /**

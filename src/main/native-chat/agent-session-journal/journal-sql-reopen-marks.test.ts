@@ -47,11 +47,13 @@ describe('SqlJournalReopenMarks', () => {
     expect(marks.floor()).toEqual({ epoch: 'e', sequence: 8, held: 8 })
   })
 
-  it('drops both floors when the epoch is replaced', async () => {
+  it('drops both floors when the chat moves to another epoch, and keeps them within it', async () => {
     const marks = new SqlJournalReopenMarks()
     marks.adopt({ epoch: 'e', sequence: 20 })
     await expect(marks.mark(owed(8), failing, undefined, 'close')).rejects.toThrow()
-    marks.clear()
+    marks.keepEpoch('e')
+    expect(marks.floor()).toEqual({ epoch: 'e', sequence: 20, held: 8 })
+    marks.keepEpoch('next')
     expect(marks.floor()).toBeNull()
   })
 

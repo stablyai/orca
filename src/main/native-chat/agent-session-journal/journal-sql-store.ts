@@ -216,7 +216,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           }
           this.database.rememberSessionEpoch(this.identity.sessionId, epoch)
           this.target = { ...this.target, epoch }
-          this.reopenMarks.clear()
+          this.reopenMarks.keepEpoch(epoch)
         }
       } catch (error) {
         if (!commit) {
