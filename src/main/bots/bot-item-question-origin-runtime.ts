@@ -17,6 +17,9 @@ import {
 } from './bot-item-question-origin-post'
 import { orcaSignInServer } from './orca-sign-in-server'
 
+const ORIGIN_ACT_TIMEOUT_MS = 30_000
+const SETTLE_BATCH_CONCURRENCY = 4
+
 const postedByRuntime = new WeakMap<OrcaRuntimeService, Map<string, PostedOriginAsk>>()
 
 function runtimePostedMap(runtime: OrcaRuntimeService): Map<string, PostedOriginAsk> {
@@ -54,7 +57,13 @@ export function runtimeBotItemQuestionOrigin(
     act: (request, proceed) => {
       const cloud = runtime.getConnectorCloud()
       return cloud
-        ? postConnectorAction(cloud, request, new AbortController().signal, Math.random, proceed)
+        ? postConnectorAction(
+            cloud,
+            request,
+            AbortSignal.timeout(ORIGIN_ACT_TIMEOUT_MS),
+            Math.random,
+            proceed
+          )
         : null
     },
     reply: (body, proceed) => runtime.getConnectorCloud()?.reply(body, proceed) ?? null,
@@ -75,7 +84,7 @@ export function runtimeBotItemQuestionOrigin(
   }
 }
 
-/** Best-effort settle for each Needs-you item moved to another status by the owner. */
+/** Best-effort settle for each Needs-you item moved to another status by the owner, bounded in concurrency. */
 export function settleOriginAsksForStatusMove(
   runtime: OrcaRuntimeService,
   items: readonly Pick<BotItemRecord, 'uid' | 'status' | 'questionEvent' | 'title'>[],
@@ -87,9 +96,29 @@ export function settleOriginAsksForStatusMove(
   }
   const origin = runtimeBotItemQuestionOrigin(runtime)
   const resolution = botItemStatusResolution(to)
-  items.forEach((item, index) => {
-    if (item.status === 'needs_you' && outcomes[index]?.eventId !== null) {
-      void settleBotItemQuestionOrigin(origin, item.uid, item.questionEvent, resolution, item.title)
-    }
-  })
+  const pending = items.filter(
+    (item, index) =>
+      item.status === 'needs_you' &&
+      outcomes[index]?.eventId !== null &&
+      origin.posted.has(item.uid)
+  )
+  if (pending.length === 0) {
+    return
+  }
+  let cursor = 0
+  const workers = Math.min(SETTLE_BATCH_CONCURRENCY, pending.length)
+  for (let i = 0; i < workers; i++) {
+    void (async () => {
+      while (cursor < pending.length) {
+        const item = pending[cursor++]!
+        await settleBotItemQuestionOrigin(
+          origin,
+          item.uid,
+          item.questionEvent,
+          resolution,
+          item.title
+        )
+      }
+    })()
+  }
 }

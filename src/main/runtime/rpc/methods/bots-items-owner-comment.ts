@@ -32,14 +32,20 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
-    if (eventId !== null && item.status === 'needs_you' && params.plain !== true) {
-      void settleBotItemQuestionOrigin(
-        runtimeBotItemQuestionOrigin(context.runtime),
-        item.uid,
-        item.questionEvent,
-        'answered',
-        item.title
-      )
+    if (eventId !== null && item.status === 'needs_you') {
+      const origin = runtimeBotItemQuestionOrigin(context.runtime)
+      if (origin.posted.has(item.uid)) {
+        const after = await store.get(item.uid)
+        if (after && (after.status !== 'needs_you' || after.questionEvent !== item.questionEvent)) {
+          void settleBotItemQuestionOrigin(
+            origin,
+            item.uid,
+            item.questionEvent,
+            'answered',
+            after.title
+          )
+        }
+      }
     }
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.
     void botItems

@@ -185,6 +185,10 @@ async function post(
   askEventId: number
 ): Promise<void> {
   const link = await deps.linkOfChat(botId, record.chatId)
+  // Gate on the Slack channel thread before hitting SQLite for reportFact.
+  if (!botItemQuestionThread(link, record.ownerBotId, null)) {
+    return
+  }
   const owed = async () => {
     const fact = await deps.reportFact(record.uid)
     return fact?.item.status === 'needs_you' && fact.item.questionEvent === record.questionEvent
