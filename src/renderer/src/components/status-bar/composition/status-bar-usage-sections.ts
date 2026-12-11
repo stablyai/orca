@@ -1,5 +1,6 @@
 import type {
   ProviderRateLimits,
+  RateLimitBucket,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -54,6 +55,75 @@ function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: nu
     : formatCompactResetDuration(resetsAt - now, t)
 }
 
+/** The spent stacked window that frees up last; one with no reset or length can't be placed. */
+function getBlockingWindow(
+  stacked: readonly RateLimitWindow[],
+  now: number
+): RateLimitWindow | null {
+  let blocking: RateLimitWindow | null = null
+  let blockedUntil = now
+  for (const window of stacked) {
+    const until =
+      validResetAt(window.resetsAt) ??
+      (window.windowMinutes > 0 ? now + window.windowMinutes * 60_000 : null)
+    if (until !== null && until > blockedUntil && clampUsedPercent(window.usedPercent) >= 100) {
+      blocking = window
+      blockedUntil = until
+    }
+  }
+  return blocking
+}
+
+// By length when either reset is unknown: an unstarted 5h window can't start inside a spent week.
+function lapsesBy(window: RateLimitWindow, blocking: RateLimitWindow): boolean {
+  const at = validResetAt(window.resetsAt)
+  const until = validResetAt(blocking.resetsAt)
+  return at !== null && until !== null
+    ? at <= until
+    : window.windowMinutes > 0 && window.windowMinutes <= blocking.windowMinutes
+}
+
+// Stacked windows all block once one is spent, so readings that lapse before it frees are moot (#63790).
+function dropBlockedWindows<T extends { window: RateLimitWindow }>(
+  items: T[],
+  blocking: RateLimitWindow | null
+): T[] {
+  return blocking
+    ? items.filter(({ window }) => window === blocking || !lapsesBy(window, blocking))
+    : items
+}
+
+// Each Antigravity pool's windows stack; pools and ungrouped buckets are independent.
+function dropBlockedPoolWindows(buckets: RateLimitBucket[], now: number): RateLimitBucket[] {
+  const pools = new Map<string, RateLimitBucket[]>()
+  for (const bucket of buckets) {
+    if (isGroupedUsagePool(bucket)) {
+      pools.set(bucket.group, [...(pools.get(bucket.group) ?? []), bucket])
+    }
+  }
+  const hidden = new Set<RateLimitBucket>()
+  for (const pool of pools.values()) {
+    const blocking = getBlockingWindow(pool, now)
+    if (!blocking) {
+      continue
+    }
+    for (const bucket of pool) {
+      if (bucket !== blocking && lapsesBy(bucket, blocking)) {
+        hidden.add(bucket)
+      }
+    }
+  }
+  return hidden.size > 0 ? buckets.filter((bucket) => !hidden.has(bucket)) : buckets
+}
+
+function isSpentStackedMonthly(p: ProviderRateLimits): boolean {
+  return (
+    p.monthly != null &&
+    !isScopedUsageWindow(p, p.monthly) &&
+    clampUsedPercent(p.monthly.usedPercent) >= 100
+  )
+}
+
 function getRenderedStatusBarBuckets(
   p: ProviderRateLimits
 ): NonNullable<ProviderRateLimits['buckets']> {
@@ -70,7 +140,7 @@ function getRenderedStatusBarBuckets(
   )
 }
 
-/** Reset timestamps whose countdown text is actually rendered inline by this chip in verbose mode. */
+/** Resets this chip can count down inline in verbose mode, hidden-while-blocked ones included. */
 export function getStatusBarCountdownResetTimestamps(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode
@@ -95,15 +165,17 @@ export function getStatusBarCountdownResetTimestamps(
   return [
     p.session?.resetsAt,
     p.weekly?.resetsAt,
-    !p.session && !p.weekly ? p.monthly?.resetsAt : null
+    (!p.session && !p.weekly) || isSpentStackedMonthly(p) ? p.monthly?.resetsAt : null
   ]
 }
 
+/** `collapseBlocked` off gives the widest form, for measuring copies that have no clock. */
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
   t: Translate = translate,
-  now: number = Date.now()
+  now: number = Date.now(),
+  collapseBlocked = true
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
@@ -112,7 +184,8 @@ export function getStatusBarUsageSections(
     return getHeadlineSections(p, t)
   }
   if (p.buckets?.length) {
-    const buckets = getRenderedStatusBarBuckets(p)
+    const rendered = getRenderedStatusBarBuckets(p)
+    const buckets = collapseBlocked ? dropBlockedPoolWindows(rendered, now) : rendered
     if (buckets.length > 0) {
       return buckets.map((bucket) => ({
         key: bucket.name,
@@ -127,7 +200,11 @@ export function getStatusBarUsageSections(
       ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t, now) }]
       : getHeadlineSections(p, t)
   }
-  return [
+  const stacked = [p.session, p.weekly, p.monthly].filter(
+    (window): window is RateLimitWindow => window != null && !isScopedUsageWindow(p, window)
+  )
+  const blocking = getBlockingWindow(stacked, now)
+  const sections = [
     p.session
       ? { key: 'session', window: p.session, label: formatSectionWindowLabel(p.session, t, now) }
       : null,
@@ -141,9 +218,10 @@ export function getStatusBarUsageSections(
           label: t('auto.components.status.bar.StatusBar.a79c64f87e', 'Fable')
         }
       : null,
-    // Monthly-only providers keep their limit inline; other plans show it in the details.
-    p.monthly && !p.session && !p.weekly
+    // Monthly-only providers keep their limit inline; other plans show it in the details unless it blocks them.
+    p.monthly && ((!p.session && !p.weekly) || blocking === p.monthly)
       ? { key: 'monthly', window: p.monthly, label: formatSectionWindowLabel(p.monthly, t, now) }
       : null
   ].filter((section) => section !== null)
+  return collapseBlocked ? dropBlockedWindows(sections, blocking) : sections
 }
