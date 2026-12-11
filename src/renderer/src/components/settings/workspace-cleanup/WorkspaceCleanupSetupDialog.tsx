@@ -1,13 +1,16 @@
 import { useCallback, useMemo, useState } from 'react'
+import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -25,6 +28,7 @@ import type {
   WorkspaceCleanupPreviewRow
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 import { useWorkspaceCleanupRulesPreview } from './use-workspace-cleanup-host-activity'
 import {
   EMPTY_SETUP_PREVIEW_ROWS,
@@ -37,6 +41,7 @@ import {
   type WorkspaceCleanupRuleKey
 } from './workspace-cleanup-rule-keys'
 import { WorkspaceCleanupRuleRows } from './workspace-cleanup-rule-rows'
+import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 import { workspaceCleanupRowKey } from './workspace-cleanup-workspace-line'
 
 const localOwner = { kind: 'local' } as const
@@ -221,23 +226,55 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
     }
   }
 
+  const openSettings = (): void => {
+    if (applying) {
+      return
+    }
+    const { closeModal, openSettingsTarget, openSettingsPage } = useAppStore.getState()
+    closeModal()
+    openSettingsTarget({
+      pane: 'workspace-cleanup',
+      repoId: null,
+      hostScope: { kind: 'local' },
+      sectionId: getSettingsTitleTargetId(getWorkspaceCleanupSettingsSearchParts().merged.title),
+      focusFirstControl: true
+    })
+    openSettingsPage()
+  }
+
   return (
     <Dialog open onOpenChange={(open) => !open && !applying && useAppStore.getState().closeModal()}>
       <DialogContent
-        aria-describedby={undefined}
         size="flush"
         surface="opaque-panel"
         className="flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden"
         busy={applying}
         showCloseButton={!applying}
       >
-        <DialogHeader className="mx-5 mt-5 mb-3 shrink-0 text-left">
+        <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 gap-1 text-left">
           <DialogTitle>
             {t('components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup')}
           </DialogTitle>
+          <DialogDescription className="text-xs text-muted-foreground">
+            <Trans
+              i18n={i18n}
+              i18nKey="workspaceCleanup.setup.settingsHint"
+              defaults="You can change these anytime in <settingsLink>Settings</settingsLink>."
+              components={{
+                settingsLink: (
+                  <button
+                    type="button"
+                    disabled={applying}
+                    onClick={openSettings}
+                    className="font-medium underline underline-offset-4 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                  />
+                )
+              }}
+            />
+          </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 pb-4 scrollbar-sleek">
-          <SettingsGroup>
+          <SettingsGroup bodyClassName="rounded-none border-0 bg-transparent px-0 shadow-none">
             <WorkspaceCleanupRuleRows
               rules={next}
               botRule="hidden"
