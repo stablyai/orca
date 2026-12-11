@@ -21,8 +21,8 @@ import type {
   ServerWorktreeRows
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
+import { refreshRowsUntilSettled } from './paired-server-rows-fetch-round'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -303,50 +303,17 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
-    do {
-      entry.refreshAgain = false
-      const stored = await this.fetch(hosts, entry)
-      // A failed fetch with another queued leaves its joiners waiting on that one.
-      if (stored || !entry.refreshAgain) {
-        // A paired Git call may only answer from rows this fetch confirmed under the current pairing.
-        const listing = stored && entry.confirmed ? await this.confirmedListing(hosts, entry) : undefined
-        publishRefresh(entry, stored, listing)
-      }
-    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
+  private fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
+    return refreshRowsUntilSettled(
+      {
+        hosts,
+        reads: this.reads,
+        entry,
+        isCurrent: () => this.servers.get(entry.environmentId) === entry,
+        bump: () => this.revision.bump(),
+        unconfirm: () => this.unconfirm(entry)
+      },
+      (confirmed, listing) => publishRefresh(entry, confirmed, listing)
+    )
   }
-
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
-    return fetchPairedServerEntry({
-      hosts,
-      reads: this.reads,
-      entry,
-      isCurrent: (candidate) => this.servers.get(candidate.environmentId) === candidate,
-      bumpRevision: () => this.revision.bump(),
-      unconfirm: (candidate) => this.unconfirm(candidate)
-    })
-  }
-
-  /** The listing for confirmed rows, re-reading until a watch event's refresh settles; a contact gap withdraws it. */
-  private async confirmedListing(
-    hosts: MobileDesktopRelayHosts,
-    entry: ServerEntry
-  ): Promise<MobileDesktopRelayListing | undefined> {
-    // A watch event during the listing read sets `refreshAgain`; read again before claiming confirmation.
-    while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry) {
-      entry.refreshAgain = false
-      const refreshed = await this.fetch(hosts, entry)
-      if (!refreshed || !entry.confirmed) {
-        return undefined
-      }
-    }
-    if (!entry.confirmed || this.servers.get(entry.environmentId) !== entry) {
-      return undefined
-    }
-    const listing = await hosts.list()
-    return entry.confirmed && this.servers.get(entry.environmentId) === entry
-      ? listing
-      : undefined
-  }
-
 }

@@ -117,12 +117,15 @@ export class RuntimeGitDiffCommands {
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
-      }).getCommitDiff(await gitRepoRootFor(target.worktree.path, repoPath), {
-        commitOid: args.commitOid,
-        parentOid: args.parentOid,
-        filePath: relativePath,
-        oldPath: oldRelativePath
-      }),
+      }).getCommitDiff(
+        await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
+        {
+          commitOid: args.commitOid,
+          parentOid: args.parentOid,
+          filePath: relativePath,
+          oldPath: oldRelativePath
+        }
+      ),
       maxContentBytes
     )
   }

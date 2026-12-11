@@ -31,7 +31,7 @@ import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
-import { gitRepoRootFor } from './runtime-git-repo-path'
+import { gitRepoRootFor, isWorktreeRootPath } from './runtime-git-repo-path'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 
 const FOLDER_PROJECT_STATUS_READ_ERROR =
@@ -71,16 +71,18 @@ export class RuntimeGitStatusCommands {
         readError: FOLDER_PROJECT_STATUS_READ_ERROR
       }
     }
-    // Why: shared-link filtering belongs to the workspace root repository. A nested repository has
-    // its own config, and applying the enclosing list would hide its own files that share a name.
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
+    // Why: shared-link filtering belongs to the workspace root repository. The resolved root decides:
+    // `repoPath: '.'` is the workspace repository, not a nested one.
     const provider = requireRuntimeGitProvider(
       target,
-      repoPath ? { nestedRepository: true } : undefined
+      (await isWorktreeRootPath(target.worktree.path, root))
+        ? undefined
+        : { nestedRepository: true }
     )
     const statusOptions: GitProviderStatusOptions | undefined = target.worktree.pushTarget
       ? { ...options, pushTarget: target.worktree.pushTarget }
       : options
-    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     return statusOptions ? provider.getStatus(root, statusOptions) : provider.getStatus(root)
   }
 
@@ -130,7 +132,7 @@ export class RuntimeGitStatusCommands {
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getHistory(
-      await gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
       options
     )
   }

@@ -55,14 +55,17 @@ export function pairedWorkspaceRowSource(
     // The newer of the two snapshots answers: coarse rows keep branch and display name, so a
     // context read must not stay on an older exact snapshot's values.
     rows: (environmentId, fence) => {
-      const { sentAt } = options.serverRows
+      const serverRows = options.serverRows
+      const { sentAt } = serverRows
+      // Bind both: the implementations read their state through `this`, and a bare method reference
+      // would run with the wrapper as receiver.
       return sentAt
         ? newerServerRows(
-            { rows: options.serverRows.rows, sentAt },
+            { rows: serverRows.rows.bind(serverRows), sentAt: sentAt.bind(serverRows) },
             environmentId,
             fence
           )
-        : options.serverRows.rows(environmentId, fence)
+        : serverRows.rows(environmentId, fence)
     },
     noteRows: (environmentId, fence, rows) => worktreeIndex.note(environmentId, fence, rows),
     ...(options.pendingVmCheckouts ? { pendingVmCheckouts: options.pendingVmCheckouts } : {})

@@ -169,8 +169,6 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       repo: '',
       method: 'worktree.scanGitRepos',
       params: {},
-      // A folder workspace has no repository of its own, but its contents can hold repositories.
-      allowFolderWorkspace: true,
       ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
     })
     return { repos: answer.repos, revision: answer.revision }
