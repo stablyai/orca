@@ -31229,6 +31229,7 @@
       "rename": "名前を変更",
       "resume": "ボットを再開",
       "pause": "ボットを一時停止",
+      "clearPreview": "プレビューを消去",
       "copyPath": "パスのコピー",
       "markRead": "既読マークを付ける",
       "markUnread": "未読としてマークする",

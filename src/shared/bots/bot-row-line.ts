@@ -76,6 +76,9 @@ export type BotRowLineInput<R> = {
   needsYou?: number
   /** Without `needsYou`: the bot's Needs you items its host's list counted, added to its own rows'. */
   itemsNeedingYou?: number
+  /** A new Home Chat or the owner's Clear preview: activity that finished by then is not said again.
+   *  Live work still shows. */
+  clearedAt?: number
   now: number
 }
 
@@ -89,7 +92,7 @@ function threadPlace(link: BotRowLineLink): BotRowPlace {
 }
 
 /** Paused; else what needs the owner, its chats' or threads' first, then the rest's; else what is
- *  working, the same way; else its newest activity; a wait only when none says anything. */
+ *  working, the same way; else its newest activity since `clearedAt`; a wait only when none says anything. */
 export function selectBotRowLine<R>(
   input: BotRowLineInput<R>,
   read: BotRowLineReader<R>
@@ -163,7 +166,11 @@ export function selectBotRowLine<R>(
   if (workingElsewhere > 0) {
     return { kind: 'workingElsewhere', count: workingElsewhere }
   }
-  const said = newestOf((row) => read.status(row, input.now) !== null)
+  const clearedAt = input.clearedAt ?? 0
+  const said = newestOf(
+    (row) =>
+      read.status(row, input.now) !== null && (read.at(row) ?? read.updatedAt(row)) > clearedAt
+  )
   if (said) {
     return say(said)
   }

@@ -31179,6 +31179,7 @@
       "rename": "이름 바꾸기",
       "resume": "봇 재개",
       "pause": "봇 일시 중지",
+      "clearPreview": "미리보기 지우기",
       "copyPath": "경로 복사",
       "markRead": "읽음으로 표시",
       "markUnread": "읽지 않은 것으로 표시",

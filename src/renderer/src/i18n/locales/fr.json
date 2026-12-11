@@ -31492,6 +31492,7 @@
       "rename": "Renommer",
       "resume": "Reprendre le bot",
       "pause": "Mettre le bot en pause",
+      "clearPreview": "Effacer l'aperçu",
       "copyPath": "Copier le chemin",
       "markRead": "Marquer comme lu",
       "markUnread": "Marquer comme non lu",

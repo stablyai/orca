@@ -30750,6 +30750,7 @@
       "rename": "重命名",
       "resume": "恢复 bot",
       "pause": "暂停 bot",
+      "clearPreview": "清除预览",
       "copyPath": "复制路径",
       "markRead": "标记为已读",
       "markUnread": "标记为未读",

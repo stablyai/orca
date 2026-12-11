@@ -5,6 +5,7 @@ import {
   BellOff,
   BellRing,
   Copy,
+  Eraser,
   Pause,
   Pencil,
   Play,
@@ -27,6 +28,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
+import { clearBotPreview } from './bot-preview-clears'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
 
@@ -100,6 +102,10 @@ export function BotRowMenuItems({
       >
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => clearBotPreview(bot)}>
+        <Eraser className="size-3.5" />
+        {t('bots.row.clearPreview', 'Clear preview')}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>

@@ -30012,6 +30012,7 @@
       "rename": "Rename",
       "resume": "Resume bot",
       "pause": "Pause bot",
+      "clearPreview": "Clear preview",
       "copyPath": "Copy Path",
       "markRead": "Mark Read",
       "markUnread": "Mark Unread",

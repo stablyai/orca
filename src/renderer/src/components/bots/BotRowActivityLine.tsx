@@ -37,6 +37,7 @@ import {
   type BotRowLimit
 } from '../../../../shared/bots/bot-usage-limit-stop'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
+import { useBotPreviewClearedAt } from './bot-preview-clears'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
@@ -116,6 +117,7 @@ export function useBotRowLine(
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
   const listedItems = useListedBotItemsNeedingOwner(bot)
+  const clearedAt = useBotPreviewClearedAt(bot)
   // Any of its own rows or workers working or waiting: the line is theirs, not the stop's.
   const busy = useMemo(
     () =>
@@ -154,6 +156,7 @@ export function useBotRowLine(
       workers,
       needsYou: needsYou ?? published ?? undefined,
       itemsNeedingYou: listedItems ?? undefined,
+      clearedAt,
       now
     },
     t
