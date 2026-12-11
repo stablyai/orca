@@ -17,6 +17,7 @@ export type ProviderOwnerScopeRuntime = Pick<
   'slice' | 'systemdRun' | 'envBinary' | 'noExpandEnvironment' | 'launchId'
 > & {
   managerRuntimeDir: string | null
+  sliceCgroupPath?: string
 }
 
 async function hasReachableBusAsync(runtimeDir: string): Promise<boolean> {
@@ -57,7 +58,7 @@ export type AppProviderScopeDeps = {
   readDaemonScopeUnit: () => Promise<string | null>
   sliceExists?: (path: string) => Promise<boolean>
   findExecutable?: (name: string) => Promise<string | null>
-  supportsNoExpandEnvironment?: (systemdRun: string) => Promise<boolean>
+  supportsNoExpandEnvironment?: (systemdRun: string) => Promise<boolean | null>
   resolveManagerRuntimeDir?: (
     env: NodeJS.ProcessEnv,
     canonicalDir: string | null
@@ -105,6 +106,9 @@ export async function resolveAppProviderOwnerScope(
       : probeNoExpandEnvironmentAsync(systemdRun, undefined, env).then((res) => res.supported),
     resolveRuntimeDir(env, canonicalDir)
   ])
+  if (noExpandEnvironment === null) {
+    return null
+  }
   return {
     slice: APP_PROVIDER_SLICE,
     systemdRun,

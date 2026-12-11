@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { probeNoExpandEnvironment } from './terminal-scopes'
+import {
+  probeNoExpandEnvironment,
+  probeNoExpandEnvironmentAsync,
+  resolveTerminalScopes
+} from './terminal-scopes'
 import {
   APP_PROVIDER_SLICE,
   resolveAppProviderOwnerScope,
@@ -93,10 +97,90 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
     expect(await wrap({ readDaemonScopeUnit: async () => 'app-orca-42.scope' })).toEqual(direct)
     expect(await wrap({ findExecutable: async () => null })).toEqual(direct)
   })
+
+  it('stays direct when --expand-environment probe is inconclusive', async () => {
+    expect(await wrap({ supportsNoExpandEnvironment: async () => null })).toEqual(direct)
+  })
+
+  it('falls back to direct launch when a bound terminal slice no longer exists', () => {
+    const boundScope = {
+      slice: 'orca_ptys_orca_daemon_1234_abcd.slice',
+      sliceCgroupPath: TERMINAL_SLICE_PATH,
+      systemdRun: '/usr/bin/systemd-run',
+      envBinary: '/usr/bin/env',
+      noExpandEnvironment: true,
+      managerRuntimeDir: null,
+      launchId: 'orca_daemon_1234_abcd'
+    }
+    expect(
+      wrapProviderOwnerInTerminalScope(OWNER, OWNER_ARGS, env, boundScope, () => false)
+    ).toEqual(direct)
+    const wrapped = wrapProviderOwnerInTerminalScope(
+      OWNER,
+      OWNER_ARGS,
+      env,
+      boundScope,
+      (path) => path === TERMINAL_SLICE_PATH
+    )
+    expect(wrapped.file).toBe('/usr/bin/systemd-run')
+    expect(wrapped.args).toContain(`--slice=${boundScope.slice}`)
+  })
+
+  it('execs via /bin/sh when env restores session vars and executable path contains =', async () => {
+    const scope = await resolveAppProviderOwnerScope({
+      platform: 'linux',
+      uid: 1000,
+      env,
+      canonicalRuntimeDir: null,
+      readDaemonScopeUnit: async () => UNIT,
+      sliceExists: async (path) => path === TERMINAL_SLICE_PATH,
+      findExecutable: async (name) => `/usr/bin/${name}`,
+      supportsNoExpandEnvironment: async () => true,
+      resolveManagerRuntimeDir: async () => null
+    })
+    const pathWithEquals = '/opt/orca=dev/bin/orca-provider-exec'
+    const envWithDbus = { ...env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' }
+
+    const wrappedWithEquals = wrapProviderOwnerInTerminalScope(
+      pathWithEquals,
+      OWNER_ARGS,
+      envWithDbus,
+      scope
+    )
+    expect(wrappedWithEquals.args.slice(wrappedWithEquals.args.indexOf('--') + 1)).toEqual([
+      '/usr/bin/env',
+      'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus',
+      '/bin/sh',
+      '-c',
+      'exec "$@"',
+      '_',
+      pathWithEquals,
+      ...OWNER_ARGS
+    ])
+
+    const wrappedNormal = wrapProviderOwnerInTerminalScope(OWNER, OWNER_ARGS, envWithDbus, scope)
+    expect(wrappedNormal.args.slice(wrappedNormal.args.indexOf('--') + 1)).toEqual([
+      '/usr/bin/env',
+      'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus',
+      OWNER,
+      ...OWNER_ARGS
+    ])
+
+    const wrappedWithoutEnv = wrapProviderOwnerInTerminalScope(
+      pathWithEquals,
+      OWNER_ARGS,
+      env,
+      scope
+    )
+    expect(wrappedWithoutEnv.args.slice(wrappedWithoutEnv.args.indexOf('--') + 1)).toEqual([
+      pathWithEquals,
+      ...OWNER_ARGS
+    ])
+  })
 })
 
 describe('probeNoExpandEnvironment', () => {
-  it('detects --expand-environment= support from systemd-run --help and handles older versions', () => {
+  it('detects --expand-environment= support and treats failures or timeouts as inconclusive', async () => {
     expect(
       probeNoExpandEnvironment('/usr/bin/systemd-run', () => ({
         code: 0,
@@ -115,10 +199,54 @@ describe('probeNoExpandEnvironment', () => {
 
     expect(
       probeNoExpandEnvironment('/usr/bin/systemd-run', () => ({
+        code: 1,
+        timedOut: false,
+        stdout: ''
+      }))
+    ).toEqual({ supported: null, timedOut: false })
+
+    expect(
+      probeNoExpandEnvironment('/usr/bin/systemd-run', () => ({
         code: null,
         timedOut: true,
         stdout: ''
       }))
-    ).toEqual({ supported: false, timedOut: true })
+    ).toEqual({ supported: null, timedOut: true })
+
+    expect(
+      await probeNoExpandEnvironmentAsync('/usr/bin/systemd-run', async () => ({
+        code: 1,
+        timedOut: false,
+        stdout: ''
+      }))
+    ).toEqual({ supported: null, timedOut: false })
+
+    expect(
+      await probeNoExpandEnvironmentAsync('/usr/bin/systemd-run', async () => ({
+        code: null,
+        timedOut: true,
+        stdout: ''
+      }))
+    ).toEqual({ supported: null, timedOut: true })
+
+    const timedOutResolution = resolveTerminalScopes({
+      env: { PATH: '/usr/bin:/bin' },
+      platform: 'linux',
+      daemonScope: UNIT,
+      unifiedCgroup: () => true,
+      findExecutable: (name) => `/usr/bin/${name}`,
+      run: () => ({ code: null, timedOut: true, stdout: '' })
+    })
+    expect(timedOutResolution.scopes).toEqual({ off: 'slice_unavailable', timedOut: true })
+
+    const failedResolution = resolveTerminalScopes({
+      env: { PATH: '/usr/bin:/bin' },
+      platform: 'linux',
+      daemonScope: UNIT,
+      unifiedCgroup: () => true,
+      findExecutable: (name) => `/usr/bin/${name}`,
+      run: () => ({ code: 1, timedOut: false, stdout: '' })
+    })
+    expect(failedResolution.scopes).toEqual({ off: 'slice_unavailable' })
   })
 })

@@ -37,7 +37,11 @@ type HostSliceTarget =
     }
   | { kind: 'unscoped'; hostScope: string }
 
-let active: { scopes: TerminalScopeRuntime; log: DaemonLog } | null = null
+let active: {
+  scopes: TerminalScopeRuntime
+  log: DaemonLog
+  sliceExists: (path: string) => boolean
+} | null = null
 let appProviderScope: ProviderOwnerScopeRuntime | null = null
 let hostTarget: HostSliceTarget | null = null
 let hostTargetEpoch = 0
@@ -55,7 +59,8 @@ export function initializeTerminalScopes(
     daemonScope,
     setWindowsLimit: setPtyActiveProcessLimit
   })
-  active = 'on' in resolved.scopes ? { scopes: resolved.scopes.on, log } : null
+  active =
+    'on' in resolved.scopes ? { scopes: resolved.scopes.on, log, sliceExists: existsSync } : null
   // No ManagedOOMPreference on the daemon scope: uresourced <0.5.5 loops on its xattr rewrites and wedges systemd --user.
   if (process.platform === 'linux') {
     log(
@@ -168,6 +173,12 @@ function launchInTerminalSlice(
       }
     }
   }
+  const needsEnv = unsets.length + sets.length > 0
+  // POSIX env parses any operand containing `=` as VAR=VAL; exec via /bin/sh preserves PID.
+  const commandArgs =
+    needsEnv && file.includes('=')
+      ? ['/bin/sh', '-c', 'exec "$@"', '_', file, ...args]
+      : [file, ...args]
   return {
     file: scopes.systemdRun,
     args: [
@@ -179,9 +190,8 @@ function launchInTerminalSlice(
       `--slice=${scopes.slice}`,
       ...scopeArgs,
       '--',
-      ...(unsets.length + sets.length > 0 ? [scopes.envBinary, ...unsets, ...sets] : []),
-      file,
-      ...args
+      ...(needsEnv ? [scopes.envBinary, ...unsets, ...sets] : []),
+      ...commandArgs
     ],
     env: managerEnv
   }
@@ -192,18 +202,19 @@ export function wrapPtySpawnInTerminalScope(
   file: string,
   args: string[],
   env: Record<string, string>,
-  sliceExists: (path: string) => boolean = existsSync
+  sliceExists?: (path: string) => boolean
 ): ScopedLaunch {
   if (!active) {
     return { file, args, env }
   }
   const { scopes, log } = active
+  const checkSliceExists = sliceExists ?? active.sliceExists
   let targetSlice: string
   if (hostTarget) {
     if (hostTarget.kind === 'unscoped') {
       return { file, args, env }
     }
-    if (sliceExists(hostTarget.sliceCgroupPath)) {
+    if (checkSliceExists(hostTarget.sliceCgroupPath)) {
       hostTarget.sliceObserved = true
     } else if (hostTarget.sliceObserved) {
       log('terminal-scopes-slice-lost', {
@@ -217,7 +228,7 @@ export function wrapPtySpawnInTerminalScope(
     targetSlice = hostTarget.slice
   } else {
     // systemd-run would recreate a stopped slice without its original binding or limits.
-    if (!sliceExists(scopes.sliceCgroupPath)) {
+    if (!checkSliceExists(scopes.sliceCgroupPath)) {
       active = null
       log('terminal-scopes-slice-lost', {
         message: 'terminal scope slice lost; later terminals stay in the daemon scope'
@@ -260,8 +271,10 @@ export function wrapProviderOwnerInTerminalScope(
   file: string,
   args: string[],
   env: Record<string, string>,
-  overrideScope?: ProviderOwnerScopeRuntime | null
+  overrideScope?: ProviderOwnerScopeRuntime | null,
+  sliceExists?: (path: string) => boolean
 ): ScopedLaunch {
+  const fromActive = overrideScope === undefined && active !== null
   const scopes: ProviderOwnerScopeRuntime | null =
     overrideScope !== undefined
       ? overrideScope
@@ -272,6 +285,18 @@ export function wrapProviderOwnerInTerminalScope(
           }
         : appProviderScope
   if (!scopes) {
+    return { file, args, env }
+  }
+  const checkSliceExists = sliceExists ?? (fromActive ? active?.sliceExists : undefined)
+  // systemd-run would recreate a stopped bound slice without its original BindsTo binding.
+  if (scopes.sliceCgroupPath && checkSliceExists && !checkSliceExists(scopes.sliceCgroupPath)) {
+    if (fromActive && active) {
+      const { log } = active
+      active = null
+      log('terminal-scopes-slice-lost', {
+        message: 'terminal scope slice lost; later processes stay in the daemon scope'
+      })
+    }
     return { file, args, env }
   }
   scopeCounter += 1

@@ -414,7 +414,7 @@
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 8 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
 1 src/main/daemon/providers/wsl/daemon-wsl-bridge-boot-identity.ts
-2 src/main/daemon/pty-subprocess/native-pty-spawn.ts
+1 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
 5 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
 3 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts

@@ -128,18 +128,21 @@ export function probeNoExpandEnvironment(
   systemdRun: string,
   run: TerminalScopeRunner = defaultTerminalScopeRunner,
   env: NodeJS.ProcessEnv = process.env
-): { supported: boolean; timedOut: boolean } {
+): { supported: boolean | null; timedOut: boolean } {
   try {
     const res = run(systemdRun, ['--help'], env)
     if (res.timedOut) {
-      return { supported: false, timedOut: true }
+      return { supported: null, timedOut: true }
+    }
+    if (res.code !== 0) {
+      return { supported: null, timedOut: false }
     }
     return {
-      supported: res.code === 0 && res.stdout.includes('--expand-environment='),
+      supported: res.stdout.includes('--expand-environment='),
       timedOut: false
     }
   } catch {
-    return { supported: false, timedOut: false }
+    return { supported: null, timedOut: false }
   }
 }
 
@@ -148,18 +151,21 @@ export async function probeNoExpandEnvironmentAsync(
   systemdRun: string,
   run: TerminalScopeAsyncRunner = defaultTerminalScopeAsyncRunner,
   env: NodeJS.ProcessEnv = process.env
-): Promise<{ supported: boolean; timedOut: boolean }> {
+): Promise<{ supported: boolean | null; timedOut: boolean }> {
   try {
     const res = await run(systemdRun, ['--help'], env)
     if (res.timedOut) {
-      return { supported: false, timedOut: true }
+      return { supported: null, timedOut: true }
+    }
+    if (res.code !== 0) {
+      return { supported: null, timedOut: false }
     }
     return {
-      supported: res.code === 0 && res.stdout.includes('--expand-environment='),
+      supported: res.stdout.includes('--expand-environment='),
       timedOut: false
     }
   } catch {
-    return { supported: false, timedOut: false }
+    return { supported: null, timedOut: false }
   }
 }
 
@@ -229,7 +235,11 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
   const managerEnv = userManagerEnv(input.env)
   const launchId = terminalLaunchId(input.daemonScope)
   const slice = terminalSliceName(launchId)
-  const noExpandEnvironment = probeNoExpandEnvironment(systemdRun, run, managerEnv).supported
+  const expandProbe = probeNoExpandEnvironment(systemdRun, run, managerEnv)
+  if (expandProbe.supported === null) {
+    return off('slice_unavailable', expandProbe.timedOut)
+  }
+  const noExpandEnvironment = expandProbe.supported
   try {
     const sliceResult = ensureBoundTerminalSlice(slice, input.daemonScope, managerEnv, run)
     if (!sliceResult.ok) {
