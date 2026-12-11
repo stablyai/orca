@@ -48,12 +48,10 @@ export function createFetchAllWorktrees(
         connectingSshRequests.push({ repoId: repo.id, executionHostId: parsedHost.id })
       }
     }
-    const prefetchedKeys = new Set<string>()
+    let prefetchedKeys = new Set<string>()
     try {
-      await prefetchKnownSshWorktreesForRepos(set, connectingSshRequests)
-      for (const request of connectingSshRequests) {
-        prefetchedKeys.add(`${request.repoId}\0${request.executionHostId}`)
-      }
+      // Why: only repos whose metadata was admitted are covered; refused ones fall back to the per-repo read.
+      prefetchedKeys = await prefetchKnownSshWorktreesForRepos(set, connectingSshRequests)
     } catch (err) {
       console.error('Failed to fetch persisted SSH worktrees:', err)
     }
