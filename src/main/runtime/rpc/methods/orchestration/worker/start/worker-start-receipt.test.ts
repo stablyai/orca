@@ -10,6 +10,7 @@ import { settleRestartCutStart } from '../../../../../orchestration/workers/turn
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { GitCommandTimeoutError } from '../../../../../../../shared/git/commands/git-command-timeout'
+import { PluginHookDeniedError } from '../../../../../../plugins/hooks/plugin-hook-dispatch'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
 import { TerminalHostCapError } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import { readDispatchWorkers, type SessionWorkersRuntime } from '../session-workers-method'
@@ -136,6 +137,51 @@ describe('a worker start cut before its agent ran', () => {
     )
     expect(told?.body).toContain('`orchestration worker-release --dispatch <dispatch_id>`')
     expect(told?.body).not.toMatch(/lost|gone/)
+  })
+
+  it('Report plugin hook denials as a blocked worker start', async () => {
+    open()
+    const dispatch = starting()
+    const receipt = await failStart(
+      dispatch.id,
+      dispatch.task_id,
+      new PluginHookDeniedError('agent.launch.before', 'acme.guard', 'not on this branch')
+    )
+
+    expect(receipt).toMatchObject({
+      state: 'failed',
+      blockedReason: 'denied_by_plugin',
+      blockedBy: {
+        event: 'agent.launch.before',
+        pluginKey: 'acme.guard',
+        reason: 'not on this branch'
+      }
+    })
+    expect(db.getWorkerDispatch(dispatch.id)!.state).toBe('failed')
+  })
+
+  it('keeps secrets and dispatch capabilities in a plugin denial reason out of the receipt', async () => {
+    open()
+    const dispatch = starting()
+    const secret = `ghp_${'a1B2c3D4e5'.repeat(4)}`
+    const capability = `dcap_${'Zy9Xw8Vu7T'.repeat(3)}`
+    const receipt = await failStart(
+      dispatch.id,
+      dispatch.task_id,
+      new PluginHookDeniedError(
+        'agent.launch.before',
+        'acme.guard',
+        `token ${secret} cap ${capability}`
+      )
+    )
+
+    const json = JSON.stringify(receipt)
+    expect(json).not.toContain(secret)
+    expect(json).not.toContain(capability)
+    expect(receipt).toMatchObject({
+      blockedReason: 'denied_by_plugin',
+      blockedBy: { pluginKey: 'acme.guard' }
+    })
   })
 
   it('reads a local start left unknown with no terminal as failed, but not a paired server one', async () => {

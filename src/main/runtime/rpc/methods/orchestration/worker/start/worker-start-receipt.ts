@@ -19,6 +19,8 @@ import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-pr
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { replaceDispatchCapabilities } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import { redactString } from '../../../../../../../shared/observability/redactor'
+import { PLUGIN_HOOK_DENIED_CODE } from '../../../../../../../shared/plugins/contributions/plugin-hook-contribution'
+import { PluginHookDeniedError } from '../../../../../../plugins/hooks/plugin-hook-dispatch'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -85,15 +87,24 @@ export async function failWorkerStartWithReceipt(args: WorkerStartFailureArgs): 
   }
 }
 
+/** A refusing plugin is final, so the receipt names it instead of leaving it inside lastError. */
+function readPluginHookDenial(error: unknown): PluginHookDeniedError['data'] | null {
+  return error instanceof PluginHookDeniedError && error.code === PLUGIN_HOOK_DENIED_CODE
+    ? error.data
+    : null
+}
+
+// A launch's printed output or a plugin's reason can echo its injected capability or other secrets; the receipt must never carry them.
+const scrubReceiptText = (text: string): string =>
+  redactString(replaceDispatchCapabilities(text).value)
+
 function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   const hostCap = readTerminalHostCapRefusal(args.error)
-  // A launch's printed output can echo its injected capability or other secrets; the receipt must never carry them.
-  const reason = redactString(
-    replaceDispatchCapabilities(
-      (hostCap && describeTerminalHostCapRefusal(hostCap, "the worker's terminal")) ??
-        formatTerminalStartFailure(args.error) ??
-        (args.error instanceof Error ? args.error.message : String(args.error))
-    ).value
+  const denial = readPluginHookDenial(args.error)
+  const reason = scrubReceiptText(
+    (hostCap && describeTerminalHostCapRefusal(hostCap, "the worker's terminal")) ??
+      formatTerminalStartFailure(args.error) ??
+      (args.error instanceof Error ? args.error.message : String(args.error))
   )
   const unknown = isUnknownWorkerStartOutcome(args.error)
   const worker = unknown
@@ -133,6 +144,12 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     failedStage: args.failedStage,
     lastError: reason,
     ...(hostCap ? { blockedReason: hostCap.code } : {}),
+    ...(denial
+      ? {
+          blockedReason: PLUGIN_HOOK_DENIED_CODE,
+          blockedBy: { ...denial, reason: scrubReceiptText(denial.reason) }
+        }
+      : {}),
     setup: args.setup,
     launch: args.launch,
     mode: args.mode,
