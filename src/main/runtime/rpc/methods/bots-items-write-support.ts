@@ -88,6 +88,9 @@ export async function writeResult(
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
+  const origin = runtimeBotItemQuestionOrigin(runtime)
+  // Snapshot the tracked origin card alongside `record` so awaits below cannot settle a newer ask.
+  const tracked = origin.posted.get(record.uid)
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
   const [view] = await runtime.botItems.views([record])
@@ -102,8 +105,6 @@ export async function writeResult(
     )
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
     notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
-    const origin = runtimeBotItemQuestionOrigin(runtime)
-    const tracked = origin.posted.get(record.uid)
     if (tracked) {
       const asked = write.findLast(
         (event) => event.kind === 'status' && event.data.to === 'needs_you'

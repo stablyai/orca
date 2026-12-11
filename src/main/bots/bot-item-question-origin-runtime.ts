@@ -96,9 +96,10 @@ export function settleOriginAsksForStatusMove(
   }
   const origin = runtimeBotItemQuestionOrigin(runtime)
   const resolution = botItemStatusResolution(to)
-  const pending = items.filter(
-    (item, index) => outcomes[index]?.eventId !== null && origin.posted.has(item.uid)
-  )
+  const pending = items.flatMap((item, index) => {
+    const tracked = outcomes[index]?.eventId !== null ? origin.posted.get(item.uid) : undefined
+    return tracked ? [{ uid: item.uid, askEventId: tracked.askEventId, title: item.title }] : []
+  })
   if (pending.length === 0) {
     return
   }
@@ -107,8 +108,14 @@ export function settleOriginAsksForStatusMove(
   for (let i = 0; i < workers; i++) {
     void (async () => {
       while (cursor < pending.length) {
-        const item = pending[cursor++]!
-        await settleBotItemQuestionOrigin(origin, item.uid, null, resolution, item.title)
+        const entry = pending[cursor++]!
+        await settleBotItemQuestionOrigin(
+          origin,
+          entry.uid,
+          entry.askEventId,
+          resolution,
+          entry.title
+        )
       }
     })()
   }
