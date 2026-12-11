@@ -6266,6 +6266,12 @@
     }
   },
   "bots": {
+    "quotaPause": {
+      "title": "Kota azaldığında duraklat",
+      "percent": "Kalan kota eşiği (%)",
+      "invalid": "1 ile 100 arasında bir tam sayı girin."
+    },
+    "quotaPauseLabel": "Kalan kota %1’in altına düştüğünde duraklat",
     "section": {
       "title": "Botlar",
       "summary": "{{title}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",

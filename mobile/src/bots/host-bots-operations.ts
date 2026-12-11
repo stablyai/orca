@@ -23,6 +23,8 @@ export const phoneBotSchema = z.looseObject({
   // A newer host's outfit this phone doesn't draw reads as none.
   avatarOutfit: BotSchema.shape.avatarOutfit,
   paused: z.boolean(),
+  quotaPauseEnabled: BotSchema.shape.quotaPauseEnabled,
+  quotaPausePercent: BotSchema.shape.quotaPausePercent,
   agent: z.string(),
   permissionMode: salvagedOptional('permissionMode', z.enum(AGENT_CHAT_PERMISSION_MODES)),
   launch: BotSchema.shape.launch,

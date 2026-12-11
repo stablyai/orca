@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
+  BOTS_QUOTA_PAUSE_TOGGLE_CAPABILITY,
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
@@ -19,6 +20,7 @@ import type { BotAccessRequests } from './use-bot-access-requests'
 import type { RouteBot } from './use-route-bot'
 import { readConnectionStatusProbe } from '../transport/connection/runtime-status-probe'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { MobileBotQuotaPauseRow } from './MobileBotQuotaPauseRow'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import {
@@ -72,6 +74,7 @@ export function MobileBotSettingsTab(props: {
   const hostUpdateLine = useHostUpdateToast().message
   const { bot, applyBot } = props.routeBot
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
+  const supportsQuota = useRouteCapability(BOTS_QUOTA_PAUSE_TOGGLE_CAPABILITY)
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
@@ -331,6 +334,12 @@ export function MobileBotSettingsTab(props: {
         online={props.online}
         locked={locked}
         open={setPage}
+        quotaPauseRow={
+          supportsQuota &&
+          (bot.agent === 'claude' || bot.agent === 'codex') && (
+            <MobileBotQuotaPauseRow key={bot.id} bot={bot} locked={locked} save={save} />
+          )
+        }
         setActive={(active) => void save({ paused: !active })}
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })

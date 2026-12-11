@@ -115,6 +115,7 @@ export function MobileBotSettingsRoot(props: {
   /** A save is in flight, or the host is offline: switches wait. */
   locked: boolean
   open: (page: SettingsRootPage) => void
+  quotaPauseRow?: ReactNode
   setActive: (active: boolean) => void
   setNotification: (key: keyof BotNotifications, on: boolean) => void
   onDelete: () => void
@@ -206,6 +207,7 @@ export function MobileBotSettingsRoot(props: {
             disabled={props.locked}
             onChange={props.setActive}
           />
+          {props.quotaPauseRow}
         </Section>
         {schedule.length > 0 ? (
           <Section title={t('bots.settings.schedule', 'Schedule')}>{schedule}</Section>

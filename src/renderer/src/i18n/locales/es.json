@@ -29027,6 +29027,12 @@
     "openDiff": "Abrir diff"
   },
   "bots": {
+    "quotaPause": {
+      "title": "Pausar si queda poca cuota",
+      "percent": "Umbral de cuota restante (%)",
+      "invalid": "Introduce un número entero del 1 al 100."
+    },
+    "quotaPauseLabel": "Pausar cuando quede menos del 1 % de la cuota",
     "deepLink": {
       "missing": "Esa conversación no está abierta en este equipo.",
       "unreachable": "No se pudo conectar con {{hosts}}. Puede que el bot esté ahí. Vuelve a abrir el enlace cuando se restablezca la conexión.",
@@ -29109,6 +29115,7 @@
       "tab": "Archivos"
     },
     "paused": {
+      "quota": "Se pausó cuando la cuota restante cayó por debajo del {{percent}} %.",
       "banner": "En pausa. No se ejecuta nada por ti hasta que lo vuelvas a activar.",
       "resume": "Reanudar"
     },

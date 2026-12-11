@@ -1,8 +1,14 @@
 // The settings view's inset groups and rows: a muted card of rows under a small heading, with an optional foot line.
 import { createContext, useContext } from 'react'
+import { Switch } from '@/components/ui/switch'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { BotSettingsPage } from './bot-settings-place'
+
+export function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
+  // Extend the pointer target into the row padding around the compact track.
+  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
+}
 
 /** True while the bot's host is unreachable: rows still open their subpage; their end controls are off. */
 export const SettingsControlsOffContext = createContext(false)

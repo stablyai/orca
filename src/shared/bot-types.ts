@@ -32,6 +32,7 @@ export {
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BotItemsStaleSchema,
+  BotQuotaPausePercentSchema,
   BOT_ITEMS_STALE_CHOICES,
   BotSchema,
   type BotAgent,
@@ -51,6 +52,8 @@ export {
   type BotTelegramLink,
   type BotLarkLink
 } from './bots/bot-record-schemas'
+
+export const DEFAULT_BOT_QUOTA_PAUSE_PERCENT = 1
 
 export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)
