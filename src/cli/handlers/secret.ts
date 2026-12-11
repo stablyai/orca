@@ -1,6 +1,7 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { SECRET_LIST_HANDLERS } from './secret-list'
 import {
   SECRET_REQUEST_ERRORS,
   SECRET_REQUEST_REASON_MAX,
@@ -168,6 +169,7 @@ function parseScope(value: string | undefined): SecretRequestScope | undefined {
 }
 
 export const SECRET_HANDLERS: Record<string, CommandHandler> = {
+  ...SECRET_LIST_HANDLERS,
   'secret request': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     const reason = getRequiredStringFlag(flags, 'reason').trim()
