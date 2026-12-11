@@ -192,13 +192,16 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
       ) : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
       {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems
-          bot={bot}
-          offers={botOffers}
-          workspaceId={worktreeId}
-          model={agentMenu}
-          runLaunch={launchAgentRow}
-        />
+        <>
+          <BotNewChatMenuItems
+            bot={bot}
+            offers={botOffers}
+            workspaceId={worktreeId}
+            model={agentMenu}
+            runLaunch={launchAgentRow}
+          />
+          <DropdownMenuSeparator />
+        </>
       ) : null}
       {botGroup && !terminalOnly ? (
         <>

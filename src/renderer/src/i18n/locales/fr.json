@@ -29176,12 +29176,9 @@
       "mentionOwnChats": "Vos autres chats",
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
-    "newAgentChat": "Nouveau chat {{agent}}",
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
-    "sideChatsWith": "Chats annexes avec {{name}}",
     "newHomeChat": {
       "action": "Nouveau Home Chat",
-      "hint": "repart de zéro",
       "title": "Démarrer un nouveau Home Chat ?",
       "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation."
     },

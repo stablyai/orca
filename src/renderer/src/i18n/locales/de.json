@@ -28560,12 +28560,9 @@
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
-    "newAgentChat": "Neuer {{agent}}-Chat",
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
-    "sideChatsWith": "Nebenchats mit {{name}}",
     "newHomeChat": {
       "action": "Neuer Home-Chat",
-      "hint": "beginnt neu",
       "title": "Neuen Home-Chat starten?",
       "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
     },

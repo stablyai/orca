@@ -28641,12 +28641,9 @@
       "mentionOwnChats": "내 다른 채팅",
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
-    "newAgentChat": "새 {{agent}} 채팅",
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
-    "sideChatsWith": "{{name}}과(와) 사이드 채팅",
     "newHomeChat": {
       "action": "새 홈 채팅",
-      "hint": "새로 시작",
       "title": "새 홈 채팅을 시작할까요?",
       "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다."
     },

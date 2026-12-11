@@ -32173,12 +32173,9 @@
       "mentionOwnChats": "Seus outros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
-    "newAgentChat": "Novo chat do {{agent}}",
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "sideChatsWith": "Chats laterais com {{name}}",
     "newHomeChat": {
       "action": "Novo Home Chat",
-      "hint": "começa do zero",
       "title": "Iniciar um novo Home Chat?",
       "description": "{{name}} mantém sua alma e memória, mas não esta conversa."
     },

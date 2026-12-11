@@ -28360,12 +28360,9 @@
       "mentionOwnChats": "自分のほかのチャット",
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
-    "newAgentChat": "新規 {{agent}} チャット",
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
-    "sideChatsWith": "{{name}} とのサイドチャット",
     "newHomeChat": {
       "action": "新規ホームチャット",
-      "hint": "新しく始まります",
       "title": "新規ホームチャットを開始しますか？",
       "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。"
     },

@@ -239,7 +239,7 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
   expect(screen.getByRole('option', { name: /Cline/ })).toBeTruthy()
 })
 
-it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offered agents are ready', () => {
+it('omits New Home Chat and shows AgentInstallOffers in bot + menu when 0 offered agents are ready', () => {
   mockUseManagedRuntimeInstall.mockImplementation((_target, agent, shown) =>
     shown ? activeObservation(agent) : { kind: 'inactive' }
   )
@@ -291,8 +291,8 @@ it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offere
     </DropdownMenu>
   )
 
-  expect(screen.getByText('New Home Chat')).toBeTruthy()
-  expect(screen.queryByText('Side chats with Helper')).toBeNull()
+  expect(screen.queryByText('New Home Chat')).toBeNull()
+  expect(screen.queryByText(/Side chats/)).toBeNull()
   expect(screen.getByText('Claude')).toBeTruthy()
   expect(screen.getByText('Codex')).toBeTruthy()
 })
@@ -474,7 +474,7 @@ it('omits install offers for teammate shared bots even when model has a chat set
     </DropdownMenu>
   )
 
-  expect(screen.getByText('New Home Chat')).toBeTruthy()
+  expect(screen.queryByText('New Home Chat')).toBeNull()
   expect(screen.getByText('No agents detected')).toBeTruthy()
   expect(screen.queryByText('Claude')).toBeNull()
 })

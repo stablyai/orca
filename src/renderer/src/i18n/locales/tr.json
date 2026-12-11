@@ -31091,12 +31091,9 @@
       "mentionOwnChats": "Diğer sohbetleriniz",
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
-    "newAgentChat": "Yeni {{agent}} sohbeti",
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
-    "sideChatsWith": "{{name}} ile yan sohbetler",
     "newHomeChat": {
       "action": "Yeni Ana sohbet",
-      "hint": "sıfırdan başlar",
       "title": "Yeni bir Ana sohbet başlatılsın mı?",
       "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz."
     },

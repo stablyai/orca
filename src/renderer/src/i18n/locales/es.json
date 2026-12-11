@@ -29185,12 +29185,9 @@
       "mentionOwnChats": "Tus otros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
-    "newAgentChat": "Nuevo chat de {{agent}}",
     "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",
-    "sideChatsWith": "Chats secundarios con {{name}}",
     "newHomeChat": {
       "action": "Nuevo chat principal",
-      "hint": "empieza de cero",
       "title": "¿Iniciar un nuevo chat principal?",
       "description": "{{name}} conserva su alma y su memoria, pero no esta conversación."
     },

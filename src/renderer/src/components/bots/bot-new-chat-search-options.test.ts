@@ -34,35 +34,26 @@ const search = (query: string): string[] =>
 
 describe('buildBotNewChatSearchOptions', () => {
   it('finds only the side chat on the agent typed', () => {
-    expect(search('codex')).toEqual(['New Codex Chat'])
-    expect(search('Codex')).toEqual(['New Codex Chat'])
+    expect(search('codex')).toEqual(['Codex'])
+    expect(search('Codex')).toEqual(['Codex'])
     // A shared prefix lists every chat it starts a word of, in the list's order.
-    expect(search('cod')).toEqual(['New Claude Code Chat', 'New Codex Chat'])
-    expect(search('grok')).toEqual(['New Grok Chat'])
+    expect(search('cod')).toEqual(['Claude Code', 'Codex'])
+    expect(search('grok')).toEqual(['Grok'])
   })
 
   it('finds the side chat by any of the agent’s names', () => {
-    expect(search('claude')).toEqual(['New Claude Code Chat'])
-    expect(search('claude code')).toEqual(['New Claude Code Chat'])
+    expect(search('claude')).toEqual(['Claude Code'])
+    expect(search('claude code')).toEqual(['Claude Code'])
   })
 
-  it('never matches the Home Chat on the bot’s own agent', () => {
-    expect(search('claude')).not.toContain('New Home Chat')
+  it('does not offer New Home Chat in search results', () => {
+    expect(search('home')).toEqual([])
+    expect(search('new home chat')).toEqual([])
   })
 
-  it('finds the Home Chat by its own name', () => {
-    expect(search('home')).toEqual(['New Home Chat'])
-    expect(search('new home chat')).toEqual(['New Home Chat'])
-  })
-
-  it('lists every chat for a word they share, an unavailable one last', () => {
-    expect(search('chat')).toEqual([
-      'New Home Chat',
-      'New Claude Code Chat',
-      'New Codex Chat',
-      'New Grok Chat',
-      'New Cursor Chat'
-    ])
+  it('lists every side chat for a word they share, an unavailable one last', () => {
+    expect(search('chat')).toEqual(['Claude Code', 'Codex', 'Grok', 'Cursor'])
+    expect(search('side')).toEqual(['Claude Code', 'Codex', 'Grok', 'Cursor'])
   })
 
   it('finds nothing for a word no chat has', () => {
@@ -72,10 +63,9 @@ describe('buildBotNewChatSearchOptions', () => {
   })
 
   it('launches through the bot and says why a chat cannot start', () => {
-    const [home, claude, , cursor] = options
-    expect(home?.botChat).toEqual({ bot, agent: 'claude', home: true })
-    expect(claude?.botChat).toEqual({ bot, agent: 'claude', home: false })
-    expect(cursor).toMatchObject({ disabled: true, botChat: { agent: 'cursor', home: false } })
+    const [claude, , cursor] = options
+    expect(claude?.botChat).toEqual({ bot, agent: 'claude' })
+    expect(cursor).toMatchObject({ disabled: true, botChat: { agent: 'cursor' } })
     expect(cursor?.reason).toBeTruthy()
   })
 })
