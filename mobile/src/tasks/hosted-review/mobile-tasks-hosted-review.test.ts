@@ -26,13 +26,17 @@ import {
   hostedBranchSummary
 } from './mobile-tasks-hosted-review'
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function lookup(catalog: Record<string, unknown>, key: string): string | undefined {
   let cursor: unknown = catalog
   for (const part of key.split('.')) {
-    if (!cursor || typeof cursor !== 'object') {
+    if (!isRecord(cursor)) {
       return undefined
     }
-    cursor = (cursor as Record<string, unknown>)[part]
+    cursor = cursor[part]
   }
   return typeof cursor === 'string' ? cursor : undefined
 }
