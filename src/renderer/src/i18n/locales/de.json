@@ -560,21 +560,9 @@
         "importedCount_other": "{{countLabel}} Cookies importiert",
         "reload": "Neu laden"
       },
-      "routedPage": {
-        "label": "Browser auf diesem Gerät",
-        "destination": "Importiert in den Browser für {{host}}.",
-        "hostAgents": "Agents auf {{host}} können diese Anmeldungen nutzen, aber die Cookies nicht lesen."
-      },
       "sshPage": {
         "stored": "Im Browser für {{host}} gespeichert.",
         "googleCookiesSkipped": "Google-Cookies wurden nicht importiert. Öffne eine Seite, die über {{host}} surft, und melde dich dann bei Google an."
-      },
-      "picker": {
-        "menuItem": "Cookies importieren…",
-        "search": "Profile suchen",
-        "lastUsed": "Zuletzt verwendet",
-        "noMatches": "Keine Treffer",
-        "googleNote": "Kein Import von Google-Logins"
       }
     },
     "passwords": {
@@ -3780,10 +3768,6 @@
         "noHostsMatch": "Keine passenden Hosts.",
         "moreHosts_one": "{{count}} weiterer Host. Zum Finden nach dem Namen suchen.",
         "moreHosts_other": "{{count}} weitere Hosts. Zum Finden nach dem Namen suchen."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google-Anmeldungen werden nicht importiert",
-        "description": "Direkt in Orca bei Google anmelden."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex ist weiterhin als {{value0}} angemeldet",
@@ -19414,7 +19398,6 @@
             "a771c2b6c8": "Browser-Einstellungen…",
             "ed8f54509d": "Standard",
             "e5d31de1a9": "Größe des Anzeigebereichs",
-            "56f94f4ffa": "Aus Datei…",
             "cf7cdc67ef": "Profil erstellen…",
             "7b838540c7": "Browsermenü",
             "a7a86702b3": "Profil {{value0}} erstellt und aktiviert",
@@ -20778,10 +20761,6 @@
           "selected_one": "{{count}} ausgewählt",
           "selected_other": "{{count}} ausgewählt"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Browser auf {{value0}}",
-        "remoteNoteRemoteStorage": "Beim Import werden die Browser auf {{value0}} ausgelesen. Cookies werden auf diesem Computer gespeichert, und auf dessen Bildschirm erscheint möglicherweise eine Berechtigungsabfrage."
       },
       "native": {
         "chat": {

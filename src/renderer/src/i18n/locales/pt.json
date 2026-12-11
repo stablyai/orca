@@ -1522,21 +1522,9 @@
         "importedCount_many": "Cookies importados: {{countLabel}}",
         "reload": "Recarregar"
       },
-      "routedPage": {
-        "label": "Navegadores neste dispositivo",
-        "destination": "Importa para o navegador de {{host}}.",
-        "hostAgents": "Os agentes em {{host}} podem usar esses logins, mas não podem ler os cookies."
-      },
       "sshPage": {
         "stored": "Salvo no navegador de {{host}}.",
         "googleCookiesSkipped": "Os cookies do Google não foram importados. Abra uma página que navegue por {{host}} e entre no Google."
-      },
-      "picker": {
-        "menuItem": "Importar Cookies…",
-        "search": "Pesquisar perfis",
-        "lastUsed": "Usado por último",
-        "noMatches": "Nenhum resultado",
-        "googleNote": "Logins do Google ficam de fora"
       }
     },
     "googleCookieClear": {
@@ -19651,7 +19639,6 @@
             "a771c2b6c8": "Configurações do Navegador…",
             "ed8f54509d": "Padrão",
             "e5d31de1a9": "Tamanho da Viewport",
-            "56f94f4ffa": "De Arquivo…",
             "cf7cdc67ef": "Novo Perfil…",
             "7b838540c7": "Menu do navegador",
             "a7a86702b3": "Perfil {{value0}} criado e ativado",
@@ -21914,10 +21901,6 @@
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Navegadores em {{value0}}",
-        "remoteNoteRemoteStorage": "As importações leem navegadores em {{value0}}. Os cookies são armazenados nessa máquina, e um prompt de permissão pode aparecer na tela dela."
-      },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Criar worktree",
         "createWorkspace": "Criar espaço de trabalho"
@@ -22052,10 +22035,6 @@
           "localFiles": "Arquivos locais",
           "fileTitle": "Este arquivo quer"
         }
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Logins do Google não são importados",
-        "description": "Entre no Google diretamente no Orca."
       },
       "HostedReviewUnlinkMenuItem": {
         "label": "Desvincular {{value0}} do espaço de trabalho",

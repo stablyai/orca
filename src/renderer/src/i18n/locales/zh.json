@@ -18503,7 +18503,6 @@
             "a771c2b6c8": "浏览器设置...",
             "ed8f54509d": "默认",
             "e5d31de1a9": "视口尺寸",
-            "56f94f4ffa": "从文件...",
             "cf7cdc67ef": "新档案...",
             "7b838540c7": "浏览器菜单",
             "a7a86702b3": "创建并切换到 {{value0}} 配置文件",
@@ -19810,10 +19809,6 @@
         "searchPlaceholder": "搜索工作树...",
         "noMatches": "无匹配项"
       },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google 登录信息未导入",
-        "description": "请直接在 Orca 中登录 Google"
-      },
       "NativeChatResumeOnRestartModal": {
         "activityUnnamed": "未命名",
         "activityApproval": "等待你的批准：{{value0}}",
@@ -19855,10 +19850,6 @@
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
         "streamBrowserUnavailable": "远程浏览器不可用，请检查其在服务器上的设置"
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} 上的浏览器",
-        "remoteNoteRemoteStorage": "导入操作会读取 {{value0}} 上的浏览器，Cookie 存储在该设备上，其屏幕上可能会出现权限提示"
       },
       "native": {
         "chat": {
@@ -24317,21 +24308,9 @@
         "importedCount_other": "已导入 {{countLabel}} 个 Cookie",
         "reload": "重新加载"
       },
-      "routedPage": {
-        "label": "此设备上的浏览器",
-        "destination": "导入到 {{host}} 的浏览器",
-        "hostAgents": "{{host}} 上的智能体可以使用这些登录状态，但无法读取 Cookie"
-      },
       "sshPage": {
         "stored": "已存储到 {{host}} 的浏览器",
         "googleCookiesSkipped": "未导入 Google Cookie。请打开一个通过 {{host}} 浏览的页面，然后登录 Google"
-      },
-      "picker": {
-        "menuItem": "导入 Cookie…",
-        "search": "搜索配置文件",
-        "lastUsed": "上次使用",
-        "noMatches": "无匹配项",
-        "googleNote": "Google 登录信息未导入"
       }
     },
     "googleCookieClear": {

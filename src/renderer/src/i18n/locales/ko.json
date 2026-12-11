@@ -18596,7 +18596,6 @@
             "a771c2b6c8": "브라우저 설정…",
             "ed8f54509d": "기본",
             "e5d31de1a9": "뷰포트 크기",
-            "56f94f4ffa": "파일에서…",
             "cf7cdc67ef": "새 프로필…",
             "7b838540c7": "브라우저 메뉴",
             "a7a86702b3": "{{value0}} 프로필을 만들고 전환했습니다.",
@@ -19932,10 +19931,6 @@
         "searchPlaceholder": "워크스페이스 검색...",
         "noMatches": "일치하는 항목이 없습니다."
       },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google 로그인을 가져올 수 없습니다.",
-        "description": "Orca에서 직접 Google에 로그인하세요."
-      },
       "NativeChatResumeOnRestartModal": {
         "activityUnnamed": "이름 없음",
         "activityApproval": "승인 대기 중: {{value0}}",
@@ -19979,10 +19974,6 @@
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
         "streamBrowserUnavailable": "원격 브라우저를 사용할 수 없습니다. 서버에서 설정을 확인하세요."
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}}의 브라우저",
-        "remoteNoteRemoteStorage": "{{value0}}에서 읽기 브라우저를 가져옵니다. 쿠키는 해당 컴퓨터에 저장되며 화면에 권한 메시지가 나타날 수 있습니다."
       },
       "native": {
         "chat": {
@@ -24535,21 +24526,9 @@
         "importedCount_other": "쿠키 {{countLabel}}개를 가져왔습니다",
         "reload": "새로고침"
       },
-      "routedPage": {
-        "label": "이 기기의 브라우저",
-        "destination": "{{host}}용 브라우저로 가져옵니다.",
-        "hostAgents": "{{host}}의 에이전트는 이 로그인을 사용할 수 있지만 쿠키를 읽을 수는 없습니다."
-      },
       "sshPage": {
         "stored": "{{host}}용 브라우저에 저장했습니다.",
         "googleCookiesSkipped": "Google 쿠키는 가져오지 않았습니다. {{host}}을(를) 통해 탐색하는 페이지를 열고 Google에 로그인하세요."
-      },
-      "picker": {
-        "menuItem": "쿠키 가져오기…",
-        "search": "프로필 검색",
-        "lastUsed": "최근 사용",
-        "noMatches": "일치하는 항목 없음",
-        "googleNote": "Google 로그인을 가져올 수 없습니다"
       }
     },
     "passwords": {

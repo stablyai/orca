@@ -532,21 +532,9 @@
         "importedCount_other": "已匯入 {{countLabel}} 個 Cookie",
         "reload": "重新載入"
       },
-      "routedPage": {
-        "label": "此裝置上的瀏覽器",
-        "destination": "匯入到 {{host}} 的瀏覽器。",
-        "hostAgents": "{{host}} 上的代理程式可以使用這些登入狀態，但無法讀取 Cookie。"
-      },
       "sshPage": {
         "stored": "已儲存到 {{host}} 的瀏覽器。",
         "googleCookiesSkipped": "未匯入 Google Cookie。請開啟一個透過 {{host}} 瀏覽的頁面，然後登入 Google。"
-      },
-      "picker": {
-        "menuItem": "匯入 Cookie…",
-        "search": "搜尋設定檔",
-        "lastUsed": "上次使用",
-        "noMatches": "沒有相符項目",
-        "googleNote": "Google 登入資訊未匯入"
       }
     },
     "passwords": {
@@ -3792,10 +3780,6 @@
         "noHostsMatch": "沒有符合的主機。",
         "moreHosts_one": "還有 {{count}} 台主機。請依名稱搜尋。",
         "moreHosts_other": "還有 {{count}} 台主機。請依名稱搜尋。"
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google 登入資訊未匯入",
-        "description": "直接在 Orca 登入 Google。"
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex 仍以 {{value0}} 身分登入",
@@ -19226,7 +19210,6 @@
             "a771c2b6c8": "瀏覽器設定…",
             "ed8f54509d": "預設",
             "e5d31de1a9": "檢視區大小",
-            "56f94f4ffa": "從檔案…",
             "cf7cdc67ef": "新增設定檔…",
             "7b838540c7": "瀏覽器選單",
             "a7a86702b3": "建立並切換到 {{value0}} 設定檔",
@@ -20558,10 +20541,6 @@
           "clear": "清除",
           "selected_other": "已選取 {{count}} 項"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} 上的瀏覽器",
-        "remoteNoteRemoteStorage": "匯入作業會讀取 {{value0}} 上的瀏覽器。Cookie 會儲存在該電腦上，其螢幕上可能會出現權限提示。"
       },
       "native": {
         "chat": {
