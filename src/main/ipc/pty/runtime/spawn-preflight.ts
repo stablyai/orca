@@ -1,5 +1,9 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
+import {
+  CLAUDE_ACCOUNT_PIN_ENV,
+  applyClaudeAccountPinEnv,
+  decodeClaudeAccountPin
+} from '../../../../shared/agent-accounts/claude/claude-account-pin'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -109,9 +113,19 @@ export async function prepareRuntimePtySpawn(
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  const pinsHostClaude =
+    !args.connectionId &&
+    ctx.codexSelectionTarget.runtime === 'host' &&
+    decodeClaudeAccountPin(args.env?.[CLAUDE_ACCOUNT_PIN_ENV]) !== null
+  const prepareClaudeAuth = ctx.deps.prepareClaudeAuth
   ctx.claudeAuth =
-    ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
-      ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
+    ctx.isClaudeLaunch && prepareClaudeAuth
+      ? await (pinsHostClaude
+          ? // The pin replaces the selection's folder, so a selected account that fails setup can't block it.
+            Promise.resolve()
+              .then(() => prepareClaudeAuth(ctx.codexSelectionTarget))
+              .catch(() => null)
+          : prepareClaudeAuth(ctx.codexSelectionTarget))
       : null
 
   ctx.shouldPersistHostSessionBinding = args.persistHostSessionBinding === true
@@ -137,10 +151,7 @@ export async function prepareRuntimePtySpawn(
   }
   ctx.env = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
   // After the selection's patch: a pinned terminal keeps its own Claude folder over it.
-  const pinned = applyClaudeAccountPinEnv(
-    ctx.env,
-    !args.connectionId && ctx.codexSelectionTarget.runtime === 'host'
-  )
+  const pinned = applyClaudeAccountPinEnv(ctx.env, pinsHostClaude)
   ctx.env = pinned.env
   if (pinned.envToDelete.length > 0) {
     args.envToDelete = [...(args.envToDelete ?? []), ...pinned.envToDelete]

@@ -73,6 +73,10 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (folder && isClaudePaneOnAccount(folder, args.accountId, host)) {
       return refused('already_there')
     }
+    // Only account folders and System default share their conversations; another folder's stay there.
+    if (folder?.kind === 'own-folder') {
+      return refused('history_elsewhere')
+    }
     const choice = await this.claudeAccountPinFor(args.accountId)
     if ('refusal' in choice) {
       return refused(choice.refusal)
@@ -89,8 +93,15 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         const current = this.ptysById.get(pty.ptyId)
         return Boolean(current?.connected && this.claudePaneOf(current)?.session?.id === session.id)
       },
-      // A turn that started since the check stops only with the caller's consent.
-      () => args.stopWork === true || !isWorking()
+      // Last before the stop: the same conversation, outside Agent Teams, and a new turn only with consent.
+      (current) => {
+        const currentHandle = this.handleByPtyId.get(current.ptyId)
+        return (
+          this.claudePaneOf(current)?.session?.id === session.id &&
+          !(currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle)) &&
+          (args.stopWork === true || !isWorking())
+        )
+      }
     )
     if (!result.ok) {
       return refused(RESTART_REFUSALS[result.reason])
