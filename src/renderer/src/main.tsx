@@ -94,8 +94,3 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
   </StrictMode>
 )
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
-
-// Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
-void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer')
-  .then(() => import('./lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'))
-  .then(({ primeTerminalWebglAddon }) => primeTerminalWebglAddon())

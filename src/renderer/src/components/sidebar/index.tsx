@@ -19,7 +19,6 @@ import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
-import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { cn } from '@/lib/class-names'
 import { FolderPlus, Loader2 } from 'lucide-react'
@@ -60,6 +59,9 @@ const SidebarBotsSection = lazyWithRetry(() =>
 
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
+)
+const WorkspaceKanbanDrawer = lazyWithRetry(
+  () => import('./workspace-board/surface/WorkspaceKanbanDrawer')
 )
 
 const MIN_WIDTH = 220
@@ -389,16 +391,20 @@ function Sidebar({
       </div>
 
       <SidebarModalHost activeModal={activeModal} />
-      {sidebarOpen ? (
-        <WorkspaceKanbanDrawer
-          leftSidebarStyle={leftSidebarStyle}
-          open={workspaceBoardRenderedOpen}
-          statusBarVisible={statusBarVisible}
-          dragPreview={workspaceBoardDragPreviewOpen}
-          preserveOpenForMenu={workspaceBoardMenuOpen}
-          onOpenChange={handleWorkspaceBoardOpenChange}
-          onMenuOpenChange={setWorkspaceBoardMenuOpen}
-        />
+      {sidebarOpen &&
+      workspaceBoardAvailable &&
+      (workspaceBoardRenderedOpen || workspaceBoardDragPreviewOpen || workspaceBoardMenuOpen) ? (
+        <React.Suspense fallback={null}>
+          <WorkspaceKanbanDrawer
+            leftSidebarStyle={leftSidebarStyle}
+            open={workspaceBoardRenderedOpen}
+            statusBarVisible={statusBarVisible}
+            dragPreview={workspaceBoardDragPreviewOpen}
+            preserveOpenForMenu={workspaceBoardMenuOpen}
+            onOpenChange={handleWorkspaceBoardOpenChange}
+            onMenuOpenChange={setWorkspaceBoardMenuOpen}
+          />
+        </React.Suspense>
       ) : null}
       {showAgentDashboard ? (
         <React.Suspense fallback={null}>
