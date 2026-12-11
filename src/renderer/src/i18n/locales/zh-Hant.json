@@ -898,6 +898,29 @@
       "importedCount_other": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie",
       "settingLabel": "在登入頁面上建議匯入登入資訊",
       "settingDescription": "開啟登入頁面時,如果這台電腦上的其他瀏覽器有該網站較新的 Cookie,則建議只匯入該網站。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "更新此伺服器上的 Orca 以重新整理匯入的 Cookie。"
+      },
+      "actionShort": "重新整理",
+      "menuItem": "從 {{source}} 重新整理",
+      "rowAllSites": "所有網站",
+      "rowSiteCount_other": "{{count}} 個網站",
+      "justNow": "剛剛",
+      "rowRefreshed": "重新整理於 {{time}}",
+      "rowImported": "匯入於 {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "已從 {{source}} 重新整理 {{count}} 個網站",
+        "keptChanged_other": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}",
+        "moreSites": "{{sites}} 等另外 {{count}} 個",
+        "refreshTheseToo": "一併重新整理",
+        "upToDate": "已是最新",
+        "sourceMissingTitle": "找不到 {{source}}",
+        "sourceMissingDescription": "選擇要從中重新整理的來源。",
+        "chooseSource": "選擇來源…"
+      }
     }
   },
   "editor": {

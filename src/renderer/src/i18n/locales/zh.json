@@ -25899,6 +25899,29 @@
       "importedCount_other": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie",
       "settingLabel": "在登录页面上建议导入登录信息",
       "settingDescription": "打开登录页面时,如果此电脑上的其他浏览器有该网站更新的 Cookie,则建议只导入该网站。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "更新此服务器上的 Orca 以刷新导入的 Cookie。"
+      },
+      "actionShort": "刷新",
+      "menuItem": "从 {{source}} 刷新",
+      "rowAllSites": "所有网站",
+      "rowSiteCount_other": "{{count}} 个网站",
+      "justNow": "刚刚",
+      "rowRefreshed": "刷新于 {{time}}",
+      "rowImported": "导入于 {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "已从 {{source}} 刷新 {{count}} 个网站",
+        "keptChanged_other": "保留了 {{count}} 个在 Orca 中已更改的网站：{{sites}}",
+        "moreSites": "{{sites}} 等另外 {{count}} 个",
+        "refreshTheseToo": "一并刷新",
+        "upToDate": "已是最新",
+        "sourceMissingTitle": "未找到 {{source}}",
+        "sourceMissingDescription": "选择要从中刷新的来源。",
+        "chooseSource": "选择来源…"
+      }
     }
   },
   "runtimeRpc": {
