@@ -37,6 +37,7 @@ import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import { botEffectiveLaunchOptions, findReusableEmptyBotChat } from './bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
@@ -303,7 +304,9 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+        runtime.ensureStructuredAgentSessionHost()
+      ).catch(() => undefined)
       return readAgentSessionRecordStore()
     },
     db: () => runtime.getOrchestrationDb(),

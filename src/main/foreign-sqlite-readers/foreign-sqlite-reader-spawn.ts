@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
+import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { currentWorkerEntryLayout } from '../worker-threads/worker-thread-entry-path'
@@ -146,10 +147,22 @@ export function readCodexThreadGoalStatusFromWorker(
 }
 
 /** Never falls back to a main-thread read: a worker that does not answer resolves null. */
-export function readCodexStateDbBackfillFromWorker(
+export async function readCodexStateDbBackfillFromWorker(
   request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
   generation: number
 ): Promise<CodexStateDbBackfillRead | null> {
+  if (!parseWslUncPath(request.codexHomePath) && !request.sqliteHomeEnv?.trim()) {
+    // Skip spawning foreign-sqlite-reader-entry when the local Codex home directory does not exist.
+    const exists = await access(request.codexHomePath)
+      .then(() => true)
+      .catch(() => false)
+    if (!exists) {
+      return {
+        status: { kind: 'missing' },
+        pending: request.countSessions ? 'not-pending' : null
+      }
+    }
+  }
   return sharedClient.readCodexStateDbBackfill(request, generation)
 }
 
