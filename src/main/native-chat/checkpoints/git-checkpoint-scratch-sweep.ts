@@ -7,11 +7,8 @@ const STALE_CHECKPOINT_SCRATCH_AGE_MS = 10 * 60_000
 const SCRATCH_SWEEP_INTERVAL_MS = 10 * 60_000
 
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const CAPTURE_SCRATCH_FILE_RE = new RegExp(
-  `^orca-checkpoint-index-(${UUID_PATTERN})(?:\\.lock|\\.keep)?$`
-)
-const RESTORE_SCRATCH_FILE_RE = new RegExp(
-  `^orca-restore-(?:(?:index|attrs)-(${UUID_PATTERN})(?:\\.lock)?|(?:core-attrs|ckpt-core-attrs)-(${UUID_PATTERN}))$`
+const SCRATCH_FILE_RE = new RegExp(
+  `^orca-(?:checkpoint-index|restore-(?:index|attrs|core-attrs|ckpt-core-attrs))-(${UUID_PATTERN})(?:\\.lock|\\.keep)?$`
 )
 const PRIVATE_OBJDIR_PREFIX = 'tmp_objdir-orca-checkpoint-'
 
@@ -26,19 +23,6 @@ export function trackActiveCheckpointScratchToken(token: string): () => void {
   }
 }
 
-function extractScratchToken(name: string): string | null {
-  const captureMatch = CAPTURE_SCRATCH_FILE_RE.exec(name)
-  if (captureMatch?.[1]) {
-    return captureMatch[1]
-  }
-  const restoreMatch = RESTORE_SCRATCH_FILE_RE.exec(name)
-  return restoreMatch?.[1] ?? restoreMatch?.[2] ?? null
-}
-
-function isOrcaCheckpointPrivateObjdirName(name: string): boolean {
-  return name.startsWith(PRIVATE_OBJDIR_PREFIX) && name.length > PRIVATE_OBJDIR_PREFIX.length
-}
-
 // ctime/birthtime count too: the seed backdates the scratch index mtime and a claim renames an old cached index.
 function isStale(info: Stats, now: number): boolean {
   return (
@@ -46,9 +30,7 @@ function isStale(info: Stats, now: number): boolean {
   )
 }
 
-/** Best-effort throttled sweep of orphaned Orca scratch index/lock/objdir files under `gitCommonDir`.
- *  Leaves active in-process tokens, recently created/backdated files, symlinks, `.git/index*`, and
- *  still-locked files untouched. */
+/** Throttled sweep of orphaned Orca scratch files under `gitCommonDir` older than ten minutes whose token is not active in this process. */
 export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise<void> {
   const now = Date.now()
   const rootKey = path.resolve(gitCommonDir)
@@ -61,7 +43,7 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
   const rootEntries = await readdir(gitCommonDir).catch((): string[] => [])
   await Promise.all(
     rootEntries.map(async (entry) => {
-      const token = extractScratchToken(entry)
+      const token = SCRATCH_FILE_RE.exec(entry)?.[1]
       if (!token || activeScratchTokens.has(token)) {
         return
       }
@@ -77,7 +59,7 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
   const objectEntries = await readdir(objectsDir).catch((): string[] => [])
   await Promise.all(
     objectEntries.map(async (entry) => {
-      if (!isOrcaCheckpointPrivateObjdirName(entry)) {
+      if (!entry.startsWith(PRIVATE_OBJDIR_PREFIX)) {
         return
       }
       const entryPath = path.join(objectsDir, entry)
