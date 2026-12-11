@@ -77,14 +77,12 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
   return args
 }
 
-/** Return stop at maxResults and set truncated in the same tick before callers resolve/kill the process.
- * Local callers may translate absolute paths for WSL; relays need no transform. */
+/** Return stop at maxResults and set truncated in the same tick before callers resolve/kill the process. */
 export function ingestRgJsonLine(
   line: string,
   rootPath: string,
   acc: SearchAccumulator,
-  maxResults: number,
-  transformAbsPath?: (p: string) => string | null
+  maxResults: number
 ): 'continue' | 'stop' {
   if (acc.totalMatches >= maxResults) {
     return 'stop'
@@ -109,12 +107,7 @@ export function ingestRgJsonLine(
     acc.truncated = true
     return 'continue'
   }
-  const mappedPath = transformAbsPath ? transformAbsPath(rawPath) : rawPath
-  if (mappedPath === null) {
-    acc.truncated = true
-    return 'continue'
-  }
-  const absPath = resolveSearchResultPath(rootPath, mappedPath)
+  const absPath = resolveSearchResultPath(rootPath, rawPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const lineNumber = data.line_number ?? 0

@@ -31,13 +31,24 @@ export function bundledRipgrepHostRoot(rootPath: string): string {
   if (bridgeDistro) {
     throw new WslBridgeOfflineError(bridgeDistro)
   }
-  const hostRoot = windowsFsPath(rootPath)
-  // A share path no drive maps (say `/mnt/C`) would still route rg into the distro.
+  const hostRoot = windowsFsPath(driveMountLetterFolded(rootPath))
+  // A share path no drive maps would still route rg into the distro.
   const unmapped = parseWslPath(hostRoot)?.distro
   if (unmapped) {
     throw new WslBridgeOfflineError(unmapped)
   }
   return hostRoot
+}
+
+/**
+ * The bridge's movable test treats `\\mnt\\C` as a drive mount like `\\mnt\\c` (case-insensitive),
+ * but the drive mapping reads only a lowercase letter: fold it here so both agree.
+ */
+function driveMountLetterFolded(rootPath: string): string {
+  return rootPath.replace(
+    /^([\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/]mnt[\\/])([A-Z])(?=[\\/]|$)/i,
+    (_match, prefix: string, letter: string) => `${prefix}${letter.toLowerCase()}`
+  )
 }
 
 /** Centralize bundled rg spawning; bare names let Windows execute binaries from the workspace before PATH. */
