@@ -33,7 +33,12 @@ type DashboardHttpActions = ReturnType<typeof buildHttpLinkActions> & {
   owner: HttpLinkSourceOwner
   canOpen: boolean
   destinations: HttpLinkActionDestinations
-  open: (destination: HttpLinkDestination | undefined, inSourceGroup?: boolean) => void
+  /** `explicitBrowser` is true unless a direct click only follows the setting. */
+  open: (
+    destination: HttpLinkDestination | undefined,
+    inSourceGroup?: boolean,
+    explicitBrowser?: boolean
+  ) => void
 }
 
 export function dashboardPreviewHttpActions(
@@ -88,7 +93,11 @@ export function dashboardPreviewHttpActions(
   const destinations = canOpen
     ? httpLinkActionDestinationsFor(state.settings, owner, true, url, source.worktreeId)
     : { primary: 'system' as const }
-  const open = (destination: HttpLinkDestination | undefined, inSourceGroup = false): void => {
+  const open = (
+    destination: HttpLinkDestination | undefined,
+    inSourceGroup = false,
+    explicitBrowser = true
+  ): void => {
     const current = dashboardPreviewHttpActions(source, url, onForegroundOpen)
     if (!current || (destination === 'orca' && !current.canOpen)) {
       toast.error(intentPresentation({ kind: 'url' }, url).error)
@@ -99,6 +108,7 @@ export function dashboardPreviewHttpActions(
       sourceTabId: source.tabId,
       sourceOwner: owner,
       forceDestination: destination ?? current.destinations.primary,
+      ...(explicitBrowser ? { explicitBrowser: true } : {}),
       ...(inSourceGroup ? { openInSourceGroup: true } : {}),
       onBrowserOpenComplete: ({ pageId, background }) => {
         if (!pageId || background || !onForegroundOpen) {
@@ -132,7 +142,7 @@ export function dashboardPreviewHttpActions(
     open,
     ...buildHttpLinkActions(
       destinations,
-      open,
+      (destination, explicitBrowser) => open(destination, false, explicitBrowser),
       canOpen
         ? {
             worktreeId: source.worktreeId,

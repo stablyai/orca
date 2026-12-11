@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, shell, webContents } from 'electron'
+import { app, BrowserWindow, dialog, webContents } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { openExternalUrlFromWindow } from '../../../ipc/shell/jira-issue-link-handoff'
 import type { PanelMessageBudget } from '../../../../shared/plugins/frames/plugin-panel-message-budget'
 import type { PluginDesktopFrameServices } from '../../workers/host-api/plugin-host-method-bindings'
 import {
@@ -183,7 +184,7 @@ export function installPluginDesktopFrameServices(
         window.webContents.send(PLUGIN_OPEN_HTTP_LINK_CHANNEL, request)
         return { opened: true }
       }
-      await shell.openExternal(url)
+      await openExternalUrlFromWindow(window.webContents, url)
       return { opened: true }
     },
     async saveFile(pluginId, input, scope) {

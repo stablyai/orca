@@ -70,7 +70,9 @@ export function handleTerminalHttpLink(
     openRoutedHttpLink(url, {
       ...deps,
       modifierHeld: forceDestination ? false : Boolean(event?.shiftKey),
-      forceDestination
+      forceDestination,
+      // Shift picks the alternate destination; a plain click only follows the setting.
+      explicitBrowser: Boolean(event?.shiftKey)
     })
     return true
   }
@@ -80,13 +82,24 @@ export function handleTerminalHttpLink(
     kind: 'url',
     ...buildHttpLinkActions(
       deps.actionDestinations,
-      (destination) =>
-        openRoutedHttpLink(url, { ...deps, modifierHeld: false, forceDestination: destination }),
+      // Picked from the list: explicit. The unprompted primary open (click behavior "open") is not.
+      (destination, explicitBrowser = true) =>
+        openRoutedHttpLink(url, {
+          ...deps,
+          modifierHeld: false,
+          forceDestination: destination,
+          explicitBrowser
+        }),
       {
         ...deps,
         url,
         openInSourceGroup: () =>
-          openRoutedHttpLink(url, { ...deps, forceDestination: 'orca', openInSourceGroup: true })
+          openRoutedHttpLink(url, {
+            ...deps,
+            forceDestination: 'orca',
+            openInSourceGroup: true,
+            explicitBrowser: true
+          })
       }
     )
   })

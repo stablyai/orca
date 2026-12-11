@@ -322,7 +322,7 @@ export function TaskPageJiraBoard({
                               size="icon-xs"
                               onClick={(event) => {
                                 event.stopPropagation()
-                                openAppHttpLink(issue.url, { event })
+                                openAppHttpLink(issue.url, { event, explicitBrowser: true })
                               }}
                               aria-label={t(
                                 'auto.components.TaskPage.4ac8ff2275',

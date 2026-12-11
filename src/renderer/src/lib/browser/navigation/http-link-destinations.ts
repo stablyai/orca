@@ -24,6 +24,8 @@ export type OpenHttpLinkOptions = {
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
   modifierHeld?: boolean
+  /** The caller asked for a browser (an "Open in Jira" action or a destination the person picked), so a Jira issue address is not opened in Tasks. */
+  explicitBrowser?: boolean
   sourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
@@ -59,7 +61,12 @@ export type HttpLinkActionDestinations = {
 export type HttpLinkAction = {
   external?: boolean
   label: string
+  /** Runs the action as a choice the person made from the action list. */
   run: () => void | Promise<void>
+  /** Runs the action when a click opens the primary destination without the list (the click behavior
+   *  is "open"). Nobody picked a browser then, so the link still follows the routing setting, and a
+   *  connected Jira issue goes to Tasks. Absent means `run` already behaves that way. */
+  runUnprompted?: () => void | Promise<void>
 }
 
 export function canSourceOwnerOpenInOrca(
@@ -107,7 +114,12 @@ export function httpLinkDestinationLabel(
 
 export function buildHttpLinkActions(
   destinations: HttpLinkActionDestinations | undefined,
-  open: (destination: HttpLinkDestination | undefined) => void | Promise<void>,
+  /** `explicitBrowser` is true for a destination picked from the list and false for the unprompted
+   *  primary open, so the opener can tell a person's browser choice from the setting's default. */
+  open: (
+    destination: HttpLinkDestination | undefined,
+    explicitBrowser?: boolean
+  ) => void | Promise<void>,
   source?: {
     worktreeId: string
     url?: string
@@ -123,7 +135,8 @@ export function buildHttpLinkActions(
     label: primaryDestination
       ? httpLinkDestinationLabel(primaryDestination, t)
       : t('auto.components.terminal.pane.TerminalLinkActionPopover.openLink', 'Open link'),
-    run: () => open(primaryDestination)
+    run: () => open(primaryDestination),
+    runUnprompted: () => open(primaryDestination, false)
   }
   const secondaryActions =
     source &&
@@ -171,6 +184,8 @@ export type RoutedHttpLinkOptions = {
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
+  /** forceDestination is also the setting's default, so only a destination the person picked sets this. */
+  explicitBrowser?: boolean
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
 }
 
@@ -193,6 +208,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       ...(linkContext ? { linkContext } : {}),
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
+      ...(deps.explicitBrowser ? { explicitBrowser: true } : {}),
       forceInApp: deps.forceDestination === 'orca',
       forceSystemBrowser: deps.forceDestination === 'system',
       sourceOwner,
