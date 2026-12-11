@@ -33188,7 +33188,7 @@
     },
     "tools": {
       "pasteInvalid": "The paste is invalid.",
-      "checkUnfinished": "The native check did not finish. Check again to retry.",
+      "checkUnfinished": "The check did not finish. Check again to retry.",
       "signIn": {
         "notThisSignIn": "That address isn’t from this sign-in. Paste the address you landed on."
       },
