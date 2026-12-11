@@ -3,6 +3,7 @@ import type { PreloadApi } from '../api-types'
 
 export const orcaCloudProjectsApi = {
   isAvailable: () => ipcRenderer.invoke('orcaCloudProjects:isAvailable'),
+  multiRepoAvailable: () => ipcRenderer.invoke('orcaCloudProjects:multiRepoAvailable'),
   status: (projectId) => ipcRenderer.invoke('orcaCloudProjects:status', projectId),
   link: (projectId) => ipcRenderer.invoke('orcaCloudProjects:link', projectId),
   unlink: (projectId) => ipcRenderer.invoke('orcaCloudProjects:unlink', projectId),

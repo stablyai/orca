@@ -30957,7 +30957,9 @@
       "cloudGithubNotConnected": "Connect GitHub to your Orca account so Orca Cloud can clone this repository.",
       "cloudNoGithubRemote": "Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.",
       "cloudCloneFailed": "Orca Cloud couldn’t clone this repository, so it deleted the sandbox. Try again.",
-      "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again."
+      "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again.",
+      "cloudMultiRepoUnavailable": "Orca Cloud can’t run multi-repo projects yet.",
+      "cloudMultiRepoNotGithub": "Orca Cloud clones every repository of this project from GitHub, up to 10 of them. Give each one a GitHub remote, then try again."
     }
   },
   "installDirAcl": {
@@ -37237,7 +37239,8 @@
       "paused": "This bot is paused.",
       "noPr": "Don’t open a PR; leave the work on its branch",
       "setupRequired": "Finish its setup checks in Settings to use this bot.",
-      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login."
+      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login.",
+      "noAccess": "You can see this bot but not ask it. A team admin can add you under its Settings › Teammates."
     },
     "inspect": {
       "back": "Run",
@@ -37264,7 +37267,10 @@
       "searchRepos": "Search repositories",
       "pickRepo": "Pick a repository",
       "noRepoMatch": "No repositories match",
-      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots."
+      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
+      "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
+      "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
+      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs."
     },
     "page": {
       "title": "Orca Cloud bots",
@@ -37514,7 +37520,8 @@
       "notFound": "Not found on Orca Cloud, or not available there yet.",
       "notAvailableYet": "Not available on Orca Cloud yet.",
       "takenOver": "Someone has taken over this workspace.",
-      "paused": "The bot is paused."
+      "paused": "The bot is paused.",
+      "adminsOnly": "Only team admins can do this."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",
@@ -37575,7 +37582,9 @@
       "reload": "Reload",
       "cancel": "Cancel",
       "save": "Save channels",
-      "tokenRefused": "Slack refused that token. Generate a new one and paste it."
+      "tokenRefused": "Slack refused that token. Generate a new one and paste it.",
+      "linkFoot": "It answers people who linked their Slack account in Orca, under Settings › Orca account › Linked accounts.",
+      "linkYours": "Link yours"
     },
     "status": {
       "on": "On",
@@ -37596,6 +37605,18 @@
       "needsChecks": "Run the setup checks below until they pass, then turn it on.",
       "needsLogin": "It needs a member’s {{provider}} login first. Use yours or ask a member under Agent login.",
       "admissionClosed": "Orca Cloud isn’t taking new bot work for this team right now. Try again later."
+    },
+    "sharing": {
+      "foot": "Only people on your Orca team. Orca checks again on every request, so someone who leaves the team loses access.",
+      "everyone": "Everyone on the team",
+      "everyoneDetail": "Can ask {{name}} and see its runs",
+      "admins": "Team owners and admins",
+      "adminsDetail": "Can also change its settings and who can use it",
+      "aMember": "A team member",
+      "removeTitle": "Remove {{name}}?",
+      "removeTeamOn": "Everyone on the team can still ask {{bot}}, so they keep that until you turn it off.",
+      "removeTeamOff": "They can no longer ask {{bot}} or see its runs.",
+      "remove": "Remove"
     }
   },
   "activityInbox": {

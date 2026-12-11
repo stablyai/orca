@@ -5,7 +5,6 @@ import type {
   OrcaCloudProjectError,
   OrcaCloudProjectStatus
 } from '../../../shared/hosted-sandbox/cloud-project-api'
-import { cloudProjectError } from '../../../shared/hosted-sandbox/cloud-project-errors'
 import {
   adoptCloudProjectConfig,
   desiredCloudProject,
@@ -20,10 +19,9 @@ import type {
   ProjectUpdateArgs
 } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  HostedEnvironmentRequestError,
-  HostedEnvironmentUserError
-} from '../environments/hosted-environment-http'
+import { cloudProjectError } from '../../../shared/hosted-sandbox/cloud-project-errors'
+import { HostedEnvironmentRequestError } from '../environments/hosted-environment-http'
+import { createCloudProjectAvailability, isNotFound, userError } from './cloud-project-availability'
 import type { CloudProjectClient } from './cloud-project-client'
 import {
   planCloudProjectSync,
@@ -40,17 +38,9 @@ export type CloudProjectStore = {
 
 export type CloudProjectService = ReturnType<typeof createCloudProjectService>
 
-const AVAILABLE_TTL_MS = 10 * 60_000
-const UNAVAILABLE_TTL_MS = 30_000
 const SYNC_DEBOUNCE_MS = 1_500
 
-export function userError(code: string, reason: string): HostedEnvironmentUserError {
-  return new HostedEnvironmentUserError(code, reason, cloudProjectError(code, reason).message)
-}
-
-export function isNotFound(error: unknown): boolean {
-  return error instanceof HostedEnvironmentRequestError && error.status === 404
-}
+export { isNotFound, userError }
 
 export function createCloudProjectService(deps: {
   /** Throws `not_configured` when this build has no control plane. */
@@ -62,7 +52,9 @@ export function createCloudProjectService(deps: {
   now?: () => number
 }) {
   const now = deps.now ?? Date.now
-  let availability: { value: boolean; at: number } | null = null
+  const { listProjects, isAvailable, options, multiRepoAvailable } = createCloudProjectAvailability(
+    { client: deps.client, isConfigured: deps.isConfigured, now }
+  )
   const lastErrors = new Map<string, OrcaCloudProjectError>()
   const queues = new Map<string, Promise<unknown>>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -75,42 +67,12 @@ export function createCloudProjectService(deps: {
     return project
   }
 
-  /** GET /v1/cloud-projects; a 404 means the control plane doesn't serve Cloud projects (flag off). */
-  const listProjects = async (): Promise<Awaited<ReturnType<CloudProjectClient['list']>>> => {
-    try {
-      const listed = await deps.client().list()
-      availability = { value: true, at: now() }
-      return listed
-    } catch (error) {
-      if (isNotFound(error)) {
-        availability = { value: false, at: now() }
-        throw userError('unavailable', 'cloud_projects_unavailable')
-      }
-      throw error
-    }
-  }
-
-  async function isAvailable(): Promise<boolean> {
-    if (!deps.isConfigured()) {
-      return false
-    }
-    const ttl = availability?.value ? AVAILABLE_TTL_MS : UNAVAILABLE_TTL_MS
-    if (availability && now() - availability.at < ttl) {
-      return availability.value
-    }
-    try {
-      await listProjects()
-      return true
-    } catch {
-      availability = { value: false, at: now() }
-      return false
-    }
-  }
-
   async function status(projectId: string): Promise<OrcaCloudProjectStatus> {
     const project = projectOf(projectId)
     const linkedId = orcaCloudProjectIdOf(project)
-    const desired = desiredCloudProject(project, deps.store.getRepos())
+    // The features a refusal depends on come with the list; read it first when nothing has.
+    await isAvailable()
+    const desired = desiredCloudProject(project, deps.store.getRepos(), options())
     if (!linkedId) {
       if (!desired.ok) {
         return { state: 'refused', refusal: desired.refusal }
@@ -118,7 +80,7 @@ export function createCloudProjectService(deps: {
       const listed = await listProjects()
       const match = findLinkableCloudProject(
         listed.projects,
-        desired.desired.repos[0]!,
+        desired.desired.repos,
         project.displayName
       )
       return {
@@ -137,7 +99,7 @@ export function createCloudProjectService(deps: {
       await listProjects()
       return { state: 'missing', projectId: linkedId }
     }
-    const plan = planCloudProjectSync(project, deps.store.getRepos(), detail.project)
+    const plan = planCloudProjectSync(project, deps.store.getRepos(), detail.project, options())
     if (!plan.ok) {
       return { state: 'refused', refusal: plan.refusal, linkedProjectId: linkedId }
     }
@@ -171,8 +133,10 @@ export function createCloudProjectService(deps: {
       if (!linkedId) {
         return
       }
+      // A multi-repo project syncs only once the list said Cloud runs them.
+      await isAvailable()
       const detail = await deps.client().get(linkedId)
-      const plan = planCloudProjectSync(project, deps.store.getRepos(), detail.project)
+      const plan = planCloudProjectSync(project, deps.store.getRepos(), detail.project, options())
       if (!plan.ok || !detail.canAdmin) {
         return
       }
@@ -260,14 +224,14 @@ export function createCloudProjectService(deps: {
     if (orcaCloudProjectIdOf(project)) {
       return sync(projectId)
     }
-    const desired = desiredCloudProject(project, deps.store.getRepos())
+    const listed = await listProjects()
+    const desired = desiredCloudProject(project, deps.store.getRepos(), options())
     if (!desired.ok) {
       throw userError('invalid_request', desired.refusal)
     }
-    const listed = await listProjects()
     const match = findLinkableCloudProject(
       listed.projects,
-      desired.desired.repos[0]!,
+      desired.desired.repos,
       project.displayName
     )
     if (match) {
@@ -317,6 +281,7 @@ export function createCloudProjectService(deps: {
 
   return {
     isAvailable,
+    multiRepoAvailable,
     status,
     link,
     unlink,

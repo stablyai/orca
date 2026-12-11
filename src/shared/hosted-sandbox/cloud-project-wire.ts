@@ -63,8 +63,16 @@ export const CloudProjectViewSchema = lazyZodSchema(() =>
 )
 export type CloudProjectView = z.infer<typeof CloudProjectViewSchema>
 
+/** Listed by GET /v1/cloud-projects while the control plane runs multi-repo projects (CLOUD_MULTI_REPO). */
+export const CLOUD_PROJECT_FEATURE_MULTI_REPO = 'multi-repo'
+
 export const CloudProjectListResponseSchema = lazyZodSchema(() =>
-  z.looseObject({ projects: z.array(CloudProjectViewSchema), canAdmin: z.boolean() })
+  z.looseObject({
+    projects: z.array(CloudProjectViewSchema),
+    canAdmin: z.boolean(),
+    // Older control planes send none: one repository per project.
+    features: z.array(z.string().max(64)).max(32).optional()
+  })
 )
 export type CloudProjectListResponse = z.infer<typeof CloudProjectListResponseSchema>
 
