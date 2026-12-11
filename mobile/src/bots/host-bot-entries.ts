@@ -271,7 +271,6 @@ export function drawHostBotEntries(
     const workerCounts = countLiveBotWorkspaces(offline ? [] : workspaceStatuses)
     const botFacts = {
       botId: bot.id,
-      ...(chatItems ? { chatCount: chatItems.filter((item) => item.view.botChat).length } : {}),
       avatar: mobileBotAvatarSource(bot),
       status,
       dot,
@@ -281,6 +280,7 @@ export function drawHostBotEntries(
       ...(upNext > 0 ? { upNext } : {}),
       line: {
         chatSessionId: bot.chatSessionId ?? null,
+        chatStartedAt: bot.chatStartedAt,
         links: listing.links?.[home.id] ?? [],
         ...(listing.ownChats?.[bot.id] ? { chats: listing.ownChats[bot.id] } : {}),
         waits: listing.waits?.[bot.id] ?? [],
