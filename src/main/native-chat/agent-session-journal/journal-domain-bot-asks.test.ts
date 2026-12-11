@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import Database from '../../sqlite/sync-database'
+import type {
+  AgentJournalItemBody,
+  AgentJournalPromptCancelCause,
+  AgentJournalResolution
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
+import { runJournalTransaction } from './database/journal-database'
+import { journalSqlReads } from './journal-sql-reads'
+import { readJournalSqlPoint } from './journal-sql-point-read'
+
+const target = { sessionId: 'chat', epoch: 'epoch' }
+const key = (clientMessageId: string) => agentJournalItemKey({ provider: 'orca', clientMessageId })
+
+const pending: AgentJournalResolution = {
+  state: 'pending',
+  selectedOptionId: null,
+  resolvedBy: null,
+  resolvedAt: null
+}
+const resolved: AgentJournalResolution = {
+  state: 'resolved',
+  selectedOptionId: 'a',
+  resolvedBy: 'phone',
+  resolvedAt: 1
+}
+const cancelled = (cancelCause: AgentJournalPromptCancelCause): AgentJournalResolution => ({
+  state: 'cancelled',
+  selectedOptionId: null,
+  resolvedBy: null,
+  resolvedAt: 1,
+  cancelCause
+})
+
+type Row = { itemId: string; body: AgentJournalItemBody }
+
+const ask = (
+  clientMessageId: string,
+  question: string,
+  resolution: AgentJournalResolution
+): Row => ({
+  itemId: key(clientMessageId),
+  body: { kind: 'question', question, options: [{ id: 'a', label: 'A' }], resolution }
+})
+// What performPrompt appends when the provider handoff throws after the answer was saved.
+const undelivered = (clientMessageId: string): Row => ({
+  itemId: key(`${key(clientMessageId)}#delivery`),
+  body: {
+    kind: 'status',
+    ...agentSessionFailureWords(agentSessionFailureFact('answerUnconfirmed'), { surface: 'row' })
+  }
+})
+
+function asksOf(rows: readonly Row[], limit = 20) {
+  const db = new Database(':memory:')
+  migrateJournalDomainSchema(db)
+  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',?,1)`).run(rows.length + 1)
+  runJournalTransaction(db, () => {
+    for (const [index, row] of rows.entries()) {
+      writeJournalDomainCurrentItem(db, target, {
+        item: {
+          itemId: row.itemId,
+          revision: 1,
+          sequence: index + 1,
+          observedAt: index + 1,
+          body: row.body
+        },
+        hidden: false,
+        ownerFence: 1
+      })
+    }
+  })
+  return journalSqlReads({ point: async (request) => readJournalSqlPoint(db, request) }, 'chat')
+    .botAsks(limit)
+    .then((asks) => asks.map(({ question, state }) => [question, state]))
+}
+
+describe('bot asks', () => {
+  it('tells answered from answered-not-delivered and cancelled', async () => {
+    expect(
+      await asksOf([
+        ask('claude-prompt:s:1', 'Ship it?', resolved),
+        ask('claude-prompt:s:2', 'Rename it?', resolved),
+        undelivered('claude-prompt:s:2'),
+        ask('claude-prompt:s:3', 'Keep the fade?', cancelled('dismissed')),
+        ask('claude-prompt:s:4', 'Which branch?', pending)
+      ])
+    ).toEqual([
+      ['Which branch?', 'pending'],
+      ['Keep the fade?', 'cancelled:dismissed'],
+      ['Rename it?', 'answered-not-delivered'],
+      ['Ship it?', 'answered']
+    ])
+  })
+
+  it('reads a Codex request as one ask, never delivered when a question went unanswered', async () => {
+    expect(
+      await asksOf([
+        ask('codex-prompt:t:call_1:q1', 'Target?', resolved),
+        ask('codex-prompt:t:call_1:q2', 'Notes?', resolved),
+        ask('codex-prompt:t:call_2:q1', 'Region?', resolved),
+        ask('codex-prompt:t:call_2:q2', 'Size?', cancelled('turnEnded')),
+        ask('codex-prompt:t:call_3:q1', 'Retry?', resolved),
+        ask('codex-prompt:t:call_3:q2', 'Why?', pending)
+      ])
+    ).toEqual([
+      ['Retry?', 'pending'],
+      ['Region?', 'answered-not-delivered'],
+      ['Target?', 'answered']
+    ])
+  })
+
+  it('stops at the limit, counting a Codex request once', async () => {
+    expect(
+      await asksOf(
+        [
+          ask('claude-prompt:s:1', 'Oldest?', resolved),
+          ask('codex-prompt:t:call_1:q1', 'First?', resolved),
+          ask('codex-prompt:t:call_1:q2', 'Second?', resolved),
+          ask('claude-prompt:s:2', 'Newest?', cancelled('restarted'))
+        ],
+        2
+      )
+    ).toEqual([
+      ['Newest?', 'cancelled:restarted'],
+      ['First?', 'answered']
+    ])
+  })
+})
