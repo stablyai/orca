@@ -2,7 +2,12 @@
 // teammate reads the shared bot without the list of whom else it is shared with.
 import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
-import { botAccountDisplayName, botHome } from '../../../shared/bots/bot-home-of'
+import {
+  botAccountDisplayName,
+  botHome,
+  botHomeStartedAt,
+  type BotHomeOf
+} from '../../../shared/bots/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -66,6 +71,8 @@ export function botShareListedBots(
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
   ownerName: string | null = null
 ): Bot[] {
+  // Their own Home; on their view of the owner's workspace, his.
+  const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
   return bots
     .filter((bot) => bot.id === scope.botId)
     .map((bot) => ({
@@ -97,8 +104,8 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      // Their own Home; on their view of the owner's workspace, his.
-      chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
+      chatSessionId: botHome(bot, viewedHome),
+      chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
         accountId: scope.accountId,
         ownerName: ownerName?.trim() || null,

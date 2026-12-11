@@ -110,10 +110,11 @@ export async function saveBotHomeChange(
   const updatedBot = agentChanged
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
     : base
+  const now = Date.now()
   const next: Bot = {
     ...updatedBot,
-    ...withBotHome(updatedBot, of, pointer),
-    updatedAt: Date.now()
+    ...withBotHome(updatedBot, of, pointer, now),
+    updatedAt: now
   }
   if (home?.known) {
     await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)

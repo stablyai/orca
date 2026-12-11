@@ -39,6 +39,8 @@ export const BotShareSchema = lazyZodSchema(() =>
       declinedAt: z.number().optional(),
       /** The teammate's Home Chat with the agent; absent until they first open it. */
       homeSessionId: z.string().min(1).optional(),
+      /** As Bot.chatStartedAt; older hosts move homeSessionId alone, which leaves it earlier, never later. */
+      homeStartedAt: z.number().optional().catch(undefined),
       /** As Bot.chatAgent; counts only while sessionId is homeSessionId, which older hosts move alone. */
       homeAgent: z
         .object({ sessionId: z.string().min(1), agent: z.enum(BOT_AGENTS) })
