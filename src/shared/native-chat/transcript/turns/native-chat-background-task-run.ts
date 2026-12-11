@@ -5,7 +5,6 @@ import type { BackgroundTaskSay } from '../../../agent-status/presentation/backg
 import {
   backgroundTaskStateReason,
   backgroundTaskStateWord,
-  formatBackgroundTaskTokens,
   resolveBackgroundTaskName
 } from '../../../agent-status/presentation/background-tasks/background-task-roster'
 import {
@@ -13,6 +12,7 @@ import {
   normalizeBackgroundTaskKind,
   normalizeBackgroundTaskState
 } from '../../input/task-lists/native-chat-background-task-row'
+import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
 import type { NativeChatBackgroundTaskBlock } from '../../native-chat-types'
 import { formatNativeChatDuration } from './native-chat-turn-status'
 
@@ -42,8 +42,9 @@ export function nativeChatBackgroundTaskRun(
 ) {
   const kind = normalizeBackgroundTaskKind(block.kind)
   const state = normalizeBackgroundTaskState(block.state)
-  // The durable task records a settled failure as blocked.
-  const dotState: AgentListStatus = state === 'blocked' ? 'failed' : state
+  // The durable task records a settled failure as blocked, so its reason ("failed") is the whole state.
+  const failed = state === 'blocked'
+  const dotState: AgentListStatus = failed ? 'failed' : state
   // Show fixed duration only after settlement; live time belongs to the ticking strip.
   const duration =
     isSettledBackgroundTaskState(state) &&
@@ -59,9 +60,9 @@ export function nativeChatBackgroundTaskRun(
     // Share naming with the live strip so one task cannot appear as two different tasks.
     label: resolveBackgroundTaskName({ id: block.taskId, kind, description: block.label }, say),
     status: [
-      backgroundTaskStateWord(state, say),
+      failed ? null : backgroundTaskStateWord(state, say),
       backgroundTaskStateReason(state, say),
-      block.tokens === undefined ? null : formatBackgroundTaskTokens(block.tokens),
+      block.tokens === undefined ? null : formatContextTokenCount(block.tokens),
       duration
     ]
       .filter((part): part is string => part !== null)

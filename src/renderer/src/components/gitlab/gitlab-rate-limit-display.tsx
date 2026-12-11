@@ -14,7 +14,7 @@ import { useProviderRateLimitScope } from '@/components/provider-accounts/use-pr
 import { ProviderHostScopeControl } from '@/components/provider-accounts/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
+import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
 
 const REFRESH_INTERVAL_MS = 60_000
 
@@ -26,11 +26,10 @@ export function formatGitLabRateLimitReset(
   if (resetAt === null) {
     return t('auto.components.gitlab.gitlab.rate.limit.display.resetUnknown', 'unknown')
   }
-  const deltaSec = Math.max(0, resetAt - Math.floor(Date.now() / 1000))
-  if (deltaSec < 60) {
-    return formatUiNarrowDuration(deltaSec, 'second', intlLocale)
-  }
-  return formatUiNarrowDuration(Math.round(deltaSec / 60), 'minute', intlLocale)
+  return formatUiNarrowDurationFromSeconds(
+    Math.max(0, resetAt - Math.floor(Date.now() / 1000)),
+    intlLocale
+  )
 }
 
 export function toneForGitLabBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {

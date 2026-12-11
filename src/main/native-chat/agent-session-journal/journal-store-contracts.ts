@@ -7,6 +7,7 @@ import type {
   AgentJournalResolution,
   AgentJournalRenderItem,
   AgentJournalMessageItem,
+  AgentJournalNotAnswered,
   AgentJournalProducerLinkage,
   AgentJournalResetReason,
   AgentJournalRowAttribution,
@@ -20,6 +21,7 @@ import type {
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalTransactionalDatabase } from './database/journal-host-database'
 import type { JournalSqlDatabase } from './database/journal-sql-database'
 import type { JournalLifecycleMutationInput } from './writing/journal-lifecycle-mutation'
@@ -96,6 +98,8 @@ export type ResolveDispatchInput = {
         providerIdentity: AgentJournalItemIdentity | null
         /** The running turn it joined, which another send opened; absent when it opened its own. */
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** A Stop or a close ended the turn before the agent read this steer. */
+        notAnswered?: AgentJournalNotAnswered
       }
     /** Handover scope: live root turn, otherwise thread. */
     | {
@@ -192,6 +196,7 @@ export type JournalSubmissionInput = {
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 /** The submission's queue link constitutes the entire handoff. */

@@ -1,17 +1,23 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// Plain comments clamp to 3 lines behind an Underlined Show more control. Asks always show whole:
+// Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import {
+  createBotItemSendingCueHook,
+  type BotItemPendingCommentNotice
+} from '../../../../../shared/bots/bot-item-pending-comment-row'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
@@ -49,8 +55,11 @@ export function BotItemCommentCard({
   entry,
   onJump,
   liveAskId,
-  failed,
-  quickReplies
+  notice,
+  onRetry,
+  onDiscard,
+  quickReplies,
+  latest = false
 }: {
   bot: Bot
   item: BotItem
@@ -59,10 +68,13 @@ export function BotItemCommentCard({
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
-  /** A comment sent from the box that the host refused. */
-  failed?: { retry: () => void; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
+  /** The newest bot comment in the Activity: shows in full without clamping. */
+  latest?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -119,7 +131,8 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const name = botItemActorName(event, item, t)
+  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const name = botItemActorName(event, item, t, bot, viewerAccountId)
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -152,7 +165,7 @@ export function BotItemCommentCard({
             'bots.items.activity.replyingTo',
             'Replying to: {{question}}. Go to the question',
             {
-              question: replyTo.text.slice(0, 80)
+              question: sliceAtCodeUnitLimit(replyTo.text, 80)
             }
           )}
           disabled={!onJump}
@@ -195,7 +208,7 @@ export function BotItemCommentCard({
       ) : null}
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
-          total === 0 && !waiting ? (
+          total === 0 && !waiting && !latest ? (
             <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
           ) : (
             <BotItemMarkdown
@@ -203,7 +216,7 @@ export function BotItemCommentCard({
               // On the card's edge: list markers stay inside it.
               className={
                 rows
-                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
                   : undefined
               }
             />
@@ -228,20 +241,23 @@ export function BotItemCommentCard({
               onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
             }
             actions={quickReplies}
-            className={rows ? '' : undefined}
           />
         ) : null}
-        {failed ? (
+        {notice?.kind === 'sending' ? (
+          <SendingNote key={notice.showAt} showAt={notice.showAt} />
+        ) : null}
+        {notice?.kind === 'failure' ? (
+          // Desktop post never marks delivery ambiguous, so every failure here can be retried.
           <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
             <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
             <button
               type="button"
               className="font-medium text-foreground hover:underline"
-              onClick={failed.retry}
+              onClick={onRetry}
             >
               {t('bots.items.activity.retry', 'Retry')}
             </button>
-            <button type="button" className="hover:underline" onClick={failed.discard}>
+            <button type="button" className="hover:underline" onClick={onDiscard}>
               {t('bots.items.activity.discard', 'Discard')}
             </button>
           </div>
@@ -249,4 +265,15 @@ export function BotItemCommentCard({
       </div>
     </BotItemActivityCard>
   )
+}
+
+const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+
+function SendingNote({ showAt }: { showAt: number }): React.JSX.Element | null {
+  const t = useTranslate()
+  return useBotItemSendingCue(showAt) ? (
+    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
+      {t('bots.items.ask.sending', 'Sending…')}
+    </p>
+  ) : null
 }

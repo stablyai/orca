@@ -24,7 +24,7 @@ export type OrcadIdleRestartStop =
   | { state: 'daemon-kept'; version: string; reason: string }
   /** Serving or possibly stopping; do not start another instance. */
   | { state: 'kept'; reason: string; mayBeStopping?: true }
-  | { state: 'terminals-running'; liveSessions: number | null }
+  | { state: 'terminals-running'; liveSessions: number | null; liveRelays?: number | null }
 
 type RestartCounts = Pick<
   ReturnType<typeof updateTerminalCounts>,
@@ -71,7 +71,11 @@ async function recountThenStop(
     now: Date.now,
     refuse: (census): OrcadIdleRestartStop | null => {
       if (census.liveSessions !== 0) {
-        return { state: 'terminals-running', liveSessions: census.liveSessions }
+        return {
+          state: 'terminals-running',
+          liveSessions: census.liveSessions,
+          liveRelays: census.liveRelays
+        }
       }
       const otherWork =
         counts.refuseOtherWork?.(census) ??

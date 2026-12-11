@@ -1,6 +1,6 @@
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { ArchiveHookOverride } from './removal/archive-hook-removal-gate'
+import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -103,6 +103,8 @@ export type CreateWorktreeArgs = {
   /** Distinguishes user labels from generated artifact titles at creation time. */
   displayNameKind?: 'generated' | 'user'
   baseBranch?: string
+  /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberBaseBranches?: Record<string, string>
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */
@@ -224,19 +226,69 @@ export type WorktreeCreateBaseFallback = {
 export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
+  /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
+   *  absent: an existing branch Git refused to delete. Additive, older hosts omit it. */
+  reason?: 'detached-commits'
 }
+
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
 
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether Orca deleted the worktree's local branch. Additive, older hosts and unsettled removals omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: PreservedWorktreeBranch
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
+  /** Present when a configured archive script ran and succeeded before deletion. */
+  archiveHookRan?: true
+  /** Present when the repo has an archive hook that was not attempted before deletion finished. */
+  archiveHookSkipped?: ArchiveHookSkipped
+  /** Non-fatal host warning returned on removal. */
+  warning?: string
+  /** The detached HEAD whose unpushed commits Orca could not save on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
-  /** Present when a replacement checkout was detected (or could not be ruled out) at the vacated path, so host purge was skipped. */
+  /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */
   replacementCheckoutAtPath?: true
+  /** Only with `replacementCheckoutAtPath`: Git could not be checked, so nothing is known about the path. */
+  replacementCheckoutUnconfirmed?: true
+}
+
+export type KeptForCheckoutAtPath = {
+  replacementCheckoutAtPath: true
+  replacementCheckoutUnconfirmed?: true
+}
+
+/** Forward a kept outcome: the qualifier is rebuilt as a literal only alongside the gate. */
+export function keptForCheckoutAtPath(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): KeptForCheckoutAtPath {
+  return result.replacementCheckoutUnconfirmed === true
+    ? { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
+    : { replacementCheckoutAtPath: true }
+}
+
+/** Kept-path certainty. 'listed' is a compatibility category only, never proof that a new checkout exists. */
+export function keptCheckoutCertainty(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutAtPath' | 'replacementCheckoutUnconfirmed'>
+): 'none' | 'unconfirmed' | 'listed' {
+  if (result.replacementCheckoutAtPath !== true) {
+    return 'none'
+  }
+  return result.replacementCheckoutUnconfirmed === true ? 'unconfirmed' : 'listed'
 }
 
 export type ForceDeleteWorktreeBranchResult = {

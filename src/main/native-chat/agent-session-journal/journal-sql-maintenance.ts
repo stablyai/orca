@@ -41,6 +41,7 @@ import {
   type JournalDomainImportDiscard
 } from './journal-domain-import-discard'
 import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
+import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
@@ -54,7 +55,9 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
+import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
 import type {
+  JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyRetryRows,
@@ -115,6 +118,7 @@ export type JournalSqlMaintenance =
     }
   | { kind: 'connector-replies-release'; claimMessageId: string }
   | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
+  | { kind: 'connector-replies-acknowledge'; acknowledgement: JournalConnectorAcknowledgement }
 
 export type JournalSqlProjectionState = JournalDomainImportState
 
@@ -127,6 +131,7 @@ export type JournalSqlMaintenanceResult =
   | JournalSqlEventTailResult
   | JournalDomainMaintenanceResult
   | JournalDomainImportDiscard
+  | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
   | ReturnType<typeof discardForgottenJournalChatPage>
   | boolean
   | string
@@ -213,8 +218,13 @@ export function applyJournalSqlMaintenance(
       return journalDomainImportState(db, operation.sessionId)
     case 'import-discard':
       return discardJournalDomainImportPage(db, operation.sessionId)
-    case 'chat-discard':
-      return discardForgottenJournalChatPage(db, operation.sessionId)
+    case 'chat-discard': {
+      const result = discardForgottenJournalChatPage(db, operation.sessionId)
+      if (result.discarded) {
+        applyRewindCheckpointStorage(db, { kind: 'mark-deleting', sessionId: operation.sessionId })
+      }
+      return result
+    }
     case 'connector-replies-fill':
       return fillJournalConnectorReplies(db, operation.fills, operation.now) > 0
     case 'connector-replies-sent':
@@ -235,6 +245,11 @@ export function applyJournalSqlMaintenance(
       return releaseJournalConnectorClaim(db, operation.claimMessageId) > 0
     case 'connector-replies-retry-hold':
       return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
+    case 'connector-replies-acknowledge':
+      return {
+        kind: 'connector-reply-acknowledgements',
+        keys: updateJournalConnectorAcknowledgement(db, operation.acknowledgement)
+      }
     case 'import-page':
       return insertJournalDomainImportPage(db, operation.target, operation.page)
     case 'import-finish':

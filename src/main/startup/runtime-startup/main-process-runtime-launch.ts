@@ -109,6 +109,17 @@ function installRuntimeRpc(
       }
       state.core.pendingUnpairedDeviceAuthFailure = false
       return true
+    },
+    consumePendingPairingNotifications: (webContentsId) => {
+      if (
+        !state.mainWindow ||
+        state.mainWindow.isDestroyed() ||
+        state.mainWindow.webContents.id !== webContentsId ||
+        state.core.pendingDesktopPairingNotifications.length === 0
+      ) {
+        return []
+      }
+      return state.core.pendingDesktopPairingNotifications.splice(0)
     }
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
@@ -117,6 +128,23 @@ function installRuntimeRpc(
       state.mainWindow.webContents.send('mobile:devicesChanged')
     }
   })
+  // Surface CLI-minted pairing offers and first-time device connections on desktop.
+  if (!serveOptions) {
+    runtimeRpc.setOnDesktopPairingNotification((notification) => {
+      const queue = state.core.pendingDesktopPairingNotifications
+      const existingIndex = queue.findIndex((item) => item.deviceId === notification.deviceId)
+      if (existingIndex !== -1) {
+        queue.splice(existingIndex, 1)
+      }
+      queue.push(notification)
+      if (queue.length > 8) {
+        queue.splice(0, queue.length - 8)
+      }
+      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+        state.mainWindow.webContents.send('mobile:pairingNotification')
+      }
+    })
+  }
   // Repeated direct-auth failures need a re-pairing explanation rather than silent nonconnection.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Retain the one-shot across the runtime-start/renderer-mount race.

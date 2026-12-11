@@ -2,6 +2,7 @@ import type { TaskPageJiraSummaryGenerationModel } from './jira/creation/use-tas
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
 
 function isTextEntryTarget(target: HTMLElement): boolean {
@@ -65,7 +66,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') {
+      if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
         return
       }
       const target = event.target

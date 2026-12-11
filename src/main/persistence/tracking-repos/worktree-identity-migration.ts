@@ -1,4 +1,5 @@
 import {
+  folderWorkspaceKey,
   type WorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
@@ -10,6 +11,7 @@ import {
   workspaceSessionPartitionIdsForHost
 } from '../../../shared/workspace-session/workspace-session-partition-owner'
 import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
+import { foldWorktreeSessionDestination } from './worktree-identity-session-merge'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
@@ -48,19 +50,53 @@ export function worktreeIdentityMigrationTouchesOtherHostSessions(
   state: PersistedState,
   oldWorktreeId: string,
   newWorktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  /** Two spellings of one checkout: another host's "last active workspace" pointer may follow. */
+  allowActivePointers = false
 ): boolean {
   const owned = new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
   return Object.entries(state.workspaceSessionsByHostId ?? {}).some(
     ([partition, session]) =>
       !owned.has(workspaceSessionPartitionHostId(partition)) &&
       !!session &&
-      migrateWorkspaceSessionWorktreeIdentity(session, oldWorktreeId, newWorktreeId) !== null
+      migrateWorkspaceSessionWorktreeIdentity(
+        allowActivePointers ? withoutActivePointers(session) : session,
+        oldWorktreeId,
+        newWorktreeId
+      ) !== null
   )
 }
 
+/** The fields that only name which workspace was focused; they carry no saved rows. */
+function withoutActivePointers(session: WorkspaceSessionState): WorkspaceSessionState {
+  const {
+    activeWorktreeId: _worktree,
+    activeWorkspaceKey: _workspace,
+    activeWorktreeIdsOnShutdown: _shutdown,
+    lastVisitedAtByWorktreeId: _visited,
+    ...rest
+  } = session
+  return { ...rest, activeWorktreeId: null }
+}
+
+export type WorktreeIdentityMigrationState = Pick<PersistedState, 'worktreeMeta'> &
+  Partial<
+    Pick<
+      PersistedState,
+      | 'worktreeMetaByIdentity'
+      | 'worktreeLineageById'
+      | 'workspaceLineageByChildKey'
+      | 'crossStoreLineageByChildKey'
+      | 'workspaceSession'
+      | 'workspaceSessionsByHostId'
+      | 'mobileClientTabSelectionsByDeviceId'
+    >
+  > & {
+    ui?: Partial<PersistedState['ui']>
+  }
+
 /** Plain records keyed by worktree id; the migration moves and the collision check probes the same list. */
-function worktreeKeyedRecords(state: PersistedState): Record<string, unknown>[] {
+function worktreeKeyedRecords(state: WorktreeIdentityMigrationState): Record<string, unknown>[] {
   const ui = state.ui
   const records: (Record<string, unknown> | undefined)[] = [
     ...Object.values(state.mobileClientTabSelectionsByDeviceId ?? {}),
@@ -74,14 +110,18 @@ function worktreeKeyedRecords(state: PersistedState): Record<string, unknown>[] 
 
 /** Mutate worktree references in place (sessions are replaced); return whether anything changed so callers can gate persistence. */
 export function migrateWorktreeIdentity(
-  state: PersistedState,
+  state: WorktreeIdentityMigrationState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
+  mergeDestination = false
 ): boolean {
   if (oldWorktreeId === newWorktreeId) {
     return false
   }
-  const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
+  const oldWorkspaceKey: WorkspaceKey = oldWorktreeId.startsWith('folder:')
+    ? folderWorkspaceKey(oldWorktreeId.slice('folder:'.length))
+    : worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
   const moveKey = <T>(
     record: Record<string, T>,
@@ -113,28 +153,32 @@ export function migrateWorktreeIdentity(
     }
   }
 
-  changed = moveKey(state.worktreeLineageById) || changed
-  const movedLineage = state.worktreeLineageById[newWorktreeId]
-  if (movedLineage && movedLineage.worktreeId === oldWorktreeId) {
-    movedLineage.worktreeId = newWorktreeId
-    // Repairing an already-rekeyed row still needs a save.
-    changed = true
-  }
-  // Keep children's path-derived parent IDs consistent; parent instance identity stays stable.
-  for (const lineage of Object.values(state.worktreeLineageById)) {
-    if (lineage.parentWorktreeId === oldWorktreeId) {
-      lineage.parentWorktreeId = newWorktreeId
+  const worktreeLineageById = state.worktreeLineageById
+  if (worktreeLineageById) {
+    changed = moveKey(worktreeLineageById) || changed
+    const movedLineage = worktreeLineageById[newWorktreeId]
+    if (movedLineage && movedLineage.worktreeId === oldWorktreeId) {
+      movedLineage.worktreeId = newWorktreeId
+      // Repairing an already-rekeyed row still needs a save.
       changed = true
+    }
+    // Keep children's path-derived parent IDs consistent; parent instance identity stays stable.
+    for (const lineage of Object.values(worktreeLineageById)) {
+      if (lineage.parentWorktreeId === oldWorktreeId) {
+        lineage.parentWorktreeId = newWorktreeId
+        changed = true
+      }
     }
   }
 
-  if (oldWorkspaceKey in state.workspaceLineageByChildKey) {
-    const lineage = state.workspaceLineageByChildKey[oldWorkspaceKey]
-    state.workspaceLineageByChildKey[newWorkspaceKey] = {
+  const workspaceLineageByChildKey = state.workspaceLineageByChildKey
+  if (workspaceLineageByChildKey && oldWorkspaceKey in workspaceLineageByChildKey) {
+    const lineage = workspaceLineageByChildKey[oldWorkspaceKey]
+    workspaceLineageByChildKey[newWorkspaceKey] = {
       ...lineage,
       childWorkspaceKey: newWorkspaceKey
     }
-    delete state.workspaceLineageByChildKey[oldWorkspaceKey]
+    delete workspaceLineageByChildKey[oldWorkspaceKey]
     changed = true
   }
   // Only the child moves; a cross-store parent names another store's workspace, never this one.
@@ -146,26 +190,36 @@ export function migrateWorktreeIdentity(
     delete state.crossStoreLineageByChildKey[oldWorkspaceKey]
     changed = true
   }
-  for (const [childKey, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
-    if (lineage.parentWorkspaceKey === oldWorkspaceKey) {
-      state.workspaceLineageByChildKey[childKey as WorkspaceKey] = {
-        ...lineage,
-        parentWorkspaceKey: newWorkspaceKey
+  if (workspaceLineageByChildKey) {
+    for (const [childKey, lineage] of Object.entries(workspaceLineageByChildKey)) {
+      if (lineage.parentWorkspaceKey === oldWorkspaceKey) {
+        workspaceLineageByChildKey[childKey as WorkspaceKey] = {
+          ...lineage,
+          parentWorkspaceKey: newWorkspaceKey
+        }
+        changed = true
       }
-      changed = true
     }
   }
 
   // Publish replacements: rollback of an in-flight session write keeps the previous objects.
-  const localSession =
-    state.workspaceSession &&
-    migrateWorkspaceSessionWorktreeIdentity(state.workspaceSession, oldWorktreeId, newWorktreeId)
+  const migrateSession = (session: WorkspaceSessionState): WorkspaceSessionState | null => {
+    const folded = mergeDestination
+      ? foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId)
+      : null
+    return (
+      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId) ??
+      folded
+    )
+  }
+  const localSession = state.workspaceSession && migrateSession(state.workspaceSession)
   if (localSession) {
     state.workspaceSession = localSession
     changed = true
   }
-  const partitions = replaceWorkspaceSessionPartitions(state.workspaceSessionsByHostId, (session) =>
-    migrateWorkspaceSessionWorktreeIdentity(session, oldWorktreeId, newWorktreeId)
+  const partitions = replaceWorkspaceSessionPartitions(
+    state.workspaceSessionsByHostId,
+    migrateSession
   )
   if (partitions !== state.workspaceSessionsByHostId) {
     state.workspaceSessionsByHostId = partitions

@@ -6,9 +6,11 @@ import type { AgentSessionModelOption } from '../../../shared/agent-session/opti
 import {
   agentModelCatalogEntry,
   serializedAgentModelCatalogListing,
+  type AgentModelCatalogConfiguredDefault,
   type AgentModelCatalogEntry,
   type AgentModelCatalogListing
 } from './agent-model-catalog-entry'
+import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -153,7 +155,25 @@ function parseListing(
       : {}),
     origin: row.origin,
     at: row.at,
-    ...(row.complete === true ? { complete: true } : {})
+    ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {})
+  }
+}
+
+function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDefault | null {
+  const configured = asRecord(value)
+  const modelId = text(configured?.modelId)
+  if (!configured || !modelId || typeof configured.at !== 'number') {
+    return null
+  }
+  const effort = text(configured.effort)
+  const sameModelIds = Array.isArray(configured.sameModelIds)
+    ? configured.sameModelIds.filter((id): id is string => typeof id === 'string')
+    : []
+  return {
+    modelId,
+    ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
+    ...(effort ? { effort } : {}),
+    at: configured.at
   }
 }
 
@@ -166,37 +186,31 @@ export function parseCatalogEntry(
   if (!row || !isStructuredAgentId(row.agent) || typeof row.fingerprint !== 'string') {
     return null
   }
-  const entry =
-    row.agent === 'claude' || row.agent === 'codex'
-      ? agentModelCatalogEntry(
-          row.agent,
-          row.fingerprint,
-          parseListing(row.discovered, pool) ?? parseListing(row.live, pool),
-          null,
-          null
-        )
-      : (() => {
-          const configured = asRecord(row.configured)
-          const configuredModelId = text(configured?.modelId)
-          const configuredEffort = text(configured?.effort)
-          const sameModelIds = Array.isArray(configured?.sameModelIds)
-            ? configured.sameModelIds.filter((id): id is string => typeof id === 'string')
-            : []
-          return agentModelCatalogEntry(
-            row.agent,
-            row.fingerprint,
-            parseListing(row.discovered, pool),
-            parseListing(row.live, pool),
-            configuredModelId && typeof configured?.at === 'number'
-              ? {
-                  modelId: configuredModelId,
-                  ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
-                  ...(configuredEffort ? { effort: configuredEffort } : {}),
-                  at: configured.at
-                }
-              : null
-          )
-        })()
+  const inputStamp = typeof row.inputStamp === 'string' ? row.inputStamp : undefined
+  const verifiedAt = typeof row.verifiedAt === 'number' ? row.verifiedAt : undefined
+  const unavailable = row.unavailable === true ? true : undefined
+  const configured = parsePersistedConfigured(row.configured)
+  const independent = row.agent === 'claude' || row.agent === 'codex'
+  const rawDiscovered = parseListing(row.discovered, pool)
+  const discovered = independent ? (rawDiscovered ?? parseListing(row.live, pool)) : rawDiscovered
+  const restoredConfigured = independent && discovered?.complete !== true ? null : configured
+  const restoredDiscovered =
+    independent && discovered && restoredConfigured
+      ? {
+          ...discovered,
+          models: configuredDeclarationModels(discovered.models, restoredConfigured)
+        }
+      : discovered
+  const entry = agentModelCatalogEntry(
+    row.agent,
+    row.fingerprint,
+    restoredDiscovered,
+    independent ? null : parseListing(row.live, pool),
+    restoredConfigured,
+    inputStamp,
+    unavailable,
+    verifiedAt
+  )
   return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
 }
 
@@ -207,7 +221,10 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     fingerprint: entry.fingerprint,
     discovered: serializedAgentModelCatalogListing(entry.discovered),
     live: serializedAgentModelCatalogListing(entry.live),
-    ...(entry.configured ? { configured: entry.configured } : {})
+    ...(entry.configured ? { configured: entry.configured } : {}),
+    ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {}),
+    ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
+    ...(entry.unavailable ? { unavailable: true } : {})
   }
 }
 

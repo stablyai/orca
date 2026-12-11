@@ -49,6 +49,41 @@ export function armWorkerTerminalAutoReleaseStatement(
   }
 }
 
+function queryArmedAutoReleasePaneKeys(db: OrchestrationDb): Set<string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT DISTINCT pane_key returns string rows when filtered IS NOT NULL.
+  const rows = db.db
+    .prepare(
+      `SELECT DISTINCT pane_key FROM worker_terminal_resources
+        WHERE ${ARMED_SQL} AND pane_key IS NOT NULL`
+    )
+    .all() as { pane_key: string }[]
+  return new Set(rows.map((row) => row.pane_key))
+}
+
+function getArmedAutoReleasePaneKeys(db: OrchestrationDb): Set<string> {
+  // Never persist reads taken inside an uncommitted transaction; a rollback would leave the cache stale.
+  if (db.db.isTransaction) {
+    return queryArmedAutoReleasePaneKeys(db)
+  }
+  if (db.armedAutoReleasePaneKeys === null) {
+    db.armedAutoReleasePaneKeys = queryArmedAutoReleasePaneKeys(db)
+  }
+  return db.armedAutoReleasePaneKeys
+}
+
+/** Whether any settled worker terminal is currently armed for auto-release. */
+export function hasAnyArmedWorkerTerminalAutoRelease(this: OrchestrationDb): boolean {
+  return getArmedAutoReleasePaneKeys(this).size > 0
+}
+
+/** Whether this pane currently has a settled worker terminal armed for auto-release. */
+export function hasArmedWorkerTerminalAutoReleaseForPane(
+  this: OrchestrationDb,
+  paneKey: string
+): boolean {
+  return getArmedAutoReleasePaneKeys(this).has(paneKey)
+}
+
 /** The agent works again: its countdown waits until it next rests. A claimed close is final. */
 export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey: string): void {
   const { changes } = this.db
@@ -186,23 +221,22 @@ export function admitWorkerChatReleaseClose(
   return changes > 0
 }
 
+/** Reads only terminals with a deadline, through their deadline index, not every unreleased terminal. */
+export const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
+  SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release
+   WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
+  UNION ALL
+  SELECT MIN(home_auto_release_at) FROM federated_dispatches
+   WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
+)`
+
 export function nextWorkerTerminalAutoReleaseAtMs(this: OrchestrationDb): number | null {
   // Off: nothing is due, so no timer runs until the setting turns back on.
   if (this.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an aggregate SELECT always returns exactly this one-column row.
-  const row = this.db
-    .prepare(
-      `SELECT MIN(at) AS at FROM (
-         SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources
-          WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
-         UNION ALL
-         SELECT MIN(home_auto_release_at) FROM federated_dispatches
-          WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
-       )`
-    )
-    .get() as { at: string | null }
+  const row = this.db.prepare(NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL).get() as { at: string | null }
   return row.at ? Date.parse(exposeUtcTimestamp(row.at) ?? row.at) : null
 }
 
@@ -215,6 +249,8 @@ export function getLiveWorkerTerminalAutoReleaseAt(
 
 export type WorkerTerminalAutoReleaseMethods = {
   getLiveWorkerTerminalAutoReleaseAt: typeof getLiveWorkerTerminalAutoReleaseAt
+  hasAnyArmedWorkerTerminalAutoRelease: typeof hasAnyArmedWorkerTerminalAutoRelease
+  hasArmedWorkerTerminalAutoReleaseForPane: typeof hasArmedWorkerTerminalAutoReleaseForPane
   armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
   suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
@@ -227,6 +263,8 @@ export type WorkerTerminalAutoReleaseMethods = {
 export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     getLiveWorkerTerminalAutoReleaseAt,
+    hasAnyArmedWorkerTerminalAutoRelease,
+    hasArmedWorkerTerminalAutoReleaseForPane,
     armWorkerTerminalAutoReleaseStatement,
     suspendWorkerTerminalAutoRelease,
     restartWorkerTerminalAutoRelease,

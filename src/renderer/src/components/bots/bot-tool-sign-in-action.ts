@@ -1,9 +1,18 @@
 // A tool's sign-in as every surface shows it (the Connectors row, Settings › Tools, the chat's
 // tool-added card): one status, one line and one action, whether Orca signs in or the agent's CLI.
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotRef } from '@/lib/bot-hosts'
+import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { BotAgent } from '../../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../../../shared/bot-tools'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   botToolSignInFace,
   type BotToolSignInFace
@@ -62,7 +71,12 @@ export type BotToolSignInAction = {
   /** The status line; null with no face. */
   line: string | null
   /** The button that signs in, when one is due; it starts a new sign-in that replaces any waiting. */
-  action: { label: string; run: () => void; busy: boolean } | null
+  action: {
+    label: string
+    run: (destination?: ConnectorBrowser) => void
+    busy: boolean
+    choices?: readonly ConnectorBrowser[]
+  } | null
   /** A sign-in from this window waits on the address its browser lands on, pasted back. */
   pasteBack: boolean
   /** A sign-in from this window is under way. */
@@ -71,8 +85,32 @@ export type BotToolSignInAction = {
   signIn: () => void
 }
 
+/** Browser choices for a tool's Sign in action; undefined when the CLI opens the browser itself. */
+export function botToolSignInBrowserChoices(
+  hostId: ExecutionHostId,
+  {
+    owned,
+    agent,
+    windowsDesktop = isWindowsDesktopClient(),
+    pairedWebClient = isPairedWebClientWindow()
+  }: { owned: boolean; agent?: BotAgent; windowsDesktop?: boolean; pairedWebClient?: boolean }
+): ConnectorBrowser[] | undefined {
+  // On Windows, `claude mcp login` opens the system browser directly and returns no URL.
+  if (!owned && hostId === LOCAL_EXECUTION_HOST_ID && windowsDesktop && agent !== 'codex') {
+    return undefined
+  }
+  // The paired web client has no Orca browser and always signs in via the regular browser.
+  if (owned && pairedWebClient) {
+    return ['regular']
+  }
+  return connectorBrowserChoices('loopback', {
+    hostId,
+    pairedFallback: owned
+  })
+}
+
 export function useBotToolSignInAction(
-  bot: BotRef,
+  bot: BotRef & { agent?: BotAgent },
   tool: BotOwnTool,
   problem: BotToolProblem | undefined
 ): BotToolSignInAction {
@@ -83,16 +121,29 @@ export function useBotToolSignInAction(
   const host = useBotToolHostSignIn(bot, tool.name)
   const hosted = started ? host : null
   const face = botToolSignInFace(tool, problem, started, failure, hosted?.state === 'finishing')
-  const run = (): void => {
+  const owned = Boolean(tool.signIn)
+  const run = (destination?: ConnectorBrowser): void => {
     setBusy(true)
-    void connectBotTool(bot, tool.name, Boolean(tool.signIn))
+    void connectBotTool(bot, tool.name, owned, destination)
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
-  // The host's page can be opened again as it is; any other sign-in starts afresh.
   const hostedUrl = hosted?.paste ? hosted.url : null
-  const openAgain = hostedUrl ? () => openBotToolSignInPage(hostedUrl) : run
+  const regularUrl = hosted?.regularBrowser ? hosted.url : null
+  const routedUrl = hosted && !hosted.regularBrowser ? hosted.url : null
+  const openAgain = (destination?: ConnectorBrowser): void => {
+    if (regularUrl && (!destination || destination === 'regular')) {
+      openBotToolSignInPage(regularUrl)
+      return
+    }
+    if (routedUrl && !destination) {
+      openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
+      return
+    }
+    run(destination)
+  }
   const signIn = t('bots.toolApp.signIn', 'Sign in')
+  const picksBrowser = face === 'needs-sign-in' || face === 'sign-in-again' || face === 'waiting'
   const actionLabel =
     face === 'needs-sign-in' || face === 'sign-in-again'
       ? signIn
@@ -101,14 +152,27 @@ export function useBotToolSignInAction(
         : face === 'unreachable'
           ? t('bots.composio.tryAgain', 'Try again')
           : null
+  const choices = picksBrowser
+    ? botToolSignInBrowserChoices(bot.hostId, {
+        owned,
+        agent: bot.agent
+      })
+    : undefined
   const { line } = botToolSignInWords(face, t, tool.name, hostName)
+  // On a single-browser paste row (web/phone), the page opens again beside its paste field; keep
+  // the picker when the user can switch to another browser (e.g. paired Orca browser).
+  const hideForPaste = face === 'waiting' && hostedUrl !== null && (choices?.length ?? 0) <= 1
   return {
     face,
     line,
-    // A pasted sign-in's page opens again beside its paste field, so a narrow row keeps one line each.
     action:
-      actionLabel && !(face === 'waiting' && hostedUrl)
-        ? { label: actionLabel, run: face === 'waiting' ? openAgain : run, busy }
+      actionLabel && !hideForPaste
+        ? {
+            label: actionLabel,
+            run: face === 'waiting' ? openAgain : run,
+            busy,
+            ...(choices ? { choices } : {})
+          }
         : null,
     pasteBack:
       started &&
@@ -116,7 +180,7 @@ export function useBotToolSignInAction(
         ? hosted.paste && hosted.state === 'waiting'
         : !tool.signIn && problem?.kind === 'sign-in'),
     started,
-    signIn: run
+    signIn: () => run()
   }
 }
 

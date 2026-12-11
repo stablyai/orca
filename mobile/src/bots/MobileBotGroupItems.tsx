@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
@@ -52,6 +53,7 @@ export function MobileBotGroupItems({
   client,
   groupId,
   hostId,
+  executionHost,
   bots,
   reads,
   memberIds,
@@ -64,6 +66,7 @@ export function MobileBotGroupItems({
   client: RpcClient | null
   groupId: string
   hostId: string
+  executionHost?: ExecutionHostId
   /** The computer's bots, as the room read them. */
   bots: readonly PhoneBot[]
   reads: BotGroupItemReads
@@ -103,8 +106,10 @@ export function MobileBotGroupItems({
 
   const read = useMobileBotGroupItems({
     visible,
+    online,
     client,
-    hostKey: hostBotsKey(hostId),
+    hostKey: hostBotsKey(hostId, executionHost),
+    executionHost,
     groupId,
     bots,
     reads,
@@ -148,6 +153,7 @@ export function MobileBotGroupItems({
   const open = useMobileBotGroupItemOpeners({
     client,
     hostId,
+    executionHost,
     group,
     onClose,
     onOpenRoom,
@@ -212,6 +218,8 @@ export function MobileBotGroupItems({
           }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
+          client={client}
+          listVisible={visible && pager.page === null}
         />
       )
     }
@@ -299,7 +307,7 @@ export function MobileBotGroupItems({
         title={group?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
           faces.length > 0 ? (
-            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
+            <MobileBotFaceStack faces={faces} slot={24} ringColor={colors.sheetSurface} />
           ) : undefined
         }
         {...(summary ? { subtitle: summary } : {})}
@@ -338,11 +346,11 @@ export function MobileBotGroupItems({
         key={shownItem.uid}
         {...shownItem}
         client={client}
-        hostKey={hostBotsKey(hostId)}
+        hostKey={hostBotsKey(hostId, executionHost)}
         hostId={hostId}
         bot={itemBot}
         showToast={showToast}
-        reads={memberItemReads(reads, itemBot.id)}
+        reads={memberItemReads(read.reads, itemBot.id)}
         online={online}
         hostName={hostName}
         onBack={pager.close}
@@ -357,6 +365,7 @@ export function MobileBotGroupItems({
             path,
             router,
             hostId,
+            executionHost,
             worktreeId: botHomeWorktreeId(itemBot),
             t,
             toast: showToast,
@@ -403,9 +412,6 @@ export function MobileBotGroupItems({
     </>
   )
 }
-// The room's NavBar faces.
-const TITLE_FACES = 24
-
 const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   scrollContent: { paddingBottom: spacing.lg }

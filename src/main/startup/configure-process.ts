@@ -3,7 +3,6 @@ import { installBestEffortSocketTypeOfService } from '../network/best-effort-soc
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
-import { captureOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
@@ -13,7 +12,7 @@ import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { isLinuxWaylandSession } from '../../shared/app-lifecycle/launch/linux-wayland-session'
+import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId,
@@ -170,7 +169,8 @@ export function patchPackagedProcessPath(): void {
         // GUI PATH omits agent-specific install directories (#829).
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin'),
-        join(home, '.grok/bin')
+        join(home, '.grok/bin'),
+        join(home, '.minimax-code/bin')
       )
     }
 
@@ -243,12 +243,6 @@ function areSameE2EHomePath(left: string, right: string): boolean {
 
 export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
-  captureOrcaRootTraceAtEntry(
-    [userDataPath, join(homedir(), '.orca')],
-    ['orca-profile-index.json', 'orca-profile-index.json.bak', 'orca-data.json'].map((name) =>
-      join(userDataPath, name)
-    )
-  )
   // Validate final userData before instance locking; preflight catches refusals and exits serve.
   const serveProfileRefusal = checkServeUserDataPath({
     isServeMode: process.argv.includes('--serve'),
@@ -346,11 +340,7 @@ export function enableMainProcessGpuFeatures(): void {
   // Each terminal consumes WebGL context capacity; raise the default 16 limit while keeping leaks bounded.
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
-  const waylandSession = isLinuxWaylandSession({
-    platform: process.platform,
-    env: process.env,
-    ozonePlatform: app.commandLine.getSwitchValue('ozone-platform')
-  })
+  const waylandSession = isCurrentLinuxWaylandSession()
   if (waylandSession) {
     // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
     app.commandLine.appendSwitch('disable-gpu-sandbox')

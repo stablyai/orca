@@ -20,6 +20,9 @@ type MarkdownNode = {
 const ESCAPED_HASH = '\0'
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
+const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
+const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
+const DIGIT_PATTERN = /[0-9]/
 
 function isSkippedNode(node: MarkdownNode): boolean {
   return node.type === 'link' || node.type === 'linkReference' || node.type === 'image'
@@ -87,11 +90,29 @@ function createGitHubIssueUrl(owner: string, repo: string, number: string): stri
   return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`
 }
 
-function isEmbeddedGitHubReference(value: string, index: number): boolean {
-  if (index === 0) {
+// Reject `#N` attached to adjacent tokens (ranges like `#316..#320`/`#316...#320`, fractions `#1/2`, decimals `#1.5`, `##12`, `&#39;`), while keeping sentence punctuation (`#42.`, `#42...`) and `#42/#43` or `#42-related`.
+function isEmbeddedGitHubReference(value: string, index: number, end: number): boolean {
+  if (index > 0 && LEADING_EMBEDDED_PATTERN.test(value[index - 1] ?? '')) {
+    return true
+  }
+  const next = value[end]
+  if (!next) {
     return false
   }
-  return /[A-Za-z0-9_./-]/.test(value[index - 1] ?? '')
+  if (next === '#') {
+    return true
+  }
+  if (next === '.') {
+    let dotEnd = end + 1
+    while (value[dotEnd] === '.') {
+      dotEnd += 1
+    }
+    return TRAILING_CONTINUATION_PATTERN.test(value[dotEnd] ?? '')
+  }
+  if (next === '/' && DIGIT_PATTERN.test(value[end + 1] ?? '')) {
+    return true
+  }
+  return false
 }
 
 const stripped = (value: string): string =>
@@ -107,7 +128,10 @@ function splitGitHubReferenceText(
   for (const match of value.matchAll(GITHUB_REFERENCE_PATTERN)) {
     const label = match[0]
     const index = match.index ?? 0
-    if (isEmbeddedGitHubReference(value, index) || value[index - 1] === ESCAPED_HASH) {
+    if (
+      isEmbeddedGitHubReference(value, index, index + label.length) ||
+      value[index - 1] === ESCAPED_HASH
+    ) {
       continue
     }
 

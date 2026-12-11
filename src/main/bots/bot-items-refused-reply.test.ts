@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { botItemQuestionView } from '../../shared/bots/bot-item-ask'
+import { botItemQuestionView } from '../../shared/bots/bot-item-question-view'
 import {
   botItemPendingCommentText,
   createBotItemPendingCommentsHook

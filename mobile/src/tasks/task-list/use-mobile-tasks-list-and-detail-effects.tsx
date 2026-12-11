@@ -1,5 +1,4 @@
-import { githubTaskKey } from '../item-detail/github-task-identity'
-import { taskItemIdentity } from '../item-detail/task-draft-rows'
+import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
 import type { ProjectLoadingActionsModel } from '../project-board/use-mobile-tasks-project-loading-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'

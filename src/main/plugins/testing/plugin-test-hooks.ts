@@ -10,6 +10,7 @@ import { posix, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
 import { isPluginWorkerSourcePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { resolvePluginModuleSpecifier } from '../panels/frame-serving/plugin-frame-module-resolution'
 import { formatPluginTranspileFailure } from '../panels/source-transpilation/plugin-source-transpile-failure'
 import { transpilePluginSource } from '../panels/source-transpilation/plugin-source-transpiler'
@@ -60,7 +61,7 @@ const isFile = (path: string): boolean => existsSync(path) && statSync(path).isF
 /** The manifest's worker `main`, as a file URL; null when the plugin has none. */
 function workerEntryUrl(): string | null {
   try {
-    const manifest: unknown = JSON.parse(
+    const manifest = parseJsonWithoutByteOrderMark(
       readFileSync(`${pluginRoot}${sep}orca-plugin.json`, 'utf8')
     )
     const main =

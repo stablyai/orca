@@ -12,9 +12,13 @@ import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/m
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botOfSession } from '../../bots/bot-session-tabs'
+import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
+import type { Bot } from '../../../shared/bot-types'
+import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
+import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
@@ -141,7 +145,8 @@ function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promis
   })
 }
 
-/** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs. */
+/** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs,
+ *  and closes its tab in every person's list on every client: a deleted chat can't stay open anywhere. */
 async function stopChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
@@ -154,14 +159,22 @@ async function stopChat(
   }
   for (const record of records) {
     const { sessionId } = record
-    if (host.hasSession(sessionId) || host.isSessionTabVisible(sessionId)) {
+    if (
+      host.hasSession(sessionId) ||
+      host.isSessionTabVisible(sessionId) ||
+      runtime.chatTabPeople(sessionId).length > 1
+    ) {
       if (record.provider === 'codex') {
         const rootThreadIds = codexRootThreadIds(host.deps.store.getRecord(sessionId) ?? record)
         await host.serialize(sessionId, async () => {
           await host.deps.adapter.prepareChatDelete?.(sessionId, rootThreadIds)
         })
       }
-      const closed = await closeStructuredAgentSessionChild(sessionId, { runtime })
+      const closed = await closeStructuredAgentSessionChild(sessionId, {
+        runtime,
+        chatGone: true,
+        skipBotHandover: true
+      })
       if (!closed.stopped) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
@@ -192,6 +205,22 @@ async function stopChat(
   return true
 }
 
+/** A teammate's Home deletes like any chat; its pointer goes too, by the whole /clear chain read
+ *  before the delete, so their next open starts a new one. */
+async function forgetDeletedHome(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  records: readonly AgentSessionRecord[]
+): Promise<void> {
+  const deleted = new Set(records.map((record) => record.sessionId))
+  if (withoutBotHome(bot, deleted).shares === bot.shares) {
+    return
+  }
+  await runtime.bots
+    .update(bot.id, (saved) => withoutBotHome(saved, deleted))
+    .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
+}
+
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
@@ -215,6 +244,8 @@ export async function deleteOrcaChat(
   if (chat.records.some((record) => record.sessionId === bot?.chatSessionId)) {
     return { outcome: 'refused', reason: 'home' }
   }
+  const chatTitle =
+    chat.records.findLast((record) => record.conversationName)?.conversationName ?? null
   // Before any stop, so a refused delete never interrupts a worker's turn.
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
@@ -234,12 +265,29 @@ export async function deleteOrcaChat(
     runtime,
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
+  if (bot) {
+    await forgetDeletedHome(runtime, bot, chat.records)
+    const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
+    await handOverBotChatToHome(runtime, currentBot, {
+      sessionIds: chat.records.map((r) => r.sessionId),
+      chatId: chat.root,
+      chatTitle,
+      reason: 'deleted'
+    })
+  }
   for (const record of chat.records) {
     // It never reads for its Runs again: their open worker asks are told now.
+    // After a bot handover no Run is bound here, so this only covers an early return.
     retireChatRuns(runtime, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
   }
+  // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
+  void (async () => {
+    for (const record of chat.records) {
+      await forgetHostChatFiles(host, record).catch(() => {})
+    }
+  })()
   if (bot) {
     for (const record of chat.records) {
       // Mail it never read goes unanswered, and its senders hear so.

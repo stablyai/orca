@@ -59,6 +59,8 @@ export function createInFlightSessionCreate(input: {
           void input.closeOrphanSession(sid).then((closed) => {
             if (closed) {
               input.onOrphanSettled()
+            } else if (!input.host.exited) {
+              input.host.drain()
             }
           })
         } else if (!owned) {
@@ -224,6 +226,17 @@ export function sendTrackedRawLeaseRequest(input: {
   return input.pending.track(req)
 }
 
+async function proveViaRetiredRoot(host: AcpSharedServerHost): Promise<boolean> {
+  if (host.exited) {
+    return true
+  }
+  // Never hang lease.close() on a stuck transport-loss stop; retirement-driven stops settle via waitForStop.
+  if (host.closed) {
+    return host.lostBeforeExit ? false : host.waitForStop()
+  }
+  return host.retireForUnprovenClose()
+}
+
 export async function closeSharedLease(input: {
   host: AcpSharedServerHost
   closeTimeoutMs: number
@@ -231,24 +244,32 @@ export async function closeSharedLease(input: {
   sessions: AcpLeaseSessionTracker
   onProven: () => void
 }): Promise<boolean> {
+  let createsSettled = true
   for (const create of Array.from(input.unresolvedCreates)) {
     if (input.host.exited) {
       break
     }
     if (input.host.closed) {
-      return false
+      createsSettled = false
+      break
     }
     const settled = await awaitBounded(create.done, input.closeTimeoutMs)
     if (!settled && !input.host.exited) {
-      return false
+      createsSettled = false
+      break
     }
   }
   if (input.unresolvedCreates.size > 0 && !input.host.exited) {
-    return false
+    createsSettled = false
   }
-  const proven = await input.sessions.closeAll(input.host, input.closeTimeoutMs)
+  const proven = createsSettled
+    ? await input.sessions.closeAll(input.host, input.closeTimeoutMs)
+    : false
   if (!proven && !input.host.exited) {
-    return false
+    const exited = await proveViaRetiredRoot(input.host)
+    if (!exited && !input.host.exited) {
+      return false
+    }
   }
   input.onProven()
   return true
