@@ -26,7 +26,11 @@ import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspa
 import type { SidebarWorktreeFilters } from './use-filters'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { createHostMatchingRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import {
   readHiddenVmCheckouts,
@@ -71,6 +75,7 @@ export function useVisibleSidebarWorktrees(args: {
   const {
     showSleepingWorkspaces,
     filterRepoIds,
+    filterProjectGroupIds = [],
     hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces,
@@ -83,6 +88,12 @@ export function useVisibleSidebarWorktrees(args: {
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
   const repos = useAppStore((s) => s.repos)
+  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
+  const folderGroupIdByWorkspaceId = useMemo(
+    () => new Map(folderWorkspaces.map((workspace) => [workspace.id, workspace.projectGroupId])),
+    [folderWorkspaces]
+  )
+  const repoOf = useMemo(() => createHostMatchingRepoOf(repos, repoMap), [repos, repoMap])
   const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
   // Opt-out lists must skip the clock so they cannot evict the sample shared by live lists.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
@@ -147,6 +158,7 @@ export function useVisibleSidebarWorktrees(args: {
         sortedIds,
         {
           filterRepoIds,
+          filterProjectGroupIds,
           showSleepingWorkspaces,
           tabsByWorktree,
           ptyIdsByTabId,
@@ -168,6 +180,8 @@ export function useVisibleSidebarWorktrees(args: {
           visibleWorkspaceHostIds,
           defaultHostId,
           worktreeLineageById,
+          folderGroupIdByWorkspaceId,
+          repoOf,
           lineageParentIdentities,
           preserveLineageParentOrder,
           // Both sorts rank by host identity (use-sort-order.ts).
@@ -186,6 +200,7 @@ export function useVisibleSidebarWorktrees(args: {
       sleepingSweepExemptWorktreeIds,
       botListedWorktreeIdentities,
       filterRepoIds,
+      filterProjectGroupIds,
       showSleepingWorkspaces,
       hideDefaultBranchWorkspace,
       hideAutomationGeneratedWorkspaces,
@@ -198,6 +213,8 @@ export function useVisibleSidebarWorktrees(args: {
       defaultHostId,
       repoMap,
       hiddenProjects,
+      folderGroupIdByWorkspaceId,
+      repoOf,
       tabsByWorktree,
       ptyIdsByTabId,
       browserTabsByWorktree,

@@ -48,7 +48,8 @@ function sectionRepo(repo: Repo): MobileProjectSectionRepo {
     ...(repo.connectionId !== undefined ? { connectionId: repo.connectionId } : {}),
     ...(repo.executionHostId ? { executionHostId: repo.executionHostId } : {}),
     // Why: the phone's list files a project under its group, in the group's order.
-    ...(repo.projectGroupId ? { projectGroupId: repo.projectGroupId } : {}),
+    // Known repos always send null when ungrouped so the phone can offer Ungrouped.
+    projectGroupId: repo.projectGroupId ?? null,
     ...(typeof repo.projectGroupOrder === 'number'
       ? { projectGroupOrder: repo.projectGroupOrder }
       : {}),

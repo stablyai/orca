@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
+import { countSelectedProjectGroups, rowMatchesProjectGroupFilter } from './project-group-filter'
 import {
   WORKSPACE_KINDS,
   WORKSPACE_KIND_SWITCH,
@@ -14,6 +15,8 @@ export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   alwaysShowDefaultBranchWorkspace?: boolean
   hideWorkspacesFromOtherDevices: boolean
   filterRepoIds: readonly string[]
+  /** Empty shows every project group. Absent on older saves means the same. */
+  filterProjectGroupIds: readonly string[]
   /** The hosts shown; null shows every host. */
   visibleHostIds: readonly ExecutionHostId[] | null
 }
@@ -28,6 +31,7 @@ export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideDetachedHeadWorkspaces: 'hideDetachedHeadWorkspaces',
   hideWorkspacesFromOtherDevices: 'hideWorkspacesFromOtherDevices',
   filterRepoIds: 'filterRepoIds',
+  filterProjectGroupIds: 'filterProjectGroupIds',
   visibleHostIds: 'visibleWorkspaceHostIds'
 } as const satisfies { [Key in keyof WorkspaceRowFilters]: keyof PersistedUIState }
 
@@ -46,6 +50,7 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideDetachedHeadWorkspaces: false,
   hideWorkspacesFromOtherDevices: false,
   filterRepoIds: [],
+  filterProjectGroupIds: [],
   visibleHostIds: null
 }
 
@@ -68,6 +73,8 @@ export type WorkspaceRowFactReader<Row> = {
   isDetachedHead: (row: Row) => boolean
   isMainWorktree: (row: Row) => boolean
   isSleeping: (row: Row) => boolean
+  /** Null is ungrouped. Undefined means an older host omitted it, so the row stays. */
+  projectGroupId: (row: Row) => string | null | undefined
 }
 
 /** Exempt the main checkout from sleeping sweeps, including detached/offline mains that may be a project’s only entry point (#8873). */
@@ -99,6 +106,7 @@ function buildWorkspaceRowPredicate<Row>(
       : filters.filterRepoIds
   const repoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  const groupIds = filters.filterProjectGroupIds
   let activeKindReaders: (<R>(reader: WorkspaceRowFactReader<R>, item: R) => boolean)[] | undefined
   for (let i = 0; i < WORKSPACE_KINDS.length; i += 1) {
     const kind = WORKSPACE_KINDS[i]
@@ -118,6 +126,10 @@ function buildWorkspaceRowPredicate<Row>(
       if (hostId === null || !hostIds.has(hostId)) {
         return false
       }
+    }
+    // Folder workspaces skip the project filter below, but they belong to a group.
+    if (!rowMatchesProjectGroupFilter(read.projectGroupId(row), groupIds)) {
+      return false
     }
     if (read.isFolderWorkspace(row)) {
       return true
@@ -196,27 +208,35 @@ export function formatActiveFilterLabel(count: number): string {
 export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
   knownRepoIds: readonly string[],
-  isProjectHidden: (repoId: string) => boolean
+  isProjectHidden: (repoId: string) => boolean,
+  knownGroupIds: readonly string[] = []
 ): {
   activeFilterCount: number
   projectFilterCount: number
   selectedRepoCount: number
+  groupFilterCount: number
   /** The project picker can't clear it: it lists one project or less, or none of the selected ones. */
   showClearProjectFilter: boolean
 } {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
+      key !== 'filterProjectGroupIds' &&
       // Disabling the exemption narrows only an active sleeping sweep.
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
   const projectFilterCount =
     selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
+  const groupFilterCount = countSelectedProjectGroups(
+    filters.filterProjectGroupIds ?? [],
+    knownGroupIds
+  )
   return {
-    activeFilterCount: counted.length + projectFilterCount,
+    activeFilterCount: counted.length + projectFilterCount + groupFilterCount,
     projectFilterCount,
     selectedRepoCount,
+    groupFilterCount,
     showClearProjectFilter:
       projectFilterCount > 0 && (knownRepoIds.length <= 1 || selectedRepoCount === 0)
   }

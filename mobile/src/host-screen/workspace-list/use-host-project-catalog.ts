@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { filterProjectGroupsForGroupFilter } from '../../../../src/shared/workspace-view/project-group-filter'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
 import type { ProjectSectionCatalog } from '../../worktree/workspace-list/workspace-list-sections'
@@ -19,12 +20,20 @@ export function useHostProjectCatalog(state: HostScreenState): ProjectSectionCat
       view.filters.visibleHostIds,
       view.projectOrderBy
     )
-    return unlistedHostIds?.length ? { ...catalog, unlistedHostIds } : catalog
+    const grouped = {
+      ...catalog,
+      projectGroups: filterProjectGroupsForGroupFilter(
+        catalog.projectGroups,
+        view.filters.filterProjectGroupIds
+      )
+    }
+    return unlistedHostIds?.length ? { ...grouped, unlistedHostIds } : grouped
   }, [
     servedProjectSections,
     desktopRepos,
     hostProjectGroups,
     view.filters.visibleHostIds,
+    view.filters.filterProjectGroupIds,
     view.projectOrderBy,
     unlistedHostIds
   ])

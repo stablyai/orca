@@ -4,6 +4,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { resolveHostMatchingGroupRepo } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceRowFactReader } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import {
@@ -33,6 +34,12 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Folder workspace id to its project group. Missing ids stay visible. */
+  folderGroupIdByWorkspaceId?: ReadonlyMap<string, string>
+  /** Prefer the row host's registration when the same repo id exists on several hosts. */
+  repoOf?: (
+    worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+  ) => Repo | undefined
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -56,6 +63,18 @@ export function buildDesktopWorkspaceRowFactReader(
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
+    projectGroupId: (worktree) => {
+      if (worktree.id.startsWith('folder:')) {
+        const folderId = worktree.id.slice('folder:'.length)
+        if (!inputs.folderGroupIdByWorkspaceId?.has(folderId)) {
+          return undefined
+        }
+        return inputs.folderGroupIdByWorkspaceId.get(folderId) ?? null
+      }
+      const repo = resolveHostMatchingGroupRepo(worktree, inputs)
+      // A known registration that omits the field is ungrouped; only a missing repo stays unknown.
+      return repo ? (repo.projectGroupId ?? null) : undefined
+    },
     isSleeping: (worktree) =>
       inputs.sleepingSweepExemptWorktreeIds?.has(worktree.id) !== true &&
       isInactiveWorkspace(

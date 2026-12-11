@@ -1044,6 +1044,10 @@
           "showMore_one": "Show {{count}} more line",
           "showMore_other": "Show {{count}} more lines"
         },
+        "SidebarGroupFilterSection": {
+          "selectedGroups_one": "{{count}} group",
+          "selectedGroups_other": "{{count}} groups"
+        },
         "SidebarRepositoryFilterSection": {
           "selectedProjects_one": "{{count}} project",
           "selectedProjects_other": "{{count}} projects"

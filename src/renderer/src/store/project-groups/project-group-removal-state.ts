@@ -11,6 +11,32 @@ import type { RepoSlice } from '../repos/repo-state'
 import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 
+/** The owner's subtree for a delete, including children that must leave the group filter. */
+export function ownerProjectGroupSubtreeIds(
+  projectGroups: readonly ProjectGroup[],
+  groupId: string,
+  ownerHostId: ExecutionHostId | null
+): ReadonlySet<string> {
+  const ownerGroups = projectGroups.filter((group) =>
+    ownerHostId ? catalogOwnsHost(ownerHostId, getRepoExecutionHostId(group)) : true
+  )
+  return getProjectGroupSubtreeIds(ownerGroups, groupId)
+}
+
+/**
+ * Drop deleted-subtree ids from the group filter, keeping an id that still exists on another host.
+ * `capturedDeletedIds` is the pre-await snapshot; `currentDeletedIds` covers refresh-added children.
+ */
+export function nextFilterProjectGroupIdsAfterDelete(
+  selectedIds: readonly string[],
+  capturedDeletedIds: ReadonlySet<string>,
+  currentDeletedIds: ReadonlySet<string>,
+  survivingGroupIds: ReadonlySet<string>
+): readonly string[] {
+  const clearGroupIds = new Set<string>([...capturedDeletedIds, ...currentDeletedIds])
+  return selectedIds.filter((id) => !clearGroupIds.has(id) || survivingGroupIds.has(id))
+}
+
 // Why: a group id can exist on several hosts; only the deleted owner's rows may be cascaded away.
 export function applyProjectGroupDeleteCascade(
   state: Pick<RepoSlice, 'projectGroups' | 'folderWorkspaces' | 'repos'> &
@@ -21,10 +47,7 @@ export function applyProjectGroupDeleteCascade(
   Partial<Pick<AppState, 'trustedOrcaHooks'>> {
   const ownsRowHost = (rowHostId: string): boolean =>
     ownerHostId ? catalogOwnsHost(ownerHostId, rowHostId) : true
-  const ownerGroups = state.projectGroups.filter((group) =>
-    ownsRowHost(getRepoExecutionHostId(group))
-  )
-  const deletedGroupIds = getProjectGroupSubtreeIds(ownerGroups, groupId)
+  const deletedGroupIds = ownerProjectGroupSubtreeIds(state.projectGroups, groupId, ownerHostId)
   const isDeletedGroup = (group: ProjectGroup): boolean =>
     deletedGroupIds.has(group.id) && ownsRowHost(getRepoExecutionHostId(group))
   const removedTrustKeys = new Set(

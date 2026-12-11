@@ -17,7 +17,7 @@ function catalogRepo(repo: SidebarCatalogRepo): Repo {
     addedAt: repo.addedAt ?? 0,
     ...(repo.connectionId !== undefined ? { connectionId: repo.connectionId } : {}),
     ...(repo.executionHostId ? { executionHostId: repo.executionHostId } : {}),
-    ...(repo.projectGroupId ? { projectGroupId: repo.projectGroupId } : {}),
+    ...(repo.projectGroupId !== undefined ? { projectGroupId: repo.projectGroupId } : {}),
     ...(repo.projectGroupOrder !== undefined ? { projectGroupOrder: repo.projectGroupOrder } : {}),
     ...(typeof repo.hiddenAt === 'number' ? { hiddenAt: repo.hiddenAt } : {})
   }

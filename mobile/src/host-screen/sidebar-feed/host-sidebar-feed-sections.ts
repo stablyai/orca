@@ -289,13 +289,22 @@ export function buildPreFeedSections(sources: {
   lastVisited: LastVisitedWorktreeOnHost | null
   /** The catalog's hidden projects; this fallback leaves them out as the feed's rows do. */
   hiddenProjects: HiddenProjects
+  /** Retained catalog repos; omitted membership stays unknown for older hosts. */
+  projectGroupRepos?: readonly {
+    id: string
+    projectGroupId?: string | null
+    connectionId?: string | null
+    executionHostId?: string | null
+  }[]
 }): Section[] {
   const rows = filterWorktrees(
     sources.rows,
     rowFiltersForView(sources.view),
     sources.search,
     sources.repoHostIdByRepoId,
-    sources.hiddenProjects
+    sources.hiddenProjects,
+    undefined,
+    sources.projectGroupRepos
   ).map((row) => ({
     // Replaces worktree.ps's mark, which is the desktop's selection.
     row: { ...row, isActive: isLastVisitedWorktreeRow(row, sources.lastVisited) },

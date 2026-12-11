@@ -20,7 +20,11 @@ import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-c
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
-import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
+import {
+  applyProjectGroupDeleteCascade,
+  nextFilterProjectGroupIdsAfterDelete,
+  ownerProjectGroupSubtreeIds
+} from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
@@ -114,6 +118,12 @@ export function createProjectGroupMutationActions(
         if (!target) {
           return false
         }
+        // Capture before the server call so a concurrent refresh cannot drop child ids from the clear.
+        const deletedGroupIds = ownerProjectGroupSubtreeIds(
+          get().projectGroups,
+          groupId,
+          ownerHostId
+        )
         const deleted =
           target.kind === 'local'
             ? await window.api.projectGroups.delete({ groupId })
@@ -128,7 +138,18 @@ export function createProjectGroupMutationActions(
         if (!deleted) {
           return false
         }
-        set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        set((s) => {
+          const cascaded = applyProjectGroupDeleteCascade(s, groupId, ownerHostId)
+          const nextSelected = nextFilterProjectGroupIdsAfterDelete(
+            s.filterProjectGroupIds,
+            deletedGroupIds,
+            ownerProjectGroupSubtreeIds(s.projectGroups, groupId, ownerHostId),
+            new Set(cascaded.projectGroups.map((group) => group.id))
+          )
+          return nextSelected.length === s.filterProjectGroupIds.length
+            ? cascaded
+            : { ...cascaded, filterProjectGroupIds: nextSelected }
+        })
         return true
       } catch (err) {
         console.error('Failed to delete project group:', err)

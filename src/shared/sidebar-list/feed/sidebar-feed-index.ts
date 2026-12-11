@@ -1,9 +1,11 @@
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
   getSshTargetIdForExecutionHost,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
@@ -121,7 +123,9 @@ export type SidebarFeedIndex = {
   /** By repo id, for what is one per project (sections, labels); one host's registration wins. */
   repoMap: Map<string, Repo>
   /** The registration a workspace belongs to; the same repo id may be registered on several hosts. */
-  repoOf: (worktree: Pick<Worktree, 'repoId' | 'hostId'>) => Repo | undefined
+  repoOf: (
+    worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+  ) => Repo | undefined
   /** Nesting parents over every store, set only while some row carries a cross-store record. */
   lineageParentIdentities: SidebarLineageParentIdentities | undefined
 }
@@ -173,6 +177,66 @@ export function createHostScopedRepoOf(
     byId.set(repo.id, repo)
   }
   return (worktree) => repoOfWorktree(repoMap, reposByHost, worktree)
+}
+
+/**
+ * Group membership for a stamped host uses only that host's registration.
+ * When a host-matching resolver is supplied, its miss stays unknown (no repoMap fallback).
+ */
+export function resolveHostMatchingGroupRepo(
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>,
+  inputs: {
+    repoMap: ReadonlyMap<string, Repo>
+    repoOf?: (
+      worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+    ) => Repo | undefined
+  }
+): Repo | undefined {
+  return inputs.repoOf ? inputs.repoOf(worktree) : inputs.repoMap.get(worktree.repoId)
+}
+
+/**
+ * Group membership for a stamped host uses only that host's registration.
+ * Unstamped rows keep the one-per-id fallback; a missing host registration stays unknown.
+ * Nested SSH workspaces under a runtime also match that runtime's registration.
+ */
+export function createHostMatchingRepoOf(
+  repos: readonly Repo[],
+  repoMap: ReadonlyMap<string, Repo>
+): SidebarFeedIndex['repoOf'] {
+  const reposByHost = new Map<ExecutionHostId, Map<string, Repo>>()
+  for (const repo of repos) {
+    const hostId = getRepoExecutionHostId(repo)
+    let byId = reposByHost.get(hostId)
+    if (!byId) {
+      byId = new Map()
+      reposByHost.set(hostId, byId)
+    }
+    byId.set(repo.id, repo)
+  }
+  return (worktree) => {
+    if (worktree.hostId == null) {
+      return repoMap.get(worktree.repoId)
+    }
+    const exact = reposByHost.get(worktree.hostId)?.get(worktree.repoId)
+    if (exact) {
+      return exact
+    }
+    const ownerEnv = worktree.runtimeOwnerEnvironmentId?.trim()
+    if (!ownerEnv) {
+      return undefined
+    }
+    const ownerRepo = reposByHost.get(toRuntimeExecutionHostId(ownerEnv))?.get(worktree.repoId)
+    if (!ownerRepo) {
+      return undefined
+    }
+    const stamped = parseExecutionHostId(worktree.hostId)
+    // Nested SSH under the runtime owner: workspace is ssh:S, repo is runtime:E + connectionId S.
+    if (stamped?.kind === 'ssh') {
+      return getRepoSshConnectionId(ownerRepo) === stamped.targetId ? ownerRepo : undefined
+    }
+    return undefined
+  }
 }
 
 export function indexSidebarFeed(
