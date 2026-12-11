@@ -6,6 +6,30 @@ import {
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 
 /** Snapshot rename text once, commit at most once, and handle only events addressed to this tab. */
+const renameHandlersByTabId = new Map<string, () => void>()
+
+function dispatchTerminalTabRename(event: Event): void {
+  const detail = (event as CustomEvent<RenameTerminalTabDetail | undefined>).detail
+  if (detail?.tabId) {
+    renameHandlersByTabId.get(detail.tabId)?.()
+  }
+}
+
+function subscribeTerminalTabRename(tabId: string, onRename: () => void): () => void {
+  if (renameHandlersByTabId.size === 0) {
+    window.addEventListener(RENAME_TERMINAL_TAB_EVENT, dispatchTerminalTabRename)
+  }
+  renameHandlersByTabId.set(tabId, onRename)
+  return () => {
+    if (renameHandlersByTabId.get(tabId) === onRename) {
+      renameHandlersByTabId.delete(tabId)
+    }
+    if (renameHandlersByTabId.size === 0) {
+      window.removeEventListener(RENAME_TERMINAL_TAB_EVENT, dispatchTerminalTabRename)
+    }
+  }
+}
+
 export function useSortableTabRename({
   tabId,
   title,
@@ -84,15 +108,7 @@ export function useSortableTabRename({
   }, [handleRenameOpen])
 
   useEffect(() => {
-    const onRenameRequest = (event: Event): void => {
-      const detail = (event as CustomEvent<RenameTerminalTabDetail | undefined>).detail
-      if (detail?.tabId !== tabId) {
-        return
-      }
-      handleRenameOpenRef.current()
-    }
-    window.addEventListener(RENAME_TERMINAL_TAB_EVENT, onRenameRequest)
-    return () => window.removeEventListener(RENAME_TERMINAL_TAB_EVENT, onRenameRequest)
+    return subscribeTerminalTabRename(tabId, () => handleRenameOpenRef.current())
   }, [tabId])
 
   return {
