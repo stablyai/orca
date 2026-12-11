@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -17,6 +18,13 @@ import {
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import { WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const TAB_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_A = '22222222-2222-4222-8222-222222222222'

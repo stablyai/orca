@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -20,8 +21,10 @@ function sshTarget(status: SshConnectionStatus) {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
 import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
@@ -17,6 +18,13 @@ import { fenceWindowViewRecord } from './window-view-split-fence'
 import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import { fenceWindowSessionPatch, type WorkspaceOwnerLookup } from './window-view-save-fence'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 /** A workspace split in two: main draws `a`'s group, a tab window draws `b`'s. */
 function splitWorkspace() {

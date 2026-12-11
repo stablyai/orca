@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   buildLayoutFrameStorePatch,
@@ -11,6 +12,13 @@ import {
   readRecordChanges,
   readTabMapChanges
 } from '../../record-transitions/keyed-record-change-reads'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const tab = (id: string, worktreeId: string): TerminalTab =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only id and worktreeId are read by the patch's binding retirement.

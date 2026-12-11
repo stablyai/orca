@@ -13,8 +13,8 @@ import {
   normalizeRepoDirTitle,
   paneTreeBaseline,
   readSessionTabs,
-  readSettled,
   readTerminals,
+  readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
 import {
@@ -162,15 +162,20 @@ test.describe('layout compat: current desktop on a released origin/main server',
 
         const labels = new IdLabels()
         const steps: unknown[] = []
-        const record = async (step: string): Promise<void> => {
-          const observed = await readSettled(async () => ({
-            oldServer: sessionTabsBaseline(
-              await readSessionTabs(host.client, `path:${testRepoPath}`),
-              labels
-            ),
-            oldServerTerminals: await readTerminals(host.client, `path:${testRepoPath}`, labels),
-            desktop: await readDesktop(page, labels)
-          }))
+        const readObserved = async () => ({
+          oldServer: sessionTabsBaseline(
+            await readSessionTabs(host.client, `path:${testRepoPath}`),
+            labels
+          ),
+          oldServerTerminals: await readTerminals(host.client, `path:${testRepoPath}`, labels),
+          desktop: await readDesktop(page, labels)
+        })
+        type Observed = Awaited<ReturnType<typeof readObserved>>
+        const record = async (
+          step: string,
+          ready?: (value: Observed) => boolean
+        ): Promise<void> => {
+          const observed = ready ? await readUntil(readObserved, ready) : await readObserved()
           steps.push({ step, ...observed })
         }
 
@@ -180,19 +185,56 @@ test.describe('layout compat: current desktop on a released origin/main server',
         )
         await expect(page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
         expect(await isFrameDrawn(desktop, worktreeId)).not.toBe(true)
-        await record('desktop shows the server workspace')
+        await record(
+          'desktop shows the server workspace',
+          (value) =>
+            value.oldServer.rows.length > 0 &&
+            value.oldServerTerminals.length > 0 &&
+            value.desktop.tabs > 0 &&
+            value.desktop.drawnPanes.length > 0
+        )
 
         const firstLeaf = (await drawnLeaves(page))[0]!
         await page.locator(`${PANE} .xterm`).first().click()
         await page.keyboard.press(SPLIT_RIGHT)
         await expect(page.locator(PANE)).toHaveCount(2, { timeout: 30_000 })
-        await record('desktop splits right')
+        await record(
+          'desktop splits right',
+          (value) =>
+            value.oldServer.rows.length >= 2 &&
+            value.oldServer.rows.every(
+              (row) => row.type !== 'terminal' || (row.pty !== null && typeof row.tree === 'object')
+            ) &&
+            value.oldServerTerminals.length >= 2 &&
+            value.desktop.drawnPanes.length >= 2 &&
+            typeof value.desktop.tree === 'object'
+        )
 
         await dragDivider(page)
-        await record('desktop drags the divider')
+        await record(
+          'desktop drags the divider',
+          (value) =>
+            typeof value.desktop.tree === 'object' &&
+            value.desktop.tree !== null &&
+            value.desktop.tree.ratio !== 0.5 &&
+            value.oldServer.rows.some(
+              (row) =>
+                row.type === 'terminal' &&
+                JSON.stringify(row.tree) === JSON.stringify(value.desktop.tree)
+            )
+        )
 
         await setPaneTitleFromTerminalMenu(page, 'renamed-pane')
-        await record('desktop renames a pane')
+        await record(
+          'desktop renames a pane',
+          (value) =>
+            value.desktop.paneTitles.some((title) => title.endsWith('=renamed-pane')) &&
+            value.oldServer.rows.some(
+              (row) =>
+                row.type === 'terminal' &&
+                (row.paneTitles ?? []).some((title) => title.endsWith('=renamed-pane'))
+            )
+        )
 
         await host.restart()
         await expectReconnectedPaneEcho({
@@ -207,7 +249,13 @@ test.describe('layout compat: current desktop on a released origin/main server',
               (await page.evaluate(() => window.__store?.getState().activeTabId)) ?? ''
             )
         })
-        await record('after the server restarts and the desktop reconnects')
+        await record(
+          'after the server restarts and the desktop reconnects',
+          (value) =>
+            value.oldServer.rows.length >= 2 &&
+            value.oldServerTerminals.length >= 2 &&
+            value.desktop.drawnPanes.length >= 2
+        )
 
         await expectLayoutCompatBaseline(testInfo, 'new-desktop-on-old-server.layout-owner', {
           runtimeProtocolVersion: status?.runtimeProtocolVersion ?? null,

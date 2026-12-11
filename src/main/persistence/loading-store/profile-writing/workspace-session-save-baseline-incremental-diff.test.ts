@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   applyProfileStateDomainPatch,
   prepareProfileStateDomainPatches
 } from '../../profile-state/documents/profile-state-domain-patches'
 import { savedEntryJsonEqual } from './saved-entry-json-equality'
 import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
+
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 const DOMAIN = 'workspaceSession'
 

@@ -9,8 +9,8 @@ import {
   publishedLayoutBaseline,
   readPublishedLayout,
   readSessionTabs,
-  readSettled,
   readTerminals,
+  readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
@@ -94,7 +94,15 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
       await expect
         .poll(async () => (await readSessionTabs(host.client, worktree)).tabs.length)
         .toBe(3)
-      const before = await readSettled(read)
+      const before = await readUntil(
+        read,
+        (value) =>
+          value.server.rows.length >= 3 &&
+          value.terminals.length >= 3 &&
+          (value.published?.tabs.length ?? 0) >= 3 &&
+          value.desktopTabs >= 3 &&
+          value.desktopPanes >= 1
+      )
 
       await host.restartServeProcess()
       await expect(page.locator(TAB)).not.toHaveCount(0, { timeout: 60_000 })
@@ -104,7 +112,15 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
           timeout: 60_000
         })
         .toBe(before.terminals.length)
-      const settled = await readSettled(read)
+      const settled = await readUntil(
+        read,
+        (value) =>
+          value.server.rows.length >= before.server.rows.length &&
+          value.terminals.length >= before.terminals.length &&
+          (value.published?.tabs.length ?? 0) >= (before.published?.tabs.length ?? 0) &&
+          value.desktopTabs >= before.desktopTabs &&
+          value.desktopPanes >= before.desktopPanes
+      )
       // Main changes order on restart: accept identical tabs in any list order and either observed published order.
       // Canonicalize only those observed variations; other changes must fail.
       expect(settled.server.groups).toHaveLength(1)
