@@ -45,7 +45,6 @@ const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
 }
 
 export const WORKER_INDENT = 22
-export const AGENT_WORKER_INDENT = WORKER_INDENT
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 
 const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
