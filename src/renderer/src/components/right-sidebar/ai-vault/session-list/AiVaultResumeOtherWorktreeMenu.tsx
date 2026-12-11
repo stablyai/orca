@@ -114,6 +114,10 @@ async function resumeInWorktree(resume: AiVaultOtherWorktreeResume, worktreeId: 
   }
 }
 
+function listResumeDestinations(resume: AiVaultOtherWorktreeResume) {
+  return destinations(useAppStore.getState(), resume)
+}
+
 export function AiVaultResumeOtherWorktreeMenu({
   resume,
   menuKind
@@ -122,7 +126,7 @@ export function AiVaultResumeOtherWorktreeMenu({
   menuKind: 'context' | 'dropdown'
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const worktrees = destinations(useAppStore.getState(), resume)
+  const worktrees = listResumeDestinations(resume)
   if (!worktrees.length) {
     return null
   }
