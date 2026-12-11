@@ -7,12 +7,7 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { ensureWorktreeGroup, findGroupForTab, updateGroup } from './tab-group-state'
-import {
-  pushRecentTabId,
-  recordRecentTabActivation,
-  sanitizeRecentTabIds
-} from './tab-selection-history'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { recordRecentTabActivation, sanitizeRecentTabIds } from './tab-selection-history'
 import {
   applyTabOrderSortValues,
   canReplacePreviewContentType,
@@ -144,14 +139,7 @@ export function createTabsCreateActions(
         const sanitizedRecent = sanitizeRecentTabIds(group.recentTabIds, nextOrder)
         // Automation-created browsers paint without stealing the visible group selection.
         const nextRecent = shouldActivate
-          ? ORCA_LAYOUT_OWNER_IS_MAIN
-            ? recordRecentTabActivation(
-                group.recentTabIds,
-                nextOrder,
-                group.activeTabId,
-                created.id
-              )
-            : pushRecentTabId(sanitizedRecent, created.id)
+          ? recordRecentTabActivation(group.recentTabIds, nextOrder, group.activeTabId, created.id)
           : sanitizedRecent
         // The split insert and ensureGroup touch only this workspace.
         return {

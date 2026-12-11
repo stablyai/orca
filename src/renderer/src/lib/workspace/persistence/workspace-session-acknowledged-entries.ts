@@ -6,7 +6,6 @@ import {
   keyedWriteHosts,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { diffAcknowledgedEntries } from './workspace-session-acknowledged-entries-diff'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
@@ -153,9 +152,7 @@ export class AcknowledgedWorkspaceSessionEntries {
                 continue
               }
               const inputOutputs =
-                ORCA_LAYOUT_OWNER_IS_MAIN &&
-                input !== TERMINAL_LAYOUTS_KEYED_FIELD &&
-                outputs.has(TERMINAL_LAYOUTS_KEYED_FIELD)
+                input !== TERMINAL_LAYOUTS_KEYED_FIELD && outputs.has(TERMINAL_LAYOUTS_KEYED_FIELD)
                   ? new Set([...outputs].filter((field) => field !== TERMINAL_LAYOUTS_KEYED_FIELD))
                   : outputs
               const forgotten = [...inputOutputs].some(
@@ -213,14 +210,12 @@ export class AcknowledgedWorkspaceSessionEntries {
     if (affected.length === 0) {
       return
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      // Why: per-tab layout normalizations must not void an in-flight save's unrelated (title) settlement.
-      for (const field of affected) {
-        this.fieldForgets.set(field, (this.fieldForgets.get(field) ?? 0) + 1)
-      }
-    } else {
-      this.forgets += 1
+
+    // Why: per-tab layout normalizations must not void an in-flight save's unrelated (title) settlement.
+    for (const field of affected) {
+      this.fieldForgets.set(field, (this.fieldForgets.get(field) ?? 0) + 1)
     }
+
     for (const [input, settled] of this.settled) {
       if (affected.some((field) => settled.outputs.has(field))) {
         this.settled.delete(input)

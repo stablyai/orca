@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
@@ -12,9 +11,6 @@ export function isPureClientPairedPane(session: {
   cacheKey?: string
   runtimeEnvironmentId?: string | null
 }): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
     return false
   }
@@ -30,9 +26,6 @@ export function mainStartsPane(session: {
   cacheKey?: string
   runtimeEnvironmentId?: string | null
 }): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   // Main handed a twin's start back: the window starts it as today from then on.
   if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
     return false
@@ -56,9 +49,6 @@ export function mainStartsLocalPane(
   session: ConnectPanePtySession,
   startup: ConnectPanePtySession['paneStartup'] = session.paneStartup
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   if (
     session.runtimeEnvironmentId ||
     !mainStartsPane(session) ||
@@ -91,18 +81,12 @@ export function mainStartsLocalPane(
 
 /** A window tab main was asked to start: its view only attaches, whatever its captured startup. */
 export function mainRunsPaneStart(paneKey: string): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const owner = paneStartOwner(paneKey)
   return owner === 'asking' || owner === 'main'
 }
 
 /** A hidden pane's start through main waits for its first view, as a hidden agent resume does (#29459). */
 export function startMainPaneOnFirstView(session: ConnectPanePtySession, start: () => void): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   session.mainPaneStartOnReveal = () => {
     session.mainPaneStartOnReveal = null
     start()

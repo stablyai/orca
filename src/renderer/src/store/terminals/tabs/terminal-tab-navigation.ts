@@ -1,5 +1,4 @@
 import { resolveActiveTabOwnerWorktreeId } from '../ownership/active-tab-owner-worktree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   clearCreatedTabSelectionsForWorktree,
   expectCreatedTabSelection,
@@ -83,20 +82,20 @@ export function createTerminalTabNavigationActions(
           : { activeTabId, activeTabIdByWorktree }
       })
       const state = get()
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        if (tabOwnerWorktreeId !== null) {
-          clearCreatedTabSelectionsForWorktree(tabOwnerWorktreeId, tabId)
-        } else {
-          const pending = pendingCreatedTab(tabId)
-          if (pending && !hasPendingCreatedTabSelection(pending.tabId)) {
-            expectCreatedTabSelection({
-              worktreeId: pending.worktreeId,
-              tabId: pending.tabId,
-              selection: focusedTabSelectionKey(state, pending.worktreeId)
-            })
-          }
+
+      if (tabOwnerWorktreeId !== null) {
+        clearCreatedTabSelectionsForWorktree(tabOwnerWorktreeId, tabId)
+      } else {
+        const pending = pendingCreatedTab(tabId)
+        if (pending && !hasPendingCreatedTabSelection(pending.tabId)) {
+          expectCreatedTabSelection({
+            worktreeId: pending.worktreeId,
+            tabId: pending.tabId,
+            selection: focusedTabSelectionKey(state, pending.worktreeId)
+          })
         }
       }
+
       const ownerUnifiedTabs =
         tabOwnerWorktreeId !== null &&
         Object.hasOwn(state.unifiedTabsByWorktree, tabOwnerWorktreeId)
@@ -120,9 +119,8 @@ export function createTerminalTabNavigationActions(
     getTerminalTabOwnerWorktreeId: (tabId) =>
       getTerminalTabOwnerWorktreeId(get().tabsByWorktree, tabId),
     setActiveTabForWorktree: (worktreeId, tabId) => {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
-      }
+      clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
+
       set((s) => ({
         activeTabIdByWorktree: {
           ...s.activeTabIdByWorktree,

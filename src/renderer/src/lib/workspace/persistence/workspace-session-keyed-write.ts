@@ -4,7 +4,6 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
 import { sanitizeTabs } from './workspace-session-sanitized-tabs'
@@ -185,9 +184,8 @@ export function buildWorkspaceSessionKeyedWrite(
     if (!isSafeGlobalFocusState(snapshot, globalFields)) {
       return null
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      globalFields = withoutSecondaryDiscardedPatchFields(globalFields)
-    }
+
+    globalFields = withoutSecondaryDiscardedPatchFields(globalFields)
   }
 
   const teammateCheck: WorkspaceSessionPatch = { ...unifiedData }

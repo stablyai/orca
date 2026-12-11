@@ -3,7 +3,6 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
@@ -52,7 +51,7 @@ export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: s
 
 /** Switch point: a desktop write to a frame-drawn workspace keeps none of the mirror's ledgers. */
 export function isServerFrameDrawnWorkspace(environmentId: string, worktreeId: string): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)
+  return isFrameDrawnServerWorkspace(environmentId, worktreeId)
 }
 
 export function setPureClientPartitionFrozen(environmentId: string, frozen: boolean): void {
@@ -77,13 +76,10 @@ export function onPureClientPartitionUnfrozen(
 }
 
 export function hasFrozenPureClientPartitions(): boolean {
-  return ORCA_LAYOUT_OWNER_IS_MAIN && frozenPureClientEnvs.size > 0
+  return frozenPureClientEnvs.size > 0
 }
 
 export function isPureClientPartitionFrozenHost(hostId: ExecutionHostId): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const parsed = parseExecutionHostId(hostId)
   return parsed?.kind === 'runtime' && frozenPureClientEnvs.has(parsed.environmentId)
 }

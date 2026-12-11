@@ -10,7 +10,6 @@ import {
   expectCreatedTabSelection,
   registerPendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -43,9 +42,7 @@ export function canCreateTerminalTabThroughLocalFrames(
   state: AppState,
   worktreeId: string
 ): boolean {
-  return (
-    ORCA_LAYOUT_OWNER_IS_MAIN && layoutFramesFlowing() && framesDrawWorkspace(state)(worktreeId)
-  )
+  return layoutFramesFlowing() && framesDrawWorkspace(state)(worktreeId)
 }
 
 /** Send a main-first terminal create without drawing ahead or holding tabs; main's frame is the one commit. */
@@ -62,7 +59,7 @@ export function createTerminalTabInLayoutOwner(
     drawHere: () => void
   }
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || layoutFrameTerminalTab(command.workspace, command.tabId)) {
+  if (layoutFrameTerminalTab(command.workspace, command.tabId)) {
     return false
   }
   const { workspace, ...rest } = command
@@ -175,7 +172,7 @@ export function tryCreateTerminalTabMainFirst(args: {
     recordInteractions,
     drawHere
   } = args
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !canCreateTabMainFirst(options)) {
+  if (!canCreateTabMainFirst(options)) {
     return null
   }
   const state = get()

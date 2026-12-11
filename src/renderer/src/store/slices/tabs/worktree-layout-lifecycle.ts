@@ -8,7 +8,6 @@ import { buildActiveSurfacePatch } from './tabs-surface'
 import type { AppState } from '../../types'
 import './rename-worktree-layout'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { advanceFrameOutsideIndexesIfWarm } from '../../workspace-layout/frames/frame-records-shown-outside'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
 import { buildRemovedWorktreeSelectionRecords } from './worktree-layout-selection-removal'
@@ -108,10 +107,7 @@ export function removeWorktreeLayout(
         hasPendingEntityTab(null, file.id) ||
         file.mode === 'edit')
   )
-  const remainingFiles =
-    ORCA_LAYOUT_OWNER_IS_MAIN && filteredFiles.length === s.openFiles.length
-      ? s.openFiles
-      : filteredFiles
+  const remainingFiles = filteredFiles.length === s.openFiles.length ? s.openFiles : filteredFiles
   // Removed workspaces' entries are source-only here, so the kept groups stand in for the pruned record.
   const keptGroups = removed.kept
     ? Object.fromEntries(
@@ -253,10 +249,10 @@ export function removeWorktreeLayout(
     activeBrowserTabId: removedActiveWorktree ? null : s.activeBrowserTabId,
     activeTabType: removedActiveWorktree || activeFileCleared ? 'terminal' : s.activeTabType
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    // Advance warm reverse indexes in O(deleted) before GC drops intermediate WeakRef chain links.
-    advanceFrameOutsideIndexesIfWarm(patch)
-  }
+
+  // Advance warm reverse indexes in O(deleted) before GC drops intermediate WeakRef chain links.
+  advanceFrameOutsideIndexesIfWarm(patch)
+
   if (
     s.activeWorktreeId &&
     !removedActiveWorktree &&
