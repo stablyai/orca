@@ -3,6 +3,7 @@ import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import {
   onWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
@@ -141,49 +142,42 @@ function startFlight(
   pendingProbe: Promise<WorktreeAdminProbeResult> | null
 ): Flight {
   let flight!: Flight
+  const clearFlight = (): void => {
+    if (entry.flight === flight) {
+      entry.flight = null
+    }
+  }
   const launch = (
     probeOverride: Promise<WorktreeAdminProbeResult> | null
   ): Promise<WorktreeCatalogObservation | null> => {
     if (!isLive(entry)) {
-      if (entry.flight === flight) {
-        entry.flight = null
-      }
+      clearFlight()
       return Promise.resolve(null)
     }
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
-    const clearFlight = (): void => {
-      if (entry.flight === flight) {
-        entry.flight = null
-      }
-    }
-    try {
-      return runCatalogScanFlight({
-        repo,
-        requirement,
-        plan,
-        probe: probeOverride ?? requirement.verifier?.probe() ?? null,
-        witness: plan.captureWitness?.(),
-        startedAt,
-        generation: getLocalWorktreeScanGeneration(entry.repoId),
-        revision: entry.revision,
-        onCompleted: (observation) => {
-          const current = isCurrent(entry, observation)
-          entry.nextFlightAt = current
-            ? 0
-            : observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
-          entryByObservation.set(observation, entry)
-          clearFlight()
-          publishCatalogObservation(entry, observation, plan, isLive(entry), current)
-        }
-      }).catch((error) => {
+    return runCatalogScanFlight({
+      requirement,
+      plan,
+      probe: probeOverride ?? requirement.verifier?.probe() ?? null,
+      witness: plan.captureWitness?.(),
+      startedAt,
+      generation: getLocalWorktreeScanGeneration(entry.repoId),
+      revision: entry.revision,
+      normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
+      onCompleted: (observation) => {
+        const current = isCurrent(entry, observation)
+        entry.nextFlightAt = current
+          ? 0
+          : observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
+        entryByObservation.set(observation, entry)
         clearFlight()
-        throw error
-      })
-    } catch (error) {
+        publishCatalogObservation(entry, observation, plan, isLive(entry), current)
+      }
+    }).catch((error) => {
       clearFlight()
-      return Promise.reject(error)
-    }
+      throw error
+    })
   }
 
   const delayMs = Math.min(
@@ -201,12 +195,16 @@ function startFlight(
       },
       () => {
         flight.cancelDelay = undefined
-        if (entry.flight === flight) {
-          entry.flight = null
-        }
+        clearFlight()
       }
     )
-    flight = { promise: delayed.promise, cancelDelay: delayed.cancelDelay }
+    flight = {
+      promise: delayed.promise.catch((error) => {
+        clearFlight()
+        throw error
+      }),
+      cancelDelay: delayed.cancelDelay
+    }
   }
   entry.flight = flight
   return flight

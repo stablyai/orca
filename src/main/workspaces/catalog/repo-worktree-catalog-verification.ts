@@ -1,5 +1,3 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import type {
   WorktreeAdminProbeResult,
   WorktreeCatalogFlightPlan,
@@ -8,6 +6,7 @@ import type {
   WorktreeCatalogRequirement,
   WorktreeCatalogVerifier
 } from './repo-worktree-catalog-observation'
+import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   computeUnavailableRootBackoffMs,
   isUnavailableWorktreeCatalogRoot,
@@ -25,7 +24,6 @@ export function trailingFlightCooldownMs(startedAt: number, completedAt: number)
 }
 
 export function runCatalogScanFlight(args: {
-  repo: Repo
   requirement: WorktreeCatalogRequirement
   plan: WorktreeCatalogFlightPlan
   probe: Promise<WorktreeAdminProbeResult> | null
@@ -33,10 +31,20 @@ export function runCatalogScanFlight(args: {
   startedAt: number
   generation: number
   revision: number
+  normalizeRows: (worktrees: GitWorktreeInfo[]) => GitWorktreeInfo[]
   onCompleted: (observation: WorktreeCatalogObservation) => void
 }): Promise<WorktreeCatalogObservation> {
-  const { repo, requirement, plan, probe, witness, startedAt, generation, revision, onCompleted } =
-    args
+  const {
+    requirement,
+    plan,
+    probe,
+    witness,
+    startedAt,
+    generation,
+    revision,
+    normalizeRows,
+    onCompleted
+  } = args
   const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
     plan
       .scan()
@@ -49,7 +57,7 @@ export function runCatalogScanFlight(args: {
               ? // Owners are per repo id, so this registration's locator cannot leak into another.
                 {
                   kind: 'rows',
-                  worktrees: preserveFolderUpgradeWorktreePath(repo, outcome.worktrees)
+                  worktrees: normalizeRows(outcome.worktrees)
                 }
               : outcome,
           startedAt,

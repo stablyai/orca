@@ -185,7 +185,9 @@ export async function listDetectedWorktreesForCapturedRepo(
         if (aborted || !isCurrent()) {
           return { superseded: false, result: aborted ?? null }
         }
-        const listedWorktreeIds = gitWorktrees.map((w) => `${activeRepo.id}::${w.path}`)
+        const listedWorktreeIds = gitWorktrees.map(
+          (worktree) => `${activeRepo.id}::${worktree.path}`
+        )
         if (hasConflictingStoredWorktreeOwner(store, activeRepo, listedWorktreeIds)) {
           return {
             superseded: false,

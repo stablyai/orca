@@ -387,37 +387,42 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
     const target = repoFor('cooldown-shared')
     let scans = 0
     let state = 'v1'
+    const pending: { seen: string; resolve: (outcome: WorktreeCatalogOutcome) => void }[] = []
     const plan: WorktreeCatalogFlightPlan = {
       scan: () => {
         scans += 1
         const seen = state
         return new Promise((resolve) => {
-          setTimeout(() => {
-            resolve({
-              kind: 'rows',
-              worktrees: [
-                {
-                  path: `/repos/cooldown-shared/${seen}`,
-                  head: 'a',
-                  branch: 'refs/heads/main',
-                  isBare: false,
-                  isMainWorktree: true
-                }
-              ]
-            })
-          }, 2_500)
+          pending.push({ seen, resolve })
         })
       }
     }
+    const finishNext = async (atMs: number) => {
+      vi.setSystemTime(atMs)
+      const next = pending.shift()!
+      next.resolve({
+        kind: 'rows',
+        worktrees: [
+          {
+            path: `/repos/cooldown-shared/${next.seen}`,
+            head: 'a',
+            branch: 'refs/heads/main',
+            isBare: false,
+            isMainWorktree: true
+          }
+        ]
+      })
+      await Promise.resolve()
+    }
 
     const first = read(plan, target)
+    expect(scans).toBe(1)
     // Overtake the first flight mid-scan so the trailing flight is subject to cooldown.
-    await vi.advanceTimersByTimeAsync(1_000)
+    vi.setSystemTime(1_000)
     state = 'v2'
     invalidateWorktreeCatalogForRepo(target.id)
-    await vi.advanceTimersByTimeAsync(1_500)
+    await finishNext(2_500)
     expect((await first).superseded).toBe(true)
-    expect(scans).toBe(1)
 
     // Cooldown is clamp(2500, 1000, 5000) = 2500ms; joiners share the one delayed trailing flight.
     const joinerA = read(plan, target)
@@ -437,7 +442,7 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
     await vi.advanceTimersByTimeAsync(1)
     expect(scans).toBe(2)
 
-    await vi.advanceTimersByTimeAsync(2_500)
+    await finishNext(7_500)
     const [resA, resB, resC] = await Promise.all([joinerA, joinerB, joinerC])
     expect(resA.superseded).toBe(false)
     expect(resB.superseded).toBe(false)
@@ -452,27 +457,37 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
   it('caps cooldown at 5s and resolves waiters as superseded on route retirement or repo forget without starting Git', async () => {
     const retiredTarget = repoFor('cooldown-retire')
     let retiredScans = 0
-    const slowPlan = (inc: () => void): WorktreeCatalogFlightPlan => ({
+    const retiredPending: ((outcome: WorktreeCatalogOutcome) => void)[] = []
+    const slowPlan = (
+      inc: () => void,
+      queue: ((outcome: WorktreeCatalogOutcome) => void)[]
+    ): WorktreeCatalogFlightPlan => ({
       scan: () => {
         inc()
         return new Promise((resolve) => {
-          setTimeout(() => {
-            resolve({
-              kind: 'rows',
-              worktrees: [
-                {
-                  path: '/repos/slow/v1',
-                  head: 'a',
-                  branch: 'refs/heads/main',
-                  isBare: false,
-                  isMainWorktree: true
-                }
-              ]
-            })
-          }, 12_000)
+          queue.push(resolve)
         })
       }
     })
+    const finishRow = async (
+      queue: ((outcome: WorktreeCatalogOutcome) => void)[],
+      atMs: number
+    ) => {
+      vi.setSystemTime(atMs)
+      queue.shift()!({
+        kind: 'rows',
+        worktrees: [
+          {
+            path: '/repos/slow/v1',
+            head: 'a',
+            branch: 'refs/heads/main',
+            isBare: false,
+            isMainWorktree: true
+          }
+        ]
+      })
+      await Promise.resolve()
+    }
 
     let routeLive = true
     setWorktreeCatalogRouteResolver((repoId) =>
@@ -486,13 +501,13 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
     const initial = read(
       slowPlan(() => {
         retiredScans += 1
-      }),
+      }, retiredPending),
       retiredTarget
     )
     // Overtake mid-scan so the trailing flight enters the 5s-capped cooldown.
-    await vi.advanceTimersByTimeAsync(1_000)
+    vi.setSystemTime(1_000)
     invalidateWorktreeCatalogForRepo(retiredTarget.id)
-    await vi.advanceTimersByTimeAsync(11_000)
+    await finishRow(retiredPending, 12_000)
     const firstObs = (await initial).observation
     expect(retiredScans).toBe(1)
 
@@ -500,7 +515,7 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
     const waitingRetire = read(
       slowPlan(() => {
         retiredScans += 1
-      }),
+      }, retiredPending),
       retiredTarget
     )
     await vi.advanceTimersByTimeAsync(1_000)
@@ -515,22 +530,23 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
     // Forgetting a repo mid-wait also ends the cooldown immediately without starting Git.
     const forgottenTarget = repoFor('cooldown-forget')
     let forgottenScans = 0
+    const forgottenPending: ((outcome: WorktreeCatalogOutcome) => void)[] = []
     const forgetInitial = read(
       slowPlan(() => {
         forgottenScans += 1
-      }),
+      }, forgottenPending),
       forgottenTarget
     )
-    await vi.advanceTimersByTimeAsync(1_000)
+    vi.setSystemTime(24_000)
     invalidateWorktreeCatalogForRepo(forgottenTarget.id)
-    await vi.advanceTimersByTimeAsync(11_000)
+    await finishRow(forgottenPending, 35_000)
     const forgottenFirstObs = (await forgetInitial).observation
     expect(forgottenScans).toBe(1)
 
     const waitingForget = read(
       slowPlan(() => {
         forgottenScans += 1
-      }),
+      }, forgottenPending),
       forgottenTarget
     )
     await vi.advanceTimersByTimeAsync(1_000)
