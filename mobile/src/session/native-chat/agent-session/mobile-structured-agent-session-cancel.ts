@@ -14,6 +14,7 @@ import {
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
+import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
@@ -43,6 +44,10 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
 }): Promise<boolean> {
   const { client, enabled, inFlight, onSendError, sessionId, stateRef, hostUpdate } = args
   const current = stateRef.current
+  // While the host has not answered its first marker, prompt Cancel is a no-op with no turn-stop fallback.
+  if (args.prompt && awaitingCurrentRequestsAuthority(current)) {
+    return false
+  }
   const turnId = runningStructuredAgentSessionTurnId(current)
   // Check the capability before fields enter the fingerprint.
   const prompt = args.prompt && args.promptCancelSupported === true ? args.prompt : undefined

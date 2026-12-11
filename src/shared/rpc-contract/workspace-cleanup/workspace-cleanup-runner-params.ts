@@ -30,6 +30,10 @@ export const WorkspaceCleanupRunNowParams = lazyZodSchema(() =>
     .default({})
 )
 
+export const WorkspaceCleanupDeleteOldOrcaChatsParams = lazyZodSchema(() =>
+  z.object({ previewId: z.uuid(), replyBy: z.number().int().positive() }).strict()
+)
+
 /** The workspaces this client holds unsaved editor buffers in on this host; replaces its last report. */
 export const WorkspaceCleanupReportUnsavedEditorsParams = lazyZodSchema(() =>
   z
