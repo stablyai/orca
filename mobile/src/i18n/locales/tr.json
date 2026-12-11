@@ -118,7 +118,8 @@
       "sourceControl": "Kaynak Kontrolü"
     },
     "resume": {
-      "hostConnectionChanged": "Cihaz bağlantısı değişti. Oturumu sürdürmeyi yeniden deneyin."
+      "hostConnectionChanged": "Cihaz bağlantısı değişti. Oturumu sürdürmeyi yeniden deneyin.",
+      "metadataFailed": "Çalışma alanı meta verileri yüklenemedi."
     },
     "interrupted": {
       "failed": "Kesintiye uğrayan sohbetler sürdürülemedi.",
@@ -333,7 +334,8 @@
       "certificateChallengeExpired": "Bu sertifika onayının süresi doldu. Yeni bir onay istemek için sayfayı yeniden deneyin.",
       "certificateChallengeChanged": "Sertifika isteği değişti. Sayfayı yeniden deneyin ve yeni uyarıyı inceleyin.",
       "certificateProceedFailed": "Orca bu sertifika isteğini onaylayamadı. Sayfayı yeniden deneyin ve tekrar deneyin.",
-      "certificateChallengeUnavailable": "Bu sertifika isteği artık kullanılamıyor. Yeni bir istek için sayfayı yeniden deneyin."
+      "certificateChallengeUnavailable": "Bu sertifika isteği artık kullanılamıyor. Yeni bir istek için sayfayı yeniden deneyin.",
+      "thisAddress": "bu adres"
     },
     "pagePrompt": {
       "downloadStarted": "Sunucuda {{path}} konumuna indiriliyor",
@@ -383,7 +385,12 @@
       "checking": "Masaüstü tarayıcı aktarım desteği denetleniyor.",
       "pageUnavailable": "Tarayıcı sayfası henüz kullanılamıyor.",
       "timedOut": "Tarayıcı aktarımı zaman aşımına uğradı.",
-      "stopped": "Akış durdu"
+      "stopped": "Akış durdu",
+      "dialogTitle": "Tarayıcı iletişim kutusu",
+      "failed": "Tarayıcı akışı başarısız oldu."
+    },
+    "interactions": {
+      "rightClick": "Sağ tıkla"
     }
   },
   "chat": {
@@ -604,7 +611,11 @@
       "explanation": "Devam ettiğinizde ajan önce son adımının tamamlanıp tamamlanmadığını kontrol eder."
     },
     "sendError": {
-      "dismiss": "Kapat"
+      "dismiss": "Kapat",
+      "deliveryUnconfirmed": "Teslimat doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin",
+      "deliveryUnconfirmedRestored": "Doğrulanamadı. Yazma kutusuna geri yüklendi.",
+      "notSentDisconnected": "Mesaj gönderilemedi (bağlantı kesildi)",
+      "skillFileLimit": "Mesaj gönderilemedi. En fazla {{max}} beceri dosyası seçili tutun ve yeniden deneyin."
     },
     "permission": {
       "needsAccessTo": "Erişim gereken konum: ",
@@ -640,7 +651,15 @@
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
       "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
-      "sendAll": "Tümünü gönder"
+      "sendAll": "Tümünü gönder",
+      "alreadySent": "Bu mesaj zaten gönderildi.",
+      "alreadySentInComposer": "Zaten gönderildi — metniniz hâlâ yazma kutusunda.",
+      "cannotEdit": "Bu mesaj düzenlenemez.",
+      "editInChatBox": "Düzenlemeniz sohbet kutusunda.",
+      "queueChangedMove": "Bu kuyruk değişti. Mesajı taşımayı yeniden deneyin.",
+      "reconnectToEdit": "Düzenlemek için yeniden bağlanın.",
+      "sendFailedWaitForAgent": "Gönderilemedi — ajan bitirdiğinde yeniden denemek için Gönder’e dokunun",
+      "stoppedBeforeSent": "Gönderilmeden önce durduruldu"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -1507,6 +1526,28 @@
       "hostUpdateFeature": "Ek önizlemeleri için daha yeni bir sürüm gerekiyor.",
       "loading": "Ek yükleniyor…",
       "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun."
+    },
+    "agentSession": {
+      "launchFailed": "{{agent}} sohbeti açılamadı.",
+      "launchUnconfirmed": "{{agent}} sohbet sonucu doğrulanamadı."
+    },
+    "fileAttachment": {
+      "attachFailed": "Bu dosya eklenemedi",
+      "uploadFailed": "{{name}} yüklenemedi"
+    },
+    "promptSend": {
+      "answerInTerminalView": "Bu soruyu terminal görünümünde yanıtlayın",
+      "answerNotSent": "Yanıt gönderilemedi",
+      "answerNotSentCheckChat": "Yanıt gönderilemedi — yeniden denemeden önce sohbeti kontrol edin",
+      "answerNotSentDisconnected": "Yanıt gönderilemedi (bağlantı kesildi)",
+      "answerPartlySent": "Yanıt kısmen gönderildi — yeniden denemeden önce sohbeti kontrol edin",
+      "answerUnconfirmed": "Yanıt doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin",
+      "cancelNotSent": "İptal gönderilemedi",
+      "cancelNotSentDisconnected": "İptal gönderilemedi (bağlantı kesildi)",
+      "cancelUnconfirmed": "İptal doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin",
+      "responseNotSent": "Yanıt gönderilemedi",
+      "responseNotSentDisconnected": "Yanıt gönderilemedi (bağlantı kesildi)",
+      "responseUnconfirmed": "Yanıt doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin"
     }
   },
   "common": {
@@ -2033,7 +2074,8 @@
         "mcpManage": "MCP sunucularını yönet",
         "model": "Modeli seç",
         "effort": "Akıl yürütme düzeyini seç",
-        "planSwitch": "Plan moduna geç"
+        "planSwitch": "Plan moduna geç",
+        "buildSwitch": "Build moduna geç"
       },
       "composer": {
         "clearDescription": "Konuşma bağlamını temizle",
@@ -2401,7 +2443,8 @@
       "serverUpdateRequired": "Sesli dikteyi kullanmak için bu sunucudaki Orca'yı güncelleyin.",
       "sessionLimit": "Bu bilgisayarda çok fazla cihaz dikte ediyor. Biri bitince tekrar deneyin.",
       "sessionLost": "Diktenin bilgisayarla bağlantısı kesildi. Yeniden deneyin.",
-      "updateFailed": "Dikte ayarları güncellenemedi"
+      "updateFailed": "Dikte ayarları güncellenemedi",
+      "connectionTooSlow": "Bağlantı sesli dikte için fazla yavaş. Bağlantı iyileştiğinde yeniden deneyin."
     },
     "controls": {
       "start": "Dikte et",
@@ -2654,6 +2697,10 @@
       "timedOutHost": "Ana makine beklenirken zaman aşımına uğradı",
       "notFound": "Dosya ana makinede bulunamadı: {{path}}",
       "directory": "Dizin açılamıyor: {{path}}"
+    },
+    "mediaPreview": {
+      "noPlayableMedia": "Bu dosyada oynatılabilir medya yok",
+      "tooLarge": "{{max}} MB’den büyük dosyalar mobilde önizlenemez"
     }
   },
   "home": {
@@ -2760,6 +2807,12 @@
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} etkin",
+      "workspaceCount_one": "{{count}} çalışma alanı",
+      "workspaceCount_other": "{{count}} çalışma alanı",
+      "workspaceListUnavailable": "Çalışma alanı listesi kullanılamıyor"
     }
   },
   "hooks": {
@@ -2861,6 +2914,12 @@
       "update": "Güncelle",
       "howToUpdate": "Nasıl güncellenir",
       "title": "{{host}} üzerindeki Orca'yı güncelle"
+    },
+    "removalRefusal": {
+      "useAppHostList": "Bu ana makineyi Orca uygulamasındaki ana makine listesinden kaldırın."
+    },
+    "routeNotice": {
+      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil."
     }
   },
   "hostScreen": {
@@ -3025,6 +3084,15 @@
       "thisServer": "Bu sunucu",
       "keepReachable": "{{server}} erişilebilir kalsın",
       "evenWhenAsleep": "{{desktop}} uykudayken bile"
+    },
+    "viewSettings": {
+      "desktopRejected": "Masaüstü bu değişikliği kabul etmedi."
+    },
+    "worktreeActions": {
+      "removeHostFailed": "Ana makine kaldırılamadı. Lütfen yeniden deneyin."
+    },
+    "worktreeDelete": {
+      "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi."
     }
   },
   "navigation": {
@@ -3060,7 +3128,19 @@
     "groupProjects_one": "Grup · {{count}} proje",
     "groupProjects_other": "Grup · {{count}} proje",
     "groupSetupSkipped": "Bu grubun kurulumu o bilgisayarda henüz onaylanmadığı için kurulum çalışmadı.",
-    "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin."
+    "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin.",
+    "errors": {
+      "connectBeforeCreate": "Çalışma alanı oluşturmadan önce {{repo}} deposuna bağlanın.",
+      "sshConnectFailed": "SSH deposuna bağlanılamadı.",
+      "sshStateReadFailed": "SSH bağlantı durumu okunamadı.",
+      "chooseSetupScript": "Kurulum betiğinin çalıştırılıp çalıştırılmayacağını seçin.",
+      "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
+      "searchFailed": "Arama başarısız oldu",
+      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin."
+    },
+    "projectTargets": {
+      "hostsConfigured": "{{count}} ana makine yapılandırıldı"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -3949,7 +4029,8 @@
     "quickCommandLaunch": {
       "defaultLabel": "Hızlı komut",
       "editBeforeRunning": "Bu hızlı komutu çalıştırmadan önce düzenleyin",
-      "runFailed": "{{label}} çalıştırılamadı"
+      "runFailed": "{{label}} çalıştırılamadı",
+      "inserted": "{{label}} eklendi"
     },
     "quickCommandRow": {
       "copyCommand": "{{label}} komutunu kopyala",
@@ -4509,6 +4590,23 @@
       "multilineTrailingBreak": "Satır sonuyla bitiyor; bu, Enter tuşuna basabilir.",
       "multilineConfirmAction": "Yine de gönder",
       "unbracketedBlocked": "Gönderilmedi — göndermeden önce çok satırlı kaydı inceleyin"
+    },
+    "agentLaunch": {
+      "reservationTaken": "Ajan başlatılamadı. Yeniden deneyin.",
+      "startFailed": "Ajan başlatılamadı.",
+      "tabClosed": "Ajanın sekmesi kapatıldığı için ajan durduruldu.",
+      "unconfirmed": "Ajanın başladığı doğrulanamadı. Yeniden denemeden önce çalışma alanını kontrol edin."
+    },
+    "chatForkFeedback": {
+      "anchorChanged": "Bir sekme seçip yeniden deneyin.",
+      "desktopTabHidden": "{{agentName}} bir CLI oturumunda açıldı, ancak masaüstü sekmesi gösterilemedi. Yeniden denemeden önce ana makinedeki açık sekmeleri kontrol edin.",
+      "mayHaveOpened": "{{agentName}} açılmış olabilir. Yeniden denemeden önce yeniden bağlanın ve ana makinedeki açık sekmeleri kontrol edin.",
+      "openFailed": "{{agentName}} yeni bir CLI oturumunda açılamadı. Sohbet ve ana makine ayarlarını kontrol edip yeniden deneyin.",
+      "openFailedWithGuidance": "{{agentName}} yeni bir CLI oturumunda açılamadı. {{guidance}}",
+      "reconnectCheckTabs": "Yeniden denemeden önce yeniden bağlanın ve ana makinedeki açık sekmeleri kontrol edin.",
+      "runtimeIncompatible": "Sohbeti kendi ana makinesindeki yerel bir çalışma alanında açıp yeniden deneyin.",
+      "runtimeRepairRequired": "Ana makinedeki Proje Çalışma Zamanı ayarlarını gözden geçirin ve bu sohbet için yerel Windows yürütmesini geri yükleyip yeniden deneyin.",
+      "sourceUnavailable": "Sohbetin kayıtlı bir görüşmesi olduğundan emin olun; ana makinedeki ajan komutunu ve ayarlarını kontrol edip yeniden deneyin."
     }
   },
   "settings": {
@@ -4818,7 +4916,8 @@
       "details": "Ayrıntılar"
     },
     "commitMessageAi": {
-      "generateFailed": "Commit mesajı oluşturulamadı"
+      "generateFailed": "Commit mesajı oluşturulamadı",
+      "emptyMessage": "Commit mesajı oluşturulmadı"
     },
     "commitRunners": {
       "actionFailed": "Kaynak kontrolü işlemi gerçekleştirilemedi",
@@ -5011,7 +5110,8 @@
       "noUpstream": "Bir {{reviewLabel}} oluşturmadan önce commit'leri yayımlayın.",
       "notReady": "Bu branch henüz bir {{reviewLabel}} için hazır değil.",
       "unsupportedMergeRequests": "Bu repo için merge request oluşturma desteklenmiyor.",
-      "unsupportedPullRequests": "Bu repo için pull request oluşturma desteklenmiyor."
+      "unsupportedPullRequests": "Bu repo için pull request oluşturma desteklenmiyor.",
+      "emptyDescription": "Pull request açıklaması oluşturulmadı"
     },
     "prLink": {
       "updatePullRequestFailed": "Bağlı pull request güncellenemedi",
@@ -5295,6 +5395,17 @@
       "unstageAll": "Tümünü stage'den çıkar",
       "onThisBranch": "Bu branch'te: {{count}}",
       "versusBase": "{{base}} ile karşılaştır"
+    },
+    "diff": {
+      "truncatedPreview": "... mobil önizleme için diff kısaltıldı ..."
+    },
+    "reviewErrors": {
+      "failedToLoadJobLog": "İş günlüğü yüklenemedi",
+      "requestFailed": "İstek başarısız oldu",
+      "unableToLoadPrDetails": "Pull request ayrıntıları yüklenemedi.",
+      "connectionChanged": "Orca sunucu bağlantısı değişti. Yeniden deneyin.",
+      "targetCheckTimedOut": "Yürütücü Orca sunucusu doğrulanırken zaman aşımına uğradı.",
+      "desktopUpdateRequired": "Bu öğeyi düzenlemek veya depo seçeneklerini yüklemek için Orca masaüstünü güncelleyin."
     }
   },
   "tasks": {
@@ -5387,7 +5498,37 @@
       "mergePullRequest": "Pull request'i merge et",
       "copyLink": "Bağlantıyı kopyala",
       "startWorkspace": "Çalışma alanını başlat",
-      "moreActions": "Diğer işlemler"
+      "moreActions": "Diğer işlemler",
+      "addCommentFailed": "Yorum eklenemedi",
+      "addLinearCommentFailed": "Linear yorumu eklenemedi",
+      "addReviewCommentFailed": "İnceleme yorumu eklenemedi",
+      "copyLinkFailed": "Bağlantı kopyalanamadı",
+      "copyTextFailed": "Metin kopyalanamadı",
+      "createLinearSubIssueFailed": "Linear alt sorunu oluşturulamadı",
+      "createSubIssueFailed": "Alt sorun oluşturulamadı",
+      "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
+      "linearSubIssueNotFound": "Alt sorun bulunamadı",
+      "loadAssigneesFailed": "Atanan kişiler yüklenemedi",
+      "loadFileContentsFailed": "Dosya içerikleri yüklenemedi",
+      "loadFileContentsUnavailable": "Bu pull request için dosya içerikleri yüklenemiyor.",
+      "loadLabelsFailed": "Etiketler yüklenemedi",
+      "loadLinearSubIssueFailed": "Linear alt sorunu yüklenemedi",
+      "mergeFailed": "Birleştirme başarısız oldu",
+      "missingPrHeadSha": "PR head SHA olmadan yorum yapılamıyor.",
+      "refreshChecksFailed": "Kontroller yenilenemedi",
+      "reopenThreadFailed": "Konuşma dizisi yeniden açılamadı",
+      "replyFailed": "Yanıtlanamadı",
+      "requestReviewersFailed": "İnceleyenler istenemedi",
+      "rerunChecksFailed": "Kontroller yeniden çalıştırılamadı",
+      "resolveThreadFailed": "Konuşma dizisi çözümlenemedi",
+      "syncViewedStateFailed": "Görüntülenme durumu GitHub ile senkronize edilemedi.",
+      "syncViewedStateUnavailable": "Bu pull request için görüntülenme durumu senkronize edilemiyor.",
+      "updateGitHubIssueFailed": "GitHub sorunu güncellenemedi",
+      "updateGitHubPullRequestFailed": "GitHub pull request güncellenemedi",
+      "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
+      "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
+      "updateReviewThreadFailed": "İnceleme konuşma dizisi güncellenemedi",
+      "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi"
     },
     "itemDetailContent": {
       "checks": "Kontroller",
@@ -5841,7 +5982,8 @@
       "storageHint": "Belirtecin bu ana bilgisayarda saklanır, işletim sistemi destekliyorsa şifrelenir.",
       "createToken": "API belirteci oluştur",
       "failed": "Bağlantı başarısız",
-      "serverNeedsUpdate": "Bu sunucunun önce Orca güncellemesi alması gerekiyor. Bunun yerine Jira’yı Orca masaüstünden bağla."
+      "serverNeedsUpdate": "Bu sunucunun önce Orca güncellemesi alması gerekiyor. Bunun yerine Jira’yı Orca masaüstünden bağla.",
+      "updateHost": "Mobilde Jira’ya göz atmak için bu ana makinede Orca’yı güncelleyin."
     },
     "github": {
       "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",
@@ -5850,6 +5992,87 @@
     "trackerAccount": {
       "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
       "destinationUnconfirmed": "Bu hesabı hangi bilgisayarın kaydedeceği doğrulanamadı. Yeniden bağlan, sonra tekrar dene."
+    },
+    "commentSend": {
+      "failed": "Gönderilemedi. Tekrar göndermeyi deneyin.",
+      "unconfirmed": "Doğrulanamadı. Tekrar göndermeden önce konuşma dizisini kontrol edin."
+    },
+    "itemDetail": {
+      "loadFailed": "Ayrıntılar yüklenemedi",
+      "notFound": "Ayrıntılar bulunamadı"
+    },
+    "listErrors": {
+      "connectJiraFailed": "Jira’ya bağlanılamadı",
+      "connectLinearFailed": "Linear’a bağlanılamadı",
+      "createLinearIssueFailed": "Linear sorunu oluşturulamadı",
+      "createProviderIssueFailed": "{{provider}} sorunu oluşturulamadı",
+      "createTaskFailed": "Görev oluşturulamadı",
+      "loadGitLabTasksFailed": "GitLab görevleri yüklenemedi",
+      "loadGitHubTasksFailed": "GitHub görevleri yüklenemedi",
+      "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
+      "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
+      "loadTasksFailed": "Görevler yüklenemedi",
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
+    },
+    "projectBoard": {
+      "addProjectFailed": "Proje eklenemedi.",
+      "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin deposunu Orca’ya ekleyin.",
+      "commentNotDeletableOnMobile": "Bu proje yorumu mobilden silinemez.",
+      "commentNotEditableOnMobile": "Bu proje yorumu mobilden düzenlenemez.",
+      "deleteCommentFailed": "Yorum silinemedi",
+      "editCommentFailed": "Yorum düzenlenemedi",
+      "expectedProjectUrlOrOwnerNumber": "Bir proje URL’si veya sahip/numara bekleniyordu.",
+      "issueTypeNotEditableOnMobile": "Bu proje sorun türü mobilden düzenlenemez.",
+      "itemNotEditableOnMobile": "Bu proje öğesi mobilden düzenlenemez.",
+      "loadIssueTypesFailed": "Sorun türleri yüklenemedi",
+      "loadProjectViewFailed": "Proje görünümü yüklenemedi",
+      "mergePullRequestFailed": "Pull request birleştirilemedi",
+      "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
+      "selectProjectFailed": "Proje seçilemedi",
+      "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
+      "updateGitHubStatusFailed": "GitHub durumu güncellenemedi",
+      "updateIssueTypeFailed": "Sorun türü güncellenemedi",
+      "updateItemFailed": "Öğe güncellenemedi",
+      "updateProjectFieldFailed": "Proje alanı güncellenemedi",
+      "updateStatusFailed": "Durum güncellenemedi"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "Sparse ön ayarları yüklenemedi.",
+      "saveSparsePresetFailed": "Sparse ön ayarı kaydedilemedi.",
+      "searchBranchesFailed": "Branch’ler aranamadı."
+    },
+    "hostedReview": {
+      "priorityUrgent": "Acil",
+      "noReviewers": "İnceleyen yok",
+      "unknownHead": "bilinmeyen head",
+      "base": "temel",
+      "closePullRequestTitle": "Pull Request’i Kapat",
+      "closePrConfirm": "PR #{{number}} kapatılsın mı?",
+      "closePrLabel": "PR’yi Kapat",
+      "reopenPullRequestTitle": "Pull Request’i Yeniden Aç",
+      "reopenPrConfirm": "PR #{{number}} yeniden açılsın mı?",
+      "reopenPrLabel": "PR’yi Yeniden Aç",
+      "closeMergeRequestTitle": "Merge Request’i Kapat",
+      "closeMrConfirm": "MR #{{number}} kapatılsın mı?",
+      "closeMrLabel": "MR’yi Kapat",
+      "reopenMergeRequestTitle": "Merge Request’i Yeniden Aç",
+      "reopenMrConfirm": "MR #{{number}} yeniden açılsın mı?",
+      "reopenMrLabel": "MR’yi Yeniden Aç",
+      "closeIssueTitle": "Sorunu Kapat",
+      "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
+      "reopenIssueTitle": "Sorunu Yeniden Aç",
+      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
+    },
+    "jiraFilters": {
+      "reported": "Bildirilen"
+    },
+    "repositories": {
+      "count_one": "{{count}} depo",
+      "count_other": "{{count}} depo",
+      "partialLoadFailed_one": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
+      "partialLoadFailed_other": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
+      "localHooks": "yerel kancalar",
+      "repositoryHooks": "depo kancaları"
     }
   },
   "terminal": {
@@ -6014,6 +6237,10 @@
     },
     "terminalKeyRail": {
       "ctrlC": "Ctrl+C"
+    },
+    "bridge": {
+      "envelopeUngranted": "bu uygulama sürümü ek istek alanları gönderemez; Orca uygulamasını güncelleyin",
+      "requestOversized": "Bu işlem Orca’ya ulaşmak için tek seferde fazla veri gönderiyor. Daha az dosyayla deneyin."
     }
   },
   "automations": {
@@ -9055,7 +9282,12 @@
       "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
-    "newAgentChatUnavailable": "Kullanılamıyor"
+    "newAgentChatUnavailable": "Kullanılamıyor",
+    "sharedAgents": {
+      "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
+      "unshared": "Bu ajan artık paylaşılmıyor.",
+      "notSent": "Gönderilemedi; yeniden deneyin."
+    }
   },
   "sidebar": {
     "cardSlot": {
@@ -9353,6 +9585,11 @@
       "openInBrowser": "Tarayıcıda aç",
       "copied": "URL kopyalandı",
       "copyUrl": "Görsel URL'sini kopyala"
+    }
+  },
+  "hosts": {
+    "endpointLabel": {
+      "unknown": "Bilinmeyen uç nokta"
     }
   }
 }
