@@ -94,7 +94,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     provider: 'claude' | 'codex',
     options: { notWithinMs?: number } = {}
   ): boolean {
-    if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
+    if (
+      provider === 'claude' ? !this.isClaudeOAuthUsageEnabled() : this.isUsagePollingPaused('codex')
+    ) {
       return false
     }
     const limits = this.usageReading(provider)
@@ -130,11 +132,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return true
   }
 
-  private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
-    await fetch
-    return this.getState()
-  }
-
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchGrokOnly({ force: true }))
   refreshKimi = (): Promise<RateLimitState> =>
@@ -147,6 +144,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
+
   refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
     this.refreshAndRead(
       this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
@@ -232,7 +230,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       this.clearAccountObservationState('codex')
     }
     this.providerUsageGate.clearSuspendedReading('codex')
-    if (!explicit && !this.isProviderUsageEnabled('codex')) {
+    if (!this.canReadProviderUsage('codex', explicit)) {
       this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
       return this.getState()
     }

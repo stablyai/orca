@@ -115,10 +115,15 @@ export function createProviderAccountServices(
   )
   store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
+    if (updates.codexUsagePollingEnabled === false) {
+      rateLimits.discardPausedCodexUsage()
+    }
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
       'codexManagedAccounts' in updates ||
+      'codexUsagePollingEnabled' in updates ||
+      'antigravityUsagePollingEnabled' in updates ||
       'geminiCliOAuthEnabled' in updates
     ) {
       rateLimits.reconcileProviderUsage()

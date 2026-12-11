@@ -8,7 +8,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     signal: AbortSignal,
     options?: { allowDisabled?: boolean }
   ): Promise<void> {
-    if (signal.aborted) {
+    if (signal.aborted || this.isUsagePollingPaused('codex')) {
       return
     }
     const allowDisabled = options?.allowDisabled === true
@@ -17,7 +17,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
     const codexProviderSignal = this.providerUsageAbortSignal('codex')
-    const codexSignal = allowDisabled ? signal : AbortSignal.any([signal, codexProviderSignal])
+    const codexSignal = AbortSignal.any([signal, codexProviderSignal])
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
     const codexHome = await this.resolveCodexHome(codexTarget)
@@ -33,7 +33,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       }
       return
     }
-    if (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex'))) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
     const codexHomePath = codexHome.homePath
@@ -46,10 +46,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
 
     await this.watchHostCredential('codex', codexTarget.runtime, codexHomePath, codexSignal)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
-    ) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
     const missingWslCodexHome = codexHomePath
@@ -77,18 +74,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       status: 'error'
     }))
 
-    if (
-      signal.aborted ||
-      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
-    ) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
 
     const latestCodexHome = await this.resolveCodexHome(codexTarget)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
-    ) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
     if (latestCodexHome.skip && codexGeneration === this.codexFetchGeneration) {

@@ -16,7 +16,10 @@ import {
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   claudeOAuthUsageDisabledResult,
   isClaudeNonSubscriptionUsage
@@ -85,6 +88,26 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
   }
 
+  protected async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
+    await fetch
+    return this.getState()
+  }
+
+  discardPausedCodexUsage(): void {
+    this.inactiveCodexAccountsGeneration += 1
+    this.inactiveCodexCache.clear()
+    this.inactiveCodexFetching.clear()
+  }
+
+  protected isUsagePollingPaused(provider: 'codex' | 'antigravity'): boolean {
+    return this.getProviderUsagePolicy(provider) === 'polling-paused'
+  }
+
+  protected canReadProviderUsage(provider: GatedUsageProvider, explicit: boolean): boolean {
+    const policy = this.getProviderUsagePolicy(provider)
+    return policy !== 'polling-paused' && (explicit || policy !== 'disabled')
+  }
+
   protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
     return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
   }
@@ -93,7 +116,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
   }
 
-  protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
+  providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
     return this.providerUsageGate.signal(provider)
   }
 

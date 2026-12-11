@@ -17,7 +17,7 @@ import {
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
-import { matchesSettingsSearch } from '../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
@@ -41,6 +41,7 @@ import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
+import { ProviderUsagePollingSetting } from './usage/ProviderUsagePollingSetting'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
@@ -302,10 +303,10 @@ export function AccountsPane({
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
   const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
-  const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
+  const matches = (entries: SettingsSearchEntry[]): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
-    entries: ReturnType<typeof getAccountsLocationSearchEntries>,
+    entries: SettingsSearchEntry[],
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
@@ -336,7 +337,14 @@ export function AccountsPane({
         target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
         label={accountRuntimeSentenceLabel}
         ownerPlatform={accountOwnerPlatform}
-      />
+      >
+        <ProviderUsagePollingSetting
+          provider="antigravity"
+          accountOwner={model.accountOwner}
+          settings={model.settings}
+          updateSettingsOrThrow={model.updateSettingsOrThrow}
+        />
+      </AntigravityAccountsSection>
     ) : null,
     // A paired web client can't change its server's setting yet.
     !isWebClientLocation()

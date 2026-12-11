@@ -91,12 +91,13 @@ export class ProviderUsageGate {
   }
 
   isEnabled(provider: GatedUsageProvider, hasPairedViewer: boolean): boolean {
-    return this.getPolicy(provider, hasPairedViewer) !== 'disabled'
+    const policy = this.getPolicy(provider, hasPairedViewer)
+    return policy !== 'disabled' && policy !== 'polling-paused'
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
     const policy = this.getPolicy(provider, hasPairedViewer)
-    if (policy === 'disabled') {
+    if (policy === 'disabled' || policy === 'polling-paused') {
       return false
     }
     if (
@@ -238,9 +239,13 @@ export class ProviderUsageGate {
       const policy = this.getPolicy(provider, hasPairedViewer)
       const previousPolicy = this.recordPolicyTransition(provider, policy)
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)
-      if (policy === 'disabled') {
-        if (previousPolicy !== 'disabled') {
-          this.suspendReading(provider, state[slot])
+      if (policy === 'disabled' || policy === 'polling-paused') {
+        if (previousPolicy !== policy) {
+          if (policy === 'polling-paused') {
+            this.clearSuspendedReading(provider)
+          } else {
+            this.suspendReading(provider, state[slot])
+          }
           this.abort(provider)
           onDisabled(provider)
           if (state[slot] !== disabledSnapshot) {
@@ -250,7 +255,9 @@ export class ProviderUsageGate {
         }
         continue
       }
-      if (provider === 'antigravity' && previousPolicy === 'disabled') {
+      if (previousPolicy === 'polling-paused') {
+        markReEnabled(provider)
+      } else if (provider === 'antigravity' && previousPolicy === 'disabled') {
         antigravityReEnabled = true
       }
       if (policy === 'configured-only' && previousPolicy === 'enabled') {

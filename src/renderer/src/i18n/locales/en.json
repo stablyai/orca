@@ -27235,6 +27235,10 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "usagePolling": {
+      "description": "Check quota with the signed-in account. Turning this off stops quota checks and may limit automatic account switching.",
+      "saveFailed": "Could not save usage polling"
+    },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
@@ -27250,6 +27254,7 @@
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
     },
     "antigravity": {
+      "usagePolling": { "title": "Antigravity usage polling" },
       "chatCancel": "Cancel",
       "chatCopyLink": "Copy sign-in link",
       "chatCopyFailed": "Could not copy the link.",
@@ -27471,6 +27476,7 @@
       "personalOrganization": "Personal"
     },
     "codex": {
+      "usagePolling": { "title": "Codex usage polling" },
       "signInAgain": "Sign in again",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
