@@ -80,15 +80,13 @@ export function UsageChartGrid({
 
 /** Chart frame with axes and no data, so an agent without a reading keeps the selected chart view. */
 export function UsageEmptyChart({
-  wide = false,
   pulse = false,
   ariaLabel
 }: {
-  wide?: boolean
   pulse?: boolean
   ariaLabel: string
 }): React.JSX.Element {
-  const vbW = wide ? 430 : 220
+  const vbW = 400
   const yOf = (pct: number): number => PAD_T + (1 - pct / 100) * PLOT_H
   return (
     <svg
@@ -96,7 +94,7 @@ export function UsageEmptyChart({
       role="img"
       aria-label={ariaLabel}
       className={cn(
-        'block h-[120px] w-full select-none overflow-visible',
+        'block h-[150px] w-full select-none overflow-visible',
         pulse && 'animate-pulse motion-reduce:animate-none'
       )}
     >
