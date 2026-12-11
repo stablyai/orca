@@ -189,21 +189,29 @@ function useNativeViewportHold(
     if (IS_WEB) {
       return NO_VIEWPORT_HOLD
     }
-    const settle =
-      (flag: { current: boolean }, moving: boolean) =>
-      (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
-        flag.current = moving
-        offset.current = event.nativeEvent.contentOffset.y
-      }
+    // Each handler writes its own ref: handing a ref to a helper during render makes the React Compiler skip this hook.
+    const track = (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+      offset.current = event.nativeEvent.contentOffset.y
+    }
     return {
       scrollEventThrottle: 32,
-      onScroll: (event) => {
-        offset.current = event.nativeEvent.contentOffset.y
+      onScroll: track,
+      onScrollBeginDrag: (event) => {
+        dragging.current = true
+        track(event)
       },
-      onScrollBeginDrag: settle(dragging, true),
-      onScrollEndDrag: settle(dragging, false),
-      onMomentumScrollBegin: settle(coasting, true),
-      onMomentumScrollEnd: settle(coasting, false),
+      onScrollEndDrag: (event) => {
+        dragging.current = false
+        track(event)
+      },
+      onMomentumScrollBegin: (event) => {
+        coasting.current = true
+        track(event)
+      },
+      onMomentumScrollEnd: (event) => {
+        coasting.current = false
+        track(event)
+      },
       onLayout: (event) => {
         const next = event.nativeEvent.layout.height
         const prev = height.current
