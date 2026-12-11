@@ -223,7 +223,11 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/remote-runtime/remote-runtime-client-capabilities.ts',
   // An older app opening a newer orchestration database (orchestration-delivery-downgrade).
   'src/main/runtime/orchestration/db/',
-  'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew'
+  'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew',
+  // Layout frames and layout.apply wire compatibility against the latest release (check-wire-samples-with-release).
+  'config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs',
+  'src/shared/workspace-layout/',
+  'src/shared/rpc-contract/workspace-layout/'
 ]
 
 const MANAGED_HOOK_PREFIXES = [
