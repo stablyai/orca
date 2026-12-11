@@ -36,6 +36,7 @@ import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
 import {
   parseWritableItemLink,
+  resolveBotItemSetChat,
   resolveItem,
   writeResult,
   writerOf
@@ -64,12 +65,22 @@ const SET = defineMethod({
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
     const closing = status === 'done' || status === 'canceled'
-    if (params.files?.length || expectedVersion !== undefined || closing) {
-      // Refuse stale/invalid writes before admitting files or calling GitHub. The transaction checks again.
-      assertBotItemSetInput({ ...params, comment, ask })
+    if (
+      params.files?.length ||
+      expectedVersion !== undefined ||
+      params.chat !== undefined ||
+      closing
+    ) {
+      // Refuse stale/invalid writes before admitting files, resolving chats, or calling GitHub.
+      const { chat: _rawChat, ...setFields } = params
+      assertBotItemSetInput({ ...setFields, comment, ask })
       assertBotItemOwnerWrite(item, writer.actor, status)
       assertBotItemVersion(item, expectedVersion)
     }
+    const chat =
+      params.chat !== undefined
+        ? await resolveBotItemSetChat(context, writer, params.chat)
+        : undefined
     const closeGuard = closing
       ? await checkBotItemCloseGuard({ context, writer, item, to: status, note, reason, force })
       : {}
@@ -105,6 +116,7 @@ const SET = defineMethod({
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
+      chat,
       title,
       description,
       doneMeans,
@@ -125,9 +137,12 @@ const SET = defineMethod({
     const outcome = await store.set(item.uid, defined, writer.actor)
     const result = await writeResult(context, outcome, writer)
     if (closing && !outcome.unchanged) {
-      void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
-        (error: unknown) => console.warn('[bots] could not close finished task chat', error)
-      )
+      void closeFinishedBotChat(
+        context.runtime,
+        item.ownerBotId,
+        result.item.chat.id,
+        'task'
+      ).catch((error: unknown) => console.warn('[bots] could not close finished task chat', error))
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const advice =

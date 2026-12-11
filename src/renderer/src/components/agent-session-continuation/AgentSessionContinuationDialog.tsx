@@ -233,6 +233,9 @@ export function AgentSessionContinuationDialog({
           )
         : {}),
       launchSource: request.launchSource,
+      ...(request.source.sourceSessionId
+        ? { continuedFrom: { sessionId: request.source.sourceSessionId } }
+        : {}),
       ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
       signal
     })

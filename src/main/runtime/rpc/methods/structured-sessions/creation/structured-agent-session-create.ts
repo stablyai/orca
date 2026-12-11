@@ -18,8 +18,10 @@ import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
 } from '../../../../../../shared/agent-session/agent-session-wire'
-import { attachFingerprintFields } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
-import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
+import {
+  attachFingerprintFields,
+  type AgentSessionAttachParams
+} from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type {
@@ -65,6 +67,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   caller: StructuredAgentSessionCaller
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
+  continuedFrom?: AgentSessionAttachParams['continuedFrom']
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
   /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
   optionsMode?: 'replace-model-selection'
@@ -103,10 +106,11 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
+  const { continuedFrom, envelope } = args
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
-    sessionId: args.envelope.sessionId,
-    fields: attachFingerprintFields({ ...resolved, envelope: args.envelope })
+    sessionId: envelope.sessionId,
+    fields: attachFingerprintFields({ ...resolved, continuedFrom, envelope })
   })
   host ??= await args.ensureHost()
   const priorOperation =
@@ -149,6 +153,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     attachParams: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
+      ...(args.continuedFrom ? { continuedFrom: args.continuedFrom } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
@@ -195,20 +200,21 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
+  const hostOpts = {
+    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
+    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {})
+  }
   if (prepared.atRest) {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...prepared.atRest,
-      ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
-      ...(prepared.hostLaunchDirectory
-        ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
-        : {}),
+      ...hostOpts,
       ...(tab
         ? {
             // A chat closed while it was being made gets no tab to show before main closes it.
             publishTab: () => {
-              const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
+              const { envelope, surfaceTabId } = prepared.attachParams
+              const { sessionId } = envelope
+              const tableId = surfaceTabId ?? structuredAgentSessionTabId(sessionId)
               args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
               if (
                 ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -223,19 +229,14 @@ export async function commitStructuredAgentSessionCreate(args: {
                 agent: tab.agent,
                 activate: args.activate,
                 ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
+                ...(surfaceTabId ? { tabId: surfaceTabId } : {})
               })
             }
           }
         : {})
     })
   }
-  const result = await prepared.host.attach(args.caller, prepared.attachParams, {
-    ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
-    ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})
-  })
+  const result = await prepared.host.attach(args.caller, prepared.attachParams, hostOpts)
   if (!result.ok || !prepared.tab) {
     return result
   }
@@ -326,6 +327,5 @@ export async function createStructuredAgentSessionForWorktree(args: {
     return { ok: false, refusal: prepared.refusal }
   }
   assertAgentPromptRequestActive(args.signal)
-  // Commit reads only its own fields from the rest.
   return commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
 }

@@ -11,6 +11,7 @@ export type AgentSessionContinuationContextMode = 'focused' | 'full'
 export type AgentSessionContinuationSource = {
   sourceAgent: TuiAgent | null
   sourceKind?: 'chat'
+  sourceSessionId?: string
   capturedText: string
   sourceLabel?: string | null
   sourceTitle?: string | null

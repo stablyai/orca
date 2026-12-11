@@ -102,6 +102,7 @@ function openAgentInNewTab(
     ...(args.chatSessionOptions !== undefined
       ? { chatLaunchOptions: args.chatSessionOptions }
       : {}),
+    ...(args.continuedFrom ? { continuedFrom: args.continuedFrom } : {}),
     onPromptDelivered,
     ...(args.promptKeptByCaller ? { promptKeptByCaller: true as const } : {})
   })

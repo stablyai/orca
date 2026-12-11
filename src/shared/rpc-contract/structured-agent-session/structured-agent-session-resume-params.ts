@@ -23,10 +23,14 @@ export const ForkSource = lazyZodSchema(() =>
   z.object({ sessionId: SessionId, throughItemId: Identifier('Invalid fork item id') }).strict()
 )
 
-/** A chat starts fresh, resumes a provider conversation, or forks a native chat. */
+/** Cross-model handoff lineage; gate strict creates on agentSession.create.continued-from.v1. */
+export const ContinuedFromSource = lazyZodSchema(() => z.object({ sessionId: SessionId }).strict())
+
+/** A chat starts fresh, resumes a provider conversation, forks, or continues from a prior chat. */
 export const SOURCE_FIELDS = {
   resumeFrom: ResumeSource.optional(),
-  forkFrom: ForkSource.optional()
+  forkFrom: ForkSource.optional(),
+  continuedFrom: ContinuedFromSource.optional()
 }
 
 /** createSupport's resume question, sent only to hosts advertising

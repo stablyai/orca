@@ -129,6 +129,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         structuredAgentCliSourceEvidence: ctx.structuredAgentCliSourceEvidence,
         ...(params.resumeFrom ? { resumeFrom: params.resumeFrom } : {}),
         ...(params.forkFrom ? { forkFrom: params.forkFrom } : {}),
+        ...(params.continuedFrom ? { continuedFrom: params.continuedFrom } : {}),
         ...(params.tabId ? { tabId: params.tabId } : {}),
         ...(params.optionsMode ? { optionsMode: params.optionsMode } : {}),
         ...(params.options ? { options: params.options } : {}),

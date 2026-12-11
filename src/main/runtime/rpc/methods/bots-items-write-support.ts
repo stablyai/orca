@@ -17,7 +17,10 @@ import { botNotFound } from '../../../bots/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import type { BotItemRecord, BotItemSource } from '../../../bots/bot-items-schema'
+import { isBotOwnChat } from '../../../bots/bot-own-chat'
+import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
@@ -111,6 +114,38 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
     throw new BotItemError('invalid_argument', botNotFound(name, bots).message)
   }
   return bot
+}
+
+/** Resolves `--chat <id|here>` for `bots.items.set`: strictly one of the writer bot's own chats. */
+export async function resolveBotItemSetChat(
+  context: Pick<RpcContext, 'runtime'>,
+  writer: BotItemWriter,
+  requestedChat: string
+): Promise<{ chatId: string; source: BotItemSource; ownerBotName: string | null }> {
+  const trimmed = requestedChat.trim()
+  if (!trimmed) {
+    throw new BotItemError('invalid_argument', '--chat needs a chat id or `here`.')
+  }
+  const ownerBotName = writer.bot.name ?? null
+  if (trimmed.toLowerCase() === 'here') {
+    return { chatId: writer.actor.chatId, source: writer.source, ownerBotName }
+  }
+  const { runtime } = context
+  const raw = await botChatAddress(runtime, `bot:${writer.bot.id}`, trimmed)
+  const sid = raw.replace(/^orca_session_id:/, '')
+  const recordStore = readAgentSessionRecordStore()
+  const rec = recordStore?.getRecord(sid)
+  if (!recordStore || !rec || !isBotOwnChat(rec, runtime.getOrchestrationDb(), recordStore)) {
+    throw new BotItemError(
+      'invalid_argument',
+      'Items can only be moved to a bot chat, never an ephemeral worker.'
+    )
+  }
+  const { botItems } = runtime
+  const root = (id: string) => botItems.chatRootOf(id)
+  const chatId = root(sid)
+  const source = botItems.chatSource(writer.bot, chatId, root, botItems.chatTitleOf(chatId))
+  return { chatId, source, ownerBotName }
 }
 
 /** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a

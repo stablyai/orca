@@ -135,6 +135,7 @@ export function useNativeChatHandOff({
     const transcriptPath = saved ? context.transcriptPath : undefined
     const source = {
       sourceKind: 'chat' as const,
+      sourceSessionId: pane.sessionId,
       sourceAgent: pane.agent,
       sourceTitle:
         structuredChatDisplayName(

@@ -1,6 +1,7 @@
 import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {
+  StructuredAgentSessionContinuedFrom,
   StructuredAgentSessionCreateParams,
   StructuredAgentSessionFirstMessage,
   StructuredAgentSessionForkSource,
@@ -43,7 +44,9 @@ export type StructuredAgentSessionLaunchIntent = {
   sendSkillsSupport?: boolean
   createMessageSupport?: boolean
   createPrepared?: true
-  prepareCreate?: (hostTakesExplicitOptions: boolean) => void
+  /** Kept off `params` until host capability proves strict `agentSession.create` accepts it. */
+  continuedFrom?: StructuredAgentSessionContinuedFrom
+  prepareCreate?: (hostTakesExplicitOptions: boolean, hostTakesContinuedFrom?: boolean) => void
   beforeCreate?: () => boolean
   createAfter?: Promise<StructuredAgentSessionCreateGate>
   surfaceAddress?: StructuredLaunchSurfaceAddress
@@ -183,6 +186,7 @@ export function retryStructuredAgentSessionLaunchIntent(
       intent.params.forkFrom,
       intent.params.tabId
     ),
+    ...(intent.continuedFrom ? { continuedFrom: intent.continuedFrom } : {}),
     forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal,
     explicitLaunchOptions: intent.explicitLaunchOptions
   }
@@ -198,6 +202,8 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   expectedRuntimeFence: number | null
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
+  continuedFrom?: StructuredAgentSessionContinuedFrom
+  requestedContinuedFrom?: StructuredAgentSessionContinuedFrom
   /** The chat tab's id the recorded create carries, when it names one. */
   tabId?: string
   /** A paired server's seed, kept with the launch so a reload shows what create runs. */
@@ -228,11 +234,15 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       agent: args.agent,
       ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
       ...(args.forkFrom ? { forkFrom: args.forkFrom } : {}),
+      ...(args.continuedFrom ? { continuedFrom: args.continuedFrom } : {}),
       ...(args.tabId ? { tabId: args.tabId } : {}),
       ...(args.firstMessage ? { firstMessage: args.firstMessage } : {}),
       ...(args.optionsMode ? { optionsMode: args.optionsMode } : {}),
       ...(args.options ? { options: args.options } : {})
     },
+    ...((args.requestedContinuedFrom ?? args.continuedFrom)
+      ? { continuedFrom: args.requestedContinuedFrom ?? args.continuedFrom }
+      : {}),
     ...(args.createMessageSupport === undefined
       ? {}
       : { createMessageSupport: args.createMessageSupport }),

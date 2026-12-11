@@ -38,7 +38,8 @@ import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-sess
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
 export function prepareStructuredLaunchCreateMessage(
   state: StructuredLaunchState,
-  hostTakesExplicitOptions: boolean
+  hostTakesExplicitOptions: boolean,
+  hostTakesContinuedFrom = false
 ): void {
   const { intent } = state
   if (intent.createPrepared) {
@@ -47,6 +48,7 @@ export function prepareStructuredLaunchCreateMessage(
   if (!hostTakesExplicitOptions) {
     omitStructuredLaunchPermissionMode(state)
   }
+  const continuedFrom = hostTakesContinuedFrom ? intent.continuedFrom : undefined
   // Options without a model overlay the host's remembered model selection.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
     !intent.params.forkFrom &&
@@ -55,6 +57,19 @@ export function prepareStructuredLaunchCreateMessage(
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
+    if (continuedFrom) {
+      const nextParams = { ...intent.params, continuedFrom }
+      intent.params = {
+        ...nextParams,
+        envelope: {
+          ...nextParams.envelope,
+          payloadFingerprint: structuredAgentSessionCreateFingerprint({
+            sessionId: intent.sessionId,
+            ...nextParams
+          })
+        }
+      }
+    }
     prepareLegacyStructuredLaunchPrompts(intent.sessionId)
     intent.createPrepared = true
     notifyStructuredLaunchListeners(intent.sessionId)
@@ -81,6 +96,7 @@ export function prepareStructuredLaunchCreateMessage(
       : requested
   const params = {
     ...intent.params,
+    ...(continuedFrom ? { continuedFrom } : {}),
     ...(firstMessage
       ? { firstMessage: { ...firstMessage, ...(selection !== undefined ? { selection } : {}) } }
       : {}),
@@ -219,8 +235,8 @@ export function publishWithHeldOptions(
   state: StructuredLaunchState,
   created: Promise<StructuredAgentLaunchReceipt>
 ): Promise<StructuredAgentLaunchReceipt> {
-  state.intent.prepareCreate = (hostTakesExplicitOptions) =>
-    prepareStructuredLaunchCreateMessage(state, hostTakesExplicitOptions)
+  state.intent.prepareCreate = (hostTakesExplicitOptions, hostTakesContinuedFrom) =>
+    prepareStructuredLaunchCreateMessage(state, hostTakesExplicitOptions, hostTakesContinuedFrom)
   const publishing: Promise<StructuredAgentLaunchReceipt> = created
     .then((receipt) =>
       state.promise === publishing

@@ -13,11 +13,18 @@ import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/sess
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 import { isBotBackgroundRun } from './bot-background-run-records'
+import {
+  buildSideChatHandoverNotice,
+  findUniqueBotContinuationSuccessor,
+  readHandoverOpenItems,
+  rebindItemsToContinuationSuccessor,
+  retargetHandedOverAutomations,
+  type BotChatContinuationSuccessor
+} from './bot-chat-continuation-successor'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { BotItemRecord } from './bot-items-schema'
 import { botOfSession } from './bot-session-tabs'
 import {
-  clipTitle,
   readSideChatRuns,
   sideChatBoundAutomations,
   sideChatOwesNoRunsOrAutomations,
@@ -78,40 +85,11 @@ export function prepareClosingBotSideChatHandover(
       : handOverBotChatToHome(full, bot, opts)
 }
 
-async function retargetAutos(
-  rt: OrcaRuntimeService,
-  autos: ReturnType<NonNullable<OrcaRuntimeService['listAutomations']>>,
-  homeOf: BotHomeOf
-) {
-  const targets = autos.filter((a) => Boolean(a.bot?.chat))
-  if (!targets.length) {
-    return
-  }
-  const home = homeOf === 'owner' ? undefined : homeOf.accountId
-  const clearBotChat = home ? ({ home } as const) : true
-  if (rt.updateAutomations) {
-    const results = await rt
-      .updateAutomations(targets.map((a) => ({ id: a.id, updates: { clearBotChat } })))
-      .catch((e: unknown) => {
-        console.warn('[bots] retarget batch failed', e)
-        return []
-      })
-    for (const r of results) {
-      if ('error' in r) {
-        console.warn('[bots] retarget failed', r.id, r.error)
-      }
-    }
-    return
-  }
-  for (const a of targets) {
-    if (a.bot?.chat && rt.updateAutomation) {
-      const { chat: _drop, ...rest } = a.bot
-      const bot = !rest.home && home ? { ...rest, home } : rest
-      await rt
-        .updateAutomation(a.id, { bot })
-        .catch((e: unknown) => console.warn('[bots] retarget failed', a.id, e))
-    }
-  }
+export type BotSideChatHandoverResult = {
+  handedOver: boolean
+  targetSessionId: OrcaSessionId | null
+  notified: boolean
+  itemsRebindFailed?: true
 }
 
 export async function handOverBotChatToHome(
@@ -125,7 +103,7 @@ export async function handOverBotChatToHome(
     targetSessionId?: string
     homeOf?: BotHomeOf
   }
-) {
+): Promise<BotSideChatHandoverResult> {
   try {
     const raw = input.chatId ? [...input.sessionIds, input.chatId] : input.sessionIds
     const fromIds = [
@@ -164,8 +142,11 @@ export async function handOverBotChatToHome(
       return resolvedHome
     }
     let target = toOrcaId(tgt)
+    let successor: BotChatContinuationSuccessor | null = null
     let runs: SideChatRuns
     let handedOver = false
+    let itemsRebindFailed = false
+    let itemsReboundCount = 0
     let items: BotItemRecord[] = []
     let totalItems = 0
     if (isRep && target) {
@@ -175,31 +156,47 @@ export async function handOverBotChatToHome(
       }
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
-      const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
       const chatIds = [...matchIds]
-      const listed = await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
+      const lookup = !isRep
+        ? await readHandoverOpenItems(rt, bot.id, chatIds, LIMIT)
+        : { store: null, items: [], total: 0, failed: false }
       if (suppressed.has(bot.id)) {
         return EMPTY
       }
-      items = listed?.items ?? []
-      totalItems = listed?.total ?? 0
+      items = lookup.items
+      totalItems = lookup.total
       runs = readSideChatRuns(db, fromIds, tgt !== undefined)
       const autos = autosOf()
-      if (!runs.runIds.length && !items.length && !autos.some((a) => a.enabled)) {
+      if (tgt === undefined && reason === 'deleted') {
+        successor = await findUniqueBotContinuationSuccessor(rt, bot, matchIds)
+        if (suppressed.has(bot.id)) {
+          return EMPTY
+        }
+      }
+      const hasActiveWork =
+        runs.runIds.length > 0 ||
+        items.length > 0 ||
+        Boolean(successor && lookup.failed) ||
+        autos.some((a) => a.enabled)
+      if (!hasActiveWork) {
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
         if (autos.length) {
-          await retargetAutos(rt, autos, resolveHomeOf())
+          await retargetHandedOverAutomations(rt, autos, resolveHomeOf(), successor)
         }
         return EMPTY
       }
       if (tgt === undefined) {
-        const homeOf = resolveHomeOf()
-        const mod = await import('./bot-mail-chat')
-        const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
-        // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
-        target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
+        if (successor) {
+          target = successor.chatId
+        } else {
+          const homeOf = resolveHomeOf()
+          const mod = await import('./bot-mail-chat')
+          const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
+          // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
+          target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
+        }
         db ??= rt.getExistingOrchestrationDb?.() ?? null
         runs = readSideChatRuns(db, fromIds, true)
       }
@@ -211,62 +208,58 @@ export async function handOverBotChatToHome(
       }
       if (!target || (!isRep && rootOf(target) === chatId)) {
         if (!target && (isRep || !isHome) && autos.length) {
-          await retargetAutos(rt, autos, resolveHomeOf())
+          await retargetHandedOverAutomations(rt, autos, resolveHomeOf(), successor)
         }
         return { handedOver: false, targetSessionId: target, notified: false }
       }
       handedOver = runs.runIds.length > 0 && move(target)
+      if (successor && (items.length > 0 || lookup.failed)) {
+        const rebind = await rebindItemsToContinuationSuccessor(
+          rt,
+          lookup.store,
+          bot,
+          chatIds,
+          successor,
+          rootOf
+        )
+        itemsRebindFailed = !rebind.ok
+        itemsReboundCount = rebind.ok ? rebind.reboundCount : 0
+      }
     }
     const matched = autosOf()
     const activeAutos = matched.filter((a) => a.enabled)
     const to = formatOrcaSessionAddress(target)
-    const dedupeThread = `side-chat-handover:${to}:${chatId}`
+    const dedupeThread = `side-chat-handover:${to}:${chatId}${itemsRebindFailed ? ':partial' : ''}`
     const sentSql = `SELECT 1 FROM messages INDEXED BY idx_thread WHERE thread_id = ? AND to_handle = ? AND from_handle = ? AND read = 0 LIMIT 1`
     let notified = false
-    if (runs.runIds.length || items.length || activeAutos.length) {
+    const hasNoticeWork = Boolean(
+      runs.runIds.length ||
+      items.length ||
+      activeAutos.length ||
+      itemsRebindFailed ||
+      itemsReboundCount
+    )
+    if (hasNoticeWork) {
       db ??= rt.getOrchestrationDb()
     }
     if (
       db &&
-      (runs.runIds.length || items.length || activeAutos.length) &&
+      hasNoticeWork &&
       !db.db.prepare(sentSql).get(dedupeThread, to, BOT_SIDE_CHAT_NOTICE_SENDER)
     ) {
       try {
-        const runIds = [...runs.runIds].sort()
-        const title = clipTitle(chatTitle)
-        const label = title ? `"${title}" (chat:${chatId})` : `chat:${chatId}`
-        const extra = totalItems > items.length ? ` (+${totalItems - items.length} more)` : ''
-        const fmtItem = (x: BotItemRecord) => {
-          const itemTitle = clipTitle(x.title)
-          return `#${x.number}${itemTitle ? ` "${itemTitle}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
-        }
-        const fmtWorker = (w: { id: string; title: string | null }) =>
-          w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
-        const wLine = runs.workers.length
-          ? `Active workers: ${runs.workers.map(fmtWorker).join(', ')}.`
-          : runs.runIds.length
-            ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
-            : ''
-        const lead = isRep
-          ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
-          : `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
-        const aLine = activeAutos.length
-          ? `Active waits/automations routed here: ${activeAutos.map((a) => `"${clipTitle(a.name) ?? a.id}"`).join(', ')}.`
-          : ''
-        const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
-        const body = [lead, iLine, wLine, aLine].filter(Boolean).join('\n')
-        const subjectTitle = clipTitle(chatTitle, 50)
-        const subject = isRep
-          ? 'Inherited active work from replaced Home Chat'
-          : `Side chat ${subjectTitle ? `"${subjectTitle}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
-        const payload = JSON.stringify({
-          sideChatHandover: chatId,
+        const notice = buildSideChatHandoverNotice({
           botId: bot.id,
+          chatId,
+          chatTitle,
           reason,
-          runIds,
-          dispatchIds: runs.workers.map((w) => w.id),
-          itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
-          automationIds: activeAutos.map((a) => a.id)
+          successor: Boolean(successor),
+          itemsRebindFailed,
+          items,
+          totalItems,
+          runIds: runs.runIds,
+          workers: runs.workers,
+          activeAutos
         })
         db.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,
@@ -275,9 +268,7 @@ export async function handOverBotChatToHome(
           type: 'status',
           priority: 'normal',
           threadId: dedupeThread,
-          subject,
-          body,
-          payload,
+          ...notice,
           orcaAuthored: 'side-chat-notice'
         })
         rt.notifyMessageArrived?.(to, 'status')
@@ -287,9 +278,10 @@ export async function handOverBotChatToHome(
       }
     }
     if (matched.length) {
-      await retargetAutos(rt, matched, resolveHomeOf())
+      await retargetHandedOverAutomations(rt, matched, resolveHomeOf(), successor)
     }
-    return { handedOver, targetSessionId: target, notified }
+    const result: BotSideChatHandoverResult = { handedOver, targetSessionId: target, notified }
+    return itemsRebindFailed ? { ...result, itemsRebindFailed: true } : result
   } catch (e) {
     console.warn('[bots] could not hand over closed bot chat work to Home Chat', e)
     return EMPTY
