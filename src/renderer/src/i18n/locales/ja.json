@@ -29376,7 +29376,9 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "許可が必要です"
+      "permissionNeeded": "許可が必要です",
+      "pin": "上部に固定",
+      "unpin": "固定を解除"
     },
     "items": {
       "view": {

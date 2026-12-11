@@ -168,6 +168,7 @@ function killSpawnedProcess(child, signal, detached) {
   if (process.platform === 'win32') {
     if (typeof child.pid === 'number') {
       spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+        windowsHide: true,
         stdio: 'ignore',
         timeout: 5_000
       })
@@ -197,7 +198,12 @@ function runGenerationProcess(
 ) {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== 'win32'
-    const child = spawn(command, args, { env, detached, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, args, {
+      env,
+      detached,
+      ...(process.platform === 'win32' ? { windowsHide: true } : {}),
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
     let output = ''
     let didTimeOut = false
     let settled = false

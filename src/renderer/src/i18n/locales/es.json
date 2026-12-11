@@ -30220,7 +30220,9 @@
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
       "connecting": "Conectando…",
       "share": "Compartir…",
-      "permissionNeeded": "Se necesita permiso"
+      "permissionNeeded": "Se necesita permiso",
+      "pin": "Fijar arriba",
+      "unpin": "Desfijar"
     },
     "items": {
       "view": {

@@ -30700,7 +30700,9 @@
       "settings": "Настройки бота…",
       "connecting": "Подключение…",
       "share": "Поделиться…",
-      "permissionNeeded": "Нужно разрешение"
+      "permissionNeeded": "Нужно разрешение",
+      "pin": "Закрепить сверху",
+      "unpin": "Открепить"
     },
     "items": {
       "view": {

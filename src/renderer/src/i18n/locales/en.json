@@ -29838,7 +29838,9 @@
       "disconnected": "Disconnected",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed"
+      "permissionNeeded": "Permission needed",
+      "pin": "Pin to top",
+      "unpin": "Unpin"
     },
     "new": {
       "agentClaude": "Claude Code",

@@ -29036,7 +29036,9 @@
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
-      "permissionNeeded": "İzin gerekiyor"
+      "permissionNeeded": "İzin gerekiyor",
+      "pin": "Üste sabitle",
+      "unpin": "Sabitlemeyi kaldır"
     },
     "items": {
       "view": {

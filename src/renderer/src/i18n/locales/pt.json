@@ -29914,7 +29914,9 @@
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
-      "permissionNeeded": "Permissão necessária"
+      "permissionNeeded": "Permissão necessária",
+      "pin": "Fixar no topo",
+      "unpin": "Desafixar"
     },
     "items": {
       "view": {

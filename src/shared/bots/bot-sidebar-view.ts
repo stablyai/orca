@@ -1,6 +1,10 @@
 import type { WorkspaceViewChoice } from '../workspace-view/workspace-view-options'
 import { botPreviewSignalPriority, type BotPreviewSignal } from './bot-collapsed-preview'
 
+export function botSidebarPinKey(bot: { id?: string; hostId?: string }): string {
+  return bot.id ? `${bot.hostId ?? 'local'}/${bot.id}` : ''
+}
+
 // Ids and meanings match the projects' Sort by; desktop and phone localize the labels.
 export const BOT_SIDEBAR_SORT_CHOICES = [
   { id: 'manual', label: 'Manual', description: 'Drag bots to arrange them. New bots go on top.' },
@@ -17,6 +21,7 @@ export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
+  pinnedBotIds?: string[]
   sortBy: BotSidebarSortBy
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
@@ -28,6 +33,7 @@ export type BotSidebarView = {
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
+  pinnedBotIds: [],
   sortBy: 'manual',
   hidePausedBots: false,
   hideSleepingBots: false,
@@ -41,6 +47,15 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     typeof value === 'object' && value !== null ? value : {}
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
   return {
+    pinnedBotIds: Array.isArray(saved.pinnedBotIds)
+      ? [
+          ...new Set(
+            saved.pinnedBotIds
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+              .map((id) => (id.includes('/') ? id : `local/${id}`))
+          )
+        ]
+      : [],
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
@@ -71,7 +86,10 @@ export function withoutSharedBots<E extends { kind: 'bot' | 'group' }>(
 }
 
 type ArrangedEntry =
-  | { kind: 'bot'; bot: { name: string; paused: boolean; createdAt?: unknown } }
+  | {
+      kind: 'bot'
+      bot: { hostId?: string; id?: string; name: string; paused: boolean; createdAt?: unknown }
+    }
   | { kind: 'group'; group: { name: string; createdAt?: unknown } }
 
 export type BotSidebarEntryActivity = {
@@ -95,6 +113,13 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   view: BotSidebarView,
   activityOf: (entry: E) => BotSidebarEntryActivity
 ): E[] {
+  const pinOrder = new Map((view.pinnedBotIds ?? []).map((id, index) => [id, index]))
+  const pinRank = (entry: E): number =>
+    entry.kind === 'bot' ? (pinOrder.get(botSidebarPinKey(entry.bot)) ?? Infinity) : Infinity
+  const pinsFirst = (rows: E[]): E[] => [
+    ...rows.filter((row) => Number.isFinite(pinRank(row))).sort((a, b) => pinRank(a) - pinRank(b)),
+    ...rows.filter((row) => !Number.isFinite(pinRank(row)))
+  ]
   // Groups are rooms the owner made on purpose; only bots pause or sleep.
   const activities = new Map<E, BotSidebarEntryActivity>()
   const activity = (entry: E): BotSidebarEntryActivity => {
@@ -112,18 +137,20 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
         (!view.hideSleepingBots || !activity(entry).asleep))
   )
   if (view.sortBy === 'manual') {
-    return shown
+    return pinsFirst(shown)
   }
   const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
   if (view.sortBy === 'name') {
     const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
-    return shown
-      .map((entry, index) => ({ entry, index }))
-      .sort(
-        (left, right) =>
-          collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
-      )
-      .map(({ entry }) => entry)
+    return pinsFirst(
+      shown
+        .map((entry, index) => ({ entry, index }))
+        .sort(
+          (left, right) =>
+            collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
+        )
+        .map(({ entry }) => entry)
+    )
   }
   // Agent Activity ranks as the folded preview and the projects' order do: Needs you, unread, working, idle.
   const ranked = shown.map((entry, index) => {
@@ -135,12 +162,14 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       activityAt: botSidebarEntryRecency(entry, activityAt)
     }
   })
-  return ranked
-    .sort(
-      (left, right) =>
-        left.priority - right.priority ||
-        right.activityAt - left.activityAt ||
-        left.index - right.index
-    )
-    .map(({ entry }) => entry)
+  return pinsFirst(
+    ranked
+      .sort(
+        (left, right) =>
+          left.priority - right.priority ||
+          right.activityAt - left.activityAt ||
+          left.index - right.index
+      )
+      .map(({ entry }) => entry)
+  )
 }
