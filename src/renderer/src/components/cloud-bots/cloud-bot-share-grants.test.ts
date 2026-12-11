@@ -51,7 +51,7 @@ describe('cloud bot sharing from grants', () => {
 })
 
 describe('cloud bot sharing edits', () => {
-  const inputs = cloudBotSharing(teamDefault).inputs as GrantInput[]
+  const inputs: GrantInput[] = cloudBotSharing(teamDefault).inputs ?? []
 
   it('turning the team off keeps team admins able to ask', () => {
     const off = withTeam(inputs, false)
@@ -69,10 +69,10 @@ describe('cloud bot sharing edits', () => {
   it('adds people with ask and inspect and removes all of their own grants', () => {
     const added = withPeople(inputs, [USER_B, USER_B])
     expect(added).toHaveLength(4)
-    const configured = [
+    const configured: GrantInput[] = [
       ...added,
       { principal: { kind: 'user', ref: USER_B }, capability: 'configure' }
-    ] as GrantInput[]
+    ]
     expect(withoutPerson(configured, USER_B)).toEqual(inputs)
   })
 })

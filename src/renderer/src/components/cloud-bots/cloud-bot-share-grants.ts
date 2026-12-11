@@ -5,7 +5,7 @@
 import { GrantInput, type GrantView } from '../../../../shared/cloud-bots/cloud-bots-wire'
 
 /** What adding someone gives: ask, and inspect so they can follow the runs they started. */
-const TEAMMATE_CAPABILITIES = ['ask', 'inspect'] as const
+const TEAMMATE_CAPABILITIES: readonly GrantInput['capability'][] = ['ask', 'inspect']
 
 export type CloudBotTeammate = {
   userId: string
@@ -88,7 +88,7 @@ function withGrants(inputs: readonly GrantInput[], added: readonly GrantInput[])
  */
 export function withTeam(inputs: readonly GrantInput[], on: boolean): GrantInput[] {
   const role = (ref: 'member' | 'admin'): GrantInput[] =>
-    TEAMMATE_CAPABILITIES.map((capability) => ({
+    TEAMMATE_CAPABILITIES.map((capability): GrantInput => ({
       principal: { kind: 'org_role', ref },
       capability
     }))
@@ -100,7 +100,7 @@ export function withTeam(inputs: readonly GrantInput[], on: boolean): GrantInput
       !(
         grant.principal.kind === 'org_role' &&
         grant.principal.ref === 'member' &&
-        (TEAMMATE_CAPABILITIES as readonly string[]).includes(grant.capability)
+        TEAMMATE_CAPABILITIES.includes(grant.capability)
       )
   )
   return withGrants(kept, role('admin'))
@@ -114,8 +114,8 @@ export function withPeople(
   return withGrants(
     inputs,
     userIds.flatMap((ref) =>
-      TEAMMATE_CAPABILITIES.map((capability) => ({
-        principal: { kind: 'user' as const, ref },
+      TEAMMATE_CAPABILITIES.map((capability): GrantInput => ({
+        principal: { kind: 'user', ref },
         capability
       }))
     )
