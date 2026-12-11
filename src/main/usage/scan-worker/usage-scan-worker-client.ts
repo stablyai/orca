@@ -147,9 +147,16 @@ export async function scanMuseUsageOnWorker(
 export async function scanCopilotUsageOnWorker(
   scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
   worktrees: UsageScanWorktreeRef[],
-  sourceCache: UsageSourceCacheRef
+  sourceCache: UsageSourceCacheRef,
+  wslHomeDirs: string[]
 ): Promise<ProviderScanResult<CopilotUsageSession, CopilotUsageDailyAggregate>> {
-  const value = await scan({ operation: 'scan', providerId: 'copilot', worktrees, sourceCache })
+  const value = await scan({
+    operation: 'scan',
+    providerId: 'copilot',
+    wslHomeDirs,
+    worktrees,
+    sourceCache
+  })
   if (value.operation !== 'scan' || value.providerId !== 'copilot') {
     throw wrongProvider('copilot', value)
   }

@@ -1,10 +1,5 @@
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import type {
-  CopilotUsageAttributedEvent,
-  CopilotUsageDailyAggregate,
-  CopilotUsageMetric,
-  CopilotUsageSession
-} from './types'
+import type { CopilotUsageAttributedEvent, CopilotUsageMetric, CopilotUsageSession } from './types'
 
 export const copilotUsageAggregation = createUsageEventAggregation<
   CopilotUsageAttributedEvent,
@@ -40,12 +35,3 @@ export const copilotUsageAggregation = createUsageEventAggregation<
     locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
   })
 })
-
-export type CopilotUsageAggregation = typeof copilotUsageAggregation
-
-export function aggregateCopilotEvents(events: CopilotUsageAttributedEvent[]): {
-  sessions: CopilotUsageSession[]
-  dailyAggregates: CopilotUsageDailyAggregate[]
-} {
-  return copilotUsageAggregation.aggregate(events)
-}

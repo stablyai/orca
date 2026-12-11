@@ -9,14 +9,14 @@ import {
 
 const PROCESS_ENTRY_FILENAME = 'copilot-usage-wsl-sqlite-process-entry.js'
 
-export function copilotWslSqliteProcessForkEnv(
+function copilotWslSqliteProcessForkEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return nodeModeEnv(pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, baseEnv, platform))
 }
 
-export function resolveCopilotWslSqliteProcessEntryPath(
+function resolveCopilotWslSqliteProcessEntryPath(
   moduleDir: string,
   resourcesPath: string | undefined = process.resourcesPath,
   pathExists: (path: string) => boolean = existsSync

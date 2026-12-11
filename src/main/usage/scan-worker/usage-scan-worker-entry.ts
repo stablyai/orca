@@ -160,7 +160,7 @@ async function runScan(
         ),
         onFilesScanned,
         process.env,
-        request.wslHomeDirs ?? []
+        request.wslHomeDirs
       )
       await persistSourceCache(request.sourceCache, result.processedDatabases)
       return {

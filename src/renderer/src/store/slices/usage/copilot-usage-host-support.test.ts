@@ -26,12 +26,9 @@ function apiRejecting(error: Error) {
   }
 }
 
-const remote = { kind: 'environment', environmentId: 'env-1' } as const
-
 describe('withCopilotHostSupport', () => {
-  it('treats an older remote refusing copilotUsage as an absent provider', async () => {
+  it('treats a host refusing copilotUsage as an absent provider', async () => {
     const api = withCopilotHostSupport(
-      remote,
       apiRejecting(new Error('This usage operation is not supported.'))
     )
     await expect(api.getScanState()).resolves.toMatchObject({
@@ -44,20 +41,8 @@ describe('withCopilotHostSupport', () => {
     })
   })
 
-  it('keeps other remote failures as failures', async () => {
-    const api = withCopilotHostSupport(remote, apiRejecting(new Error('Connection lost')))
+  it('keeps other host failures as failures', async () => {
+    const api = withCopilotHostSupport(apiRejecting(new Error('Connection lost')))
     await expect(api.getScanState()).rejects.toThrow('Connection lost')
-  })
-
-  it('maps unsupported refusals on a local-shaped target (web + unpaired env)', async () => {
-    const api = withCopilotHostSupport(
-      { kind: 'local' },
-      apiRejecting(new Error('This usage operation is not supported.'))
-    )
-    await expect(api.getScanState()).resolves.toMatchObject({
-      enabled: false,
-      hostUnsupported: true,
-      lastScanError: null
-    })
   })
 })

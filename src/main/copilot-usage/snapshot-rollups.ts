@@ -94,17 +94,6 @@ export function buildCopilotUsageBreakdownRows(
   filteredSessions: CopilotUsageSession[]
 ): CopilotUsageBreakdownRow[] {
   const rows = new Map<string, CopilotUsageBreakdownRow>()
-  // Pricing-only metric splits stay off the renderer breakdown row shape.
-  const billableByKey = new Map<
-    string,
-    {
-      cacheWriteTokens: number
-      longContextInputTokens: number
-      longContextCachedInputTokens: number
-      longContextCacheWriteTokens: number
-      longContextOutputTokens: number
-    }
-  >()
   for (const daily of filteredDaily) {
     const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
     const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
@@ -118,20 +107,10 @@ export function buildCopilotUsageBreakdownRows(
     }
     existing.events += daily.eventCount
     addTotals(existing, daily)
-    if (kind === 'model') {
-      const billable = billableByKey.get(key) ?? {
-        cacheWriteTokens: 0,
-        longContextInputTokens: 0,
-        longContextCachedInputTokens: 0,
-        longContextCacheWriteTokens: 0,
-        longContextOutputTokens: 0
-      }
-      billable.cacheWriteTokens += daily.cacheWriteTokens
-      billable.longContextInputTokens += daily.longContextInputTokens
-      billable.longContextCachedInputTokens += daily.longContextCachedInputTokens
-      billable.longContextCacheWriteTokens += daily.longContextCacheWriteTokens
-      billable.longContextOutputTokens += daily.longContextOutputTokens
-      billableByKey.set(key, billable)
+    // Price each daily row like the summary does so model costs always sum to the summary.
+    const cost = kind === 'model' ? estimateCostUsd(daily.model, daily) : null
+    if (cost !== null) {
+      existing.estimatedCostUsd = (existing.estimatedCostUsd ?? 0) + cost
     }
     rows.set(key, existing)
   }
@@ -151,23 +130,6 @@ export function buildCopilotUsageBreakdownRows(
         row.sessions++
       }
     }
-  }
-
-  for (const row of rows.values()) {
-    const billable = billableByKey.get(row.key)
-    row.estimatedCostUsd =
-      kind === 'model'
-        ? estimateCostUsd(row.key === 'unknown' ? null : row.key, {
-            inputTokens: row.inputTokens,
-            cachedInputTokens: row.cachedInputTokens,
-            cacheWriteTokens: billable?.cacheWriteTokens ?? 0,
-            outputTokens: row.outputTokens,
-            longContextInputTokens: billable?.longContextInputTokens ?? 0,
-            longContextCachedInputTokens: billable?.longContextCachedInputTokens ?? 0,
-            longContextCacheWriteTokens: billable?.longContextCacheWriteTokens ?? 0,
-            longContextOutputTokens: billable?.longContextOutputTokens ?? 0
-          })
-        : null
   }
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)

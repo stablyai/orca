@@ -41,7 +41,7 @@ function tableColumns(db: Database.Database, table: string): Set<string> {
 }
 
 /** Builds the SELECT from probed columns so older or trimmed schemas read as NULL instead of failing. */
-export function buildCopilotUsageRowsQuery(db: Database.Database): string | null {
+function buildCopilotUsageRowsQuery(db: Database.Database): string | null {
   if (!tableExists(db, EVENTS_TABLE)) {
     return null
   }
@@ -79,8 +79,4 @@ export function* iterateCopilotUsageRows(db: Database.Database): Generator<Copil
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The SELECT list above aliases exactly the CopilotUsageRow keys (absent columns as NULL); parsing coerces every value.
     yield row as CopilotUsageRow
   }
-}
-
-export function selectCopilotUsageRows(db: Database.Database): CopilotUsageRow[] {
-  return [...iterateCopilotUsageRows(db)]
 }
