@@ -23,12 +23,15 @@ export type AiVaultSessionRowChatActions = AiVaultSessionSurfaceSwitchTargets & 
 export function resolveAiVaultSessionRowChatActions(args: {
   session: AiVaultSession
   originalPaneTarget: AiVaultOriginalPaneTarget | null
+  /** A pane that would wake or already runs this session, even when no launch target resolves. */
+  resumablePaneTarget?: AiVaultOriginalPaneTarget | null
   structuredSessionOpen: boolean
   resumeState: AiVaultSessionResumeState | null
   resumeInChat: AiVaultResumeInChatEligibility | null
   searchHit: AiVaultSearchHit | undefined
 }): AiVaultSessionRowChatActions {
   const searchResumeAllowed = args.searchHit ? canResumeAiVaultSearchHit(args.searchHit) : true
+  const paneOwnsSession = Boolean(args.resumablePaneTarget)
   const targets = resolveAiVaultSessionSurfaceSwitchTargets(
     args.session,
     args.resumeState,
@@ -36,12 +39,15 @@ export function resolveAiVaultSessionRowChatActions(args: {
   )
   const resumeDisabled =
     !searchResumeAllowed ||
-    aiVaultSessionRowResumeGating(args.session, args.resumeState).resumeDisabled
+    (aiVaultSessionRowResumeGating(args.session, args.resumeState).resumeDisabled &&
+      !paneOwnsSession)
   return {
     canJumpToOriginalPane: Boolean(args.originalPaneTarget) || args.structuredSessionOpen,
     resumeDisabled,
     resumeWorktreeId:
-      args.structuredSessionOpen || resumeDisabled ? null : (args.resumeState?.worktreeId ?? null),
+      args.structuredSessionOpen || resumeDisabled
+        ? null
+        : (args.resumeState?.worktreeId ?? args.resumablePaneTarget?.worktreeId ?? null),
     resumeInNewChatWorkspaceId: searchResumeAllowed ? targets.resumeInNewChatWorkspaceId : null,
     resumeInNewCliWorktreeId: searchResumeAllowed ? targets.resumeInNewCliWorktreeId : null
   }

@@ -26,7 +26,7 @@ export function findAllOriginalAiVaultSessionPanes(
 ): AiVaultOriginalPaneTarget[] {
   const panesByLeaf = new Map<string, AiVaultOriginalPaneTarget>()
   const add = (target: AiVaultOriginalPaneTarget | null): void => {
-    if (!target || !tabMatchesSessionHost(state, target, session)) {
+    if (!target || !aiVaultPaneMatchesSessionHost(state, target, session)) {
       return
     }
     const key = `${target.tabId}\0${target.leafId}`
@@ -87,7 +87,7 @@ export function findAllOriginalAiVaultSessionPanes(
   return [...panesByLeaf.values()]
 }
 
-function tabMatchesSessionHost(
+export function aiVaultPaneMatchesSessionHost(
   state: OriginalPaneState,
   target: AiVaultOriginalPaneTarget,
   session: Pick<AiVaultSession, 'executionHostId'>
