@@ -162,6 +162,17 @@ describe('the steer downgrade at a restart', () => {
     expect(journalDomainQueueRow(db, target, 'later')?.card.deliveryMode).toBe('steer')
     expect(journalDomainQueueRow(db, target, 'mail')?.card.deliveryMode).toBe('steer')
   })
+
+  it('leaves a steer sent after the restart to steer, whatever a later release decides', () => {
+    card('earlier', 1, 5)
+    reopen('restart')
+    // Queued at the cursor after the restart's mark, before the agent takes input.
+    card('sent-after', 2, head().reopened, { deliveryMode: 'steer' })
+    lease('earlier')
+
+    expect(release({ automatic: true })).toEqual({ released: false, refusal: 'editing' })
+    expect(journalDomainQueueRow(db, target, 'sent-after')?.card.deliveryMode).toBe('steer')
+  })
 })
 
 describe('queue-restart-release', () => {
@@ -230,6 +241,13 @@ describe('queue-restart-release', () => {
     reopen('restart')
     expect(release({ onlyUnattended: true })).toEqual({ released: true })
     card('a', 2, 5)
+    reopen('restart')
+    expect(release({ onlyUnattended: true })).toEqual({ released: false, refusal: 'personal' })
+  })
+
+  it('counts other agents’ mail a person edited as the person’s', () => {
+    // An edit drops the sender and keeps the unattended flag.
+    card('edited-mail', 1, 5, { unattended: true })
     reopen('restart')
     expect(release({ onlyUnattended: true })).toEqual({ released: false, refusal: 'personal' })
   })

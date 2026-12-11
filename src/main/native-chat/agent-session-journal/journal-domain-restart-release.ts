@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import {
   readJournalDomainQueuePauseContext,
@@ -6,7 +7,6 @@ import {
 } from './journal-domain-queue-pauses'
 import {
   downgradeJournalDomainRestartSteers,
-  journalDomainAdmittedPersonal,
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
@@ -90,7 +90,8 @@ export function journalDomainRestartReleaseRefusal(
     const page = cleared ? { ...context, clearMembers: clearMembers(db, target, cards) } : context
     for (const card of cards) {
       after = [card.position, card.messageId]
-      const personal = journalDomainAdmittedPersonal(card)
+      // Only other agents' mail as sent is theirs; mail a person edited is the person's.
+      const personal = !orchestrationMailNotice(card.body.from)
       // Releasing a later card would let its acceptance lift a card the person must release.
       if (holds(cleared, card, page)) {
         return 'paused'

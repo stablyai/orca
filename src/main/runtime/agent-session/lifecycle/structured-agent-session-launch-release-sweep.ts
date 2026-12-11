@@ -32,7 +32,8 @@ export async function releaseRestartHeldQueuesAtLaunch(
     try {
       const { journal } = await host.conversation(sessionId)
       const fence = host.deps.store.getConversation(sessionId)?.currentFence
-      if (fence === undefined) {
+      // Read again: the setting or the bot may have changed while earlier chats opened.
+      if (fence === undefined || host.deps.resumeWorkOnRestart?.(sessionId) !== true) {
         return
       }
       await liftStructuredQueueRestartHold(journal, fence, { automatic: true })

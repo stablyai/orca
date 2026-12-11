@@ -76,6 +76,24 @@ describe('the launch release of what a restart held', () => {
     expect(await rig.handoff(card)).toBeUndefined()
   })
 
+  it('leaves a chat whose setting was turned off while earlier chats opened', async () => {
+    let asked = 0
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      // On when the launch read the chats, off by the time this one opened.
+      hostDeps: {
+        resumeWorkOnRestart: (sessionId?: string) => sessionId !== undefined && asked++ === 0
+      }
+    })
+    const card = await restartedAndHeld()
+
+    await releaseRestartHeldQueuesAtLaunch(rig.host, new Set())
+
+    expect(asked).toBe(2)
+    expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
+    expect(await rig.handoff(card)).toBeUndefined()
+  })
+
   it('sends the person’s card through the drain and clears the pause', async () => {
     rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: RESUMING })
     const card = await restartedAndHeld()
