@@ -5,7 +5,7 @@ import { isQuietBotResult, stripQuietBotMarker } from '../../../bot-quiet-result
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import {
-  legacyAntigravityStepText,
+  antigravityAssistantMessageText,
   stripAntigravityOrcaContextPrefix
 } from './antigravity-orca-context-prefix'
 
@@ -243,7 +243,7 @@ export function antigravityMailEchoDisplayText(
   if (!item.itemId.startsWith('legacy:antigravity:')) {
     return undefined
   }
-  const text = legacyAntigravityStepText(item, 'assistant')
+  const text = antigravityAssistantMessageText(item)
   if (
     text === null ||
     !text.includes(REQUEST_OPEN) ||

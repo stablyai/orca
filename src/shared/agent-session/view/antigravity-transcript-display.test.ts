@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { extractAssistantTextFromLine } from '../../agent-hook-listener/transcript-entry-text'
 import { nativeChatFindSource } from '../../native-chat/find/native-chat-find-text'
 import type {
   AgentJournalMessageItem,
@@ -177,6 +178,236 @@ it('unwraps echoed Antigravity orchestration mail envelopes while preserving fen
     assistantMsg(req, undefined, {
       blocks: [{ type: 'text', text: req, presentation: 'notice' }]
     })
+  ]) {
+    expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
+  }
+
+  // Live ACP Antigravity assistant rows (`item:m:...` / `item:p:...`) also unwrap echoed mail envelopes.
+  const liveMail = assistantMsg(`NO_REPLYCP${req}\n${meta}`, {
+    itemId: 'legacy:antigravity:session:item%3Am%3Amsg-1%3As10'
+  })
+  expect(projectStructuredItemsToNativeChat([liveMail])[0]?.blocks).toEqual([
+    { type: 'text', text: expectedSummary }
+  ])
+})
+
+it('unwraps echoed Antigravity background-task completion notices on imported and live rows while preserving prose, code blocks, and negative guards', () => {
+  const preamble =
+    'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'
+  const taskNotice = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] timestamp=2026-12-11T20:53:28Z sender=conv-1/task-3 priority=MESSAGE_PRIORITY_HIGH content=Task id "conv-1/task-3" finished with result:',
+    'Duration: 6s',
+    'Command exited with code 0.',
+    '',
+    'Command output:',
+    'All 12 tests passed.',
+    '',
+    'Log: file:///tmp/antigravity/conv-1/tasks/task-3.log',
+    '</SYSTEM_MESSAGE>'
+  ].join('\n')
+
+  const echoedWithUserLabel = `NO_REPLY\nuser\n${preamble}\n\n${taskNotice}`.replaceAll(
+    '\n',
+    '\r\n'
+  )
+  for (const itemId of [
+    'legacy:antigravity:session:step%3A42',
+    'legacy:antigravity:session:item%3Am%3Amsg-1%3As10',
+    'legacy:antigravity:session:item%3Ap%3Aconv-1%3Amsg-1'
+  ]) {
+    const item = assistantMsg(echoedWithUserLabel, { itemId })
+    const [row] = projectStructuredItemsToNativeChat([item])
+    expect(row?.blocks).toEqual([
+      { type: 'text', text: 'Background task finished (6s, exit code 0).' }
+    ])
+    expect(nativeChatFindSource(row!)).toBe('Background task finished (6s, exit code 0).')
+    expect(rootAssistantProse(item)).toBe('Background task finished (6s, exit code 0).')
+  }
+  expect(
+    extractAssistantTextFromLine(
+      JSON.stringify({
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        content: echoedWithUserLabel
+      })
+    )
+  ).toBe('Background task finished (6s, exit code 0).')
+
+  // Real assistant prose before and/or after the echoed notice stays intact with turn labels stripped.
+  const proseBefore = `Started the build in the background.\n\nuser\n${preamble}\n\n${taskNotice}`
+  expect(projectStructuredItemsToNativeChat([assistantMsg(proseBefore)])[0]?.blocks).toEqual([
+    { type: 'text', text: 'Started the build in the background.' }
+  ])
+  const proseBoth = `Started the build.\n\nNO_REPLY\nuser\n${preamble}\n\n${taskNotice}\n\nmodel\nBuild succeeded.`
+  expect(projectStructuredItemsToNativeChat([assistantMsg(proseBoth)])[0]?.blocks).toEqual([
+    { type: 'text', text: 'Started the build.\n\nBuild succeeded.' }
+  ])
+
+  // Embedded `</SYSTEM_MESSAGE>` and unclosed code fence inside Command output do not split the notice or leak out.
+  const outputWithCloseAndUnclosedFence = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] timestamp=2026-12-11T20:53:28Z sender=conv-1/task-4 priority=MESSAGE_PRIORITY_HIGH content=Task id "conv-1/task-4" finished with result:',
+    "The tool's output was truncated due to being too long. You can find the full output in a file at file:///tmp/output.txt.",
+    '',
+    'Here is a preview with the middle of the output truncated:',
+    'Duration: 16s',
+    'Command exited with code 1.',
+    '',
+    'Command output:',
+    '```ts',
+    'const unclosed = true',
+    '</SYSTEM_MESSAGE>',
+    '',
+    'Log: file:///tmp/antigravity/conv-1/tasks/task-4.log',
+    '</SYSTEM_MESSAGE>',
+    '',
+    'user',
+    preamble,
+    '',
+    '<SYSTEM_MESSAGE>',
+    '[Message] timestamp=2026-12-11T20:54:00Z sender=conv-1/task-5 priority=MESSAGE_PRIORITY_LOW content=Task id "conv-1/task-5" was canceled with result:',
+    'Tool execution was canceled',
+    'Log: file:///tmp/antigravity/conv-1/tasks/task-5.log',
+    '</SYSTEM_MESSAGE>'
+  ].join('\n')
+  expect(
+    projectStructuredItemsToNativeChat([assistantMsg(outputWithCloseAndUnclosedFence)])[0]?.blocks
+  ).toEqual([
+    {
+      type: 'text',
+      text: 'Background task finished (16s, exit code 1).\nBackground task was canceled.'
+    }
+  ])
+
+  // Trailing reply quoting `Log: file://` + `</SYSTEM_MESSAGE>` in a fence is preserved verbatim.
+  const shortNoticeThenFencedExample = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] sender=conv-1/task-6 content=Task id "conv-1/task-6" finished with result:',
+    'Duration: 2s',
+    'Command exited with code 0.',
+    '</SYSTEM_MESSAGE>',
+    '',
+    'Example:',
+    '```xml',
+    'Log: file:///tmp/example.log',
+    '</SYSTEM_MESSAGE>',
+    '```'
+  ].join('\n')
+  expect(
+    projectStructuredItemsToNativeChat([assistantMsg(shortNoticeThenFencedExample)])[0]?.blocks
+  ).toEqual([
+    { type: 'text', text: 'Example:\n```xml\nLog: file:///tmp/example.log\n</SYSTEM_MESSAGE>\n```' }
+  ])
+
+  // Still-running, failed, timed-out, tasks-stopped, and free-form Duration rejection.
+  const stillRunning = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] timestamp=2026-12-11T19:45:12Z sender=conv-1/task-9 priority=MESSAGE_PRIORITY_HIGH content=Background command is still running after 180s: pnpm test',
+    '</SYSTEM_MESSAGE>'
+  ].join('\n')
+  expect(projectStructuredItemsToNativeChat([assistantMsg(stillRunning)])[0]?.blocks).toEqual([
+    { type: 'text', text: 'Background command is still running after 180s.' }
+  ])
+  const failedAndStopped = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] sender=conv-1/task-10 content=Task id "conv-1/task-10" failed with error:',
+    'Duration: about a week',
+    'Command exited with code 127.',
+    '</SYSTEM_MESSAGE>',
+    '',
+    '<SYSTEM_MESSAGE>',
+    '[Message] sender=conv-1/task-11 content=Task id "conv-1/task-11" timed out with result:',
+    'Duration: 1m30s',
+    '</SYSTEM_MESSAGE>',
+    '',
+    '<SYSTEM_MESSAGE>',
+    '[Message] sender=system content=[Notice] All your subagents and background tasks have been stopped due to server restart.',
+    '</SYSTEM_MESSAGE>'
+  ].join('\n')
+  expect(projectStructuredItemsToNativeChat([assistantMsg(failedAndStopped)])[0]?.blocks).toEqual([
+    {
+      type: 'text',
+      text: [
+        'Background task failed (exit code 127).',
+        'Background task timed out (1m30s).',
+        'All background tasks were stopped.'
+      ].join('\n')
+    }
+  ])
+
+  // Odd/unclosed fence inside Command output + fenced trailing reply still unwraps and preserves the reply.
+  const unclosedOutputPlusFencedReply = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] sender=conv-1/task-12 content=Task id "conv-1/task-12" finished with result:',
+    'Duration: 4s',
+    'Command exited with code 0.',
+    '',
+    'Command output:',
+    '```ts',
+    'const unclosed = true',
+    '',
+    'Log: file:///tmp/antigravity/conv-1/tasks/task-12.log',
+    '</SYSTEM_MESSAGE>',
+    '',
+    'model',
+    'I verified:',
+    '```sh',
+    'pnpm test',
+    '```'
+  ].join('\n')
+  expect(
+    projectStructuredItemsToNativeChat([assistantMsg(unclosedOutputPlusFencedReply)])[0]?.blocks
+  ).toEqual([{ type: 'text', text: 'I verified:\n```sh\npnpm test\n```' }])
+
+  // Orca wire/legacy truncation cutting off `</SYSTEM_MESSAGE>` still unwraps cleanly.
+  const unclosedStart = `user\n${preamble}\n\n${taskNotice.replace('\n</SYSTEM_MESSAGE>', '')}`
+  for (const marker of [
+    '\n[Orca: output truncated — 32000 bytes total, digest abcdef123456]',
+    '\n… (32000 bytes)'
+  ]) {
+    expect(
+      projectStructuredItemsToNativeChat([assistantMsg(`${unclosedStart}${marker}`)])[0]?.blocks
+    ).toEqual([{ type: 'text', text: 'Background task finished (6s, exit code 0).' }])
+  }
+
+  // Fail-closed negative guards: fenced (closed or streaming/unclosed), indented, blockquoted, inline,
+  // unfenced quoted notice after prose without turn-echo wrapper (`user` or preamble), mismatched sender/taskId,
+  // non-task system messages, non-truncated unclosed tags, non-Antigravity, subagent, user.
+  const nonTaskSystemMsg = [
+    '<SYSTEM_MESSAGE>',
+    '[Message] timestamp=2026-12-11T20:53:28Z sender=child-1 priority=MESSAGE_PRIORITY_HIGH content=Subagent finished reviewing.',
+    '</SYSTEM_MESSAGE>'
+  ].join('\n')
+  for (const keep of [
+    assistantMsg(`Here is an example:\n\`\`\`xml\nuser\n${preamble}\n\n${taskNotice}\n\`\`\``),
+    assistantMsg(`Streaming example:\n\`\`\`xml\n${preamble}\n\n${taskNotice}`),
+    assistantMsg(
+      `user\n${preamble}\n\n${taskNotice}`
+        .split('\n')
+        .map((line) => `    ${line}`)
+        .join('\n')
+    ),
+    assistantMsg(
+      `${preamble}\n\n${taskNotice}`
+        .split('\n')
+        .map((line) => `> ${line}`)
+        .join('\n')
+    ),
+    assistantMsg(
+      `The harness injects notices shaped like this:\n\n${taskNotice}\n\nYou can ignore them.`
+    ),
+    assistantMsg(`Explain ${taskNotice}`),
+    assistantMsg(taskNotice.replace('sender=conv-1/task-3', 'sender=conv-1/task-999')),
+    assistantMsg(nonTaskSystemMsg),
+    assistantMsg(unclosedStart),
+    assistantMsg(taskNotice, { itemId: 'orca:client-1' }),
+    assistantMsg(taskNotice, { itemId: 'claude:sess-1:msg-1' }),
+    assistantMsg(taskNotice, { agentId: 'child-1' }),
+    assistantMsg(taskNotice, undefined, {
+      blocks: [{ type: 'text', text: taskNotice, presentation: 'notice' }]
+    }),
+    msg(taskNotice)
   ]) {
     expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
   }
