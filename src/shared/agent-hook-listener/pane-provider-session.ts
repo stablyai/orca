@@ -17,6 +17,7 @@ import {
   rememberDroidWorkerSession
 } from './providers/droid/droid-worker-sessions'
 import { isGrokSubagentEvent } from './providers/grok/grok-tool-fields'
+import { resolveExistingGrokTranscriptPath } from './grok-result-discovery'
 import { isDshSubagentProviderSession } from './providers/dsh/dsh-events'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
@@ -40,10 +41,16 @@ export function hasSeparateHookSessionAdmission(
   return source === 'hermes' || source === 'antigravity'
 }
 
+type PaneSessionEnvelope = {
+  paneKey: string
+  hookPayloadRecord: Record<string, unknown>
+  record?: Record<string, unknown>
+}
+
 export function readPaneSessionContext(
   state: HookListenerState,
   source: AgentHookSource,
-  envelope: { paneKey: string; hookPayloadRecord: Record<string, unknown> },
+  envelope: PaneSessionEnvelope,
   eventName: unknown
 ) {
   const { paneKey, hookPayloadRecord } = envelope
@@ -68,8 +75,7 @@ export function readPaneSessionContext(
     providerSession: readPaneProviderSession(
       state,
       source,
-      paneKey,
-      hookPayloadRecord,
+      envelope,
       eventName,
       antigravityTranscriptOrigin
     ),
@@ -89,11 +95,11 @@ export function readPaneSessionContext(
 function readPaneProviderSession(
   state: HookListenerState,
   source: AgentHookSource,
-  paneKey: string,
-  hookPayload: Record<string, unknown>,
+  envelope: PaneSessionEnvelope,
   eventName: unknown,
   antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown'
 ): AgentProviderSessionMetadata | null {
+  const { paneKey, hookPayloadRecord: hookPayload } = envelope
   if (
     source === 'copilot' &&
     readFirstString(hookPayload, ['agent_id', 'agentId', 'parent_agent_id', 'parentAgentId'])
@@ -160,6 +166,12 @@ function readPaneProviderSession(
     providerSession.id,
     hookPayload
   )
+  const transcriptPath =
+    providerSession.transcriptPath ??
+    (source === 'grok'
+      ? (continued?.transcriptPath ??
+        resolveExistingGrokTranscriptPath(hookPayload, envelope.record))
+      : undefined)
   const cwd = readAgentCwd(source, hookPayload, continued)
   const effort =
     source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
@@ -169,6 +181,7 @@ function readPaneProviderSession(
       : undefined
   return {
     ...providerSession,
+    ...(transcriptPath ? { transcriptPath } : {}),
     ...(cwd ? { cwd } : {}),
     ...(effort ? { effort } : {}),
     ...(permissionMode ? { permissionMode } : {})

@@ -247,23 +247,26 @@ function candidateSessionDir(candidate: string): string {
   return dirname(candidate)
 }
 
-function isRealGrokSessionFileSync(sessionsDir: string, candidate: string): boolean {
-  if (!isPathWithin(sessionsDir, candidate)) {
+export function isRealGrokSessionFileSync(root: string, candidate: string): boolean {
+  if (!isPathWithin(root, candidate)) {
     return false
   }
   try {
-    const sessionDir = candidateSessionDir(candidate)
-    const groupStat = lstatSync(dirname(sessionDir))
-    const sessionStat = lstatSync(sessionDir)
     const fileStat = lstatSync(candidate)
-    return (
-      groupStat.isDirectory() &&
-      !groupStat.isSymbolicLink() &&
-      sessionStat.isDirectory() &&
-      !sessionStat.isSymbolicLink() &&
-      fileStat.isFile() &&
-      !fileStat.isSymbolicLink()
-    )
+    if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
+      return false
+    }
+    const resolvedRoot = resolve(root)
+    for (let dir = dirname(resolve(candidate)); dir !== resolvedRoot; dir = dirname(dir)) {
+      const dirStat = lstatSync(dir)
+      if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+        return false
+      }
+      if (dir === dirname(dir)) {
+        return false
+      }
+    }
+    return true
   } catch {
     return false
   }

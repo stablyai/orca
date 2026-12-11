@@ -13,7 +13,8 @@ import {
 import {
   findGrokAgentHostTranscriptBySessionId,
   getCachedGrokAgentHostTranscriptBySessionId,
-  grokAgentHostProjectsDir
+  grokAgentHostProjectsDir,
+  resolveGrokAgentHostTranscriptPathSync
 } from './providers/grok/grok-agent-host-paths'
 import { readFirstString } from './interactive-tool'
 import { parseAgentHookJson } from './request-body'
@@ -100,30 +101,56 @@ export function readGrokSessionMetadata(
   }
 }
 
-export function getGrokChatHistoryPath(
+/** Resolve an existing Grok 1.x or 2.0 transcript without scanning directories or returning speculative paths. */
+export function resolveExistingGrokTranscriptPath(
   hookPayload: Record<string, unknown>,
-  grokHome?: string
+  grokHomeOrEnvelope?: string | Record<string, unknown>
 ): string | undefined {
+  const grokHome =
+    typeof grokHomeOrEnvelope === 'string'
+      ? grokHomeOrEnvelope
+      : grokHomeOrEnvelope
+        ? readGrokHomeEnvelope(grokHomeOrEnvelope)
+        : undefined
   const metadata = readGrokSessionMetadata(hookPayload, grokHome)
   if (!metadata) {
     return undefined
   }
-  const resolved = resolveGrokChatHistoryPathSync({
-    sessionId: metadata.sessionId,
-    cwd: metadata.cwd ?? null,
-    sessionsDir: metadata.sessionsDir
-  })
+  const resolved =
+    resolveGrokChatHistoryPathSync({
+      sessionId: metadata.sessionId,
+      cwd: metadata.cwd ?? null,
+      sessionsDir: metadata.sessionsDir
+    }) ??
+    resolveGrokAgentHostTranscriptPathSync({
+      sessionId: metadata.sessionId,
+      cwd: metadata.cwd ?? null,
+      projectsDir: metadata.agentHostProjectsDir
+    })
   if (resolved) {
     return resolved
   }
-  const cached =
+  return (
     getCachedGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId) ??
-    getCachedGrokAgentHostTranscriptBySessionId(metadata.agentHostProjectsDir, metadata.sessionId)
-  if (cached) {
-    return cached
+    getCachedGrokAgentHostTranscriptBySessionId(
+      metadata.agentHostProjectsDir,
+      metadata.sessionId
+    ) ??
+    undefined
+  )
+}
+
+export function getGrokChatHistoryPath(
+  hookPayload: Record<string, unknown>,
+  grokHome?: string
+): string | undefined {
+  const existing = resolveExistingGrokTranscriptPath(hookPayload, grokHome)
+  if (existing) {
+    return existing
   }
+  const metadata = readGrokSessionMetadata(hookPayload, grokHome)
   // SessionEnd can precede the final write; return a plausible path even before it exists.
-  if (!metadata.cwd) {
+  if (!metadata?.cwd) {
     return undefined
   }
   return (
