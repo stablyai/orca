@@ -117,14 +117,21 @@ export class AutomationService {
     this.stopped = false
     this.timer = setInterval(() => {
       this.onTick?.()
-      void this.evaluateDueRuns()
-      void this.runTerminalRetention?.sweep()
+      if (this.store.listAutomations().length > 0) {
+        void this.evaluateDueRuns()
+        void this.runTerminalRetention?.sweep()
+      }
     }, this.tickMs)
+    this.timer.unref?.()
+    const automations = this.store.listAutomations()
+    if (automations.length === 0) {
+      return
+    }
     const { reconciled, catchUp } = holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
     this.restartCatchUp = catchUp
     // Settles unclaimed pending rows before catch-up could claim one again.
     this.completionWatcher?.reconcileRetainedRuns(reconciled)
-    reportAutomationScheduleDrift(this.store.listAutomations())
+    reportAutomationScheduleDrift(automations)
     if (this.availableLauncher()) {
       void this.evaluateDueRuns()
     }
@@ -190,14 +197,11 @@ export class AutomationService {
 
   async recordRefusedRun(automationId: string): Promise<void> {
     const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
-    if (automation) {
-      await recordRefusedAutomationRun({
-        store: this.store,
-        runs: this.runs,
-        automation,
-        allowRemoteHostScheduling: this.allowRemoteHostScheduling
-      })
+    if (!automation) {
+      return
     }
+    const { store, runs, allowRemoteHostScheduling } = this
+    await recordRefusedAutomationRun({ store, runs, automation, allowRemoteHostScheduling })
   }
 
   async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
@@ -224,13 +228,8 @@ export class AutomationService {
     if (run.usage) {
       return run
     }
-    return await writeAutomationRunUsage({
-      store: this.store,
-      runs: this.runs,
-      run,
-      claudeUsage: this.claudeUsage,
-      codexUsage: this.codexUsage
-    })
+    const { store, runs, claudeUsage, codexUsage } = this
+    return await writeAutomationRunUsage({ store, runs, run, claudeUsage, codexUsage })
   }
 
   /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */

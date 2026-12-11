@@ -60,7 +60,11 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   const pluginSystemStartupStartedAt = performance.now()
   const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
   core.pluginKillListService = new PluginKillListService({ pluginsDataDir })
-  await core.pluginKillListService.initialize()
+  if (store.getSettings().pluginSystemEnabled === true) {
+    await core.pluginKillListService.initialize()
+  } else {
+    void core.pluginKillListService.initialize().catch(() => {})
+  }
   const getPluginBlock = (key: string) =>
     core.pluginKillListService?.find(key) ?? findTeamPluginBlock(key)
   core.pluginInstallStatsService = new PluginInstallStatsService({
