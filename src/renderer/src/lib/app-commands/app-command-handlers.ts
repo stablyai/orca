@@ -20,56 +20,21 @@ import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
+import { createActiveWorkspaceDeleteHandler } from './active-workspace-delete-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
-import type {
-  KeybindingActionId,
-  KeybindingContext,
-  PhysicalModifierToken
-} from '../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingContext } from '../../../../shared/keybindings/types'
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
 import '../../hooks/app-commands/use-app-shortcut-actions'
-import type { useAppShortcutActions } from '../../hooks/app-commands/use-app-shortcut-actions'
+import type {
+  AppShortcutActions,
+  AppShortcutState,
+  ShortcutDispatchInput
+} from './app-command-types'
 
-type AppStoreState = ReturnType<typeof useAppStore.getState>
-
-// Share dispatch between KeyboardEvent and synthetic double-tap input.
-export type ShortcutDispatchInput = {
-  isComposing?: boolean
-  altGraph?: boolean
-  key?: string
-  code?: string
-  altKey?: boolean
-  metaKey?: boolean
-  ctrlKey?: boolean
-  shiftKey?: boolean
-  doubleTapModifier?: PhysicalModifierToken
-  target: EventTarget | null
-  defaultPrevented: boolean
-  preventDefault: () => void
-}
-
-export type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
-
-export type AppShortcutState = {
-  activeView: AppStoreState['activeView']
-  activeWorktreeId: AppStoreState['activeWorktreeId']
-  actions: AppShortcutActions
-  creationLayoutActive: boolean
-  /** From the keybinding snapshot: false keeps floating chords and maximize inert. */
-  floatingWorkspaceShortcutsActive: boolean
-  floatingTerminalOpen: boolean
-  floatingVisibleTabCount: number
-  keybindings: AppStoreState['keybindings']
-  openFloatingWorkspaceMaximized: () => void
-  pluginCommands: ReturnType<typeof usePluginCommands>
-  setFloatingTerminalOpen: (open: boolean) => void
-  terminalShortcutPolicy: NonNullable<AppStoreState['settings']>['terminalShortcutPolicy']
-  workspaceChromeActive: boolean
-}
+export type { AppShortcutActions, AppShortcutState, ShortcutDispatchInput }
 
 export function getKeybindingContext(target: EventTarget | null): KeybindingContext {
   return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
@@ -243,6 +208,15 @@ export function createAppCommandHandlers(
           requestScrollToCurrentWorkspaceRevealAndRename()
         })
       }
+    ],
+    [
+      'workspace.deleteActive',
+      createActiveWorkspaceDeleteHandler({
+        workspaceChromeActive,
+        floatingWorkspaceFocused,
+        activeWorktreeId,
+        claim: (run) => claim('workspace.deleteActive', run)
+      })
     ],
     [
       'workspace.openBoard',
