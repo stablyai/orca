@@ -1991,8 +1991,6 @@
       },
       "memoryAlreadySaved": "Это уже есть в памяти.",
       "memoryNoFact": "Сначала введите несколько слов.",
-      "askNewHomeChat": "Спрашивать перед новым главным чатом",
-      "askNewHomeChatDescription": "Подтверждать, прежде чем «Новый главный чат» заменит разговор, который ведёт бот.",
       "notifyCouldNotFinishOnHostDescription": "Запуск автоматизации или исполнитель завершается ошибкой. Об этом узнают только телефоны, сопряжённые с {{host}}.",
       "group": {
         "noAccount": "Учётная запись Orca",
@@ -31873,15 +31871,7 @@
       "mentionOwnChats": "Ваши другие чаты",
       "mentionLabelChat": "Упомянут бот: {{name}}, чат"
     },
-    "newAgentChat": "Новый чат {{agent}}",
     "newChatWithAgent": "Новый чат с {{name}} · {{agent}}",
-    "sideChatsWith": "Побочные чаты с {{name}}",
-    "newHomeChat": {
-      "action": "Новый главный чат",
-      "hint": "начинается с нуля",
-      "title": "Начать новый главный чат?",
-      "description": "{{name}} сохранит свою личность и память, но не этот разговор."
-    },
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
       "description": "Главный чат {{name}} начнётся заново на {{agent}}. Текущий разговор останется в истории.",

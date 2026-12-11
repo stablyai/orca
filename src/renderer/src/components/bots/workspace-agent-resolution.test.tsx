@@ -35,6 +35,10 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { resolveWorkspaceAgent } from '../../../../shared/bots/workspace-agent-resolution'
 import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
+  STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+} from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -73,14 +77,18 @@ const EMPTY_PICKER_INVENTORY: [] = []
 
 const VIEW_ENV_STATUS = {
   runtimeId: 'rt-view-1',
-  rendererGraphEpoch: 'epoch-1',
-  graphStatus: 'ready',
+  rendererGraphEpoch: 1,
+  graphStatus: 'ready' as const,
   authoritativeWindowId: null,
   liveTabCount: 1,
   liveLeafCount: 1,
   runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
   minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-  capabilities: [STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY],
+  capabilities: [
+    STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
+    STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+    STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY
+  ],
   appVersion: '1.0.0',
   protocolVersion: RUNTIME_PROTOCOL_VERSION,
   minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
@@ -193,8 +201,7 @@ function seedOwnerHomeInStore(): void {
     activeWorkspaceKey: HOME,
     activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
     settings: createGlobalSettingsFixture({
-      botsEnabled: true,
-      skipNewHomeChatConfirm: true
+      botsEnabled: true
     }),
     unifiedTabsByWorktree: {
       [HOME]: [ownerHomeTab, ownerSideTab]
@@ -219,7 +226,11 @@ function seedOwnerHomeInStore(): void {
 /** Enters K with the window's real paired tab sync mounted; its list arrives on the view's stream. */
 async function enterTeammateViewWithChats(
   runtimeCall: ReturnType<typeof vi.fn>,
-  envCall: ReturnType<typeof vi.fn> = vi.fn(async (request: { method: string }) =>
+  envCall: (request: {
+    selector: string
+    method: string
+    params?: unknown
+  }) => Promise<unknown> = vi.fn(async (request: { method: string }) =>
     request.method === 'status.get'
       ? { ok: true, result: VIEW_ENV_STATUS }
       : { ok: true, result: {} }
@@ -247,13 +258,16 @@ async function enterTeammateViewWithChats(
       ...window.api?.runtimeEnvironments,
       call: envCall,
       getStatus: vi.fn(async () => ({ ok: true, result: VIEW_ENV_STATUS })),
+      cancelSubscription: vi.fn(async () => {}),
       subscribe: vi.fn(
         async (
-          args: { selector: string; method: string },
+          args: { selector: string; method: string; params?: unknown },
           callbacks: { onResponse: (response: unknown) => void }
         ) => {
           if (args.selector === VIEW_ENV_ID && args.method === 'session.tabs.subscribe') {
             push = callbacks.onResponse
+          } else {
+            queueMicrotask(() => void envCall(args).then(callbacks.onResponse))
           }
           return { unsubscribe: vi.fn(), sendBinary: vi.fn() }
         }
@@ -354,6 +368,7 @@ beforeAll(async () => {
 let stopSharing = (): void => {}
 // This account has sharing on, as main says it.
 beforeEach(async () => {
+  setLocalRuntimeCapabilitiesForTests(VIEW_ENV_STATUS.capabilities)
   stopSharing = (await offerTeamSharing()).stop
 })
 
@@ -545,7 +560,16 @@ describe('workspace-scoped agent resolution', () => {
         contentType: 'agent-session' as const
       }))
 
-      // 1. Real TabBar rendered for K: subscribes to catalog, pins Maya's Home, and routes + menu New Home Chat to view env.
+      // 1. Real TabBar rendered for K: subscribes to catalog, pins Maya's Home, and routes + menu side chat to view env.
+      const agents: ('claude' | 'codex')[] = ['claude', 'codex']
+      const statusEntry = [VIEW_ENV_ID, { status: VIEW_ENV_STATUS, checkedAt: 1 }] as const
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([statusEntry]),
+        runtimeDetectedAgentIds: { [VIEW_ENV_ID]: agents, [`${VIEW_ENV_ID}\u0000${VIEW}`]: agents },
+        runtimeAgentInventoryOutcome: () => 'successful',
+        ensureRuntimeDetectedAgents: async () => agents,
+        refreshRuntimeDetectedAgents: async () => agents
+      })
       const bar = render(
         <TooltipProvider>
           <ConfirmationDialogProvider>
@@ -578,20 +602,20 @@ describe('workspace-scoped agent resolution', () => {
       ).not.toBeNull()
       expect(pinnedSlot?.querySelector('[data-bot-home]')).not.toBeNull()
 
-      // Open TabBar's + menu and click "New Home Chat" -> reaches view environment, never owner's local host.
+      // Open TabBar's + menu and click the first side-chat agent -> reaches view environment, never owner's local host.
       fireEvent.pointerDown(bar.getByRole('button', { name: 'New tab' }))
-      fireEvent.click(await bar.findByText('New Home Chat'))
+      fireEvent.click(await bar.findByRole('menuitem', { name: /Claude Code/i }))
       await vi.waitFor(() =>
         expect(envCalls).toContainEqual({
           selector: VIEW_ENV_ID,
-          method: 'bots.chat.reset',
-          params: { botId: AGENT_ID }
+          method: 'bots.session.start',
+          params: { agent: 'claude', botId: AGENT_ID }
         })
       )
       bar.unmount()
 
-      // 2. Real TabBarAgentPickerEntry rendered for K: search-launched Home & side chats route to the view environment.
-      const envCountBeforePicker = envCalls.length
+      // 2. Real TabBarAgentPickerEntry rendered for K: search-launched side chats route to the view environment.
+      const envCountBeforeSidePicker = envCalls.length
       const picker = render(
         <TooltipProvider>
           <ConfirmationDialogProvider>
@@ -614,18 +638,8 @@ describe('workspace-scoped agent resolution', () => {
           </ConfirmationDialogProvider>
         </TooltipProvider>
       )
-      fireEvent.change(picker.getByRole('combobox'), { target: { value: 'New Home Chat' } })
-      fireEvent.click(await picker.findByRole('option', { name: /New Home Chat.*starts fresh/i }))
-      await vi.waitFor(() =>
-        expect(envCalls.slice(envCountBeforePicker)).toContainEqual({
-          selector: VIEW_ENV_ID,
-          method: 'bots.chat.reset',
-          params: { botId: AGENT_ID }
-        })
-      )
-      const envCountBeforeSidePicker = envCalls.length
       fireEvent.change(picker.getByRole('combobox'), { target: { value: 'Codex' } })
-      fireEvent.click(await picker.findByRole('option', { name: /New Codex Chat/i }))
+      fireEvent.click(await picker.findByRole('option', { name: /^Codex/i }))
       await vi.waitFor(() =>
         expect(envCalls.slice(envCountBeforeSidePicker)).toContainEqual({
           selector: VIEW_ENV_ID,
@@ -755,7 +769,7 @@ describe('workspace-scoped agent resolution', () => {
     }
   })
 
-  it('keeps owner behavior outside K byte-identical across Home pin, New Home Chat, side chat, open, and legacy tabs', async () => {
+  it('keeps owner behavior outside K byte-identical across Home pin, side chat, open, and legacy tabs', async () => {
     seedOwnerHomeInStore()
     const ownerAgent = makeAgent()
     publishBots([ownerAgent])
@@ -813,14 +827,6 @@ describe('workspace-scoped agent resolution', () => {
 
     const { result } = renderHook(() => useBotNewChatLaunch(ownerAgent, HOME), {
       wrapper: withProviders
-    })
-    const beforeResetIndex = calls.length
-    await act(async () => {
-      await result.current.newHomeChat()
-    })
-    expect(calls.slice(beforeResetIndex)).toContainEqual({
-      method: 'bots.chat.reset',
-      params: { botId: AGENT_ID }
     })
 
     const beforeSideIndex = calls.length

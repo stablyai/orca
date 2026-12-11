@@ -75,16 +75,21 @@ const model: NewTabAgentMenuModel = {
   }
 }
 
-function menuCase(width: number) {
+function menuCase(
+  width: number,
+  options: { bot?: Bot; offers?: ReturnType<typeof botHomeOffers> } = {}
+) {
+  const targetBot = options.bot ?? bot
+  const targetOffers = options.offers ?? botHomeOffers(targetBot, model, null)
   return defineFixture({
     width: width + 40,
     render: () => (
       <ConfirmationDialogProvider>
-        <div className="h-[1100px] bg-background p-3">
+        <div className="h-[460px] bg-background p-3">
           <DropdownMenu defaultOpen modal={false}>
             <DropdownMenuTrigger>New</DropdownMenuTrigger>
             <DropdownMenuContent align="start" style={{ width }}>
-              <BotNewChatMenuItems bot={bot} offers={botHomeOffers(bot, model, null)} />
+              <BotNewChatMenuItems bot={targetBot} offers={targetOffers} />
               <DropdownMenuSeparator />
               <OpenAgentSettingsMenuItem variant="create" />
             </DropdownMenuContent>
@@ -95,5 +100,11 @@ function menuCase(width: number) {
   })
 }
 
+const longNameBot: Bot = {
+  ...bot,
+  name: 'Enterprise Release & Deployment Coordinator'
+}
+
 export const narrow = menuCase(260)
 export const wide = menuCase(420)
+export const longNameNarrow = menuCase(236, { bot: longNameBot })

@@ -3080,8 +3080,6 @@
       "googleNotConnected": "Ainda não conectado",
       "composioKey": "Chave Composio",
       "composioKeyDescription": "Uma chave para todos os bots neste computador, para os apps que você conecta no Composio. Seus logins nos apps ficam com o Composio.",
-      "askNewHomeChat": "Perguntar antes de um novo Home Chat",
-      "askNewHomeChatDescription": "Confirmar antes que Novo Home Chat substitua a conversa que o bot mantém.",
       "notifyCouldNotFinishOnHostDescription": "Uma execução de automação ou worker falha. Só os celulares pareados com {{host}} são avisados.",
       "group": {
         "noAccount": "Conta Orca",
@@ -32173,15 +32171,7 @@
       "mentionOwnChats": "Seus outros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
-    "newAgentChat": "Novo chat do {{agent}}",
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "sideChatsWith": "Chats laterais com {{name}}",
-    "newHomeChat": {
-      "action": "Novo Home Chat",
-      "hint": "começa do zero",
-      "title": "Iniciar um novo Home Chat?",
-      "description": "{{name}} mantém sua alma e memória, mas não esta conversa."
-    },
     "agentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
       "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",

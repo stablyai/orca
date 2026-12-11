@@ -2152,8 +2152,6 @@
         "showMore": "{{count}} weitere anzeigen",
         "notLoaded": "Kein Agent lädt ihn"
       },
-      "askNewHomeChat": "Vor neuem Home-Chat nachfragen",
-      "askNewHomeChatDescription": "Nachfragen, bevor „Neuer Home-Chat“ die bisherige Unterhaltung des Bots ersetzt.",
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
       "memoryNoFact": "Gib zuerst ein paar Wörter ein."
     },
@@ -28560,15 +28558,7 @@
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
-    "newAgentChat": "Neuer {{agent}}-Chat",
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
-    "sideChatsWith": "Nebenchats mit {{name}}",
-    "newHomeChat": {
-      "action": "Neuer Home-Chat",
-      "hint": "beginnt neu",
-      "title": "Neuen Home-Chat starten?",
-      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
-    },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",

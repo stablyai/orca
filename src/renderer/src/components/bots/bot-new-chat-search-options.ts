@@ -16,34 +16,26 @@ function searchAliases(label: string): string[] {
   return [normalized, normalized.replace(/[\s_-]+/g, '')]
 }
 
-/** A bot home's chats as + menu search results, so typing an agent's name finds the side chat on it
- *  as typing it finds the agent in any other workspace. The Home Chat matches on its own name only. */
+/** A bot home's side chats as + menu search results, so typing an agent's name finds the side chat
+ *  on it as typing it finds the agent in any other workspace. */
 export function buildBotNewChatSearchOptions(
   bot: Bot,
   agents: readonly BotNewChatAgent[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {},
   t: Translate = translate
 ): TabAgentLaunchOption[] {
-  const homeLabel = t('bots.newHomeChat.action', 'New Home Chat')
-  const home: TabAgentLaunchOption = {
-    agent: bot.agent,
-    id: `${BOT_CHAT_OPTION_ID_PREFIX}home`,
-    label: homeLabel,
-    aliases: searchAliases(homeLabel),
-    botChat: { bot, agent: bot.agent, home: true }
-  }
-  const sideChats = agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
-    const label = t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) })
-    // The agent's own names and command, as in other workspaces, plus the row's label.
+  const sideChatAliases = searchAliases(t('bots.sideChats', 'Side chats'))
+  return agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
+    const label = botAgentLabel(agent)
+    // The agent's own names and command, as in other workspaces, plus the section's words.
     const agentAliases = buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? []
     return {
       agent,
       id: `${BOT_CHAT_OPTION_ID_PREFIX}${agent}`,
       label,
-      aliases: [...new Set([...agentAliases, ...searchAliases(label)])],
+      aliases: [...new Set([...agentAliases, ...searchAliases(label), ...sideChatAliases])],
       ...(unavailable ? { disabled: true, reason: chatUnavailableLabel(unavailable, t) } : {}),
-      botChat: { bot, agent, home: false }
+      botChat: { bot, agent }
     }
   })
-  return [home, ...sideChats]
 }

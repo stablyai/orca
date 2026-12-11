@@ -1362,8 +1362,6 @@
         "showMore": "さらに {{count}} 個を表示",
         "notLoaded": "どの Agent も読み込みません"
       },
-      "askNewHomeChat": "新規ホームチャットの前に確認",
-      "askNewHomeChatDescription": "ボットの現在の会話を新規ホームチャットに切り替える前に確認します。",
       "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
       "memoryNoFact": "まず言葉を入力してください。"
     },
@@ -28360,15 +28358,7 @@
       "mentionOwnChats": "自分のほかのチャット",
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
-    "newAgentChat": "新規 {{agent}} チャット",
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
-    "sideChatsWith": "{{name}} とのサイドチャット",
-    "newHomeChat": {
-      "action": "新規ホームチャット",
-      "hint": "新しく始まります",
-      "title": "新規ホームチャットを開始しますか？",
-      "description": "{{name}} はソウルとメモリーを保持しますが、この会話は保持しません。"
-    },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",

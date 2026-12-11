@@ -1181,8 +1181,6 @@
         "showMore": "{{count}} 더 보기",
         "notLoaded": "불러오는 에이전트 없음"
       },
-      "askNewHomeChat": "새 홈 채팅 전에 확인",
-      "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다.",
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
       "memoryNoFact": "먼저 내용을 입력하세요."
     },
@@ -28641,15 +28639,7 @@
       "mentionOwnChats": "내 다른 채팅",
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
-    "newAgentChat": "새 {{agent}} 채팅",
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
-    "sideChatsWith": "{{name}}과(와) 사이드 채팅",
-    "newHomeChat": {
-      "action": "새 홈 채팅",
-      "hint": "새로 시작",
-      "title": "새 홈 채팅을 시작할까요?",
-      "description": "{{name}}은(는) 소울과 메모리는 유지하지만 이 대화는 유지하지 않습니다."
-    },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다.",

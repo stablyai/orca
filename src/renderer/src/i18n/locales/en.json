@@ -2042,8 +2042,6 @@
         "showMore": "Show {{count}} more",
         "notLoaded": "No agent loads it"
       },
-      "askNewHomeChat": "Ask before a new Home Chat",
-      "askNewHomeChatDescription": "Confirm before New Home Chat replaces the conversation a bot carries.",
       "tidyUp": {
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats",
@@ -30327,15 +30325,7 @@
       "mentionOwnChats": "Your other chats",
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
-    "newAgentChat": "New {{agent}} Chat",
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
-    "sideChatsWith": "Side chats with {{name}}",
-    "newHomeChat": {
-      "action": "New Home Chat",
-      "hint": "starts fresh",
-      "title": "Start a new Home Chat?",
-      "description": "{{name}} keeps its soul and memory, but not this conversation."
-    },
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
@@ -33587,7 +33577,8 @@
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
         "removeFailed": "Could not remove {{service}}. Try again."
       }
-    }
+    },
+    "sideChats": "Side chats"
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",

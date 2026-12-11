@@ -1841,8 +1841,6 @@
         "showMore": "顯示另外 {{count}} 個",
         "notLoaded": "沒有代理程式載入此技能"
       },
-      "askNewHomeChat": "開始新的 Home Chat 前先詢問",
-      "askNewHomeChatDescription": "選擇「新的 Home Chat」來取代機器人目前的對話時，會先要求確認。",
       "whoCanAsk": "誰可以向 {{bot}} 提問",
       "addConnector": "新增連接器",
       "connectorRequests": "{{count}} 個請求",
@@ -28257,15 +28255,7 @@
       "mentionOwnChats": "你的其他聊天",
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
-    "newAgentChat": "新的 {{agent}} 聊天",
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
-    "sideChatsWith": "與 {{name}} 的旁支聊天",
-    "newHomeChat": {
-      "action": "新的 Home Chat",
-      "hint": "重新開始",
-      "title": "要開始新的 Home Chat 嗎？",
-      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。"
-    },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
