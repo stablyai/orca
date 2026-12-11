@@ -95,9 +95,9 @@ export function readInboxHistoryPage(
 ): Page {
   const { where, args } = scopeQuery(scope)
   const saved = request.cursor === undefined ? null : decodeCursor(request.cursor, scope)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT aliases the messages sequence and id columns to the cursor anchor fields.
   const head =
     saved ??
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT aliases the messages sequence and id columns to the cursor anchor fields.
     (db.db
       .prepare(
         `SELECT sequence AS throughSequence, id AS throughId FROM messages WHERE ${where}1 ORDER BY sequence DESC LIMIT 1`
