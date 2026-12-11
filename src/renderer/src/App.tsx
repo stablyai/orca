@@ -1,5 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -15,7 +16,6 @@ import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
-import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
 import { WindowControls } from './app-shell/chrome/WindowControls'
@@ -55,6 +55,9 @@ import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
+const AppBackgroundServices = lazy(() =>
+  import('./app-shell/AppBackgroundServices').then((m) => ({ default: m.AppBackgroundServices }))
+)
 
 function AppGlobalKeybindings({
   layout,
@@ -140,7 +143,9 @@ function App(): React.JSX.Element {
               <BrowserPagePrompts />
               <AddToChatPointMenuHost />
               <LinkRoutingPreferenceDialogProvider>
-                <AppBackgroundServices />
+                <Suspense fallback={null}>
+                  <AppBackgroundServices />
+                </Suspense>
                 {showsDockBadge && (
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
