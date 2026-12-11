@@ -258,6 +258,15 @@ describe('empty selector flags', () => {
       [['body', 'See the report']],
       MIXED_FILES
     ],
+    // A blank repeated --note used to post the reply without its line notes.
+    ['bot reply', 'note', ['bot', 'reply'], [['text', 'Notes attached']]],
+    [
+      'bot reply (blank among notes)',
+      'note',
+      ['bot', 'reply'],
+      [['text', 'Notes attached']],
+      `src/a.ts:1:looks good${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
