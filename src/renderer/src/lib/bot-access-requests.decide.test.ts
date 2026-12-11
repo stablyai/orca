@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 
 const rpc = vi.fn()
 const toastError = vi.fn()
@@ -40,7 +41,7 @@ function request(): HostAccessRequest {
     requester: { id: 'U1', name: 'Dana', handle: 'dana', detail: '' },
     createdAt: 0,
     expiresAt: 1,
-    hostId: 'local' as HostAccessRequest['hostId']
+    hostId: LOCAL_EXECUTION_HOST_ID
   }
 }
 

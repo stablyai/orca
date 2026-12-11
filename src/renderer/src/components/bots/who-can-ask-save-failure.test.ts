@@ -4,14 +4,17 @@ import type { BotMember } from '../../../../shared/bot-types'
 import { saveFailureMessage, type SaveFailure } from './who-can-ask-save-failure'
 
 // Two languages as a translator sees them; a missing key falls back to English, as translate() does.
-const fill = (text: string, values?: object) =>
-  text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
-    values && name in values ? String((values as Record<string, unknown>)[name]) : match
+const fill = (text: string, values?: unknown): string => {
+  const entries =
+    typeof values === 'object' && values !== null ? new Map(Object.entries(values)) : null
+  return text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+    entries?.has(name) ? String(entries.get(name)) : match
   )
+}
 const translator =
   (table: Record<string, string>): Translate =>
   (key, fallback, options) =>
-    fill(table[key] ?? fallback, options as object | undefined)
+    fill(table[key] ?? fallback, options)
 const english = translator({})
 const german = translator({
   'bots.whoCanAsk.addFailed': '{{names}} konnte nicht hinzugefügt werden.',
@@ -22,8 +25,8 @@ const german = translator({
   'bots.people.externalSuffix': ' (extern)'
 })
 
-const dana = { id: 'U1', name: 'Dana' } as BotMember
-const unnamed = { id: 'U2', name: '' } as BotMember
+const dana: BotMember = { id: 'U1', name: 'Dana' }
+const unnamed: BotMember = { id: 'U2', name: '' }
 
 describe('saveFailureMessage', () => {
   it('words the same failure in whichever language is shown now', () => {
@@ -56,9 +59,9 @@ describe('saveFailureMessage', () => {
 })
 
 describe('saveFailureMessage with people a newer host names apart', () => {
-  const people = [
-    { id: 'U1', name: 'Kelvin (guest)', standing: 'guest' as const, plainName: 'Kelvin' },
-    { id: 'U2', name: 'Ana (external)', standing: 'external' as const, plainName: 'Ana' },
+  const people: BotMember[] = [
+    { id: 'U1', name: 'Kelvin (guest)', standing: 'guest', plainName: 'Kelvin' },
+    { id: 'U2', name: 'Ana (external)', standing: 'external', plainName: 'Ana' },
     { id: 'U3', name: 'Dana' }
   ]
 
@@ -86,7 +89,7 @@ describe('saveFailureMessage with people a newer host names apart', () => {
   })
 
   it('words a failed add’s people the same way', () => {
-    const failure: SaveFailure = { kind: 'add', people: [people[0] as BotMember] }
+    const failure: SaveFailure = { kind: 'add', people: [people[0]] }
     expect(saveFailureMessage(failure, german)).toBe(
       'Kelvin (Gast) konnte nicht hinzugefügt werden.'
     )
