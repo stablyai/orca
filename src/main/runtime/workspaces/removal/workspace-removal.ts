@@ -97,11 +97,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       worktreeId: removalTarget.id,
       hostId: cleanupHostId
     })
-    const optionsKey = getRuntimeWorktreeRemovalOptionsKey(options)
+    const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
       cleanupScopeKey,
       removalTarget.id,
-      optionsKey
+      key
     )
     if (inFlightRemoval) {
       return options.waitForBackgroundRemoval
@@ -291,7 +291,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           publish: () => this.publishWorktreeRemovalChange(repo!.id)
         })
       }))()
-    this.removeManagedWorktreeInFlight.track(cleanupScopeKey, optionsKey, removal)
+    this.removeManagedWorktreeInFlight.track(cleanupScopeKey, key, removal)
     try {
       const accepted = await removal
       // A background removal emits this when Git finishes instead.

@@ -109,11 +109,14 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {
-      if (args.requireMissingCheckout) {
-        await args.stopPtys(target.id, args.allowUnverifiedPtyStop)
-        if ((await readCheckoutRootState(target.path, args.localOptions)).kind !== 'absent') {
-          return { replacementCheckoutAtPath: true }
-        }
+      await args.stopPtys(target.id, args.allowUnverifiedPtyStop, () =>
+        archiveSkippedFields(repo, 'checkout-missing')
+      )
+      if (
+        args.requireMissingCheckout &&
+        (await readCheckoutRootState(target.path, args.localOptions)).kind !== 'absent'
+      ) {
+        return { replacementCheckoutAtPath: true }
       }
       if (removedMeta?.taskFolderRoot && removedMeta.taskFolderMembers) {
         await cleanupCompanionMembersForWorktree({

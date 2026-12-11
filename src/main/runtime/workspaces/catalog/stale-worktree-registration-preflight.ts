@@ -73,16 +73,16 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.force,
     args.removalHostId
   )
+  const archiveSkipped = async () =>
+    (await hasEffectiveArchiveScriptAsync(args.repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' as const } }
+      : {}
   const gate = await args.acquireWatcherRemoval(args.registeredWorktree.path)
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
     if (!args.requireMissingCheckout) {
-      await args.stopPtys(undefined, undefined, async () =>
-        (await hasEffectiveArchiveScriptAsync(args.repo))
-          ? { archiveHookSkipped: { reason: 'checkout-missing' } }
-          : {}
-      )
+      await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
     removalResult = await removeStaleLocalWorktreeRegistration({
@@ -102,7 +102,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     await gate.finish(removalCompleted)
   }
   if (args.requireMissingCheckout) {
-    await args.stopPtys()
+    await args.stopPtys(undefined, undefined, archiveSkipped)
   }
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,

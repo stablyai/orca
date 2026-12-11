@@ -37,5 +37,5 @@ function formatOutcome(
 
 /** The host answered before stopping the terminal or agent session that ran this command. */
 export function formatCallerStopAccepted(then: string): string {
-  return `removing: true\nOrca accepted the removal. It now stops this workspace's terminals and agent sessions, including the one running this command, and ${then} If a later step fails, Orca keeps the workspace and logs why.`
+  return `removing: true\nOrca accepted the removal. It now stops this workspace's terminals and agent sessions, including the one running this command, and ${then} If a later step fails, Orca logs why and the removal can be partial.`
 }
