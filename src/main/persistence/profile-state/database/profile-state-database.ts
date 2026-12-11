@@ -12,11 +12,7 @@ import {
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import '../../../../shared/orca-profiles/profile-state-storage-paths'
-import {
-  isSqliteWalShmUnsupportedError,
-  ProfileStateDatabaseOpenError,
-  profileStateWalShmFailureText
-} from './profile-state-database-errors'
+import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
 import {
   verifyEmptyProfileStateSchema,
   verifyProfileStateSchema
@@ -181,6 +177,20 @@ export function openProfileStateDatabaseReadOnly(
   }
 }
 
+const WAL_SHM_CODES = new Set([15, 4618, 4874, 5130, 5386])
+
+export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  return (
+    ('errcode' in error && typeof error.errcode === 'number' && WAL_SHM_CODES.has(error.errcode)) ||
+    ('code' in error &&
+      typeof error.code === 'string' &&
+      /^SQLITE_(?:PROTOCOL|IOERR_SHM)/.test(error.code))
+  )
+}
+
 function toProfileStateOpenError(
   dbPath: string,
   fallbackMessage: string,
@@ -189,7 +199,7 @@ function toProfileStateOpenError(
   if (isSqliteWalShmUnsupportedError(error)) {
     return new ProfileStateDatabaseOpenError(
       'wal-shm-unsupported',
-      profileStateWalShmFailureText(dirname(dbPath)),
+      `Profile state in ${dirname(dbPath)} cannot use SQLite WAL mmap (common on NFS/FUSE/SMB). Your DB is not corrupt; set ORCA_USER_DATA=<local-dir>.`,
       error
     )
   }
