@@ -180,8 +180,39 @@ function BannerLiveRegion({ announcement }: { announcement: string }): React.JSX
   )
 }
 
+// Right edge of the laid-out content; children that clip themselves (a truncating worker name) count by their box.
+function contentRight(el: Element): number {
+  let right = -Infinity
+  for (const child of el.childNodes) {
+    if (child instanceof Text) {
+      const range = document.createRange()
+      range.selectNodeContents(child)
+      right = Math.max(right, range.getBoundingClientRect().right)
+    } else if (child instanceof Element) {
+      const box = child.getBoundingClientRect().right
+      right = Math.max(
+        right,
+        getComputedStyle(child).overflowX === 'visible' ? Math.max(box, contentRight(child)) : box
+      )
+    }
+  }
+  return right
+}
+
 function titleOverflows(el: HTMLElement | null): boolean {
-  return Boolean(el && el.scrollWidth > el.clientWidth + 0.5)
+  if (!el) {
+    return false
+  }
+  if (el.scrollWidth > el.clientWidth) {
+    return true
+  }
+  // Why fractional: scrollWidth and clientWidth round, so a sub-pixel overflow still ellipsizes the countdown unseen.
+  const style = getComputedStyle(el)
+  const inner =
+    el.getBoundingClientRect().right -
+    Number.parseFloat(style.borderRightWidth) -
+    Number.parseFloat(style.paddingRight)
+  return contentRight(el) > inner + 0.01
 }
 
 function useFitTitleTier(
