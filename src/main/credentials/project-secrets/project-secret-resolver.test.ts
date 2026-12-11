@@ -370,18 +370,17 @@ describe('ProjectSecretResolver', () => {
         }
       }
     })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj_op',
+      hostId: 'local',
+      name: 'TOKEN',
+      value: { kind: 'onepassword', reference: 'op://Eng/api/token' },
+      updatedAt: 1
+    }
     const args = {
       projectId: 'proj_op',
       declarations: [{ name: 'TOKEN', required: true }],
-      bindings: [
-        {
-          projectId: 'proj_op',
-          hostId: 'local',
-          name: 'TOKEN',
-          value: { kind: 'onepassword' as const, reference: 'op://Eng/api/token' },
-          updatedAt: 1
-        }
-      ]
+      bindings: [binding]
     }
 
     // Per-project invalidation: a late settle must not overwrite a newer cached secret.
