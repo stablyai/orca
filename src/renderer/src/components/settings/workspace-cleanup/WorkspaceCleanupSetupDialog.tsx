@@ -251,11 +251,11 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         busy={applying}
         showCloseButton={!applying}
       >
-        <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 gap-1 text-left">
+        <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 text-left">
           <DialogTitle>
             {t('components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup')}
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
+          <DialogDescription>
             <Trans
               i18n={i18n}
               i18nKey="workspaceCleanup.setup.settingsHint"
