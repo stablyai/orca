@@ -1,62 +1,82 @@
-// An item's Needs you, posted once by Orca in the Slack thread its chat answers, so whoever started the
-// work there hears that the owner is needed. Only the question lines go; the answer stays in Orca.
-import { createHash } from 'node:crypto'
+// An item's Needs you, posted once by Orca as a 2-line Slack card (with choice buttons when
+// eligible) in the Slack thread its chat answers, and edited in place if settled in Orca first.
 import type { Bot } from '../../shared/bot-types'
-import { botItemQuestionLine } from '../../shared/bots/bot-item-ask'
-import { formatBotItemNumber, type BotItem } from '../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../shared/bots/bot-items'
+import { hostNotSignedIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
+import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import {
-  hostNotSignedIn,
-  orcaCloudNeedsSignIn,
-  type OrcaSignInServer
-} from '../../shared/bots/host-orca-sign-in'
-import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
-import { slackPlaceOf, slackThreadRefOfLink } from '../../shared/connectors/slack-mirror-state'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+  CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
+  CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
+  cloudConversation,
+  type ConnectorCloudFeature
+} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorActionRequest } from '../connector-cloud/connector-actions'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
-import { findLink, findLinkForSession } from '../external-conversations/external-conversation-links'
-import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
-import { requireStructuredHost } from './bot-chat-session'
-import { botMailSession } from './bot-mail-chat'
+import { slackActionArgs } from '../connector-cloud/connector-slack-text'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
-import { orcaSignInServer } from './orca-sign-in-server'
+import {
+  botItemQuestionCardText,
+  botItemQuestionChoices,
+  botItemQuestionPostId,
+  botItemQuestionSettledText,
+  botItemQuestionThread,
+  botItemStatusResolution,
+  slackActionRef,
+  slackChannelThreadPlace,
+  type AskedItem,
+  type BotItemQuestionOriginResolution,
+  type OriginThread
+} from './bot-item-question-origin-card'
 
-// The ask rules cap --ask at a few lines; a body's own first line stands in for none.
-const MAX_QUESTION_LINES = 5
+export {
+  botItemQuestionCardText,
+  botItemQuestionChoices,
+  botItemQuestionPostId,
+  botItemQuestionSettledText,
+  botItemQuestionThread,
+  botItemStatusResolution,
+  type BotItemQuestionOriginResolution
+} from './bot-item-question-origin-card'
+
+const MAX_TRACKED_POSTS = 500
 // Refusals no retry lifts, as the leave-thread line reads them.
 const NEVER_STATUS = new Set([400, 403, 404, 413, 422])
 
-type Thread = Pick<
-  ExternalConversationLink,
-  'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted'
->
 type AskingBot = Pick<Bot, 'id' | 'paused'> & { notifications: { needsPermission: boolean } }
-type AskedItem = Pick<BotItem, 'number' | 'title' | 'question'>
 type AskedRecord = Pick<BotItemRecord, 'uid' | 'chatId' | 'ownerBotId' | 'questionEvent'>
 
+export type PostedOriginAsk = {
+  uid: string
+  askEventId: number
+  postId: string
+  botId: string
+  ref: string
+  number: number
+  title: string
+}
+
 export type BotItemQuestionOriginDeps = {
-  /** The conversation the item's chat (its live session) is bound to; null for none. */
-  linkOfChat: (botId: string, chatId: string) => Promise<Thread | null>
-  /** The item as stored now and where its work started, read just before posting. */
+  linkOfChat: (botId: string, chatId: string) => Promise<OriginThread | null>
   reportFact: (uid: string) => Promise<{
     item: Pick<BotItemRecord, 'status' | 'questionEvent'>
     startedIn: string | null
   } | null>
-  /** Read as the post goes out: the thread is still this chat's, and the bot hasn't left it. */
-  stillLinked: (thread: Thread) => boolean
-  /** The running turn of the thread's chat, so the line goes with it as `bot reply` does. */
-  runningTurn: (thread: Thread) => number | null
-  /** Null while no client runs. `proceed`: asked before each of the client's own retries. */
+  stillLinked: (thread: OriginThread) => boolean
+  runningTurn: (thread: OriginThread) => number | null
+  cloudFeatures: () => ReadonlySet<string> | null
+  act: (
+    request: ConnectorActionRequest,
+    proceed: () => boolean
+  ) => Promise<ConnectorResult<ConnectorActionResponse>> | null
   reply: (
     body: ConnectorReplyBody,
     proceed: () => boolean
   ) => Promise<ConnectorResult<unknown>> | null
   signedOut: () => boolean
   signInServer?: () => OrcaSignInServer
-  /** An Orca note in the chat that takes the item's mail. */
   note: (botId: string, chatId: string, noteId: string, text: string) => Promise<unknown>
+  posted: Map<string, PostedOriginAsk>
   now?: () => number
 }
 
@@ -68,61 +88,27 @@ export const BOT_ITEM_QUESTION_ORIGIN_COPY = {
   failed: "Orca Cloud couldn't post it"
 }
 
-/** One post per item and ask, however often the write is retried or the host restarts. */
-export function botItemQuestionReplyId(itemUid: string, askEventId: number): string {
-  const id = `item-ask:${itemUid}:${askEventId}`
-  return `item-ask-${createHash('sha256').update(id).digest('base64url')}`
-}
-
-/** The line: the item and its question lines only, never the comment's context or attachments. */
-export function botItemQuestionOriginText(item: AskedItem): string {
-  const asks = item.question?.decisions ?? []
-  // The comment's first line stands in only for a question with no ask; asks that read as nothing
-  // never fall back to the comment's context.
-  const lines = (
-    asks.length > 0
-      ? asks.map((decision) => botItemQuestionLine(decision.question))
-      : [botItemQuestionLine(item.question?.gist ?? '')]
-  )
-    .filter(Boolean)
-    .slice(0, MAX_QUESTION_LINES)
-  const head = `Needs you · ${formatBotItemNumber(item.number)} ${item.title.trim()}`
-  const close = 'Answer on the item in Orca.'
-  if (lines.length === 0) {
-    return `${head}. ${close}`
+function rememberPosted(map: Map<string, PostedOriginAsk>, entry: PostedOriginAsk): void {
+  map.delete(entry.uid)
+  map.set(entry.uid, entry)
+  if (map.size > MAX_TRACKED_POSTS) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) {
+      map.delete(oldest)
+    }
   }
-  if (lines.length === 1) {
-    const line = lines[0]!
-    return `${head}: ${line}${/[.?!]$/.test(line) ? '' : '.'} ${close}`
-  }
-  return [`${head}:`, ...lines.map((line) => `• ${line}`), close].join('\n')
 }
 
-/** The Slack channel thread a link answers, as `slack:T:C:ts`; null for a DM or another source. */
-function threadRef(link: Pick<ExternalConversationLink, 'source' | 'externalId'>): string | null {
-  const place = link.source === 'slack' ? slackPlaceOf(link.externalId) : null
-  return place?.threadTs && !place.channelId.startsWith('D')
-    ? `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
-    : null
+function failureReason(sent: { status: number | null; error?: string | null }): string {
+  const refused =
+    (sent.status !== null && NEVER_STATUS.has(sent.status)) ||
+    sent.error === 'not_this_hosts_thread'
+  return refused ? BOT_ITEM_QUESTION_ORIGIN_COPY.refused : BOT_ITEM_QUESTION_ORIGIN_COPY.failed
 }
 
-/** The Slack thread the item's own chat answers for the item's bot; null posts nothing. A
- *  `startedIn` naming any other place (another thread, an issue, a DM) wins: nothing is posted. */
-export function botItemQuestionThread(
-  link: Thread | null,
-  ownerBotId: string,
-  startedIn: string | null
-): Thread | null {
-  if (!link || link.muted || link.bot?.kind !== 'bot' || link.bot.botId !== ownerBotId) {
-    return null
-  }
-  const ref = threadRef(link)
-  const started = startedIn ? slackThreadRefOfLink(startedIn) : null
-  return ref && (!startedIn || started === ref) ? link : null
-}
-
-/** After a write that set Needs you, under the owner notice's gate: posts the question in the item's
- *  Slack thread in the background. A failure leaves one Orca note, never a later post. */
+/** After a write that set Needs you, under the owner notice's gate: posts the 2-line card (and
+ *  choices when eligible) in the item's Slack thread in the background. A failure leaves one Orca
+ *  note, never a later post. */
 export function postBotItemQuestionToOrigin(
   deps: BotItemQuestionOriginDeps,
   bot: AskingBot | undefined,
@@ -139,8 +125,55 @@ export function postBotItemQuestionToOrigin(
   if (!bot || bot.paused || !bot.notifications.needsPermission || !asked || !own) {
     return Promise.resolve()
   }
-  return post(deps, bot.id, item, record, asked.id).catch((error: unknown) =>
-    console.warn('[bots] could not post an item question in its thread', error)
+  return post(deps, bot.id, item, record, record.questionEvent ?? asked.id).catch(
+    (error: unknown) => console.warn('[bots] could not post an item question in its thread', error)
+  )
+}
+
+async function editPostedOriginAsk(
+  deps: Pick<BotItemQuestionOriginDeps, 'act' | 'cloudFeatures' | 'signedOut'>,
+  posted: PostedOriginAsk,
+  resolution: BotItemQuestionOriginResolution,
+  title = posted.title
+): Promise<void> {
+  const features = deps.cloudFeatures()
+  if (deps.signedOut() || !features?.has('actions' satisfies ConnectorCloudFeature)) {
+    return
+  }
+  const clearChoices = features.has(CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE)
+  const text = botItemQuestionSettledText({ number: posted.number, title }, resolution)
+  await deps
+    .act(
+      {
+        botId: posted.botId,
+        verb: 'edit',
+        ref: posted.ref,
+        args: slackActionArgs({ text, ...(clearChoices ? { clearChoices: true as const } : {}) })
+      },
+      () => false
+    )
+    ?.catch((error: unknown) =>
+      console.warn('[bots] could not edit a settled item question in its thread', error)
+    )
+}
+
+/** Best-effort in-place edit when an open ask that was posted to Slack is answered, re-asked, or
+ *  moved out of Needs you in Orca. No-ops immediately when no Slack post was sent for that ask. */
+export function settleBotItemQuestionOrigin(
+  deps: Pick<BotItemQuestionOriginDeps, 'act' | 'cloudFeatures' | 'signedOut' | 'posted'>,
+  uid: string,
+  previousQuestionEvent: number | null,
+  resolution: BotItemQuestionOriginResolution,
+  title?: string
+): Promise<void> {
+  const posted = deps.posted.get(uid)
+  if (!posted || (previousQuestionEvent !== null && posted.askEventId !== previousQuestionEvent)) {
+    return Promise.resolve()
+  }
+  // Remove before editing so concurrent settles or failures never repeat or loop.
+  deps.posted.delete(uid)
+  return editPostedOriginAsk(deps, posted, resolution, title).catch((error: unknown) =>
+    console.warn('[bots] could not settle an item question in its thread', error)
   )
 }
 
@@ -149,10 +182,9 @@ async function post(
   botId: string,
   item: AskedItem,
   record: AskedRecord,
-  askId: number
+  askEventId: number
 ): Promise<void> {
   const link = await deps.linkOfChat(botId, record.chatId)
-  // Read after the link: an answer or a newer ask meanwhile means this one is no longer owed.
   const owed = async () => {
     const fact = await deps.reportFact(record.uid)
     return fact?.item.status === 'needs_you' && fact.item.questionEvent === record.questionEvent
@@ -161,13 +193,12 @@ async function post(
   }
   const fact = await owed()
   const thread = botItemQuestionThread(link, record.ownerBotId, fact?.startedIn ?? null)
+  const place = thread ? slackChannelThreadPlace(thread) : null
   const conversation = thread && cloudConversation(thread)
-  // Checked with no wait before the post: an unlink or a leave meanwhile posts nothing.
-  if (!fact || !thread || !conversation || !deps.stillLinked(thread)) {
+  if (!fact || !thread || !place || !conversation || !deps.stillLinked(thread)) {
     return
   }
   const notPosted = async (reason: string) => {
-    // A question answered or replaced meanwhile is owed no note either.
     if (!(await owed())) {
       return
     }
@@ -175,7 +206,7 @@ async function post(
       .note(
         botId,
         record.chatId,
-        `item-ask-not-posted:${record.uid}:${askId}`,
+        `item-ask-not-posted:${record.uid}:${askEventId}`,
         BOT_ITEM_QUESTION_ORIGIN_COPY.notPosted(item.number, reason)
       )
       .catch((error: unknown) =>
@@ -187,66 +218,85 @@ async function post(
     await notPosted(`${host.charAt(0).toLowerCase()}${host.slice(1)}`)
     return
   }
-  const sent = await deps.reply(
-    {
-      replyId: botItemQuestionReplyId(record.uid, askId),
-      conversation,
-      turnId: deps.runningTurn(thread) ?? (deps.now ?? Date.now)(),
-      text: botItemQuestionOriginText(item),
-      // Orca's own line, on no one's behalf: no bot hears it as a person's request.
-      turnFor: 'none'
-    },
-    // One try: a retry after a wait could post a question answered meanwhile.
-    () => false
-  )
+  const postId = botItemQuestionPostId(record.uid, askEventId)
+  const text = botItemQuestionCardText(item)
+  const features = deps.cloudFeatures()
+  const hasActions = features?.has('actions' satisfies ConnectorCloudFeature) === true
+  const choices =
+    hasActions && features?.has(CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE)
+      ? botItemQuestionChoices(item)
+      : undefined
+  const turnId = deps.runningTurn(thread)
+
+  if (!hasActions) {
+    const sent = await deps.reply(
+      {
+        replyId: postId,
+        conversation,
+        turnId: turnId ?? (deps.now ?? Date.now)(),
+        text,
+        turnFor: 'none'
+      },
+      () => false
+    )
+    if (!sent) {
+      await notPosted(BOT_ITEM_QUESTION_ORIGIN_COPY.cloudOff)
+    } else if (!sent.ok) {
+      await notPosted(failureReason(sent))
+    }
+    return
+  }
+
+  const request: ConnectorActionRequest = choices
+    ? {
+        botId,
+        verb: 'reply',
+        args: slackActionArgs({ postId, text, choices }),
+        conversation,
+        ...(turnId !== null ? { turnId } : {}),
+        turnFor: 'none'
+      }
+    : {
+        botId,
+        verb: 'post',
+        ref: slackActionRef(place),
+        args: slackActionArgs({ postId, text }),
+        turnFor: 'none'
+      }
+  const sent = await deps.act(request, () => false)
   if (!sent) {
     await notPosted(BOT_ITEM_QUESTION_ORIGIN_COPY.cloudOff)
-  } else if (!sent.ok) {
-    const refused =
-      (sent.status !== null && NEVER_STATUS.has(sent.status)) ||
-      sent.error === 'not_this_hosts_thread'
-    await notPosted(
-      refused ? BOT_ITEM_QUESTION_ORIGIN_COPY.refused : BOT_ITEM_QUESTION_ORIGIN_COPY.failed
-    )
+    return
   }
-}
-
-export function runtimeBotItemQuestionOrigin(
-  runtime: OrcaRuntimeService
-): BotItemQuestionOriginDeps {
-  return {
-    linkOfChat: async (botId, chatId) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
-      // A chat that takes no mail (gone, left, closed) answers no thread.
-      const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
-      const store = runtime.requireStore()
-      return live ? (findLinkForSession(store, live.sessionId)?.link ?? null) : null
-    },
-    reportFact: (uid) => runtime.botItems.store().reportFact(uid),
-    stillLinked: (thread) => {
-      const current = findLink(runtime.requireStore(), thread)?.link
-      return (
-        current?.sessionId === thread.sessionId &&
-        current.bot?.kind === thread.bot?.kind &&
-        current.bot?.botId === thread.bot?.botId &&
-        !current.muted
-      )
-    },
-    runningTurn: (thread) =>
-      runtime.getExternalConversationSeam()?.replyTarget(thread.paneKey)?.turnId ?? null,
-    reply: (body, proceed) => runtime.getConnectorCloud()?.reply(body, proceed) ?? null,
-    signedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
-    signInServer: () => orcaSignInServer(runtime),
-    note: async (botId, chatId, noteId, text) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
-      if (bot) {
-        await writeStructuredAgentSessionOrcaNote(
-          await requireStructuredHost(runtime),
-          await botMailSession(runtime, bot, chatId),
-          noteId,
-          { kind: 'status', text }
-        )
-      }
-    }
+  if (!sent.ok) {
+    await notPosted(failureReason(sent))
+    return
   }
+  const uncertain = !sent.value.ok && sent.value.refusal === 'post_uncertain'
+  if (!sent.value.ok && !uncertain) {
+    await notPosted(BOT_ITEM_QUESTION_ORIGIN_COPY.refused)
+    return
+  }
+  const entry: PostedOriginAsk = {
+    uid: record.uid,
+    askEventId,
+    postId,
+    botId,
+    ref: slackActionRef(place, `post-${postId}`),
+    number: item.number,
+    title: item.title
+  }
+  const after = await deps.reportFact(record.uid)
+  if (
+    after &&
+    (after.item.status !== 'needs_you' || after.item.questionEvent !== record.questionEvent)
+  ) {
+    const resolution: BotItemQuestionOriginResolution =
+      after.item.status === 'working' && after.item.questionEvent === null
+        ? 'answered'
+        : botItemStatusResolution(after.item.status)
+    await editPostedOriginAsk(deps, entry, resolution)
+    return
+  }
+  rememberPosted(deps.posted, entry)
 }

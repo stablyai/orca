@@ -22,8 +22,10 @@ import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import {
   postBotItemQuestionToOrigin,
-  runtimeBotItemQuestionOrigin
+  settleBotItemQuestionOrigin,
+  type BotItemQuestionOriginResolution
 } from '../../../bots/bot-item-question-origin-post'
+import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -78,7 +80,8 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  previous?: Pick<BotItemRecord, 'status' | 'questionEvent'>
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -100,14 +103,24 @@ export async function writeResult(
     )
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
     notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    const origin = runtimeBotItemQuestionOrigin(runtime)
+    const reasked =
+      record.status === 'needs_you' &&
+      (record.questionEvent !== previous?.questionEvent ||
+        write.some((event) => event.kind === 'status' && event.data.to === 'needs_you'))
+    if (previous?.status === 'needs_you' && (record.status !== 'needs_you' || reasked)) {
+      const resolution: BotItemQuestionOriginResolution =
+        record.status === 'done' ? 'done' : record.status === 'canceled' ? 'canceled' : 'moved_on'
+      void settleBotItemQuestionOrigin(
+        origin,
+        record.uid,
+        previous.questionEvent,
+        resolution,
+        record.title
+      )
+    }
     // Off the write's path: the CLI answers before the thread hears.
-    void postBotItemQuestionToOrigin(
-      runtimeBotItemQuestionOrigin(runtime),
-      owner,
-      item!,
-      record,
-      write
-    )
+    void postBotItemQuestionToOrigin(origin, owner, item!, record, write)
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()

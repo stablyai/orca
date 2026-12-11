@@ -12,6 +12,8 @@ import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { settleBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-post'
+import { runtimeBotItemQuestionOrigin } from '../../../bots/bot-item-question-origin-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
@@ -30,6 +32,15 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
+    if (eventId !== null && item.status === 'needs_you' && params.plain !== true) {
+      void settleBotItemQuestionOrigin(
+        runtimeBotItemQuestionOrigin(context.runtime),
+        item.uid,
+        item.questionEvent,
+        'answered',
+        item.title
+      )
+    }
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.
     void botItems
       .sendOwedMail()
