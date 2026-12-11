@@ -171,9 +171,6 @@ async function runInactiveAntigravityPass(
         }
         if (held !== undefined) {
           host.state.signInHolds.delete(account.id)
-          if (reads.get(account.id) === 'sign-in-hold') {
-            reads.put(account.id, null)
-          }
         }
       }
       const stored = account.storedReadingUpdatedAt
