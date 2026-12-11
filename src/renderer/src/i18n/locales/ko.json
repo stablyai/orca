@@ -26448,13 +26448,27 @@
       }
     },
     "archiveTrust": {
-      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠어요?",
-      "deletedApproveBody": "스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 제거할 때 이 스크립트를 실행할 수 있습니다. <repo/> 저장소를 신뢰하는 경우에만 승인하세요.",
+      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
+      "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
-      "inspectionFailedDescription": "저장소의 호스트에 연결할 수 있는지, orca.yaml이 유효한지 확인한 후 다시 시도하세요."
+      "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도할 수 있습니다."
     },
     "archiveWarning": {
+      "failedExited": "삭제 전에 아카이브 스크립트 실행이 실패했습니다(종료 코드 {{exitCode}}).",
+      "failedHowToRun": "워크트리 삭제는 계속 진행되었습니다. 저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "failedToStart": "삭제 전에 아카이브 스크립트를 시작하지 못했거나 실행을 완료하지 못했습니다.",
+      "manualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "checkoutMissing": "워크트리 체크아웃이 이미 없어 아카이브 스크립트가 실행되지 않았습니다.",
+      "checkoutMissingHowToRun": "정리가 더 필요하다면 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "hostUnsupported": "워크스페이스 호스트에 업데이트가 필요해 아카이브 스크립트를 실행하지 않았습니다.",
+      "hostUnsupportedHowToRun": "워크스페이스 호스트의 Orca를 업데이트하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "unapproved": "orca.yaml 승인이 없어 아카이브 스크립트를 실행하지 않았습니다.",
+      "reviewHowToRun": "프로젝트 설정 › 훅에서 검토하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
       "orManualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행할 수도 있습니다.",
+      "trustCheckFailed": "삭제 전에 orca.yaml의 신뢰 여부를 확인하지 못해 아카이브 스크립트가 실행되지 않았습니다.",
+      "undecided": "삭제 전에 훅 승인 절차가 끝나지 않아 아카이브 스크립트가 실행되지 않았습니다.",
+      "notAttempted": "워크트리를 삭제하는 동안 아카이브 스크립트 실행을 시도하지 않았습니다.",
+      "openSettings": "프로젝트 설정",
       "reviewAndApprove": "검토 및 승인"
     }
   },
