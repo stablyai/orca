@@ -20,3 +20,18 @@ export function claudeAccountPinFor(
   }
   return installed?.(location.workspaceId) ?? null
 }
+
+type PinnableChat =
+  | { provider: string; location: Pick<AgentSessionExecutionLocation, 'workspaceId' | 'wslDistro'> }
+  | null
+  | undefined
+
+/** The bot account a Claude chat is pinned to, or null for any other chat. */
+export function claudeChatPin(record: PinnableChat): string | null {
+  return record?.provider === 'claude' ? claudeAccountPinFor(record.location) : null
+}
+
+/** A Claude chat pinned to a bot's account: host-account switching and its readings never apply. */
+export function isPinnedClaudeChat(record: PinnableChat): boolean {
+  return claudeChatPin(record) !== null
+}

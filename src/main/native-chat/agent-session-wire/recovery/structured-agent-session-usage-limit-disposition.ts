@@ -8,6 +8,7 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { isPinnedClaudeChat } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
@@ -167,6 +168,8 @@ export function resolvePublishedUsageLimitState(args: {
     canSwitch &&
     !hold.unknownReset &&
     args.record?.location.wslDistro === null &&
+    // A chat pinned to a bot's account never switches, so another account's reset is not its retry.
+    !isPinnedClaudeChat(args.record) &&
     args.now !== undefined
       ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
       : undefined

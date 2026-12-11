@@ -17,6 +17,7 @@ import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { isPinnedClaudeChat } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -284,10 +285,10 @@ export function usageLimitAutoContinueSwitchDeps(
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
-    allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
-      const floors = provider
-        ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
-        : undefined
+    allowSwitchForCut: (record: Parameters<typeof isPinnedClaudeChat>[0], turnEndedAt?: number) => {
+      // A pinned chat never switches, so resuming it must not reopen the host's older cuts.
+      const provider = isPinnedClaudeChat(record) ? undefined : record?.provider
+      const floors = provider && lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
       if (floors) {
         updateSettings?.({ automaticAccountSwitchFloors: floors })
       }

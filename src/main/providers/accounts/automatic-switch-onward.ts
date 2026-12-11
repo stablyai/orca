@@ -17,6 +17,7 @@ import {
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
+import { claudeChatPin } from '../../claude-accounts/profiles/routing/claude-account-pins'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
 
@@ -110,7 +111,8 @@ export function onwardAdapterMethods(
         authAt: (rawId ? AGY_HOST_SELECTION.updatedAt(rawId) : undefined) ?? 0
       }
     }
-    const id = hostSelectionId(provider, s)
+    // A chat pinned to a bot's account launches on its pin, not on the host's selection.
+    const id = claudeChatPin(record) ?? hostSelectionId(provider, s)
     const accounts = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
     return {
       id,
@@ -132,6 +134,10 @@ export function onwardAdapterMethods(
     isSignedOutContinueBlocked: (record, signedOutAt, failedId, cutId) => {
       const s = settings()
       const { id, authAt } = readSelected(s, record)
+      if (provider === 'claude' && claudeChatPin(record) !== null) {
+        // A pinned chat runs only on its pin: the host's floor and markers say nothing about it.
+        return (failedId === undefined || failedId === id) && authAt <= signedOutAt
+      }
       const normalizedFailed =
         provider === 'antigravity' && failedId !== undefined
           ? normalizeAntigravityHitAccountId(failedId)

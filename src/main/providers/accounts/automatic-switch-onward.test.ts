@@ -8,6 +8,7 @@ import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/rec
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
 import { isSignedOutContinueBlockedOnHost, onwardAdapterMethods } from './automatic-switch-onward'
+import { installClaudeAccountPins } from '../../claude-accounts/profiles/routing/claude-account-pins'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -36,9 +37,59 @@ function makeUsageLimitAuto(launchAccountId: string) {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  installClaudeAccountPins(undefined)
 })
 
 describe('automatic-switch-onward invariants', () => {
+  it("reads a pinned chat's signed-out retry against its pin, not the host's selection", () => {
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      activeClaudeManagedAccountId: 'host-acct',
+      activeClaudeManagedAccountIdsByRuntime: { host: 'host-acct', wsl: {} },
+      claudeManagedAccounts: ['host-acct', 'bot-acct'].map((id) => ({
+        id,
+        email: `${id}@example.test`,
+        authMethod: 'subscription-oauth' as const,
+        managedAuthPath: '',
+        createdAt: 0,
+        lastAuthenticatedAt: id === 'host-acct' ? NOW + 5_000 : 0,
+        updatedAt: 0
+      }))
+    }
+    const claude = onwardAdapterMethods('claude', () => settings)
+    const record = agentSessionRecordFixture({ sessionId: 'chat-1', provider: 'claude' })
+    installClaudeAccountPins((ws) => (ws === record.location.workspaceId ? 'bot-acct' : null))
+    // The pinned account signed out and has not signed in again, so the chat stays held.
+    expect(claude.isSignedOutContinueBlocked?.(record, NOW, 'bot-acct', 'c')).toBe(true)
+    // Unpinned, the same chat follows the host's freshly signed-in selection.
+    installClaudeAccountPins(undefined)
+    expect(claude.isSignedOutContinueBlocked?.(record, NOW, 'bot-acct', 'c')).toBe(false)
+  })
+
+  it('holds a pinned chat whose receipt names no account until its pin signs in again', () => {
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      activeClaudeManagedAccountId: 'host-acct',
+      // The host floor moved past the sign-out, which frees an unpinned chat's retry.
+      automaticAccountSwitching: true,
+      automaticAccountSwitchFloors: { claude: NOW + 1_000 },
+      claudeManagedAccounts: ['host-acct', 'bot-acct'].map((id) => ({
+        id,
+        email: `${id}@example.test`,
+        authMethod: 'subscription-oauth' as const,
+        managedAuthPath: '',
+        createdAt: 0,
+        lastAuthenticatedAt: 0,
+        updatedAt: 0
+      }))
+    }
+    const claude = onwardAdapterMethods('claude', () => settings)
+    const record = agentSessionRecordFixture({ sessionId: 'chat-1', provider: 'claude' })
+    expect(claude.isSignedOutContinueBlocked?.(record, NOW, undefined, 'c')).toBe(false)
+    installClaudeAccountPins((ws) => (ws === record.location.workspaceId ? 'bot-acct' : null))
+    expect(claude.isSignedOutContinueBlocked?.(record, NOW, undefined, 'c')).toBe(true)
+  })
+
   it('fails closed on undefined selection and disabled switching, normalizes antigravity boot IDs, and strips enterprise prefix for updatedAt', () => {
     const disabledSettings: AutomaticAccountSwitchSettings = {}
     expect(

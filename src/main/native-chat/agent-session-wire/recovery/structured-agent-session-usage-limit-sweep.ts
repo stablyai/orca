@@ -63,8 +63,8 @@ export async function updateUsageLimitCancel(args: {
     }
     await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
     if (allowSwitch) {
-      const provider = deps.host.store.getRecord(input.sessionId)?.provider
-      deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
+      const record = deps.host.store.getRecord(input.sessionId)
+      deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(record, cut.turnEndedAt)
     }
     deps.publish(input.sessionId)
   })
