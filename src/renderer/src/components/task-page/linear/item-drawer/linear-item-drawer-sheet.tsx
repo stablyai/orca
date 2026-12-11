@@ -1,13 +1,5 @@
 import React from 'react'
-import {
-  ArrowRight,
-  ChevronDown,
-  ExternalLink,
-  FolderOpen,
-  LoaderCircle,
-  Plus,
-  X
-} from 'lucide-react'
+import { ChevronDown, ExternalLink, FolderOpen, LoaderCircle, Plus, X } from 'lucide-react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 
 import { Button } from '@/components/ui/button'
@@ -35,6 +27,7 @@ import type {
   LinearLocalComment
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskStartChatMenuItem, TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 
 function LinearIcon({ className }: { className?: string }): React.JSX.Element {
   return (
@@ -289,17 +282,19 @@ export function renderLinearItemDrawerSheet(
                         'Start new workspace'
                       )}
                     </DropdownMenuItem>
+                    <TaskStartChatMenuItem source={{ provider: 'linear', ...displayed }} />
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <Button
-                  onClick={handleOpenOrUseIssue}
-                  className="w-full justify-center gap-2"
-                  aria-label={t('auto.components.LinearItemDrawer.04008e6c46', 'Start workspace')}
-                >
-                  {t('auto.components.LinearItemDrawer.04008e6c46', 'Start workspace')}
-                  <ArrowRight className="size-4" />
-                </Button>
+                <TaskStartSplitButton
+                  source={{ provider: 'linear', ...displayed }}
+                  label={t('auto.components.LinearItemDrawer.04008e6c46', 'Start workspace')}
+                  ariaLabel={t('auto.components.LinearItemDrawer.04008e6c46', 'Start workspace')}
+                  onStartWorkspace={handleOpenOrUseIssue}
+                  size="default"
+                  groupClassName="w-full"
+                  className="flex-1 justify-center"
+                />
               )}
             </div>
           </div>

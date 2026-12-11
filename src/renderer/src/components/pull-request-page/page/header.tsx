@@ -28,6 +28,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { getSolidStateTone } from '../presentation/state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskStartChatMenuItem } from '@/components/task-page/task-start-menu'
 import type { PullRequestStateActions } from '../actions/pull-request-state-actions'
 
 const branchChip =
@@ -184,6 +185,7 @@ export function PullRequestPageHeader({
                 {t('auto.components.PullRequestPage.1a2570e18e', 'Start new workspace')}
               </DropdownMenuItem>
             ) : null}
+            <TaskStartChatMenuItem source={{ provider: 'github', ...workItem }} />
             <DropdownMenuItem onSelect={onCopyLink}>
               <Copy className="size-4" />
               {t('auto.components.PullRequestPage.347034903a', 'Copy GitHub link')}

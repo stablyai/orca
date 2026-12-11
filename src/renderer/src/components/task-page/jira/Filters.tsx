@@ -40,6 +40,7 @@ export function TaskPageJiraFilters({
     jiraPresets,
     jiraHasWorkspace,
     setJiraHasWorkspace,
+    jiraStartMode,
     jiraLoading,
     jiraSearchInput,
     setJiraSearchInput,
@@ -142,7 +143,10 @@ export function TaskPageJiraFilters({
               label: preset.label,
               disabled: jiraSavedFiltersPending
             })),
-            { value: 'workspace', label: t('jira.workspace.mode', 'Has Workspace') }
+            // Why: a chat start links no workspace, so this view is not offered.
+            ...(jiraStartMode === 'chat'
+              ? []
+              : [{ value: 'workspace' as const, label: t('jira.workspace.mode', 'Has Workspace') }])
           ]}
         />
       }

@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
-import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
+import { LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
+import { TaskStartSplitButton } from '@/components/task-page/task-start-menu'
+import type { JiraStartMode } from '../listing/jira-start-mode-storage'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Button } from '@/components/ui/button'
@@ -31,6 +33,7 @@ export function JiraIssueWorkspaceContent({
   commentsLoading,
   retryComments,
   onUse,
+  startMode,
   actionItems
 }: {
   displayed: JiraIssue
@@ -47,6 +50,7 @@ export function JiraIssueWorkspaceContent({
   commentsLoading: boolean
   retryComments: () => void
   onUse: (issue: JiraIssue) => void
+  startMode: JiraStartMode
   actionItems: JiraIssueWorkspaceAction[]
 }): React.JSX.Element {
   const t = useTranslate()
@@ -208,13 +212,15 @@ export function JiraIssueWorkspaceContent({
       </div>
 
       <aside className="border-t border-border/50 bg-muted/20 px-3 py-3 xl:border-l xl:border-t-0">
-        <Button
-          onClick={() => onUse(displayed)}
-          className="mb-3 w-full justify-center gap-2 sm:hidden"
-        >
-          {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
-          <ArrowRight className="size-4" />
-        </Button>
+        <TaskStartSplitButton
+          source={{ provider: 'jira', ...displayed }}
+          label={t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+          ariaLabel={t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+          onStartWorkspace={() => onUse(displayed)}
+          primary={startMode}
+          groupClassName="mb-3 w-full sm:hidden"
+          className="flex-1 justify-center"
+        />
         <div className="grid gap-1">
           {actionItems.map((item) => {
             const Icon = item.icon

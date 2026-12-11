@@ -17,6 +17,7 @@ import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import { JiraBoardMoveDialog, type JiraBoardMovePrompt } from './task-page-jira-board-move-dialog'
 import { applyJiraBoardMove, getJiraBoardMoveTransitions } from './task-page-jira-board-move'
 import { formatRelativeTime } from '../../task-page-source-context'
+import type { JiraStartMode } from '../listing/jira-start-mode-storage'
 import {
   enqueueJiraIssueMutation,
   jiraIssueRequestScope
@@ -35,6 +36,7 @@ type Props = {
   loading?: boolean
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
+  startMode: JiraStartMode
   onRefresh: () => void
 }
 
@@ -50,6 +52,7 @@ export function TaskPageJiraBoardView({
   loading = false,
   onOpenIssue,
   onStartWorkspace,
+  startMode,
   onRefresh
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -232,6 +235,7 @@ export function TaskPageJiraBoardView({
         showSiteContext={showSiteContext}
         onOpenIssue={onOpenIssue}
         onStartWorkspace={onStartWorkspace}
+        startMode={startMode}
         formatUpdatedAt={formatRelativeTime}
         updatingIssueKeys={
           new Set(

@@ -1,6 +1,5 @@
 import React from 'react'
 import {
-  ArrowRight,
   Check,
   ChevronLeft,
   CircleDot,
@@ -17,6 +16,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import { WorkItemIssueSourceIndicator } from './work-item-issue-source-indicator'
 import { WorkItemStateBadge } from '../load-item-details/work-item-state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 
 export function GitHubItemDialogPRHeader({
   workItem,
@@ -108,16 +108,12 @@ export function GitHubItemDialogPRHeader({
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1">
           {workItem.type === 'pr' && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onUse(workItem)}
-              className="gap-1.5 whitespace-nowrap"
-              aria-label={t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
-            >
-              {t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
-              <ArrowRight className="size-3.5" />
-            </Button>
+            <TaskStartSplitButton
+              source={{ provider: 'github', ...workItem }}
+              label={t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
+              ariaLabel={t('auto.components.GitHubItemDialog.0caac1a18f', 'Start workspace')}
+              onStartWorkspace={() => onUse(workItem)}
+            />
           )}
           <Tooltip>
             <TooltipTrigger asChild>

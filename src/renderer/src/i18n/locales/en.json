@@ -5681,7 +5681,11 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown"
+        "shownCount_one": "{{count}} shown",
+        "startInChat": "Start in chat",
+        "startInChatNeedsWorkspace": "Select a workspace first",
+        "startInWorkspace": "Start in workspace",
+        "moreStartOptions": "More start options"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -28607,7 +28611,12 @@
       "noTransition": "No status change to {{column}} is available for {{key}}.",
       "queryTooLong": "The Jira query is too long. Shorten the query or clear filters.",
       "reorderColumn": "Reorder {{column}}",
-      "reorderColumnHint": "Issues in this lane: {{count}}. Use the Left and Right arrow keys to move it."
+      "reorderColumnHint": "Issues in this lane: {{count}}. Use the Left and Right arrow keys to move it.",
+      "startIn": "Start in",
+      "startMode": "Jira card start action",
+      "startModeWorkspace": "Workspace",
+      "startModeChat": "Chat",
+      "startChatFrom": "Start chat from {{key}}"
     },
     "favourites": {
       "loadFailed": "Could not load Jira favourites.",
