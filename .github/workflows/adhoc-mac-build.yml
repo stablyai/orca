@@ -302,6 +302,11 @@ jobs:
           # Read this repo without persisted checkout credentials; all writes use an env-passed App token for orca-adhoc (zizmor: artipacked).
           persist-credentials: false
 
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: '26.0'
+
       - name: Setup pnpm
         uses: pnpm/setup@v2
         with:
@@ -389,7 +394,8 @@ jobs:
             native/notification-status-macos/.build/release
             native/process-footprint-macos/.build/release
             native/socket-owner-macos/.build/release
-          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+            native/speech-macos/.build/release
+          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/build-speech-macos.mjs', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
 
       # The arm64 runner's Rust has only its own target; x64 packaging needs the Rust terminal host (#54923).
       - name: Add the x64 Rust target
