@@ -1814,7 +1814,7 @@
       "agent": "Agent",
       "agentModelDescription": "Wird für Bot-Unterhaltungen und Automatisierungen verwendet. Modell- und Optionsänderungen gelten ab der nächsten Nachricht für bestehende Home-Chats.",
       "permissions": "Berechtigungen",
-      "permissionsDescription": "Diese Berechtigung gilt zu Beginn neuer Sitzungen. Für alles Weitere wird in der Sitzung um Genehmigung gebeten.",
+      "permissionsDescription": "Gilt für neue Chats und bestehende Home-Chats.",
       "active": "Aktiv",
       "memoryFact": "Gedächtniseintrag",
       "cancel": "Abbrechen",
@@ -7919,7 +7919,13 @@
           "attachWhileSending": "Vor dem Anhängen weiterer Bilder warten, bis das aktuelle Feedback vollständig gesendet wurde.",
           "imagesNotDelivered": "Feedback gesendet, aber die Zustellung der Bilder konnte nicht bestätigt werden.",
           "imagesRejected": "Feedback gesendet. Die Screenshots waren für den Upload zu groß und wurden nicht beigefügt.",
-          "imagesNotIncluded": "Feedback gesendet. Die Screenshots konnten nicht hochgeladen werden und wurden nicht beigefügt."
+          "imagesNotIncluded": "Feedback gesendet. Die Screenshots konnten nicht hochgeladen werden und wurden nicht beigefügt.",
+          "updateFirstTitle": "Orca zuerst aktualisieren?",
+          "updateFirstDescription": "Neue Version {{version}} ist verfügbar und behebt das vielleicht schon.",
+          "updateFirstScreenshotsLost": "Screenshots gehen beim Neustart verloren.",
+          "sendAnyway": "Trotzdem senden",
+          "updateFirstStopped": "Das Update wurde nicht abgeschlossen.",
+          "updateFirstTextKept": "Dein Text ist wieder da, wenn du das nächste Mal Feedback sendest."
         },
         "SidebarFilter": {
           "e3b3898218": "Projekt hinzufügen",

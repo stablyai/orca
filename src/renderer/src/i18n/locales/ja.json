@@ -1079,7 +1079,7 @@
       "agent": "Agent",
       "agentModelDescription": "ボットの会話とオートメーションで使用します。モデルやオプションの変更は次のメッセージから既存のホームチャットに適用されます。",
       "permissions": "権限",
-      "permissionsDescription": "新規セッションの初期権限です。それを超える操作はセッション内で確認されます。",
+      "permissionsDescription": "新しいチャットと既存のホームチャットに適用されます。",
       "active": "アクティブ",
       "memoryFact": "メモリー",
       "cancel": "キャンセル",
@@ -7016,7 +7016,13 @@
           "attachWhileSending": "現在のフィードバックの送信が完了してから、画像を追加してください。",
           "imagesNotDelivered": "フィードバックを送信しましたが、画像が届いたかどうかは確認できませんでした。",
           "imagesNotIncluded": "フィードバックを送信しました。スクリーンショットをアップロードできなかったため、含まれていません。",
-          "imagesRejected": "フィードバックを送信しました。スクリーンショットが大きすぎてアップロードできなかったため、含まれていません。"
+          "imagesRejected": "フィードバックを送信しました。スクリーンショットが大きすぎてアップロードできなかったため、含まれていません。",
+          "updateFirstTitle": "先に Orca をアップデートしますか？",
+          "updateFirstDescription": "新しいバージョン {{version}} が公開されており、すでに修正されている可能性があります。",
+          "updateFirstScreenshotsLost": "再起動するとスクリーンショットは保持されません。",
+          "sendAnyway": "このまま送信",
+          "updateFirstStopped": "アップデートが完了しませんでした。",
+          "updateFirstTextKept": "次にフィードバックを送信するときに、入力したテキストが戻ります。"
         },
         "SidebarFilter": {
           "e3b3898218": "プロジェクトを追加",
