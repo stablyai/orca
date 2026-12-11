@@ -1,13 +1,14 @@
 // Paired-server upgrade/downgrade handover and offline relaunch E2E:
 // 1. Offline relaunch (baseline, passes today): with the paired server unreachable, relaunching
 //    desktop shows the same tab list as before quitting.
-// 2. Live upgrade & downgrade handover (old -> new -> old, expected-fail until PRs 1-4 land):
-//    server upgrades from ORCA_SERVER_LAYOUT_OWNER=window to main (layout.remoteClient.v1) on the
-//    same data dir -> zero lost tabs or live PTYs, PublishedPane.terminalHandle populated,
-//    desktop-only editor (with draft) and desktop-only browser tabs preserved on the server,
-//    and 0 subsequent writes to runtime:<envId> in profile-state.db -> downgrade back to window
-//    falls back cleanly without losing tabs or terminals.
-// 3. Offline relaunch after layout.remoteClient.v1 cutover (expected-fail until PRs 1-4 land):
+// 2. Live upgrade & downgrade handover (old release -> current build -> old release):
+//    server upgrades from the pinned released binary (`ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE`)
+//    to the current build (`layout.remoteClient.v1`) on the same data dir -> zero lost tabs or
+//    live PTYs, PublishedPane.terminalHandle populated, desktop-only editor (with draft) and
+//    desktop-only browser tabs preserved on the server, and 0 subsequent writes to runtime:<envId>
+//    in profile-state.db -> downgrade back to the released binary falls back cleanly without losing
+//    tabs or terminals.
+// 3. Offline relaunch after layout.remoteClient.v1 cutover:
 //    tabs created while pure-client mode is active still appear when desktop relaunches offline.
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -31,6 +32,12 @@ import {
   writeRetentionFixture
 } from './helpers/host-created-terminal-retention-oracle'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
+import {
+  launchPackagedServeHost,
+  packagedExecutable,
+  packagedExecutableMissing,
+  PACKAGED_EXECUTABLE_ENV
+} from './helpers/packaged-old-orca'
 import {
   expectFrameDrawnTreeMatchesServer,
   isFrameDrawn,
@@ -97,7 +104,7 @@ async function waitForDesktopWorktree(page: Page, worktreeId: string): Promise<v
 }
 
 async function serverLivePtyIds(
-  host: HeadlessPairedRuntimeHost,
+  host: Pick<HeadlessPairedRuntimeHost, 'client'>,
   worktreeId: string
 ): Promise<string[]> {
   const listed = await host.client.call<RuntimeTerminalListResult>('terminal.list', {
@@ -244,9 +251,10 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
     }
   })
 
-  test('upgrade and downgrade handover (old -> new -> old): zero lost tabs or terminals, desktop-only tabs preserved, zero runtime:* writes', async ({
+  test('upgrade and downgrade handover (old release -> current -> old release): zero lost tabs or terminals, desktop-only tabs preserved, zero runtime:* writes', async ({
     testRepoPath
   }, testInfo) => {
+    test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Orca`)
     test.setTimeout(480_000)
 
     const editorFileName = 'upgrade-handover-draft.md'
@@ -255,10 +263,7 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
     writeFileSync(editorFilePath, '# saved on disk\n')
 
     const sinkPath = path.join(scratch, `upgrade-handover-${Date.now()}.log`)
-    const host = await launchHeadlessPairedRuntimeHost({
-      pinnedServePort: true,
-      extraEnv: { ORCA_SERVER_LAYOUT_OWNER: 'window' }
-    })
+    const host = await launchPackagedServeHost(packagedExecutable!)
     let client: PairedElectronClient | null = null
     try {
       const oldStatus = await host.client.call<{ capabilities?: string[] }>('status.get')
@@ -328,8 +333,8 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
       expect(desktopOnly.editorTabId).not.toBeNull()
       await flushDesktopSession(desktop.page)
 
-      // Upgrade: restart the same server data dir on the main-owned path.
-      await host.restartServeProcess({ extraEnv: { ORCA_SERVER_LAYOUT_OWNER: 'main' } })
+      // Upgrade: restart the same server data dir on the current build.
+      await host.restart({ useCurrentBuild: true })
       const upgradedStatus = await host.client.call<{ capabilities?: string[] }>('status.get')
       expect(upgradedStatus.result.capabilities ?? []).toContain(LAYOUT_REMOTE_CLIENT_CAPABILITY)
 
@@ -418,8 +423,8 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
       )
       await stopRuntimePartitionWriteSpy(desktop.app)
 
-      // Downgrade: restart the same server data dir back to ORCA_SERVER_LAYOUT_OWNER=window.
-      await host.restartServeProcess({ extraEnv: { ORCA_SERVER_LAYOUT_OWNER: 'window' } })
+      // Downgrade: restart the same server data dir back on the released binary.
+      await host.restart()
       const downgradedStatus = await host.client.call<{ capabilities?: string[] }>('status.get')
       expect(downgradedStatus.result.capabilities ?? []).not.toContain(
         LAYOUT_REMOTE_CLIENT_CAPABILITY

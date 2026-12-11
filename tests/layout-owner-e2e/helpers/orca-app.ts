@@ -197,7 +197,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
       assertElectronResolvedIsolatedHome(resolvedHome, homeIsolation)
       const page = await app.firstWindow({ timeout: 120_000 })
       await page.waitForLoadState('domcontentloaded')
-      await expectAppTookLayoutOwner(app, homeIsolation.env, page)
+      await expectAppTookLayoutOwner(app)
     } catch (error) {
       await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
       await removeUserDataDirAfterShutdown(userDataDir)

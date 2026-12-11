@@ -163,7 +163,7 @@ export function createRestartSession(
       const page = await app.firstWindow({ timeout: 120_000 })
       oracleWatchers.set(app, watchPageForLayoutCacheOracle(page))
       await page.waitForLoadState('domcontentloaded')
-      await expectAppTookLayoutOwner(app, { ...homeIsolation.env, ...options?.extraEnv }, page)
+      await expectAppTookLayoutOwner(app)
       await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
       return { app, page }
     } catch (error) {

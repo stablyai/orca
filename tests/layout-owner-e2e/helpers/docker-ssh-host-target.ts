@@ -7,10 +7,6 @@ import { getDockerSshHostImage } from './docker-ssh-host-image'
 import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
 
 import type { TestInfo } from '@stablyai/playwright-test'
-import {
-  parseLayoutOwner,
-  type LayoutOwner
-} from '../../../src/shared/workspace-layout/layout-owner-startup'
 
 export const DOCKER_SSH_HOST_REMOTE_REPO_PATH = '/tmp/orca-docker-relay-perf-repo'
 const REMOTE_ORACLE_LOG_PATH = '/tmp/orca-layout-cache-oracle.jsonl'
@@ -180,19 +176,6 @@ export function writeDockerSshHostTargetFile(
   )
 }
 
-/** The host's server setting, or null when unset; this lands in a shell line, so only known values pass. */
-function readServerLayoutOwner(): LayoutOwner | null {
-  const raw = process.env.ORCA_SERVER_LAYOUT_OWNER
-  if (raw === undefined || raw.trim() === '') {
-    return null
-  }
-  const owner = parseLayoutOwner(raw)
-  if (!owner) {
-    throw new Error(`ORCA_SERVER_LAYOUT_OWNER must be main or window, got ${JSON.stringify(raw)}`)
-  }
-  return owner
-}
-
 export function startDockerSshHostTarget(
   testInfo: Pick<TestInfo, 'workerIndex'>,
   /** A Docker volume mounted as `/root`, so several containers share one home as on NFS. */
@@ -211,7 +194,6 @@ export function startDockerSshHostTarget(
   const publicKey = readFileSync(`${identityFile}.pub`, 'utf8').trim()
   const containerName = `orca-ssh-e2e-${testInfo.workerIndex}-${Date.now()}-${randomUUID().slice(0, 8)}`
   let target: DockerSshHostTarget | null = null
-  const serverLayoutOwner = readServerLayoutOwner()
 
   try {
     tryRun('docker', ['rm', '-f', containerName])
@@ -245,12 +227,6 @@ export function startDockerSshHostTarget(
           'chmod 600 /root/.ssh/authorized_keys',
           'git config --global user.email e2e@test.local',
           'git config --global user.name "Orca Docker SSH E2E"',
-          // The orcad this host launches inherits its SSH session's env, so the server setting rides on sshd.
-          ...(serverLayoutOwner
-            ? [
-                `printf "%s\\n" "SetEnv ORCA_SERVER_LAYOUT_OWNER=${serverLayoutOwner}" >> /etc/ssh/sshd_config`
-              ]
-            : []),
           ...(process.env.ORCA_LAYOUT_CACHE_ORACLE === '1'
             ? [
                 `printf "%s\\n" "SetEnv ORCA_LAYOUT_CACHE_ORACLE=1 ORCA_LAYOUT_CACHE_ORACLE_LOG=${REMOTE_ORACLE_LOG_PATH}" >> /etc/ssh/sshd_config`
