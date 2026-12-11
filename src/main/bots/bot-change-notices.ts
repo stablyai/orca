@@ -18,7 +18,7 @@ const BOT_CHANGE_NOTICE_DELAY_MS = 500
 
 export type BotChangeNoticeDeps = {
   emit: (scope: BotChangeScope) => void
-  /** A host without bots has no reader for the notice. */
+  /** Hosts without bots can skip non-roster changes. */
   hasBots: () => boolean
   /** Counted for a notice that may move them, so no window re-reads the bot list for its badges; null
    *  when they can't be read. */
@@ -38,7 +38,8 @@ export class BotChangeNotices {
   /** A bot, its automations or the work that feeds its Activity may have changed: these bots (all
    *  when unnamed), and this kind of change (any when unnamed). */
   changed(scope: BotChangeScope = {}): void {
-    if (!this.deps.hasBots()) {
+    // A roster write can remove the last bot. Readers still need to drop its cached Home.
+    if (!scope.kinds?.includes('bot') && !this.deps.hasBots()) {
       return
     }
     this.pending ??= pendingBotChanges()

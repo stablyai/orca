@@ -58,7 +58,10 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     listPluginWorkspaces(
       rpc(services),
       params?.includeStatus === true,
-      services.runtimeRpc ?? services
+      services.runtimeRpc ?? services,
+      params?.includeLifecycle
+        ? (services.workspaceLifecycle?.() ?? (() => ({ sleep: 'unknown', bot: null })))
+        : undefined
     )
   ),
   'project.list': bind(api['project.list'], async (_params, { services }) =>

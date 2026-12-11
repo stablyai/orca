@@ -14438,6 +14438,7 @@
           "declarativeWarning": "Dieses Plugin stellt ausschließlich validierte Inhalte bereit. Es führt keinen Hintergrundprozess aus und erhält keinen Zugriff auf die Orca-API.",
           "enable": "Plugin aktivieren",
           "capability": {
+            "workspaceReadLifecycle": "Projekte, Workspace-Pfade, Branches, Terminals und Agentenstatus lesen, einschließlich des Ruhezustands von Workspaces, des Pausenstatus von Bots und der IDs ihrer Home-Unterhaltungen; bei Änderungen benachrichtigt werden",
             "workspaceRead": "Namen, Branch und Terminal-Liste des fokussierten Worktrees lesen",
             "notificationsShow": "Desktop-Benachrichtigungen mit dem Plugin-Namen anzeigen",
             "storage": "Daten im eigenen Speicherordner des Plugins speichern",
@@ -16050,6 +16051,7 @@
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Wenn ein Arbeitsbereich in den Ruhezustand wechselt oder aufwacht oder sich der Pausenstatus oder der Home-Chat eines Bots ändert",
           "worktreeCreated": "Wenn ein Arbeitsbereich erstellt wird",
           "worktreeRemoved": "Wenn ein Arbeitsbereich entfernt wird",
           "agentStatusChanged": "Wenn sich der Status eines Agenten ändert",

@@ -13786,6 +13786,7 @@
           "declarativeWarning": "Solo contenido. No ejecuta código.",
           "enable": "Activar plugin",
           "capability": {
+            "workspaceReadLifecycle": "Leer proyectos, rutas de espacios de trabajo, ramas, terminales y estados de agentes, incluidos el estado de suspensión de los espacios de trabajo, el estado de pausa de los bots y los ID de sus conversaciones de inicio; recibir notificaciones de cambios",
             "workspaceRead": "Leer nombres, ramas y terminales de los espacios de trabajo",
             "notificationsShow": "Mostrar notificaciones de escritorio",
             "storage": "Guardar sus propios datos",
@@ -14001,6 +14002,7 @@
           "openFilename": "Abre {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Cuando un espacio de trabajo entra en reposo o se reactiva, o cuando cambia el estado de pausa o el chat principal de un bot",
           "worktreeCreated": "Cuando se crea un espacio de trabajo",
           "worktreeRemoved": "Cuando se elimina un espacio de trabajo",
           "agentStatusChanged": "Cuando cambia el estado de un Agent",

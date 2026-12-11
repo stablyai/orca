@@ -13574,6 +13574,7 @@
           "declarativeWarning": "콘텐츠만. 코드가 실행되지 않습니다.",
           "enable": "플러그인 활성화",
           "capability": {
+            "workspaceReadLifecycle": "프로젝트, 워크스페이스 경로, 브랜치, 터미널, 에이전트 상태를 읽습니다. 워크스페이스 절전 상태, 봇 일시 정지 상태, 봇 홈 대화 ID가 포함되며 변경 시 알림을 받습니다",
             "workspaceRead": "워크스페이스 이름, 브랜치, 터미널 읽기",
             "notificationsShow": "데스크톱 알림 표시",
             "storage": "자체 데이터 저장",
@@ -13789,6 +13790,7 @@
           "openFilename": "{{value0}}을(를) 열면 적용됩니다"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "워크스페이스가 절전 상태에 들어가거나 깨어날 때, 또는 봇의 일시 정지 상태나 홈 채팅이 변경될 때",
           "worktreeCreated": "워크스페이스가 생성될 때",
           "worktreeRemoved": "워크스페이스가 제거될 때",
           "agentStatusChanged": "에이전트 상태가 바뀔 때",

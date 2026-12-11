@@ -14719,6 +14719,7 @@
           "declarativeWarning": "Content only. No code runs.",
           "enable": "Enable plugin",
           "capability": {
+            "workspaceReadLifecycle": "Read projects, workspace paths, branches, terminals and agent status, including workspace sleep, Bot pause and Bot Home conversation IDs; get notified when they change",
             "workspaceRead": "Read workspace names, branches, and terminals",
             "notificationsShow": "Show desktop notifications",
             "storage": "Store its own data",
@@ -16205,6 +16206,7 @@
           "openFilename": "Open {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "When a workspace sleeps or wakes, or a Bot changes pause or Home",
           "worktreeCreated": "When a workspace is created",
           "worktreeRemoved": "When a workspace is removed",
           "agentStatusChanged": "When an agent’s status changes",

@@ -45,7 +45,9 @@ const workspaceListParams = lazyZodSchema(() =>
     .strictObject({
       /** Also report each workspace's agent and terminal status. Why opt-in: it refreshes every
        *  terminal host. Hosts before 1.7 refuse it with `invalid_params`. */
-      includeStatus: z.boolean().optional()
+      includeStatus: z.boolean().optional(),
+      /** Read host-recorded sleep and canonical Bot Home metadata, independently of agent status. */
+      includeLifecycle: z.boolean().optional()
     })
     .optional()
 )
@@ -87,7 +89,21 @@ const workspaceListResult = lazyZodSchema(() =>
            *  its folder's recorded host, null for this machine. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */
-          status: workspaceStatus.optional()
+          status: workspaceStatus.optional(),
+          lifecycle: z
+            .object({
+              /** Unknown on an unavailable host or during a partial/in-flight transition. */
+              sleep: z.enum(['awake', 'sleeping', 'unknown']),
+              /** The owning Bot, only for its verified Home workspace. Side chats are not new Bots. */
+              bot: z
+                .object({
+                  id: z.string().min(1).max(ID_MAX),
+                  paused: z.boolean(),
+                  homeSessionId: z.string().min(1).max(ID_MAX).nullable()
+                })
+                .nullable()
+            })
+            .optional()
         })
       )
       .max(PLUGIN_WORKSPACE_LIST_LIMIT),
@@ -259,8 +275,9 @@ const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) })
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
   'workspace.list': spec({
     summary:
-      "Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
+      "With `includeLifecycle`, each workspace reports its explicit sleep state and verified owning Bot Home (Bot id, pause flag and native Home session id or null). Remote sleep is unknown; no status inference. Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
     since: 3,
+    paramsSince: { includeStatus: 7, includeLifecycle: 11 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,

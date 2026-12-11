@@ -14444,6 +14444,7 @@
           "declarativeWarning": "Bu eklenti yalnızca doğrulanmış içerik sağlar. Arka plan işçisi çalıştırmaz veya Orca'nın API'sine erişim almaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
+            "workspaceReadLifecycle": "Projeleri, çalışma alanı yollarını, dalları, terminalleri ve ajan durumlarını okuyabilir. Buna çalışma alanlarının uyku durumu, botların duraklatılma durumu ve botların ana sohbet kimlikleri dahildir. Değişiklik olduğunda bildirim alabilir",
             "workspaceRead": "Odaklanılan worktree'nizin adını, branch'ini ve terminal listesini okur",
             "notificationsShow": "Eklenti adıyla etiketlenmiş masaüstü bildirimleri gösterir",
             "storage": "Eklentinin kendi depolama klasöründe veri saklar",
@@ -16011,6 +16012,7 @@
           "needsWorkspace": "Açık bir çalışma alanı gerekir"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Bir çalışma alanı uykuya geçtiğinde veya uyandığında ya da bir botun duraklatma durumu veya ana sohbeti değiştiğinde",
           "worktreeCreated": "Bir çalışma alanı oluşturulduğunda",
           "worktreeRemoved": "Bir çalışma alanı kaldırıldığında",
           "agentStatusChanged": "Bir ajanın durumu değiştiğinde",

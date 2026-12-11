@@ -13574,6 +13574,7 @@
           "declarativeWarning": "コンテンツのみ。コードは実行されません。",
           "enable": "プラグインを有効にする",
           "capability": {
+            "workspaceReadLifecycle": "プロジェクト、ワークスペースのパス、ブランチ、ターミナル、エージェントの状態（ワークスペースのスリープ状態、Bot の一時停止状態、Bot ホームの会話 ID を含む）を読み取り、変更時に通知を受け取る",
             "workspaceRead": "ワークスペースの名前・ブランチ・ターミナルを読み取り",
             "notificationsShow": "デスクトップ通知を表示",
             "storage": "独自のデータを保存",
@@ -13789,6 +13790,7 @@
           "openFilename": "{{value0}} を開いてください"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "ワークスペースがスリープまたは復帰したとき、または Bot の一時停止状態やホームチャットが変わったとき",
           "worktreeCreated": "ワークスペースが作成されたとき",
           "worktreeRemoved": "ワークスペースが削除されたとき",
           "agentStatusChanged": "Agent のステータスが変わったとき",

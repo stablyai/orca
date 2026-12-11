@@ -1,3 +1,7 @@
+import {
+  pluginWorkspaceLifecycle,
+  type PluginWorkspaceSleep
+} from '../workers/host-api/plugin-workspace-lifecycle'
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -35,8 +39,19 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'workspaceLifecycle'
 > & {
+  bots?: {
+    listing(): {
+      bots: readonly {
+        id: string
+        paused: boolean
+        folderWorkspaceId: string
+        chatSessionId: string | null
+      }[]
+    }
+  }
+  localWorkspaceSleep?(workspaceId: string): PluginWorkspaceSleep
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
 }
 
@@ -88,6 +103,11 @@ export function pluginRuntimeDelegate(
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
+    workspaceLifecycle: () =>
+      pluginWorkspaceLifecycle(
+        runtime.bots?.listing().bots ?? [],
+        (id) => runtime.localWorkspaceSleep?.(id) ?? 'unknown'
+      ),
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
   }

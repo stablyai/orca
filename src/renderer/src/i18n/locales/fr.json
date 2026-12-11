@@ -14275,6 +14275,7 @@
           "declarativeWarning": "Contenu uniquement. Aucun code ne s'exécute.",
           "enable": "Activer le plugin",
           "capability": {
+            "workspaceReadLifecycle": "Lire les projets, les chemins des espaces de travail, les branches, les terminaux et l’état des agents, y compris la mise en veille des espaces de travail, la mise en pause des bots et les identifiants de leurs conversations d’accueil ; recevoir des notifications en cas de changement",
             "workspaceRead": "Lire les noms, branches et terminaux des espaces de travail",
             "notificationsShow": "Afficher des notifications sur le bureau",
             "storage": "Stocker ses propres données",
@@ -14490,6 +14491,7 @@
           "openFilename": "Ouvrez {{value0}}"
         },
         "PluginContributionActionEvents": {
+          "workspaceLifecycleChanged": "Quand un espace de travail se met en veille ou se réveille, ou que l’état de pause ou la conversation principale d’un bot change",
           "worktreeCreated": "Quand un espace de travail est créé",
           "worktreeRemoved": "Quand un espace de travail est supprimé",
           "agentStatusChanged": "Quand l’état d’un Agent change",
