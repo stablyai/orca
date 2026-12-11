@@ -1,7 +1,7 @@
 // A window's debounced saves send only the fields that changed. On a main-owned layout each one becomes a view record,
 // and main must keep every view fact the save did not change, and every one it did.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
@@ -37,10 +37,6 @@ import {
   leaf
 } from '../../../../../main/persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { windowViewPatchForMain } from '../../../../../main/persistence/window-save-view'
-
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const host = LOCAL_EXECUTION_HOST_ID
 
