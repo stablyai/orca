@@ -358,12 +358,9 @@ export function MobileNativeChatView({
       <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
         <MobileNativeChatSubagentSheetHost
           subagents={subagents}
+          conversation={folded}
           fontScale={fontScale}
-          prompts={{
-            receipts,
-            actionablePromptIds,
-            ...drawer.forSheet(promptCard)
-          }}
+          prompts={{ receipts, actionablePromptIds, ...drawer.forSheet(promptCard) }}
           history={{ header, onLoadEarlier: loadEarlierNearTop }}
         />
         {status === 'loading' && messages.length === 0 ? (

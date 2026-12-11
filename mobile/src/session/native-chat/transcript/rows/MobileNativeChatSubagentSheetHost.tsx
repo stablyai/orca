@@ -8,7 +8,10 @@ import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/nati
 import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
-import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
+import {
+  useMobileNativeChatSubagentPrompt,
+  useMobileNativeChatSubagentSheet
+} from './use-mobile-native-chat-subagent-sheet'
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
@@ -37,11 +40,14 @@ export type MobileNativeChatSubagentPrompts = {
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
 export function MobileNativeChatSubagentSheetHost({
   subagents,
+  conversation,
   fontScale,
   prompts,
   history
 }: {
   subagents?: MobileNativeChatSubagentsProp
+  /** The chat's own rows, which hold the spawn call that gave the open subagent its task. */
+  conversation?: readonly NativeChatMessage[]
   fontScale: number
   prompts: MobileNativeChatSubagentPrompts
   history?: MobileNativeChatSubagentSheetHistory
@@ -60,6 +66,7 @@ export function MobileNativeChatSubagentSheetHost({
     onOpen: subagents?.onOpen,
     onClose: subagents?.onClose ?? NO_CLOSE
   })
+  const prompt = useMobileNativeChatSubagentPrompt(sheet.agentId, conversation, subagents?.rows)
   if (!sheet.agentId || !subagents) {
     return null
   }
@@ -76,6 +83,7 @@ export function MobileNativeChatSubagentSheetHost({
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
       promptCard={prompts.promptCard}
+      prompt={prompt}
       needsYou={prompts.waiting === sheet.agentId}
       backgroundTasks={subagents.backgroundTasks}
       visible={openId !== null}
