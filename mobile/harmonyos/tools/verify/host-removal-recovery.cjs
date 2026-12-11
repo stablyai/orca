@@ -40,6 +40,14 @@ function hostStorage() {
     ],
     { url: { URL }, sha256, utf8Encode, base64Encode, base64DecodeCanonical, Date: clock }
   )
+  const { directAlternatives } = loadArkts(
+    'transport/DirectEndpoints.ets',
+    ['directAlternatives'],
+    {
+      ...protocol,
+      url: { URL }
+    }
+  )
   const records = new Map()
   const tag = { ALIAS: 'alias', SECRET: 'secret', RETURN_TYPE: 'return' }
   const alias = (query) => utf8Decode(query.get(tag.ALIAS))
@@ -171,6 +179,7 @@ function hostStorage() {
         'getRelayCredential',
         'updateRelayCredential',
         'updateHostMachine',
+        'updateDirectAlternatives',
         'updateHostNameAndEndpoint',
         'hostRemovalTimestamp',
         'hostPairingTimestamp',
@@ -183,6 +192,7 @@ function hostStorage() {
       ],
       {
         ...protocol,
+        directAlternatives,
         util,
         sha256,
         utf8Decode,
@@ -1450,4 +1460,158 @@ test('a running supervisor dials the durable relay credential instead of an obso
   await established
   assert.deepEqual(credentials, ['fresh-durable-token'])
   session.stop()
+})
+
+test('a LAN-only pairing learns the authenticated desktop routes and uses the tailnet after a drop and cold start', async (t) => {
+  const data = hostStorage()
+  // Synthetic endpoint fixtures. No sockets are opened.
+  const primary = 'ws://10.0.0.1:6768'
+  const tailnet = 'ws://100.64.0.1:6768'
+  const meta = { ...data.meta, endpoint: primary, lastConnected: data.advance() }
+  await data.host.saveHost({}, meta, 'original-device-token')
+  let lanUp = true
+  let notifyConnected
+  let saved
+  let refuse = false
+  const opened = []
+  class RpcSuccess {
+    constructor(result) {
+      this.result = JSON.stringify(result)
+    }
+  }
+  class Client {
+    setFflate() {}
+    setLogSink() {}
+    onSocketClosed(callback) {
+      this.dropped = callback
+    }
+    async connect(endpoint, token, key, framing) {
+      opened.push(endpoint)
+      assert.equal(token, 'original-device-token')
+      assert.equal(key, meta.publicKeyB64)
+      assert.equal(framing, 'v2')
+      if (refuse || (!lanUp && endpoint === primary)) {
+        throw new Error('unavailable')
+      }
+    }
+    async request(method, params) {
+      assert.equal(method, 'pairing.getDirectEndpoints')
+      assert.equal(params, '{}')
+      return new RpcSuccess({ v: 1, endpoints: [primary, 'ws://192.0.2.1:6768', tailnet, tailnet] })
+    }
+    authenticationRejected() {
+      return refuse
+    }
+    getDeadlineFailure() {
+      return ''
+    }
+    getRelayCloseCode() {
+      return 0
+    }
+    close() {}
+  }
+  const endpoints = loadArkts('transport/DirectEndpoints.ets', ['readDirectAlternatives'], {
+    ...data.protocol,
+    url: { URL },
+    RpcSuccess
+  })
+  const { HostSession } = loadArkts('transport/HostSession.ets', ['HostSession'], {
+    ...endpoints,
+    SpikeRpcClient: Client,
+    fflateModule: {},
+    settleRuntimeCapabilities: async () => {},
+    updateDirectAlternatives: async (...args) => {
+      await data.host.updateDirectAlternatives(...args)
+      saved()
+    },
+    directPath: (address) => (address === tailnet ? 'tailscale' : 'lan'),
+    LOG_LEVEL_INFO: 'info',
+    LOG_LEVEL_WARN: 'warn',
+    LOG_LEVEL_SUCCESS: 'success',
+    LOG_LEVEL_ERROR: 'error',
+    appendLog: async () => {}
+  })
+  const open = async () => {
+    const [record] = await data.openHost().listHosts({})
+    const session = new HostSession(record, 'original-device-token', undefined, {})
+    session.addListener((phase) => {
+      if (phase === 'connected' || phase === 'auth-failed') {
+        notifyConnected(phase)
+      }
+    })
+    t.after(() => session.stop())
+    return session
+  }
+  const run = (action) =>
+    new Promise((resolve) => {
+      notifyConnected = resolve
+      action()
+    })
+  const persisted = new Promise((resolve) => {
+    saved = resolve
+  })
+  const session = await open()
+  assert.equal(await run(() => session.start()), 'connected')
+  await persisted
+  assert.deepEqual(opened, [primary])
+  let [row] = await data.openHost().listHosts({})
+  assert.equal(row.endpoint, primary)
+  assert.deepEqual([...row.directAlternatives], [tailnet])
+  lanUp = false
+  assert.equal(await run(() => session.getClient().dropped()), 'connected')
+  assert.equal(session.getActivePath(), 'tailscale')
+  session.stop()
+  const reopened = await open()
+  assert.equal(await run(() => reopened.start()), 'connected')
+  assert.equal(reopened.getActivePath(), 'tailscale')
+  assert.deepEqual(opened, [primary, tailnet, primary, tailnet])
+  lanUp = true
+  assert.equal(await run(() => reopened.getClient().dropped()), 'connected')
+  assert.equal(reopened.getActivePath(), 'lan')
+  reopened.stop()
+  refuse = true
+  const revoked = await open()
+  assert.equal(await run(() => revoked.start()), 'auth-failed')
+  assert.deepEqual(opened.slice(4), [primary, primary])
+})
+
+test('a stale endpoint refresh cannot modify an edited or removed pairing and TLS is preserved', async () => {
+  const data = hostStorage()
+  const original = { ...data.meta, endpoint: 'wss://10.0.0.3:6768', lastConnected: data.advance() }
+  const { directAlternatives, readDirectAlternatives } = loadArkts(
+    'transport/DirectEndpoints.ets',
+    ['directAlternatives', 'readDirectAlternatives'],
+    { ...data.protocol, url: { URL }, RpcSuccess: class {} }
+  )
+  const valid = 'wss://100.64.0.2:6768'
+  assert.deepEqual(
+    [
+      ...directAlternatives(original.endpoint, [
+        original.endpoint + '/',
+        valid,
+        valid + '/',
+        'ws://100.64.0.2:6768',
+        'wss://example.org',
+        'wss://100.64.0.2.example.org',
+        'wss://user@100.64.0.2',
+        'wss://100.64.0.2/?token=example'
+      ])
+    ],
+    [valid]
+  )
+  assert.equal(
+    await readDirectAlternatives(
+      { request: async () => ({ errorCode: 'unknown_method' }) },
+      original.endpoint
+    ),
+    null
+  )
+  await data.host.saveHost({}, original, 'original-token')
+  await data.host.updateHostNameAndEndpoint({}, original.id, undefined, 'wss://10.0.0.4:6768')
+  await data.host.updateDirectAlternatives({}, original, [valid], () => true)
+  const [edited] = await data.host.listHosts({})
+  assert.equal(edited.directAlternatives, undefined)
+  await data.host.deleteHost({}, original.id)
+  await data.host.updateDirectAlternatives({}, edited, [valid], () => true)
+  assert.equal((await data.host.listHosts({})).length, 0)
 })

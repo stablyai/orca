@@ -1,3 +1,4 @@
+import { readDirectAlternatives } from '../transport/DirectEndpoints';
 import { uiText } from '../settings/NativeUi';
 import { appendLog as recordConnection, LOG_LEVEL_INFO, LOG_LEVEL_ERROR } from '../diagnostics/ConnectionLogStore';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode, router } from '@kit.ArkUI';
@@ -301,10 +302,11 @@ struct PairScan {
       let status = connected.status;
       let reportedName = status?.['machineName'];
       if (typeof reportedName === 'string' && reportedName.length > 0) { hostName = reportedName; }
-      this.appendLog(`host: ${hostName}`);
 
       let meta: HostMeta = { id: hostId, name: hostName, endpoint: endpoint,
         publicKeyB64: offer.publicKeyB64, lastConnected: Date.now() };
+      meta.directAlternatives = await readDirectAlternatives(connected.client, endpoint) ?? undefined;
+      if (!isActive()) { throw new Error('Pairing stopped'); }
       if (status) {
         let descriptor = readHostMachineDescriptor(status);
         meta.hostPlatform = descriptor.hostPlatform; meta.hostMachine = descriptor.hostMachine;

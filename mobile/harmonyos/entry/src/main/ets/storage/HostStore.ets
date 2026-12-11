@@ -1,4 +1,5 @@
 import { PairingRelay, RelayEndpoint, RelayCredential, readRelayEndpoint, readRelayCredential, isDirectEndpoint } from '../transport/RelayProtocol';
+import { directAlternatives } from '../transport/DirectEndpoints';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
@@ -22,6 +23,7 @@ export interface HostMeta extends HostMachineDescriptor {
   personalName?: string;
   machineName?: string;
   endpoint: string;
+  directAlternatives?: string[];
   publicKeyB64: string;
   lastConnected: number;
   relay?: RelayEndpoint;
@@ -112,6 +114,7 @@ function parseHosts(text: string): HostMeta[] {
       publicKeyB64: publicKeyB64,
       lastConnected: typeof lastConnected === 'number' ? lastConnected : 0
     };
+    if (Array.isArray(item['directAlternatives'])) { meta.directAlternatives = directAlternatives(endpoint, item['directAlternatives']); }
     if (typeof item['personalName'] === 'string') { meta.personalName = item['personalName'] as string; }
     if (typeof item['machineName'] === 'string') { meta.machineName = item['machineName'] as string; }
     let descriptor = readHostMachineDescriptor(item);
@@ -409,11 +412,24 @@ export async function updateHostNameAndEndpoint(context: common.Context, hostId:
     let machineName = host.machineName ?? (!host.personalName ? host.name : '');
     host.machineName = machineName;
     if (name !== undefined) { host.personalName = name; }
+    if (endpointChanged) { host.directAlternatives = undefined; }
     host.endpoint = address ?? host.endpoint;
     host.name = host.personalName || machineName || host.endpoint;
     await writeHostList(context, hosts);
   });
   return endpointChanged;
+}
+
+export function updateDirectAlternatives(context: common.Context, paired: HostMeta, endpoints: string[],
+  isCurrent: () => boolean): Promise<void> {
+  return mutateHost(async (): Promise<void> => {
+    let hosts = await readHostList(context);
+    let host = hosts.find((item: HostMeta): boolean => item.id === paired.id);
+    if (!isCurrent() || !host || host.lastConnected !== paired.lastConnected || host.endpoint !== paired.endpoint
+      || host.publicKeyB64 !== paired.publicKeyB64 || JSON.stringify(host.directAlternatives ?? []) === JSON.stringify(endpoints)) { return; }
+    host.directAlternatives = endpoints;
+    await writeHostList(context, hosts, (): void => { if (!isCurrent()) { throw new Error('Connection replaced'); } });
+  });
 }
 
 export function updateHostMachine(context: common.Context, paired: HostMeta, descriptor: HostMachineDescriptor): Promise<void> {

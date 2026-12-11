@@ -247,7 +247,7 @@ export class SpikeRpcClient {
       });
       try { this.ws.connect(endpoint, (err: BusinessError) => {
         if (err) {
-          this.log(`connect failed: ${err.message}`);
+          this.log('网络连接失败');
           if (this.relayOptions) { this.waitForRelayClose(); }
           else { failed(err as Error); }
         }

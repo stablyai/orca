@@ -1,8 +1,9 @@
 import fflateModule from '../vendor/fflate-umd.js';
+import { readDirectAlternatives } from './DirectEndpoints';
 import { settleRuntimeCapabilities } from './RuntimeCapabilities';
 import { common } from '@kit.AbilityKit';
 import { SpikeRpcClient, RpcResponse, RpcSuccess } from './SpikeRpcClient';
-import { HostMeta, updateRelayCredential, getRelayCredential, getDeviceToken, RelayCredentialFence } from '../storage/HostStore';
+import { HostMeta, updateDirectAlternatives, updateRelayCredential, getRelayCredential, getDeviceToken, RelayCredentialFence } from '../storage/HostStore';
 import { RelayCredential, RelayEndpoint, relayConnectUrl } from './RelayProtocol';
 import { RelayDirectorRefusedError, resolveRelayEndpoint } from './RelayRouting';
 import { rotateRelayCredential } from './RelayCredentialManager';
@@ -34,7 +35,9 @@ export class HostSession {
   private pendingPath?: string;
   private phase: SessionPhase = 'idle';
   private connectedAt: number | null = null;
-  private readonly localPath: string;
+  private directEndpoint: string;
+  private attemptedDirect: Set<string> = new Set();
+  private nextEndpointRefresh: number = 0;
   private readonly relayReachability: RelayHostReachability | null;
   private rotating: boolean = false;
   private ownerSuperseded: boolean = false;
@@ -43,7 +46,7 @@ export class HostSession {
 
   constructor(meta: HostMeta, token: string, credential?: RelayCredential, context?: common.Context) {
     this.meta = meta; this.token = token; this.credential = credential ?? null; this.context = context ?? null;
-    this.localPath = directPath(meta.endpoint);
+    this.directEndpoint = meta.endpoint;
     this.relayReachability = meta.relay ? new RelayHostReachability() : null;
   }
   setLogSink(sink: (line: string) => void): void { this.logSink = sink; }
@@ -106,7 +109,7 @@ export class HostSession {
     this.clearTimers();
     this.usingGrace = false;
     let useRelay = this.useRelayNext && this.meta.relay !== undefined && this.credential !== null;
-    this.useRelayNext = false; this.pendingPath = useRelay ? 'relay' : this.localPath;
+    this.useRelayNext = false; this.pendingPath = useRelay ? 'relay' : directPath(this.directEndpoint);
     this.dialStartedAt = Date.now();
     let client = new SpikeRpcClient(useRelay ? 30000 : 10000); this.client = client;
     client.setFflate(fflateModule); client.setLogSink((line: string): void => this.log(line));
@@ -114,18 +117,41 @@ export class HostSession {
     this.publish(this.attempt === 0 ? 'connecting' : 'reconnecting', useRelay ? '正在通过 Relay 连接' : '正在连接');
     this.connectAttempt(client, useRelay).then((): void => {
       if (this.stopped || this.client !== client) { client.close(); return; }
-      this.markConnected(useRelay);
+      this.markConnected(this.pendingPath === 'relay');
+      this.refreshDirectEndpoints(client);
       this.probeLater(client);
-      if (useRelay) { this.scheduleDirectUpgrade(client); }
+      if (this.activePath === 'relay') { this.scheduleDirectUpgrade(client); }
       this.bookkeep(client).catch((): void => this.log('Relay 凭证更新暂未完成，将在下次认证后核对'));
     }).catch((error: Error): void => this.retry(client, false, error));
   }
   private markConnected(relay: boolean): void {
-    this.attempt = 0; this.activePath = relay ? 'relay' : this.localPath; this.directorNext = false;
+    this.attempt = 0; this.activePath = relay ? 'relay' : directPath(this.directEndpoint); this.directorNext = false;
+    this.attemptedDirect.clear(); this.nextEndpointRefresh = 0;
     this.relayReachability?.clear();
     this.pendingPath = undefined; this.connectedAt = Date.now();
     this.record(LOG_LEVEL_SUCCESS, '已连接', relay ? 'relay-connected' : 'direct-connected', this.activePath);
     this.publish('connected', this.meta.name);
+  }
+
+  private refreshDirectEndpoints(client: SpikeRpcClient): void {
+    const context = this.context;
+    if (!context || Date.now() < this.nextEndpointRefresh) { return; }
+    this.nextEndpointRefresh = Date.now() + 60000;
+    let current = (): boolean => !this.stopped && this.client === client;
+    readDirectAlternatives(client, this.meta.endpoint).then(async (endpoints: string[] | null): Promise<void> => {
+      if (!current() || endpoints === null) { return; }
+      this.meta.directAlternatives = endpoints;
+      await updateDirectAlternatives(context, this.meta, endpoints, current);
+    }).catch(() => {});
+  }
+
+  private nextDirect(): boolean {
+    this.attemptedDirect.add(this.directEndpoint);
+    let endpoints = [this.meta.endpoint].concat(this.meta.directAlternatives ?? []);
+    let next = endpoints.find((endpoint: string): boolean => !this.attemptedDirect.has(endpoint));
+    this.directEndpoint = next ?? this.meta.endpoint;
+    if (!next) { this.attemptedDirect.clear(); }
+    return next !== undefined;
   }
 
   private relayFence(credential: RelayCredential): RelayCredentialFence {
@@ -144,8 +170,8 @@ export class HostSession {
       this.credential = latest;
     }
     if (!useRelay || !this.meta.relay || !this.credential) {
-      this.pendingPath = this.localPath;
-      await client.connect(this.meta.endpoint, this.token, this.meta.publicKeyB64, 'v2', onHandshakeStarted);
+      this.pendingPath = directPath(this.directEndpoint);
+      await client.connect(this.directEndpoint, this.token, this.meta.publicKeyB64, 'v2', onHandshakeStarted);
       await settleRuntimeCapabilities(client); return;
     }
     let endpoint = this.meta.relay;
@@ -169,7 +195,7 @@ export class HostSession {
   private retry(client: SpikeRpcClient, livenessFailed: boolean = false, error?: Error): void {
     if (this.stopped || this.client !== client || this.reconnectTimer >= 0) { return; }
     let wasConnected = this.phase === 'connected';
-    let path = wasConnected ? this.activePath : this.pendingPath ?? this.localPath;
+    let path = wasConnected ? this.activePath : this.pendingPath ?? directPath(this.directEndpoint);
     let wasRelay = path === 'relay';
     let usedDirector = wasRelay && this.directorNext;
     if (usedDirector) { this.directorNext = false; }
@@ -190,15 +216,16 @@ export class HostSession {
     let relay = this.meta.relay;
     let canRelay = relay && this.credential && (this.credential.expiresAt > Date.now() || (this.credential.graceExpiresAt ?? 0) > Date.now());
     let delay = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
-    if (!wasRelay && canRelay) { this.useRelayNext = true; delay = 0; }
+    if (!wasRelay && this.nextDirect()) { delay = 0; }
+    else if (!wasRelay && canRelay) { this.useRelayNext = true; delay = 0; }
     else if (wasRelay && canRelay && code === 4401 && this.credential!.graceToken && (this.credential!.graceExpiresAt ?? 0) > Date.now() && !this.usingGrace) {
       this.useRelayNext = true; this.graceNext = true; delay = 1000;
     } else if (wasRelay && canRelay && !usedDirector && [0, 1006, 4409, 4503].includes(code)) {
       this.useRelayNext = true; this.directorNext = true;
     }
-    this.pendingPath = this.useRelayNext ? 'relay' : this.localPath;
+    this.pendingPath = this.useRelayNext ? 'relay' : directPath(this.directEndpoint);
     this.log('连接中断，正在重试');
-    this.publish('reconnecting', delay === 0 ? '正在切换到 Relay' : `${Math.ceil(delay / 1000)} 秒后重试`);
+    this.publish('reconnecting', delay === 0 ? (this.useRelayNext ? '正在切换到 Relay' : '正在连接') : `${Math.ceil(delay / 1000)} 秒后重试`);
     this.reconnectTimer = setTimeout((): void => { this.reconnectTimer = -1; this.dial(); }, delay);
   }
   private async bookkeep(client: SpikeRpcClient): Promise<void> {
@@ -240,7 +267,7 @@ export class HostSession {
     client.request('status.get', null, 5000).then((response: RpcResponse): void => {
       if (this.stopped || this.client !== client) { return; }
       if (response instanceof RpcSuccess) {
-        this.probeLater(client); this.bookkeep(client).catch((): void => {});
+        this.probeLater(client); this.refreshDirectEndpoints(client); this.bookkeep(client).catch((): void => {});
       } else { this.retry(client, true); }
     }).catch((): void => this.retry(client, true)).finally((): void => {
       if (this.healthClient === client) { this.healthClient = null; }
@@ -253,17 +280,17 @@ export class HostSession {
       if (this.stopped || this.client !== relay) { return; }
       let candidate = new SpikeRpcClient(5000); this.upgradeClient = candidate;
       candidate.setFflate(fflateModule); candidate.setLogSink((line: string): void => this.log(line));
-      candidate.connect(this.meta.endpoint, this.token, this.meta.publicKeyB64, 'v2').then(async (): Promise<void> => {
+      candidate.connect(this.directEndpoint, this.token, this.meta.publicKeyB64, 'v2').then(async (): Promise<void> => {
         await settleRuntimeCapabilities(candidate);
         if (this.stopped || this.client !== relay || this.upgradeClient !== candidate) { candidate.close(); return; }
         this.clearTimers(); this.upgradeClient = null; this.client = candidate;
         candidate.onSocketClosed((): void => this.retry(candidate));
-        this.markConnected(false); relay.close(); this.probeLater(candidate);
+        this.markConnected(false); relay.close(); this.probeLater(candidate); this.refreshDirectEndpoints(candidate);
       }).catch((): void => {
         candidate.close();
         if (this.upgradeClient !== candidate) { return; }
         this.upgradeClient = null;
-        if (!this.stopped && this.client === relay) { this.scheduleDirectUpgrade(relay); }
+        if (!this.stopped && this.client === relay) { this.scheduleDirectUpgrade(relay, this.nextDirect() ? 1000 : 30000); }
       });
     }, delay);
   }
