@@ -87,9 +87,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         titleOnlyCard
           ? card.compactLine
             ? 'py-px'
-            : 'py-2'
+            : 'py-1.5'
           : newCardStyleV2
-            ? 'py-1.5'
+            ? 'py-1'
             : 'pt-1.25 pb-1.5',
         newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',

@@ -68,7 +68,7 @@ export function buildLineageRowProjection(
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
-  const rowGap = compactLine ? 0 : 6
+  const rowGap = compactLine ? 0 : 4
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'

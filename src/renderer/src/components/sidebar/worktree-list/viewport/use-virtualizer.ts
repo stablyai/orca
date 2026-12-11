@@ -7,6 +7,7 @@ import {
 import type { Range } from '@tanstack/react-virtual'
 import {
   estimateRenderRowSize,
+  NOTICE_ROW_GAP,
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
   type ActiveStickyIndexes,
@@ -128,7 +129,7 @@ export function useWorktreeListVirtualizer(args: {
       }
       // Why: TanStack returns the cached slot size for entry-less measures, so the gap must be added to the DOM box or it compounds on every remeasure.
       const box = entry?.borderBoxSize?.[0]
-      return Math.round(box ? box.blockSize : element.offsetHeight) + 6
+      return Math.round(box ? box.blockSize : element.offsetHeight) + NOTICE_ROW_GAP
     },
     [firstHeaderIndex, isCurrentVirtualRowElement, renderRows]
   )
