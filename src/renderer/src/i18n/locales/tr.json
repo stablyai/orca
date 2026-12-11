@@ -2760,8 +2760,8 @@
     },
     "project": {
       "header": {
-        "repoCount_one": "{{count}} repository",
-        "repoCount_other": "{{count}} repository",
+        "repoCount_one": "{{count}} repo",
+        "repoCount_other": "{{count}} repo",
         "folderCount_one": "{{count}} klasör",
         "folderCount_other": "{{count}} klasör"
       },
@@ -24518,6 +24518,11 @@
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
         "unread": "Yönlendir · okunması bekleniyor"
+      },
+      "mcpApp": {
+        "loading": "{{server}} uygulaması yükleniyor",
+        "retry": "Yeniden dene",
+        "unavailable": "{{server}} uygulaması kullanılamıyor"
       }
     },
     "tab": {
@@ -34045,7 +34050,7 @@
       "updatesCount_other": "{{count}} güncelleme",
       "ariaWithMore": "{{headline}}, daha fazlası bekliyor",
       "popoverLabel": "Ajanlar ve güncellemeler",
-      "actionFor": "{{action}}, {{name}}",
+      "actionFor": "{{action}}: {{name}}",
       "toCheck_one": "{{count}} kontrol edilecek",
       "toCheck_other": "{{count}} kontrol edilecek",
       "failed_one": "{{count}} başarısız",

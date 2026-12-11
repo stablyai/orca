@@ -5409,7 +5409,12 @@
     "groupProjects_one": "Group · {{count}} project",
     "groupProjects_other": "Group · {{count}} projects",
     "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
-    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another.",
+    "errors": {
+      "connectBeforeCreate": "Connect {{repo}} before creating a workspace.",
+      "sshConnectFailed": "Failed to connect to SSH repository.",
+      "sshStateReadFailed": "Failed to read SSH connection state."
+    }
   },
   "tasks": {
     "legacySurface": {
@@ -5530,7 +5535,37 @@
       "changeStatus": "Change status",
       "copyLink": "Copy link",
       "startWorkspace": "Start workspace",
-      "moreActions": "More actions"
+      "moreActions": "More actions",
+      "addCommentFailed": "Failed to add comment",
+      "addLinearCommentFailed": "Failed to add Linear comment",
+      "addReviewCommentFailed": "Failed to add review comment",
+      "copyLinkFailed": "Failed to copy link",
+      "copyTextFailed": "Failed to copy text",
+      "createLinearSubIssueFailed": "Failed to create Linear sub-issue",
+      "createSubIssueFailed": "Failed to create sub-issue",
+      "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
+      "linearSubIssueNotFound": "Sub-issue not found",
+      "loadAssigneesFailed": "Failed to load assignees",
+      "loadFileContentsFailed": "Failed to load file contents",
+      "loadFileContentsUnavailable": "Unable to load file contents for this pull request.",
+      "loadLabelsFailed": "Failed to load labels",
+      "loadLinearSubIssueFailed": "Failed to load Linear sub-issue",
+      "mergeFailed": "Failed to merge",
+      "missingPrHeadSha": "Unable to comment without the PR head SHA.",
+      "refreshChecksFailed": "Failed to refresh checks",
+      "reopenThreadFailed": "Failed to reopen thread",
+      "replyFailed": "Failed to reply",
+      "requestReviewersFailed": "Failed to request reviewers",
+      "rerunChecksFailed": "Failed to rerun checks",
+      "resolveThreadFailed": "Failed to resolve thread",
+      "syncViewedStateFailed": "Failed to sync viewed state with GitHub.",
+      "syncViewedStateUnavailable": "Unable to sync viewed state for this pull request.",
+      "updateGitHubIssueFailed": "Failed to update GitHub issue",
+      "updateGitHubPullRequestFailed": "Failed to update GitHub pull request",
+      "updateGitLabItemFailed": "Failed to update GitLab item",
+      "updateLinearIssueFailed": "Failed to update Linear issue",
+      "updateReviewThreadFailed": "Failed to update review thread",
+      "updateViewedStateFailed": "Failed to update viewed state"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -5955,7 +5990,8 @@
       "storageHint": "Your token is stored on this host, encrypted where its OS supports it.",
       "createToken": "Create an API token",
       "failed": "Connection failed",
-      "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead."
+      "serverNeedsUpdate": "This server needs an Orca update first. Connect Jira in Orca desktop instead.",
+      "updateHost": "Update Orca on this host to browse Jira on mobile."
     },
     "github": {
       "needsNewerOrca": "Editing GitHub items needs a newer version.",
@@ -5964,6 +6000,54 @@
     "trackerAccount": {
       "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
+    },
+    "commentSend": {
+      "failed": "Not sent. Try sending it again.",
+      "unconfirmed": "Not confirmed. Check the thread before sending again."
+    },
+    "itemDetail": {
+      "loadFailed": "Failed to load details",
+      "notFound": "Details not found"
+    },
+    "listErrors": {
+      "connectJiraFailed": "Failed to connect Jira",
+      "connectLinearFailed": "Failed to connect Linear",
+      "createLinearIssueFailed": "Failed to create Linear issue",
+      "createProviderIssueFailed": "Failed to create {{provider}} issue",
+      "createTaskFailed": "Failed to create task",
+      "loadGitLabTasksFailed": "Failed to load GitLab tasks",
+      "loadGitHubTasksFailed": "Failed to load GitHub tasks",
+      "loadLinearContextFailed": "Failed to load Linear context",
+      "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
+      "loadTasksFailed": "Failed to load tasks",
+      "updateIssueSourceFailed": "Failed to update issue source"
+    },
+    "projectBoard": {
+      "addProjectFailed": "Failed to add project.",
+      "addRepoBeforeCreateWorkspace": "Add the project item repository to Orca before creating a workspace.",
+      "commentNotDeletableOnMobile": "This project comment cannot be deleted from mobile.",
+      "commentNotEditableOnMobile": "This project comment cannot be edited from mobile.",
+      "deleteCommentFailed": "Failed to delete comment",
+      "editCommentFailed": "Failed to edit comment",
+      "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
+      "issueTypeNotEditableOnMobile": "This project issue type cannot be edited from mobile.",
+      "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
+      "loadIssueTypesFailed": "Failed to load issue types",
+      "loadProjectViewFailed": "Failed to load project view",
+      "mergePullRequestFailed": "Failed to merge pull request",
+      "noSupportedViews": "This project has no supported views.",
+      "selectProjectFailed": "Failed to select project",
+      "updateGitHubItemFailed": "Failed to update GitHub item",
+      "updateGitHubStatusFailed": "Failed to update GitHub status",
+      "updateIssueTypeFailed": "Failed to update issue type",
+      "updateItemFailed": "Failed to update item",
+      "updateProjectFieldFailed": "Failed to update project field",
+      "updateStatusFailed": "Failed to update status"
+    },
+    "workspaceCreationErrors": {
+      "loadSparsePresetsFailed": "Failed to load sparse presets.",
+      "saveSparsePresetFailed": "Failed to save sparse preset.",
+      "searchBranchesFailed": "Failed to search branches."
     }
   },
   "terminal": {
