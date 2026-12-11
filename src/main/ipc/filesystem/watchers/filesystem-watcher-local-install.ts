@@ -4,7 +4,7 @@ import {
   watchForPathAvailability
 } from '../../../filesystem/path-availability-watch'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { windowsFsPathAnyDriveCase } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { wslBridgeDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import type { WatchedRoot } from './filesystem-watched-root'
@@ -86,7 +86,7 @@ export async function installLocalWatcher(
   // `\\wsl.localhost` folder, or a drive mapped to one) is offline: no probe, no 9P stat, no
   // wsl.exe, and nothing waits to retry it. A distro's drive mount is a Windows folder, watched
   // through its drive (`C:\x`) with events reported in the requested spelling.
-  const watchPath = windowsFsPath(rootPath)
+  const watchPath = windowsFsPathAnyDriveCase(rootPath)
   if (
     process.platform === 'win32' &&
     (wslBridgeDistroOfPath(worktreePath) || parseWslPath(watchPath))
