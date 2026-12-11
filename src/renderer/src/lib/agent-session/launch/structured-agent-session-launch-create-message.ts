@@ -32,6 +32,7 @@ import {
 } from './structured-agent-session-launch-options'
 import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
@@ -161,11 +162,17 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
     })
   )
   holdStructuredLaunchCreatePicks(state)
+  // The level the view holds for an Antigravity model set with none is the chat's own.
+  const effort =
+    intent.agent === 'antigravity'
+      ? structuredAgentSessionOwnValue(view.record, 'effort')
+      : undefined
   const options =
     requested?.model !== undefined
-      ? requested.model === overlay.model
-        ? { ...requested, ...held }
-        : requested
+      ? {
+          ...(effort ? { effort } : {}),
+          ...(requested.model === overlay.model ? { ...requested, ...held } : requested)
+        }
       : {
           ...structuredAgentSessionSendSelection(view),
           ...requested,
