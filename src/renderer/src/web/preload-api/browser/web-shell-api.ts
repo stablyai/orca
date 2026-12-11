@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { AGENT_ICON_ACCEPT, agentIconFromFile } from './web-agent-icon-pick'
 import { resolveRuntimeFilePath } from '../workspaces/web-runtime-worktree-catalog'
 
 async function pathExistsOnRuntime(path: string): Promise<boolean> {
@@ -12,11 +13,14 @@ async function pathExistsOnRuntime(path: string): Promise<boolean> {
 }
 
 /** The browser's file picker; resolves empty when the user cancels it. */
-function pickBrowserFiles(): Promise<File[]> {
+function pickBrowserFiles(options: { single?: boolean; accept?: string } = {}): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.multiple = true
+    input.multiple = options.single !== true
+    if (options.accept) {
+      input.accept = options.accept
+    }
     input.addEventListener('change', () => resolve(Array.from(input.files ?? [])), { once: true })
     input.addEventListener('cancel', () => resolve([]), { once: true })
     input.click()
@@ -44,7 +48,11 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
     pickAttachments: async () => holdBrowserAttachmentFiles(await pickBrowserFiles()),
     pickImage: () => Promise.resolve(null),
     pickRepoIconImage: () => Promise.resolve(null),
-    pickAgentIconImage: () => Promise.resolve(null),
+    // The image is stored as a data URL in settings, so a browser can pick it as well as the app.
+    pickAgentIconImage: async () => {
+      const [file] = await pickBrowserFiles({ single: true, accept: AGENT_ICON_ACCEPT })
+      return file ? agentIconFromFile(file) : null
+    },
     pickAudio: () => Promise.resolve(null),
     pickDirectory: () => Promise.resolve(null)
   }
