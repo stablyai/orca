@@ -65,6 +65,8 @@ export type BotRowLineInput<R> = {
    *  Look around) only count as needing the owner or working. */
   rows: readonly R[]
   chatSessionId: string | null
+  /** When its Chat began (Bot.chatStartedAt): what other chats finished before is the old conversation's. */
+  chatStartedAt?: number
   links: readonly BotRowLineLink[]
   /** Its own side chats, once read; until then, and from an older host, they count as the rest do. */
   chats?: readonly BotRowLineChat[]
@@ -89,7 +91,8 @@ function threadPlace(link: BotRowLineLink): BotRowPlace {
 }
 
 /** Paused; else what needs the owner, its chats' or threads' first, then the rest's; else what is
- *  working, the same way; else its newest activity; a wait only when none says anything. */
+ *  working, the same way; else its newest activity since its Chat began; a wait only when none says
+ *  anything. */
 export function selectBotRowLine<R>(
   input: BotRowLineInput<R>,
   read: BotRowLineReader<R>
@@ -163,7 +166,13 @@ export function selectBotRowLine<R>(
   if (workingElsewhere > 0) {
     return { kind: 'workingElsewhere', count: workingElsewhere }
   }
-  const said = newestOf((row) => read.status(row, input.now) !== null)
+  const chatStartedAt = input.chatStartedAt ?? 0
+  // The Home's own rows are always its conversation's: an adopted continuation may reply before its stamp.
+  const said = newestOf(
+    (row) =>
+      read.status(row, input.now) !== null &&
+      (read.paneKey(row) === chatKey || (read.at(row) ?? read.updatedAt(row)) > chatStartedAt)
+  )
   if (said) {
     return say(said)
   }
