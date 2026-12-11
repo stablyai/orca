@@ -5,10 +5,13 @@ import {
   extractTelegramBotIdFromToken,
   isValidTelegramBotToken,
   normalizeTelegramUsername,
+  type ConnectorTelegramCheckPrivacyResult,
   type ConnectorTelegramFinishConnectInput,
   type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramPairingPollResult,
-  type ConnectorTelegramPairingStartResult
+  type ConnectorTelegramPairingStartResult,
+  type ConnectorTelegramPeopleResult,
+  type ConnectorTelegramPerson
 } from '../../shared/connector-bot-telegram-contract'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -18,17 +21,12 @@ import {
   telegramPairingRefusal,
   telegramUnlinkEdit
 } from './telegram-link-record'
-import type { TelegramPairingClient } from './telegram-pairing-client'
-import {
-  maybeApplyInitialTelegramProfilePhoto,
-  telegramCredentialExisted,
-  type TelegramInitialPhotoSource
-} from './telegram-initial-photo'
+import * as initialPhoto from './telegram-initial-photo'
+import type { TelegramPairingClient, TelegramPairingClientResult } from './telegram-pairing-client'
 
 type ActivePairing = {
   botId: string
   replaceTelegramBotId?: string
-  account?: string | null
   expiresAt: number
   pendingHandoff?: ConnectorTelegramFinishConnectInput
   pendingWebhook?: ConnectorTelegramFinishConnectInput
@@ -40,10 +38,12 @@ const activePairings = new Map<string, ActivePairing>()
 
 export function clearActiveTelegramPairings(): void {
   activePairings.clear()
+  initialPhoto.forget()
 }
 
 export function cancelTelegramPairing(pairingId: string): void {
   activePairings.delete(pairingId)
+  initialPhoto.forget(pairingId)
 }
 
 export async function startTelegramPairing(
@@ -51,17 +51,15 @@ export async function startTelegramPairing(
   bot: Pick<Bot, 'id' | 'name' | 'telegramBots'>,
   replaceTelegramBotId?: string,
   now = Date.now(),
-  account?: string | null
-): Promise<
-  { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
-> {
+  opts?: { account?: string | null; profilePhotoJpeg?: string }
+): Promise<TelegramPairingClientResult<ConnectorTelegramPairingStartResult>> {
   const refused = telegramPairingRefusal(bot, replaceTelegramBotId)
   if (refused) {
     return { ok: false, error: refused }
   }
   for (const [id, entry] of activePairings.entries()) {
     if (entry.expiresAt + 60_000 < now && !entry.pendingHandoff) {
-      activePairings.delete(id)
+      cancelTelegramPairing(id)
     }
   }
   const res = await client.startPairing(bot.name)
@@ -71,9 +69,9 @@ export async function startTelegramPairing(
   activePairings.set(res.value.pairingId, {
     botId: bot.id,
     expiresAt: res.value.expiresAt,
-    ...(replaceTelegramBotId ? { replaceTelegramBotId } : {}),
-    ...(account !== undefined ? { account } : {})
+    ...(replaceTelegramBotId ? { replaceTelegramBotId } : {})
   })
+  initialPhoto.remember(res.value.pairingId, replaceTelegramBotId, opts)
   return { ok: true, value: res.value }
 }
 
@@ -85,8 +83,8 @@ type PollPairingParams = {
   apiBaseUrl?: string
   fetchFn?: typeof fetch
   now?: number
-  photoSource?: TelegramInitialPhotoSource
-  currentAccount?: string | null
+  getCurrentAccount?: () => string | null | undefined
+  initialPhotoTimeoutMs?: number
 }
 
 export function pollTelegramPairing(
@@ -94,7 +92,7 @@ export function pollTelegramPairing(
 ): Promise<ConnectorTelegramPairingPollResult> {
   const session = activePairings.get(p.pairingId)
   if (!session || ((p.now ?? Date.now()) >= session.expiresAt && !session.pendingHandoff)) {
-    activePairings.delete(p.pairingId)
+    cancelTelegramPairing(p.pairingId)
     return Promise.resolve({ status: 'expired' })
   }
   if (session.inFlightPoll) {
@@ -122,7 +120,7 @@ async function runPairingPoll(
       return { status: 'pending', expiresAt: session.expiresAt }
     }
     if (polled.value.status === 'expired') {
-      activePairings.delete(p.pairingId)
+      cancelTelegramPairing(p.pairingId)
       return { status: 'expired' }
     }
     input = {
@@ -139,25 +137,11 @@ async function runPairingPoll(
     // Cache burned token in memory before local getMe/save so transient errors never orphan the bot.
     session.pendingHandoff = input
   }
-  const existedBeforeConnect = await telegramCredentialExisted(
-    p.host,
-    extractTelegramBotIdFromToken(input.token)
-  )
+  const existed = await initialPhoto.wasConnected(p.host, input.token)
   const finished = await finishTelegramConnect({ ...p, input })
   if (finished.status === 'connected') {
     activePairings.delete(p.pairingId)
-    await maybeApplyInitialTelegramProfilePhoto({
-      replaceTelegramBotId: session.replaceTelegramBotId,
-      existedBeforeConnect,
-      startedAccount: session.account,
-      currentAccount: p.currentAccount,
-      photoSource: p.photoSource,
-      telegramBotId: finished.bot.telegramBotId,
-      botId: session.botId,
-      token: input.token,
-      apiBaseUrl: p.apiBaseUrl,
-      fetchFn: p.fetchFn
-    })
+    initialPhoto.launchIfNew(p, input.token, finished.bot.telegramBotId, existed)
     return finished
   }
   if (finished.status === 'webhook_conflict') {
@@ -165,7 +149,7 @@ async function runPairingPoll(
     return finished
   }
   if (finished.error === 'unauthorized' || finished.error === 'invalid_token') {
-    activePairings.delete(p.pairingId)
+    cancelTelegramPairing(p.pairingId)
   }
   return { status: 'error', error: finished.error }
 }
@@ -249,12 +233,77 @@ export async function clearWebhookAndFinishPairing(p: {
     input: { ...pending, clearExistingWebhook: true }
   })
   if (res.status === 'connected' || (res.status === 'auth_error' && isFatalTokenError(res.error))) {
-    activePairings.delete(p.pairingId)
+    cancelTelegramPairing(p.pairingId)
   }
   return res
 }
 
-export { checkTelegramPrivacy, listTelegramCandidatePeople } from './telegram-setup-queries'
+export async function checkTelegramPrivacy(
+  host: TelegramHostService,
+  telegramBotId: string
+): Promise<ConnectorTelegramCheckPrivacyResult> {
+  const client = host.getClient(telegramBotId)
+  if (!client) {
+    return { status: 'auth_error', error: 'not_connected' }
+  }
+  try {
+    const me = await client.getMe()
+    const next = {
+      canReadAllGroupMessages: Boolean(me.can_read_all_group_messages),
+      canJoinGroups: me.can_join_groups !== false,
+      hasTopicsEnabled: Boolean(me.has_topics_enabled)
+    }
+    await host.updateBotMetadata(telegramBotId, next)
+    return { status: 'ok', ...next }
+  } catch (error) {
+    return {
+      status: 'auth_error',
+      error: error instanceof TelegramApiError ? error.kind : 'check_failed'
+    }
+  }
+}
+
+export async function listTelegramCandidatePeople(
+  host: TelegramHostService,
+  telegramBotId: string,
+  query: string
+): Promise<ConnectorTelegramPeopleResult> {
+  const byId = new Map<string, ConnectorTelegramPerson>(
+    host.stateStore
+      .listPeople(telegramBotId)
+      .map((p) => [p.userId, { userId: p.userId, name: p.name, username: p.username }])
+  )
+  const client = host.getClient(telegramBotId)
+  if (client) {
+    for (const chatId of host.stateStore.listGroupChats(telegramBotId)) {
+      for (const a of await client.getChatAdministrators(chatId).catch(() => [])) {
+        const uid = String(a.user.id)
+        if (!a.user.is_bot && !byId.has(uid)) {
+          const name = [a.user.first_name, a.user.last_name].filter(Boolean).join(' ').trim()
+          byId.set(uid, {
+            userId: uid,
+            name: name || (a.user.username ? `@${a.user.username}` : uid),
+            username: a.user.username
+          })
+        }
+      }
+    }
+  }
+  const ownerId = host.getCredential(telegramBotId)?.ownerUserId
+  if (ownerId) {
+    byId.delete(ownerId)
+  }
+  const q = query.trim().toLowerCase()
+  return {
+    people: [...byId.values()].filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.username?.toLowerCase().includes(q) ?? false) ||
+        p.userId.includes(q)
+    )
+  }
+}
 
 export async function disconnectTelegramBot(
   host: TelegramHostService,
