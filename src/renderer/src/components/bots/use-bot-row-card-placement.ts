@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { inRowCardGraceArea, type Point } from './bot-row-card-grace'
+import { isKeyboardNavigationFocus, trackKeyboardNavigation } from './keyboard-navigation-focus'
 
 /** The right sidebar's panel; a row's card opens outside its left edge. */
 const SIDE_PANEL = '[data-right-sidebar-panel]'
 /** Between the card's right edge and the panel's left edge. */
 const PANEL_GAP = 8
+/** The `row-details` card's width (`w-64`). */
+const ROW_CARD_WIDTH = 256
+/** Between a card below its row and the row. */
+const ROW_GAP = 4
 
 function overAnotherTrigger(target: EventTarget | null, row: HTMLElement): boolean {
   const trigger = target instanceof Element && target.closest('[data-slot=hover-card-trigger]')
@@ -24,38 +29,55 @@ function trackPointerInGap(
   }
 }
 
-export function useBotRowCardPlacement() {
+/** `cardWidth`: the card variant's own width, the room it needs beside the panel. Without that room the
+ *  card opens below its row instead, so it never covers the row's own actions. */
+export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
   const triggerNode = useRef<HTMLElement | null>(null)
   const cardNode = useRef<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
+  const [below, setBelow] = useState(false)
   const [sideOffset, setSideOffset] = useState(PANEL_GAP)
   const [maxWidth, setMaxWidth] = useState<number>()
+  useEffect(trackKeyboardNavigation, [])
   useLayoutEffect(() => {
-    const row = triggerNode.current
-    const panel = row?.closest(SIDE_PANEL)
-    if (!open || !row) {
+    const trigger = triggerNode.current
+    const panel = trigger?.closest(SIDE_PANEL)
+    if (!open || !trigger) {
       return
     }
     if (!panel) {
+      setBelow(false)
       setSideOffset(PANEL_GAP)
       setMaxWidth(undefined)
       return
     }
+    const row = trigger.parentElement ?? trigger
     const measure = (): void => {
       const left = panel.getBoundingClientRect().left
-      setSideOffset(Math.max(0, row.getBoundingClientRect().left - left) + PANEL_GAP)
-      setMaxWidth(Math.max(0, left - 2 * PANEL_GAP))
+      const room = left - 2 * PANEL_GAP
+      const box = trigger.getBoundingClientRect()
+      if (room < cardWidth) {
+        // Clear of the row whichever way it flips at the window's bottom.
+        const rowBox = row.getBoundingClientRect()
+        setBelow(true)
+        setSideOffset(Math.max(0, rowBox.bottom - box.bottom, box.top - rowBox.top) + ROW_GAP)
+        setMaxWidth(undefined)
+        return
+      }
+      setBelow(false)
+      setSideOffset(Math.max(0, box.left - left) + PANEL_GAP)
+      setMaxWidth(room)
     }
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(row)
+    observer.observe(trigger)
     observer.observe(panel)
     window.addEventListener('resize', measure)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [open])
+  }, [open, cardWidth])
 
   const crossing = useRef<{ hold: () => boolean; stop: () => void } | null>(null)
   const settle = useCallback(() => {
@@ -67,6 +89,15 @@ export function useBotRowCardPlacement() {
     setOpen(false)
   }, [settle])
   useEffect(() => settle, [settle])
+  // A press on the row (its ⋯ included) closes the card, so a menu never opens beside it.
+  useEffect(() => {
+    const row = triggerNode.current?.parentElement
+    if (!open || !row) {
+      return
+    }
+    row.addEventListener('pointerdown', close, true)
+    return () => row.removeEventListener('pointerdown', close, true)
+  }, [open, close])
 
   const onPointerLeave = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
@@ -75,6 +106,11 @@ export function useBotRowCardPlacement() {
       }
       const row = event.currentTarget
       settle()
+      // A card below lies over the next rows and lets the pointer through to them: nothing to cross to.
+      if (below) {
+        close()
+        return
+      }
       if (overAnotherTrigger(event.relatedTarget, row)) {
         return
       }
@@ -96,7 +132,7 @@ export function useBotRowCardPlacement() {
       }
       crossing.current = { hold, stop: trackPointerInGap(onMove, close) }
     },
-    [open, close, settle]
+    [open, below, close, settle]
   )
 
   const onOpenChange = useCallback(
@@ -118,7 +154,14 @@ export function useBotRowCardPlacement() {
       }, []),
       // Back on the row or on the card: the HoverCard's own hover handling takes over again.
       onPointerEnter: settle,
-      onPointerLeave
+      onPointerLeave,
+      // Only focus the user moves with Tab previews: focus put back by code must not, or the card covers
+      // what the user reaches for next.
+      onFocus: useCallback((event: React.FocusEvent<HTMLElement>) => {
+        if (!isKeyboardNavigationFocus()) {
+          event.preventDefault()
+        }
+      }, [])
     },
     content: {
       ref: useCallback((node: HTMLElement | null) => {
@@ -128,7 +171,8 @@ export function useBotRowCardPlacement() {
       onPointerDownOutside: settle,
       onEscapeKeyDown: settle,
       style: { maxWidth },
-      side: 'left' as const,
+      'data-bot-row-card-pass-through': below ? '' : undefined,
+      side: below ? ('bottom' as const) : ('left' as const),
       align: 'start' as const,
       sideOffset,
       collisionPadding: PANEL_GAP

@@ -128,7 +128,8 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
-  const placement = useBotRowCardPlacement()
+  // The `workspace-details` card is 360 px wide.
+  const placement = useBotRowCardPlacement(360)
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div

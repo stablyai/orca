@@ -2548,6 +2548,8 @@ html.native-shell .app-layout {
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
 [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
 [data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
+/* A bot row's card below its row lies over the next rows: the pointer goes through to them. */
+[data-radix-popper-content-wrapper]:has(> [data-bot-row-card-pass-through]),
 [data-slot='tooltip-content'].pointer-events-none {
   pointer-events: none !important;
 }
