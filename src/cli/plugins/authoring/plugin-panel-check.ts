@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
@@ -208,7 +209,7 @@ export async function readPluginCheckScenarioNames(
   )
   if (!listed.success || !listed.data[0]) {
     throw new Error(
-      `could not read ${fixture}: ${(result.stderr || result.stdout).trim().slice(0, 500)}`
+      `could not read ${fixture}: ${sliceAtCodeUnitLimit((result.stderr || result.stdout).trim(), 500)}`
     )
   }
   const [only] = listed.data

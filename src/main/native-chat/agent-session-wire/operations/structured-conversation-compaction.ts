@@ -1,4 +1,5 @@
 import type { AgentSessionConversationCommandResult } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   agentSessionFailureFact,
   readAgentSessionFailureFact
@@ -99,7 +100,8 @@ function compactionReply(
   submission: AgentJournalSubmission | undefined,
   context: AgentSessionFailureWordsContext
 ): AgentSessionConversationCommandResult {
-  const error = (reason: string | null, fallback: string) => (reason ?? fallback).slice(0, 4096)
+  const error = (reason: string | null, fallback: string) =>
+    sliceAtCodeUnitLimit(reason ?? fallback, 4096)
   if (!submission || isQueuedAgentJournalSubmission(submission)) {
     return { command: 'compact', state: 'unknown', error: 'The command has not started yet.' }
   }

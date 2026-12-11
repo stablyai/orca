@@ -1,6 +1,7 @@
 // Hosts may have routes/proxies the desktop lacks; archive and executable hashes still enforce the pin.
 import { copyFile, link, mkdtemp } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   nodeDistMirrorUrl,
   type NodeDistMirrorAttempt
@@ -119,7 +120,10 @@ export function readHostNodeDownload(output: string): HostNodeDownloadResult {
     const words = output.slice(failed + HOST_NODE_DOWNLOAD_FAILED.length).trim()
     return { ok: false, report: `its downloads failed${words ? ` (${words})` : ''}` }
   }
-  return { ok: false, report: `it gave an unexpected reply: ${output.trim().slice(0, 500)}` }
+  return {
+    ok: false,
+    report: `it gave an unexpected reply: ${sliceAtCodeUnitLimit(output.trim(), 500)}`
+  }
 }
 
 export class NodeRuntimeUnreachableError extends Error {
