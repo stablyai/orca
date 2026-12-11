@@ -32,6 +32,16 @@ export const PR_E2E_SOURCE_ROUTES = [
       )
   },
   {
+    id: 'terminal.new-terminal-first-keys',
+    specs: ['tests/layout-owner-e2e/local-new-terminal-first-keys.spec.ts'],
+    // Covers keys typed into a new local terminal before main's start binds its PTY.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/main\/(?:runtime\/terminal\/surface|pty|ipc\/pty)\/|src\/renderer\/src\/(?:components\/terminal-pane\/(?:pty-connection|pty-transport|input)|store\/terminals\/tabs\/creation)\/|tests\/layout-owner-e2e\/helpers\/|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+        file
+      )
+  },
+  {
     id: 'workspace-layout.empty-split-groups',
     specs: ['tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts'],
     // Covers held empty split groups across reloads, relaunches, sleep/wake, and downgrade reads.
@@ -42,27 +52,39 @@ export const PR_E2E_SOURCE_ROUTES = [
       )
   },
   {
+    id: 'workspace-layout.oracle',
+    specs: ['tests/layout-owner-e2e/workspace-layout-oracle.spec.ts'],
+    // Covers user, CLI, paired-client, and restart workspace-layout invariants; sharded in e2e.yml.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|store\/slices\/tabs)\/|tests\/layout-owner-e2e\/(?:workspace-layout-oracle-known-on-main\.ts$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+        file
+      )
+  },
+  {
     id: 'workspace-layout.paired-compat',
     specs: [
       'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
       'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
       'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/layout-compat-serve-restart-keeps-at-at-terminals.spec.ts',
+      'tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts',
       'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
       'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
     ],
-    // Covers paired-server layout frames, upgrade/downgrade handover, cold reboot recovery, and older client compatibility.
+    // Covers paired-server layout frames, serve restart retention, downgrade alternation, upgrade handover, cold reboot recovery, and older client compatibility.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|profile-state\/(?:backup|startup)\/|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|lib\/workspace\/persistence)\/|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-sav|window-session-|profile-state\/(?:backup|startup|database|documents|document-parts)\/|loading-store\/(?:profile-writing\/workspace-session-save-|workspace-sessions\/|profile-loading\/))|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|lib\/workspace\/persistence)\/|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
         file
       )
   }
 ]
 
 const ORCAD_E2E_SPEC_PATTERN =
-  /^tests\/layout-owner-e2e\/(?:.*orcad.*|layout-compat-(?:old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
+  /^tests\/layout-owner-e2e\/layout-compat-(?:old-desktop-on-new-server|old-phone-on-new-server)\.spec\.ts$/
 
-const OLD_RELEASE_E2E_SPECS = new Set([
+export const OLD_RELEASE_E2E_SPECS = new Set([
   'tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts',
   'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
   'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
