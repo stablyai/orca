@@ -57,7 +57,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       : null
   let projectChanged = false
   let movedAutomations = 0
-  let failedAutomations = 0
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(
     params.botId,
@@ -71,9 +70,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         params.updates.projectId !== undefined && current.projectId !== normalized.projectId
       return normalized
     },
-    ({ moved, failed }) => {
+    (moved) => {
       movedAutomations = moved
-      failedAutomations = failed
     }
   )
   const launchChanged =
@@ -137,7 +135,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   // A teammate's copy, as their list has it: never the share list, and their own Home.
   return {
     bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot,
-    ...(movedAutomations ? { movedAutomations } : {}),
-    ...(failedAutomations ? { failedAutomations } : {})
+    ...(movedAutomations ? { movedAutomations } : {})
   }
 }

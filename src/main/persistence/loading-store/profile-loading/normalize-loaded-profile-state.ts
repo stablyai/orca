@@ -76,25 +76,11 @@ export function normalizeLoadedProfileState(
     markNeedsSave()
   }
   const botShares = sharesMove.store
-  const loadedBots = (
+  const allBots = (
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
   )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
-  // Bots that switched agents before every automation finished moving catch up once on load.
-  const loadedAutomations = withBotAutomationAgents(
-    Array.isArray(parsed.automations) ? parsed.automations : [],
-    loadedBots ?? [],
-    markNeedsSave
-  )
-  const allBots = loadedBots?.map((bot) => {
-    if (!bot.migratingAutomationsFrom?.length) {
-      return bot
-    }
-    const { migratingAutomationsFrom: _done, ...settled } = bot
-    markNeedsSave()
-    return settled
-  })
   const { readable: bots, newer: botsNewerAgents } = allBots
     ? splitBotsByOlderBuildSupport(allBots)
     : { readable: undefined, newer: [] }
@@ -216,7 +202,12 @@ export function normalizeLoadedProfileState(
     sshPtyConsumerRecoveries: parsed.sshPtyConsumerRecoveries,
     migrationUnsupportedPtyEntries,
     legacyPaneKeyAliasEntries,
-    automations: loadedAutomations,
+    // Bots that switched agents before their automations followed: those catch up once.
+    automations: withBotAutomationAgents(
+      Array.isArray(parsed.automations) ? parsed.automations : [],
+      allBots ?? [],
+      markNeedsSave
+    ),
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
     ...(botShares !== undefined ? { botShares } : {}),
     ...(bots === undefined

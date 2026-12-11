@@ -1,21 +1,13 @@
 import { BotShareNameChanges } from './bot-share-name-changes'
-import {
-  pendingBotAgentMigrations,
-  type BotAutomationAgentSyncResult
-} from './bot-automation-agent-sync'
+import { botAgentMoveRefusal, type BotAutomationMoves } from './bot-automation-agent-sync'
 import {
   type BotAllocationCheckpoint,
-  type BotControllerDependencies,
   type BotEdit,
-  type BotOrigin,
   type BotStore,
-  finishBotAgentMigration,
   persistBotStore,
   requireBotStore,
   requireStoredBot,
-  saveBotHomeChange,
-  saveBotWithDurableMigration,
-  withBotAgentMigration
+  saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -31,8 +23,9 @@ import {
   type BotCreateParams,
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -42,12 +35,40 @@ import {
   readBotHomePicture,
   writeBotAvatarImage
 } from './bot-avatar-revision'
-import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
+import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf, BotHomePointer } from '../../shared/bots/bot-home-of'
 
-export type { BotControllerDependencies, BotOrigin }
+/** Where a new bot came from, kept on its record. */
+export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
+
+export type BotControllerDependencies = {
+  getStore: () => RuntimeStore | null
+  /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
+   *  or removed with it, which the project catalog also announces. */
+  notifyBotsWritten: (catalogChanged: boolean) => void
+  /** The project-group controller's own create, so path checks match any folder workspace's. */
+  createFolderWorkspace: (input: BotsHomeCreateInput) => Promise<FolderWorkspace>
+  /** Ends the work held in the workspace (terminals, agent status) before it is forgotten. */
+  deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
+  /** Removes the automations that run as the bot, as their own delete does. */
+  deleteBotAutomations: (botId: string) => Promise<void>
+  /** Moves its automations onto a new agent (`syncBotAutomationAgents`). */
+  botAgentChanged?: (bot: Bot, previousAgent: Bot['agent']) => Promise<BotAutomationMoves>
+  /** Takes the bot out of every group room, as removing it from each would. */
+  leaveBotGroups?: (botId: string) => Promise<void>
+  botsRoot: () => string
+  /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
+  slackIconsRoot: () => string
+  filesystem: BotHomeFilesystem
+  /** The Orca account signed in now, recorded on the links a bot gets. */
+  accountUserId?: () => string | null
+  /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
+   *  the delete answers after it, so teammates' devices are ended by then. */
+  forgetBot?: (botId: string) => Promise<void>
+}
 
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
@@ -183,11 +204,7 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(
-    botId: string,
-    edit: BotEdit,
-    onAutomationsSynced?: (result: BotAutomationAgentSyncResult) => void
-  ): Promise<Bot> {
+  update(botId: string, edit: BotEdit, onPinnedMoved?: (moved: number) => void): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
@@ -214,24 +231,25 @@ export class BotController {
         delete updated.generatedOverMascot
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
-      const stamped = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      const { next, pendingFrom, shouldSync } = withBotAgentMigration(
-        bot,
-        stamped,
-        updates.agent !== undefined
-      )
+      const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
+      if (next.agent !== bot.agent) {
+        // Pins move before the bot does, so a refusal leaves it on its old agent for a rerun.
+        const moves = await this.deps.botAgentChanged?.(next, bot.agent)
+        if (moves?.refused.length) {
+          throw new Error(botAgentMoveRefusal(bot, moves))
+        }
+        onPinnedMoved?.(moves?.moved.length ?? 0)
+      }
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
-      await saveBotWithDurableMigration(store, bot, next, shouldSync)
+      if (next.name !== bot.name) {
+        store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
+      }
+      store.saveBot(next)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
-      if (!shouldSync) {
-        return next
-      }
-      const synced = await finishBotAgentMigration(store, next, pendingFrom, this.deps)
-      onAutomationsSynced?.(synced.result)
-      return synced.bot
+      return next
     })
   }
 
@@ -280,11 +298,11 @@ export class BotController {
       const { previous, next } = await saveBotHomeChange(this.deps, store, botId, of, home, agent)
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
-      if (next.agent === previous.agent) {
-        return next
+      if (next.agent !== previous.agent) {
+        // The Home Chat already runs there, so a refused pin just stays on the old agent.
+        await this.deps.botAgentChanged?.(next, previous.agent).catch(console.warn)
       }
-      const pendingFrom = pendingBotAgentMigrations(previous, next.agent)
-      return (await finishBotAgentMigration(store, next, pendingFrom, this.deps)).bot
+      return next
     })
   }
 

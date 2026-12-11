@@ -25,55 +25,35 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
 
     const bot = await findBot(client, selector)
     const switching = edit.agent !== undefined && edit.agent !== bot.agent
-    const resuming =
-      edit.agent !== undefined && !switching && (bot.migratingAutomationsFrom?.length ?? 0) > 0
-    if (edit.agent && !switching && !resuming && !flags.has('model') && !flags.has('effort')) {
+    if (edit.agent && !switching && !flags.has('model') && !flags.has('effort')) {
       const note = `${bot.name} already uses ${bot.agent}; nothing changed.`
       console.log(json ? JSON.stringify({ ok: true, result: { bot, note } }, null, 2) : note)
       return
     }
     const launch = applyBotAgentSetupEdit(bot, edit)?.launch
     if (
-      (launch === undefined && !switching && !resuming) ||
+      (launch === undefined && !switching) ||
       (flags.has('model') && launch?.model !== flags.get('model')) ||
       (flags.has('effort') && launch?.options?.effort !== flags.get('effort'))
     ) {
       throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
     }
 
-    const result = await callBots<{
-      bot: Bot
-      movedAutomations?: number
-      failedAutomations?: number
-    }>(client, 'bots.update', {
+    const result = await callBots<{ bot: Bot; movedAutomations?: number }>(client, 'bots.update', {
       botId: bot.id,
-      updates: {
-        ...(switching || resuming ? { agent: edit.agent } : {}),
-        ...(launch !== undefined ? { launch } : {})
-      }
+      updates: { ...(switching ? { agent: edit.agent } : {}), launch }
     })
-    printResult(result, json, ({ bot: updated, movedAutomations, failedAutomations }) => {
-      const moved = movedAutomations
-        ? ` Moved ${movedAutomations} pinned automation${movedAutomations === 1 ? '' : 's'}.`
-        : ''
-      const failed = failedAutomations
-        ? ` ${failedAutomations} automation${failedAutomations === 1 ? '' : 's'} could not move; rerun the command to finish.`
-        : ''
+    printResult(result, json, ({ bot: updated, movedAutomations }) => {
       if (switching) {
-        return `Agent: ${bot.agent} -> ${updated.agent}. Home Chat starts fresh on ${updated.agent} next time it opens.${moved}${failed}`
-      }
-      if (resuming && !flags.has('model') && !flags.has('effort')) {
-        if (failedAutomations) {
-          return `${updated.name} uses ${updated.agent}.${moved}${failed}`
-        }
-        return movedAutomations
-          ? `Finished moving ${movedAutomations} pinned automation${movedAutomations === 1 ? '' : 's'} to ${updated.agent}.`
-          : `${updated.name} already uses ${updated.agent}; all automations are up to date.`
+        const moved = movedAutomations
+          ? ` Moved ${movedAutomations} pinned automation${movedAutomations === 1 ? '' : 's'}.`
+          : ''
+        return `Agent: ${bot.agent} -> ${updated.agent}. Home Chat starts fresh on ${updated.agent} next time it opens.${moved}`
       }
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       const effortNote = effort ? ` (effort ${effort})` : ''
-      return `Updated ${updated.name} to use ${model}${effortNote}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.${moved}${failed}`
+      return `Updated ${updated.name} to use ${model}${effortNote}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
     })
   }
 }

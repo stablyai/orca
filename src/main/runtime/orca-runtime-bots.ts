@@ -100,17 +100,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       deleteAutomationsOfBot(this.store?.listAutomations?.() ?? [], botId, (id) =>
         this.deleteAutomation(id)
       ),
-    botAgentChanged: (bot, previousAgents) =>
+    botAgentChanged: (bot, previousAgent) =>
       syncBotAutomationAgents(
         this.store?.listAutomations?.() ?? [],
         bot,
-        previousAgents,
-        (id, patch, since) => this.updateAutomation(id, patch, since && { unchangedSince: since }),
-        (id) => this.store?.listAutomations?.().find((entry) => entry.id === id)
-      ).catch((error: unknown) => {
-        console.warn("[bots] could not move the bot's automations to its new agent", error)
-        return { moved: 0, failed: 1 }
-      }),
+        previousAgent,
+        (id, patch, since) => this.updateAutomation(id, patch, since && { unchangedSince: since })
+      ),
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),

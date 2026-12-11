@@ -6,50 +6,10 @@ import {
   type BotHomeOf,
   type BotHomePointer
 } from '../../shared/bots/bot-home-of'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
-import {
-  pendingBotAgentMigrations,
-  type BotAutomationAgentSyncResult
-} from './bot-automation-agent-sync'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
-import type { BotsHomeCreateInput } from './bot-home-workspace'
-
-/** Where a new bot came from, kept on its record. */
-export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
-
-export type BotControllerDependencies = {
-  getStore: () => RuntimeStore | null
-  /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
-   *  or removed with it, which the project catalog also announces. */
-  notifyBotsWritten: (catalogChanged: boolean) => void
-  /** The project-group controller's own create, so path checks match any folder workspace's. */
-  createFolderWorkspace: (input: BotsHomeCreateInput) => Promise<FolderWorkspace>
-  /** Ends the work held in the workspace (terminals, agent status) before it is forgotten. */
-  deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
-  /** Removes the automations that run as the bot, as their own delete does. */
-  deleteBotAutomations: (botId: string) => Promise<void>
-  /** Saved on another agent: its automations that follow it, or are pinned to the old ones, move
-   *  to follow the bot's new agent, model and effort; reports how many pins moved and how many
-   *  writes failed. */
-  botAgentChanged?: (
-    bot: Bot,
-    previousAgents: readonly Bot['agent'][]
-  ) => Promise<BotAutomationAgentSyncResult>
-  /** Takes the bot out of every group room, as removing it from each would. */
-  leaveBotGroups?: (botId: string) => Promise<void>
-  botsRoot: () => string
-  /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
-  slackIconsRoot: () => string
-  filesystem: BotHomeFilesystem
-  /** The Orca account signed in now, recorded on the links a bot gets. */
-  accountUserId?: () => string | null
-  /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
-   *  the delete answers after it, so teammates' devices are ended by then. */
-  forgetBot?: (botId: string) => Promise<void>
-}
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
@@ -146,13 +106,7 @@ export async function saveBotHomeChange(
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const home = agentChanged ? await readBotHomePicture(deps, bot) : null
   const base = home ? home.bot : bot
-  const pendingFrom = agentChanged ? pendingBotAgentMigrations(base, agent) : []
-  const updatedBot = agentChanged
-    ? {
-        ...botOnSetup(base, { agent }),
-        ...(pendingFrom.length > 0 ? { migratingAutomationsFrom: pendingFrom } : {})
-      }
-    : base
+  const updatedBot = agentChanged ? botOnSetup(base, { agent }) : base
   const next: Bot = {
     ...updatedBot,
     ...withBotHome(updatedBot, of, pointer),
@@ -189,63 +143,4 @@ export function requireStoredBot(store: BotStore, botId: string, includePending 
     throw new Error('bot_not_found')
   }
   return bot
-}
-
-/** Stamps pending migration sources when an update changes the bot's agent or retries an unfinished one. */
-export function withBotAgentMigration(
-  previous: Bot,
-  next: Bot,
-  agentSpecified: boolean
-): { next: Bot; pendingFrom: BotAgent[]; shouldSync: boolean } {
-  const pendingFrom = pendingBotAgentMigrations(previous, next.agent)
-  const shouldSync = next.agent !== previous.agent || (agentSpecified && pendingFrom.length > 0)
-  return {
-    next:
-      shouldSync && pendingFrom.length > 0
-        ? { ...next, migratingAutomationsFrom: pendingFrom }
-        : next,
-    pendingFrom,
-    shouldSync
-  }
-}
-
-/** Saves `next` durably when automations are about to move, rolling back the store on disk failure. */
-export async function saveBotWithDurableMigration(
-  store: BotStore,
-  previous: Bot,
-  next: Bot,
-  durable: boolean
-): Promise<void> {
-  if (next.name !== previous.name) {
-    store.updateFolderWorkspace(previous.folderWorkspaceId, { name: next.name })
-  }
-  store.saveBot(next)
-  if (!durable) {
-    return
-  }
-  await persistBotStore(store).catch((error: unknown) => {
-    store.saveBot(previous)
-    if (next.name !== previous.name) {
-      store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })
-    }
-    throw error
-  })
-}
-
-/** Runs `botAgentChanged` and clears `migratingAutomationsFrom` only once every automation moves. */
-export async function finishBotAgentMigration(
-  store: BotStore,
-  saved: Bot,
-  pendingFrom: readonly BotAgent[],
-  deps: Pick<BotControllerDependencies, 'botAgentChanged' | 'notifyBotsWritten'>
-): Promise<{ bot: Bot; result: BotAutomationAgentSyncResult }> {
-  const result = (await deps.botAgentChanged?.(saved, pendingFrom)) ?? { moved: 0, failed: 0 }
-  if (result.failed === 0 && saved.migratingAutomationsFrom) {
-    const { migratingAutomationsFrom: _done, ...settled } = saved
-    store.saveBot(settled)
-    await persistBotStore(store).catch(() => undefined)
-    deps.notifyBotsWritten(false)
-    return { bot: settled, result }
-  }
-  return { bot: saved, result }
 }

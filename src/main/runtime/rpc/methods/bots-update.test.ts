@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
 import type { BotAgent } from '../../../../shared/bot-types'
-import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
 import { assertBotPlacesUnchanged } from '../../../automations/bot-automation-place-refs'
 import { syncBotAutomationAgents } from '../../../bots/bot-automation-agent-sync'
 import { BotController } from '../../../bots/bot-controller'
@@ -91,8 +90,7 @@ describe('bots.update agent switch', () => {
             assertBotPlacesUnchanged(current, since)
             activeStore.updateAutomation(id, patch)
             await activeStore.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-          },
-          (id) => activeStore.listAutomations().find((entry) => entry.id === id)
+          }
         )
     })
   }
@@ -199,7 +197,7 @@ describe('bots.update agent switch', () => {
     expect(store.getBots().find((entry) => entry.id === third.id)?.agent).toBe('claude')
   })
 
-  it('moves pins with the bot’s new model and effort, and lets a rerun finish a refused move', async () => {
+  it('moves pins onto the new model and effort, keeps the bot on its old agent after a refusal, and a rerun moves the rest', async () => {
     const bot = await bots.create({ name: 'Mover', avatar: mascotAvatar('A1'), agent: 'claude' })
     const wsId = `folder:${bot.folderWorkspaceId}`
     const pinOne = createBotAutomation(bot.id, wsId, 'Pin one', 'claude', { pinned: 'claude' })
@@ -209,75 +207,32 @@ describe('bots.update agent switch', () => {
     })
     const follower = createBotAutomation(bot.id, wsId, 'Follower', 'claude')
     const otherPin = createBotAutomation(bot.id, wsId, 'Other pin', 'gemini', { pinned: 'gemini' })
+    const stored = (id: string) => store.listAutomations().find((entry) => entry.id === id)!
 
     refuseAutomationId = pinTwo.id
     const launch = { model: 'fixture/codex-pro', options: { effort: 'high' } }
-    const partial = await updateBot(
-      { botId: bot.id, updates: { agent: 'codex', launch } },
-      rpcContext()
+    const switchToCodex = () =>
+      updateBot({ botId: bot.id, updates: { agent: 'codex', launch } }, rpcContext())
+    await expect(switchToCodex()).rejects.toThrow(
+      'Could not move "Pin two", so the bot stays on claude. Moved: "Pin one". Run the same switch again to move the rest.'
     )
-
-    expect(partial).toMatchObject({ movedAutomations: 1, failedAutomations: 1 })
-    expect(partial.bot.agent).toBe('codex')
-    expect(partial.bot.launch).toEqual(launch)
-    expect(partial.bot.migratingAutomationsFrom).toEqual(['claude'])
-    expect(
-      botAutomationSetup(
-        store.listAutomations().find((entry) => entry.id === pinOne.id)!.bot!,
-        partial.bot
-      )
-    ).toEqual({ agent: 'codex', launch, own: false })
-    expect(
-      store.listAutomations().find((entry) => entry.id === pinTwo.id)!.bot!.agentSetup?.agent
-    ).toBe('claude')
-    expect(store.listAutomations().find((entry) => entry.id === follower.id)!.agentId).toBe('codex')
-    expect(
-      store.listAutomations().find((entry) => entry.id === otherPin.id)!.bot!.agentSetup?.agent
-    ).toBe('gemini')
-
-    // Rerun finishes the remaining pin and clears migratingAutomationsFrom.
-    refuseAutomationId = null
-    const finished = await updateBot({ botId: bot.id, updates: { agent: 'codex' } }, rpcContext())
-    expect(finished).toMatchObject({ movedAutomations: 1 })
-    expect(finished.failedAutomations).toBeUndefined()
-    expect(finished.bot.migratingAutomationsFrom).toBeUndefined()
-    const movedPinTwo = store.listAutomations().find((entry) => entry.id === pinTwo.id)!
-    expect(movedPinTwo.agentId).toBe('codex')
-    expect(botAutomationSetup(movedPinTwo.bot!, finished.bot)).toEqual({
-      agent: 'codex',
-      launch,
-      own: false
+    expect(store.getBots().find((entry) => entry.id === bot.id)).toMatchObject({ agent: 'claude' })
+    expect(stored(pinOne.id)).toMatchObject({
+      agentId: 'codex',
+      bot: { agentSetup: { agent: 'codex', launch } }
     })
-  })
+    expect(stored(pinTwo.id).bot!.agentSetup?.agent).toBe('claude')
+    expect(stored(follower.id).agentId).toBe('claude')
 
-  it('recovers an interrupted Home adoption migration on profile reload', async () => {
-    const bot = await bots.create({ name: 'Adopter', avatar: mascotAvatar('A1'), agent: 'claude' })
-    const wsId = `folder:${bot.folderWorkspaceId}`
-    const pin = createBotAutomation(bot.id, wsId, 'Pinned old', 'claude', { pinned: 'claude' })
-    const other = createBotAutomation(bot.id, wsId, 'Pinned other', 'gemini', { pinned: 'gemini' })
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-
-    // Simulate interruption during setHome migration so the pin is not updated before exit.
-    refuseAutomationId = pin.id
-    const adopted = await bots.setHome(
-      bot.id,
-      'owner',
-      { sessionId: 'orca_session_id:fixture-home', agent: 'codex' },
-      'codex'
-    )
-    expect(adopted.agent).toBe('codex')
-    expect(adopted.migratingAutomationsFrom).toEqual(['claude'])
-
-    await closeTestStores()
-    const reloaded = createStore()
-    const reloadedBot = reloaded.getBots().find((entry) => entry.id === bot.id)!
-    expect(reloadedBot.agent).toBe('codex')
-    expect(reloadedBot.migratingAutomationsFrom).toBeUndefined()
-    const recoveredPin = reloaded.listAutomations().find((entry) => entry.id === pin.id)!
-    expect(recoveredPin.agentId).toBe('codex')
-    expect(recoveredPin.bot?.agentSetup).toBeUndefined()
-    expect(
-      reloaded.listAutomations().find((entry) => entry.id === other.id)!.bot?.agentSetup?.agent
-    ).toBe('gemini')
+    refuseAutomationId = null
+    const rerun = await switchToCodex()
+    expect(rerun.movedAutomations).toBe(1)
+    expect(rerun.bot).toMatchObject({ agent: 'codex', launch })
+    expect(stored(pinTwo.id)).toMatchObject({
+      agentId: 'codex',
+      bot: { agentSetup: { agent: 'codex', launch } }
+    })
+    expect(stored(follower.id).agentId).toBe('codex')
+    expect(stored(otherPin.id).bot!.agentSetup?.agent).toBe('gemini')
   })
 })

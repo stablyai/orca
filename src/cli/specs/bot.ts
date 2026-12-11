@@ -59,7 +59,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
     notes: [
       'Pass --agent, --model, --effort, or a mix. A choice you leave out keeps its current value; a new agent starts on its own defaults unless --model or --effort is given.',
-      "A new agent gives the bot a fresh Home Chat next time it opens. Automations that follow the bot, and ones pinned to its old agent (paused ones too), move to follow the bot's new agent, model, and effort; the new agent must be offered on the bot's host.",
+      "A new agent gives the bot a fresh Home Chat next time it opens. Automations that follow the bot, and ones pinned to its old agent (paused ones too), move to its new agent, model and effort; the new agent must be one the bot's host offers. If an automation can't move, the bot stays on its old agent and running the same command again moves the rest.",
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

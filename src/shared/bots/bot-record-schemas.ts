@@ -235,12 +235,6 @@ export const BotSchema = lazyZodSchema(() =>
     chatSessionId: z.string().min(1).nullable().default(null),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
-    /** Previous agents whose pinned automations are still moving to `agent`; cleared once every one moves. */
-    migratingAutomationsFrom: z
-      .array(z.enum(BOT_AGENTS))
-      .max(BOT_AGENTS.length)
-      .optional()
-      .catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),

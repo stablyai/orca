@@ -1,5 +1,5 @@
 // A bot automation's agentId is the agent its runs start on, so every reader can show and filter by
-// it; a bot switching agents moves the automations that follow it and those pinned to the old agent.
+// it; a bot switching agents moves the automations that follow it.
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import { BotAgentSetupSchema, botAutomationSetup } from '../../shared/bots/bot-agent-setup'
@@ -7,20 +7,12 @@ import { BotAgentSetupSchema, botAutomationSetup } from '../../shared/bots/bot-a
 type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'> &
   Partial<Pick<Automation, 'on'>>
 export type BotAutomationAgentPatch = Pick<Partial<Automation>, 'bot'> & { agentId: Bot['agent'] }
-export type BotAutomationAgentSyncResult = { moved: number; failed: number }
 
-const AUTOMATION_CHANGED = 'automation_changed'
-
-/** Agents whose pinned automations still need to move onto `nextAgent`. */
-export function pendingBotAgentMigrations(
-  previous: Pick<Bot, 'agent' | 'migratingAutomationsFrom'>,
-  nextAgent: Bot['agent']
-): Bot['agent'][] {
-  const sources = [
-    ...(previous.migratingAutomationsFrom ?? []),
-    ...(previous.agent !== nextAgent ? [previous.agent] : [])
-  ]
-  return [...new Set(sources)].filter((agent) => agent !== nextAgent)
+function runAgent(automation: BotAutomationAgent, bots: readonly Bot[]): Bot['agent'] | null {
+  // A row a damaged store left empty has no bot to follow.
+  const target = automation?.bot
+  const bot = target && bots.find((entry) => entry.id === target.botId)
+  return target && bot ? botAutomationSetup(target, bot).agent : null
 }
 
 /** A stored setup this Orca can't run (an agent since held back) is dropped, so the automation
@@ -37,56 +29,22 @@ function withoutUnreadableSetup<A extends BotAutomationAgent>(automation: A): A 
   return { ...automation, bot }
 }
 
-function movedAutomationPatch(
-  automation: BotAutomationAgent,
-  bot: Pick<Bot, 'id' | 'agent' | 'launch'>,
-  previousAgents: readonly Bot['agent'][]
-): { patch: BotAutomationAgentPatch; pinMoves: boolean } | null {
-  const target = automation?.bot
-  if (target?.botId !== bot.id) {
-    return null
-  }
-  const setup = botAutomationSetup(target, bot)
-  const pinMoves = setup.own && setup.agent !== bot.agent && previousAgents.includes(setup.agent)
-  if (pinMoves) {
-    // Drop the old pin so the automation follows the bot's new agent, model and effort.
-    const { agentSetup: _moved, ...following } = target
-    return { patch: { agentId: bot.agent, bot: following }, pinMoves: true }
-  }
-  if (!setup.own && setup.agent !== automation.agentId) {
-    return { patch: { agentId: setup.agent }, pinMoves: false }
-  }
-  return null
-}
-
 /** As the store loads: unreadable setups go, and automations whose bots switched agents before
- *  every automation finished moving catch up (both followers and unfinished pin migrations). */
+ *  they followed catch up. */
 export function withBotAutomationAgents<A extends BotAutomationAgent>(
   automations: A[],
-  bots: readonly Pick<Bot, 'id' | 'agent' | 'launch' | 'migratingAutomationsFrom'>[],
+  bots: readonly Bot[],
   changed: () => void
 ): A[] {
   let moved = false
   const next = automations.map((stored) => {
     const automation = withoutUnreadableSetup(stored)
-    const target = automation?.bot
-    const bot = target && bots.find((entry) => entry.id === target.botId)
-    const move = bot
-      ? movedAutomationPatch(automation, bot, bot.migratingAutomationsFrom ?? [])
-      : null
-    if (!move) {
-      if (automation === stored) {
-        return stored
-      }
-      moved = true
-      return automation
+    const agent = runAgent(automation, bots)
+    if (automation === stored && (agent === null || agent === automation.agentId)) {
+      return stored
     }
     moved = true
-    return {
-      ...automation,
-      agentId: move.patch.agentId,
-      ...(move.patch.bot ? { bot: move.patch.bot } : {})
-    }
+    return agent === null ? automation : { ...automation, agentId: agent }
   })
   if (!moved) {
     return automations
@@ -95,65 +53,64 @@ export function withBotAutomationAgents<A extends BotAutomationAgent>(
   return next
 }
 
-/** After the bot's agent changed: its automations that follow it, and those pinned to an agent it
- *  left (enabled or not), move to follow the bot's new agent, model and effort; a pin to any other
- *  agent stays. On a concurrent edit, re-reads once so a repin is never overwritten while an
- *  unrelated trigger edit still moves. */
+export type BotAutomationMoves = { moved: string[]; refused: string[] }
+
+/** Before the bot is saved on its new agent: its automations pinned to the agent it leaves (enabled
+ *  or not) are pinned to the new agent and launch instead; a pin to any other agent stays, so a rerun
+ *  after a refusal moves only the rest. Once every pin moved, the automations that follow it record
+ *  the new agent. Resolves to the names that moved and those whose write was refused. */
 export async function syncBotAutomationAgents(
-  automations: readonly BotAutomationAgent[],
+  automations: readonly (BotAutomationAgent & Pick<Automation, 'name'>)[],
   bot: Pick<Bot, 'id' | 'agent' | 'launch'>,
-  previousAgents: Bot['agent'] | readonly Bot['agent'][],
+  previousAgent: Bot['agent'],
   update: (
     automationId: string,
     patch: BotAutomationAgentPatch,
     since?: Pick<Automation, 'on' | 'bot'>
-  ) => Promise<unknown>,
-  readCurrent?: (automationId: string) => BotAutomationAgent | undefined
-): Promise<BotAutomationAgentSyncResult> {
-  const from = Array.isArray(previousAgents) ? previousAgents : [previousAgents]
-  let moved = 0
-  let failed = 0
-  for (const initial of automations) {
-    let automation: BotAutomationAgent = initial
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const move = movedAutomationPatch(automation, bot, from)
-      if (!move) {
-        break
-      }
-      try {
-        // A pin edited since this read is refused, not overwritten.
-        await update(
-          automation.id,
-          move.patch,
-          move.pinMoves ? { on: automation.on, bot: automation.bot } : undefined
-        )
-        if (move.pinMoves) {
-          moved += 1
-        }
-        break
-      } catch (error) {
-        if (
-          attempt === 0 &&
-          move.pinMoves &&
-          readCurrent &&
-          error instanceof Error &&
-          error.message === AUTOMATION_CHANGED
-        ) {
-          const fresh = readCurrent(automation.id)
-          if (!fresh) {
-            break
-          }
-          automation = fresh
-          continue
-        }
-        failed += 1
-        console.warn(
-          `[bots] could not move automation ${automation.id} to its bot's new agent`,
-          error
-        )
-        break
-      }
+  ) => Promise<unknown>
+): Promise<BotAutomationMoves> {
+  const result: BotAutomationMoves = { moved: [], refused: [] }
+  const own = automations.filter((automation) => automation.bot?.botId === bot.id)
+  const agentSetup = { agent: bot.agent, ...(bot.launch ? { launch: bot.launch } : {}) }
+  for (const automation of own) {
+    const target = automation.bot!
+    if (target.agentSetup?.agent !== previousAgent || bot.agent === previousAgent) {
+      continue
+    }
+    try {
+      // A pin edited since this read is refused, not overwritten.
+      await update(
+        automation.id,
+        { agentId: bot.agent, bot: { ...target, agentSetup } },
+        { on: automation.on, bot: target }
+      )
+      result.moved.push(automation.name)
+    } catch (error) {
+      console.warn(
+        `[bots] could not move automation ${automation.id} to its bot's new agent`,
+        error
+      )
+      result.refused.push(automation.name)
     }
   }
-  return { moved, failed }
+  if (result.refused.length > 0) {
+    return result
+  }
+  for (const automation of own) {
+    const setup = botAutomationSetup(automation.bot!, bot)
+    if (!setup.own && setup.agent !== automation.agentId) {
+      // A follower's agentId only mirrors its bot; a store load repairs a failed write.
+      await update(automation.id, { agentId: setup.agent }).catch((error: unknown) =>
+        console.warn(`[bots] could not record automation ${automation.id}'s new agent`, error)
+      )
+    }
+  }
+  return result
+}
+
+/** Why a switch was refused: which automations moved and which still wait for a rerun. */
+export function botAgentMoveRefusal(bot: Pick<Bot, 'agent'>, moves: BotAutomationMoves): string {
+  const names = (list: string[]) => list.map((name) => `"${name}"`).join(', ')
+  const moved = moves.moved.length > 0 ? ` Moved: ${names(moves.moved)}.` : ''
+  return `Could not move ${names(moves.refused)}, so the bot stays on ${bot.agent}.${moved} Run the same switch again to move the rest.`
 }
