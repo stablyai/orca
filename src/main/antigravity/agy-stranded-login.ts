@@ -67,8 +67,8 @@ async function newestWholeLogin(folders: readonly string[]): Promise<string | nu
 }
 
 /** Publishes the newest login agy stranded in `folders` to its own token file when its keychain
- *  item and that file are both gone. Call before removing a slot's login. Never throws; true when
- *  a login was published. */
+ *  item and that file are both gone; with either there, only marks them shared. Call before
+ *  removing a slot's login. Never throws; true when a login was published. */
 export async function publishStrandedAgyLogin(
   folders: readonly string[],
   userHome: string,
@@ -86,30 +86,44 @@ export async function publishStrandedAgyLogin(
       return false
     }
     const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
-    let published = false
-    if ((await mtimeMs(target)) === null) {
-      const item = await keychainItem()
-      if (item === 'locked') {
-        return false
-      }
-      if (item === 'absent') {
-        const contents = await newestWholeLogin(stranded.map(({ folder }) => folder))
-        if (contents === null) {
-          return false
-        }
-        // Throws on a login written here since the check above.
-        await createAntigravityFileCredentialBackend(target).write(contents, null)
-        published = true
-      }
+    const item = (await mtimeMs(target)) === null ? await keychainItem() : 'present'
+    if (item === 'locked') {
+      return false
     }
-    // Marked so a later sign-out isn't undone from a login a running chat still keeps here.
-    await Promise.all(
-      stranded.map(({ folder }) =>
-        markAgyLoginShared(folder).catch((error: unknown) => {
-          console.warn("[antigravity] agy's login not marked as shared:", folder, error)
-        })
+    // Marked first, and published only from a marked slot: a later sign-out is never undone from
+    // a login a running chat still keeps here.
+    const marked = (
+      await Promise.all(
+        stranded.map(({ folder }) =>
+          markAgyLoginShared(folder).then(
+            () => folder,
+            (error: unknown) => {
+              console.warn("[antigravity] agy's login not marked as shared:", folder, error)
+              return null
+            }
+          )
+        )
       )
-    )
+    ).filter((folder) => folder !== null)
+    if (item === 'present') {
+      return false
+    }
+    const contents = await newestWholeLogin(marked)
+    const published =
+      contents !== null &&
+      (await createAntigravityFileCredentialBackend(target)
+        .write(contents, null)
+        .then(
+          () => true,
+          (error: unknown) => {
+            console.warn("[antigravity] agy's stranded login not published:", error)
+            return false
+          }
+        ))
+    // Left for the next check, unless agy's token file was written meanwhile.
+    if (!published && (await mtimeMs(target)) === null) {
+      await Promise.all(marked.map(unmarkAgyLoginShared))
+    }
     return published
   } catch (error) {
     console.warn("[antigravity] agy's stranded login not published:", error)
@@ -121,16 +135,17 @@ export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
   join(dataDirectory, 'agy-sessions')
 
 /** `publishStrandedAgyLogin` over every chat slot under Orca's `dataDirectory`, for a caller that
- *  just found the keychain item gone. */
+ *  just read whether agy has its keychain item. */
 export async function publishStrandedAgyLoginFromSlots(
   dataDirectory: string,
-  userHome: string
+  userHome: string,
+  keychainItem: 'absent' | 'present'
 ): Promise<boolean> {
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
   const slots = await readdir(slotsRoot).catch(() => [])
   return publishStrandedAgyLogin(
     slots.map((slot) => join(slotsRoot, slot)),
     userHome,
-    async () => 'absent'
+    async () => keychainItem
   )
 }
