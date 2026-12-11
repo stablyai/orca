@@ -2,15 +2,18 @@
 // a value, never a value. On an Orca Cloud workspace the values sit in the session env Orca Cloud
 // writes; the names come from that file and from the project's declarations.
 import { z } from 'zod'
+import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 export const SECRETS_LIST_METHOD = 'secrets.list'
 
-export const SecretsListParamsSchema = z
-  .object({
-    /** A hint, used only when this orcad knows the worktree (for its project's declarations). */
-    worktreeId: z.string().min(1).max(512).optional()
-  })
-  .strict()
+export const SecretsListParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      /** A hint, used only when this orcad knows the worktree (for its project's declarations). */
+      worktreeId: z.string().min(1).max(512).optional()
+    })
+    .strict()
+)
 export type SecretsListParams = z.infer<typeof SecretsListParamsSchema>
 
 export type SecretListEntry = {
