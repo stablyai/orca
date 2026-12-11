@@ -16,6 +16,7 @@ import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
+import { opencodeShellNoticeEvents } from '../acp-dialects/opencode-background-shells'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
@@ -176,6 +177,14 @@ export function acpSessionUpdate(
     handedOff && handedOff.tasks.length > 0
       ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
       : []
+  // The original send already owns a journal row; a shell notice in it still settles.
+  const shellNotices = opencodeShellNoticeEvents(context, update, at, join.join)
+  if (
+    update.sessionUpdate === 'user_message_chunk' ||
+    update.sessionUpdate === 'session_info_update'
+  ) {
+    return [...prefix, ...shellNotices]
+  }
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
@@ -204,11 +213,8 @@ export function acpSessionUpdate(
               }
             }
           : { type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }
-      return [...prefix, body]
+      return [...prefix, ...shellNotices, body]
     }
-    case 'user_message_chunk':
-      // The original send already owns a journal row.
-      return []
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context
@@ -296,7 +302,6 @@ export function acpSessionUpdate(
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':
-    case 'session_info_update':
       // Options, commands and titles update outside the timeline.
       return []
     case 'compaction_update':

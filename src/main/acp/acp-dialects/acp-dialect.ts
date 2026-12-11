@@ -257,6 +257,8 @@ export type AcpDialect = {
   reactiveWakeups?: true
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
+  /** Read `<background-result>` text and `opencode/shell` info as shell completion. */
+  readsBackgroundShellNotices?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true

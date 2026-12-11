@@ -231,8 +231,9 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
 export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   ...OPENCODE_ACP_DIALECT,
   reactiveWakeups: true,
-  // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
+  // A missing notice still settles on wake end (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,
+  readsBackgroundShellNotices: true,
   toolBackgroundTasks: opencodeToolBackgroundTasks,
   toolReceiptRunning: opencodeToolReceiptRunning
 }

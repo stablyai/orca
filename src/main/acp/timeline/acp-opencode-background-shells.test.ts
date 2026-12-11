@@ -33,6 +33,16 @@ const chunk = (messageId: string, text: string) => ({
   content: { type: 'text', text }
 })
 
+const userChunk = (text: string) => ({
+  sessionUpdate: 'user_message_chunk',
+  content: { type: 'text', text }
+})
+
+const shellNotice = (attrs: Record<string, string>) =>
+  `<background-result ${Object.entries(attrs)
+    .map(([key, value]) => `${key}="${value}"`)
+    .join(' ')}>`
+
 const shellUpdate = (
   toolCallId: string,
   metadata: Record<string, unknown>,
@@ -137,9 +147,89 @@ describe('OpenCode background shell tasks', () => {
       const other = createHarness(acpLaunchSpecFor(agent)!.dialect)
       other.translator.openPrompt('msg-1', 10)
       expect(other.blocks(launchShell(other, 100))).toEqual([])
+      expect(
+        other.blocks(
+          other.update(
+            userChunk(shellNotice({ kind: 'shell', shellID: 'sh_1', state: 'completed' })),
+            120
+          )
+        )
+      ).toEqual([])
+      expect(other.translator.backgroundTasks.runningIds).toEqual([])
       const reader = new ProviderRelayWorkReader(acpRelayWorkMarkers(agent).markers)
       expect(reader.read(rpcUpdate(wireRunning)).filter((c) => c.group === 'wake-task')).toEqual([])
     }
+  })
+
+  it('settles a shell from a completion notice and does not relight it', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 100, 'call_1', 'sh_1', 'sleep 10')
+    launchShell(h, 110, 'call_2', 'sh_2', 'npm run dev')
+
+    expect(
+      h.blocks(
+        h.update(userChunk(shellNotice({ kind: 'shell', shellID: 'sh_1', state: 'running' })), 120)
+      )
+    ).toEqual([])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1', 'sh_2'])
+
+    // The tag's id is the job, so the command names the one shell it finishes.
+    expect(
+      h.blocks(
+        h.update(
+          userChunk(
+            shellNotice({ kind: 'shell', id: 'job_1', state: 'completed', command: 'sleep 10' })
+          ),
+          130
+        )
+      )
+    ).toMatchObject([{ taskId: 'sh_1', state: 'done', settledAt: 130 }])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_2'])
+
+    h.update(chunk('msg_split', '<background-result kind="shell" shellID="sh_2" sta'), 140)
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_2'])
+    expect(
+      h.blocks(h.update(chunk('msg_split', 'te="error" command="npm run dev">'), 150))
+    ).toMatchObject([{ taskId: 'sh_2', state: 'blocked', settledAt: 150 }])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+    expect(
+      h.taskBlocks(shellUpdate('call_1', { status: 'running', shellID: 'sh_1' }), 160)
+    ).toEqual([])
+
+    launchShell(h, 170, 'call_3', 'sh_3', 'vitest')
+    expect(
+      h.blocks(
+        h.update(
+          {
+            sessionUpdate: 'session_info_update',
+            _meta: { 'opencode/shell': { shellID: 'sh_3', state: 'cancelled', killed: true } }
+          },
+          180
+        )
+      )
+    ).toMatchObject([{ taskId: 'sh_3', state: 'idle', settledAt: 180 }])
+
+    launchShell(h, 190, 'call_4', 'sh_4', 'make test')
+    expect(
+      h.blocks(
+        h.update(
+          {
+            sessionUpdate: 'session_info_update',
+            _meta: { 'opencode/shell': { shellID: 'sh_4', state: 'completed', exit: 2 } }
+          },
+          200
+        )
+      )
+    ).toMatchObject([{ taskId: 'sh_4', state: 'blocked', settledAt: 200 }])
+
+    launchShell(h, 210, 'call_5', 'sh_5', 'tail -f log')
+    expect(
+      h.blocks(
+        h.update(userChunk('<background-result kind="subagent" id="sh_5" state="completed">'), 220)
+      )
+    ).toEqual([])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_5'])
   })
 
   it('pins running receipts, preserves origin on polls, settles at wake end, and enforces monotonicity', () => {

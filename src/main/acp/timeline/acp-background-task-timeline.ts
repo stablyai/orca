@@ -26,6 +26,8 @@ export class AcpBackgroundTaskTimeline {
     sizeOf: (block, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block))
   })
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
+  /** Unclosed `<background-result` opener carried across streamed chunks. */
+  private shellNoticeTail = ''
 
   constructor(private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>) {}
 
@@ -55,6 +57,29 @@ export class AcpBackgroundTaskTimeline {
     this.wakePinned.clear()
     this.settled.clear()
     this.pendingRemovals.length = 0
+    this.shellNoticeTail = ''
+  }
+
+  runningCommands(): { taskId: string; label: string }[] {
+    return [...this.running.values()].map((block) => ({
+      taskId: block.taskId,
+      label: block.label
+    }))
+  }
+
+  consumeShellNotice(
+    text: string,
+    at: number,
+    read: (
+      text: string,
+      pending: string,
+      running: readonly { taskId: string; label: string }[],
+      at?: number
+    ) => { updates: AcpBackgroundTaskUpdate[]; pending: string }
+  ): AcpBackgroundTaskUpdate[] {
+    const parsed = read(text, this.shellNoticeTail, this.runningCommands(), at)
+    this.shellNoticeTail = parsed.pending
+    return parsed.updates
   }
 
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */

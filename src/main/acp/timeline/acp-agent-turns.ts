@@ -140,7 +140,7 @@ export class AcpAgentTurns {
     at: number,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
-    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end.
+    // Shells with no completion notice (anomalyco/opencode#67647) settle when the wake ends.
     const updates = this.backgroundTasks
       .wakePinnedUnconfirmed(turn)
       .map((taskId) => ({ taskId, state: 'unverifiable' as const, settledAt: at }))
