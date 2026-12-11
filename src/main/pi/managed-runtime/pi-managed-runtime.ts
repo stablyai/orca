@@ -74,7 +74,7 @@ export function piManagedTarget(
 }
 
 export const piManagedCommand = (platform: NodeJS.Platform = process.platform): string =>
-  platform === 'win32' ? 'pi/pi.exe' : 'pi/pi'
+  platform === 'win32' ? 'pi.exe' : 'pi/pi'
 
 export function piManagedPin(
   platform: NodeJS.Platform = process.platform,

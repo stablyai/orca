@@ -31,7 +31,7 @@ describe('PI_MANAGED_CLI', () => {
     })
     expect(piManagedPin('darwin', 'ia32')).toBeNull()
     expect(piManagedCommand('darwin')).toBe('pi/pi')
-    expect(piManagedCommand('win32')).toBe('pi/pi.exe')
+    expect(piManagedCommand('win32')).toBe('pi.exe')
     expect(PI_MANAGED_CLI.executable('/tmp/pi-1.8.0')).toBe(
       join('/tmp/pi-1.8.0', ...piManagedCommand().split('/'))
     )
