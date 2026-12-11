@@ -213,4 +213,28 @@ describe('empty selector flags', () => {
     await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
     expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
   })
+
+  it('drive search with empty words and an empty --page still lists the first page', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([
+      ['query', ''],
+      ['page', '']
+    ])
+    await dispatch(['drive', 'search'], { flags, client, cwd: '/tmp', json: true })
+    expect(call.mock.calls).toEqual([['google.drive.search', {}]])
+  })
+
+  it('docs comment forwards an --on quote with its spaces unchanged', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([
+      ['ref', 'd1'],
+      ['body', 'Looks good'],
+      ['on', ' quote ']
+    ])
+    await dispatch(['docs', 'comment'], { flags, client, cwd: '/tmp', json: true })
+    expect(call).toHaveBeenCalledWith(
+      'google.docs.comment',
+      expect.objectContaining({ ref: 'd1', on: ' quote ' })
+    )
+  })
 })
