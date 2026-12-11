@@ -4,7 +4,7 @@ import { DirectoryLinkError } from '../../../filesystem/merged-directory-link'
 const mocks = vi.hoisted(() => ({
   share: vi.fn(),
   isLinkedDirectory: vi.fn(),
-  recorded: [] as string[]
+  recorded: new Array<string>()
 }))
 
 vi.mock('../../configuration/homes/codex-home-paths', () => ({

@@ -276,7 +276,7 @@ export class CodexAccountHistoryPasses {
     // refuses without these, and is not retried.
     let heldOpen = false
     const onWarning = (error: unknown): void => {
-      const code = (error as NodeJS.ErrnoException | null)?.code
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
       heldOpen ||=
         process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY')
       console.warn('[codex-account-history] Account history was not fully shared:', error)
