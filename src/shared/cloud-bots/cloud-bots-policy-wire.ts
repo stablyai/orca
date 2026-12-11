@@ -14,11 +14,20 @@ export const PolicyRepo = z.strictObject({
   baseBranch: z.string().min(1).max(255)
 })
 
-/** The environment build must have no secret env vars (`environment_has_secrets`). */
+/**
+ * The environment (a Cloud project) the bot boots. Without `secretGrants` its build must have no secret
+ * env vars (`environment_has_secrets`). `secretGrants` (the bot's grants, D5): names of the project's
+ * shared variables the bot's workers get; a build made with build-stage secrets runs only when every one is
+ * granted. Optional and additive: absent is today's policy.
+ */
 export const PolicyEnvironment = z.strictObject({
   environmentId: z.string().min(1).max(128),
   buildId: z.string().min(1).max(128).nullable(),
-  machineSize: MachineSize
+  machineSize: MachineSize,
+  secretGrants: z
+    .array(z.string().regex(/^[A-Z_][A-Z0-9_]{0,127}$/))
+    .max(100)
+    .optional()
 })
 
 /** The agent CLI the bot runs; it must equal an agent-login payer's `agent` (DESIGN 13.20). */
@@ -133,7 +142,8 @@ export const PolicyView = z.looseObject({
   environment: z.looseObject({
     environmentId: z.string(),
     buildId: z.string().nullable(),
-    machineSize: openEnum(['standard', 'large'])
+    machineSize: openEnum(['standard', 'large']),
+    secretGrants: z.array(z.string()).optional()
   }),
   harness: z.looseObject({ agent: z.string(), model: z.string(), effort: z.string().optional() }),
   payer: z.looseObject({

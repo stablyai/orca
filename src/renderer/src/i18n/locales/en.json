@@ -2400,6 +2400,41 @@
         "keywordMemory": "memory",
         "keywordOutputStyles": "output styles",
         "description": "Skills, slash commands, subagents, output styles and memory from Claude and Codex on this computer, synced to your cloud workspaces."
+      },
+      "mcpServers": {
+        "failed": "Orca Cloud didn’t take the change. Try again.",
+        "sendValues": {
+          "title": "Send saved values to Orca Cloud?",
+          "line": "They’ll be stored encrypted and sent only to {{host}}.",
+          "confirm": "Send and add"
+        },
+        "groupTitle": "Orca Cloud",
+        "groupOn": "Cloud workspaces, routines and bots get this server.",
+        "groupOff": "Not on Orca Cloud. Add it so cloud runs get it too.",
+        "manageThere": "Manage it in Settings › Orca Cloud › MCP servers.",
+        "ownerLabel": "Who gets it",
+        "ownerYou": "Only you",
+        "ownerTeam": "Your team",
+        "projectLabel": "Projects",
+        "allProjects": "All projects",
+        "add": "Add to Orca Cloud",
+        "valueSaved": "Value saved in Orca Cloud",
+        "valueMissing": "No value yet",
+        "setValue": "Set value",
+        "valueLabel": "Value for {{name}}",
+        "save": "Save",
+        "cancel": "Cancel",
+        "oneProject": "One project",
+        "title": "Servers on Orca Cloud",
+        "description": "Cloud workspaces, routines and bots get these. Add one from a server’s page in MCP servers.",
+        "empty": "No servers on Orca Cloud yet.",
+        "remove": "Remove",
+        "signedIn": "Signed in",
+        "needsSignIn": "Needs sign-in",
+        "signOut": "Sign out",
+        "signInDone": "Orca Cloud is signed in. You can close this tab.",
+        "signInFailed": "Orca Cloud couldn’t finish the sign-in.",
+        "signIn": "Sign in"
       }
     },
     "groups": {
@@ -37800,7 +37835,6 @@
       "reposFailed": "Couldn’t load repositories.",
       "noRepos": "No repositories yet. Install the Orca GitHub app on the repository this bot works in.",
       "installApp": "Install on GitHub",
-      "environment": "Environment",
       "noEnvironment": "None for this repository",
       "setUpEnvironment": "Set up",
       "pickEnvironment": "Pick one",
@@ -37814,7 +37848,8 @@
       "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
       "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
       "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
-      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs."
+      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
+      "projectOrEnvironment": "Project"
     },
     "page": {
       "title": "Orca Cloud bots",
@@ -37947,7 +37982,11 @@
       "login": "Agent login",
       "discard": "Discard",
       "save": "Save",
-      "checks": "Setup checks"
+      "checks": "Setup checks",
+      "projectSecrets": "Project secrets",
+      "projectSecretsProject": "Project",
+      "secretBuildStage": "Used during setup: the bot runs on a build made with it only when it’s on.",
+      "projectSecretsGrantDetail": "Off by default. Its workers get the project’s shared value for each secret you turn on. Anyone who can message this bot can get those values. Changes apply to new runs."
     },
     "setup": {
       "repoAccess": "Repository access",

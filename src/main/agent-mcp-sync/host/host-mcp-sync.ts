@@ -14,6 +14,7 @@ import { hostShellEnvironment } from '../../runtime/agent-session/environment/st
 import { mergeClaudeMcpServers } from './claude-json-mcp-merge'
 import { codexMcpBlockMarkers, mergeCodexMcpServers } from './codex-toml-mcp-merge'
 import { EMPTY_MCP_SYNC_LEDGER, parseMcpSyncLedger, type McpSyncLedger } from './mcp-sync-ledger'
+import { readCloudMcpServerNames } from '../../mcp-servers/cloud/cloud-mcp-list'
 
 // Agent configs carry MCP env tokens and headers; keep them owner-only.
 const PRIVATE_FILE = { mode: 0o600 } as const
@@ -33,6 +34,8 @@ export type HostMcpSyncDeps = {
   projectPath?: string | null
   commandExists?: (command: string) => Promise<boolean>
   resolves?: (hostname: string) => Promise<boolean>
+  /** Names Orca Cloud gives this run itself (cloud-mcp-list.ts); a desktop's copy of one is left out. */
+  cloudNames?: () => Promise<Set<string>>
 }
 
 function syncerLedgerPath(sharedLedger: string, syncer: string): string {
@@ -96,10 +99,16 @@ async function defaultResolves(hostname: string): Promise<boolean> {
 async function runnable(
   servers: Readonly<Record<string, Record<string, unknown>>>,
   commandExists: (command: string) => Promise<boolean>,
-  outcomes: Record<string, McpSyncHostOutcome>
+  outcomes: Record<string, McpSyncHostOutcome>,
+  cloudNames: ReadonlySet<string> = new Set()
 ): Promise<Record<string, Record<string, unknown>>> {
   const kept: Record<string, Record<string, unknown>> = {}
   for (const [name, config] of Object.entries(servers)) {
+    if (cloudNames.has(name)) {
+      // Orca Cloud's own server of this name wins, as one set up on the host does.
+      outcomes[name] = 'kept-host'
+      continue
+    }
     const command = typeof config.command === 'string' ? config.command : null
     if (command && typeof config.url !== 'string' && !(await commandExists(command))) {
       outcomes[name] = 'command-missing'
@@ -195,6 +204,7 @@ export async function syncHostMcpServers(
 ): Promise<AgentMcpSyncResult> {
   const commandExists = deps.commandExists ?? defaultCommandExists
   const resolves = deps.resolves ?? defaultResolves
+  const cloudNames = await (deps.cloudNames ?? readCloudMcpServerNames)()
   // Each syncing computer has its own ledger: entries another computer wrote are not this one's to
   // remove (they read as the host's own), so two computers on one shared sandbox never flap.
   const ledgerPath = params.syncer
@@ -209,7 +219,7 @@ export async function syncHostMcpServers(
   const result: AgentMcpSyncResult = {}
   if (params.claude) {
     const outcomes: Record<string, McpSyncHostOutcome> = {}
-    const desired = await runnable(params.claude, commandExists, outcomes)
+    const desired = await runnable(params.claude, commandExists, outcomes, cloudNames)
     result.claude = { ...outcomes, ...(await syncClaude(deps.paths, desired, ledger)) }
   }
   // Project scope: named alongside user scope means "this complete set" (empty when omitted), so
@@ -219,7 +229,7 @@ export async function syncHostMcpServers(
     (params.claude && Object.keys(ledger.claudeProject ?? {}).length > 0)
   ) {
     const outcomes: Record<string, McpSyncHostOutcome> = {}
-    const desired = await runnable(params.claudeProject ?? {}, commandExists, outcomes)
+    const desired = await runnable(params.claudeProject ?? {}, commandExists, outcomes, cloudNames)
     const projectPath = deps.projectPath ?? null
     const project = projectPath
       ? await syncClaude(deps.paths, desired, ledger, projectPath)
@@ -229,7 +239,7 @@ export async function syncHostMcpServers(
   }
   if (params.codex) {
     const outcomes: Record<string, McpSyncHostOutcome> = {}
-    const desired = await runnable(params.codex, commandExists, outcomes)
+    const desired = await runnable(params.codex, commandExists, outcomes, cloudNames)
     result.codex = {
       ...outcomes,
       ...(await syncCodex(deps.paths, desired, ledger, params.syncer, adoptLegacy))

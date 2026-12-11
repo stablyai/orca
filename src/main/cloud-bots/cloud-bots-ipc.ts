@@ -111,6 +111,7 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
   for (const channel of Object.values(CLOUD_BOTS_IPC_CHANNELS)) {
     ipcMain.removeHandler(channel)
   }
+  ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.features, () => client?.features() ?? null)
   ipcMain.handle(CLOUD_BOTS_IPC_CHANNELS.call, (_event, raw: unknown) =>
     handleCloudBotsCall(client, raw)
   )

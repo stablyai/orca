@@ -167,6 +167,8 @@ export const GetBotResponse = z.looseObject({
   routes: z.array(RouteView),
   /** Present for an `agent_login` payer. */
   agentLogin: AgentLoginView.optional(),
+  /** The agent CLIs this team can pick for the bot (DESIGN 13.20). Absent means `['claude']`. */
+  availableHarnesses: z.array(openEnum(['claude', 'codex'])).optional(),
   effective: z.looseObject({
     botRunsOn: openEnum(['orca_cloud']),
     workersRunOn: openEnum(['orca_cloud']),
@@ -209,7 +211,9 @@ export const PutOrgSettingsResponse = z.looseObject({
   settings: z.looseObject({
     blockBotMerges: z.boolean(),
     setByUserId: UserId.nullable(),
-    setAt: EpochMs.nullable()
+    setAt: EpochMs.nullable(),
+    /** The agent CLIs the team can run bots on (DESIGN 13.20). Absent means `['claude']`. */
+    availableHarnesses: z.array(openEnum(['claude', 'codex'])).optional()
   })
 })
 // GET /v1/cloud-bots/org-settings: the team settings, for any member of the team (the switch is

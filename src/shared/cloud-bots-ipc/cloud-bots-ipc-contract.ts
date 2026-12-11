@@ -295,5 +295,7 @@ export const CLOUD_BOTS_IPC_CHANNELS = {
   openWorkspace: 'cloudBots:openWorkspace',
   /** Main → renderer: a taken-over workspace's access ended and its session was closed. */
   takeoverEnded: 'cloudBots:takeoverEnded',
-  call: 'cloudBots:call'
+  call: 'cloudBots:call',
+  /** The connector's x-orca-cloud-bots-features from its last answer; null before any. */
+  features: 'cloudBots:features'
 } as const
