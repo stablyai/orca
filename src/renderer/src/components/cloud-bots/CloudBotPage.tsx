@@ -77,6 +77,14 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
           ? t('cloudBots.ask.setupRequired', 'Finish its setup checks in Settings to use this bot.')
           : t('cloudBots.ask.paused', 'This bot is paused.')
       : null
+  // The connector answers 403 capability_required at Send; say so before anyone types.
+  const cannotAsk =
+    bot.state === 'ready' && !bot.value.me.capabilities.includes('ask')
+      ? t(
+          'cloudBots.ask.noAccess',
+          'You can see this bot but not ask it. A team admin can add you under its Settings › Teammates.'
+        )
+      : null
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeCloudBotPage())}>
       <DialogContent
@@ -151,7 +159,7 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                     <>
                       <CloudBotAskComposer
                         botName={name}
-                        disabled={paused}
+                        disabled={cannotAsk ?? paused}
                         onSend={async (text, { noPr }) => {
                           const result = await cloudBotsCall('startConversation', {
                             botId,

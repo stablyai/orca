@@ -37227,7 +37227,8 @@
       "paused": "This bot is paused.",
       "noPr": "Don’t open a PR; leave the work on its branch",
       "setupRequired": "Finish its setup checks in Settings to use this bot.",
-      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login."
+      "needsLoginAgent": "Paused until a member lets it use their {{provider}} login.",
+      "noAccess": "You can see this bot but not ask it. A team admin can add you under its Settings › Teammates."
     },
     "inspect": {
       "back": "Run",
@@ -37254,7 +37255,10 @@
       "searchRepos": "Search repositories",
       "pickRepo": "Pick a repository",
       "noRepoMatch": "No repositories match",
-      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots."
+      "environmentSecretsHint": "Environments with secret env vars can’t be used by bots.",
+      "adminsOnly": "Ask a team admin to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs.",
+      "adminsOnlyTitle": "Team owners and admins create Orca Cloud bots",
+      "adminsOnlyNamed": "Ask {{names}} to set this bot up. Once it exists, its Sharing decides who can ask it and follow its runs."
     },
     "page": {
       "title": "Orca Cloud bots",
@@ -37504,7 +37508,8 @@
       "notFound": "Not found on Orca Cloud, or not available there yet.",
       "notAvailableYet": "Not available on Orca Cloud yet.",
       "takenOver": "Someone has taken over this workspace.",
-      "paused": "The bot is paused."
+      "paused": "The bot is paused.",
+      "adminsOnly": "Only team admins can do this."
     },
     "mergeBlocker": {
       "check": "check “{{name}}”",
