@@ -136,9 +136,14 @@ describe('a newly listed relayed WSL host’s project refresh', () => {
     // The machine left contact and its stream was retired: unsubscribed, with no close to follow.
     const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
     const first = sentStream()
-    const subscription = await follow(RELAYED, ends, first.open)
+    const unsubscribe = vi.fn()
+    const subscription = await follow(RELAYED, ends, (stream, onError) =>
+      first.open(stream, onError).then(() => ({ unsubscribe }))
+    )
     first.admit()
     subscription.unsubscribe()
+    // The stream itself is released too, or main keeps it open.
+    expect(unsubscribe).toHaveBeenCalledOnce()
     // On reconnect the stale list asks for a refresh before a new stream is followed.
     const refresh = vi.fn()
     follow.afterAdmission(RELAYED, refresh)
