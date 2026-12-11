@@ -178,10 +178,16 @@ export function usePhoneBotItems({
 
   const read = cached ?? null
   const noteSeen = useCallback(
-    (seenEventId: string) =>
-      queryClient.setQueryData<BotItemsListRead>(queryKey, (last) =>
-        last && laterMark(seenEventId, last.seenEventId) ? { ...last, seenEventId } : last
-      ),
+    (seenEventId: string) => {
+      const last = queryClient.getQueryData<BotItemsListRead>(queryKey)
+      if (!last || !laterMark(seenEventId, last.seenEventId)) {
+        return
+      }
+      const next = { ...last, seenEventId }
+      // The same rows and cursor: Closed pages read past it still continue it, so none is read again.
+      setPages((loaded) => (loaded?.base === last ? { ...loaded, base: next } : loaded))
+      queryClient.setQueryData(queryKey, next)
+    },
     [queryClient, queryKey]
   )
   const ownPages = pages?.key === key ? pages : null

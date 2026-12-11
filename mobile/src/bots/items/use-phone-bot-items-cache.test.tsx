@@ -10,13 +10,14 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { hostBotsKey } from '../host-bots-read'
 import { botItemsFamily, usePhoneBotItems, type PhoneBotItems } from './use-phone-bot-items'
 
-const reply = (uids: number[]): RpcResponse => ({
+const reply = (uids: number[], more: Record<string, unknown> = {}): RpcResponse => ({
   id: '1',
   ok: true,
   result: {
     items: uids.map((n) => makeTestBotItem(n, { status: 'planned' })),
     counts: {},
-    seenEventId: 'e10'
+    seenEventId: 'e10',
+    ...more
   }
 })
 const failure: RpcResponse = { id: '1', ok: false, error: { code: 'unavailable', message: 'x' } }
@@ -138,4 +139,28 @@ it('moves the kept seen mark only forward, so a reopen does not dot rows already
   page.leave()
   page.mount()
   expect(shown.read?.seenEventId).toBe('e12')
+})
+
+it('keeps loaded Closed pages when only the seen mark moves', async () => {
+  page.mount()
+  await port.answer(reply([1], { nextClosedCursor: 'c1' }))
+  let loading!: Promise<unknown>
+  act(() => {
+    loading = shown.loadMoreClosed!()
+  })
+  await port.answer({
+    id: '1',
+    ok: true,
+    result: { items: [makeTestBotItem(9, { status: 'done' })], counts: {}, seenEventId: 'e10' }
+  })
+  await act(async () => {
+    await loading
+  })
+  expect(shown.items.map((item) => item.uid)).toEqual(['uid-9'])
+
+  act(() => shown.noteSeen('e12'))
+  await settleQueryNotifications()
+  expect(shown.read?.seenEventId).toBe('e12')
+  expect(shown.items.map((item) => item.uid)).toEqual(['uid-9'])
+  expect(port.sent()).toBe(0)
 })

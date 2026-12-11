@@ -8,11 +8,13 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 /** The offline line under a Settings page's header, or over a kept Items list, while the host can't be reached. */
 export function MobileBotSettingsOffline(props: { hostName: string; client: RpcClient | null }) {
   const { client } = props
+  const connState = useClientState(client)
   const banner = useHostOfflineBanner({
     client,
-    connState: useClientState(client),
+    connState,
     lastConnectedAt: client?.getLastConnectedAt() ?? null,
-    outage: false,
+    // A relaunch that never reached the host still says so once the client stops dialing.
+    outage: connState === 'disconnected',
     forceReconnect: null,
     hasData: true,
     asOf: null
