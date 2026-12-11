@@ -1314,13 +1314,17 @@ body[data-modal-overlay-open]
 
 /* Keep real focus on an overlay's auto-focused button while hiding its ring until keyboard navigation or focus change. */
 [data-suppress-initial-focus-ring]
+  :is([data-slot='button'], [data-slot='dialog-close'], [data-slot='sheet-close']):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-suppress-initial-focus-ring]
   :is(
     [data-slot='button'],
     [data-slot='dialog-close'],
     [data-slot='sheet-close']
   ):focus-visible:not(:hover, :active) {
   outline-style: none;
-  --tw-ring-shadow: 0 0 #0000;
 }
 
 @media (hover: hover) {

@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import * as PopoverPrimitive from 'radix-ui/popover'
+import { useComposedRefs } from 'radix-ui/internal'
 import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
@@ -188,10 +189,11 @@ function PopoverContent({
   )
 
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(setContentRef)
-  const initialFocusRing = useSuppressInitialFocusRing({
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
     onKeyDownCapture: props.onKeyDownCapture,
     onBlurCapture: props.onBlurCapture
   })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
 
   return (
     <PortalContainerContext value={container}>
@@ -209,7 +211,7 @@ function PopoverContent({
                 wheelScroll && 'popover-wheel-scroll',
                 className
               )}
-              ref={focusScopeRef}
+              ref={contentRef}
               // Disable native dragging: titlebar drag regions intercept overlapping popover clicks regardless of z-index.
               style={
                 {
@@ -220,7 +222,7 @@ function PopoverContent({
               onWheel={handleConsumerWheel}
               onWheelCapture={handleConsumerWheelCapture}
               {...props}
-              {...initialFocusRing}
+              {...initialFocusRingHandlers}
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }

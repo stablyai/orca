@@ -136,7 +136,6 @@ describe('DialogContent initial focus-ring suppression', () => {
 
     const content = screen.getByRole('dialog')
     const cancel = screen.getByRole('button', { name: 'Cancel' })
-    const update = screen.getByRole('button', { name: 'Update' })
 
     expect(content.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
 
@@ -170,11 +169,53 @@ describe('DialogContent initial focus-ring suppression', () => {
 
     const secondContent = screen.getByRole('dialog')
     const secondCancel = screen.getByRole('button', { name: 'Cancel' })
+    const secondUpdate = screen.getByRole('button', { name: 'Update' })
     expect(secondContent.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
 
-    fireEvent.blur(secondCancel, { relatedTarget: update })
+    fireEvent.blur(secondCancel, { relatedTarget: secondUpdate })
     expect(secondContent.hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
     expect(onBlurCapture).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-evaluates pointer vs keyboard modality across open={false} -> true -> false -> true on a persistent DialogContent wrapper', () => {
+    const renderDialog = (open: boolean) => (
+      <Dialog open={open}>
+        <DialogContent size="confirm" initialFocus="cancel">
+          <DialogHeader>
+            <DialogTitle>Persistent wrapper</DialogTitle>
+            <DialogDescription>Lifecycle check.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogCancel>Cancel</DialogCancel>
+            <button type="button">Confirm</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+
+    fireEvent.pointerDown(document.body)
+    const { rerender } = render(renderDialog(false))
+
+    // Keyboard open after mounting closed must keep the focus ring visible.
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    rerender(renderDialog(true))
+    expect(screen.getByRole('dialog').hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
+
+    // Close and reopen by pointer: suppression must reset to active.
+    rerender(renderDialog(false))
+    fireEvent.pointerDown(document.body)
+    rerender(renderDialog(true))
+    const dialog = screen.getByRole('dialog')
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    expect(dialog.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
+
+    // Tab clears suppression, then close + pointer reopen suppresses again.
+    fireEvent.keyDown(cancel, { key: 'Tab' })
+    expect(dialog.hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
+    rerender(renderDialog(false))
+    fireEvent.pointerDown(document.body)
+    rerender(renderDialog(true))
+    expect(screen.getByRole('dialog').hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
   })
 
   it('does not suppress the focus ring when opened via keyboard navigation, and suppresses again after pointer input', () => {

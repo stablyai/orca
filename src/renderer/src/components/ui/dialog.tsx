@@ -5,6 +5,7 @@ import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Minus, XIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
+import { useComposedRefs } from 'radix-ui/internal'
 
 import { usePortalContainer } from './portal-container-context'
 import { useInsidePopover } from './popover-layer-context'
@@ -172,10 +173,11 @@ function DialogContent({
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
-  const initialFocusRing = useSuppressInitialFocusRing({
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
     onKeyDownCapture: props.onKeyDownCapture,
     onBlurCapture: props.onBlurCapture
   })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
   const unified = isUnifiedDialogSize(size)
   const hasCloseButton = showCloseButton ?? !unified
   const layout = React.useMemo<DialogLayout>(
@@ -210,8 +212,8 @@ function DialogContent({
           className
         )}
         {...props}
-        {...initialFocusRing}
-        ref={focusScopeRef}
+        {...initialFocusRingHandlers}
+        ref={contentRef}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
           if (event.defaultPrevented || initialFocus !== 'cancel') {
