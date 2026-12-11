@@ -73,11 +73,12 @@ export function isGitHubPrMergeBlocked(item: Extract<TaskItem, { provider: 'gith
   return item.source.type === 'pr' && item.source.mergeable === 'CONFLICTING'
 }
 
-export function commentAuthor(comment: DetailComment, t: Translate = translate): string {
+// Omit t for posted @mentions so external replies never localize 'unknown'.
+export function commentAuthor(comment: DetailComment, t?: Translate): string {
   return (
     comment.author ??
     comment.user?.displayName ??
-    t('pullRequest.prCheckDetailContent.unknown', 'unknown')
+    (t ? t('pullRequest.prCheckDetailContent.unknown', 'unknown') : 'unknown')
   )
 }
 
