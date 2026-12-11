@@ -38,7 +38,7 @@ export {
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 24
 export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 44
+export const MAX_TOTAL_MAIN_CHUNKS = 46
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -91,6 +91,18 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const rawMainStaticIds = indexId
         ? collectReachableModules([indexId], getModuleInfo, false)
         : new Set<string>()
+      const mainReadyRoots = [
+        '/src/main/startup/main-process-ready.ts',
+        '/src/main/startup/main-process-ready-foundation.ts',
+        '/src/main/startup/main-process-ready-runtime.ts',
+        '/src/main/startup/runtime-startup/main-process-runtime-launch.ts',
+        '/src/main/startup/main-window/main-process-i18n-menu.ts'
+      ]
+      const mainReadyEntryIds = [...this.getModuleIds()].filter((id) => {
+        const normalized = normalizeModulePath(id)
+        return mainReadyRoots.some((suffix) => normalized.endsWith(suffix))
+      })
+      const mainReadyStaticIds = collectReachableModules(mainReadyEntryIds, getModuleInfo, false)
 
       // Track entry share count and dynamic reachability so single-entry static-only modules
       // stay inlined inside their own entry instead of inflating shared chunks.
@@ -161,6 +173,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           continue
         }
         const isMainStatic = rawMainStaticIds.has(id)
+        const isMainReadyStatic = !isMainStatic && mainReadyStaticIds.has(id)
 
         const normalizedId = normalizeModulePath(id)
         if (
@@ -273,10 +286,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? 'packed-backend-usage'
                 : isMainStatic
                   ? 'packed-backend-startup'
-                  : 'packed-backend'
+                  : isMainReadyStatic
+                    ? 'packed-backend-ready'
+                    : 'packed-backend'
           )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')
+        } else if (isMainReadyStatic) {
+          chunkNameByModuleId.set(id, 'main-ready')
         } else {
           chunkNameByModuleId.set(id, classifyMainLazyChunk(id))
         }
