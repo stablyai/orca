@@ -40,7 +40,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
-import { registerPluginHandlers } from '../plugins/plugins'
+import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-handlers'
 import { registerUIHandlers, setTrustedUIRendererWebContentsId } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
 import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
@@ -49,7 +49,7 @@ import { registerLazyCodexAccountHandlers } from '../accounts/lazy-codex-account
 import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
-import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
+import { registerLazyUpdaterHandlers } from '../../updater/lifecycle/lazy-updater-ipc-handlers'
 import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import { setTrustedClipboardRendererWebContentsId } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
@@ -161,7 +161,7 @@ export async function registerCoreHandlers(
       )
     }
     if (pluginService) {
-      registerPluginHandlers(store, pluginService, marketplaceServices)
+      registerLazyPluginHandlers(store, pluginService, marketplaceServices)
     }
     registerTelemetryHandlers(store)
     const orcaAccount = lifecycleOptions.orcaAccount
@@ -230,7 +230,7 @@ export async function registerCoreHandlers(
         return getAgentSessionAttachmentStore()
       }
     })
-    registerUpdaterHandlers()
+    registerLazyUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)

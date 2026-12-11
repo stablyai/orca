@@ -65,7 +65,7 @@ vi.mock('../ports/lazy-workspace-ports-handlers', () => ({
 vi.mock('../lazy-automations-handlers', () => ({ registerLazyAutomationHandlers: vi.fn() }))
 vi.mock('../lazy-keybindings-handlers', () => ({ registerLazyKeybindingHandlers: vi.fn() }))
 vi.mock('../telemetry', () => ({ registerTelemetryHandlers: vi.fn() }))
-vi.mock('../plugins/plugins', () => ({ registerPluginHandlers: vi.fn() }))
+vi.mock('../plugins/lazy-plugins-handlers', () => ({ registerLazyPluginHandlers: vi.fn() }))
 vi.mock('../ui', () => ({
   registerUIHandlers: vi.fn(),
   setTrustedUIRendererWebContentsId: vi.fn()
@@ -81,8 +81,8 @@ vi.mock('../pty/pane/key-state', () => ({ getPtyIdForPaneKey: vi.fn() }))
 vi.mock('../accounts/lazy-claude-accounts-handlers', () => ({
   registerLazyClaudeAccountHandlers: vi.fn()
 }))
-vi.mock('../../updater/lifecycle/updater-ipc-handlers', () => ({
-  registerUpdaterHandlers: vi.fn()
+vi.mock('../../updater/lifecycle/lazy-updater-ipc-handlers', () => ({
+  registerLazyUpdaterHandlers: vi.fn()
 }))
 vi.mock('../../window/clipboard/lazy-clipboard-ipc-handlers', () => ({
   registerLazyClipboardHandlers: vi.fn()

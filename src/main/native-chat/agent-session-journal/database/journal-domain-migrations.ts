@@ -32,11 +32,33 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
   ensureJournalQueueHoldColumns(db)
   ensureJournalTextTailTable(db)
   ensureJournalLookupIndexes(db, stored < 1)
+  if (stored >= 1) {
+    dropRedundantJournalIndexes(db)
+  }
   ensureJournalPromptEligibility(db)
   ensureJournalConnectorRepliesSchema(db)
   ensureRewindCheckpointsTable(db)
   ensureAgentSessionBackgroundTable(db)
   ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
+}
+
+const REDUNDANT_JOURNAL_INDEXES = [
+  'journal_submission_status_accepted',
+  'journal_submission_non_refused',
+  'journal_submission_signed_out'
+] as const
+
+/** Strict-subset indexes with zero INDEXED BY refs; safe to drop on existing v2 DBs without bumping user_version. */
+function dropRedundantJournalIndexes(db: Database.Database): void {
+  const existing = db
+    .prepare(
+      `SELECT 1 FROM sqlite_master WHERE type = 'index' AND name IN (${REDUNDANT_JOURNAL_INDEXES.map((name) => `'${name}'`).join(', ')}) LIMIT 1`
+    )
+    .get()
+  if (!existing) {
+    return
+  }
+  db.exec(REDUNDANT_JOURNAL_INDEXES.map((name) => `DROP INDEX IF EXISTS ${name};`).join('\n'))
 }
 
 const ADDITIVE_COLUMNS = [

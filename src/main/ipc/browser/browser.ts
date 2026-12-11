@@ -29,8 +29,12 @@ import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/bro
 import { recordActiveBrowserPage } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-model'
 import { announceRegisteredBrowserExtensionTab } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
 import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import {
+  BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL,
+  BROWSER_PASSKEY_REQUEST_LIST_CHANNEL
+} from '../../../shared/browser/prompts/browser-passkey-request'
 import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
-import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import {
   registerBrowserPasswordsHandlers,
   type BrowserPasswordsSettingsSource
@@ -235,7 +239,19 @@ export function registerBrowserHandlers(
     }
   )
 
-  registerBrowserPromptHandlers()
+  registerLazyIpcHandleGroup(
+    [
+      'browser:respondWebAuthnAccount',
+      BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL,
+      BROWSER_PASSKEY_REQUEST_LIST_CHANNEL,
+      'browser:respondPagePrompt',
+      'browser:openStreamedExternalAppLink'
+    ],
+    async (ipc) => {
+      const { registerBrowserPromptHandlers } = await import('./browser-prompt-ipc')
+      registerBrowserPromptHandlers(ipc)
+    }
+  )
 
   ipcMain.handle(
     'browser:proceedCertificate',

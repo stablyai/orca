@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { panelSessionTokenSchema } from '../../../shared/plugins/frames/plugin-frame-bridge'
@@ -18,10 +19,13 @@ export const PLUGIN_PANEL_PUSH_CHANNEL = 'plugins:panelPush'
  * window navigates or reloads, the plugin goes away); the renderer closes it when its last frame
  * for that session unmounts.
  */
-export function registerPluginPanelPushHandlers(pluginService: PluginService): void {
+export function registerPluginPanelPushHandlers(
+  pluginService: PluginService,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const pushes = new Map<string, { stop: () => void; releaseDestroyed: () => void }>()
   const openGenerations = new Map<string, number>()
-  ipcMain.handle('plugins:openPanelPush', async (event, args: unknown): Promise<boolean> => {
+  ipc.handle('plugins:openPanelPush', async (event, args: unknown): Promise<boolean> => {
     await pluginService.whenReady()
     const parsed = panelPushArgsSchema.safeParse(args)
     const { sender } = event
@@ -61,7 +65,7 @@ export function registerPluginPanelPushHandlers(pluginService: PluginService): v
     })
     return true
   })
-  ipcMain.handle('plugins:closePanelPush', (event, args: unknown): void => {
+  ipc.handle('plugins:closePanelPush', (event, args: unknown): void => {
     const parsed = panelPushArgsSchema.safeParse(args)
     if (parsed.success) {
       const key = `${event.sender.id}\0${parsed.data.sessionToken}`

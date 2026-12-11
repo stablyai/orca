@@ -26,9 +26,7 @@ CREATE INDEX journal_submission_recovery ON journal_submission_attempts(session_
 CREATE INDEX journal_submission_acceptance ON journal_submission_attempts(session_id, epoch, accepted_sequence DESC) WHERE dispatch_state='accepted';
 CREATE INDEX journal_submission_candidates ON journal_submission_attempts(session_id,epoch,ordinal,message_id) WHERE current=1 AND candidate=1;
 CREATE INDEX journal_submission_unsettled ON journal_submission_attempts(session_id,epoch,ordinal,message_id) WHERE current=1 AND dispatch_state IN ('pending','unknown');
-CREATE INDEX journal_submission_status_accepted ON journal_submission_attempts(session_id,epoch,submitted_at,ordinal,message_id) WHERE current=1 AND dispatch_state='accepted';
 CREATE INDEX journal_submission_status_failed ON journal_submission_attempts(session_id,epoch,accepted_sequence,ordinal,message_id) WHERE current=1 AND request_failure=1;
-CREATE INDEX journal_submission_non_refused ON journal_submission_attempts(session_id,epoch,accepted_sequence,ordinal,message_id) WHERE current=1 AND dispatch_state<>'rejected' AND accepted_sequence IS NOT NULL;
 CREATE INDEX journal_submission_steer ON journal_submission_attempts(session_id,epoch,steer_turn_item_id,accepted_sequence,ordinal) WHERE current=1 AND steer_turn_item_id IS NOT NULL;
 CREATE INDEX journal_submission_submitted ON journal_submission_attempts(session_id,epoch,submitted_sequence) WHERE current=1 AND submitted_sequence IS NOT NULL;
 CREATE INDEX journal_submission_stopped ON journal_submission_attempts(session_id,epoch,ordinal,message_id) WHERE current=1 AND stopped_history=1;
@@ -98,8 +96,6 @@ CREATE INDEX journal_items_signed_out ON journal_items(session_id, epoch, COALES
   WHERE hidden=0 AND root=1 AND signed_out=1;
 CREATE INDEX journal_submission_accepted_position ON journal_submission_attempts(session_id, epoch, accepted_sequence, ordinal)
   WHERE current=1 AND accepted_sequence IS NOT NULL;
-CREATE INDEX journal_submission_signed_out ON journal_submission_attempts(session_id,epoch,dispatch_fence)
-  WHERE current=1 AND signed_out=1;
 CREATE INDEX journal_submission_latest_fence ON journal_submission_attempts(session_id,epoch,dispatch_fence,submitted_at,ordinal) WHERE current=1;
 CREATE INDEX journal_submission_order ON journal_submission_attempts(session_id, epoch, submitted_at, ordinal, message_id)
   WHERE current=1;

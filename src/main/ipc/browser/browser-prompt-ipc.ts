@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { BrowserWebAuthnAccountResponse } from '../../../shared/browser/prompts/browser-webauthn-account'
 import {
   BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL,
@@ -16,14 +17,16 @@ import {
 import { respondToBrowserWebAuthnAccountRequest } from '../../browser/webauthn/browser-webauthn-account-picker'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
-export function registerBrowserPromptHandlers(): void {
-  ipcMain.removeHandler('browser:respondWebAuthnAccount')
-  ipcMain.removeHandler(BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL)
-  ipcMain.removeHandler(BROWSER_PASSKEY_REQUEST_LIST_CHANNEL)
-  ipcMain.removeHandler('browser:respondPagePrompt')
-  ipcMain.removeHandler('browser:openStreamedExternalAppLink')
+export function registerBrowserPromptHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:respondWebAuthnAccount')
+    ipcMain.removeHandler(BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL)
+    ipcMain.removeHandler(BROWSER_PASSKEY_REQUEST_LIST_CHANNEL)
+    ipcMain.removeHandler('browser:respondPagePrompt')
+    ipcMain.removeHandler('browser:openStreamedExternalAppLink')
+  }
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:respondWebAuthnAccount',
     (event, response: BrowserWebAuthnAccountResponse): boolean => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -33,7 +36,7 @@ export function registerBrowserPromptHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL,
     (event, args: { browserPageId?: unknown; requestId?: unknown } | undefined): boolean => {
       if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
@@ -46,17 +49,14 @@ export function registerBrowserPromptHandlers(): void {
     }
   )
 
-  ipcMain.handle(
-    BROWSER_PASSKEY_REQUEST_LIST_CHANNEL,
-    (event): BrowserPasskeyRequestChangedEvent[] => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return []
-      }
-      return listBrowserPasskeyRequestsForRenderer(event.sender)
+  ipc.handle(BROWSER_PASSKEY_REQUEST_LIST_CHANNEL, (event): BrowserPasskeyRequestChangedEvent[] => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return []
     }
-  )
+    return listBrowserPasskeyRequestsForRenderer(event.sender)
+  })
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:respondPagePrompt',
     async (event, response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -68,7 +68,7 @@ export function registerBrowserPromptHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:openStreamedExternalAppLink',
     async (event, rawUrl: unknown): Promise<boolean> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
