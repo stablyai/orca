@@ -14747,17 +14747,17 @@
           "description": "終端機、聊天和 Markdown 中的連結會在瀏覽器中開啟，焦點仍保留在點選的位置。"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "終端機 URL 點選行為",
-          "descriptionV2": "設定終端機窗格和聊天記錄中偵測到的 URL 的點選行為。",
+          "titleV2": "檔案與 URL 連結點選",
+          "descriptionV3": "控制點選終端機窗格與聊天記錄中偵測到的檔案路徑和 URL 時的行為。",
           "plainClickLabel": "一般點選",
-          "plainClickDescription": "選擇按一下滑鼠左鍵時要顯示操作、開啟 URL，還是交由終端機處理。Cmd/Ctrl-click 一律直接開啟。",
-          "plainClickAriaLabel": "一般點選 URL 的行為",
+          "plainClickDescriptionV2": "選擇按一下滑鼠左鍵時顯示操作、開啟連結，或使用預設行為。Cmd/Ctrl + 點選一律直接開啟。",
+          "plainClickAriaLabelV2": "一般點選的連結行為",
           "middleClickLabel": "中鍵點選",
           "middleClickDescription": "選擇以滑鼠滾輪點選終端機中偵測到的 URL 時要執行的操作。",
           "middleClickAriaLabel": "中鍵點選",
-          "actionsLabel": "操作",
-          "openUrlLabel": "開啟網址",
-          "leaveToTerminalLabel": "交由終端機處理"
+          "actionsLabelV2": "顯示操作",
+          "openLinkLabel": "開啟連結",
+          "defaultBehaviorLabel": "使用預設行為"
         },
         "PluginConsentDialog": {
           "reconsent": "自你核准後已變更",

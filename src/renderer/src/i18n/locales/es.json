@@ -14484,17 +14484,17 @@
           "cancel": "seguir limpiando"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Clics en la URL del terminal",
-          "descriptionV2": "Controle los clics en las URL detectadas impresas en paneles de terminales y transcripciones de chat.",
+          "titleV2": "Clics en enlaces a archivos y URL",
+          "descriptionV3": "Controla los clics en rutas de archivos y URL detectadas en los paneles de terminal y las transcripciones del chat.",
           "plainClickLabel": "clic simple",
-          "plainClickDescription": "Elija si un clic izquierdo muestra acciones, abre la URL o la deja en el terminal. Cmd/Ctrl-clic siempre se abre directamente.",
-          "plainClickAriaLabel": "Comportamiento de URL de clic simple",
+          "plainClickDescriptionV2": "Elige si un clic izquierdo muestra acciones, abre el enlace o usa el comportamiento predeterminado. Cmd/Ctrl-clic siempre abre el enlace directamente.",
+          "plainClickAriaLabelV2": "Comportamiento de enlaces con clic simple",
           "middleClickLabel": "clic medio",
           "middleClickDescription": "Elija lo que hace un clic con la rueda del mouse en una URL de terminal detectada.",
           "middleClickAriaLabel": "clic medio",
-          "actionsLabel": "Comportamiento",
-          "openUrlLabel": "Abrir URL",
-          "leaveToTerminalLabel": "Salir a la terminal"
+          "actionsLabelV2": "Mostrar acciones",
+          "openLinkLabel": "Abrir enlace",
+          "defaultBehaviorLabel": "Usar comportamiento predeterminado"
         },
         "ReleaseChannelSection": {
           "switchFailed": "No se pudo cambiar a esa versión.",

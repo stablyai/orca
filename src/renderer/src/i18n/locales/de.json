@@ -14487,17 +14487,17 @@
           "description": "Links aus dem Terminal, Chat und Markdown werden im Browser geöffnet, ohne den Fokus von der angeklickten Stelle zu nehmen."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Klicks auf Terminal-URLs",
-          "descriptionV2": "Klickverhalten für erkannte URLs in Terminal-Bereichen und Chat-Verläufen festlegen.",
+          "titleV2": "Klicks auf Datei- und URL-Links",
+          "descriptionV3": "Klickverhalten für erkannte Dateipfade und URLs in Terminal-Bereichen und Chat-Verläufen festlegen.",
           "plainClickLabel": "Normaler Klick",
-          "plainClickDescription": "Festlegen, ob ein Linksklick Aktionen anzeigt, die URL öffnet oder die Verarbeitung dem Terminal überlässt. Ein Cmd/Ctrl-Klick öffnet die URL immer direkt.",
-          "plainClickAriaLabel": "URL-Verhalten bei normalem Klick",
+          "plainClickDescriptionV2": "Festlegen, ob ein Linksklick Aktionen anzeigt, den Link öffnet oder das Standardverhalten verwendet. Ein Cmd/Ctrl-Klick öffnet den Link immer direkt.",
+          "plainClickAriaLabelV2": "Link-Verhalten bei normalem Klick",
           "middleClickLabel": "Mittelklick",
           "middleClickDescription": "Festlegen, was ein Mausradklick auf eine erkannte Terminal-URL bewirkt.",
           "middleClickAriaLabel": "Mittelklick",
-          "actionsLabel": "Aktionen",
-          "openUrlLabel": "URL öffnen",
-          "leaveToTerminalLabel": "Dem Terminal überlassen"
+          "actionsLabelV2": "Aktionen anzeigen",
+          "openLinkLabel": "Link öffnen",
+          "defaultBehaviorLabel": "Standardverhalten verwenden"
         },
         "PluginConsentDialog": {
           "reconsent": "Seit der letzten Prüfung dieses Plugins haben sich Berechtigungen, die Vertrauensstufe des Hintergrundprozesses oder die enthaltenen Anweisungen geändert. Vor der Ausführung erneut prüfen.",
