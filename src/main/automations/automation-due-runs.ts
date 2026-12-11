@@ -100,7 +100,8 @@ async function removeFinishedWait(
       if (!ctx.store.listAutomations().some((entry) => entry.id === automationId)) {
         return true
       }
-      if (!onceRunFinished(ctx.store.listAutomationRuns(automationId))) {
+      const freshRuns = ctx.store.listAutomationRuns(automationId)
+      if (hasInFlightLaunch(freshRuns) || !onceRunFinished(freshRuns)) {
         return false
       }
       await ctx.once?.remove(automationId)

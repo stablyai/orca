@@ -15,7 +15,7 @@ import {
   pickRestartCatchUpRuns,
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
-import { automationIsDue, runOnceDue } from './automation-due-runs'
+import { automationIsDue, runDueAutomations, runOnceDue } from './automation-due-runs'
 import type { AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
@@ -161,6 +161,7 @@ describe('runOnceDue expiry without a deadline', () => {
   function waitContext(automation: Automation) {
     const runs: AutomationRun[] = []
     const expire = vi.fn(async () => undefined)
+    const remove = vi.fn(async () => undefined)
     let refusal: { error: string } | null = null
     const dispatched: AutomationRun[] = []
     const ctx: AutomationTriggerRunContext = {
@@ -216,12 +217,13 @@ describe('runOnceDue expiry without a deadline', () => {
         run.status = 'completed'
         dispatched.push(run)
       },
-      once: { expire, remove: async () => undefined }
+      once: { expire, remove }
     }
     return {
       ctx,
       runs,
       expire,
+      remove,
       dispatched,
       setRefusal: (next: { error: string } | null) => {
         refusal = next
@@ -313,6 +315,51 @@ describe('runOnceDue expiry without a deadline', () => {
     expect(expire).toHaveBeenCalledTimes(1)
     expect(runs).toHaveLength(0)
     expect(dispatched).toHaveLength(0)
+  })
+
+  it('does not remove a finished wait when a manual launch starts before lane entry', async () => {
+    const automation = noByWait(true)
+    const { ctx, runs, remove } = waitContext(automation)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeFinishedWait and onceRunFinished read only trigger and status
+    runs.push({
+      id: 'run-done',
+      automationId: automation.id,
+      trigger: 'scheduled',
+      status: 'completed'
+    } as AutomationRun)
+    ctx.store.listAutomationRunsByAutomation = () => new Map([[automation.id, [...runs]]])
+    let injectManualOnLane = true
+    ctx.inLane = (_id, operation) => {
+      if (injectManualOnLane) {
+        injectManualOnLane = false
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hasInFlightLaunch reads only status
+        runs.push({
+          id: 'run-manual',
+          automationId: automation.id,
+          trigger: 'manual',
+          status: 'pending'
+        } as AutomationRun)
+      }
+      return operation()
+    }
+
+    await runDueAutomations({
+      ctx,
+      now: DTSTART + WAIT_EXPIRY_MS,
+      isActive: () => true,
+      captureTarget: (listed) => listed
+    })
+    expect(remove).not.toHaveBeenCalled()
+
+    runs[1]!.status = 'completed'
+    await runDueAutomations({
+      ctx,
+      now: DTSTART + WAIT_EXPIRY_MS + 60_000,
+      isActive: () => true,
+      captureTarget: (listed) => listed
+    })
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(remove).toHaveBeenCalledWith(automation.id)
   })
 
   it('catches up an unclaimed pending scheduled run for an enabled once wait across restart', () => {
