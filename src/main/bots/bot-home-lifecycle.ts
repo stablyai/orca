@@ -12,9 +12,27 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { BotHomeSave } from './bot-controller-store'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
+
+function followedModeOf(mode: string | undefined): BotHomeSave['followedMode'] {
+  return mode === 'picked' || isAgentChatPermissionChoice(mode) ? mode : undefined
+}
+
+/** A continuation keeps following only if the Home it replaces did; on another agent it starts on
+ *  that agent's default, so a followed Home follows from its own mode. */
+function continuedFollow(
+  replaced: BotHomeSave['followedMode'],
+  next: { permissionMode?: string },
+  nextAgent: string | undefined
+): BotHomeSave['followedMode'] {
+  return followedModeOf(
+    replaced !== undefined && (replaced === 'picked' || !nextAgent) ? replaced : next.permissionMode
+  )
+}
 
 export function botHomeLifecycle(
   deps: Pick<
@@ -53,7 +71,11 @@ export function botHomeLifecycle(
     try {
       await deps.createChat(bot, sessionId, of)
       // Saved before anything else can fail, so the agent never loses a Home it made.
-      saved = await deps.bots.setHome(bot.id, of, { sessionId, agent: bot.agent })
+      saved = await deps.bots.setHome(bot.id, of, {
+        sessionId,
+        agent: bot.agent,
+        followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
+      })
     } catch (error) {
       if (hadOld && replaced && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
@@ -180,7 +202,15 @@ export function botHomeLifecycle(
       saved = await deps.bots.setHome(
         bot.id,
         of,
-        { sessionId: nextSessionId, agent: nextAgent ?? bot.agent },
+        {
+          sessionId: nextSessionId,
+          agent: nextAgent ?? bot.agent,
+          followedMode: continuedFollow(
+            bot.homePermissionFollowed?.[currentHome],
+            nextRecord,
+            nextAgent
+          )
+        },
         nextAgent
       )
     } catch (error) {

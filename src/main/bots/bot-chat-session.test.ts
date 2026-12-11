@@ -182,7 +182,7 @@ describe('a Home Chat for each person', () => {
             throw new Error('bot_store_write_failed')
           }
           const { next } = await saveBotHomeChange(
-            { filesystem: localBotHomeFilesystem, botsRoot: () => root, getStore: () => null },
+            { filesystem: localBotHomeFilesystem, botsRoot: () => root },
             botStore,
             id,
             of,

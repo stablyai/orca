@@ -5,6 +5,8 @@ import {
   newChatPermissionModeForSettings
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { Bot } from '../../shared/bot-types'
+import type { BotHomeFollowChanges } from './bot-controller-store'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -28,81 +30,98 @@ export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: str
   return applyBotHomePermission(runtime, botId, false)
 }
 
-/** `followOnly`: a Default bot's Homes that still follow its default, on an installed host. */
+/** `followOnly`: a Default bot's Homes that still follow its default, on an installed host. A bot
+ *  on Default records, per Home, the mode it gave each; a reset to Default makes every Home follow. */
 function applyBotHomePermission(
   runtime: HomePermissionRuntime,
   botId: string,
   followOnly: boolean
 ): Promise<void> {
   return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
+    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    if (!bot || (followOnly && bot.permissionMode)) {
+      return
+    }
+    const onDefault = !bot.permissionMode
+    // A reset to Default makes every Home follow; one with no entry takes the default next pass.
+    const changes: BotHomeFollowChanges = followOnly
+      ? { entries: {} }
+      : { replace: true, entries: {} }
     try {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
-      if (!bot || (followOnly && bot.permissionMode)) {
-        return
-      }
       const mode = bot.permissionMode
         ? newChatPermissionMode(bot.agent, bot.permissionMode)
         : newChatPermissionModeForSettings(bot.agent, runtime.requireStore().getSettings())
       if (!mode) {
         return
       }
-      // A reset to Default follows from the next pass unless every Home takes it here.
-      if (!followOnly && !bot.permissionMode) {
-        await runtime.bots.setHomePermissionFollowed(bot.id, undefined)
-      }
-      const installed = getStructuredAgentSessionHost()
       const host: StructuredAgentSessionHost | null = followOnly
-        ? installed
+        ? getStructuredAgentSessionHost()
         : await requireStructuredHost(runtime)
       if (!host || host.deps.store.readOnly) {
         return
       }
       const { store } = host.deps
-      // Homes from before this was tracked take the default once.
-      const followed = followOnly ? bot.homePermissionFollowed : undefined
-      let applied = true
       for (const { sessionId } of botHomes(bot)) {
         const record =
           store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)
             ? null
             : store.getRecord(sessionId)
-        if (
-          record?.provider !== bot.agent ||
-          record.permissionMode === mode ||
-          (followed !== undefined && record.permissionMode !== followed)
-        ) {
+        const entry = followOnly ? bot.homePermissionFollowed?.[sessionId] : undefined
+        if (record?.provider !== bot.agent || entry === 'picked') {
           continue
         }
-        const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
-        const result = await host.mutations.setOption(
-          { callerKey: `bot:${bot.id}` },
-          {
-            // The read fence: a chat that switched agents since refuses the pick.
-            envelope: {
-              sessionId,
-              clientOperationId: mintAgentSessionOperationId(Date.now()),
-              expectedRuntimeFence: record.lease.runtimeFence,
-              payloadFingerprint: computeAgentSessionPayloadFingerprint({
-                method: 'agentSession.setOption',
-                sessionId,
-                fields
-              })
-            },
-            ...fields
-          }
-        )
-        if (!result.ok) {
-          applied = false
-          console.warn('[bots] could not apply the bot permission to its Home chat', botId, result)
+        // On a mode Orca didn't give it: picked in that chat, so it keeps it.
+        if (entry !== undefined && record.permissionMode !== entry) {
+          changes.entries[sessionId] = 'picked'
+          continue
         }
-      }
-      if (!bot.permissionMode && applied) {
-        await runtime.bots.setHomePermissionFollowed(bot.id, mode)
+        const moved =
+          record.permissionMode === mode || (await setHomeMode(host, bot, sessionId, record, mode))
+        changes.entries[sessionId] = moved ? mode : null
       }
     } catch (error: unknown) {
       console.warn('[bots] could not apply the bot permission to its Home chats', botId, error)
+    } finally {
+      if (onDefault) {
+        await runtime.bots
+          .setHomePermissionFollowed(bot.id, changes)
+          .catch((error: unknown) =>
+            console.warn('[bots] could not record the Home chats permission', botId, error)
+          )
+      }
     }
   })
+}
+
+async function setHomeMode(
+  host: StructuredAgentSessionHost,
+  bot: Bot,
+  sessionId: string,
+  record: { lease: { runtimeFence: number | null } },
+  mode: string
+): Promise<boolean> {
+  const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
+  const result = await host.mutations.setOption(
+    { callerKey: `bot:${bot.id}` },
+    {
+      // The read fence: a chat that switched agents since refuses the pick.
+      envelope: {
+        sessionId,
+        clientOperationId: mintAgentSessionOperationId(Date.now()),
+        expectedRuntimeFence: record.lease.runtimeFence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.setOption',
+          sessionId,
+          fields
+        })
+      },
+      ...fields
+    }
+  )
+  if (!result.ok) {
+    console.warn('[bots] could not apply the bot permission to its Home chat', bot.id, result)
+  }
+  return result.ok
 }
 
 const PERMISSION_DEFAULT_SETTINGS = [

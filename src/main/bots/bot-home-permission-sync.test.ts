@@ -5,6 +5,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { RpcContext } from '../runtime/rpc/core'
@@ -51,8 +52,8 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         bots: {
           list: () => [saved],
           update,
-          setHomePermissionFollowed: async (_id: string, mode: Bot['homePermissionFollowed']) => {
-            saved = { ...saved, homePermissionFollowed: mode }
+          setHomePermissionFollowed: async (_id: string, changes: BotHomeFollowChanges) => {
+            saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
           }
         },
         ensureStructuredAgentSessionHost: async () => undefined,
@@ -86,7 +87,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     }
   })
 
-  it("moves a Default bot's Home chats with the Settings default, but not a mode picked in the chat", async () => {
+  it("moves a Default bot's Home chat with the Settings default, but not a mode picked in it", async () => {
     const { permissionMode: _pinned, ...bot } = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -112,8 +113,8 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       const runtime = {
         bots: {
           list: () => [saved],
-          setHomePermissionFollowed: async (_id: string, mode: Bot['homePermissionFollowed']) => {
-            saved = { ...saved, homePermissionFollowed: mode }
+          setHomePermissionFollowed: async (_id: string, changes: BotHomeFollowChanges) => {
+            saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
           }
         },
         ensureStructuredAgentSessionHost: async () => undefined,
@@ -125,6 +126,25 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
           runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
         )
       const mode = () => cur.store.getRecord('home-chat')?.permissionMode
+      const pick = async (value: string, nth: number) => {
+        const fields = { key: 'permissionMode', value }
+        await cur.host.mutations.setOption(
+          { callerKey: 'test' },
+          {
+            envelope: {
+              sessionId: 'home-chat',
+              clientOperationId: mintAgentSessionOperationId(HOST_TEST_NOW + nth),
+              expectedRuntimeFence: cur.store.getRecord('home-chat')?.lease.runtimeFence ?? null,
+              payloadFingerprint: computeAgentSessionPayloadFingerprint({
+                method: 'agentSession.setOption',
+                sessionId: 'home-chat',
+                fields
+              })
+            },
+            ...fields
+          }
+        )
+      }
 
       // A Home made under an older default takes the current one.
       await sync()
@@ -135,27 +155,24 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       expect(mode()).toBe('ask')
 
       // Picked in the chat: a later default leaves it alone.
-      await cur.host.mutations.setOption(
-        { callerKey: 'test' },
-        {
-          envelope: {
-            sessionId: 'home-chat',
-            clientOperationId: mintAgentSessionOperationId(HOST_TEST_NOW),
-            expectedRuntimeFence: cur.store.getRecord('home-chat')?.lease.runtimeFence ?? null,
-            payloadFingerprint: computeAgentSessionPayloadFingerprint({
-              method: 'agentSession.setOption',
-              sessionId: 'home-chat',
-              fields: { key: 'permissionMode', value: 'auto' }
-            })
-          },
-          key: 'permissionMode',
-          value: 'auto'
-        }
-      )
+      await pick('auto', 1)
       expect(mode()).toBe('auto')
       settings = { agentPermissionDefault: 'full-access' }
       await sync()
       expect(mode()).toBe('auto')
+
+      // A default that passes through the picked mode does not make it a follower.
+      settings = { agentPermissionDefault: 'auto' }
+      await sync()
+      settings = { agentPermissionDefault: 'ask' }
+      await sync()
+      expect(mode()).toBe('auto')
+
+      // Picking back the mode Orca last gave it still leaves it the person's.
+      await pick('ask', 2)
+      settings = { agentPermissionDefault: 'full-access' }
+      await sync()
+      expect(mode()).toBe('ask')
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

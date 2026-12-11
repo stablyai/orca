@@ -430,7 +430,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       createProjectGroup: vi.fn(),
       getFolderWorkspaces: () => [],
       updateFolderWorkspace: vi.fn(),
-      getSettings: () => ({}),
       flushPendingOrThrowAsync: () => flushImpl()
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow deps stub for BotController.setHome.

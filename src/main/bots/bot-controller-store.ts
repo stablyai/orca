@@ -10,7 +10,6 @@ import {
 } from '../../shared/bots/bot-home-of'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { newChatPermissionModeForSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
@@ -97,15 +96,11 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
 }
 
 export async function saveBotHomeChange(
-  deps: {
-    filesystem: BotHomeFilesystem
-    botsRoot: () => string
-    getStore: () => RuntimeStore | null
-  },
+  deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  pointer: BotHomePointer,
+  { followedMode, ...pointer }: BotHomeSave,
   agent?: BotAgent
 ): Promise<{ previous: Bot; next: Bot }> {
   const bot = requireStoredBot(store, botId)
@@ -116,20 +111,15 @@ export async function saveBotHomeChange(
   const updatedBot = agentChanged
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
     : base
-  // A new Home on Default starts on the Settings default, so it follows that default from here;
-  // other Homes still owed their one-time follow keep the marker absent.
-  const owesFollow =
-    updatedBot.homePermissionFollowed === undefined &&
-    botHomes(updatedBot).some((entry) => entry.sessionId !== previousHome)
-  const settings = deps.getStore()?.getSettings()
-  const followed =
-    settings && !updatedBot.permissionMode && !owesFollow && previousHome !== pointer.sessionId
-      ? newChatPermissionModeForSettings(updatedBot.agent, settings)
-      : null
+  const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer) }
   const next: Bot = {
-    ...updatedBot,
-    ...withBotHome(updatedBot, of, pointer),
-    ...(followed ? { homePermissionFollowed: followed } : {}),
+    ...placed,
+    homePermissionFollowed: homesFollowed(
+      placed,
+      placed.permissionMode || previousHome === pointer.sessionId
+        ? undefined
+        : { entries: { [pointer.sessionId]: followedMode ?? null } }
+    ),
     updatedAt: Date.now()
   }
   if (home?.known) {
@@ -156,19 +146,52 @@ export async function saveBotHomeChange(
   return { previous: bot, next }
 }
 
-/** Saves the Settings default a Default bot's Home chats now follow. */
+type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
+
+/** A Home pointer to save, with the entry a Default bot's new Home starts with. */
+export type BotHomeSave = BotHomePointer & { followedMode?: BotHomeFollowEntry }
+
+/** Per-Home entry changes (null removes one); `replace` starts from none. */
+export type BotHomeFollowChanges = {
+  replace?: true
+  entries: Record<string, BotHomeFollowEntry | null>
+}
+
+/** The bot's per-Home follow entries after `changes`, kept to its current Homes. */
+export function homesFollowed(
+  bot: Bot,
+  changes?: BotHomeFollowChanges
+): Bot['homePermissionFollowed'] {
+  const entries = changes?.replace ? {} : { ...bot.homePermissionFollowed }
+  for (const [sessionId, entry] of Object.entries(changes?.entries ?? {})) {
+    if (entry) {
+      entries[sessionId] = entry
+    } else {
+      delete entries[sessionId]
+    }
+  }
+  const homes = new Set(botHomes(bot).map((home) => home.sessionId))
+  const kept = Object.entries(entries).filter(([sessionId]) => homes.has(sessionId))
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/** Applies follow-entry changes to the stored bot, under the controller's write order. */
 export function saveHomePermissionFollowed(
   deps: {
     getStore: () => RuntimeStore | null
     notifyBotsWritten: (catalogChanged: boolean) => void
   },
   botId: string,
-  mode: Bot['homePermissionFollowed']
+  changes: BotHomeFollowChanges
 ): void {
   const store = requireBotStore(deps.getStore())
   const bot = store.getBots().find((entry) => entry.id === botId)
-  if (bot && bot.homePermissionFollowed !== mode) {
-    store.saveBot({ ...bot, homePermissionFollowed: mode, updatedAt: Date.now() })
+  if (!bot) {
+    return
+  }
+  const next = homesFollowed(bot, changes)
+  if (JSON.stringify(next) !== JSON.stringify(bot.homePermissionFollowed)) {
+    store.saveBot({ ...bot, homePermissionFollowed: next, updatedAt: Date.now() })
     deps.notifyBotsWritten(false)
   }
 }
