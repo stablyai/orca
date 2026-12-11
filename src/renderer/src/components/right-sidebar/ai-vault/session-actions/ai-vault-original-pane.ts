@@ -27,6 +27,7 @@ export type OriginalPaneState = Pick<
   | 'agentConversationsByPaneKey'
   | 'sleepingAgentSessionsByPaneKey'
   | 'tabsByWorktree'
+  | 'unifiedTabsByWorktree'
   | 'terminalLayoutsByTabId'
 > &
   WorktreeRuntimeOwnerState

@@ -49,6 +49,7 @@ export function VaultSessionRow({
   vaultScope,
   detailsExpanded,
   resumeDisabled,
+  dragDisabled,
   resumeHidden,
   onToggleDetails,
   originalPaneTarget,
@@ -84,6 +85,7 @@ export function VaultSessionRow({
   vaultScope: AiVaultScope
   detailsExpanded: boolean
   resumeDisabled: boolean
+  dragDisabled?: boolean
   resumeHidden?: boolean
   onToggleDetails: () => void
   originalPaneTarget?: AiVaultOriginalPaneTarget | null
@@ -140,7 +142,7 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
-  const draggable = !resumeDisabled && !onPick
+  const draggable = !(dragDisabled ?? resumeDisabled) && !onPick
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')

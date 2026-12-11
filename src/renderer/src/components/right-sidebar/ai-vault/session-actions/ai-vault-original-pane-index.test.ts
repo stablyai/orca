@@ -3,6 +3,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { OriginalPaneState } from './ai-vault-original-pane'
 import {
   buildAiVaultOriginalPaneIndex,
@@ -77,8 +78,9 @@ function sleepingRecord(
 function stateWith(args: {
   live?: AgentStatusEntry[]
   sleeping?: SleepingAgentSessionRecord[]
+  tabExecutionHostId?: ExecutionHostId
 }): OriginalPaneState {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the index reads only these five owner-state fields.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only these owner-state fields.
   return {
     agentStatusByPaneKey: acceptedAgentStatuses(
       (args.live ?? []).map((entry) => [entry.paneKey, entry])
@@ -88,6 +90,15 @@ function stateWith(args: {
       (args.sleeping ?? []).map((record) => [record.paneKey, record])
     ),
     tabsByWorktree: { [WORKTREE]: [{ id: TAB, worktreeId: WORKTREE }] },
+    unifiedTabsByWorktree: {
+      [WORKTREE]: [
+        {
+          id: TAB,
+          worktreeId: WORKTREE,
+          executionHostId: args.tabExecutionHostId ?? 'local'
+        }
+      ]
+    },
     terminalLayoutsByTabId: {
       [TAB]: { root: { type: 'leaf', leafId: LEAF }, ptyIdsByLeafId: { [LEAF]: 1 } }
     }
@@ -140,8 +151,33 @@ describe('findResumableAiVaultSessionPaneInIndex', () => {
     ).not.toBeNull()
   })
 
+  it('ignores a retired live status but still jumps to its shell', () => {
+    const state = stateWith({ live: [liveEntry({ resumeRetired: true })] })
+    expect(findResumable(state, sessionFor())).toBeNull()
+    expect(
+      findOriginalAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), sessionFor())
+    ).not.toBeNull()
+  })
+
+  it('matches a remote pane by its tab stamp, not an ambiguous workspace owner', () => {
+    const state = stateWith({ live: [liveEntry()], tabExecutionHostId: 'ssh:box' })
+    const remoteSession = { ...sessionFor(), executionHostId: 'ssh:box' as const }
+    expect(findResumable(state, remoteSession)).not.toBeNull()
+    expect(findResumable(state, sessionFor())).toBeNull()
+    expect(
+      findOriginalAiVaultSessionPaneInIndex(buildAiVaultOriginalPaneIndex(state), sessionFor())
+    ).toBeNull()
+  })
+
   it('matches OpenCode 2 history to a pane that reports OpenCode', () => {
     const entry = liveEntry({ agentType: 'opencode' })
-    expect(findResumable(stateWith({ live: [entry] }), sessionFor('opencode2'))).not.toBeNull()
+    const state = stateWith({ live: [entry] })
+    expect(findResumable(state, sessionFor('opencode2'))).not.toBeNull()
+    expect(
+      findOriginalAiVaultSessionPaneInIndex(
+        buildAiVaultOriginalPaneIndex(state),
+        sessionFor('opencode2')
+      )
+    ).not.toBeNull()
   })
 })

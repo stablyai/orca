@@ -27,7 +27,11 @@ vi.mock('@/components/terminal/tab-lifecycle/terminal-tab-actions', () => ({
   closeTerminalTab
 }))
 vi.mock('@/runtime/native-chat/session-ownership/structured-agent-session-owner', () => ({
-  resolveStructuredAgentSessionOwner
+  resolveStructuredAgentSessionOwner,
+  structuredAgentSessionOwnerForTab: (
+    state: Parameters<typeof resolveStructuredAgentSessionOwner>[0],
+    tab: { executionHostId?: string; worktreeId: string }
+  ) => tab.executionHostId ?? resolveStructuredAgentSessionOwner(state, tab.worktreeId)
 }))
 vi.mock('@/runtime/workspace-layout/commands/layout-owner-command', () => ({
   sendLayoutCommandToOwner

@@ -174,6 +174,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const {
     canJumpToOriginalPane,
     resumeDisabled,
+    dragDisabled,
     resumeWorktreeId,
     resumeInNewChatWorkspaceId,
     resumeInNewCliWorktreeId
@@ -191,6 +192,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       : {
           canJumpToOriginalPane: false,
           resumeDisabled: true,
+          dragDisabled: true,
           resumeWorktreeId: null,
           resumeInNewChatWorkspaceId: null,
           resumeInNewCliWorktreeId: null
@@ -262,6 +264,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           vaultScope={vaultScope}
           detailsExpanded={detailsExpanded}
           resumeDisabled={resumeDisabled}
+          dragDisabled={dragDisabled}
           resumeLabel={resumeLabel}
           resumeActions={paneResumeActions}
           onToggleDetails={() => {
