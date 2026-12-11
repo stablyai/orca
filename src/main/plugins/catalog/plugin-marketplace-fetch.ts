@@ -215,6 +215,7 @@ async function extractBatchedMarketplaceImages(
   for (;;) {
     const missing = new Map<string, number>()
     const expectedHashes = new Map<string, string>()
+    const requesterByHash = new Map<string, string>()
     const readBlob = async (
       path: string,
       maxBytes: number,
@@ -222,9 +223,15 @@ async function extractBatchedMarketplaceImages(
     ): Promise<Buffer | null> => {
       const file = state.files.get(path)
       if (file === undefined || (file && !file.bytes && file.size <= maxBytes)) {
+        const requester = expectedSha256 && requesterByHash.get(expectedSha256)
+        // Why: paths sharing one picture wait on the first; once it verifies, extraction reuses its bytes.
+        if (requester && requester !== path) {
+          return null
+        }
         missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
         if (expectedSha256) {
           expectedHashes.set(path, expectedSha256)
+          requesterByHash.set(expectedSha256, path)
         }
         return null
       }
