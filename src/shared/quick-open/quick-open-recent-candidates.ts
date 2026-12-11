@@ -28,11 +28,15 @@ export function quickOpenRecentCandidateSet(paths: readonly string[]): ReadonlyS
   return candidates
 }
 
-/** Matches exact recent candidates first, falling back to NFC composition for non-ASCII paths. */
+/** Matches exact recent candidates first, optionally falling back to NFC composition for non-ASCII paths. */
 export function quickOpenRecentCandidateMatcher(
-  paths: readonly string[]
+  paths: readonly string[],
+  matchComposed = true
 ): (path: string) => boolean {
   const exact = quickOpenRecentCandidateSet(paths)
+  if (!matchComposed) {
+    return (path) => exact.has(path)
+  }
   let composed: Set<string> | undefined
   for (const path of exact) {
     if (NON_ASCII.test(path)) {

@@ -68,19 +68,24 @@ describe('Quick Open recent file Unicode normalization', () => {
     expect(reverse).toEqual([nfcPath, 'a.md'])
   })
 
-  it('validates an NFD recent file past a capped listing and preserves listed files on exact-only hosts', async () => {
+  it('validates an NFD recent file past a capped listing on macOS without evicting slots on Linux', async () => {
     const disk = ['b.md', nfdPath]
-    const hostList = (candidates: string[]) =>
-      disk.filter(quickOpenListingPathFilter([], candidates))
+    const hostList = (platform: NodeJS.Platform) => (candidates: string[]) =>
+      disk.filter(quickOpenListingPathFilter([], candidates, platform))
 
-    await expect(mergeRecent(hostList, ['a.md'])).resolves.toEqual({
+    await expect(mergeRecent(hostList('darwin'), ['a.md'])).resolves.toEqual({
       files: ['a.md', nfdPath],
       truncated: true,
       recentError: undefined
     })
 
+    // On Linux, NFC and NFD can be distinct files: exact matching prevents the twin from consuming another candidate's maxResults slot.
+    expect(
+      [nfcPath, nfdPath, 'z.md'].filter(quickOpenListingPathFilter([], [nfcPath, 'z.md'], 'linux'))
+    ).toEqual([nfcPath, 'z.md'])
+
     // An older host that only checks exact spellings returns [], which must not drop a listed NFD file.
-    await expect(mergeRecent(() => [], [nfdPath])).resolves.toEqual({
+    await expect(mergeRecent(hostList('linux'), [nfdPath])).resolves.toEqual({
       files: [nfdPath],
       truncated: true,
       recentError: undefined
