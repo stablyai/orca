@@ -30,6 +30,15 @@ export function hostAccountLaunchEnvFor(
   return agent === 'claude' ? launchEnv.claude : launchEnv.terminal
 }
 
+export const ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE = 'accounts_managed_by_desktop'
+
+const HOST_ACCOUNTS_MANAGED_BY_DESKTOP_PREFIX =
+  'Accounts for this WSL host are managed in the Orca desktop app'
+
 export function hostAccountsManagedByDesktopMessage(wslDistro: string): string {
-  return `Accounts for this WSL host are managed in the Orca desktop app: Settings → AI Provider Accounts, with the ${wslDistro} (WSL) host selected.`
+  return `${HOST_ACCOUNTS_MANAGED_BY_DESKTOP_PREFIX}: Settings → AI Provider Accounts, with the ${wslDistro} (WSL) host selected.`
+}
+
+export function isHostAccountsManagedByDesktopMessage(message: string): boolean {
+  return message.includes(HOST_ACCOUNTS_MANAGED_BY_DESKTOP_PREFIX)
 }

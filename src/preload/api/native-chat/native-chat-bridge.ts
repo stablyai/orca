@@ -7,6 +7,7 @@ import type {
 } from './native-chat-api'
 import type { PreloadApi } from '../../api-types'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { GrokTranscriptLookup } from '../../../shared/native-chat/grok-transcript-lookup'
 import {
   NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH,
   type NativeChatVisualTheme
@@ -32,6 +33,8 @@ export const nativeChatApi = {
       wakeWslDistro: options?.wakeWslDistro,
       beforeOffset: options?.beforeOffset
     }),
+  resolveGrokTranscriptPath: (lookup: GrokTranscriptLookup): Promise<string | null> =>
+    ipcRenderer.invoke('nativeChat:resolveGrokTranscriptPath', lookup),
   subscribe: (
     args: {
       subscriptionId: string
