@@ -167,14 +167,16 @@ export async function readAllTabs(
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
-    row.map((cell) =>
-      !formulas &&
-      typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
+    row.map((cell) => {
+      if (formulas || typeof cell !== 'string') {
+        return cell
+      }
+      const trimmed = cell.trimStart()
+      return cell.startsWith("'") ||
+        (/^[=+\-@]/.test(trimmed) && !/^[+-]?\d+(\.\d+)?$/.test(trimmed))
         ? `'${cell}`
         : cell
-    )
+    })
   )
 }
 
