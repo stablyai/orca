@@ -305,7 +305,10 @@ export function botStructuredSessionWiring(deps: {
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
       },
-      turnReplied: deps.turnReplied
+      turnReplied: (sessionId, turnId) => {
+        turnContext.turnReplied?.(sessionId, turnId)
+        deps.turnReplied(sessionId, turnId)
+      }
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.
     readOnlySession: (sessionId) =>
