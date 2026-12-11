@@ -177,4 +177,21 @@ describe('workspace view report precedence', () => {
     }
     expect(reports.clientViewCount('conn-churn')).toBe(64)
   })
+
+  it('keeps the connection bucket when its last view closes so later reports do not re-trigger first-report cleanup', () => {
+    const reports = new WorkspaceViewReports()
+    expect(reports.reportFromClient('conn-1', { wsA: 'g-1' }, undefined, false, 'main')).toBe(true)
+
+    expect(reports.dropClientView('conn-1', 'main')).toEqual(['wsA'])
+    expect(reports.clientViewCount('conn-1')).toBe(0)
+    expect(reports.viewOf('wsA', false)).toBeNull()
+
+    // Reopening on the same socket must keep isFirst === false until disconnect drops the connection.
+    expect(reports.reportFromClient('conn-1', { wsA: 'g-2' }, undefined, true, 'main')).toBe(false)
+    expect(reports.viewOf('wsA', false)?.view.activeGroupId).toBe('g-2')
+
+    // Disconnecting drops the connection bucket so a future connection registers cleanly.
+    expect(reports.dropClient('conn-1')).toEqual(['wsA'])
+    expect(reports.reportFromClient('conn-1', { wsA: 'g-3' }, undefined, false, 'main')).toBe(true)
+  })
 })

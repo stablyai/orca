@@ -2,7 +2,7 @@
 // main session:set/patch/patch-entries fence, recordRemoteLayoutFrame skip, and
 // WorkspaceLayoutProjection + TerminalSurfaceIndex exclusion with full-recompute oracle.
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,10 +18,17 @@ import {
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { BrowserPageAnnotation } from '../../../shared/browser/element-grab/browser-grab-types'
+import type {
+  PersistedBrowserPage,
+  WorkspaceSessionState
+} from '../../../shared/workspace-session/workspace-session-state-types'
+import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { MainSurfacePublisher } from '../terminal/surface/main-terminal-surface-publisher'
+import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
+import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
 import {
   projectLastSeenWorkspaceSession,
   REMOTE_SERVER_LAST_SEEN_FILE_NAME,
@@ -706,5 +713,159 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     const termTabId = read?.tabsByWorktree?.[WS_REMOTE]?.[0]?.id ?? ''
     expect(read?.terminalLayoutsByTabId?.[termTabId]?.ptyIdsByLeafId ?? {}).toEqual({})
     restarted.dispose()
+  })
+
+  it('persists annotation-only overlay page updates through RemoteServerDesktopOverlayStore across reload', async () => {
+    const dir = makeTempDir()
+    const rect = { x: 0, y: 0, width: 100, height: 24 }
+    const makeNote = (id: string, comment: string): BrowserPageAnnotation => ({
+      id,
+      browserPageId: 'page-1',
+      comment,
+      intent: 'fix',
+      priority: 'important',
+      createdAt: '2026-12-11T00:00:00.000Z',
+      payload: {
+        page: {
+          sanitizedUrl: 'https://example.com',
+          title: 'Example',
+          viewportWidth: 1280,
+          viewportHeight: 800,
+          scrollX: 0,
+          scrollY: 0,
+          devicePixelRatio: 1,
+          capturedAt: '2026-12-11T00:00:00.000Z'
+        },
+        target: {
+          tagName: 'button',
+          selector: 'button.save',
+          textSnippet: 'Save',
+          htmlSnippet: '<button class="save">Save</button>',
+          attributes: {},
+          accessibility: {
+            role: 'button',
+            accessibleName: 'Save',
+            ariaLabel: null,
+            ariaLabelledBy: null
+          },
+          rectViewport: rect,
+          rectPage: rect,
+          computedStyles: {
+            display: 'inline-block',
+            position: 'static',
+            width: '100px',
+            height: '24px',
+            margin: '0px',
+            padding: '0px',
+            color: 'rgb(0, 0, 0)',
+            backgroundColor: 'rgb(255, 255, 255)',
+            border: '0px none',
+            borderRadius: '0px',
+            fontFamily: 'sans-serif',
+            fontSize: '14px',
+            fontWeight: '400',
+            lineHeight: '20px',
+            textAlign: 'left',
+            zIndex: 'auto'
+          }
+        },
+        nearbyText: [],
+        ancestorPath: [],
+        screenshot: null
+      }
+    })
+    const basePage: PersistedBrowserPage = {
+      id: 'page-1',
+      workspaceId: 'br-1',
+      worktreeId: WS_REMOTE,
+      url: 'https://example.com',
+      title: 'Example',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 100,
+      browserRuntimeEnvironmentId: null
+    }
+
+    const store = new RemoteServerDesktopOverlayStore()
+    store.initialize(dir)
+    await store.ready()
+
+    expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [basePage] } })).toBe(true)
+
+    const note1 = makeNote('ann-1', 'first note')
+    const pageWithNote1: PersistedBrowserPage = { ...basePage, annotations: [note1] }
+    expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [pageWithNote1] } })).toBe(
+      true
+    )
+    const pageWithSameNote: PersistedBrowserPage = {
+      ...basePage,
+      annotations: [makeNote('ann-1', 'first note')]
+    }
+    expect(
+      store.applyPatch(ENV_ID, 'main', {
+        browserPagesSet: { 'br-1': [pageWithSameNote] }
+      })
+    ).toBe(false)
+
+    const note2 = makeNote('ann-1', 'updated note')
+    const pageWithNote2: PersistedBrowserPage = { ...basePage, annotations: [note2] }
+    expect(store.applyPatch(ENV_ID, 'main', { browserPagesSet: { 'br-1': [pageWithNote2] } })).toBe(
+      true
+    )
+    store.dispose()
+
+    const reloaded = new RemoteServerDesktopOverlayStore()
+    reloaded.initialize(dir)
+    await reloaded.ready()
+    const loadedPage = reloaded.getMerged(ENV_ID)?.browserPagesByWorkspace?.['br-1']?.[0]
+    expect(loadedPage && 'annotations' in loadedPage ? loadedPage.annotations : undefined).toEqual([
+      note2
+    ])
+    reloaded.dispose()
+  })
+
+  it('flushes the desktop overlay on dispose even when last-seen quit flush fails', async () => {
+    const dir = makeTempDir()
+    mkdirSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.initialize(dir)
+    await partitions.ready()
+
+    partitions.setHandoverSettled(ENV_ID, true, {
+      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE, 'Blocked LastSeen')
+    })
+    const draftPath = '/srv/ws-1/notes.md'
+    expect(
+      partitions.applyDesktopOverlayPatch(ENV_ID, 'main', {
+        draftsSet: {
+          [pureClientDraftTabKey(WS_REMOTE, draftPath)]: {
+            filePath: draftPath,
+            relativePath: 'notes.md',
+            worktreeId: WS_REMOTE,
+            language: 'markdown',
+            runtimeEnvironmentId: ENV_ID,
+            dirtyDraftContent: 'draft must survive lastSeen EISDIR'
+          }
+        }
+      })
+    ).toBe(true)
+
+    expect(() => partitions.dispose()).not.toThrow()
+    expect(warnSpy).toHaveBeenCalled()
+    warnSpy.mockRestore()
+
+    const reloaded = new RemoteServerDesktopOverlayStore()
+    reloaded.initialize(dir)
+    await reloaded.ready()
+    expect(reloaded.getMerged(ENV_ID)?.openFilesWithDrafts?.[WS_REMOTE]?.[0]).toMatchObject({
+      filePath: draftPath,
+      dirtyDraftContent: 'draft must survive lastSeen EISDIR'
+    })
+    reloaded.dispose()
   })
 })
