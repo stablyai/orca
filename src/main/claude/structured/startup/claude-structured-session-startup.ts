@@ -1,4 +1,5 @@
 import { isClaudeQueryClosed } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { claudeReachesCustomEndpoint } from '../../model-catalog/claude-model-catalog-signed-out'
 import { claudeStartFailure } from '../../sdk-transport/claude-startup-failure'
 import {
   startupAcquisitionRefusal,
@@ -76,17 +77,19 @@ export async function readClaudeStartupFacts(input: {
   resumesTranscript: boolean
   account?: AgentSessionAccountKind
   launchSendsCustomAuthHeader: boolean
+  launchBaseUrl?: string
   requestTimeoutMs: number | undefined
   emit: (event: ClaudeStructuredSessionEvent) => void
 }): Promise<ClaudeInitializeFacts> {
   const control = input.connection.initializationResult().then(async (result) => {
     const authError = claudeInitializationAuthError(result, input.account)
+    const settings = authError
+      ? await readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs)
+      : null
     if (
       authError &&
-      !claudeSendsCustomAuthHeader(
-        await readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs),
-        input.launchSendsCustomAuthHeader
-      )
+      !claudeSendsCustomAuthHeader(settings, input.launchSendsCustomAuthHeader) &&
+      !claudeReachesCustomEndpoint(result, settings, input.launchBaseUrl)
     ) {
       throw claudeNoLoginStartFailure(authError)
     }

@@ -31,3 +31,27 @@ export function claudeCatalogSignedOut(
   }
   return true
 }
+
+/** Whether Claude reaches a non-Anthropic provider or gateway, which takes no first-party login.
+ *  Claude's settings env outranks the launch env's endpoint, as in `claudeCatalogSignedOut`. */
+export function claudeReachesCustomEndpoint(
+  initialization: unknown,
+  settings: unknown,
+  launchBaseUrl: string | undefined
+): boolean {
+  const account = record(record(initialization)?.account)
+  if (account?.apiProvider !== undefined && account.apiProvider !== 'firstParty') {
+    return true
+  }
+  const settingsEnv = record(record(record(settings)?.effective)?.env)
+  const endpoint = settingsEnv?.ANTHROPIC_BASE_URL ?? launchBaseUrl
+  if (typeof endpoint !== 'string' || !endpoint.trim()) {
+    return false
+  }
+  try {
+    const url = new URL(endpoint)
+    return !(url.protocol === 'https:' && url.hostname === 'api.anthropic.com')
+  } catch {
+    return true
+  }
+}
