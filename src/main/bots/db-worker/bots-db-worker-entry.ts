@@ -1,6 +1,7 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
 import { parentPort } from 'node:worker_threads'
+import { GrokIntakeStore } from '../../webhooks/grok/grok-intake-store'
 import { BotItemError } from '../bot-item-error'
 import { callBotItemsOp, isBotItemsOp } from '../bot-items-ops'
 import { BotItemsStore } from '../bot-items-store'
@@ -29,7 +30,7 @@ type OpenStore = {
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
   /** Runs one bounded retention batch when due; returns true when a full batch was deleted. */
   prune?: (now: number) => boolean
-  shrinkMemory: () => void
+  shrinkMemory?: () => void
   dispose: () => void
 }
 
@@ -71,10 +72,30 @@ function openWork(path: string): OpenStore {
   }
 }
 
+function openGrok(path: string): OpenStore {
+  const store = new GrokIntakeStore(path)
+  return {
+    call: (op, [arg]) => {
+      switch (op) {
+        case 'accept':
+          return { found: true, value: store.accept(arg) }
+        case 'usage':
+          return { found: true, value: store.usage() }
+        case 'drafts':
+          return { found: true, value: store.drafts(typeof arg === 'number' ? arg : undefined) }
+        default:
+          return { found: false }
+      }
+    },
+    dispose: () => store.close()
+  }
+}
+
 /** Each store this worker hosts, by the name requests carry. */
 const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
   items: openItems,
-  work: openWork
+  work: openWork,
+  grok: openGrok
 }
 
 const opened = new Map<string, OpenStore>()
@@ -141,7 +162,7 @@ function scheduleIdleShrink(): void {
       } catch {
         // Best-effort retention pruning; retry when next due.
       }
-      store.shrinkMemory()
+      store.shrinkMemory?.()
     }
   }, IDLE_SHRINK_MS)
   idleShrinkTimer.unref?.()

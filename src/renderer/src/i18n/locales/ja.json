@@ -1,4 +1,21 @@
 {
+  "grokIntake": {
+    "defaultNote": "週次枠・他アプリ合算",
+    "dateTimeJst": "{{timestamp}} JST",
+    "weeklyUsage": "Grok（週次枠）",
+    "notReceived": "未取得",
+    "nextReset": "次回リセット",
+    "lastUpdated": "最終更新",
+    "note": "注記",
+    "drafts": "Grokの計画下書き",
+    "loading": "読み込み中…",
+    "loadError": "取得できませんでした",
+    "emptyDrafts": "下書きはまだありません",
+    "pendingApproval": "オーナーの承認待ち（下書き）",
+    "priority": "優先度 {{priority}}",
+    "newest": "最新へ",
+    "older": "以前の下書き"
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",

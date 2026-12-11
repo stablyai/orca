@@ -11,6 +11,7 @@ import { connectorAccount, connectorAccountCloudCall } from './connector-token-m
 import { botAccessHost } from '../bots/bot-access-host'
 import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
+import { startGrokIntake } from '../webhooks/grok/grok-intake-https'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -125,7 +126,15 @@ export function installConnectorHost({
       onHelloAnswered: () => avatars.changed()
     })
   )
-  const stops: (() => void)[] = []
+  const grokIntake = runtime.grokIntakeForProfile(userDataPath)
+  runtime.grokIntake = grokIntake
+  const stopGrokIntake = startGrokIntake(grokIntake.accept, isFenced)
+  const stops: (() => void)[] = [
+    () => {
+      runtime.grokIntake = null
+      stopGrokIntake()
+    }
+  ]
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
   if (connector) {

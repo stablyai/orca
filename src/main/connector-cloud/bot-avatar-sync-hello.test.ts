@@ -141,6 +141,11 @@ it('retries a 404 avatar upload immediately when PUT /hello succeeds through ins
     },
     getConnectorCloud: () => holder.cloud,
     setWebhooks: () => {},
+    grokIntakeForProfile: () => ({
+      accept: async () => false,
+      usage: async () => null,
+      drafts: async () => ({ drafts: [], nextCursor: null })
+    }),
     onClientEvent: () => () => {},
     onBotsWritten: () => () => {},
     onBotShareHostKeyReady: () => () => {},

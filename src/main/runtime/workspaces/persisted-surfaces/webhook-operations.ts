@@ -1,9 +1,11 @@
+import type { GrokIntake } from '../../../../shared/bots/grok-intake'
 import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { OrcaRuntimeWithOrchestrationDatabaseBinding } from './orchestration-database-binding'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 
 export abstract class OrcaRuntimeWithWebhookOperations extends OrcaRuntimeWithOrchestrationDatabaseBinding {
+  grokIntake: GrokIntake | null = null
   private webhooks: WebhookHostService | null = null
   /** A serve or orcad host (session-window-graph.ts), whose signed-out copy names it. */
   abstract servesWithoutWindow: () => boolean

@@ -1,5 +1,7 @@
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
+  GrokDraftsList,
   WebhookCallShow,
   WebhookCalls,
   WebhookCard,
@@ -29,6 +31,25 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
 // No CLI command or agent tool calls reveal, rotate or secret: keys stay out of transcripts. Owner
 // scope can still reach them, as it can everything on this host.
 export const WEBHOOK_METHODS = [
+  defineMethod({
+    name: 'webhooks.grokUsage',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => runtime.grokIntake?.usage() ?? null
+  }),
+  defineMethod({
+    name: 'webhooks.grokDrafts',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GrokDraftsList,
+    handler: async ({ before }, { runtime, caller, callerScope, plugin }) => {
+      if (!caller || isAgentRpcCaller(caller) || callerScope?.kind === 'bot-share' || plugin) {
+        throw new Error('forbidden')
+      }
+      return runtime.grokIntake?.drafts(before) ?? { drafts: [], nextCursor: null }
+    }
+  }),
   defineMethod({
     name: 'webhooks.list',
     permission: 'workspace',

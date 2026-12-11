@@ -1,13 +1,17 @@
-import React, { useId } from 'react'
+import React, { useId, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { GrokIntakeUsage } from './usage/GrokIntakeUsage'
+import { GrokPlanDraftsDialog } from './usage/GrokPlanDraftsDialog'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -68,6 +72,15 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const environmentId = remoteOwner?.environmentId
+  const localOwner = remoteOwner === null
+  const grokTarget = useMemo<RuntimeClientTarget | null>(() => {
+    if (environmentId) {
+      return { kind: 'environment', environmentId }
+    }
+    return localOwner ? { kind: 'local' } : null
+  }, [environmentId, localOwner])
+  const [draftTarget, setDraftTarget] = useState<RuntimeClientTarget | null>(null)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
@@ -104,15 +117,12 @@ export function StatusBarUsageArea({
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
+        hasVisibleUsageMeters || grokTarget ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div data-usage-row="" className="flex shrink-0 items-center gap-3">
-        {isEmptyUsageState ? (
-          showEmptyUsageCta ? (
-            <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
-          ) : null
-        ) : hasVisibleUsageMeters ? (
+        {showEmptyUsageCta ? <StatusBarUsageEmptyCta remoteOwner={remoteOwner} /> : null}
+        {(!isEmptyUsageState && hasVisibleUsageMeters) || grokTarget ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
@@ -136,6 +146,9 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
+                  {!hasVisibleUsageMeters
+                    ? t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')
+                    : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
@@ -187,6 +200,19 @@ export function StatusBarUsageArea({
                     remoteOwner === null ||
                     remoteOwner.environmentId !== null ||
                     remoteOwner.wslDistro !== undefined
+                  }
+                  extraRows={
+                    grokTarget ? (
+                      <>
+                        <GrokIntakeUsage key={environmentId ?? 'local'} target={grokTarget} />
+                        <DropdownMenuItem
+                          className="mx-2 cursor-pointer"
+                          onSelect={() => setDraftTarget(grokTarget)}
+                        >
+                          {t('grokIntake.drafts', 'Grok plan drafts')}
+                        </DropdownMenuItem>
+                      </>
+                    ) : null
                   }
                   providers={rosterProviders}
                   display={usagePercentageDisplay}
@@ -281,6 +307,9 @@ export function StatusBarUsageArea({
           </Tooltip>
         )}
       </div>
+      {draftTarget ? (
+        <GrokPlanDraftsDialog target={draftTarget} onClose={() => setDraftTarget(null)} />
+      ) : null}
       {hasVisibleUsageMeters ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.
         <div

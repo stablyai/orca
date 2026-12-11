@@ -1,3 +1,4 @@
+import type { GrokIntake } from '../../../shared/bots/grok-intake'
 // The runtime's one bots DB worker: started on first use, released when idle. A crash fails the calls
 // it caught (items' with items_unavailable); the next call starts a new worker. Bot stores reach their SQL only through it.
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
@@ -111,6 +112,17 @@ export class BotsDbWorkerClient {
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.
     return remote as unknown as BotWorkRemote
+  }
+
+  grok(path: string): GrokIntake {
+    const remote = Object.fromEntries(
+      (['accept', 'usage', 'drafts'] as const).map((op) => [
+        op,
+        (...args: unknown[]) => this.call('grok', path, op, args)
+      ])
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each method returns the matching Grok worker operation's result.
+    return remote as unknown as GrokIntake
   }
 
   dispose(): void {
