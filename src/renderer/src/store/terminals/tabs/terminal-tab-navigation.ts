@@ -10,7 +10,10 @@ import { focusedTabSelectionKey } from '../../slices/tabs/focused-tab-selection-
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
-import { replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
+import {
+  linkRecordWrite,
+  replaceTabBuckets
+} from '../../record-transitions/keyed-record-transitions'
 
 export function createTerminalTabNavigationActions(
   set: TerminalStoreSet,
@@ -75,7 +78,11 @@ export function createTerminalTabNavigationActions(
         // Preserve map identity on redundant activation; duplicate tab IDs can prevent convergence and retrigger Terminal’s repair effect into React #185.
         const activeTabIdByWorktree =
           tabOwnerWorktreeId !== null && s.activeTabIdByWorktree[tabOwnerWorktreeId] !== tabId
-            ? { ...s.activeTabIdByWorktree, [tabOwnerWorktreeId]: tabId }
+            ? linkRecordWrite(
+                { ...s.activeTabIdByWorktree, [tabOwnerWorktreeId]: tabId },
+                s.activeTabIdByWorktree,
+                [tabOwnerWorktreeId]
+              )
             : s.activeTabIdByWorktree
         // Unchanged selection publishes nothing; every publication wakes every store subscriber.
         return activeTabId === s.activeTabId && activeTabIdByWorktree === s.activeTabIdByWorktree
@@ -124,10 +131,11 @@ export function createTerminalTabNavigationActions(
         clearCreatedTabSelectionsForWorktree(worktreeId, tabId)
       }
       set((s) => ({
-        activeTabIdByWorktree: {
-          ...s.activeTabIdByWorktree,
-          [worktreeId]: tabId
-        }
+        activeTabIdByWorktree: linkRecordWrite(
+          { ...s.activeTabIdByWorktree, [worktreeId]: tabId },
+          s.activeTabIdByWorktree,
+          [worktreeId]
+        )
       }))
     }
   }

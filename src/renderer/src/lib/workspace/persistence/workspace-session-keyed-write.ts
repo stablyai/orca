@@ -1,20 +1,14 @@
 import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
-import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
 import { sanitizeTabs } from './workspace-session-sanitized-tabs'
-import { structuredLaunchSlotSignatures } from '../../agent-session/launch/structured-agent-session-launch-persistence'
-import {
-  buildUnifiedTabSessionData,
-  type PersistedUnifiedTabSessionData,
-  type UnifiedTabSessionCache
+import type {
+  PersistedUnifiedTabSessionData,
+  UnifiedTabSessionCache
 } from './workspace-session-unified-tabs'
-import type { SessionFieldChangeScope } from './session-write-tab-changes'
+import { buildPersistedUnifiedTabSessionEntries } from './workspace-session-keyed-unified-write'
+import { TabStructureChange, type SessionFieldChangeScope } from './session-write-tab-changes'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -31,9 +25,18 @@ import {
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DEFAULT_TABS_APPLIED_KEYED_FIELD,
   GLOBAL_KEYED_SESSION_FIELDS,
+  GROUPS_BY_WORKTREE_KEYED_FIELD,
+  LAST_KNOWN_RELAY_PTY_KEYED_FIELD,
   LAST_VISITED_KEYED_FIELD,
-  TERMINAL_LAYOUTS_KEYED_FIELD
+  LAYOUT_BY_WORKTREE_KEYED_FIELD,
+  PTY_IDS_BY_TAB_KEYED_FIELD,
+  SLEEPING_AGENTS_KEYED_FIELD,
+  TERMINAL_LAYOUTS_KEYED_FIELD,
+  UNIFIED_TAB_OUTPUT_FIELDS
 } from './workspace-session-keyed-scopes'
+import { buildTerminalSessionData } from './workspace-session'
+import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
+import { isSecondaryAppWindow } from '../ownership/window-ownership-client'
 import { buildKeyedTerminalLayoutEntries } from './main-owned-terminal-layout-keyed'
 import {
   assignKeyedGlobalField,
@@ -47,6 +50,8 @@ export type WorkspaceSessionKeyedWrite = {
   fields?: WorkspaceSessionPatch
   entries?: WorkspaceSessionFieldEntries
   removals?: Record<string, string[]>
+  /** Shutdown/reconnect fields rebuilt whole, as the whole patch derives them; split per host by the writer. */
+  terminalPresence?: WorkspaceSessionPatch
 }
 
 export function buildWorkspaceSessionKeyedWrite(
@@ -60,6 +65,7 @@ export function buildWorkspaceSessionKeyedWrite(
   let unifiedWorktrees: Set<string> | null = null
   let activeTypeWorktrees: Set<string> | null = null
   let sanitizedTabs: WorkspaceSessionState['tabsByWorktree'] | undefined
+  let presenceChanged = false
 
   const recordSet = (field: string, key: string, value: unknown): void => {
     ;(entries[field] ??= {})[key] = value
@@ -81,24 +87,59 @@ export function buildWorkspaceSessionKeyedWrite(
       const sanitized: WorkspaceSessionState['tabsByWorktree'] = {}
       for (const worktreeId of scope) {
         const tabs = snapshot.tabsByWorktree[worktreeId]
-        if (!tabs) {
+        if (!tabs && ORCA_LAYOUT_OWNER_IS_MAIN) {
+          recordRemove(field, worktreeId)
+          continue
+        }
+        // Scrollback pruning follows tab changes; leave tabs that carry scrollback to the whole path.
+        if (
+          !tabs ||
+          (ORCA_LAYOUT_OWNER_IS_MAIN && tabs.some((tab) => hasScrollback(snapshot, tab.id)))
+        ) {
           return null
         }
         sanitized[worktreeId] = sanitizeTabs(tabs)
       }
+      presenceChanged ||= scope instanceof TabStructureChange
       sanitizedTabs = sanitized
       entries[field] = sanitized
       continue
     }
     if (field === TERMINAL_LAYOUTS_KEYED_FIELD) {
-      const builtLayouts = buildKeyedTerminalLayoutEntries(snapshot, scope)
+      const present = [...scope].filter((tabId) => {
+        const has = Object.hasOwn(snapshot.terminalLayoutsByTabId, tabId)
+        if (!has && ORCA_LAYOUT_OWNER_IS_MAIN) {
+          recordRemove(field, tabId)
+        }
+        return has || !ORCA_LAYOUT_OWNER_IS_MAIN
+      })
+      const builtLayouts = buildKeyedTerminalLayoutEntries(snapshot, present)
       if (!builtLayouts) {
         return null
       }
       entries[field] = builtLayouts
       continue
     }
-    if (field === UNIFIED_TITLE_SCOPE || field === ACTIVE_GROUP_KEYED_FIELD) {
+    if (field === PTY_IDS_BY_TAB_KEYED_FIELD || field === LAST_KNOWN_RELAY_PTY_KEYED_FIELD) {
+      presenceChanged = true
+      continue
+    }
+    if (field === SLEEPING_AGENTS_KEYED_FIELD) {
+      if (isSecondaryAppWindow()) {
+        continue
+      }
+      const records = snapshot.sleepingAgentSessionsByPaneKey ?? {}
+      scope.forEach((key) =>
+        Object.hasOwn(records, key) ? recordSet(field, key, records[key]) : recordRemove(field, key)
+      )
+      continue
+    }
+    if (
+      field === UNIFIED_TITLE_SCOPE ||
+      field === ACTIVE_GROUP_KEYED_FIELD ||
+      field === GROUPS_BY_WORKTREE_KEYED_FIELD ||
+      field === LAYOUT_BY_WORKTREE_KEYED_FIELD
+    ) {
       unifiedWorktrees ??= new Set()
       scope.forEach((wt) => unifiedWorktrees!.add(wt))
       continue
@@ -178,7 +219,17 @@ export function buildWorkspaceSessionKeyedWrite(
       return null
     }
     unifiedData = unified
-    Object.assign(entries, unified)
+    for (const [field, values] of Object.entries(unified)) {
+      if (values && Object.keys(values).length > 0) {
+        entries[field] = values
+      }
+    }
+    // A workspace whose unified session went away loses its rows in all four fields.
+    for (const worktreeId of unifiedWorktrees) {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && !Object.hasOwn(unified.unifiedTabs ?? {}, worktreeId)) {
+        UNIFIED_TAB_OUTPUT_FIELDS.forEach((field) => recordRemove(field, worktreeId))
+      }
+    }
   }
 
   if (globalFields) {
@@ -203,83 +254,29 @@ export function buildWorkspaceSessionKeyedWrite(
   return {
     ...(globalFields && Object.keys(globalFields).length > 0 ? { fields: globalFields } : {}),
     ...(Object.keys(entries).length > 0 ? { entries } : {}),
-    ...(Object.keys(removals).length > 0 ? { removals } : {})
+    ...(Object.keys(removals).length > 0 ? { removals } : {}),
+    ...(presenceChanged ? { terminalPresence: buildTerminalPresence(snapshot) } : {})
   }
 }
 
-function sameFilePlacements(
-  previous: readonly OpenFile[] | undefined | null,
-  next: readonly OpenFile[]
-): boolean {
-  return (
-    previous === next ||
-    (previous?.length === next.length &&
-      next.every((file, index) => {
-        const before = previous[index]
-        return (
-          before === file ||
-          (before.id === file.id &&
-            before.worktreeId === file.worktreeId &&
-            before.mode === file.mode &&
-            getOpenFileExecutionHostId(before) === getOpenFileExecutionHostId(file))
-        )
-      }))
-  )
+// Same derivation as the whole patch (buildWorkspaceSessionPatch) for tab and PTY changes.
+function buildTerminalPresence(snapshot: WorkspaceSessionSnapshot): WorkspaceSessionPatch {
+  const terminalSessionData = buildTerminalSessionData(snapshot)
+  return withoutSecondaryDiscardedPatchFields({
+    ...terminalSessionData,
+    activeConnectionIdsAtShutdown: buildActiveConnectionIdsAtShutdown(
+      snapshot,
+      terminalSessionData.remoteSessionIdsByTabId ?? null
+    )
+  })
 }
 
-function buildPersistedUnifiedTabSessionEntries(
-  snapshot: WorkspaceSessionSnapshot,
-  worktreeIds: ReadonlySet<string>,
-  cache: UnifiedTabSessionCache
-): PersistedUnifiedTabSessionData | null {
-  const { placementTargets } = cache
-  if (
-    !placementTargets ||
-    !sameFilePlacements(cache.placementFiles, snapshot.openFiles) ||
-    cache.browserPages !== snapshot.browserPagesByWorkspace ||
-    cache.browserHandles !== snapshot.remoteBrowserPageHandlesByPageId
-  ) {
-    return null
-  }
-  cache.placementFiles = snapshot.openFiles
-  const sourceTabs: Record<string, Tab[]> = {}
-  for (const worktreeId of worktreeIds) {
-    const liveTabs = snapshot.unifiedTabsByWorktree[worktreeId]
-    if (
-      !liveTabs ||
-      placementTargets.has(worktreeId) ||
-      liveTabs.some((tab) => {
-        if (tab.contentType === 'browser') {
-          return true
-        }
-        if (!isEditorTabContentType(tab.contentType)) {
-          return false
-        }
-        const owner = openFileIndex(snapshot.openFiles).get(tab.entityId)?.worktreeId
-        return owner !== undefined && owner !== worktreeId
-      })
-    ) {
-      return null
-    }
-    sourceTabs[worktreeId] = liveTabs
-  }
-  const slots = structuredLaunchSlotSignatures()
-  if (cache.slots !== slots) {
-    return null
-  }
-  const data = buildUnifiedTabSessionData(
-    snapshot,
-    sourceTabs,
-    snapshot.groupsByWorktree,
-    cache,
-    worktreeIds,
-    slots
+function hasScrollback(snapshot: WorkspaceSessionSnapshot, tabId: string): boolean {
+  const layout = snapshot.terminalLayoutsByTabId[tabId]
+  return Boolean(
+    layout?.buffersByLeafId ||
+    layout?.scrollbackRefsByLeafId ||
+    (snapshot.localOnlyScrollbackByTabId &&
+      Object.hasOwn(snapshot.localOnlyScrollbackByTabId, tabId))
   )
-  const { unifiedTabs } = data
-  for (const worktreeId of worktreeIds) {
-    if (!unifiedTabs || !Object.hasOwn(unifiedTabs, worktreeId)) {
-      return null
-    }
-  }
-  return data
 }

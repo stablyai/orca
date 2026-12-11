@@ -1,4 +1,5 @@
 import type { AppState } from '../../types'
+import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
 import { workspaceEditorFiles } from '../editor/tabs/workspace-editor-files'
 import { hasSplitLandingGroup } from './split-landing-groups'
 
@@ -43,13 +44,26 @@ export function emptiedWorktreeLandingPatch(current: LandingState, worktreeId: s
     activeBrowserTabId: null,
     activeFileId: null,
     activeTabType: 'terminal' as const,
-    activeTabIdByWorktree: { ...current.activeTabIdByWorktree, [worktreeId]: null },
-    activeBrowserTabIdByWorktree: { ...current.activeBrowserTabIdByWorktree, [worktreeId]: null },
-    activeFileIdByWorktree: { ...current.activeFileIdByWorktree, [worktreeId]: null },
-    activeTabTypeByWorktree: {
-      ...current.activeTabTypeByWorktree,
-      [worktreeId]: 'terminal' as const
-    }
+    activeTabIdByWorktree: linkRecordWrite(
+      { ...current.activeTabIdByWorktree, [worktreeId]: null },
+      current.activeTabIdByWorktree,
+      [worktreeId]
+    ),
+    activeBrowserTabIdByWorktree: linkRecordWrite(
+      { ...current.activeBrowserTabIdByWorktree, [worktreeId]: null },
+      current.activeBrowserTabIdByWorktree,
+      [worktreeId]
+    ),
+    activeFileIdByWorktree: linkRecordWrite(
+      { ...current.activeFileIdByWorktree, [worktreeId]: null },
+      current.activeFileIdByWorktree,
+      [worktreeId]
+    ),
+    activeTabTypeByWorktree: linkRecordWrite(
+      { ...current.activeTabTypeByWorktree, [worktreeId]: 'terminal' as const },
+      current.activeTabTypeByWorktree,
+      [worktreeId]
+    )
   }
 }
 

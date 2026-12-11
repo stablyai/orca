@@ -72,9 +72,33 @@ const SEAM_TERMINAL_LAYOUT_KEYED_FIELDS = ['terminalLayoutsByTabId'] as const
 
 export const [TERMINAL_LAYOUTS_KEYED_FIELD] = SEAM_TERMINAL_LAYOUT_KEYED_FIELDS
 
+// Main-owned layout fields keyed per workspace or tab on the main-owned path.
+const SEAM_MAIN_OWNED_LAYOUT_KEYED_FIELDS = [
+  'groupsByWorktree',
+  'layoutByWorktree',
+  'ptyIdsByTabId',
+  'lastKnownRelayPtyIdByTabId',
+  'sleepingAgentSessionsByPaneKey'
+] as const
+
+export const [
+  GROUPS_BY_WORKTREE_KEYED_FIELD,
+  LAYOUT_BY_WORKTREE_KEYED_FIELD,
+  PTY_IDS_BY_TAB_KEYED_FIELD,
+  LAST_KNOWN_RELAY_PTY_KEYED_FIELD,
+  SLEEPING_AGENTS_KEYED_FIELD
+] = SEAM_MAIN_OWNED_LAYOUT_KEYED_FIELDS
+
+export const UNIFIED_TAB_OUTPUT_FIELDS = [
+  'unifiedTabs',
+  'tabGroups',
+  'tabGroupLayouts',
+  ACTIVE_GROUP_KEYED_FIELD
+] as const
+
 export const KEYED_OUTPUT_FIELDS: ReadonlySet<string> = new Set([
   ...TITLE_OUTPUT_FIELDS,
-  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? [TERMINAL_LAYOUTS_KEYED_FIELD] : []),
+  ...(ORCA_LAYOUT_OWNER_IS_MAIN ? [TERMINAL_LAYOUTS_KEYED_FIELD, SLEEPING_AGENTS_KEYED_FIELD] : []),
   ...GLOBAL_KEYED_SESSION_FIELDS,
   ...DIRECT_WORKTREE_KEYED_FIELDS,
   ...SEAM_FILTERED_WORKTREE_KEYED_FIELDS
@@ -84,7 +108,9 @@ export function isKeyedSessionInput(input: string): boolean {
   return (
     input === TERMINAL_TITLE_SCOPE ||
     input === UNIFIED_TITLE_SCOPE ||
-    (ORCA_LAYOUT_OWNER_IS_MAIN && input === TERMINAL_LAYOUTS_KEYED_FIELD) ||
+    (ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (input === TERMINAL_LAYOUTS_KEYED_FIELD ||
+        SEAM_MAIN_OWNED_LAYOUT_KEYED_FIELDS.some((field) => field === input))) ||
     GLOBAL_KEYED_SESSION_FIELDS.has(input) ||
     DIRECT_WORKTREE_KEYED_FIELDS.has(input) ||
     input === ACTIVE_GROUP_KEYED_FIELD ||
@@ -114,15 +140,25 @@ export function keyedWriteHosts(
   if (input === TERMINAL_TITLE_SCOPE || input === UNIFIED_TITLE_SCOPE) {
     return titleWriteHosts(input, hostIds, slices)
   }
-  if (input === ACTIVE_GROUP_KEYED_FIELD) {
+  if (
+    input === ACTIVE_GROUP_KEYED_FIELD ||
+    input === GROUPS_BY_WORKTREE_KEYED_FIELD ||
+    input === LAYOUT_BY_WORKTREE_KEYED_FIELD
+  ) {
     return titleWriteHosts(UNIFIED_TITLE_SCOPE, hostIds, slices)
   }
-  if (GLOBAL_KEYED_SESSION_FIELDS.has(input) || input === LAST_VISITED_KEYED_FIELD) {
+  if (
+    GLOBAL_KEYED_SESSION_FIELDS.has(input) ||
+    input === LAST_VISITED_KEYED_FIELD ||
+    input === PTY_IDS_BY_TAB_KEYED_FIELD ||
+    input === LAST_KNOWN_RELAY_PTY_KEYED_FIELD
+  ) {
     return new Set(hostIds)
   }
   if (
     DIRECT_WORKTREE_KEYED_FIELDS.has(input) ||
-    (ORCA_LAYOUT_OWNER_IS_MAIN && input === TERMINAL_LAYOUTS_KEYED_FIELD) ||
+    (ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (input === TERMINAL_LAYOUTS_KEYED_FIELD || input === SLEEPING_AGENTS_KEYED_FIELD)) ||
     input === ACTIVE_TAB_TYPE_KEYED_FIELD ||
     input === ACTIVE_FILE_ID_KEYED_FIELD
   ) {

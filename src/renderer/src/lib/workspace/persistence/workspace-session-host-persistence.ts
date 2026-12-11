@@ -101,6 +101,18 @@ export function buildHostIdByWorktreeId(state: HostPersistenceState): HostIdByWo
 
 /** Partition a session for writing: route each entry to its owner host, then restore the parked
  *  rows of every host that lost a contested id so this write cannot erase them. */
+/** The host slices a debounced patch writes: a partial patch split fieldwise, minus partitions this window doesn't own. */
+export function splitWorkspaceSessionPatchForWrite(
+  patch: WorkspaceSessionPatch,
+  state: HostPersistenceState,
+  routing: HostSessionRouting
+): HostSessionSlices {
+  return withoutUnownedSecondaryPartitions(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: 'patch' mode splits a partial patch fieldwise.
+    splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
+  )
+}
+
 export function splitWorkspaceSessionForWrite(
   windowPayload: WorkspaceSessionState,
   state: HostPersistenceState,
@@ -155,9 +167,7 @@ export function patchWorkspaceSessionByHost(
   }
   const routing = buildHostSessionRouting(state, Boolean(acknowledged && api.patchEntries))
   recordLayoutFallback('renderer_save.whole_host_split')
-  const slices = withoutUnownedSecondaryPartitions(
-    splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
-  )
+  const slices = splitWorkspaceSessionPatchForWrite(patch, state, routing)
   const rawRouted = routedSessionHostIds(state, slices)
   const routed = ORCA_LAYOUT_OWNER_IS_MAIN
     ? new Set([...rawRouted].filter((hostId) => !isSkippedMainOwnedPartition(hostId)))

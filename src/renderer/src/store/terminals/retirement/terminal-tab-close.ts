@@ -182,16 +182,14 @@ export function createTerminalTabCloseActions(
           // Why: cache timer keys are `${tabId}:${leafId}` composites; remove all entries for the closing tab.
           const nextCacheTimer = removePaneKeysByTabPrefix(s.cacheTimerByKey, tabId)
           // Why: keep activeTabIdByWorktree in sync when closing a background-worktree tab, else the stale remembered tab falls back to tabs[0] on switch.
-          let nextActiveTabIdByWorktree = s.activeTabIdByWorktree
+          const activeTabDraft = recordDraft(s.activeTabIdByWorktree)
           for (const [wId, tabs] of Object.entries(next)) {
-            if (nextActiveTabIdByWorktree[wId] !== tabId) {
+            if (activeTabDraft.get(wId) !== tabId) {
               continue
             }
-            if (nextActiveTabIdByWorktree === s.activeTabIdByWorktree) {
-              nextActiveTabIdByWorktree = { ...s.activeTabIdByWorktree }
-            }
-            nextActiveTabIdByWorktree[wId] = tabs[0]?.id ?? null
+            activeTabDraft.set(wId, tabs[0]?.id ?? null)
           }
+          const nextActiveTabIdByWorktree = activeTabDraft.finish()
           // Why: keep tabBarOrderByWorktree in sync so stale terminal IDs don't linger and shift positions on later tab operations.
           let nextTabBarOrderByWorktree: Record<string, string[]> = s.tabBarOrderByWorktree
           for (const wId of Object.keys(s.tabBarOrderByWorktree)) {
