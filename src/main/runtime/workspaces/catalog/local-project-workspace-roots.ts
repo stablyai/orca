@@ -11,6 +11,15 @@ import { getProjectedWorktreeLineage } from '../../../../shared/worktree/lineage
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
+export function isActiveFolderParent(
+  store: RuntimeStore | null,
+  folderId: string,
+  instanceId?: string | null
+) {
+  const folder = store?.getFolderWorkspace?.(folderId)
+  return !!folder && !folder.isArchived && (!instanceId || instanceId === folder.id)
+}
+
 function localParentMeta(store: RuntimeStore | null, id: string) {
   const repoId = getRepoIdFromWorktreeId(id)
   const repo = store?.getRepoForHost?.(repoId, LOCAL_EXECUTION_HOST_ID)
@@ -46,12 +55,7 @@ export function localProjectWorkspaceRoots(
     }
     const parent = parseWorkspaceKey(edge.parentWorkspaceKey)
     if (parent?.type === 'folder') {
-      const folder = store?.getFolderWorkspace?.(parent.folderWorkspaceId)
-      return (
-        !folder ||
-        folder.isArchived ||
-        (!!edge.parentInstanceId && edge.parentInstanceId !== folder.id)
-      )
+      return !isActiveFolderParent(store, parent.folderWorkspaceId, edge.parentInstanceId)
     }
     if (parent?.type !== 'worktree' || parent.worktreeId === row.id) {
       return true

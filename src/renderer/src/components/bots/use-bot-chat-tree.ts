@@ -33,8 +33,8 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   true
 )
 
-/** A folded row reads its placement once and refreshes it when the host reports a change. */
-export function useKeptBotChatTree(bot: Bot | null) {
+/** Hold the sidebar's snapshot through folds; re-read on each attachment to a live host. */
+export function useKeptBotChatTree(bot: Bot | null, folded: boolean) {
   const id = bot?.id
   const hostId = bot?.hostId
   const subscribe = useCallback(
@@ -47,19 +47,19 @@ export function useKeptBotChatTree(bot: Bot | null) {
     [id, hostId]
   )
   useEffect(() => {
-    if (!id || !hostId) {
+    if (id && hostId) {
+      chatTreeRead.request({ id, hostId })
+    }
+  }, [id, hostId])
+  useEffect(() => {
+    if (!folded || !id || !hostId) {
       return
     }
-    const ref = { id, hostId }
-    const key = botRefKey(ref)
-    if (chatTreeRead.snapshot(key) === null && !chatTreeRead.reading(key)) {
-      chatTreeRead.request(ref)
-    }
-    return onBotsChanged(() => chatTreeRead.request(ref), hostId, {
+    return onBotsChanged(() => chatTreeRead.request({ id, hostId }), hostId, {
       botId: id,
-      kinds: ['workspaceLinks']
+      kinds: ['workspaceLinks', 'chats']
     })
-  }, [id, hostId])
+  }, [folded, id, hostId])
   return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 

@@ -23,7 +23,7 @@ import {
 it('projects only the assigned folder instance and keeps a later assignment when the old chat unlinks', async () => {
   const first = 'design-notes'
   const second = 'release-notes'
-  const { runtime, profile, folderId } = await openAuthorityRuntime(
+  const { runtime, profile, folderId, groupId } = await openAuthorityRuntime(
     await authorityProfile([first, second], {
       recordFields: {
         [first]: { conversationName: 'Notebook' },
@@ -98,19 +98,28 @@ it('projects only the assigned folder instance and keeps a later assignment when
     instanceId: 'old-instance'
   })
   await readSharedBotChatTreeParts(runtime, { botId: other.id })
+  const parent = profile.createFolderWorkspace({ projectGroupId: groupId, name: 'Research' })
   const nested = nextNotice()
   const childKey = worktreeWorkspaceKey(workspaceId)
   profile.setFolderParentLineage(target, {
     childWorkspaceKey: childKey,
     childInstanceId: instanceId,
-    parentWorkspaceKey: folderWorkspaceKey(folderId),
-    parentInstanceId: folderId,
+    parentWorkspaceKey: folderWorkspaceKey(parent.id),
+    parentInstanceId: parent.id,
     origin: 'manual',
     capture: { source: 'manual-action', confidence: 'explicit' },
     createdAt: 1
   })
   expect(await read()).toEqual([])
   expect(await nested).toEqual([bot.id])
+  const archived = nextNotice()
+  profile.updateFolderWorkspace(parent.id, { isArchived: true })
+  expect(await read()).toEqual([{ chatId: first, workspaceId, instanceId }])
+  expect(await archived).toEqual([bot.id])
+  const restored = nextNotice()
+  profile.updateFolderWorkspace(parent.id, { isArchived: false })
+  expect(await read()).toEqual([])
+  expect(await restored).toEqual([bot.id])
   const released = nextNotice()
   profile.removeWorkspaceLineage((lineage) => lineage.childWorkspaceKey === childKey)
   expect(await released).toEqual([bot.id])

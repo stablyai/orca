@@ -1,9 +1,13 @@
 import type { BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
-import { worktreeWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 import { WORKSPACE_LINEAGE_DOMAINS } from '../persistence/profile-save-domains'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { isActiveFolderParent } from '../runtime/workspaces/catalog/local-project-workspace-roots'
 
-// Save notifications name lineage domains. Compare only the persisted edges of watched instances.
+// Compare the effective parent of the saved instance, including folders archived in place.
 function savedParent(store: RuntimeStore | null, id: string, instanceId: string) {
   const key = worktreeWorkspaceKey(id)
   const cross = store?.getCrossStoreWorkspaceLineage?.(key)
@@ -11,8 +15,15 @@ function savedParent(store: RuntimeStore | null, id: string, instanceId: string)
     return cross
   }
   const same = store?.getWorkspaceLineage?.(key)
-  if (same && (!same.childInstanceId || same.childInstanceId === instanceId)) {
-    return same
+  if (
+    same?.childWorkspaceKey === key &&
+    (!same.childInstanceId || same.childInstanceId === instanceId)
+  ) {
+    const parent = parseWorkspaceKey(same.parentWorkspaceKey)
+    return parent?.type === 'folder' &&
+      !isActiveFolderParent(store, parent.folderWorkspaceId, same.parentInstanceId)
+      ? undefined
+      : same
   }
   const legacy = store?.getWorktreeLineage?.(id)
   return legacy?.worktreeInstanceId === instanceId ? legacy : undefined
@@ -70,7 +81,13 @@ export function watchLinkedBotWorkspaces(
     if (removed) {
       changed(removed.hostId, removed.worktreeId, removed.previous.instanceId)
     }
-    if (domains && !WORKSPACE_LINEAGE_DOMAINS.some((domain) => domains.includes(domain))) {
+    const folderMayHaveChanged =
+      domains?.includes('folderWorkspaces') && !options?.preservesUnreadState
+    if (
+      domains &&
+      !folderMayHaveChanged &&
+      !WORKSPACE_LINEAGE_DOMAINS.some((domain) => domains.includes(domain))
+    ) {
       return
     }
     const affected = new Set<string>()

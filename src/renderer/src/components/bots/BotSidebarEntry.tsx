@@ -90,7 +90,7 @@ export function BotSidebarEntry({
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const tree = useBotOwnChatTree(botListsUnderRow({ folded, hostDown: offline }) ? bot : null)
-  const kept = useKeptBotChatTree(folded && !offline ? bot : null)
+  const kept = useKeptBotChatTree(offline ? null : bot, folded)
   const { workspaceChats } = tree
   const links = kept?.workspaceLinks ?? tree.workspaceLinks
   const catalog = useAppStore((s) => (links?.length ? selectWorktreesByRepo(s) : undefined))
@@ -190,7 +190,6 @@ export function BotSidebarEntry({
               }
         }
       />
-      {/* Folded, the bot reads nothing from its host. */}
       {!botListsUnderRow({ folded, hostDown: offline }) ? null : (
         <div
           className={cn(
