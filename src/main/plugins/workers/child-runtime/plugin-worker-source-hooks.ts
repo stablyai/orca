@@ -114,6 +114,28 @@ function realpathOrSelf(path: string): string {
   }
 }
 
+type BunPluginApi = {
+  plugin(definition: {
+    name: string
+    setup(build: {
+      onResolve(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void
+      onLoad(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void
+    }): void
+  }): void
+}
+
+function getBunPluginApi(): BunPluginApi | null {
+  const globalBun = 'Bun' in globalThis ? globalThis.Bun : undefined
+  if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
+    const pluginFn = globalBun.plugin
+    if (typeof pluginFn === 'function') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified globalThis.Bun.plugin is a function at runtime.
+      return globalBun as unknown as BunPluginApi
+    }
+  }
+  return null
+}
+
 /** Installs the hooks for this host process's one plugin; stack traces map back to `.ts` lines. */
 export function registerPluginWorkerSourceHooks(pluginRoot: string): void {
   if (typeof nodeModule.setSourceMapsSupport === 'function') {
@@ -121,5 +143,25 @@ export function registerPluginWorkerSourceHooks(pluginRoot: string): void {
   }
   if (typeof nodeModule.registerHooks === 'function') {
     nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot))
+    return
   }
+  const bunApi = getBunPluginApi()
+  if (!bunApi) {
+    return
+  }
+  bunApi.plugin({
+    name: 'orca-plugin-worker-source-hooks',
+    setup(build) {
+      build.onResolve({ filter: /^orca(\/|$)/ }, (args) => {
+        throw new Error(pluginWorkerOrcaImportMessage(args.path))
+      })
+      build.onLoad({ filter: /\.tsx$/ }, (args) => {
+        const error: NodeJS.ErrnoException = new Error(
+          `Unknown file extension ".tsx" for ${args.path}`
+        )
+        error.code = 'ERR_UNKNOWN_FILE_EXTENSION'
+        throw error
+      })
+    }
+  })
 }

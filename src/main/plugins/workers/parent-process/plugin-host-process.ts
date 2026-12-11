@@ -1,6 +1,6 @@
-import type { ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
@@ -24,7 +24,7 @@ import {
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
-import { spawnPluginHostChild } from './plugin-worker-env'
+import { pluginWorkerEnv, resolvePluginHostAotLaunch } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
@@ -50,7 +50,22 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
-  const child: ChildProcess = spawnPluginHostChild(entryPath)
+  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
+  const baseOpts = { cwd: dirname(process.execPath), stdio }
+  const aotLaunch = resolvePluginHostAotLaunch()
+  const child: ChildProcess = aotLaunch
+    ? spawn(aotLaunch.program, aotLaunch.args, {
+        ...baseOpts,
+        env: aotLaunch.env,
+        serialization: aotLaunch.serialization,
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      })
+    : fork(entryPath, [], {
+        ...baseOpts,
+        env: pluginWorkerEnv(),
+        serialization: 'advanced',
+        execArgv: ['--max-semi-space-size=4']
+      })
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
 

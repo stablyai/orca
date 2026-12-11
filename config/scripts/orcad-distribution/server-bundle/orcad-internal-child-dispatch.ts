@@ -31,9 +31,6 @@ export async function dispatchOrcadInternalMainChild(
     case 'plugin-host-entry':
       await import('../../../../src/main/plugins/workers/plugin-host-entry')
       break
-    case 'browser-extension-native-host-supervisor-entry':
-      await import('../../../../src/main/browser/extensions/native-messaging/browser-extension-native-host-supervisor-entry')
-      break
     case 'run-script': {
       const scriptPath = remainingArgs[0]
       if (!scriptPath) {

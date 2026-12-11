@@ -1,5 +1,3 @@
-import { fork, spawn, type ChildProcess } from 'node:child_process'
-import { dirname } from 'node:path'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -99,27 +97,24 @@ export function pluginWorkerEnv(): Record<string, string> {
   return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
 }
 
-export function spawnPluginHostChild(entryPath: string): ChildProcess {
-  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
+export function resolvePluginHostAotLaunch(): {
+  program: string
+  args: string[]
+  env: Record<string, string>
+  serialization: 'json' | 'advanced'
+} | null {
   const desktopAotRuntime = isBunAotExecutable() ? null : resolveDesktopBunAotRuntimePath()
-  const aotRuntime = isBunAotExecutable() ? process.execPath : desktopAotRuntime
-  const workerEnv = pluginWorkerEnv()
-  if (aotRuntime) {
-    deleteEnvKeys(workerEnv, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
-    return spawn(aotRuntime, buildOrcaInternalChildArgs('plugin-host-entry'), {
-      cwd: dirname(aotRuntime),
-      env: workerEnv,
-      // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
-      serialization: desktopAotRuntime ? 'json' : 'advanced',
-      stdio,
-      ...(process.platform === 'win32' ? { windowsHide: true } : {})
-    })
+  const program = isBunAotExecutable() ? process.execPath : desktopAotRuntime
+  if (!program) {
+    return null
   }
-  return fork(entryPath, [], {
-    cwd: dirname(process.execPath),
-    env: workerEnv,
-    serialization: 'advanced',
-    stdio,
-    execArgv: ['--max-semi-space-size=4']
-  })
+  const env = pluginWorkerEnv()
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  return {
+    program,
+    args: buildOrcaInternalChildArgs('plugin-host-entry'),
+    env,
+    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization: desktopAotRuntime ? 'json' : 'advanced'
+  }
 }

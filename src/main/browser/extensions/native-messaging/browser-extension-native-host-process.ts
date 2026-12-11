@@ -1,7 +1,4 @@
 import { dirname } from 'node:path'
-import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { PipedProcessSpec } from '@orca/process-host/process-spec'
@@ -83,32 +80,19 @@ export function startNativeHost(
   return new Promise((resolve, reject) => {
     let child: ChildProcessWithoutNullStreams
     const supervised = process.platform === 'win32'
-    const desktopAotRuntime = supervised ? resolveDesktopBunAotRuntimePath() : null
-    const supervisedEnv = { ...process.env }
-    if (desktopAotRuntime) {
-      deleteEnvKeys(supervisedEnv, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
-    } else {
-      supervisedEnv.ELECTRON_RUN_AS_NODE = '1'
-    }
     try {
       child = spawn(
         supervised
           ? {
-              program: desktopAotRuntime ?? process.execPath,
-              args: desktopAotRuntime
-                ? buildOrcaInternalChildArgs('browser-extension-native-host-supervisor-entry', [
-                    process.env.ELECTRON_RUN_AS_NODE ?? '',
-                    launch.program,
-                    ...launch.args
-                  ])
-                : [
-                    getForkedChildEntryPath('browser-extension-native-host-supervisor-entry.js'),
-                    process.env.ELECTRON_RUN_AS_NODE ?? '',
-                    launch.program,
-                    ...launch.args
-                  ],
+              program: process.execPath,
+              args: [
+                getForkedChildEntryPath('browser-extension-native-host-supervisor-entry.js'),
+                process.env.ELECTRON_RUN_AS_NODE ?? '',
+                launch.program,
+                ...launch.args
+              ],
               cwd: dirname(launch.program),
-              env: supervisedEnv,
+              env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
               stdio: ['pipe', 'pipe', 'pipe', 'ipc']
             }
           : {
