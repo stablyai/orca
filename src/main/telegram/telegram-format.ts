@@ -1,5 +1,9 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
-import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
+import {
+  readFencedCodeBlock,
+  readLinkDestination,
+  replaceInlineCodeSpans
+} from './telegram-markdown-code'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
@@ -24,14 +28,29 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = text.replace(/\[([^\]]+)\]\(([^)\s\uE000]+)\)/g, (_m, label: string, url: string) => {
-    if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${url})`
+  let linked = ''
+  let cursor = 0
+  for (const match of text.matchAll(/\[([^\]]+)\]\(/g)) {
+    const labelStart = match.index ?? 0
+    const destination = readLinkDestination(text, labelStart + match[0].length)
+    if (!destination) {
+      continue
     }
-    const idx = linkPlaceholders.length
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
-    return `\uE000LINK${idx}\uE001`
-  })
+    const label = match[1] ?? ''
+    let replacement: string
+    if (SAFE_LINK_PROTOCOL.test(destination.url)) {
+      const idx = linkPlaceholders.length
+      linkPlaceholders.push(
+        `<a href="${escapeAttr(destination.url)}">${formatInlineEmphasis(label)}</a>`
+      )
+      replacement = `\uE000LINK${idx}\uE001`
+    } else {
+      replacement = `${label} (${destination.url})`
+    }
+    linked += text.slice(cursor, labelStart) + replacement
+    cursor = destination.end
+  }
+  text = linked + text.slice(cursor)
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,

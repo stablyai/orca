@@ -176,3 +176,23 @@ describe('telegram-format', () => {
     expect(buildReplyDocumentSummary('a '.repeat(500), 100).length).toBeLessThanOrEqual(100)
   })
 })
+
+describe('telegram-format link destinations', () => {
+  it('keeps balanced parentheses inside a link destination', () => {
+    expect(
+      markdownToTelegramHtml('[function](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">function</a>.')
+  })
+
+  it('keeps backslash-escaped parentheses inside a link destination', () => {
+    expect(markdownToTelegramHtml('[x](https://example.com/a\\(b\\))')).toBe(
+      '<a href="https://example.com/a(b)">x</a>'
+    )
+  })
+
+  it('leaves an unclosed link destination as text', () => {
+    expect(markdownToTelegramHtml('[x](https://example.com/a(b')).toBe(
+      '[x](https://example.com/a(b'
+    )
+  })
+})

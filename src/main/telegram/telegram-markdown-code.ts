@@ -79,3 +79,38 @@ export function replaceInlineCodeSpans(raw: string, onCodeSpan: (code: string) =
   parts.push(raw.slice(textPos))
   return parts.join('')
 }
+
+/** Reads a link destination, keeping balanced and escaped parentheses; null leaves it as text. */
+export function readLinkDestination(
+  text: string,
+  start: number
+): { url: string; end: number } | null {
+  let url = ''
+  let depth = 0
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index] ?? ''
+    if (char === '\\' && index + 1 < text.length) {
+      const escaped = text[index + 1] ?? ''
+      url += escaped === '(' || escaped === ')' || escaped === '\\' ? escaped : char + escaped
+      index += 1
+      continue
+    }
+    // A code-span placeholder starts with U+E000, which cannot be part of a destination.
+    if (/\s/.test(char) || char.charCodeAt(0) === 0xe000) {
+      return null
+    }
+    if (char === '(') {
+      depth += 1
+      url += char
+      continue
+    }
+    if (char === ')') {
+      if (depth === 0) {
+        return url ? { url, end: index + 1 } : null
+      }
+      depth -= 1
+    }
+    url += char
+  }
+  return null
+}
