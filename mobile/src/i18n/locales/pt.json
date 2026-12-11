@@ -5829,7 +5829,7 @@
   "worktree": {
     "desktopWslHostNotice": {
       "yourComputer": "seu computador",
-      "distroHost": "distribuição WSL {{distro}}",
+      "distroHost": "WSL {{distro}}",
       "stopped": "Os projetos em {{host}} não estão disponíveis porque a distribuição está parada. Abra o Orca em {{computer}} para iniciá-la.",
       "updateNeeded": "Os projetos em {{host}} não estão disponíveis porque o servidor Orca precisa ser atualizado. Abra o Orca em {{computer}} para atualizá-lo.",
       "notConnected": "Os projetos em {{host}} não estão disponíveis porque {{computer}} não está conectado a esse host. Abra o Orca em {{computer}} para se conectar."
