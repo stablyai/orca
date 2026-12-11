@@ -66,6 +66,7 @@ describe('empty selector flags', () => {
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'repo', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['bot new-chat', 'bot', ['bot', 'new-chat'], []],
     ['bot memory forget', 'bot', ['bot', 'memory', 'forget'], [['fact', 'x']]],
     ['bot chats', 'bot', ['bot', 'chats'], []],
