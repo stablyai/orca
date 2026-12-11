@@ -1,164 +1,20 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
-import type { z } from 'zod'
 import {
   isBotGroupMemberSession,
   type BotGroupMessage,
-  type BotGroupSend,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
-import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
-import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  getAgentSessionAttachmentClaimer,
-  getAgentSessionAttachmentStore
-} from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { hasAttachmentStoreReference } from './bot-attachment-images'
-import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
+import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { requireStructuredHost } from './bot-chat-session'
-import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
-import { requireGroupBots } from './bot-group-membership'
-import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
-import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
+import { assertBotGroupRouterActive } from './bot-group-router-turn'
+import type { BotGroupRuntime } from './bot-group-runtime'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
-import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
-import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
-import { botGroupDisplayTarget } from './bot-group-display-placement'
-
-export type SendBotGroupMessageOptions = {
-  /** This host's own window sent: local dropped images are copied into the store. */
-  local?: boolean
-}
-
-export async function sendBotGroupMessage(
-  groups: BotGroupRuntime,
-  input: z.infer<typeof BotGroupSend>,
-  options: SendBotGroupMessageOptions = {}
-): Promise<BotGroupMessage> {
-  // The remote questions of a post stored by this call; a replayed send dispatches none.
-  let remoteBodies: Map<string, string> | null = null
-  const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
-    const existing = groups.store.message(input.messageId)
-    if (existing) {
-      if (
-        existing.groupId !== input.groupId ||
-        existing.threadId !== input.threadId ||
-        existing.text !== input.text ||
-        (existing.images?.length ?? 0) !== (input.images?.length ?? 0)
-      ) {
-        throw new BotFailureError('groupMessageIdReused')
-      }
-      botGroupDisplayTarget(groups.store, existing, input.displayPlacement)
-      return existing
-    }
-    const group = groups.store.room(input.groupId, input.threadId)
-    if (group.revision !== input.revision) {
-      throw new BotFailureError('groupChangedBeforeSend')
-    }
-    if (group.members.length === 0) {
-      throw new BotFailureError('groupEmptyBeforeSend')
-    }
-    botGroupDisplayTarget(
-      groups.store,
-      { id: input.messageId, groupId: input.groupId, threadId: input.threadId },
-      input.displayPlacement
-    )
-    const bots = requireGroupBots(
-      groups,
-      group.members.map((member) => member.botId)
-    )
-    const requestedImages = input.images ?? []
-    const audience = botGroupAudience(
-      stripSentImagePromptMarkers(input.text, requestedImages.length),
-      group,
-      bots
-    )
-    if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
-      await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    }
-    const images = await admitBotGroupMessageAttachments(
-      {
-        store: getAgentSessionAttachmentStore(),
-        local: options.local === true,
-        claim: getAgentSessionAttachmentClaimer(),
-        memberSessionIds: group.members.map((member) => member.sessionId)
-      },
-      input.text,
-      requestedImages
-    )
-    const { turns, contexts, history, completed } = await reserveGroupTurns(
-      groups,
-      group,
-      input.threadId,
-      bots,
-      audience
-    )
-    const remote = remoteAsksFor(
-      group,
-      audience,
-      history,
-      completed,
-      { id: input.messageId, text: input.text, images },
-      groups.store.get(group.id).name
-    )
-    const stored = groups.store.append(
-      {
-        id: input.messageId,
-        groupId: group.id,
-        ...(input.threadId ? { threadId: input.threadId } : {}),
-        author: { kind: 'owner' },
-        text: input.text,
-        ...(images.length > 0 ? { images } : {}),
-        createdAt: Date.now(),
-        ...(input.displayPlacement ? { displayPlacement: input.displayPlacement } : {}),
-        turns,
-        ...(remote ? { remoteAsks: remote.asks } : {})
-      },
-      contexts
-    )
-    groups.store.setLatest(
-      group.id,
-      { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
-      { post: stored.sequence }
-    )
-    if (input.threadId) {
-      titleThread(groups, input.threadId, stored)
-    }
-    remoteBodies = remote?.bodies ?? null
-    return stored
-  })
-  // Marks its asks in flight before any reader can see the post.
-  void deliverRemoteAsks(groups, message, remoteBodies)
-  groups.changed(message.groupId)
-  for (const turn of message.turns) {
-    void deliverTurn(groups, message, turn)
-  }
-  return message
-}
-
-/** A thread is named by its first post, cut to one line, unless its owner named it first. */
-function titleThread(groups: BotGroupRuntime, threadId: string, message: BotGroupMessage): void {
-  const group = groups.store.get(message.groupId)
-  if (group.threads?.find((thread) => thread.id === threadId)?.title) {
-    return
-  }
-  const title = cutBotGroupThreadTitle(botGroupMessageSummary(message))
-  const titled = {
-    ...group,
-    threads: group.threads?.map((thread) =>
-      thread.id === threadId ? { ...thread, title } : thread
-    )
-  }
-  groups.store.put(titled)
-  groups.named(titled)
-}
+import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 
 export function assertGroupQueuedMessageAllowed(
   groups: BotGroupRuntime,
@@ -166,6 +22,15 @@ export function assertGroupQueuedMessageAllowed(
   operationId: string
 ): void {
   if (!isBotGroupMemberSession(sessionId)) {
+    return
+  }
+  const routingId = groups.routing.messageId(operationId)
+  if (routingId) {
+    const routingMessage = groups.store.message(routingId)
+    if (!routingMessage) {
+      throw new BotFailureError('groupTurnInactive')
+    }
+    assertBotGroupRouterActive(groups, routingMessage, sessionId)
     return
   }
   const found = groupOperationTurn(groups, sessionId, operationId)

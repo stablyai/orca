@@ -282,7 +282,10 @@ export class BotGroupStore {
   }
 
   /** Stores a post with each turn's pending context, owed until native admission. */
-  append(message: Omit<BotGroupMessage, 'sequence'>, contexts = new Map<string, string>()) {
+  append(
+    message: Parameters<typeof appendBotGroupMessage>[0],
+    contexts = new Map<string, string>()
+  ) {
     return this.backend.appendBotGroupMessage(message, contexts)
   }
 

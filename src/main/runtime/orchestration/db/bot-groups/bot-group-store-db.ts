@@ -5,7 +5,10 @@ import {
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
-import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
+import {
+  keepBotGroupFieldTrigger,
+  withoutClearedRoster
+} from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import {
   appendBotGroupMessage,
@@ -16,9 +19,7 @@ import {
   getBotGroupPendingContext,
   getBotGroupRemoteAskMessage,
   getBotGroupWorkerOperation,
-  listBotGroupIdsWithUnreadRoomMail,
   listBotGroupMessages,
-  listBotGroupRemoteAnswerMessages,
   listBotGroupRoomMessages,
   listPendingBotGroupTurns,
   listUnreadBotGroupRoomMail,
@@ -28,7 +29,12 @@ import {
   updateBotGroupMessage,
   type BotGroupMessagesDbMethods
 } from './bot-group-messages-db'
-import { bindBotGroupPeerMail, getBotGroupPeerMailOperation } from './bot-group-peer-mail-db'
+import {
+  bindBotGroupPeerMail,
+  getBotGroupPeerMailOperation,
+  listBotGroupIdsWithUnreadRoomMail,
+  listBotGroupRemoteAnswerMessages
+} from './bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
@@ -44,21 +50,13 @@ export type BotGroupLatestOrder = { post: number } | { after: number; reply: num
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
+  ['bot_groups', 'autoRouting'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp'],
-  ['bot_group_messages', 'displayPlacement']
+  ['bot_group_messages', 'displayPlacement'],
+  ['bot_group_messages', 'routing']
 ] as const
-
-function keepFieldTrigger(table: string, field: string): string {
-  const path = `'$.${field}'`
-  const scope = field === 'mailFollowUp' ? "substr(NEW.id, 1, 5) = 'mail:' AND " : ''
-  return `CREATE TRIGGER IF NOT EXISTS ${table}_keep_${field} AFTER UPDATE OF record ON ${table}
-    WHEN ${scope}json_type(NEW.record, ${path}) IS NULL AND json_type(OLD.record, ${path}) IS NOT NULL
-    BEGIN
-      UPDATE ${table} SET record = json_set(record, ${path}, OLD.record -> ${path}) WHERE rowid = NEW.rowid;
-    END;`
-}
 
 function indexRemoteAsks(conn: OrchestrationDbConnection): boolean {
   conn.db.exec('SAVEPOINT bot_group_remote_asks')
@@ -113,6 +111,8 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE INDEX IF NOT EXISTS bot_group_messages_room ON bot_group_messages(group_id, sequence);
     CREATE INDEX IF NOT EXISTS bot_group_messages_thread
       ON bot_group_messages(group_id, coalesce(json_extract(record, '$.threadId'), ''), sequence);
+    CREATE INDEX IF NOT EXISTS bot_group_messages_unsettled_routing
+      ON bot_group_messages(group_id, sequence) WHERE json_extract(record, '$.routing.receipt.stage') <> 'done';
     CREATE TABLE IF NOT EXISTS bot_group_sidebar (group_id TEXT PRIMARY KEY, sidebar_order INTEGER, latest TEXT);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
@@ -120,7 +120,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
   ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
   for (const [table, field] of KEPT_FIELDS) {
-    this.db.exec(keepFieldTrigger(table, field))
+    this.db.exec(keepBotGroupFieldTrigger(table, field))
   }
   return indexRemoteAsks(this)
 }
@@ -209,11 +209,9 @@ export function setBotGroupLatest(
 }
 
 export function listLegacyBotGroups(this: OrchestrationDbConnection): LegacyBotGroup[] {
-  return readRecords(this).flatMap((record) =>
-    BotGroupSchema.safeParse(record).success
-      ? []
-      : (LegacyBotGroupSchema.safeParse(record).data ?? [])
-  )
+  return readRecords(this)
+    .filter((record) => !BotGroupSchema.safeParse(record).success)
+    .flatMap((record) => LegacyBotGroupSchema.safeParse(record).data ?? [])
 }
 
 export function getBotGroup(this: OrchestrationDbConnection, id: string): BotGroup {

@@ -24,6 +24,16 @@ export const BotGroupReplyMode = lazyZodSchema(() =>
   ])
 )
 
+export const BotGroupAutoRoutingSchema = lazyZodSchema(() =>
+  z.strictObject({
+    topicClassification: z.boolean(),
+    recipientSelection: z.boolean(),
+    routerBotId: z.string().min(1).optional()
+  })
+)
+
+export type BotGroupAutoRoutingConfig = z.infer<typeof BotGroupAutoRoutingSchema>
+
 /** A member's lifetime is its session: a bot that rejoins gets a new one. */
 export const BotGroupMemberSchema = lazyZodSchema(() =>
   z.object({
@@ -123,6 +133,7 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    autoRouting: BotGroupAutoRoutingSchema.optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

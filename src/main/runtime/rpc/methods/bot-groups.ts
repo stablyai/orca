@@ -24,6 +24,19 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   )
 }
 
+function isHumanGroupOwner({ caller, callerScope }: Pick<RpcContext, 'caller' | 'callerScope'>) {
+  return (
+    callerScope?.kind !== 'bot-share' &&
+    (caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && !caller.agent))
+  )
+}
+
+function assertAutoRoutingOwner(context: RpcContext, params: { autoRouting?: unknown }): void {
+  if (params.autoRouting !== undefined && !isHumanGroupOwner(context)) {
+    throw new Error('Only the room owner can change automatic routing.')
+  }
+}
+
 /** Bots on other computers join or leave only from this computer's own window. */
 function assertRemoteRosterCaller(
   context: Pick<RpcContext, 'caller' | 'runtime'>,
@@ -54,6 +67,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
+      assertAutoRoutingOwner(context, params)
       return { group: await runtimeBotGroups(context.runtime).create(params) }
     }
   }),
@@ -65,6 +79,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
+      assertAutoRoutingOwner(context, params)
       return { group: await runtimeBotGroups(context.runtime).update(params) }
     }
   }),
@@ -116,7 +131,8 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       return {
         message: await runtimeBotGroups(context.runtime).send(params, {
-          local: context.caller?.kind === 'desktop'
+          local: context.caller?.kind === 'desktop',
+          autoRoute: isHumanGroupOwner(context)
         })
       }
     }
@@ -126,10 +142,9 @@ export const BOT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotGroupReparent,
-    handler: async (params, { caller, callerScope, runtime }) => {
-      const isHumanOwner =
-        caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && !caller.agent)
-      if (!isHumanOwner || callerScope?.kind === 'bot-share') {
+    handler: async (params, context) => {
+      const { runtime } = context
+      if (!isHumanGroupOwner(context)) {
         throw new Error('Only the room owner can move group messages.')
       }
       runtime.bots.assertEnabled()

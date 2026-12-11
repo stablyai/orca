@@ -60,6 +60,7 @@ export type {
 } from './bot-group-schema'
 
 export type { BotGroupDisplayPlacement } from './bot-group-display-placement'
+export type { BotGroupAutoRoutingConfig } from './bot-group-record-schema'
 
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(

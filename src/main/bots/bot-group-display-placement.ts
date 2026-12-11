@@ -48,6 +48,14 @@ function assertNoDisplayCycle(
   }
 }
 
+export function validateBotGroupDisplayMove(
+  store: BotGroupStore,
+  message: BotGroupMessage,
+  placement: BotGroupDisplayPlacement
+): void {
+  assertNoDisplayCycle(store, message, botGroupDisplayTarget(store, message, placement))
+}
+
 export function reparentBotGroupMessage(
   groups: BotGroupRuntime,
   { groupId, threadId, messageId, displayPlacement }: z.infer<typeof BotGroupReparent>
@@ -59,8 +67,7 @@ export function reparentBotGroupMessage(
     if (!message || !sameBotGroupRoom(room, message)) {
       throw new Error('The message to move must exist in this room.')
     }
-    const target = botGroupDisplayTarget(groups.store, message, displayPlacement)
-    assertNoDisplayCycle(groups.store, message, target)
+    validateBotGroupDisplayMove(groups.store, message, displayPlacement)
     const current = message.displayPlacement
     if (
       (current?.kind === 'root' && displayPlacement.kind === 'root') ||

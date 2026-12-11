@@ -25,7 +25,7 @@ import { isRemoteServerUnreachable } from '../runtime/orchestration/federation/r
 type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 
 /** Asks whose mail is being handed to their computer now, by request id. */
-const sending = new Set<string>()
+const sending = new Map<string, Set<BotGroupRuntime>>()
 
 /** Whether this ask's mail is being handed over now; one stored as sending that is not may or may
  *  not have reached its computer. */
@@ -176,16 +176,22 @@ export async function deliverRemoteAsks(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   /** The words of each ask of a post this call stored; null for a replayed send. */
-  bodies: ReadonlyMap<string, string> | null
+  bodies: ReadonlyMap<string, string> | null,
+  options: { routed?: true } = {}
 ): Promise<void> {
   const asks = (message.remoteAsks ?? []).filter(
-    (ask) => ask.state === 'sending' && bodies?.has(ask.requestId) && !sending.has(ask.requestId)
+    (ask) =>
+      ask.state === 'sending' &&
+      bodies?.has(ask.requestId) &&
+      !sending.get(ask.requestId)?.has(groups)
   )
   if (asks.length === 0) {
     return
   }
   for (const ask of asks) {
-    sending.add(ask.requestId)
+    const attempts = sending.get(ask.requestId) ?? new Set<BotGroupRuntime>()
+    attempts.add(groups)
+    sending.set(ask.requestId, attempts)
   }
   try {
     const group = groups.store.get(message.groupId)
@@ -199,6 +205,10 @@ export async function deliverRemoteAsks(
           } catch (error) {
             const refused = refusedAsk(error)
             for (const ask of computerAsks) {
+              if (options.routed && !routedAskStillOwed(groups, message, ask)) {
+                await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                continue
+              }
               await settleAsk(groups, message, ask.requestId, { state: 'failed', ...refused })
             }
             return
@@ -240,10 +250,38 @@ export async function deliverRemoteAsks(
     )
   } finally {
     for (const ask of asks) {
-      sending.delete(ask.requestId)
+      const attempts = sending.get(ask.requestId)
+      attempts?.delete(groups)
+      if (!attempts?.size) {
+        sending.delete(ask.requestId)
+      }
     }
     groups.changed(message.groupId)
   }
+}
+
+function routedAskStillOwed(
+  groups: BotGroupRuntime,
+  message: BotGroupMessage,
+  ask: BotGroupRemoteAsk
+): boolean {
+  const current = groups.store
+    .message(message.id)
+    ?.remoteAsks?.find(({ requestId }) => requestId === ask.requestId)
+  return (
+    current?.state === 'sending' &&
+    !current.stopped &&
+    !current.reply &&
+    groups.runtime.bots.enabled() &&
+    groups.store
+      .room(message.groupId, message.threadId)
+      .remoteMembers?.some(
+        (member) =>
+          botGroupRemoteKey(member) === botGroupRemoteKey(ask) &&
+          member.chatSessionId === ask.chatSessionId &&
+          member.joinedAfter === ask.joinedAfter
+      ) === true
+  )
 }
 
 function refusedBeforeAdmission(error: unknown): boolean {

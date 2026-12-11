@@ -197,6 +197,14 @@ export function botGroupReplyDraft(
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
 export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
+  return botGroupAudiencePlan(text, group, bots).ids
+}
+
+export function botGroupAudiencePlan(
+  text: string,
+  group: Room,
+  bots: readonly Named[]
+): { ids: string[]; addressed: boolean } {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -206,13 +214,13 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
-    return targets
+    return { ids: targets, addressed: true }
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
-  return fallback
+  return { ids: fallback, addressed: false }
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the

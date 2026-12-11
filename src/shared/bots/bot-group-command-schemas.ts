@@ -6,6 +6,7 @@ import {
   BotGroupThreadName as ThreadName,
   BotGroupReplyMode
 } from './bot-group-schema'
+import { BotGroupAutoRoutingSchema } from './bot-group-record-schema'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotGroupDisplayPlacementSchema } from './bot-group-display-placement'
 
@@ -18,7 +19,8 @@ export const BotGroupCreate = lazyZodSchema(() =>
   z.object({
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
-    remoteBots: RemoteBots.optional()
+    remoteBots: RemoteBots.optional(),
+    autoRouting: BotGroupAutoRoutingSchema.optional()
   })
 )
 
@@ -52,7 +54,8 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    autoRouting: BotGroupAutoRoutingSchema.optional()
   })
 )
 
