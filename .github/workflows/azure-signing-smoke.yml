@@ -2,8 +2,12 @@ name: Azure Artifact Signing smoke
 
 # Manual-only workflow proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
 # - smoke: compiles and signs a throwaway C# exe.
-# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from a validated non-fork stablyai/orca PR commit
-#   in secretless jobs, publishes an immutable hash-bound approval dossier, and signs only those exact bytes in windows-signing.
+# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from a validated internal (non-fork)
+#   stablyai/orca PR commit (open or merged) in secretless read-only-cache jobs, publishes an immutable
+#   hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing reviewer approval.
+#   NOTE: open internal PR commits are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
+#   windows-signing reviewers MUST review the PR diff, PR merge state, source SHA, and per-file SHA-256 digests in
+#   the Approval Dossier step summary before approving deployment.
 on:
   workflow_dispatch:
     inputs:
@@ -462,11 +466,12 @@ jobs:
       source_sha: ${{ steps.validate.outputs.source_sha }}
       pr_number: ${{ steps.validate.outputs.pr_number }}
       pr_url: ${{ steps.validate.outputs.pr_url }}
+      pr_title: ${{ steps.validate.outputs.pr_title }}
       workflow_sha: ${{ steps.validate.outputs.workflow_sha }}
       arches_json: ${{ steps.validate.outputs.arches_json }}
       latest_shipped_version: ${{ steps.validate.outputs.latest_shipped_version }}
     steps:
-      - name: Validate source SHA, non-fork PR ancestry, run attempt, and version ladder
+      - name: Validate source SHA, exact open non-fork PR head targeting main, run attempt, and version ladder
         id: validate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -497,86 +502,100 @@ jobs:
           # Confirm commit exists in stablyai/orca.
           gh api "repos/stablyai/orca/commits/${SOURCE_SHA}" --jq '.sha' > /dev/null
 
-          # Verify source_sha is head of or ancestor of head of an open or merged non-fork PR in stablyai/orca.
-          PR_JSON="$(gh api --paginate "repos/stablyai/orca/commits/${SOURCE_SHA}/pulls")"
-          VERIFIED_PR="$(node -e '
-            const { execFileSync } = require("node:child_process");
+          # Stream paginated PR arrays with --slurp over stdin (avoiding E2BIG and concatenated-JSON bugs).
+          # Require source_sha to be EXACTLY the current head SHA of an OPEN non-fork PR targeting main.
+          VERIFIED_PR="$(gh api --paginate --slurp "repos/stablyai/orca/commits/${SOURCE_SHA}/pulls" | node -e '
+            const fs = require("node:fs");
             const sha = process.env.SOURCE_SHA;
-            const pulls = JSON.parse(process.argv[1]);
-            const candidates = pulls.filter((pr) =>
+            const pages = JSON.parse(fs.readFileSync(0, "utf8"));
+            const pulls = Array.isArray(pages) ? pages.flat() : [];
+            const match = pulls.find((pr) =>
               pr &&
+              pr.state === "open" &&
               pr.base?.repo?.full_name === "stablyai/orca" &&
+              pr.base?.ref === "main" &&
               pr.head?.repo?.full_name === "stablyai/orca" &&
-              (pr.state === "open" || pr.merged_at != null)
+              pr.head?.sha === sha
             );
-            for (const pr of candidates) {
-              const headSha = pr.head?.sha;
-              if (!/^[0-9a-f]{40}$/.test(headSha || "")) continue;
-              const cmpRaw = execFileSync("gh", ["api", `repos/stablyai/orca/compare/${sha}...${headSha}`], {
-                encoding: "utf8",
-                env: process.env,
-              });
-              const cmp = JSON.parse(cmpRaw);
-              if ((cmp.status === "identical" || cmp.status === "ahead") && cmp.merge_base_commit?.sha === sha) {
-                console.log(JSON.stringify({ number: pr.number, url: pr.html_url, headSha }));
-                process.exit(0);
-              }
+            if (!match) {
+              console.error(`Commit ${sha} is not the exact current head SHA of any open non-fork PR targeting main in stablyai/orca.`);
+              process.exit(1);
             }
-            console.error(`Commit ${sha} is not the head or ancestor of any open or merged non-fork PR in stablyai/orca.`);
-            process.exit(1);
-          ' "$PR_JSON")"
+            const safeTitle = String(match.title || "")
+              .replace(/[\r\n\t`]/g, " ")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 120);
+            console.log(JSON.stringify({ number: match.number, url: match.html_url, title: safeTitle }));
+          ')"
 
           PR_NUMBER="$(echo "$VERIFIED_PR" | jq -r '.number')"
           PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
+          PR_TITLE="$(echo "$VERIFIED_PR" | jq -r '.title')"
           if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
             echo "::error::Invalid verified PR number '$PR_NUMBER'."
             exit 1
           fi
 
-          # Preflight: ensure every planned e2etest version is strictly above all recent published releases.
-          RELEASES_JSON="$(gh api "repos/stablyai/orca/releases?per_page=25")"
-          LATEST_SHIPPED="$(node -e '
-            const releases = JSON.parse(process.argv[1]).filter((r) => !r.draft);
-            const parseCore = (v) => {
-              const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec((v || "").trim());
+          # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
+          LATEST_SHIPPED="$(gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
+            const fs = require("node:fs");
+            const tags = JSON.parse(fs.readFileSync(0, "utf8"));
+            const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+            const parseSemver = (v) => {
+              const m = SEMVER_RE.exec((v || "").trim());
               if (!m) return null;
-              return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] || "" };
+              return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
             };
+            const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
             const cmp = (a, b) => {
               for (const k of ["major", "minor", "patch"]) {
                 if (a[k] !== b[k]) return a[k] - b[k];
               }
-              if (a.pre === b.pre) return 0;
-              if (!a.pre) return 1;
-              if (!b.pre) return -1;
-              return a.pre.localeCompare(b.pre);
+              if (a.pre.length === 0 && b.pre.length === 0) return 0;
+              if (a.pre.length === 0) return 1;
+              if (b.pre.length === 0) return -1;
+              const len = Math.max(a.pre.length, b.pre.length);
+              for (let i = 0; i < len; i++) {
+                if (i >= a.pre.length) return -1;
+                if (i >= b.pre.length) return 1;
+                const ai = a.pre[i], bi = b.pre[i];
+                if (ai === bi) continue;
+                const an = isNum(ai), bn = isNum(bi);
+                if (an && bn) return Number(ai) - Number(bi);
+                if (an) return -1;
+                if (bn) return 1;
+                return ai < bi ? -1 : 1;
+              }
+              return 0;
             };
             const planned = ["1.4.900+e2etest", "1.4.901-rc.1+e2etest", "1.4.901+e2etest", "1.4.903+e2etest"];
             let highest = null;
             let highestTag = "0.0.0";
-            for (const rel of releases) {
-              const p = parseCore(rel.tag_name);
+            for (const tag of tags) {
+              const p = parseSemver(tag);
               if (!p) continue;
               if (!highest || cmp(p, highest) > 0) {
                 highest = p;
-                highestTag = rel.tag_name;
+                highestTag = tag;
               }
               for (const tv of planned) {
-                const tp = parseCore(tv);
+                const tp = parseSemver(tv);
                 if (cmp(tp, p) <= 0) {
-                  console.error(`Planned test version ${tv} is not strictly greater than shipped release ${rel.tag_name}.`);
+                  console.error(`Planned test version ${tv} is not strictly greater than shipped release ${tag}.`);
                   process.exit(1);
                 }
               }
             }
             console.log(highestTag);
-          ' "$RELEASES_JSON")"
+          ')"
 
-          echo "Verified source_sha=$SOURCE_SHA via stablyai/orca#$PR_NUMBER ($PR_URL); highest shipped release=$LATEST_SHIPPED"
+          echo "Verified source_sha=$SOURCE_SHA via open main-targeted PR stablyai/orca#$PR_NUMBER ($PR_TITLE); highest shipped release=$LATEST_SHIPPED"
           {
             echo "source_sha=$SOURCE_SHA"
             echo "pr_number=$PR_NUMBER"
             echo "pr_url=$PR_URL"
+            echo "pr_title=$PR_TITLE"
             echo "workflow_sha=$WORKFLOW_SHA"
             echo "arches_json=$ARCHES_JSON"
             echo "latest_shipped_version=$LATEST_SHIPPED"
@@ -640,21 +659,7 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
-      - name: Resolve electron-builder download versions
-        id: eb-versions
-        shell: bash
-        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
-
-      - name: Cache electron-builder downloads
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: electron-builder-${{ matrix.arch == 'arm64' && 'win-arm64' || 'win' }}-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-${{ matrix.arch == 'arm64' && 'win-arm64' || 'win' }}-
-
+      # No actions/cache restore or save: keep PR builds completely isolated from main release caches.
       - name: Install dependencies (Windows)
         uses: nick-fields/retry@v4
         with:
@@ -671,11 +676,12 @@ jobs:
           fi
           pnpm run --if-present build:packages
 
-      - name: Prepare Windows Electron native runtime
-        uses: ./.github/actions/prepare-native-runtime
-        with:
-          native-runtime: electron
-          node-version: ${{ steps.setup-node.outputs.node-version }}
+      - name: Prepare Windows Electron native runtime (no shared cache)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install mobile dependencies
         uses: ./.github/actions/install-mobile-dependencies
@@ -721,6 +727,9 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
 
+          # Intentionally do NOT override win.signtoolOptions.publisherName here: source_sha itself
+          # must configure the dual bridge publisherName list (e.g. PR #63803) so the audit proves
+          # the target commit's real config rather than faking it in the wrapper.
           $wrapperConfig = Join-Path $env:RUNNER_TEMP 'e2etest-builder.config.cjs'
           @'
           const base = require(process.env.ORCA_BASE_EB_CONFIG);
@@ -750,12 +759,17 @@ jobs:
           @'
           const crypto = require('node:crypto');
           const fs = require('node:fs');
+          const { createRequire } = require('node:module');
           const path = require('node:path');
           const { execFileSync } = require('node:child_process');
-          const yaml = require('js-yaml');
+          const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
+          const { parse: parseYaml } = wsRequire('yaml');
 
           const [exePath, manifestPath, expectedArch, expectedVersion, expectedExeName] = process.argv.slice(2);
-          const sevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
+          const systemSevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
+          const sevenZip = fs.existsSync(systemSevenZip)
+            ? systemSevenZip
+            : execFileSync(process.execPath, [path.join(process.cwd(), 'config/scripts/archives/seven-zip/resolve-7za-path.mjs')], { encoding: 'utf8' }).trim();
           const tmpDir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'e2e-audit-'));
 
           function extractFile(innerPath) {
@@ -862,8 +876,8 @@ jobs:
               throw new Error(`Unpacked package.json version mismatch: got '${unpackedPkg.version}', expected '${expectedVersion}'`);
             }
 
-            // 3. Inspect app-update.yml with real YAML parser.
-            const appUpdate = yaml.load(fs.readFileSync(extractFile('resources/app-update.yml'), 'utf8'));
+            // 3. Inspect app-update.yml with declared workspace yaml parser.
+            const appUpdate = parseYaml(fs.readFileSync(extractFile('resources/app-update.yml'), 'utf8'));
             const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
             if (appUpdate?.provider !== 'github' || appUpdate?.owner !== 'stablyai' || appUpdate?.repo !== 'orca') {
               throw new Error(`app-update.yml unexpected publish target: ${JSON.stringify(appUpdate)}`);
@@ -872,7 +886,7 @@ jobs:
               throw new Error(`app-update.yml arm64 channel mismatch: got '${appUpdate?.channel}', expected 'latest-arm64'`);
             }
             if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
-              throw new Error(`app-update.yml publisherName mismatch: got ${JSON.stringify(appUpdate?.publisherName)}`);
+              throw new Error(`app-update.yml publisherName mismatch (source_sha must include the bridge dual-publisher config): got ${JSON.stringify(appUpdate?.publisherName)}`);
             }
 
             // 4. Inspect Orca.exe PE machine architecture.
@@ -884,7 +898,7 @@ jobs:
             }
 
             // 5. Validate emitted updater YAML with real YAML semantics.
-            const mf = yaml.load(fs.readFileSync(manifestPath, 'utf8'));
+            const mf = parseYaml(fs.readFileSync(manifestPath, 'utf8'));
             if (!mf || typeof mf !== 'object') throw new Error('Manifest is not a YAML object');
             if ('packages' in mf) throw new Error('Manifest must not contain packages');
             if (mf.version !== expectedVersion) throw new Error(`Manifest version '${mf.version}' !== '${expectedVersion}'`);
@@ -1110,7 +1124,8 @@ jobs:
           name: e2etest-unsigned-bundle-${{ github.run_id }}
           path: ${{ runner.temp }}/e2etest-bundle
           compression-level: 0
-          retention-days: 3
+          # Match the 30-day GitHub Actions environment approval window so valid approvals never hit an expired bundle.
+          retention-days: 30
           if-no-files-found: error
           overwrite: false
 
@@ -1120,6 +1135,7 @@ jobs:
           BUNDLE_ARTIFACT_ID: ${{ steps.upload-bundle.outputs.artifact-id }}
           DIGESTS_SHA256: ${{ steps.hash-bundle.outputs.digests_sha256 }}
           PR_URL: ${{ needs.preflight-e2etest.outputs.pr_url }}
+          PR_TITLE: ${{ needs.preflight-e2etest.outputs.pr_title }}
           LATEST_SHIPPED: ${{ needs.preflight-e2etest.outputs.latest_shipped_version }}
         run: |
           node -e '
@@ -1128,9 +1144,14 @@ jobs:
             const lines = [
               "### Azure Artifact Signing — e2etest Approval Dossier",
               "",
+              "> **Reviewer checklist before approving `windows-signing`:**",
+              "> 1. Verify the open main-targeted PR number, title, and exact `source_sha` diff in `stablyai/orca`.",
+              "> 2. Confirm all versions carry `+e2etest` and are strictly above `" + process.env.LATEST_SHIPPED + "`.",
+              "> 3. Confirm the immutable bundle artifact ID and `manifest-digests.json` SHA-256 below match the run being approved.",
+              "",
               `- **Workflow SHA (main)**: \`${doc.workflowSha}\``,
               `- **Source SHA**: \`${doc.sourceSha}\``,
-              `- **Verified non-fork PR**: [#${doc.prNumber}](${process.env.PR_URL})`,
+              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${process.env.PR_TITLE}`,
               `- **Run ID / Attempt**: \`${doc.runId}\` / \`${doc.runAttempt}\``,
               `- **Immutable Bundle Artifact ID**: \`${process.env.BUNDLE_ARTIFACT_ID}\``,
               `- **manifest-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
@@ -1484,6 +1505,14 @@ jobs:
               const expectedMachine = meta.arch === 'arm64' ? 0xaa64 : 0x8664;
               if (machine !== expectedMachine) {
                 throw new Error(`${rel}: Orca.exe PE arch 0x${machine.toString(16)} !== 0x${expectedMachine.toString(16)}`);
+              }
+              const trademarks = execFileSync(
+                'powershell.exe',
+                ['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:CHK_ORCA).VersionInfo.LegalTrademarks'],
+                { encoding: 'utf8', env: { ...process.env, CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
+              ).trim();
+              if (!trademarks.includes('E2E TEST BUILD')) {
+                throw new Error(`${rel}: extracted Orca.exe missing E2E TEST BUILD LegalTrademarks (got '${trademarks}')`);
               }
             } finally {
               fs.rmSync(tmpDir, { recursive: true, force: true });
