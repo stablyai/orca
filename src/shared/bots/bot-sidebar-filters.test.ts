@@ -133,7 +133,7 @@ describe('Bot options saved and relayed values', () => {
     const reread = sortBotsBySidebarOrder(saved.map((id) => ({ id, sidebarOrder: byId.get(id) })))
     // Unpinned and shown again, q, h and a list where they were; only n moved.
     expect(reread.map(({ id }) => id)).toEqual(['n', 'q', 'h', 'e', 'p', 'a'])
-    // A row that left or joined during the drag makes the drop stale: nothing is saved.
+    // A drop that doesn't order exactly the rows that drag now is stale: nothing is saved.
     expect(botSidebarManualDropOrders(saved, drags, ['n', 'e'])).toBeNull()
     expect(botSidebarManualDropOrders(saved, drags, ['n', undefined, 'e', 'p'])).toBeNull()
     expect(botSidebarManualDropOrders(saved, drags, ['n', 'e', 'gone'])).toBeNull()

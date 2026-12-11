@@ -57,8 +57,8 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
 
 /** A Manual drop's saved orders, for every row in the saved order: each row that doesn't drag (pinned or
  *  filtered out) keeps its slot and the dropped rows fill the others in turn, so a row unpinned or shown
- *  again later is back in its own place. Null when the dragged rows changed during the drag, so a stale
- *  drop saves nothing. */
+ *  again later is back in its own place. Null unless the drop orders exactly the rows that drag now, so a
+ *  stale drop saves nothing. */
 export function botSidebarManualDropOrders(
   savedIds: readonly string[],
   dragIds: readonly string[],
