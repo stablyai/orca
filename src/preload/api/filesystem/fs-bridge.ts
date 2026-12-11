@@ -62,6 +62,7 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    notebookLimit?: boolean
   }): Promise<{
     content: string
     isBinary: boolean

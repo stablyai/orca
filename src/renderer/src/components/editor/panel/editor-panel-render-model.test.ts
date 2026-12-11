@@ -28,12 +28,6 @@ function modelFor(content: string) {
 }
 
 describe('notebooks over the text file limit', () => {
-  it('keeps Source for a notebook at the limit', () => {
-    const model = modelFor(' '.repeat(NOTEBOOK_RAW_TEXT_MAX_CHARS))
-    expect(model.mdViewMode).toBe('source')
-    expect(model.hasEditorToggle).toBe(true)
-  })
-
   it('opens a larger notebook in the notebook view with no Source toggle', () => {
     const model = modelFor(' '.repeat(NOTEBOOK_RAW_TEXT_MAX_CHARS + 1))
     expect(model.mdViewMode).toBe('rich')

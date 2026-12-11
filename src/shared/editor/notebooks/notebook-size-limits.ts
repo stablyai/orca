@@ -1,16 +1,6 @@
-// Why: outputs push notebooks past the text limit; only the notebook view, which bounds its drawing, reads them.
+// Why: outputs push notebooks past the text limit; only the notebook view, which bounds its drawing, opts in.
 export const MAX_NOTEBOOK_FILE_BYTES = 128 * 1024 * 1024
 
-/** The text file limit: raw-text views (Source, read-only tabs, text plugin editors) stop here. */
+/** 50 Mi UTF-16 characters, not bytes: where raw-text views of a notebook (Source, text plugin
+ *  editors, conflict review) stop. A file of 50 MiB or less never holds more characters than that. */
 export const NOTEBOOK_RAW_TEXT_MAX_CHARS = 50 * 1024 * 1024
-
-/** A read-only tab shows raw text, so it refuses a notebook read past the text file limit. */
-export function assertRawTextFits(
-  file: { content: string; isBinary: boolean },
-  readOnly: boolean | undefined
-): void {
-  if (readOnly && !file.isBinary && file.content.length > NOTEBOOK_RAW_TEXT_MAX_CHARS) {
-    const mb = (file.content.length / 1024 / 1024).toFixed(1)
-    throw new Error(`File too large: ${mb}MB exceeds 50MB limit`)
-  }
-}

@@ -35,6 +35,8 @@ export type RuntimeFileReadArgs = {
   pageOversizedBinary?: boolean
   /** A user act (open, expand, Retry); may start a stopped WSL distro. Local reads only. */
   wakeWslDistro?: boolean
+  /** The editor's notebook view: a local .ipynb may read past the text limit. Local reads only. */
+  notebookLimit?: boolean
 }
 
 export type RuntimeFileOperationArgs = {
