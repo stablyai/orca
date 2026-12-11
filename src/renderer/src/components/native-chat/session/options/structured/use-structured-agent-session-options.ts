@@ -8,7 +8,10 @@ import type { StructuredAgentSessionOptionsArgs } from './structured-agent-sessi
 import { toast } from 'sonner'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
-import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type {
+  SessionOptionSetScope,
+  SessionOptionsSurface
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
   structuredAgentSessionOptionSnapshot
@@ -128,8 +131,12 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       isCurrentContext,
       ...(!transportEnabled || fence === null
         ? {
-            hold: (id: string, encoded: string, view: typeof optionState) =>
-              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
+            hold: (
+              id: string,
+              encoded: string,
+              view: typeof optionState,
+              scope?: SessionOptionSetScope
+            ) => holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view, scope)
           }
         : {}),
       flush: () => {
@@ -155,8 +162,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   useNativeChatPaneLifetimeEffect(useCallback(() => () => writer.detach(), [writer]))
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
-    async (id: string, value: string | boolean) => {
-      await setStructuredOption(id, value)
+    async (id: string, value: string | boolean, scope?: SessionOptionSetScope) => {
+      await setStructuredOption(id, value, scope)
       return {
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(
@@ -178,6 +185,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const cliUpdatePhase = cliUpdateRunPhase === 'queued' ? 'running' : cliUpdateRunPhase
   const startCliUpdate = cliUpdate?.start
   const openCliUpdateFailure = cliUpdate?.openFailure
+  const modelIsThisChatOnly = controller.thisChatOnlyModel()
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
@@ -195,12 +203,15 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
           }
         : {}),
       admits: writer.admits,
+      setsThisChatOnly: true,
+      modelIsThisChatOnly,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
     [
       setOption,
+      modelIsThisChatOnly,
       optionSnapshot,
       demandModelCatalog,
       writer,

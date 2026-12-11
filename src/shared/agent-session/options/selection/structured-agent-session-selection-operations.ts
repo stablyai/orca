@@ -5,6 +5,7 @@ import {
 import { decodeStructuredAgentSessionOptionValue } from './structured-agent-session-option-codec'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../native-chat/input/native-chat-session-options'
 import type { AgentSessionWriteFailure } from '../../failures/agent-session-write-failure'
+import { createStructuredSessionChatOnlyModel } from './structured-session-chat-only-model'
 
 export type SelectionOutcome =
   | { kind: 'accepted'; options: Readonly<Record<string, string>> }
@@ -59,6 +60,11 @@ export function createStructuredSessionSelectionController(
       listener()
     }
   }
+  const chatOnlyModel = createStructuredSessionChatOnlyModel((model) => {
+    adopted = sequence
+    notify()
+    remember([{ modelId: model, optionId: 'model', value: model }])
+  })
   const settle = (operation: SelectionOperation, outcome: SelectionOutcome): void => {
     if (operation.outcome) {
       return
@@ -81,6 +87,7 @@ export function createStructuredSessionSelectionController(
     operation.previousPending = undefined
     operation.nextPending = undefined
     operation.resolve(outcome)
+    chatOnlyModel.settled(operation, outcome)
     if (outcome.kind === 'accepted' || outcome.kind === 'unknown') {
       terminal.add(operation.identity)
       terminalRevision = revision + 1
@@ -101,7 +108,9 @@ export function createStructuredSessionSelectionController(
       ) {
         remembered.set(key, operation.identity)
         const adopt = adopted <= operation.identity
-        adopted = Math.max(adopted, operation.identity)
+        if (operation.adoptsModel !== false) {
+          adopted = Math.max(adopted, operation.identity)
+        }
         try {
           remember([
             {
@@ -186,16 +195,18 @@ export function createStructuredSessionSelectionController(
       const result = new Promise<SelectionOutcome>((resolveResult) => {
         resolve = resolveResult
       })
+      const keepsModel = adoptsModel === false || (key !== 'model' && chatOnlyModel.active())
       const operation: SelectionOperation = {
         identity: ++sequence,
         key,
         value,
         model: key === 'model' ? value : model,
-        ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
+        ...(keepsModel ? { adoptsModel: false as const } : {}),
         transmitted: false,
         result,
         resolve
       }
+      chatOnlyModel.issued(operation)
       operation.previousPending = pendingTail
       if (pendingTail) {
         pendingTail.nextPending = operation
@@ -217,6 +228,11 @@ export function createStructuredSessionSelectionController(
       )
     },
     current: (key: string) => operations.get(latest.get(key) ?? -1),
+    /** True while this chat runs, or is switching to, a model picked for this chat only. */
+    thisChatOnlyModel: chatOnlyModel.active,
+    /** Once the chat runs that model, makes it the new-chat model too without asking the agent to
+     * switch again. False while the switch is unanswered: the caller sends a plain pick instead. */
+    adoptThisChatOnlyModel: chatOnlyModel.adopt,
     transmit,
     pending(): SelectionOperation[] {
       return [...operations.values()].filter((op) => !op.outcome)
@@ -284,6 +300,7 @@ export function createStructuredSessionSelectionController(
       operations.clear()
       latest.clear()
       remembered.clear()
+      chatOnlyModel.clear()
       terminal.clear()
       pendingCounts.clear()
       notify()

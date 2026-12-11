@@ -5,6 +5,7 @@ import { acceptedStructuredSessionSelectionOutcome } from '../../../../../shared
 import { structuredSessionSelectionController } from '../options/structured-agent-session-selection-controller'
 import { structuredAgentSessionOptionPicks } from '../../../../../shared/agent-session/options/structured-agent-session-options'
 import type { StructuredAgentSessionOptionState } from '../../../../../shared/agent-session/options/structured-agent-session-options'
+import type { SessionOptionSetScope } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -92,7 +93,8 @@ export function holdStructuredAgentSessionLaunchOption(
   id: string,
   encoded: string,
   /** The picker's list, under which a model pick keeps only the held values the model offers. */
-  picker?: StructuredAgentSessionOptionState
+  picker?: StructuredAgentSessionOptionState,
+  scope?: SessionOptionSetScope
 ): Promise<SelectionOutcome> | null {
   const state = getStructuredLaunchStateBySessionId(sessionId)
   if (!state || state.cancelled || state.callers.outcome === 'published') {
@@ -116,7 +118,7 @@ export function holdStructuredAgentSessionLaunchOption(
     model,
     undefined,
     undefined,
-    pick?.adoptModelAsLaunchDefault === false ? false : undefined
+    scope?.thisChatOnly || pick?.adoptModelAsLaunchDefault === false ? false : undefined
   )
   const receipt = receipts.get(state)
   if (receipt) {

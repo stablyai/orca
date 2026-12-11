@@ -22741,6 +22741,8 @@
         "chooseInAgentPicker": "Choose in agent picker…",
         "searchModels": "Search models…",
         "noModelsMatch": "No models match your search.",
+        "thisChatOnlyHint": "{{modifier}}+Enter or {{modifier}}+click: this chat only",
+        "thisChatOnlyKeyHint": "Alt+Enter: this chat only",
         "noEffortLevels": "No effort levels",
         "notSet": "Not set",
         "toggleOption": "Toggle {{value0}}",

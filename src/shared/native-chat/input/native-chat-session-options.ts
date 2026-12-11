@@ -103,6 +103,12 @@ export type SessionOptionSetResult = {
   snapshot: SessionOptionDescriptor[]
 }
 
+export type SessionOptionSetScope = {
+  /** True changes this chat only: new chats keep the model they would have started with.
+   * False on this chat's this-chat-only model makes that model the new-chat model too. */
+  thisChatOnly?: boolean
+}
+
 export type PersistedNativeChatSessionOptions = Partial<
   Record<
     string,
@@ -148,8 +154,16 @@ export type SessionOptionsSurface = {
   /** Live local admission for a structured action, before consuming its composer trigger. */
   admits?: (id: string, value: SessionOptionValue) => boolean
   getSnapshot(): SessionOptionDescriptor[]
+  /** True when a model pick can apply to this chat only; see `SessionOptionSetScope`. */
+  setsThisChatOnly?: boolean
+  /** True while this chat runs a model picked for this chat only. */
+  modelIsThisChatOnly?: boolean
   /** Apply an absolute target; known flip-only options use their tracked baseline. */
-  setOption(id: string, value: SessionOptionValue): Promise<SessionOptionSetResult>
+  setOption(
+    id: string,
+    value: SessionOptionValue,
+    scope?: SessionOptionSetScope
+  ): Promise<SessionOptionSetResult>
   /** Invoke the value-less action exposed by the current descriptor. */
   invokeAction(id: string): Promise<SessionOptionSetResult>
   subscribe(listener: (snapshot: SessionOptionDescriptor[]) => void): () => void
