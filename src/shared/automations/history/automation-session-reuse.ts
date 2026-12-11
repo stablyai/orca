@@ -86,6 +86,7 @@ type ReusePaneStatus = {
   agentType?: AgentType
   workingMode?: AgentWorkingMode
   mainAgent?: Pick<AgentMainAgentStatus, 'state'>
+  claudeTaskWakeupPending?: string
 }
 
 function isIdleAgentOf(status: ReusePaneStatus, agentId: TuiAgent): boolean {

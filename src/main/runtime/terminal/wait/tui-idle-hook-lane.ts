@@ -103,10 +103,7 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     hookAuthority(read.agent) === 'turn-end' &&
     Date.now() < finalFrameAt &&
     read.tailIncludes?.(CODEX_PROPOSED_PLAN_HEADER) === true
-  const backgroundHold =
-    read.agent === 'claude' &&
-    row.claudeTaskWakeupPending === undefined &&
-    isLeadDoneUnderMonitoring(row)
+  const backgroundHold = read.agent === 'claude' && isLeadDoneUnderMonitoring(row)
   return {
     state,
     ...(taskWakeupPending ? { taskWakeupPending: true as const } : {}),
@@ -126,7 +123,6 @@ function readClaudeBackgroundHoldRow(read: TuiIdleHookTurnRead): AgentStatusIpcP
   const row = selectFreshExplicitAgentStatusRow(read, { ignoreStaleness: true })
   // An aged row must still be this launch's, on this host connection.
   return row &&
-    row.claudeTaskWakeupPending === undefined &&
     isLeadDoneUnderMonitoring(row) &&
     terminalHostConnectionMatches(row.connectionId, read.connectionId ?? null, read.wslDistro) &&
     (!read.launchToken || row.launchToken === read.launchToken)

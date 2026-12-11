@@ -42,7 +42,7 @@ export type AgentTurnStatusRow = Pick<
   AgentStatusIpcPayload,
   'state' | 'stateStartedAt' | 'sessionBoundary' | 'providerSessionOnly' | 'interrupted'
 > &
-  Partial<Pick<AgentStatusIpcPayload, 'workingMode' | 'mainAgent'>>
+  Partial<Pick<AgentStatusIpcPayload, 'workingMode' | 'mainAgent' | 'claudeTaskWakeupPending'>>
 
 export type IdleAgentTurnEvidence = {
   rows: readonly AgentTurnStatusRow[]
@@ -83,15 +83,17 @@ export function findMissingCommandLine(
   )
 }
 
-/** When the agent reported its turn ended, background shells it left running included; a connect-time `done` reports no turn. */
+/** The row reports a finished turn: done, or held only by background shells with no wake-up owed. */
+export function isTurnFinishedRow(row: AgentTurnStatusRow): boolean {
+  return row.state === 'done' || isLeadDoneUnderMonitoring(row)
+}
+
+/** When the agent reported its turn ended; a connect-time `done` reports no turn. */
 export function turnDoneAt(row: AgentTurnStatusRow): number | undefined {
-  if (row.providerSessionOnly || row.sessionBoundary) {
+  if (row.providerSessionOnly || row.sessionBoundary || !isTurnFinishedRow(row)) {
     return undefined
   }
-  if (row.state === 'done') {
-    return row.stateStartedAt
-  }
-  return isLeadDoneUnderMonitoring(row) ? row.mainAgent?.stateStartedAt : undefined
+  return row.state === 'done' ? row.stateStartedAt : row.mainAgent?.stateStartedAt
 }
 
 /** A held row keeps the lead's cancellation only on its outcome; `interrupted` rides done rows alone. */

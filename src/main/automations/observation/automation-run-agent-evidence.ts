@@ -1,7 +1,6 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { mainAgentDoneAt } from '../../../shared/agent-status/lifecycle/main-agent-status'
-import { isLeadDoneUnderMonitoring } from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import {
   describeTerminalExitCause,
   type TerminalExitCause
@@ -12,6 +11,7 @@ import {
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import {
   isTurnDoneSince,
+  isTurnFinishedRow,
   judgeIdleAgentTurn,
   turnDoneAt,
   turnInterrupted,
@@ -85,7 +85,7 @@ export function judgeHeldRunTurn(
   ).filter((row) => !row.providerSessionOnly)
   const done = rows.filter((row) => isTurnDoneSince(row, sentAt))
   if (
-    !rows.every((row) => row.state === 'done' || isLeadDoneUnderMonitoring(row)) ||
+    !rows.every(isTurnFinishedRow) ||
     !done.some((row) => now - (turnDoneAt(row) ?? now) >= heldForMs)
   ) {
     return null

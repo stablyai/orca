@@ -60,7 +60,7 @@ describe('automation terminal reuse of a pane its last run left watching', () =>
     ).toBe('session')
   })
 
-  it('never reuses a pane whose agent or subagent is still working', () => {
+  it('never reuses a pane whose agent is working or about to wake', () => {
     expect(
       reuse('repo::C:/app', 'repo::C:/app', {
         state: 'working',
@@ -74,6 +74,15 @@ describe('automation terminal reuse of a pane its last run left watching', () =>
         state: 'working',
         agentType: 'claude',
         mainAgent: { ...lead, state: 'done' }
+      })
+    ).toBeNull()
+    expect(
+      reuse('repo::C:/app', 'repo::C:/app', {
+        state: 'working',
+        workingMode: 'monitoring',
+        agentType: 'claude',
+        mainAgent: { ...lead, state: 'done' },
+        claudeTaskWakeupPending: 'notification'
       })
     ).toBeNull()
   })

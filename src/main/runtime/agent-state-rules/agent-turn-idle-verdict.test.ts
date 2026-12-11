@@ -132,34 +132,28 @@ describe('a turn whose agent left background shells running', () => {
       { rows: [row], sentAt: SENT_AT, tail: [], readAgentCommands: () => ['claude'] },
       SENT_AT + 1
     )
+  const lead = { state: 'done' as const, stateStartedAt: SENT_AT + 1 }
+  const held = {
+    state: 'working' as const,
+    workingMode: 'monitoring' as const,
+    stateStartedAt: SENT_AT - 5,
+    mainAgent: lead
+  }
 
-  it('completes once the lead is done and only a watch holds the row working', () => {
-    const held = {
-      state: 'working' as const,
-      workingMode: 'monitoring' as const,
-      stateStartedAt: SENT_AT - 5
-    }
-    expect(judge({ ...held, mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1 } })).toEqual({
-      kind: 'completed',
-      interrupted: false
-    })
+  it('completes once the lead is done and only background shells hold the row', () => {
+    expect(judge(held)).toEqual({ kind: 'completed', interrupted: false })
     // A held row carries the lead's cancellation only on its outcome.
-    expect(
-      judge({
-        ...held,
-        mainAgent: { state: 'done', outcome: 'cancellation', stateStartedAt: SENT_AT + 1 }
-      })
-    ).toEqual({ kind: 'completed', interrupted: true })
-    // A watch left by an earlier turn does not finish this one.
-    expect(judge({ ...held, mainAgent: { state: 'done', stateStartedAt: SENT_AT - 1 } })).toEqual({
+    expect(judge({ ...held, mainAgent: { ...lead, outcome: 'cancellation' } })).toEqual({
+      kind: 'completed',
+      interrupted: true
+    })
+  })
+
+  it('waits while a wake-up is owed or the hold is an earlier turn', () => {
+    expect(judge({ ...held, claudeTaskWakeupPending: 'notification' })).toEqual({ kind: 'wait' })
+    expect(judge({ ...held, mainAgent: { ...lead, stateStartedAt: SENT_AT - 1 } })).toEqual({
       kind: 'wait'
     })
-    expect(
-      judge({
-        state: 'working',
-        stateStartedAt: SENT_AT,
-        mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1 }
-      })
-    ).toEqual({ kind: 'wait' })
+    expect(judge({ ...held, workingMode: undefined })).toEqual({ kind: 'wait' })
   })
 })
