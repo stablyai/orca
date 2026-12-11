@@ -58,7 +58,7 @@ const WRAP_END = {
     end: '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
   },
   select: {
-    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-2',
+    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-3',
     end: '@max-[440px]/settings-view:min-w-0 @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5 @max-[440px]/settings-view:[&_[data-slot=select-trigger]]:max-w-full'
   }
 }
