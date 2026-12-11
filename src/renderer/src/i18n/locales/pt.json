@@ -3461,7 +3461,8 @@
         "requestedVersionUnavailable": "O atualizador do servidor não ofereceu a versão solicitada do Orca.",
         "updateUnavailable": "O servidor não relatou uma atualização disponível.",
         "downloadIncomplete": "O download da atualização do servidor não foi concluído.",
-        "reconnectTimeout": "O servidor não se reconectou na versão atualizada."
+        "reconnectTimeout": "O servidor não se reconectou na versão atualizada.",
+        "serverPolicyBlocked": "A política do administrador deste servidor não permite esta atualização."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "O espaço de trabalho não está conectado a um host Orca remoto.",
@@ -4633,7 +4634,12 @@
         "sshPlatformWithheld": "O host SSH ainda não informou seu sistema operacional. Conecte-se a ele e tente novamente.",
         "runtimePlatformWithheld": "O servidor Orca ainda não informou seu sistema operacional. Reconecte-se e tente novamente.",
         "runtimePlatformUpdate": "Este servidor Orca não informa seu sistema operacional. Atualize o servidor para iniciar agentes nele.",
-        "hostUnresolvedWithheld": "O Orca ainda não consegue identificar o host deste espaço de trabalho."
+        "hostUnresolvedWithheld": "O Orca ainda não consegue identificar o host deste espaço de trabalho.",
+        "relayedWslHostMachine": "computador onde o host WSL é executado",
+        "relayedWslHostMachineOffline": "O Orca está desconectado ({{machine}}). Reconecte-se ao Orca nesse computador e tente novamente.",
+        "relayedWslHostNeedsUpdate": "Atualize o Orca neste host WSL ({{machine}}) para poder iniciar agentes nele a partir daqui.",
+        "relayedWslHostStopped": "Este host WSL está parado. Inicie-o no Orca do computador que o executa ({{machine}}) e tente novamente.",
+        "relayedWslHostUnreachable": "Não é possível acessar este host WSL pelo computador que o executa ({{machine}}) no momento. Se o host estiver parado, inicie-o no Orca desse computador ({{machine}}) e tente novamente."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Não foi possível verificar qual host é dono deste arquivo. Reabra o arquivo e tente novamente."
@@ -9610,6 +9616,7 @@
           "updaterNotStartedHelp": "As atualizações remotas estão desativadas: o Orca neste servidor não iniciou o atualizador. Reinicie o Orca no servidor e verifique novamente, ou atualize-o lá.",
           "headlessServeHelp": "As atualizações remotas estão desativadas: este servidor executa orca serve sem um supervisor de atualização, então não consegue reiniciar em uma nova versão. Atualize o Orca no servidor e reinicie o serviço.",
           "systemPackageHelp": "As atualizações remotas estão desativadas: o Orca neste servidor foi instalado por um pacote do sistema ou outro instalador que precisa atualizá-lo. Atualize-o da mesma forma que foi instalado, por exemplo com apt ou dnf para um .deb ou .rpm.",
+          "disabledByHostPolicyHelp": "As atualizações remotas estão desativadas. O administrador deste servidor desativou as atualizações do Orca.",
           "devBuildHelp": "As atualizações remotas estão desativadas: este servidor executa uma versão de desenvolvimento. Atualize-a a partir do checkout do código-fonte.",
           "legacyHelp": "Atualize este servidor manualmente uma vez para habilitar atualizações remotas."
         },
@@ -27947,6 +27954,24 @@
       "skipOne": "Pular {{name}}",
       "skipMany": "Pular {{n}} projetos"
     },
+    "repair": {
+      "action": "Reparar",
+      "running": "Reparando…",
+      "startFirst": "Inicie o host WSL e selecione “Reparar” novamente.",
+      "confirm": "O reparo faz os links destas worktrees apontarem para caminhos Linux antes da movimentação. Até o projeto ser movido para o host {{distro}}, o Git para Windows e o Orca neste computador não poderão usá-las. Mais tarde, o Git para Windows poderá limpar os registros delas. Nada é excluído agora.",
+      "confirmAction": "Reparar para mover",
+      "gitTooOld": "Atualize o Git em {{distro}} para a versão 2.31 ou mais recente (versão instalada: {{version}}) e selecione “Reparar” novamente.",
+      "windowsGitTooOld": "Atualize o Git para Windows para a versão 2.31 ou mais recente (versão instalada: {{version}}) e selecione “Reparar” novamente.",
+      "blockedTitle": "O reparo não alterou nada",
+      "blockedMissing": "{{path}} (a pasta não existe mais)",
+      "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)",
+      "blockedOutOfReach": "{{path}} (esta instalação do Git não consegue acessar o caminho)",
+      "blockedOtherRepo": "{{path}} (a pasta agora contém uma worktree de outro repositório)",
+      "blockedWindowsGit": "Todas as worktrees precisam poder ser reparadas. Estas não podem: {{list}}. Se a pasta de uma delas não existir mais, execute git worktree remove --force seguido do caminho dela no projeto, usando o Git para Windows. Para as demais, confira ali a saída de git worktree list. Depois, selecione “Reparar” novamente.",
+      "blockedWslGit": "Todas as worktrees precisam poder ser reparadas. Estas não podem: {{list}}. Se a pasta de uma delas não existir mais, execute git worktree remove --force seguido do caminho dela no projeto, a partir do WSL. Para as demais, confira ali a saída de git worktree list. Depois, selecione “Reparar” novamente.",
+      "done": "Links das worktrees reparados.",
+      "failed": "O Orca não conseguiu reparar estas worktrees. Nada foi excluído. Confira-as com git worktree list e tente novamente."
+    },
     "title": "Mover projetos para o host {{distro}}",
     "loading": "Verificando os projetos em {{distro}}…",
     "runningTitle": "Movendo para o host {{distro}}",
@@ -28156,9 +28181,6 @@
       "move": "Mover para o host {{distro}}…",
       "remove": "Remover do Orca…",
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)"
     }
   },
   "automations": {

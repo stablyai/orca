@@ -71,7 +71,7 @@ export type JournalDomainControlCommit = Omit<
 > & { coordinates: JournalWriterCoordinate[] }
 
 // Host-held sends prove non-delivery.
-const STOP_WITHDRAWAL = agentSessionFailureWords(
+export const STOP_WITHDRAWAL = agentSessionFailureWords(
   agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
   { surface: 'rejection' }
 )

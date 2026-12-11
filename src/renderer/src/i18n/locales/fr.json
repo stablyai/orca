@@ -3215,7 +3215,12 @@
         "sshPlatformWithheld": "L’hôte SSH n’a pas encore indiqué son système d’exploitation. Connectez-vous à lui et réessayez.",
         "runtimePlatformWithheld": "Le serveur Orca n’a pas encore indiqué son système d’exploitation. Reconnectez-vous et réessayez.",
         "runtimePlatformUpdate": "Ce serveur Orca n’indique pas son système d’exploitation. Mettez-le à jour pour y lancer des agents.",
-        "hostUnresolvedWithheld": "Orca ne sait pas encore quel hôte possède cet espace de travail."
+        "hostUnresolvedWithheld": "Orca ne sait pas encore quel hôte possède cet espace de travail.",
+        "relayedWslHostMachine": "l’ordinateur qui héberge cet hôte WSL",
+        "relayedWslHostMachineOffline": "Orca sur {{machine}} n’est pas connecté. Reconnectez-vous à Orca sur cet ordinateur, puis réessayez.",
+        "relayedWslHostNeedsUpdate": "Mettez à jour Orca dans cet hôte WSL sur {{machine}} pour pouvoir y lancer des agents depuis ici.",
+        "relayedWslHostStopped": "Cet hôte WSL est arrêté. Démarrez-le dans Orca sur {{machine}}, puis réessayez.",
+        "relayedWslHostUnreachable": "Cet hôte WSL est actuellement inaccessible depuis {{machine}}. S’il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Impossible de vérifier quel hôte possède ce fichier. Rouvrez le fichier et réessayez."
@@ -13435,6 +13440,7 @@
           "updaterNotStartedHelp": "Les mises à jour à distance sont désactivées : Orca n’a pas démarré son programme de mise à jour sur ce serveur. Redémarrez Orca sur le serveur et vérifiez à nouveau, ou mettez-le à jour sur place.",
           "headlessServeHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute orca serve sans superviseur de mise à jour, il ne peut donc pas redémarrer sur une nouvelle version. Mettez à jour Orca sur le serveur, puis redémarrez son service.",
           "systemPackageHelp": "Les mises à jour à distance sont désactivées : Orca a été installé sur ce serveur par un paquet système ou un autre installateur qui doit le mettre à jour. Mettez-le à jour de la même façon, par exemple avec apt ou dnf pour un .deb ou un .rpm.",
+          "disabledByHostPolicyHelp": "Les mises à jour à distance sont désactivées. L’administrateur de ce serveur a désactivé les mises à jour d’Orca.",
           "devBuildHelp": "Les mises à jour à distance sont désactivées : ce serveur exécute une version de développement. Mettez-la à jour depuis son dépôt source.",
           "legacyHelp": "Les mises à jour à distance ne sont pas disponibles pour ce serveur. Mettez Orca à jour sur le serveur."
         },
@@ -21050,7 +21056,8 @@
         "requestedVersionUnavailable": "Le programme de mise à jour du serveur n'a pas proposé la version d'Orca demandée.",
         "updateUnavailable": "Le serveur n'a pas signalé de mise à jour disponible.",
         "downloadIncomplete": "La mise à jour du serveur n'a pas fini de se télécharger.",
-        "reconnectTimeout": "Le serveur ne s'est pas reconnecté avec la version mise à jour."
+        "reconnectTimeout": "Le serveur ne s'est pas reconnecté avec la version mise à jour.",
+        "serverPolicyBlocked": "La stratégie définie par l’administrateur de ce serveur n’autorise pas cette mise à jour."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "L'espace de travail n'est pas connecté à un hôte Orca distant.",
@@ -28013,6 +28020,24 @@
       "skipOne": "Ignorer {{name}}",
       "skipMany": "Ignorer {{n}} projets"
     },
+    "repair": {
+      "action": "Réparer",
+      "running": "Réparation en cours…",
+      "startFirst": "Démarrez l’hôte WSL, puis choisissez de nouveau « Réparer ».",
+      "confirm": "La réparation fait pointer les liens de ces worktrees vers des chemins Linux avant le déplacement. Tant que le projet n’a pas été déplacé vers l’hôte {{distro}}, Git pour Windows et Orca sur cet ordinateur ne pourront pas les utiliser. Git pour Windows risque de purger leurs entrées plus tard. Rien n’est supprimé pour l’instant.",
+      "confirmAction": "Réparer pour le déplacement",
+      "gitTooOld": "Mettez à jour Git dans {{distro}} vers la version 2.31 ou ultérieure (version installée : {{version}}), puis choisissez de nouveau « Réparer ».",
+      "windowsGitTooOld": "Mettez à jour Git pour Windows vers la version 2.31 ou ultérieure (version installée : {{version}}), puis choisissez de nouveau « Réparer ».",
+      "blockedTitle": "La réparation n’a rien modifié",
+      "blockedMissing": "{{path}} (son dossier n’existe plus)",
+      "blockedUnreadable": "{{path}} (Orca ne peut pas accéder à son dossier)",
+      "blockedOutOfReach": "{{path}} (cette installation de Git ne peut pas accéder à ce chemin)",
+      "blockedOtherRepo": "{{path}} (son dossier contient désormais un worktree d’un autre dépôt)",
+      "blockedWindowsGit": "Tous les worktrees doivent pouvoir être réparés. Ce n’est pas le cas des suivants : {{list}}. Si le dossier d’un worktree a disparu, exécutez dans le projet avec Git pour Windows git worktree remove --force suivi de son chemin. Dans les autres cas, consultez au même endroit la sortie de git worktree list. Choisissez ensuite de nouveau « Réparer ».",
+      "blockedWslGit": "Tous les worktrees doivent pouvoir être réparés. Ce n’est pas le cas des suivants : {{list}}. Si le dossier d’un worktree a disparu, exécutez dans le projet depuis WSL git worktree remove --force suivi de son chemin. Dans les autres cas, consultez au même endroit la sortie de git worktree list. Choisissez ensuite de nouveau « Réparer ».",
+      "done": "Les liens des worktrees ont été réparés.",
+      "failed": "Orca n’a pas pu réparer ces worktrees. Rien n’a été supprimé. Vérifiez-les avec git worktree list, puis réessayez."
+    },
     "title": "Déplacer des projets vers l'hôte {{distro}}",
     "loading": "Vérification des projets dans {{distro}}…",
     "runningTitle": "Déplacement vers l'hôte {{distro}}",
@@ -28222,9 +28247,6 @@
       "move": "Déplacer vers l’hôte {{distro}}…",
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca ne peut pas accéder à son dossier)"
     }
   },
   "automations": {
