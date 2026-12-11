@@ -65,8 +65,8 @@ export function CloudBotProjectSecretsGroup({
       <SettingsInsetRow
         title={project?.displayName ?? t('cloudBots.settings.projectSecretsProject', 'Project')}
         detail={t(
-          'cloudBots.settings.projectSecretsDetail',
-          'Its workers get the project’s shared value for each secret you turn on. Anyone who can use this bot could have it reveal those values.'
+          'cloudBots.settings.projectSecretsGrantDetail',
+          'Off by default. Its workers get the project’s shared value for each secret you turn on. Anyone who can message this bot can get those values. Changes apply to new runs.'
         )}
         wrapDetail
       />

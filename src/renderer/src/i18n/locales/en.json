@@ -37393,8 +37393,8 @@
       "checks": "Setup checks",
       "projectSecrets": "Project secrets",
       "projectSecretsProject": "Project",
-      "projectSecretsDetail": "Its workers get the project’s shared value for each secret you turn on. Anyone who can use this bot could have it reveal those values.",
-      "secretBuildStage": "Used during setup: the bot runs on a build made with it only when it’s on."
+      "secretBuildStage": "Used during setup: the bot runs on a build made with it only when it’s on.",
+      "projectSecretsGrantDetail": "Off by default. Its workers get the project’s shared value for each secret you turn on. Anyone who can message this bot can get those values. Changes apply to new runs."
     },
     "setup": {
       "repoAccess": "Repository access",
