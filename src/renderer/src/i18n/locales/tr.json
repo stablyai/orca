@@ -33723,9 +33723,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Kayıtlı sohbetleriniz {{size}} yer kaplıyor. Yer açmak için silinmiş çalışma alanlarının sohbetlerini silin.",
-      "review": "Ayarı incele",
-      "title": "Eski sohbetlerin kapladığı alanı boşaltın"
+      "review": "Ayarı incele"
     },
     "hiddenTabs": {
       "title": "Etkin olmayan sekmelerin kullandığı belleği boşalt",

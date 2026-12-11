@@ -34464,9 +34464,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Vos chats enregistrés occupent {{size}}. Supprimez ceux des espaces de travail supprimés pour libérer de l’espace.",
-      "review": "Voir le réglage",
-      "title": "Libérer l’espace occupé par d’anciens chats"
+      "review": "Voir le réglage"
     },
     "hiddenTabs": {
       "title": "Économisez la mémoire des onglets inactifs",

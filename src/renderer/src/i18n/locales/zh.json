@@ -33893,9 +33893,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "已保存的聊天占用 {{size}}。删除已删除工作区中的聊天可释放空间。",
-      "review": "查看设置",
-      "title": "清理旧聊天以释放空间"
+      "review": "查看设置"
     },
     "hiddenTabs": {
       "title": "节省非活动标签页占用的内存",
