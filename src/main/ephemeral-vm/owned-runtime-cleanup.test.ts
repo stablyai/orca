@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { Store } from '../persistence/loading-store/store'
 
 const { listRuntimesMock, updateStatusMock, getRecipeContextMock } = vi.hoisted(() => ({
   listRuntimesMock: vi.fn<() => EphemeralVmRuntimeRecord[]>(),
@@ -31,21 +32,27 @@ import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 
 describe('cleanupOwnedEphemeralVmRuntime', () => {
   it('preserves a concurrent cleaned/disabled runtime when recipe lookup rejects', async () => {
-    const initial = {
+    const initial: EphemeralVmRuntimeRecord = {
       id: 'rt-1',
+      recipeId: 'dev',
       status: 'running',
-      cleanupStatus: 'pending'
-    } as unknown as EphemeralVmRuntimeRecord
-    const cleaned = {
-      id: 'rt-1',
+      cleanupStatus: 'not_started',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const cleaned: EphemeralVmRuntimeRecord = {
+      ...initial,
       status: 'cleaned',
-      cleanupStatus: 'disabled'
-    } as unknown as EphemeralVmRuntimeRecord
+      cleanupStatus: 'disabled',
+      updatedAt: 2
+    }
 
     listRuntimesMock.mockReturnValueOnce([initial]).mockReturnValueOnce([cleaned])
     getRecipeContextMock.mockRejectedValueOnce(new Error('repo removed'))
 
-    const result = await cleanupOwnedEphemeralVmRuntime({} as never, '/tmp/user-data', 'rt-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getRuntimeRecipeContext is mocked so store methods are never called.
+    const unusedStore = {} as Store
+    const result = await cleanupOwnedEphemeralVmRuntime(unusedStore, '/tmp/user-data', 'rt-1')
 
     expect(result).toEqual(cleaned)
     expect(updateStatusMock).not.toHaveBeenCalled()
