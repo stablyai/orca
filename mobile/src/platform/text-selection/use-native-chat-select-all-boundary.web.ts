@@ -1,31 +1,58 @@
 import { useEffect } from 'react'
 import { NATIVE_CHAT_SELECT_ALL_BOUNDARY_SELECTOR } from '../../../../src/shared/native-chat/input/selection/native-chat-select-all-boundary'
+import { readOrcaBridgePageChannel } from '../../mobile-web-shell/bridge/page-lifecycle/orca-bridge-page-channel'
 
 export const NATIVE_CHAT_SELECT_ALL_EVENT = 'orca:native-chat-select-all'
+export const NATIVE_CHAT_SELECT_ALL_BOUNDARY_ACTIVE_FRAME =
+  '{"v":1,"type":"native-chat-select-all-boundary","active":true}'
+export const NATIVE_CHAT_SELECT_ALL_BOUNDARY_INACTIVE_FRAME =
+  '{"v":1,"type":"native-chat-select-all-boundary","active":false}'
 
 function closestBoundary(node: Node | null): Element | null {
   const element = node instanceof Element ? node : node?.parentElement
   return element?.closest(NATIVE_CHAT_SELECT_ALL_BOUNDARY_SELECTOR) ?? null
 }
 
-export function installNativeChatSelectAllBoundary(doc: Document): () => void {
+function androidBridgePostMessage(): ((json: string) => void) | undefined {
+  if (!/Android/i.test(globalThis.navigator.userAgent)) {
+    return undefined
+  }
+  const channel = readOrcaBridgePageChannel()
+  return channel === null ? undefined : (json) => channel.postMessage(json)
+}
+
+export function installNativeChatSelectAllBoundary(
+  doc: Document,
+  postMessage = androidBridgePostMessage()
+): () => void {
   let boundary: Element | null = null
+  let published: boolean | null = null
+  const setBoundary = (next: Element | null) => {
+    boundary = next
+    const active = next !== null
+    if (published !== active) {
+      published = active
+      postMessage?.(
+        active
+          ? NATIVE_CHAT_SELECT_ALL_BOUNDARY_ACTIVE_FRAME
+          : NATIVE_CHAT_SELECT_ALL_BOUNDARY_INACTIVE_FRAME
+      )
+    }
+  }
   const rememberPointerBoundary = (event: Event) => {
-    boundary = event.target instanceof Node ? closestBoundary(event.target) : null
+    setBoundary(event.target instanceof Node ? closestBoundary(event.target) : null)
   }
   const rememberSelectionBoundary = () => {
     const selection = doc.getSelection()
-    if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) {
+    if (!selection || selection.rangeCount !== 1) {
+      setBoundary(null)
       return
     }
-    const range = selection.getRangeAt(0)
-    const start = closestBoundary(range.startContainer)
-    if (start && start === closestBoundary(range.endContainer)) {
-      boundary = start
-    }
+    setBoundary(closestBoundary(selection.anchorNode))
   }
-  const selectBoundary = () => {
+  const selectBoundary = (event: Event) => {
     if (!boundary?.isConnected) {
+      setBoundary(null)
       return
     }
     const selection = doc.getSelection()
@@ -36,14 +63,19 @@ export function installNativeChatSelectAllBoundary(doc: Document): () => void {
     range.selectNodeContents(boundary)
     selection.removeAllRanges()
     selection.addRange(range)
+    event.preventDefault()
   }
+  setBoundary(null)
   doc.addEventListener('pointerdown', rememberPointerBoundary, true)
+  doc.addEventListener('focusin', rememberPointerBoundary, true)
   doc.addEventListener('selectionchange', rememberSelectionBoundary)
   doc.addEventListener(NATIVE_CHAT_SELECT_ALL_EVENT, selectBoundary)
   return () => {
     doc.removeEventListener('pointerdown', rememberPointerBoundary, true)
+    doc.removeEventListener('focusin', rememberPointerBoundary, true)
     doc.removeEventListener('selectionchange', rememberSelectionBoundary)
     doc.removeEventListener(NATIVE_CHAT_SELECT_ALL_EVENT, selectBoundary)
+    setBoundary(null)
   }
 }
 

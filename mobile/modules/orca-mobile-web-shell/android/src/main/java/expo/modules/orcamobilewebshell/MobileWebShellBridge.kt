@@ -9,6 +9,17 @@ internal const val MOBILE_WEB_SHELL_PARKED_FRAME = """{"v":1,"type":"parked"}"""
 /** Enforce the shared UTF-8 JSON byte ceiling natively, before parsing. */
 internal const val MOBILE_WEB_SHELL_BRIDGE_MAX_MESSAGE_BYTES = 640 * 1024
 
+internal const val MOBILE_WEB_SHELL_SELECTION_BOUNDARY_ACTIVE_FRAME =
+  """{"v":1,"type":"native-chat-select-all-boundary","active":true}"""
+internal const val MOBILE_WEB_SHELL_SELECTION_BOUNDARY_INACTIVE_FRAME =
+  """{"v":1,"type":"native-chat-select-all-boundary","active":false}"""
+
+internal fun mobileWebShellSelectionBoundaryFrame(json: String): Boolean? = when (json) {
+  MOBILE_WEB_SHELL_SELECTION_BOUNDARY_ACTIVE_FRAME -> true
+  MOBILE_WEB_SHELL_SELECTION_BOUNDARY_INACTIVE_FRAME -> false
+  else -> null
+}
+
 internal fun acceptsMobileWebShellBridgeByteCount(byteCount: Int): Boolean =
   byteCount <= MOBILE_WEB_SHELL_BRIDGE_MAX_MESSAGE_BYTES
 
