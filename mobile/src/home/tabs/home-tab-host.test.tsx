@@ -265,6 +265,18 @@ describe('useHomeTabHost', () => {
       failedProbe.latest.pick('mac')
     })
     expect(await storage.getItem('orca:homeTabHost:usage')).toBe('mac')
+
+    // A rejected write for a new pick can be retried by picking the same desktop again.
+    vi.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('disk full'))
+    await act(async () => {
+      failedProbe.latest.pick('win')
+    })
+    expect(failedProbe.latest.hostId).toBe('win')
+    expect(await storage.getItem('orca:homeTabHost:usage')).toBe('mac')
+    await act(async () => {
+      failedProbe.latest.pick('win')
+    })
+    expect(await storage.getItem('orca:homeTabHost:usage')).toBe('win')
     failedProbe.unmount()
 
     // Hung storage read: times out into fallback instead of loading forever, without overwriting disk.

@@ -58,6 +58,11 @@ let snapshot: Record<HomeTabHostId, HomeTabHostEntry> = {
 
 const listeners = new Set<() => void>()
 const writeRevision: Record<HomeTabHostId, number> = { usage: 0, automations: 0 }
+// Last value confirmed on disk per tab; stays stale after a rejected write so re-picking retries.
+const persistedId: Record<HomeTabHostId, string | null | undefined> = {
+  usage: undefined,
+  automations: undefined
+}
 const writeChain: Record<HomeTabHostId, Promise<void>> = {
   usage: Promise.resolve(),
   automations: Promise.resolve()
@@ -114,6 +119,7 @@ function hydrateTab(tab: HomeTabHostId): Promise<void> {
         return
       }
       const savedId = typeof raw === 'string' && raw.length > 0 ? raw : null
+      persistedId[tab] = savedId
       setTabEntry(tab, { status: 'loaded', savedId, sessionId: savedId })
     })
     .catch(() => {
@@ -136,7 +142,12 @@ export function hydrateHomeTabHosts(): Promise<void> {
 
 function pickHomeTabHost(tab: HomeTabHostId, hostId: string): void {
   const current = snapshot[tab]
-  if (current.status === 'loaded' && current.savedId === hostId && current.sessionId === hostId) {
+  if (
+    current.status === 'loaded' &&
+    current.savedId === hostId &&
+    current.sessionId === hostId &&
+    persistedId[tab] === hostId
+  ) {
     return
   }
   const nextRevision = ++writeRevision[tab]
@@ -146,6 +157,7 @@ function pickHomeTabHost(tab: HomeTabHostId, hostId: string): void {
       return
     }
     await AsyncStorage.setItem(storageKey(tab), hostId)
+    persistedId[tab] = hostId
     if (
       writeRevision[tab] === nextRevision &&
       snapshot[tab].savedId === hostId &&
@@ -188,6 +200,7 @@ function latchHomeTabHost(
     }
     const key = storageKey(tab)
     await (hostId === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, hostId))
+    persistedId[tab] = hostId
   })
 }
 
