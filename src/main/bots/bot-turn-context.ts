@@ -99,7 +99,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
       record.started(botId, files.memory)
       given.set(
         sessionId,
@@ -114,11 +114,13 @@ export function createBotTurnContext(
             linkedSkills.launchDisabledSkills?.(sessionId)
           ),
           orcaRules,
-          prior: given.get(sessionId)
+          prior: given.get(sessionId),
+          resumed
         })
       )
-      // With an earlier launch's memory/ carried over, the first turn tells what changed since. Without
-      // one, what memory/ held at launch is what the agent can have read; a turn before this lands takes it.
+      // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
+      // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
+      // takes it.
       if (given.get(sessionId)?.topics) {
         return
       }

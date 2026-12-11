@@ -47,7 +47,7 @@ export type BotTurnGiven = BotTurnSkills & {
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
- *  it (so a topic edited while it was stopped is told), and nothing yet of turns. */
+ *  it when `resumed` (so a topic edited while it was stopped is told), and nothing yet of turns. */
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
@@ -58,6 +58,9 @@ export function launchedBotTurnGiven(launch: {
   orcaRules: BotLaunchedRules
   /** What the session's launch before this one left. */
   prior: BotTurnGiven | undefined
+  /** It carries on the earlier conversation; a fresh one (/clear, a provider switch, a portable
+   *  rewind) has seen none of memory/. */
+  resumed: boolean
 }): BotTurnGiven {
   const { files, delivered, prior } = launch
   return {
@@ -70,7 +73,7 @@ export function launchedBotTurnGiven(launch: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? null
     },
-    topics: prior?.topics ?? null,
+    topics: launch.resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: null,
     memoryRecord: launch.memoryRecord,

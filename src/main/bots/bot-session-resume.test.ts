@@ -144,6 +144,23 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
+it.each(['person', 'mail'] as const)(
+  'after /clear, the fresh %s turn is not told of topic edits from before it',
+  async (kind) => {
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
+    chat.write('memory/deploys.md', 'Freeze on Fridays.')
+    await chat.started()
+    await chat.turn()
+
+    chat.write('memory/deploys.md', 'Freeze on Thursdays.')
+    // /clear, a provider switch and a portable rewind each start a fresh conversation.
+    await chat.started()
+    const sent = await chat.send()
+    expect(sent?.text ?? '').not.toContain('memory/deploys.md')
+    expect(sent?.note).toBeUndefined()
+  }
+)
+
 it('after a resume, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
   await chat.started()
