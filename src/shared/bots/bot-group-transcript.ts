@@ -10,7 +10,10 @@ export type BotGroupTranscript = {
   replyCursor?: number
   beforeSequence?: number
   hasEarlier: boolean
+  placementRefreshPending?: true
 }
+
+const PLACEMENT_REFRESH_ATTEMPTS = 3
 
 export type ReadRoom = (query: {
   beforeSequence?: number
@@ -29,7 +32,6 @@ export async function readBotGroupTranscript(
   const newestPageStart = result.messages[0]
   if (
     beforeSequence === undefined &&
-    isCurrent() &&
     current &&
     oldest &&
     newestPageStart &&
@@ -42,6 +44,9 @@ export async function readBotGroupTranscript(
     newestPageStart.sequence <= (current.messages.at(-1)?.sequence ?? 0)
   ) {
     result = await refreshEarlierPlacements(read, result, oldest.sequence, isCurrent)
+  }
+  if (result.placementRefreshPending) {
+    return result
   }
   const page = beforeSequence === undefined ? result : { ...result, beforeSequence }
   const { messages, replyCursor: throughId } = page
@@ -78,28 +83,63 @@ export async function readBotGroupTranscript(
 
 async function refreshEarlierPlacements(
   read: ReadRoom,
-  latest: BotGroupTranscript,
+  initial: BotGroupTranscript,
   oldestSequence: number,
   isCurrent: () => boolean
 ): Promise<BotGroupTranscript> {
-  let page = latest
-  const pages = [page.messages]
-  while (page.hasEarlier && page.messages[0].sequence > oldestSequence && isCurrent()) {
-    const earlier = await read({ beforeSequence: page.messages[0].sequence, includeReplies: true })
+  let latest = initial
+  for (let attempt = 0; attempt < PLACEMENT_REFRESH_ATTEMPTS && isCurrent(); attempt++) {
+    const refreshed = await readPlacementPages(read, latest, oldestSequence, isCurrent)
+    if (refreshed) {
+      return refreshed
+    }
+    if (!isCurrent()) {
+      break
+    }
+    latest = await read({ includeReplies: true })
     if (
-      earlier.messages.length === 0 ||
-      earlier.group.revision !== latest.group.revision ||
-      placementRevision(earlier.group) !== placementRevision(latest.group)
+      latest.group.id !== initial.group.id ||
+      latest.group.hostId !== initial.group.hostId ||
+      !sameMembers(initial.group, latest.group)
     ) {
       return latest
     }
+  }
+  return { ...latest, placementRefreshPending: true }
+}
+
+async function readPlacementPages(
+  read: ReadRoom,
+  latest: BotGroupTranscript,
+  oldestSequence: number,
+  isCurrent: () => boolean
+): Promise<BotGroupTranscript | null> {
+  let page = latest
+  let first = page.messages[0]?.sequence
+  const pages = [page.messages]
+  while (first !== undefined && first > oldestSequence && page.hasEarlier && isCurrent()) {
+    const earlier = await read({ beforeSequence: first, includeReplies: true })
+    const start = earlier.messages[0]?.sequence
+    if (
+      start === undefined ||
+      start >= first ||
+      earlier.group.revision !== latest.group.revision ||
+      placementRevision(earlier.group) !== placementRevision(latest.group) ||
+      !sameMembers(latest.group, earlier.group)
+    ) {
+      return null
+    }
     pages.push(earlier.messages.filter(({ sequence }) => sequence >= oldestSequence))
     page = earlier
+    first = start
+  }
+  if (!isCurrent() || first === undefined || first > oldestSequence) {
+    return null
   }
   return {
     ...latest,
     messages: pages.toReversed().flat(),
-    hasEarlier: page.hasEarlier || page.messages[0].sequence < oldestSequence
+    hasEarlier: page.hasEarlier || first < oldestSequence
   }
 }
 
@@ -192,6 +232,9 @@ export function reduceBotGroupTranscript(
   current: BotGroupTranscript | null,
   action: BotGroupTranscriptAction
 ): BotGroupTranscript | null {
+  if (action.kind === 'recent' && action.page.placementRefreshPending) {
+    return current
+  }
   if (!current) {
     return action.kind === 'recent' ? action.page : current
   }

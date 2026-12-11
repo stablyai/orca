@@ -684,30 +684,9 @@ it('moves an existing child to the retried mail turn and accepts a still-open re
 })
 
 it('refreshes a moved older loaded message along with the latest page without changing the room revision', async () => {
-  const { db, groups, read, move, send } = openRoom(':memory:')
-  onTestFinished(() => db.close())
-  groups.store.put(room)
-  const source = await send('Source')
-  const target = await send('Destination')
-  for (let index = 0; index < 78; index++) {
-    groups.store.append({
-      id: `other-${index}`,
-      groupId: ROOM,
-      author: { kind: 'owner' },
-      text: 'Later post',
-      createdAt: index + 1,
-      turns: []
-    })
-  }
-  const latest = await readBotGroupTranscript(read, null)
-  const boundary = latest.messages[0].sequence
-  const earlier = await readBotGroupTranscript(read, null, boundary)
-  const current = reduceBotGroupTranscript(latest, { kind: 'earlier', page: earlier })
-  expect(current?.messages).toHaveLength(80)
-  const placement = { kind: 'attach' as const, messageId: target.id }
-  await move(source.id, placement)
-  const newest = latest.messages.at(-1)!
-  await move(newest.id, placement)
+  const { current, source, read, move } = await loadPlacementPages(80)
+  const placement = { kind: 'attach' as const, messageId: 'post-2' }
+  await move('post-80', placement)
   const updatedGroup = (await read()).group
   const withUpdatedGroup = reduceBotGroupTranscript(current, { kind: 'group', group: updatedGroup })
   const recent = await readBotGroupTranscript(read, withUpdatedGroup)
@@ -718,7 +697,117 @@ it('refreshes a moved older loaded message along with the latest page without ch
     ...source,
     displayPlacement: placement
   })
-  expect(refreshed?.messages.find(({ id }) => id === newest.id)?.displayPlacement).toEqual(
-    placement
-  )
+  expect(refreshed?.messages.at(-1)?.displayPlacement).toEqual(placement)
+  expect(refreshed?.hasEarlier).toBe(false)
+})
+
+async function loadPlacementPages(count = 120) {
+  const fixture = openRoom(':memory:')
+  const { db, groups, read, move } = fixture
+  onTestFinished(() => db.close())
+  groups.store.put(room)
+  for (let sequence = 1; sequence <= count; sequence++) {
+    groups.store.append({
+      id: `post-${sequence}`,
+      groupId: ROOM,
+      author: { kind: 'owner' },
+      text: 'Release discussion',
+      createdAt: sequence,
+      turns: []
+    })
+  }
+  const latest = await readBotGroupTranscript(read, null)
+  const earlier = await readBotGroupTranscript(read, null, latest.messages[0].sequence)
+  const current = reduceBotGroupTranscript(latest, { kind: 'earlier', page: earlier })
+  expect(current?.messages).toHaveLength(80)
+  const [source, target] = earlier.messages
+  await move(source.id, { kind: 'attach', messageId: target.id })
+  return { ...fixture, current, source }
+}
+
+it.each([
+  {
+    change: 'a second placement change',
+    update: ({ move }: ReturnType<typeof openRoom>) =>
+      move('post-43', { kind: 'attach', messageId: 'post-44' }),
+    expectedRoom: { placementRevision: 2, name: 'Release', revision: 1 },
+    secondPlacement: { kind: 'attach', messageId: 'post-44' }
+  },
+  {
+    change: 'a room configuration change',
+    update: ({ groups }: ReturnType<typeof openRoom>) =>
+      groups.store.put({ ...groups.store.get(ROOM), name: 'Updated room', revision: 2 }),
+    expectedRoom: { placementRevision: 1, name: 'Updated room', revision: 2 },
+    secondPlacement: undefined
+  }
+])(
+  'keeps both loaded pages when $change interrupts a placement refresh',
+  async ({ update, expectedRoom, secondPlacement }) => {
+    const fixture = await loadPlacementPages()
+    const { current, read } = fixture
+    let changed = false
+    const page = await readBotGroupTranscript(async (query) => {
+      if (query.beforeSequence !== undefined && !changed) {
+        changed = true
+        await update(fixture)
+      }
+      return read(query)
+    }, current)
+    const refreshed = reduceBotGroupTranscript(current, { kind: 'recent', page })
+    expect(refreshed?.messages).toHaveLength(80)
+    expect(refreshed).toMatchObject({ group: expectedRoom, hasEarlier: true })
+    expect(refreshed?.messages[0]).toMatchObject({
+      id: 'post-41',
+      displayPlacement: { kind: 'attach', messageId: 'post-42' }
+    })
+    expect(refreshed?.messages.find(({ id }) => id === 'post-43')?.displayPlacement).toEqual(
+      secondPlacement
+    )
+  }
+)
+
+it('keeps the loaded pages and their placement version until a quiet refresh can reconcile them', async () => {
+  const { current, move, read } = await loadPlacementPages()
+  const destinations = ['post-44', 'post-45', 'post-46', 'post-47', 'post-48', 'post-49']
+  const page = await readBotGroupTranscript(async (query) => {
+    if (query.beforeSequence !== undefined) {
+      const messageId = destinations.shift()
+      if (messageId) {
+        await move('post-43', { kind: 'attach', messageId })
+      }
+    }
+    return read(query)
+  }, current)
+  const deferred = reduceBotGroupTranscript(current, { kind: 'recent', page })
+  expect(deferred?.messages).toHaveLength(80)
+  expect(deferred?.group.placementRevision).toBe(current?.group.placementRevision)
+  expect(deferred?.hasEarlier).toBe(true)
+
+  const quiet = await readBotGroupTranscript(read, deferred)
+  const refreshed = reduceBotGroupTranscript(deferred, { kind: 'recent', page: quiet })
+  expect(refreshed?.messages).toHaveLength(80)
+  expect(refreshed?.hasEarlier).toBe(true)
+  expect(refreshed?.group.placementRevision).toBe((await read()).group.placementRevision)
+  expect(refreshed?.messages[0]).toMatchObject({
+    id: 'post-41',
+    displayPlacement: { kind: 'attach', messageId: 'post-42' }
+  })
+})
+
+it('resets to the latest page when room members change during a placement refresh', async () => {
+  const { current, groups, read } = await loadPlacementPages()
+  const members = room.members.slice(0, 1)
+  const page = await readBotGroupTranscript(async (query) => {
+    if (query.beforeSequence !== undefined) {
+      groups.store.put({ ...groups.store.get(ROOM), members, revision: 2 })
+    }
+    return read(query)
+  }, current)
+  const refreshed = reduceBotGroupTranscript(current, { kind: 'recent', page })
+  expect(refreshed?.messages).toHaveLength(40)
+  expect(refreshed?.messages[0]?.id).toBe('post-81')
+  expect(refreshed).toMatchObject({
+    group: { members, revision: 2, placementRevision: 1 },
+    hasEarlier: true
+  })
 })
