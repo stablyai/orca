@@ -83,8 +83,12 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
         className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col overflow-hidden sm:max-w-2xl"
       >
         <DialogHeader>
-          <DialogTitle className="truncate">
-            {bot.state === 'loading' ? <Skeleton className="h-5 w-40" /> : name}
+          <DialogTitle>
+            {bot.state === 'loading' ? (
+              <Skeleton className="h-5 w-40" />
+            ) : (
+              <span className="block truncate">{name}</span>
+            )}
           </DialogTitle>
           <DialogDescription asChild>
             <div>
@@ -191,15 +195,17 @@ export function CloudBotPage({ request }: { request: CloudBotPageRequest }): Rea
                 }}
               />
             </TabsContent>
-            <TabsContent value="settings" className="space-y-5">
-              <CloudBotSettingsContainer
-                bot={bot}
-                meUserId={meUserId}
-                initialCheckId={request.checkId}
-                {...(request.section ? { initialSection: request.section } : {})}
-              />
-              {/* The team's switch, here now that there's no team list to hold it. */}
-              <CloudBotOrgSettings />
+            <TabsContent value="settings">
+              <div className="space-y-5">
+                <CloudBotSettingsContainer
+                  bot={bot}
+                  meUserId={meUserId}
+                  initialCheckId={request.checkId}
+                  {...(request.section ? { initialSection: request.section } : {})}
+                />
+                {/* The team's switch, here now that there's no team list to hold it. */}
+                <CloudBotOrgSettings />
+              </div>
             </TabsContent>
           </div>
         </Tabs>
