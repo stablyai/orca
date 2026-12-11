@@ -287,7 +287,8 @@
       "empty": "「{{profile}}」中沒有可清除的 Google Cookie。",
       "remaining": "無法從「{{profile}}」中移除部分 Google Cookie，請再試一次。",
       "unverified": "無法檢查「{{profile}}」的 Google Cookie，請再試一次。",
-      "fe3f6e1721": "Google Cookie"
+      "fe3f6e1721": "Google Cookie",
+      "explanationUpdated": "Orca 會匯入 Google 工作階段 Cookie，並略過與裝置綁定的完整性檢查 Cookie。如果 Google 一直顯示錯誤的帳戶或反覆登出，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
     },
     "loadFailure": {
       "connectionNotSecure": "連線不安全",
@@ -446,7 +447,8 @@
       "checks": {
         "failing": "檢查未通過",
         "passing": "檢查已通過",
-        "pending": "等待檢查"
+        "pending": "等待檢查",
+        "canceled": "檢查已取消"
       },
       "runningElsewhere": "有 {{count}} 個在其他工作區執行"
     },
@@ -484,7 +486,8 @@
       "search": "搜尋歷史記錄",
       "title": "歷史記錄",
       "today": "今天",
-      "yesterday": "昨天"
+      "yesterday": "昨天",
+      "showMore": "顯示更多（剩餘 {{count}} 筆）"
     },
     "viewport": {
       "desktop": "桌上型電腦 — 1920 × 1080",
@@ -682,6 +685,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "網頁版無法匯入瀏覽器資料。",
+      "menuItem": "匯入瀏覽器資料…",
+      "fileImported": "已從檔案匯入 {{count}} 個 Cookie。",
+      "category": {
+        "passwords": "已儲存的密碼",
+        "cookies": "Cookie",
+        "history": "瀏覽記錄",
+        "extensions": "擴充功能"
+      },
+      "completeTitle": "匯入完成",
+      "retry": "再試一次",
+      "done": "完成",
+      "title": "從瀏覽器匯入",
+      "subtitle": "選擇要匯入內建瀏覽器的資料",
+      "fromLabel": "來源",
+      "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
+      "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
+      "chromiumOnly": "僅限以 Chromium 為基礎的瀏覽器",
+      "fromFile": "Cookie 檔案…",
+      "cancel": "取消",
+      "importing": "正在匯入…",
+      "submit": "匯入",
+      "result": {
+        "passwordsCount": "已新增 {{count}} 組密碼",
+        "cookiesCount": "已匯入 {{count}} 個 Cookie",
+        "historyCount": "已匯入 {{count}} 個頁面",
+        "extensionsCount": "已安裝 {{count}} 個",
+        "extensionsAlready": "先前已安裝 {{count}} 個"
+      },
+      "cookieWarning": {
+        "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
+        "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
+        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。"
+      },
+      "actionShort": "匯入",
+      "completeSubtitle": "{{browser}} 匯入摘要",
+      "completeSubtitleGeneric": "請查看下方的匯入結果",
+      "localProfilesOnly": "僅適用於本機設定檔",
+      "status": {
+        "success": "已匯入",
+        "warning": "已匯入，但有警告",
+        "error": "失敗"
+      },
       "cookiesHost": "匯入至 {{host}}"
     }
   },

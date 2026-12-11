@@ -313,7 +313,8 @@
       "empty": "{{profile}} profilinde temizlenecek Google çerezi yok.",
       "remaining": "{{profile}} profilinden bazı Google çerezleri kaldırılamadı. Yeniden deneyin.",
       "unverified": "{{profile}} profilinin Google çerezleri denetlenemedi. Yeniden deneyin.",
-      "fe3f6e1721": "Google çerezleri"
+      "fe3f6e1721": "Google çerezleri",
+      "explanationUpdated": "Orca, Google oturum çerezlerini içe aktarır ve cihaza bağlı bütünlük çerezlerini atlar. Google yanlış hesapta kalıyorsa veya oturumunuzu sürekli kapatıyorsa etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır."
     },
     "loadFailure": {
       "connectionNotSecure": "Bağlantı güvenli değil",
@@ -472,7 +473,8 @@
       "checks": {
         "failing": "Kontroller başarısız",
         "passing": "Kontroller başarılı",
-        "pending": "Kontroller beklemede"
+        "pending": "Kontroller beklemede",
+        "canceled": "Kontroller iptal edildi"
       },
       "runningElsewhere": "{{count}} tanesi diğer çalışma alanlarında çalışıyor"
     },
@@ -510,7 +512,8 @@
       "search": "Geçmişte ara",
       "title": "Geçmiş",
       "today": "Bugün",
-      "yesterday": "Dün"
+      "yesterday": "Dün",
+      "showMore": "Daha fazla göster ({{count}} kaldı)"
     },
     "viewport": {
       "desktop": "Masaüstü — 1920 × 1080",
@@ -710,6 +713,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "Web istemcisinde tarayıcı verileri içe aktarılamaz.",
+      "menuItem": "Tarayıcı verilerini içe aktar…",
+      "fileImported": "Dosyadan {{count}} çerez içe aktarıldı.",
+      "category": {
+        "passwords": "Kayıtlı parolalar",
+        "cookies": "Çerezler",
+        "history": "Tarama geçmişi",
+        "extensions": "Uzantılar"
+      },
+      "completeTitle": "İçe aktarma tamamlandı",
+      "retry": "Yeniden dene",
+      "done": "Bitti",
+      "title": "Tarayıcınızdan içe aktar",
+      "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
+      "fromLabel": "Kaynak",
+      "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
+      "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
+      "chromiumOnly": "Yalnızca Chromium tabanlı tarayıcılar",
+      "fromFile": "Çerez dosyası…",
+      "cancel": "İptal",
+      "importing": "İçe aktarılıyor…",
+      "submit": "İçe aktar",
+      "result": {
+        "passwordsCount": "{{count}} parola eklendi",
+        "cookiesCount": "{{count}} çerez içe aktarıldı",
+        "historyCount": "{{count}} sayfa içe aktarıldı",
+        "extensionsCount": "{{count}} uzantı yüklendi",
+        "extensionsAlready": "{{count}} uzantı zaten yüklü"
+      },
+      "cookieWarning": {
+        "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
+        "partitionSkipped": "{{count}} çerezin site bölümü okunamadı.",
+        "writeRejected": "{{count}} çerez oturuma yazılamadı."
+      },
+      "actionShort": "İçe aktar",
+      "completeSubtitle": "{{browser}} için özet",
+      "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
+      "localProfilesOnly": "Yalnızca yerel profiller",
+      "status": {
+        "success": "İçe aktarıldı",
+        "warning": "Uyarılarla içe aktarıldı",
+        "error": "İçe aktarılamadı"
+      },
       "cookiesHost": "{{host}} hedefine aktarılır"
     }
   },

@@ -23940,7 +23940,8 @@
       "empty": "{{profile}} に消去する Google Cookie はありません。",
       "remaining": "{{profile}} から一部の Google Cookie を削除できませんでした。もう一度お試しください。",
       "unverified": "{{profile}} の Google Cookie を確認できませんでした。もう一度お試しください。",
-      "fe3f6e1721": "Google Cookie"
+      "fe3f6e1721": "Google Cookie",
+      "explanationUpdated": "Orca は Google のセッション Cookie をインポートし、デバイスに紐づく整合性確認用の Cookie はスキップします。Google で別のアカウントが表示され続ける場合や、何度もログアウトする場合は、現在のプロファイルの Google Cookie を消去し、ログインし直してください。他のサイトではログインしたままになります。"
     },
     "loadFailure": {
       "connectionNotSecure": "接続は安全ではありません",
@@ -24099,7 +24100,8 @@
       "checks": {
         "failing": "チェック失敗",
         "passing": "チェック成功",
-        "pending": "チェック待ち"
+        "pending": "チェック待ち",
+        "canceled": "チェック中止"
       },
       "runningElsewhere": "他のワークスペースで {{count}} 件実行中"
     },
@@ -24126,7 +24128,8 @@
       "search": "履歴を検索",
       "title": "履歴",
       "today": "今日",
-      "yesterday": "昨日"
+      "yesterday": "昨日",
+      "showMore": "さらに表示（残り {{count}} 件）"
     },
     "extensions": {
       "menu": "拡張機能",
@@ -24335,6 +24338,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "Web クライアントではブラウザーのデータをインポートできません。",
+      "menuItem": "ブラウザーのデータをインポート…",
+      "fileImported": "ファイルから {{count}} 件の Cookie をインポートしました。",
+      "category": {
+        "passwords": "保存済みのパスワード",
+        "cookies": "Cookie",
+        "history": "閲覧履歴",
+        "extensions": "拡張機能"
+      },
+      "completeTitle": "インポート完了",
+      "retry": "再試行",
+      "done": "完了",
+      "title": "ブラウザーからインポート",
+      "subtitle": "内蔵ブラウザーに取り込むデータを選択",
+      "fromLabel": "インポート元",
+      "noBrowsers": "このデバイスに対応ブラウザーが見つかりませんでした。",
+      "detectingBrowsers": "インストール済みのブラウザーを検索中…",
+      "chromiumOnly": "Chromium 系ブラウザーのみ",
+      "fromFile": "Cookie ファイル…",
+      "cancel": "キャンセル",
+      "importing": "インポート中…",
+      "submit": "インポート",
+      "result": {
+        "passwordsCount": "パスワードを {{count}} 件追加",
+        "cookiesCount": "Cookie を {{count}} 件インポート",
+        "historyCount": "ページを {{count}} 件インポート",
+        "extensionsCount": "{{count}} 件インストール済み",
+        "extensionsAlready": "{{count}} 件はすでにインストール済み"
+      },
+      "cookieWarning": {
+        "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
+        "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
+        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
+      },
+      "actionShort": "インポート",
+      "completeSubtitle": "{{browser}} のインポート概要",
+      "completeSubtitleGeneric": "以下のインポート結果を確認してください",
+      "localProfilesOnly": "ローカルプロファイルのみ",
+      "status": {
+        "success": "インポート済み",
+        "warning": "警告付きでインポート済み",
+        "error": "失敗"
+      },
       "cookiesHost": "{{host}} にインポート"
     }
   },

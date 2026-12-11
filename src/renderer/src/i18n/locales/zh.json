@@ -24059,7 +24059,8 @@
       "checks": {
         "failing": "检查失败",
         "passing": "检查通过",
-        "pending": "检查待定"
+        "pending": "检查待定",
+        "canceled": "检查已取消"
       },
       "runningElsewhere": "{{count}} 个正在其他工作区中运行"
     },
@@ -24234,7 +24235,8 @@
       "search": "搜索历史记录",
       "title": "历史记录",
       "today": "今天",
-      "yesterday": "昨天"
+      "yesterday": "昨天",
+      "showMore": "显示更多（剩余 {{count}} 条）"
     },
     "viewport": {
       "mobile-s": "小屏手机 — 320 × 568",
@@ -24308,7 +24310,8 @@
       "empty": "{{profile}} 中没有可清除的 Google Cookie",
       "remaining": "无法从 {{profile}} 中移除部分 Google Cookie，请重试",
       "unverified": "无法检查 {{profile}} 的 Google Cookie，请重试",
-      "fe3f6e1721": "Google Cookie"
+      "fe3f6e1721": "Google Cookie",
+      "explanationUpdated": "Orca 会导入 Google 会话 Cookie，跳过与设备绑定的完整性校验 Cookie。如果 Google 一直显示错误的账号或反复退出登录，请清除当前配置文件中的 Google Cookie，再重新登录。其他网站仍保持登录状态。"
     },
     "toolbar": {
       "annotate": "注释",
@@ -24432,6 +24435,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "网页客户端无法导入浏览器数据",
+      "menuItem": "导入浏览器数据…",
+      "fileImported": "已从文件导入 {{count}} 个 Cookie",
+      "category": {
+        "passwords": "已保存的密码",
+        "cookies": "Cookie",
+        "history": "浏览记录",
+        "extensions": "扩展程序"
+      },
+      "completeTitle": "导入完成",
+      "retry": "重试",
+      "done": "完成",
+      "title": "从浏览器导入",
+      "subtitle": "选择要导入内置浏览器的数据",
+      "fromLabel": "来源",
+      "noBrowsers": "此设备上未找到受支持的浏览器",
+      "detectingBrowsers": "正在查找已安装的浏览器…",
+      "chromiumOnly": "仅限基于 Chromium 的浏览器",
+      "fromFile": "Cookie 文件…",
+      "cancel": "取消",
+      "importing": "正在导入…",
+      "submit": "导入",
+      "result": {
+        "passwordsCount": "已添加 {{count}} 个密码",
+        "cookiesCount": "已导入 {{count}} 个 Cookie",
+        "historyCount": "已导入 {{count}} 个页面",
+        "extensionsCount": "已安装 {{count}} 个",
+        "extensionsAlready": "已安装过 {{count}} 个"
+      },
+      "cookieWarning": {
+        "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
+        "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
+        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话"
+      },
+      "actionShort": "导入",
+      "completeSubtitle": "{{browser}} 导入摘要",
+      "completeSubtitleGeneric": "请查看下方的导入结果",
+      "localProfilesOnly": "仅适用于本地配置文件",
+      "status": {
+        "success": "已导入",
+        "warning": "已导入，有警告",
+        "error": "失败"
+      },
       "cookiesHost": "导入到 {{host}}"
     }
   },

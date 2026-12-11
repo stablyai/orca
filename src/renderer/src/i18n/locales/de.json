@@ -313,7 +313,8 @@
       "empty": "Keine Google-Cookies zum Löschen in {{profile}}.",
       "remaining": "Einige Google-Cookies konnten nicht aus {{profile}} entfernt werden. Erneut versuchen.",
       "unverified": "Google-Cookies von {{profile}} konnten nicht geprüft werden. Erneut versuchen.",
-      "fe3f6e1721": "Google-Cookies"
+      "fe3f6e1721": "Google-Cookies",
+      "explanationUpdated": "Orca importiert Google-Sitzungscookies und überspringt gerätegebundene Integritäts-Cookies. Falls Google das falsche Konto anzeigt oder dich wiederholt abmeldet, lösche die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet."
     },
     "loadFailure": {
       "connectionNotSecure": "Die Verbindung ist nicht sicher",
@@ -472,7 +473,8 @@
       "checks": {
         "failing": "Checks fehlgeschlagen",
         "passing": "Checks erfolgreich",
-        "pending": "Checks ausstehend"
+        "pending": "Checks ausstehend",
+        "canceled": "Checks abgebrochen"
       },
       "runningElsewhere": "{{count}} laufen in anderen Arbeitsbereichen"
     },
@@ -510,7 +512,8 @@
       "search": "Verlauf durchsuchen",
       "title": "Verlauf",
       "today": "Heute",
-      "yesterday": "Gestern"
+      "yesterday": "Gestern",
+      "showMore": "Mehr anzeigen (noch {{count}})"
     },
     "viewport": {
       "desktop": "Desktop — 1920 × 1080",
@@ -710,6 +713,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "Im Webclient können keine Browserdaten importiert werden.",
+      "menuItem": "Browserdaten importieren…",
+      "fileImported": "Aus der Datei importierte Cookies: {{count}}.",
+      "category": {
+        "passwords": "Gespeicherte Passwörter",
+        "cookies": "Cookies",
+        "history": "Browserverlauf",
+        "extensions": "Erweiterungen"
+      },
+      "completeTitle": "Import abgeschlossen",
+      "retry": "Erneut versuchen",
+      "done": "Fertig",
+      "title": "Aus dem Browser importieren",
+      "subtitle": "Daten für den Import in den integrierten Browser auswählen",
+      "fromLabel": "Quelle",
+      "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
+      "detectingBrowsers": "Installierte Browser werden gesucht…",
+      "chromiumOnly": "Nur Chromium-Browser",
+      "fromFile": "Cookie-Datei…",
+      "cancel": "Abbrechen",
+      "importing": "Wird importiert…",
+      "submit": "Importieren",
+      "result": {
+        "passwordsCount": "Hinzugefügte Passwörter: {{count}}",
+        "cookiesCount": "Importierte Cookies: {{count}}",
+        "historyCount": "Importierte Seiten: {{count}}",
+        "extensionsCount": "{{count}} installiert",
+        "extensionsAlready": "{{count}} bereits installiert"
+      },
+      "cookieWarning": {
+        "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
+        "partitionSkipped": "Cookies mit unlesbaren Website-Partitionen: {{count}}.",
+        "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}."
+      },
+      "actionShort": "Importieren",
+      "completeSubtitle": "Zusammenfassung für {{browser}}",
+      "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
+      "localProfilesOnly": "Nur lokale Profile",
+      "status": {
+        "success": "Importiert",
+        "warning": "Mit Warnungen importiert",
+        "error": "Fehlgeschlagen"
+      },
       "cookiesHost": "Wird in {{host}} importiert"
     }
   },

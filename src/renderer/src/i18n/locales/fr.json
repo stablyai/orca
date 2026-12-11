@@ -40,7 +40,8 @@
       "empty": "Aucun cookie Google à effacer dans {{profile}}.",
       "remaining": "Certains cookies Google n’ont pas pu être supprimés de {{profile}}. Réessayez.",
       "unverified": "Impossible de vérifier les cookies Google de {{profile}}. Réessayez.",
-      "fe3f6e1721": "Cookies Google"
+      "fe3f6e1721": "Cookies Google",
+      "explanationUpdated": "Orca importe les cookies de session Google et ignore les cookies d’intégrité liés à l’appareil. Si Google reste sur le mauvais compte ou vous déconnecte sans cesse, effacez les cookies Google du profil actif, puis reconnectez-vous. Vous restez connecté aux autres sites."
     },
     "newTab": {
       "emptyHint": "Recherchez ou saisissez une adresse ci-dessus. Les sites que vous visitez, les serveurs de développement exécutés dans cet espace de travail, ainsi que sa PR et son ticket s’afficheront ici.",
@@ -59,7 +60,8 @@
       "checks": {
         "failing": "Vérifications en échec",
         "passing": "Vérifications réussies",
-        "pending": "Vérifications en attente"
+        "pending": "Vérifications en attente",
+        "canceled": "Vérifications annulées"
       },
       "runningElsewhere": "{{count}} en cours d’exécution dans d’autres espaces de travail"
     },
@@ -226,7 +228,8 @@
       "search": "Rechercher dans l’historique",
       "title": "Historique",
       "today": "Aujourd’hui",
-      "yesterday": "Hier"
+      "yesterday": "Hier",
+      "showMore": "Afficher plus ({{count}} à afficher)"
     },
     "extensions": {
       "menu": "Extensions",
@@ -439,6 +442,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "L’importation des données de navigation est indisponible dans le client web.",
+      "menuItem": "Importer les données de navigation…",
+      "fileImported": "Cookies importés depuis le fichier : {{count}}.",
+      "category": {
+        "passwords": "Mots de passe enregistrés",
+        "cookies": "Cookies",
+        "history": "Historique de navigation",
+        "extensions": "Extensions"
+      },
+      "completeTitle": "Importation terminée",
+      "retry": "Réessayer",
+      "done": "Terminé",
+      "title": "Importer depuis votre navigateur",
+      "subtitle": "Choisissez les données à importer dans le navigateur intégré",
+      "fromLabel": "Source",
+      "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
+      "detectingBrowsers": "Recherche des navigateurs installés…",
+      "chromiumOnly": "Navigateurs Chromium uniquement",
+      "fromFile": "Fichier de cookies…",
+      "cancel": "Annuler",
+      "importing": "Importation en cours…",
+      "submit": "Importer",
+      "result": {
+        "passwordsCount": "Mots de passe ajoutés : {{count}}",
+        "cookiesCount": "Cookies importés : {{count}}",
+        "historyCount": "Pages importées : {{count}}",
+        "extensionsCount": "Installées : {{count}}",
+        "extensionsAlready": "Déjà installées : {{count}}"
+      },
+      "cookieWarning": {
+        "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
+        "partitionSkipped": "Cookies dont la partition de site était illisible : {{count}}.",
+        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}."
+      },
+      "actionShort": "Importer",
+      "completeSubtitle": "Récapitulatif pour {{browser}}",
+      "completeSubtitleGeneric": "Consultez les résultats de l’importation ci-dessous",
+      "localProfilesOnly": "Profils locaux uniquement",
+      "status": {
+        "success": "Importé",
+        "warning": "Importé avec des avertissements",
+        "error": "Échec"
+      },
       "cookiesHost": "Importés dans {{host}}"
     }
   },
