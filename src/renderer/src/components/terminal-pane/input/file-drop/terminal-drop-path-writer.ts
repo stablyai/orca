@@ -125,7 +125,10 @@ export async function writeTerminalDropPathsToCapturedTarget({
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
       operationTimeoutMs
-    )
+    ).catch(() => null)
+    if (writeResult === null) {
+      return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'write-rejected' }
+    }
     if (writeResult.timedOut) {
       return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'operation-timeout' }
     }

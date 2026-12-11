@@ -14,6 +14,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
   copyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  insertPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
   startNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   startRename: (node: TreeNode) => void
   duplicate: (node: TreeNode) => void
@@ -40,6 +41,7 @@ export function useNameMatchRowActions({
   searchActive,
   clearSearch,
   pathOwner,
+  insertPaths: insertTreePaths,
   displayRootPath,
   connectionId,
   runtimeDownloadContext,
@@ -56,6 +58,7 @@ export function useNameMatchRowActions({
   searchActive: boolean
   clearSearch: () => void
   pathOwner: LocalPathOpenOwner
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
   displayRootPath: string | null
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
@@ -112,6 +115,13 @@ export function useNameMatchRowActions({
     },
     [pathOwner]
   )
+  const insertPaths = useCallback(
+    (node: TreeNode, pathKind: 'absolute' | 'relative') => {
+      // The hidden tree's selection must not widen an insertion from one search row.
+      insertTreePaths([node], pathKind)
+    },
+    [insertTreePaths]
+  )
   const startNew = useCallback(
     (type: 'file' | 'folder', dir: string, depth: number) => {
       // The display root has no row of its own, so its inline input starts as soon as the tree shows.
@@ -151,6 +161,7 @@ export function useNameMatchRowActions({
     () => ({
       open,
       copyPaths,
+      insertPaths,
       startNew,
       startRename,
       duplicate,
@@ -168,6 +179,7 @@ export function useNameMatchRowActions({
       deleteShortcutLabel,
       dragStart,
       duplicate,
+      insertPaths,
       open,
       requestDelete,
       runtimeDownloadContext,

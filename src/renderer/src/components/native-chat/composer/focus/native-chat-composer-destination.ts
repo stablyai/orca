@@ -40,7 +40,7 @@ export function registerNativeChatComposerDestination(
     }
   }
   const parsedPaneKey = scopeKey && tabId ? parsePaneKey(scopeKey) : null
-  const leafId = parsedPaneKey?.tabId === tabId ? parsedPaneKey.leafId : undefined
+  const leafId = parsedPaneKey && parsedPaneKey.tabId === tabId ? parsedPaneKey.leafId : undefined
   const entry: Destination = {
     root,
     handle,

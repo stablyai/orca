@@ -256,6 +256,7 @@ function FileExplorerFiles(): React.JSX.Element {
     searchActive,
     clearSearch,
     pathOwner: openInOwner,
+    insertPaths: selection.insertPaths,
     displayRootPath,
     connectionId: activeRepo?.connectionId ?? null,
     runtimeDownloadContext: paneState.runtimeDownloadContext,

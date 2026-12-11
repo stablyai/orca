@@ -200,6 +200,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
             selectionSize={1}
             onViewFile={() => rowActions.open(node, false)}
             onCopyPaths={(pathKind) => rowActions.copyPaths(node, pathKind)}
+            onInsertPaths={(pathKind) => rowActions.insertPaths(node, pathKind)}
             onStartNew={rowActions.startNew}
             onStartRename={rowActions.startRename}
             onDuplicate={rowActions.duplicate}

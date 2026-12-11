@@ -175,7 +175,11 @@ function fakeDataTransfer() {
   }
 }
 
-async function dropOnTerminal(executionHostId: DropCase['executionHostId'], dragged: string[]) {
+async function dropOnTerminal(
+  executionHostId: DropCase['executionHostId'],
+  dragged: string[],
+  acceptInput?: (data: string) => boolean | Promise<boolean>
+) {
   const sent: string[] = []
   const container = document.createElement('div')
   const surface = document.createElement('div')
@@ -193,7 +197,7 @@ async function dropOnTerminal(executionHostId: DropCase['executionHostId'], drag
     getExecutionHostId: () => executionHostId,
     getRuntimeEnvironmentId: () => undefined,
     sendInput: (data: string) => sent.push(data) > 0,
-    sendInputAccepted: (data: string) => sent.push(data) > 0,
+    sendInputAccepted: acceptInput ?? ((data: string) => sent.push(data) > 0),
     isHoldingInput: () => false
   }
   const dataTransfer = fakeDataTransfer()
@@ -250,4 +254,26 @@ describe('handleInternalTerminalFileDrop target paths', () => {
       expect(drop.written).toBe(written)
     }
   )
+
+  it('reports the written prefix when a later path write rejects', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(MAC_UA)
+    mocks.worktreePath = '/Users/me/repo'
+    mocks.wslRuntimeDistro = null
+    mocks.connectionId = null
+    let writes = 0
+
+    const drop = await dropOnTerminal(
+      'local',
+      ['/Users/me/repo/first.txt', '/Users/me/repo/second.txt'],
+      async () => {
+        writes += 1
+        if (writes === 2) {
+          throw new Error('pty rejected the write')
+        }
+        return true
+      }
+    )
+
+    expect(drop.result).toEqual({ status: 'cancelled', reason: 'write-rejected', pathCount: 1 })
+  })
 })

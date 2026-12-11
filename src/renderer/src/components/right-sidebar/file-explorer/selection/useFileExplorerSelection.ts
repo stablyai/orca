@@ -151,10 +151,7 @@ export function useFileExplorerSelection(
                 'fileExplorer.insertPath.copiedPartialFallback',
                 'Some paths were inserted, so the remaining paths were copied instead.'
               )
-            : translate(
-                'fileExplorer.insertPath.copiedFallback',
-                'No active pane can accept paths, so the paths were copied instead.'
-              )
+            : translate('fileExplorer.insertPath.copiedFallback', 'The paths were copied instead.')
         )
       }
       if (!workspaceId) {

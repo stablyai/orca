@@ -129,6 +129,7 @@ describe('inline actions owned by an explorer reveal', () => {
             clearSearch: ignore,
             displayRootPath: '/r',
             pathOwner: 'local',
+            insertPaths: ignore,
             connectionId: null,
             runtimeDownloadContext: null,
             deleteShortcutLabel: '',
