@@ -297,4 +297,15 @@ describe('Agents tab load order at owner scale', () => {
     expect([old?.total, old?.disclosureKey]).toEqual([0, undefined])
     expect(old?.section.lastSeen?.offline).toBe(true)
   })
+
+  it('ignores inherited Object.prototype keys when reading section paging counts', () => {
+    const [sample] = listFor('agent')
+    const section: AgentListSection = { ...sample, key: 'constructor', title: 'constructor' }
+    const view = windowFor([section], 'agent')
+    const [entry] = view.sections
+    expect(entry.data.length).toBeGreaterThan(0)
+    expect(entry.remaining).toBe(entry.total - entry.data.length)
+    const reopened = toggleAgentListSection(settle(null, [section]), { ...entry, open: false })
+    expect(reopened.shown.constructor).toBe(25)
+  })
 })

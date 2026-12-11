@@ -55,6 +55,12 @@ export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey:
 
 export const agentWorkersDisclosureKey = (rowKey: string): string => `agents:workers:${rowKey}`
 
+const ownCount = (
+  counts: Readonly<Record<string, number>>,
+  key: string,
+  fallback: number
+): number => (Object.hasOwn(counts, key) ? counts[key] : fallback)
+
 /** The groups a grouped view opens with; latched so live reordering moves none. */
 function defaultOpenGroups(sections: readonly AgentListSection[]): ReadonlySet<string> {
   return new Set(sections.slice(0, GROUPS_OPEN_FIRST).map((section) => section.key))
@@ -91,7 +97,7 @@ function windowSection(
   const disclosureKey = agentSectionDisclosureKey(state.groupBy, section.key)
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
-  const count = open ? Math.min(total, state.shown[section.key] ?? first) : 0
+  const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
   const data: AgentListWindowItem[] = []
   for (const row of section.rows.slice(0, count)) {
     const workersOpen =
@@ -102,7 +108,7 @@ function windowSection(
     if (!workersOpen) {
       continue
     }
-    const shownWorkers = state.workersShown[row.key] ?? AGENT_LIST_PAGE
+    const shownWorkers = ownCount(state.workersShown, row.key, AGENT_LIST_PAGE)
     for (const worker of row.workers.slice(0, shownWorkers)) {
       data.push({ kind: 'row', key: `${row.key}>${worker.key}`, row: worker })
     }
@@ -176,6 +182,6 @@ export function toggleAgentListSection(
   paging: AgentListPaging,
   entry: AgentListWindowSection
 ): AgentListPaging {
-  const shown = Math.max(paging.shown[entry.key] ?? 0, AGENT_LIST_PAGE)
+  const shown = Math.max(ownCount(paging.shown, entry.key, 0), AGENT_LIST_PAGE)
   return entry.open ? { ...paging } : { ...paging, shown: { ...paging.shown, [entry.key]: shown } }
 }
