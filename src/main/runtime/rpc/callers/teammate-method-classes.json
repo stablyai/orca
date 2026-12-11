@@ -814,6 +814,7 @@
     "bots.links.unlink",
     "bots.lookAround.lookNow",
     "bots.lookAround.set",
+    "bots.lookAround.show",
     "bots.memory.edit",
     "bots.memory.forget",
     "bots.memory.history",
