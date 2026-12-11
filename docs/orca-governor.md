@@ -1,79 +1,82 @@
 # orca-governor
 
-[orca-governor](https://github.com/jhrlovexh-del/orca-governor) is an optional companion for multi-agent work. Orca already orchestrates agents. The companion decides which roles are worth invoking, which evidence can support a claim, whether an independent review passes, and whether one proposal may commit.
+Orca is the office and calendar that runs your agents. [orca-governor](https://github.com/jhrlovexh-del/orca-governor) is an optional checklist beside it, so those agents do not waste calls, guess facts, or overwrite each other.
 
-Version 0.1.0 is a Python 3.10+ library. The kernel uses the standard library only. It does not ship inside the Orca app, and this repository's runtime is unchanged.
+Orca already runs the work. This companion decides four things Orca leaves open: which roles are worth calling, which sources can support a claim, whether an independent review passes, and whether one proposal may be saved.
 
-The blueprint, skill contracts, and kernel live in the companion repository. This page is the boundary note for Orca reviewers.
+Version 0.1.0 is a Python 3.10+ library. It uses only the Python standard library. It does not ship inside the Orca app, and this repository's runtime is unchanged.
 
-## Why it exists
+The full rules, the skill contracts, and the decision code live in the companion repository. This page tells Orca reviewers where the line is, and how to opt in.
 
-Orca answers host questions: which worktree, which agent, when to run, how messages travel, and where a result is stored. Those mechanisms stay here.
+## The four checks
 
-A multi-agent task still needs a smaller set of decisions that should not be folded into the scheduler:
+1. **Don't wake up every agent** (`budgeted-router`). Call only the few roles you actually need, set a clear limit, and write down why the rest were skipped.
+2. **Check facts before quoting them** (`evidence-gate`). Tag each source `VERIFIED`, `UNVERIFIED`, `STALE`, or `REJECTED` before anyone quotes it.
+3. **Review before saving** (`assurance-arbiter` and `proposal_gate`). Proposing a change is separate from saving it. An independent check returns `PASS`, `WARNING`, or `BLOCK`. A `BLOCK` always stops the save, and a version check stops two writers from overwriting each other. At most one new version is saved.
+4. **Summarize only what passed** (`brief-synth`). The recap uses only the approved facts from that saved version. No last-minute guessing, and no quiet change of plan.
 
-- pick the minimum relevant role set under an explicit fan-out cap and cost budget
-- label each source before anyone cites it
-- return one assurance status that a single `PASS` cannot outvote
-- publish at most one new state version for a proposal
-- render a brief only from frozen, verified claims at that version
+A host such as Orca supplies the task, the clock, the saved document, and any live agents. The library returns decisions and the next document. It does not do the host's jobs.
 
-`orca-governor` is that decision layer. A host such as Orca supplies the task, the clock, persistence, and any live agents. The kernel returns decisions and the next state document.
+## Why it stays outside Orca
 
-## Boundary
+Orca answers host questions: which worktree, which agent, when to run, how messages travel, and where a result is stored. Those stay here.
+
+Putting these four checks inside the scheduler would mix "how work runs" with "whether this particular claim is good enough to save." Keeping them in a small outside library means you turn them on only for tasks that need them. Orca's scheduler stays the same.
+
+## Who does what
 
 | Orca | orca-governor |
 | --- | --- |
-| Orchestration, Runs, tasks, and worker supervision | Nothing. It does not start agents. |
+| Runs, tasks, and watching workers | Nothing. It does not start agents. |
 | Git worktrees and workspace layout | Nothing. It does not touch a checkout. |
-| Scheduling, cron, locks, and multi-writer storage | Nothing. Callers pass `as_of` and `committed_at`. |
-| Messaging and channel delivery | Nothing. A frozen brief is data. The host delivers it. |
-| Process execution | Nothing. A selected role is a request, not a spawned process. |
-| — | Budgeted minimum-set routing |
-| — | Evidence thresholds (`VERIFIED`, `UNVERIFIED`, `STALE`, `REJECTED`) |
-| — | Independent assurance (`PASS`, `WARNING`, `BLOCK`) |
-| — | Single-commit proposal gating |
-| — | Frozen-artifact brief synthesis |
+| Scheduling, cron, locks, and storage when several writers share it | Nothing. Callers pass `as_of` and `committed_at`. |
+| Messages and delivery | Nothing. A finished recap is data. The host delivers it. |
+| Running processes | Nothing. A selected role is a request, not a started process. |
+| — | Call only the roles you need, under a limit (`max_fan_out`, `max_cost`) |
+| — | Source labels (`VERIFIED`, `UNVERIFIED`, `STALE`, `REJECTED`) |
+| — | An independent check (`PASS`, `WARNING`, `BLOCK`) |
+| — | One save step, and at most one new version |
+| — | A short recap from the approved facts of that version |
 
-The kernel does not read the clock, take a lock, send a message, fetch a URL, or import Orca. Orca does not import the kernel. Integration is a host calling one library, or an agent loading the companion skills beside Orca's own skills.
+The library does not read the clock, take a lock, send a message, fetch a URL, or import Orca. Orca does not import the library. You connect them in one of two ways: a host calls the library, or an agent loads the companion skills next to Orca's own skills.
 
-## Pipeline
+## The checklist, in order
 
 ```text
 budgeted-router -> evidence-gate -> assurance-arbiter -> proposal_gate -> brief-synth
 ```
 
-1. **budgeted-router** selects the smallest relevant role set. Every skipped role has a reason. A request to contact every role is refused. `selection_mode` stays `minimum_set`.
-2. **evidence-gate** labels each source. An abstract is not a full text. A score is recorded for the audit and cannot override a hard gate.
-3. **assurance-arbiter** returns `PASS`, `WARNING`, or `BLOCK`. One role's `PASS` does not cancel another role's `BLOCK`. An acknowledgement cannot publish a `BLOCK`.
-4. **proposal_gate** is the only publisher. It commits when `base_state_version` matches, the payload is new, and assurance allows it. The version increases by one and an immutable receipt is stored. A replay of the same proposal returns the original receipt.
-5. **brief-synth** renders a brief from frozen artifacts of that same version, using verified claims only, under a length cap. Over-cap text is refused whole. A refused commit leaves the brief `NOT_RUN`.
+1. **budgeted-router** picks the smallest useful set of roles. Every skipped role has a reason. A request to contact every role is refused. `selection_mode` stays `minimum_set`.
+2. **evidence-gate** labels each source. An abstract is not a full text. A score is kept for the record and cannot override a hard rule.
+3. **assurance-arbiter** returns `PASS`, `WARNING`, or `BLOCK`. One role's `PASS` does not cancel another role's `BLOCK`. Saying "I saw the warning" cannot publish a `BLOCK`.
+4. **proposal_gate** is the only step that saves. It saves when `base_state_version` matches, the change is new, and the review allows it. The version goes up by one, and a receipt is stored. Sending the same proposal again returns that same receipt.
+5. **brief-synth** writes a short recap from the approved facts of that same version, using verified claims only, under a length cap. Text that is too long is refused as a whole. If the save was refused, the brief stays `NOT_RUN`.
 
-`WARNING` can update facts when the caller acknowledges it and the commit policy allows a warning commit. Brief synthesis still waits for `PASS` and `VERIFIED` claims.
+A `WARNING` can update facts when the caller acknowledges it and the commit policy allows a warning save. The recap still waits for `PASS` and `VERIFIED` claims.
 
-## Skills and kernel
+## Skills and code
 
-Agent contracts are `skills/*/SKILL.md` in the companion repo. Executable rules are the matching Python modules. The skills do not import the package.
+The files agents read are `skills/*/SKILL.md` in the companion repo. The matching Python modules are the rules those files describe. The skills do not import the package.
 
-| Skill | Module | Result |
+| Skill | Module | What you get back |
 | --- | --- | --- |
-| [`budgeted-router`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/budgeted-router/SKILL.md) | `router` | Selected roles, skipped roles, and skip reasons |
-| [`evidence-gate`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/evidence-gate/SKILL.md) | `triage` | `VERIFIED` / `UNVERIFIED` / `STALE` / `REJECTED`, plus an audit snapshot |
-| [`assurance-arbiter`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/assurance-arbiter/SKILL.md) | `arbiter` | `PASS` / `WARNING` / `BLOCK`, and the merged writes a gate may publish |
-| — | `proposal_gate` | A new state version and a receipt, or a refusal. There is no fifth skill. The arbiter skill states the commit rules; this module is the publisher. |
-| [`brief-synth`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/brief-synth/SKILL.md) | `brief` | A length-capped brief, or a refusal |
+| [`budgeted-router`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/budgeted-router/SKILL.md) | `router` | Selected roles, skipped roles, and why each one was skipped |
+| [`evidence-gate`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/evidence-gate/SKILL.md) | `triage` | `VERIFIED` / `UNVERIFIED` / `STALE` / `REJECTED`, plus a record of the check |
+| [`assurance-arbiter`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/assurance-arbiter/SKILL.md) | `arbiter` | `PASS` / `WARNING` / `BLOCK`, and the merged writes a save may publish |
+| — | `proposal_gate` | A new state version and a receipt, or a refusal. There is no fifth skill. The arbiter skill states the save rules; this module does the save. |
+| [`brief-synth`](https://github.com/jhrlovexh-del/orca-governor/blob/main/skills/brief-synth/SKILL.md) | `brief` | A short recap under a length cap, or a refusal |
 
 Shared records live in `models`. `pipeline` runs one JSON case through the stages. The CLI commands are `route`, `triage`, `gate`, `pipeline`, and `demo`.
 
-Routing defaults are `max_fan_out` 3 and `max_cost` 3. Profiles are `fast_path` (no roles), `single`, `cross_domain` (two roles), and `complex` (three or more). Evidence defaults reject `secondary` and `unknown` as verified sources (`minimum_source_quality` 11). Freshness windows default to volatile 7, policy 30, reviewed 180, and evergreen 365 days. Callers can replace those defaults per call.
+Routing defaults are `max_fan_out` 3 and `max_cost` 3. Profiles are `fast_path` (no roles), `single`, `cross_domain` (two roles), and `complex` (three or more). Evidence defaults refuse `secondary` and `unknown` as verified sources (`minimum_source_quality` 11). Freshness windows default to volatile 7, policy 30, reviewed 180, and evergreen 365 days. Callers can replace those defaults on each call.
 
 A governed document has `schema_version` 1, an integer `state_version`, a `facts` object, and a list of receipts. `schema_version` 1 is the only readable schema.
 
 Full stage rules: [docs/architecture.md](https://github.com/jhrlovexh-del/orca-governor/blob/main/docs/architecture.md).
 
-## Adopt it beside Orca
+## Use it next to Orca
 
-Keep using Orca for worktrees, scheduling, messaging, and execution. Add the companion only where a task needs the decisions above.
+Keep using Orca for worktrees, scheduling, messages, and running agents. Add the companion only where a task needs the four checks above.
 
 ### Skills
 
@@ -86,9 +89,9 @@ npx skills add https://github.com/jhrlovexh-del/orca-governor --skill assurance-
 npx skills add https://github.com/jhrlovexh-del/orca-governor --skill brief-synth
 ```
 
-Add `--global` or `--agent` the same way as for [Orca's own skills](https://orca.dev/docs/cli/skills). These names are not bundled with Orca, and `orca skills update` does not refresh them. Load each `SKILL.md` before an agent routes, triages, arbitrates, or writes a brief. Orca skills such as `orchestration` and `orca-cli` stay the authority for Runs, worktrees, and terminals.
+Add `--global` or `--agent` the same way as for [Orca's own skills](https://orca.dev/docs/cli/skills). These names are not bundled with Orca, and `orca skills update` does not refresh them. Load each `SKILL.md` before an agent routes, checks sources, reviews a proposal, or writes a recap. Orca skills such as `orchestration` and `orca-cli` stay in charge of Runs, worktrees, and terminals.
 
-### Kernel
+### The library
 
 From a checkout of `https://github.com/jhrlovexh-del/orca-governor`:
 
@@ -107,15 +110,15 @@ python -m orca_governor pipeline examples/fixtures/blocked_case.json
 python -m orca_governor demo
 ```
 
-Public functions are `route`, `triage`, `arbitrate`, `commit`, `seal_verified`, and `synthesize`. A host persists the returned document, starts only the selected roles, and delivers a frozen brief when it chooses to. The kernel never does those steps itself.
+Public functions are `route`, `triage`, `arbitrate`, `commit`, `seal_verified`, and `synthesize`. A host saves the returned document, starts only the selected roles, and delivers the recap when it chooses to. The library never does those steps itself.
 
-The demo prints a blocked case and a passed case. The blocked case keeps its state version. The passed case commits the next version and prints a frozen brief whose only claim is the verified sentence in that fixture.
+The demo prints a blocked case and a passed case. The blocked case keeps its state version. The passed case saves the next version and prints a short recap whose only claim is the verified sentence in that fixture.
 
 ## What changed in this repository
 
 Documentation only:
 
-- this page, for the boundary and the adoption path
+- this page, for the boundary and how to opt in
 - a short pointer in the root `README.md`
 
-No TypeScript, Electron, native runtime, `package.json`, lockfile, or test changes. The kernel and the four skill contracts are not copied here, so they cannot drift from [orca-governor](https://github.com/jhrlovexh-del/orca-governor).
+No TypeScript, Electron, native runtime, `package.json`, lockfile, or test changes. The library and the four skill contracts are not copied here, so they cannot drift from [orca-governor](https://github.com/jhrlovexh-del/orca-governor).

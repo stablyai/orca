@@ -333,7 +333,7 @@ Want to contribute or run locally? See our [CONTRIBUTING.md](.github/CONTRIBUTIN
 
 ## Companion governance
 
-Orca schedules work, keeps worktrees, delivers messages, and runs agents. An optional companion, [orca-governor](https://github.com/jhrlovexh-del/orca-governor), adds budgeted role selection, evidence thresholds, independent PASS/WARNING/BLOCK review, single-commit proposal gating, and frozen briefs. It does not change this repository's runtime. [How the two fit together](docs/orca-governor.md).
+Orca is the office and calendar that runs your agents. An optional companion, [orca-governor](https://github.com/jhrlovexh-del/orca-governor), is the simple checklist beside it: call only the agents you need, check facts before quoting them, review a change before saving it, and recap only what passed. It does not change this app's code or runtime. [How the two fit together](docs/orca-governor.md).
 
 ## Signed Builds
 
