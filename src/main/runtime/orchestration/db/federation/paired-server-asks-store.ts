@@ -81,7 +81,7 @@ export type PairedServerAccessState = 'allowed' | 'dismissed'
 
 export type PairedServerAccess = { state: PairedServerAccessState; environmentId: string }
 
-/** A person's choice about one server: allowed, dismissed, or none yet (a first ask asks once). */
+/** A person's choice about one server: allowed (always allow), or dismissed/null (ask each time). */
 export function getPairedServerAccess(
   db: OrchestrationDb,
   serverKey: string
