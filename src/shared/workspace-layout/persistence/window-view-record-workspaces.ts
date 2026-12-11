@@ -2,7 +2,6 @@
 
 import type { WorkspaceSessionEntriesPatch } from '../../workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionPatch } from '../../workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 
 const WORKSPACE_KEYED: readonly string[] = [
   'tabsByWorktree',
@@ -22,9 +21,6 @@ export function viewRecordWorkspacesOf(
   windows: readonly WorkspaceSessionPatch[],
   patch: WorkspaceSessionEntriesPatch
 ): Set<string> | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const changed = new Set<string>()
   if (
     Object.keys(patch.fields).some(

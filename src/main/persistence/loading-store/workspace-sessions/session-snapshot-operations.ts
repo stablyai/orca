@@ -39,7 +39,6 @@ import {
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { noteRuntimeRevisionRaises } from './runtime-partition-topology-fence'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -158,7 +157,7 @@ export class SessionSnapshotOperations {
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       next = keepWslMoveFrozenSessionsForStore(next, session)
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !hasWslMoveFrozenSessions()) {
+    if (!hasWslMoveFrozenSessions()) {
       noteSlicedSessionPatch(session, next, [])
     }
     const written = { workspaces: new Set<string>(), refs: new Set(changedTabIds.map(rowShareRef)) }
@@ -185,7 +184,7 @@ export class SessionSnapshotOperations {
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       next = keepWslMoveFrozenSessionsForStore(next, session)
     }
-    const pane = ORCA_LAYOUT_OWNER_IS_MAIN ? parsePaneKey(paneKey) : null
+    const pane = parsePaneKey(paneKey)
     const written: WrittenWorkspaceScope | undefined = pane
       ? {
           workspaces: new Set(saved.worktreeId ? [saved.worktreeId] : []),
@@ -254,7 +253,7 @@ export class SessionSnapshotOperations {
     } else {
       storePartitionSession(runtime.state, hostId, withRequiredWorkspaceSessionMaps(session))
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && previous && scope && !hasWslMoveFrozenSessions()) {
+    if (previous && scope && !hasWslMoveFrozenSessions()) {
       // Note the object readers will hold: a partition store wraps the session it is given.
       noteSlicedSessionPatch(
         previous,

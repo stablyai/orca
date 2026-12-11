@@ -15,7 +15,6 @@ import { loadTiedSlice, tieWorkspaces } from './workspace-layout-load-ties'
 import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { nameBasedLoadContext } from './workspace-layout-minted-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
 export { viewRecordWorkspacesOf } from './window-view-record-workspaces'
@@ -157,9 +156,6 @@ export function windowViewRecordOf(
     maps?: readonly WindowViewRecordMapName[]
   }
 ): WindowViewRecord {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { workspaces: [] }
-  }
   const keys = workspaces ? [...workspaces] : null
   const maps =
     options?.maps ??
@@ -198,9 +194,6 @@ export function withWindowViewRecord(
   record: WindowViewRecord,
   saved: WorkspaceSessionState
 ): LoadedWorkspaceLayout {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return loaded
-  }
   const keys = record.workspaces
   const rows = terminalTabIds(loaded.layout, keys)
   const leaves = leafIds(loaded.layout, keys)
@@ -246,9 +239,6 @@ export function unkeptViewRecordEntries(
   record: WindowViewRecord,
   kept: WindowViewRecord
 ): Record<string, string[]> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {}
-  }
   const unkept: Record<string, Set<string>> = {}
   const add = (field: string, keys: readonly string[]) => {
     const set = (unkept[field] ??= new Set())
@@ -288,9 +278,6 @@ const isMap = (value: unknown): value is Record<string, unknown> =>
 
 /** A record a window sent over IPC, or undefined when it is not one. */
 export function parseWindowViewRecord(value: unknown): WindowViewRecord | undefined {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return undefined
-  }
   if (
     !isMap(value) ||
     !Array.isArray(value.workspaces) ||

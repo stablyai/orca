@@ -1,12 +1,8 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
-import {
-  editorTabShowsFile,
-  keptAfterEditorClose
-} from '../editor-tabs/workspace-layout-editor-tab-file'
+import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
 import {
   applied,
   boundPtyIds,
@@ -111,9 +107,7 @@ export function closeTab(
       ...next,
       editorFiles: next.editorFiles.filter(
         // Why the switch: shipped builds close through this code too.
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? keptAfterEditorClose(workspace, next, tab.entityId)
-          : (file) => !editorTabShowsFile(tab.entityId, file, next.worktreeId)
+        keptAfterEditorClose(workspace, next, tab.entityId)
       )
     }
   }
