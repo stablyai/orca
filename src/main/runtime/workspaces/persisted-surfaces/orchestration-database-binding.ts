@@ -2,6 +2,7 @@ import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-fil
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-client-state'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
+import { getWorkerTimeBudgetScheduler } from '../../orchestration/workers/time-budget/worker-time-budget-scheduler'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
@@ -33,6 +34,14 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
 
   readAgentOrchestrationSince(sinceRevision?: number): AgentActivityOrchestrationResult {
     return this.agentOrchestrationSnapshot.since(sinceRevision)
+  }
+
+  /** A worker started with a time budget, or the database opened: the nearest deadline is armed. */
+  rearmWorkerTimeBudgets(): void {
+    getWorkerTimeBudgetScheduler(this, {
+      getDb: () => this._orchestrationDb,
+      notify: (...mail) => this.workerTurnStopReportDeps.notify(...mail)
+    }).rearm()
   }
 
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {

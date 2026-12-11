@@ -103,6 +103,7 @@ export function createLocalWorkerStartDispatch(
         )
       : launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
+    ...(params.budgetMinutes ? { budgetMinutes: params.budgetMinutes } : {}),
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
       ? params.setup
@@ -150,5 +151,8 @@ export function createLocalWorkerStartDispatch(
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
+  if (params.budgetMinutes) {
+    runtime.rearmWorkerTimeBudgets()
+  }
   return { run, started, retained, effects }
 }

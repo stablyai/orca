@@ -78,7 +78,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       const resource = db.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
         dispatch: exposeDispatchContext(dispatch),
-        worker: exposeWorker(worker),
+        worker: exposeWorker(worker, dispatch),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),

@@ -95,6 +95,8 @@ orca orchestration worker-keep-open --dispatch <dispatchId>
 orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --agent codex
 ```
 
+Give a worker a time budget with `worker-start --budget-minutes <n>`. If its Dispatch is still open when the budget runs out, the coordinator gets one `escalation` saying so. Orca never stops the worker for it: the coordinator reads its output, asks it to report, or stops it. `worker-show` reports the budget as `worker.timeBudget`. A retry or follow-up is a new Dispatch and has no budget unless it is given one, and `--on` does not take one yet.
+
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:
 
 ```bash
