@@ -47,13 +47,8 @@ export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
 /** How long a stopped look's turn gets to end before its Stop is asked again. */
 export const LOOK_STOP_GRACE_MS = BACKGROUND_RUN_STOP_GRACE_MS
 
-export const LOOK_FAILURE_CODES = {
-  unfinished: botFailure('lookUnfinished'),
-  timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
-  interrupted: botFailure('lookInterrupted'),
-  couldNotStart: botFailure('lookCouldNotStart'),
-  asleep: botFailure('lookAsleep')
-}
+// prettier-ignore
+export const LOOK_FAILURE_CODES = { unfinished: botFailure('lookUnfinished'), timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }), interrupted: botFailure('lookInterrupted'), couldNotStart: botFailure('lookCouldNotStart'), asleep: botFailure('lookAsleep') }
 
 export const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
 
