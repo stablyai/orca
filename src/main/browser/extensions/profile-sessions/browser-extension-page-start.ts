@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { whileBrowserSessionsStarting } from '../../sessions/browser-session-startup'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import {
   getBrowserExtensionSessionForProfile,
@@ -139,7 +140,12 @@ export function holdWebviewFirstLoadForExtensions(
   params: Record<string, string>
 ): void {
   const src = params.src
-  const starting = src ? whileExtensionsStart(profileId) : null
+  const extensionsStarting = src ? whileExtensionsStart(profileId) : null
+  const sessionsStarting = src ? whileBrowserSessionsStarting() : null
+  const starting =
+    extensionsStarting && sessionsStarting
+      ? Promise.all([extensionsStarting, sessionsStarting]).then(() => undefined)
+      : (extensionsStarting ?? sessionsStarting)
   if (!src || !starting) {
     return
   }

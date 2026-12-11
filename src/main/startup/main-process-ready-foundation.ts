@@ -324,5 +324,6 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
-  await whenBrowserSessionsReadyForRestoredTabs()
+  // Restore browser cookies and proxies in the background; first browser guest creation/load awaits completion.
+  void whenBrowserSessionsReadyForRestoredTabs()
 }

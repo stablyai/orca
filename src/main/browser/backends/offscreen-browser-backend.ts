@@ -11,6 +11,7 @@ import type { BrowserBackend, BrowserBackendCreateTab } from '../browser-backend
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import { BrowserError } from '../browser-error'
+import { whileBrowserSessionsStarting } from '../sessions/browser-session-startup'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { installBrowserJavaScriptDialogs } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
 import {
@@ -85,6 +86,8 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         `Browser profile ${params.profileId} was not found`
       )
     }
+    // Ensure in-flight startup browser proxy/cookie restoration finishes before loading an offscreen guest.
+    await whileBrowserSessionsStarting()
     const { partition } = profile
     // A server page starts its profile's extensions, as a desktop tab does.
     browserSessionRegistry.attachExtensions(profile.id)

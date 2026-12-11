@@ -21,6 +21,8 @@ import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-w
 
 let initialized = false
 let profilesRead = false
+let sessionsReadyPromise: Promise<void> | null = null
+let sessionsReadySettled = false
 
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
@@ -84,19 +86,32 @@ export function browserSessionProfilesReadAtStartup(): boolean {
 }
 
 /** Restored tabs must load through their proxy and signed in. Extensions start with each profile's first page. */
-export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
-  const profiles = browserSessionRegistry.listProfiles()
-  const [{ restoreBrowserSessionCookies }, { awaitBrowserSessionProxies }] = await Promise.all([
-    import('../cookies/session-restore/browser-session-cookie-restore'),
-    import('./proxy/browser-session-proxy')
-  ])
-  // Why bounded: a slow cookie restore never blocks launch. Cookie writes need no proxy.
-  const cookiesRestored = withTimeout(restoreBrowserSessionCookies(profiles), 3_000, undefined)
-  try {
-    // Await proxy writes so first guest navigation cannot race them.
-    await awaitBrowserSessionProxies(profiles)
-  } catch {
-    console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
+export function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
+  if (sessionsReadyPromise) {
+    return sessionsReadyPromise
   }
-  await cookiesRestored
+  sessionsReadyPromise = (async () => {
+    const profiles = browserSessionRegistry.listProfiles()
+    const [{ restoreBrowserSessionCookies }, { awaitBrowserSessionProxies }] = await Promise.all([
+      import('../cookies/session-restore/browser-session-cookie-restore'),
+      import('./proxy/browser-session-proxy')
+    ])
+    // Why bounded: a slow cookie restore never blocks launch. Cookie writes need no proxy.
+    const cookiesRestored = withTimeout(restoreBrowserSessionCookies(profiles), 3_000, undefined)
+    try {
+      // Await proxy writes so first guest navigation cannot race them.
+      await awaitBrowserSessionProxies(profiles)
+    } catch {
+      console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
+    }
+    await cookiesRestored
+  })().finally(() => {
+    sessionsReadySettled = true
+  })
+  return sessionsReadyPromise
+}
+
+/** Non-null only while startup cookie/proxy restoration is still in flight. */
+export function whileBrowserSessionsStarting(): Promise<void> | null {
+  return sessionsReadyPromise && !sessionsReadySettled ? sessionsReadyPromise : null
 }
