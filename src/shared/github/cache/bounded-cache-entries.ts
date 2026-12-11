@@ -1,4 +1,4 @@
-export const MAX_CACHE_ENTRIES = 500
+export const MAX_CACHE_ENTRIES = 150
 
 /** Evicts the oldest entries only when over the bound; age alone does not evict. */
 export function evictStaleEntries<T extends { fetchedAt: number }>(
