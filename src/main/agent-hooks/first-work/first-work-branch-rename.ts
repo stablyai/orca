@@ -33,7 +33,7 @@ import {
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../text-generation/commit-message-text-generation'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
-import { resolveGenerationTarget } from './first-work-generation-target'
+import { prepareGenerationTarget } from './first-work-generation-target'
 import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-rename'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isFirstWorkGenerationBackingOff } from './first-work-generation-backoff'
@@ -221,11 +221,16 @@ async function runAutoRename(
     return { outcome: resolved.outcome, settles: false }
   }
 
-  const target = await resolveGenerationTarget(worktreePath, params.agentId, deps)
-  if (!target) {
-    deps.setRenameError(worktreeId, BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE)
-    return failed('could not prepare generation environment', false)
+  const prepared = await prepareGenerationTarget(worktreePath, params.agentId, deps)
+  if (prepared.kind === 'wsl-stopped') {
+    return defer('interrupted', `WSL distro ${prepared.distro} is not running`)
   }
+  if (prepared.kind === 'env-failed') {
+    deps.setRenameError(worktreeId, BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE)
+    // Back off like a failed generation so each later working event does not re-run the setup.
+    return { ...failed('could not prepare generation environment', false), generationFailed: true }
+  }
+  const { target } = prepared
 
   // Target preparation awaits; a replaced workspace must not launch generation.
   attempt.assertIncarnation()

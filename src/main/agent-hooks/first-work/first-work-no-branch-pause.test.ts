@@ -64,7 +64,9 @@ vi.mock('../../text-generation/commit-message-text-generation', () => ({
   resolveCommitMessageSettings: () => ({ ok: true, params: { agentId: 'claude' } }),
   generateBranchNameFromContext: async () => ({ success: false, canceled: true, error: 'x' })
 }))
-vi.mock('./first-work-generation-target', () => ({ resolveGenerationTarget: async () => ({}) }))
+vi.mock('./first-work-generation-target', () => ({
+  prepareGenerationTarget: async () => ({ kind: 'ready', target: {} })
+}))
 vi.mock('../server/agent-hook-server', () => ({
   agentHookServer: {
     subscribeEnrichedStatus: (listener: (event: unknown) => void) => {
