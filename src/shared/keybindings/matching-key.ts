@@ -133,11 +133,15 @@ export function shouldUseSemanticPunctuation(
     hasModifier(input, 'alt') &&
     !hasModifier(input, 'meta')
   ) {
-    if (input.altGraph || input.getModifierState?.('AltGraph')) {
+    const altGraphState = input.altGraph ?? input.getModifierState?.('AltGraph')
+    if (altGraphState === true) {
       return false
     }
     const physicalKey = physicalPunctuationKey(input)
-    if (physicalKey === null || physicalKey !== semanticPunctuationKey(input)) {
+    if (
+      physicalKey === null ||
+      (altGraphState === undefined && physicalKey !== semanticPunctuationKey(input))
+    ) {
       return false
     }
   }
