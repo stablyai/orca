@@ -152,31 +152,38 @@ function startFlight(
     }
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
-    return runCatalogScanFlight({
-      repo,
-      requirement,
-      plan,
-      probe: probeOverride ?? requirement.verifier?.probe() ?? null,
-      witness: plan.captureWitness?.(),
-      startedAt,
-      generation: getLocalWorktreeScanGeneration(entry.repoId),
-      revision: entry.revision,
-      onCompleted: (observation) => {
-        entry.nextFlightAt =
-          observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
-        entryByObservation.set(observation, entry)
-        if (entry.flight === flight) {
-          entry.flight = null
-        }
-        publishCatalogObservation(
-          entry,
-          observation,
-          plan,
-          isLive(entry),
-          isCurrent(entry, observation)
-        )
+    const clearFlight = (): void => {
+      if (entry.flight === flight) {
+        entry.flight = null
       }
-    })
+    }
+    try {
+      return runCatalogScanFlight({
+        repo,
+        requirement,
+        plan,
+        probe: probeOverride ?? requirement.verifier?.probe() ?? null,
+        witness: plan.captureWitness?.(),
+        startedAt,
+        generation: getLocalWorktreeScanGeneration(entry.repoId),
+        revision: entry.revision,
+        onCompleted: (observation) => {
+          const current = isCurrent(entry, observation)
+          entry.nextFlightAt = current
+            ? 0
+            : observation.completedAt + trailingFlightCooldownMs(startedAt, observation.completedAt)
+          entryByObservation.set(observation, entry)
+          clearFlight()
+          publishCatalogObservation(entry, observation, plan, isLive(entry), current)
+        }
+      }).catch((error) => {
+        clearFlight()
+        throw error
+      })
+    } catch (error) {
+      clearFlight()
+      return Promise.reject(error)
+    }
   }
 
   const delayMs = Math.min(

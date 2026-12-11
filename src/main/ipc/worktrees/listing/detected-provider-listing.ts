@@ -80,21 +80,21 @@ export async function listDetectedWorktreesForCapturedRepo(
   const readRepoAllMeta = () => readAllWorktreeMetaForRepo(store, repo)
   // Read with the metadata, so clients can tell which published metadata records this listing includes.
   const workspaceMetadata = readWorkspaceMetadataCursor(store)
+  const metaFallback = (
+    worktrees: DetectedWorktreeListResult['worktrees'],
+    extra?: Partial<DetectedWorktreeListResult>
+  ): DetectedWorktreeListResult => ({
+    repoId: repo.id,
+    repoKind,
+    authoritative: false,
+    source: 'metadata-fallback',
+    worktrees,
+    catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+    ...(workspaceMetadata ? { workspaceMetadata } : {}),
+    ...extra
+  })
 
   try {
-    const metaFallback = (
-      worktrees: DetectedWorktreeListResult['worktrees'],
-      extra?: Partial<DetectedWorktreeListResult>
-    ): DetectedWorktreeListResult => ({
-      repoId: repo.id,
-      repoKind,
-      authoritative: false,
-      source: 'metadata-fallback',
-      worktrees,
-      catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-      ...(workspaceMetadata ? { workspaceMetadata } : {}),
-      ...extra
-    })
     // Folder rows are read synchronously, leaving no mutation window that needs a re-scan.
     if (isFolderRepo(repo)) {
       if (!isCurrent()) {
@@ -102,10 +102,16 @@ export async function listDetectedWorktreesForCapturedRepo(
       }
       const rootId = getFolderWorkspaceRootId(repo)
       const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+      const folderWorkspaceIds: string[] = []
       const allWorktreeMeta = store.getAllWorktreeMeta()
-      const folderWorkspaceIds = Object.keys(allWorktreeMeta).filter(
-        (id) => id === rootId || id.startsWith(instancePrefix)
-      )
+      for (const id in allWorktreeMeta) {
+        if (
+          (id === rootId || id.startsWith(instancePrefix)) &&
+          Object.hasOwn(allWorktreeMeta, id)
+        ) {
+          folderWorkspaceIds.push(id)
+        }
+      }
       if (hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)) {
         return metaFallback([])
       }
@@ -151,9 +157,13 @@ export async function listDetectedWorktreesForCapturedRepo(
         }
     let activeRepo = repo
     const supersedeOrStop = (): AttemptOutcome => {
+      const aborted = abortedResult()
+      if (aborted || !isCurrent()) {
+        return { superseded: false, result: aborted ?? null }
+      }
       const next = resolveLiveRepo()
       if (!next) {
-        return { superseded: false, result: abortedResult() ?? null }
+        return { superseded: false, result: null }
       }
       activeRepo = next
       return { superseded: true }
@@ -265,18 +275,11 @@ export async function listDetectedWorktreesForCapturedRepo(
     const wslDistroStopped = wslDistroNotRunningForScanFailure(err)
     if (wslDistroStopped) {
       rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
-      return {
-        repoId: repo.id,
-        repoKind,
-        authoritative: false,
-        source: 'metadata-fallback',
-        worktrees: listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()),
+      return metaFallback(listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()), {
         unavailableReason,
         failureKind,
-        wslDistroStopped,
-        catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-        ...(workspaceMetadata ? { workspaceMetadata } : {})
-      }
+        wslDistroStopped
+      })
     }
     warnOnce(
       loggedWorktreeListFailures,
@@ -284,19 +287,12 @@ export async function listDetectedWorktreesForCapturedRepo(
       `[worktrees] failed to list detected worktrees for repo "${repo.displayName}" (${repo.id}) at ${repo.path}`,
       err
     )
-    return {
-      repoId: repo.id,
-      repoKind,
-      authoritative: false,
-      source: 'metadata-fallback',
-      worktrees: isUnavailableWorktreeCatalogRoot(err)
+    return metaFallback(
+      isUnavailableWorktreeCatalogRoot(err)
         ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta())
         : [],
-      unavailableReason,
-      failureKind,
-      catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-      ...(workspaceMetadata ? { workspaceMetadata } : {})
-    }
+      { unavailableReason, failureKind }
+    )
   }
 }
 

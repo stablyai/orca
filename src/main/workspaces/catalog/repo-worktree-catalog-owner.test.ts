@@ -84,11 +84,10 @@ describe('worktree catalog freshness', () => {
     })
 
     // A mutation overtakes fresh rows: readers wait for a new scan instead of reusing them.
-    vi.setSystemTime(14_000)
     invalidateWorktreeCatalogForRepo(repo.id)
     const afterMutation = read(scans.plan)
     await vi.waitFor(() => expect(scans.pending).toHaveLength(1))
-    await scans.finish('/repos/freshness/v3', 15_000)
+    await scans.finish('/repos/freshness/v3', 14_000)
     expect((await afterMutation).observation?.outcome).toMatchObject({
       worktrees: [{ path: '/repos/freshness/v3' }]
     })
@@ -169,11 +168,11 @@ describe('worktree catalog freshness', () => {
     const target = repoFor('ceiling')
     const first = read(scans.plan, target)
     await vi.waitFor(() => expect(scans.pending).toHaveLength(1))
-    await scans.finish('/repos/freshness/v1', 4_000)
+    await scans.finish('/repos/freshness/v1', 6_000)
     await first
 
-    // Fresh by the window (4.5 s after completion) and past the 4 s cooldown, but past the ceiling from scan start.
-    vi.setSystemTime(8_500)
+    // Fresh by the window (3 s after completion) but past the ceiling from scan start.
+    vi.setSystemTime(9_000)
     const verified = readWorktreeCatalog(
       target,
       'local:default',
@@ -185,7 +184,7 @@ describe('worktree catalog freshness', () => {
       scans.plan
     )
     await vi.waitFor(() => expect(scans.pending).toHaveLength(1))
-    await scans.finish('/repos/freshness/v2', 9_000)
+    await scans.finish('/repos/freshness/v2', 10_000)
     expect((await verified).observation?.outcome).toMatchObject({
       worktrees: [{ path: '/repos/freshness/v2' }]
     })
@@ -412,15 +411,15 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
     }
 
     const first = read(plan, target)
-    await vi.advanceTimersByTimeAsync(2_500)
-    expect((await first).observation?.outcome).toMatchObject({
-      worktrees: [{ path: '/repos/cooldown-shared/v1' }]
-    })
-    expect(scans).toBe(1)
-
-    // Invalidate right after completion; cooldown is clamp(2500, 1000, 5000) = 2500ms.
+    // Overtake the first flight mid-scan so the trailing flight is subject to cooldown.
+    await vi.advanceTimersByTimeAsync(1_000)
     state = 'v2'
     invalidateWorktreeCatalogForRepo(target.id)
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect((await first).superseded).toBe(true)
+    expect(scans).toBe(1)
+
+    // Cooldown is clamp(2500, 1000, 5000) = 2500ms; joiners share the one delayed trailing flight.
     const joinerA = read(plan, target)
     const joinerB = read(plan, target)
 
@@ -490,12 +489,14 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
       }),
       retiredTarget
     )
-    await vi.advanceTimersByTimeAsync(12_000)
+    // Overtake mid-scan so the trailing flight enters the 5s-capped cooldown.
+    await vi.advanceTimersByTimeAsync(1_000)
+    invalidateWorktreeCatalogForRepo(retiredTarget.id)
+    await vi.advanceTimersByTimeAsync(11_000)
     const firstObs = (await initial).observation
     expect(retiredScans).toBe(1)
 
-    // 12s scan clamps cooldown to 5s; retiring the route mid-wait ends it immediately with last rows.
-    invalidateWorktreeCatalogForRepo(retiredTarget.id)
+    // 12s overtaken scan clamps cooldown to 5s; retiring the route mid-wait ends it immediately with last rows.
     const waitingRetire = read(
       slowPlan(() => {
         retiredScans += 1
@@ -520,11 +521,12 @@ describe('worktree catalog trailing flight cooldown and unavailable-root reuse',
       }),
       forgottenTarget
     )
-    await vi.advanceTimersByTimeAsync(12_000)
+    await vi.advanceTimersByTimeAsync(1_000)
+    invalidateWorktreeCatalogForRepo(forgottenTarget.id)
+    await vi.advanceTimersByTimeAsync(11_000)
     const forgottenFirstObs = (await forgetInitial).observation
     expect(forgottenScans).toBe(1)
 
-    invalidateWorktreeCatalogForRepo(forgottenTarget.id)
     const waitingForget = read(
       slowPlan(() => {
         forgottenScans += 1
