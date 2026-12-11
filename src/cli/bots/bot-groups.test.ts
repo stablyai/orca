@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../shared/bots/bot-group'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import {
+  RuntimeClientError,
+  RuntimeRpcFailureError,
+  type RuntimeCallOptions
+} from '../runtime/connection/types'
 import {
   BOT_GROUPS_UNSUPPORTED_MESSAGE,
   listBotGroups,
@@ -16,7 +20,9 @@ function rpcSuccess<T>(result: T, runtimeId = 'rt-local'): RuntimeRpcSuccess<T> 
 }
 
 type FakeHandlers = {
-  [M in keyof BotGroupsRpcMethodMap]?: () => Promise<RuntimeRpcSuccess<BotGroupsRpcMethodMap[M]>>
+  [M in keyof BotGroupsRpcMethodMap]?: (
+    options?: RuntimeCallOptions
+  ) => Promise<RuntimeRpcSuccess<BotGroupsRpcMethodMap[M]>>
 }
 
 function createFakeClient(
@@ -30,14 +36,14 @@ function createFakeClient(
     userDataPath: '/tmp/orca-test-unused',
     async call<M extends keyof BotGroupsRpcMethodMap>(
       method: M,
-      ...rest: unknown[]
+      ...rest: [params?: undefined, options?: RuntimeCallOptions]
     ): Promise<RuntimeRpcSuccess<BotGroupsRpcMethodMap[M]>> {
       calls.push([method, ...rest])
       const handler = handlers[method]
       if (!handler) {
         throw new Error(`Unexpected RPC call: ${method}`)
       }
-      return await handler()
+      return await handler(rest[1])
     }
   }
   return { client, calls }
@@ -352,6 +358,47 @@ describe('orca bot group list', () => {
         `LegacyBox: does not support listing bot groups (${BOT_GROUPS_UNSUPPORTED_MESSAGE}).`
       ].join('\n\n')
     )
+  })
+
+  it('reports a paired host as unreachable when its status read runs past the deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const local = createFakeClient({
+        'bots.groups.list': async () => rpcSuccess({ groups: [] }),
+        'status.get': async () => rpcSuccess({ runtimeId: 'rt-local', machineName: 'Desk' })
+      })
+      const paired = createFakeClient({
+        'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-paired'),
+        'status.get': (options) =>
+          new Promise((_, reject) => {
+            options?.signal?.addEventListener(
+              'abort',
+              () => reject(new RuntimeClientError('runtime_timeout', 'No host status')),
+              { once: true }
+            )
+          })
+      })
+      const reading = listBotGroups(
+        { flags: new Map(), client: local.client },
+        {
+          listPairedEnvironments: async () => [{ id: 'env-slow', name: 'SlowHost' }],
+          createClient: () => paired.client,
+          timeoutMs: 10
+        }
+      )
+      await vi.runAllTimersAsync()
+      const { result } = await reading
+      expect(result.hosts[1]).toEqual({
+        kind: 'environment',
+        environment: 'SlowHost',
+        environmentId: 'env-slow',
+        status: 'unreachable',
+        error: 'Timed out after 10ms'
+      })
+      expect(result.unreachable).toEqual([result.hosts[1]])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps explicit --environment local strictly local and throws on explicit remote or local failures', async () => {
