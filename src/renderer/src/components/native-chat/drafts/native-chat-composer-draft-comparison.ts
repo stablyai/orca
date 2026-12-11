@@ -60,6 +60,7 @@ export function nativeChatComposerDraftLeftAfterSend(
       ? { document: slicePromptDocument(current.document, left.from, left.to) }
       : {}),
     ...(current.pastedTextFiles ? { pastedTextFiles: current.pastedTextFiles } : {}),
+    ...(current.stagedPaths ? { stagedPaths: current.stagedPaths } : {}),
     images: current.images.filter((image) => !sent.images.some((held) => held.id === image.id))
   }
 }

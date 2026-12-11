@@ -47,6 +47,7 @@ function parseEntry(entry: unknown): JournalEntry[] {
     text: typeof addition.text === 'string' ? addition.text : '',
     document: addition.document,
     pastedTextFiles: addition.pastedTextFiles,
+    stagedPaths: addition.stagedPaths,
     images: Array.isArray(addition.images) ? addition.images : [],
     savedAt: at
   })
@@ -61,6 +62,7 @@ function parseEntry(entry: unknown): JournalEntry[] {
             images: parsed.images,
             document: parsed.document,
             pastedTextFiles: parsed.pastedTextFiles,
+            ...(parsed.stagedPaths ? { stagedPaths: parsed.stagedPaths } : {}),
             ...(addition.fromUser === true ? { fromUser: true } : {}),
             ...(typeof addition.before === 'string' ? { before: addition.before } : {}),
             ...(Array.isArray(addition.fills)

@@ -49,7 +49,10 @@ import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
-import { useBotItemActivityFollow } from './use-bot-item-activity-follow'
+import {
+  useBotItemActivityFollow,
+  useBotItemAnsweredThisVisit
+} from './use-bot-item-activity-follow'
 import { usePhoneBotItemView } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
@@ -129,8 +132,12 @@ export function MobileBotItemPage({
     scopeKey: itemKey,
     hasItems: view.events.length + pending.shown.length > 0
   })
-  const sendComment: BotItemQuestionStepsSend = (text, paths = [], ...rest) => {
-    pending.send(text, paths, lastEventId || null, ...rest)
+  const answered = useBotItemAnsweredThisVisit(itemKey)
+  const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
+    if (questionId) {
+      answered.mark(questionId)
+    }
+    pending.send(text, paths, lastEventId || null, questionId, ...rest)
     jump.jumpToTail()
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
@@ -300,12 +307,6 @@ export function MobileBotItemPage({
               ) : null}
               {links.section}
               <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
-              {view.hasEarlier ? (
-                <MobileBotTextButton
-                  label={t('bots.items.view.showEarlier', 'Show earlier')}
-                  onPress={view.loadEarlier}
-                />
-              ) : null}
               <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
                   viewer={bot}
@@ -317,7 +318,11 @@ export function MobileBotItemPage({
                   pending={pending}
                   onReveal={jump.center}
                   sent={sent}
+                  answeredThisVisit={answered.ids}
                   asking={askOpen}
+                  hasEarlier={view.hasEarlier}
+                  onLoadEarlier={view.loadEarlier}
+                  onExpandEarlier={jump.tail.releaseFollow}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

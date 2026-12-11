@@ -28,9 +28,11 @@ import {
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
+  pruneNativeChatDraftStagedPaths,
   type NativeChatComposerDraftImage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
+import { noteRestoredNativeChatDraft } from './native-chat-staged-upload-queue'
 
 const PERSIST_DEBOUNCE_MS = 250
 const CHANNEL_NAME = 'orca-native-chat-composer-drafts'
@@ -71,7 +73,7 @@ export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
 
 /** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
 function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
-  const { unsavedText, ...saved } = record
+  const { unsavedText, stagedPaths: rawStagedPaths, ...saved } = record
   const images = saved.images.map((image) =>
     isNativeChatPastedImagePath(image.path) &&
     !isKeptLocalPaste(image) &&
@@ -83,7 +85,8 @@ function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
   if (text === '' && images.length === 0 && !saved.targetSelection) {
     return null
   }
-  return { ...saved, text, images }
+  const stagedPaths = pruneNativeChatDraftStagedPaths(rawStagedPaths, text, saved.pastedTextFiles)
+  return { ...saved, text, images, ...(stagedPaths && { stagedPaths }) }
 }
 
 function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
@@ -278,13 +281,10 @@ function adoptForeignChange(message: unknown): void {
         return
       }
       const draft = parseStoredNativeChatComposerDraft(value)
-      if (draft) {
-        reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
-        installNativeChatDraftRecord(scopeKey, draft)
-      } else {
-        installNativeChatDraftRecord(scopeKey)
-        reconcileRestoredImageChecks(scopeKey, [])
-      }
+      const prev = draft ? (records.get(scopeKey)?.images ?? []) : undefined
+      noteRestoredNativeChatDraft(scopeKey, draft ?? undefined)
+      reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], prev)
+      installNativeChatDraftRecord(scopeKey, draft ?? undefined)
       notifyScope(scopeKey)
     })
     .catch(() => {})

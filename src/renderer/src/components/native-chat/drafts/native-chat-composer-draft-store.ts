@@ -1,10 +1,13 @@
-import type {
-  NativeChatComposerDraft,
-  StoredNativeChatComposerDraft,
-  NativeChatComposerDraftChange,
-  NativeChatComposerDraftOwner,
-  NativeChatComposerTargetSelection
+import {
+  pruneNativeChatDraftStagedPaths,
+  type NativeChatComposerDraft,
+  type StoredNativeChatComposerDraft,
+  type NativeChatComposerDraftChange,
+  type NativeChatComposerDraftOwner,
+  type NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
+import { getNativeChatStagedPaths } from './native-chat-draft-attachment-staging'
+import { setNativeChatStagedPathListener } from './native-chat-staged-upload-queue'
 import {
   ephemeralDrafts,
   scopeListeners,
@@ -61,6 +64,28 @@ export function openNativeChatEditDraft(scopeKey: string, draft: NativeChatCompo
 }
 
 const EMPTY_DRAFT: DraftRecord = { text: '', images: [], savedAt: 0 }
+
+function sameStagedPaths(
+  left: readonly string[] | undefined,
+  right: readonly string[] | undefined
+): boolean {
+  const a = left ?? []
+  const b = right ?? []
+  return a.length === b.length && a.every((path, index) => path === b[index])
+}
+
+setNativeChatStagedPathListener((scope, path) => {
+  const scopeKey = currentDraftScope(scope)
+  const current = records.get(scopeKey)
+  if (!current || current.stagedPaths?.includes(path)) {
+    return
+  }
+  updateNativeChatComposerDraft(
+    scopeKey,
+    { stagedPaths: [...(current.stagedPaths ?? []), path] },
+    'immediate'
+  )
+})
 
 export function subscribeToNativeChatComposerDraft(
   scopeKey: string,
@@ -131,6 +156,11 @@ export function updateNativeChatComposerDraft(
       text.includes(nativeChatPastedTextToken(id))
     )
   )
+  const stagedPaths = pruneNativeChatDraftStagedPaths(
+    [...(change.stagedPaths ?? current.stagedPaths ?? []), ...getNativeChatStagedPaths(scopeKey)],
+    text,
+    pastedTextFiles
+  )
   const images = change.images ?? current.images
   const unsavedText = change.unsavedText ?? current.unsavedText
   const targetSelection =
@@ -139,6 +169,7 @@ export function updateNativeChatComposerDraft(
     !position &&
     targetSelection === current.targetSelection &&
     JSON.stringify(pastedTextFiles) === JSON.stringify(current.pastedTextFiles ?? {}) &&
+    sameStagedPaths(stagedPaths, current.stagedPaths) &&
     text === current.text &&
     sameNativeChatComposerDraftDocument(document, current.document) &&
     unsavedText === current.unsavedText &&
@@ -165,6 +196,7 @@ export function updateNativeChatComposerDraft(
   const record: DraftRecord = {
     text,
     ...(Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
+    ...(stagedPaths ? { stagedPaths } : {}),
     ...(document ? { document } : {}),
     // Why: an unchanged row keeps its identity, so typing does not re-render every image consumer.
     images: sameNativeChatComposerDraftImages(images, current.images)
@@ -204,7 +236,10 @@ export function appendToNativeChatComposerDraft(
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
   const compose = (base: StoredNativeChatComposerDraft) => ({ ...base, ...add(base, placed) })
-  const { text, images, document, pastedTextFiles } = compose({ ...current, savedAt: 0 })
+  const { text, images, document, pastedTextFiles, stagedPaths } = compose({
+    ...current,
+    savedAt: 0
+  })
   updateNativeChatComposerDraft(
     scopeKey,
     {
@@ -212,6 +247,7 @@ export function appendToNativeChatComposerDraft(
       images,
       document,
       pastedTextFiles,
+      stagedPaths,
       ...(owner ? { owner } : {})
     },
     'immediate',
@@ -222,7 +258,7 @@ export function appendToNativeChatComposerDraft(
       }
       return merged
     },
-    position?.({ text, images, document, pastedTextFiles })
+    position?.({ text, images, document, pastedTextFiles, stagedPaths })
   )
   if (text !== current.text) {
     notifyDraftAppend(scopeKey, placed, current)

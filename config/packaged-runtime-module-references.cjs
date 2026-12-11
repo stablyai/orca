@@ -9,6 +9,7 @@ const { dirname, join, relative, resolve } = require('node:path')
 const MODULE_SPECIFIER_RE = /(?<![.\w$])(from|import|require)\s*\(?\s*['"]([^'"\s]+)['"]/g
 const PACKAGE_SPECIFIER_RE = /^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/
 const JS_MODULE_FILE_RE = /\.(?:c|m)?js$/
+const TYPE_DECLARATION_SPECIFIER_RE = /\.d\.(?:c|m)?ts$/
 const IMPORT_CONDITIONS = new Set(['node', 'import', 'default'])
 const REQUIRE_CONDITIONS = new Set(['node', 'require', 'default'])
 
@@ -179,6 +180,9 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
     visited.add(file)
     const importer = relative(nodeModulesDir, file).replace(/\\/g, '/')
     for (const [, keyword, specifier] of readFileSync(file, 'utf8').matchAll(MODULE_SPECIFIER_RE)) {
+      if (TYPE_DECLARATION_SPECIFIER_RE.test(specifier)) {
+        continue
+      }
       if (specifier.startsWith('.')) {
         follow(importer, specifier, moduleFileCandidates(resolve(dirname(file), specifier)))
       } else if (PACKAGE_SPECIFIER_RE.test(specifier) && isPackagedExternalSpecifier(specifier)) {
