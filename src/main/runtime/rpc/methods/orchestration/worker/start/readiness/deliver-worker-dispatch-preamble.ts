@@ -26,7 +26,7 @@ import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
-import { assertSameRetainedTerminalProcess } from './retained-terminal-readiness'
+import { assertSameReusedTerminalProcess } from './reused-terminal-readiness'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
@@ -50,7 +50,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
   /** A reused terminal's process incarnation at placement, rechecked before each PTY write. */
-  retainedIncarnation?: string | null
+  reusedTerminalIncarnation?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -145,7 +145,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     await briefGuard?.beforeWrite(ptyId)
     // The foreground read awaits, and a stop can land meanwhile.
     assertStarting()
-    assertSameRetainedTerminalProcess(runtime, terminalHandle, args.retainedIncarnation)
+    assertSameReusedTerminalProcess(runtime, terminalHandle, args.reusedTerminalIncarnation)
   }
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows

@@ -1,17 +1,17 @@
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 
-export const RETAINED_PROCESS_CHANGED_ERROR =
-  'Retained worker terminal process changed before it became ready.'
+export const REUSED_TERMINAL_PROCESS_CHANGED_ERROR =
+  'Reused worker terminal process changed before it became ready.'
 
-type RetainedTerminalIdentityRuntime = Pick<OrcaRuntimeService, 'getTerminalProcessIncarnation'>
+type ReusedTerminalIdentityRuntime = Pick<OrcaRuntimeService, 'getTerminalProcessIncarnation'>
 
-type RetainedTerminalWorkingRuntime = RetainedTerminalIdentityRuntime &
+type ReusedTerminalWorkingRuntime = ReusedTerminalIdentityRuntime &
   Pick<OrcaRuntimeService, 'getTerminalLivenessVerdict' | 'getTerminalAgentStatus'>
 
 /** Whether a different process now backs a reused terminal than at placement. False when none was
  *  pinned or none can be read now: an unreadable identity is unverifiable, not proof of a respawn. */
-export function retainedTerminalReplaced(
-  runtime: RetainedTerminalIdentityRuntime,
+export function reusedTerminalReplaced(
+  runtime: ReusedTerminalIdentityRuntime,
   handle: string,
   expected: string | null | undefined
 ): boolean {
@@ -23,20 +23,20 @@ export function retainedTerminalReplaced(
 }
 
 /** Refuses delivery if a reused terminal's process was replaced since placement. */
-export function assertSameRetainedTerminalProcess(
-  runtime: RetainedTerminalIdentityRuntime,
+export function assertSameReusedTerminalProcess(
+  runtime: ReusedTerminalIdentityRuntime,
   handle: string,
   expected: string | null | undefined
 ): void {
-  if (retainedTerminalReplaced(runtime, handle, expected)) {
-    throw new Error(RETAINED_PROCESS_CHANGED_ERROR)
+  if (reusedTerminalReplaced(runtime, handle, expected)) {
+    throw new Error(REUSED_TERMINAL_PROCESS_CHANGED_ERROR)
   }
 }
 
 /** At a readiness deadline: 'replaced' once a different process backs the handle, 'working' while
- *  the exact retained process is live and running an agent turn, else null (unverifiable included). */
-export async function retainedDeadlineVerdict(
-  runtime: RetainedTerminalWorkingRuntime,
+ *  the exact reused process is live and running an agent turn, else null (unverifiable included). */
+export async function reusedDeadlineVerdict(
+  runtime: ReusedTerminalWorkingRuntime,
   handle: string,
   expected: string | null | undefined
 ): Promise<'replaced' | 'working' | null> {
@@ -44,12 +44,11 @@ export async function retainedDeadlineVerdict(
     return null
   }
   const status = await runtime.getTerminalAgentStatus(handle).catch(() => null)
-  const current = runtime.getTerminalProcessIncarnation(handle)
-  if (current === null) {
-    return null
-  }
-  if (current !== expected) {
+  if (reusedTerminalReplaced(runtime, handle, expected)) {
     return 'replaced'
+  }
+  if (runtime.getTerminalProcessIncarnation(handle) === null) {
+    return null
   }
   const liveness = runtime.getTerminalLivenessVerdict(handle)
   const live = !liveness || liveness.status === 'live'

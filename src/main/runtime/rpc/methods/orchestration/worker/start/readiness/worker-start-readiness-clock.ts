@@ -10,7 +10,7 @@ export function workerStartReadyDeadlineMs(): number {
 }
 
 /** Fresh deadlines a reused pane's agent still mid-turn may earn: two hours in all at the default. */
-export const RETAINED_WORKING_EXTRA_DEADLINES = 11
+export const REUSED_WORKING_EXTRA_DEADLINES = 11
 
 /** A number of back-to-back deadlines, as a person reads it. */
 export function deadlineText(deadlines = 1): string {

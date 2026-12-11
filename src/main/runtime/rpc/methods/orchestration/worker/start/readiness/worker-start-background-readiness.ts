@@ -22,13 +22,13 @@ import { registerWorkerStartWait } from './worker-start-waits'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import {
-  RETAINED_PROCESS_CHANGED_ERROR,
-  retainedDeadlineVerdict,
-  retainedTerminalReplaced
-} from './retained-terminal-readiness'
+  REUSED_TERMINAL_PROCESS_CHANGED_ERROR,
+  reusedDeadlineVerdict,
+  reusedTerminalReplaced
+} from './reused-terminal-readiness'
 import {
   deadlineText,
-  RETAINED_WORKING_EXTRA_DEADLINES,
+  REUSED_WORKING_EXTRA_DEADLINES,
   readyClock,
   workerStartReadyDeadlineMs,
   type ReadyClock
@@ -81,7 +81,7 @@ export type AwaitingWorkerStart = {
   /** A wait-for-setup launch's watch for Setup's end, kept from launch; the wait owns it from here. */
   setupEnd?: SetupEndWatch | null
   /** A reused terminal's process incarnation at placement; the brief goes to that process or none. */
-  retainedIncarnation?: string | null
+  reusedTerminalIncarnation?: string | null
   blockedReason?: RuntimeTerminalWaitBlockedReason
   /** A structured worker has no agent screen to wait on: only its wait-for-setup Setup holds the brief. */
   waitForStructuredSetup?: StructuredSetupWait
@@ -144,20 +144,20 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       : failNeverReady(start, extraDeadlines))
   }
   const failReplaced = () =>
-    start.fail(new Error(RETAINED_PROCESS_CHANGED_ERROR), 'agent_readiness')
+    start.fail(new Error(REUSED_TERMINAL_PROCESS_CHANGED_ERROR), 'agent_readiness')
   // A reused pane's agent may still be mid-turn: the same process verifiably working earns a fresh
   // deadline, a bounded number of times. A replaced process fails without its terminal being bound.
   const expireUnlessWorking = async (blockedNow: boolean): Promise<boolean> => {
-    const verdict = await retainedDeadlineVerdict(
+    const verdict = await reusedDeadlineVerdict(
       runtime,
       terminalHandle,
-      start.retainedIncarnation
+      start.reusedTerminalIncarnation
     )
     if (!awaiting()) {
       return false
     }
     const extendable =
-      !blockedNow && !clock.setupFailed() && extraDeadlines < RETAINED_WORKING_EXTRA_DEADLINES
+      !blockedNow && !clock.setupFailed() && extraDeadlines < REUSED_WORKING_EXTRA_DEADLINES
     if (verdict === 'working' && extendable) {
       extraDeadlines += 1
       clock.dispose()
@@ -246,7 +246,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       if (!awaiting()) {
         return
       }
-      if (retainedTerminalReplaced(runtime, terminalHandle, start.retainedIncarnation)) {
+      if (reusedTerminalReplaced(runtime, terminalHandle, start.reusedTerminalIncarnation)) {
         await failReplaced()
         return
       }

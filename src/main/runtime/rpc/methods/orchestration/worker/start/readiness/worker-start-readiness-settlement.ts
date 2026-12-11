@@ -53,7 +53,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
   /** A reused terminal's process incarnation at placement; the brief goes to that process or none. */
-  retainedIncarnation?: string | null
+  reusedTerminalIncarnation?: string | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
   startupPromptCarried?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
@@ -94,7 +94,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
-        retainedIncarnation: args.retainedIncarnation,
+        reusedTerminalIncarnation: args.reusedTerminalIncarnation,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
   const warning = joinWorkerStartWarnings(

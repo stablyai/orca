@@ -15,7 +15,7 @@ import '../../../../../../orchestration/db/attempt-outcome-projection'
 import type { AwaitingWorkerStart } from './worker-start-background-readiness'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { cancelWorkerStartWait } from './worker-start-waits'
-import { RETAINED_PROCESS_CHANGED_ERROR } from './retained-terminal-readiness'
+import { REUSED_TERMINAL_PROCESS_CHANGED_ERROR } from './reused-terminal-readiness'
 import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 
 const cleanups: (() => void)[] = []
@@ -36,14 +36,14 @@ const SETUP: AwaitingWorkerStart['setup'] = {
   state: 'not_applicable'
 }
 
-function createRetainedHarness(
+function createReusedHarness(
   options: {
     reusesTerminal?: boolean
     initialStatus?: RuntimeTerminalAgentStatus
     liveness?: 'live' | 'exited' | 'unverifiable'
   } = {}
 ) {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-retained-ready-'))
+  const directory = mkdtempSync(join(tmpdir(), 'orca-reused-ready-'))
   const db = new OrchestrationDb(join(directory, 'orchestration.db'))
   const runId = db.createRun({
     objective: 'follow-up',
@@ -144,7 +144,7 @@ function createRetainedHarness(
     dispatchId: dispatch.id,
     terminalHandle: 'term_1',
     readiness: { agent: 'omp', reusesTerminal: options.reusesTerminal ?? true },
-    retainedIncarnation: options.reusesTerminal === false ? null : processIncarnation,
+    reusedTerminalIncarnation: options.reusesTerminal === false ? null : processIncarnation,
     setup: SETUP,
     launchedAt: Date.now(),
     handOver,
@@ -180,20 +180,20 @@ function createRetainedHarness(
   }
 }
 
-describe('retained terminal readiness extension', () => {
+describe('reused terminal readiness extension', () => {
   it('tells the coordinator a reused terminal mid-turn is waited on up to the cap, a fresh launch only to its deadline', async () => {
-    const retained = await createRetainedHarness().receipt
-    const fresh = await createRetainedHarness({ reusesTerminal: false }).receipt
+    const reused = await createReusedHarness().receipt
+    const fresh = await createReusedHarness({ reusesTerminal: false }).receipt
     const keepsWaiting =
       'Orca keeps waiting while this same process is still mid-turn, up to 2 h in all'
-    expect(JSON.stringify(retained)).toContain(keepsWaiting)
+    expect(JSON.stringify(reused)).toContain(keepsWaiting)
     expect(JSON.stringify(fresh)).not.toContain(keepsWaiting)
     expect(JSON.stringify(fresh)).toContain("the start fails and you're told then")
   })
 
-  it('keeps waiting past the readiness deadline while the same retained process is working and delivers once when ready', async () => {
+  it('keeps waiting past the readiness deadline while the same reused process is working and delivers once when ready', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     await vi.advanceTimersByTimeAsync(25 * 60_000)
     expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
@@ -206,9 +206,9 @@ describe('retained terminal readiness extension', () => {
     expect(worker.fail).not.toHaveBeenCalled()
   })
 
-  it('refuses delivery without binding when the retained process incarnation changes during the wait', async () => {
+  it('refuses delivery without binding when the reused process incarnation changes during the wait', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     await vi.advanceTimersByTimeAsync(11 * 60_000)
     expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
@@ -217,7 +217,7 @@ describe('retained terminal readiness extension', () => {
     worker.becomeReady()
     await vi.waitFor(() => expect(worker.fail).toHaveBeenCalledTimes(1))
     expect(worker.fail).toHaveBeenCalledWith(
-      expect.objectContaining({ message: RETAINED_PROCESS_CHANGED_ERROR }),
+      expect.objectContaining({ message: REUSED_TERMINAL_PROCESS_CHANGED_ERROR }),
       'agent_readiness'
     )
     expect(worker.handOver).not.toHaveBeenCalled()
@@ -226,13 +226,13 @@ describe('retained terminal readiness extension', () => {
 
   it('fails without extending at the deadline when the process was replaced', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     worker.setProcessIncarnation('pty-2:inc-2')
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
     await vi.waitFor(() => expect(worker.fail).toHaveBeenCalledTimes(1))
     expect(worker.fail).toHaveBeenCalledWith(
-      expect.objectContaining({ message: RETAINED_PROCESS_CHANGED_ERROR }),
+      expect.objectContaining({ message: REUSED_TERMINAL_PROCESS_CHANGED_ERROR }),
       'agent_readiness'
     )
     expect(worker.handOver).not.toHaveBeenCalled()
@@ -241,7 +241,7 @@ describe('retained terminal readiness extension', () => {
 
   it('stops extending after two hours even while the agent still reads as working', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     await vi.advanceTimersByTimeAsync(119 * 60_000)
     expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
@@ -259,7 +259,7 @@ describe('retained terminal readiness extension', () => {
 
   it('treats an unreadable process identity as unverifiable: no extension, no replaced verdict', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     worker.setProcessIncarnation(null)
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
@@ -274,7 +274,7 @@ describe('retained terminal readiness extension', () => {
 
   it('names the total wait when a reused terminal stops working after an extension', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     await vi.advanceTimersByTimeAsync(15 * 60_000)
     worker.setAgentStatus({ handle: 'term_1', isRunningAgent: true, status: 'idle' })
@@ -289,7 +289,7 @@ describe('retained terminal readiness extension', () => {
 
   it('does not deliver if the dispatch is cancelled while waiting past the deadline', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness()
+    const worker = createReusedHarness()
 
     await vi.advanceTimersByTimeAsync(12 * 60_000)
     expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
@@ -304,7 +304,7 @@ describe('retained terminal readiness extension', () => {
 
   it('still fails fresh launches at the startup deadline even when agent status is working', async () => {
     vi.useFakeTimers()
-    const worker = createRetainedHarness({ reusesTerminal: false })
+    const worker = createReusedHarness({ reusesTerminal: false })
 
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
     await vi.waitFor(() =>
@@ -313,12 +313,12 @@ describe('retained terminal readiness extension', () => {
     expect(worker.handOver).not.toHaveBeenCalled()
   })
 
-  it('still fails a retained terminal at the deadline when it is not verifiably working', async () => {
+  it('still fails a reused terminal at the deadline when it is not verifiably working', async () => {
     vi.useFakeTimers()
-    const unverifiedStatus = createRetainedHarness({
+    const unverifiedStatus = createReusedHarness({
       initialStatus: { handle: 'term_1', isRunningAgent: true, status: null }
     })
-    const unverifiableLiveness = createRetainedHarness({ liveness: 'unverifiable' })
+    const unverifiableLiveness = createReusedHarness({ liveness: 'unverifiable' })
 
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
     await vi.waitFor(() => {
@@ -334,9 +334,9 @@ describe('retained terminal readiness extension', () => {
   })
 })
 
-describe('retained terminal delivery fence', () => {
+describe('reused terminal delivery fence', () => {
   /** A brief handed over within the caller's budget, its PTY write gated as the runtime gates it. */
-  async function deliverToRetained(incarnationAtWrite: string | null) {
+  async function deliverToReused(incarnationAtWrite: string | null) {
     const db = new OrchestrationDb(':memory:')
     cleanups.push(() => db.close())
     const run = db.createRun({
@@ -381,20 +381,20 @@ describe('retained terminal delivery fence', () => {
       devMode: false,
       requestId: 'req_1',
       launchedAgent: null,
-      retainedIncarnation: 'pty-1:inc-1'
+      reusedTerminalIncarnation: 'pty-1:inc-1'
     })
     return { delivered, written }
   }
 
   it('refuses the write when a different process backs the reused terminal', async () => {
-    const { delivered, written } = await deliverToRetained('pty-2:inc-2')
-    await expect(delivered).rejects.toThrow(RETAINED_PROCESS_CHANGED_ERROR)
+    const { delivered, written } = await deliverToReused('pty-2:inc-2')
+    await expect(delivered).rejects.toThrow(REUSED_TERMINAL_PROCESS_CHANGED_ERROR)
     expect(written).toHaveLength(0)
   })
 
   it('writes to the same process, and to one whose identity cannot be read', async () => {
     for (const incarnation of ['pty-1:inc-1', null]) {
-      const { delivered, written } = await deliverToRetained(incarnation)
+      const { delivered, written } = await deliverToReused(incarnation)
       await delivered
       expect(written).toHaveLength(1)
     }

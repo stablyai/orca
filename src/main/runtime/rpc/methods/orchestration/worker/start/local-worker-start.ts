@@ -238,7 +238,7 @@ export async function startLocalWorker(args: {
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Read after a slept agent's wake, so the brief goes to the woken process; only a PTY write and
     // the background wait on a PTY agent consult it.
-    const retainedIncarnation = params.terminal
+    const reusedTerminalIncarnation = params.terminal
       ? runtime.getTerminalProcessIncarnation(terminalHandle)
       : null
     // Fixed now: the hand-over may run later, from the background wait.
@@ -277,7 +277,7 @@ export async function startLocalWorker(args: {
         requestId,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
-        retainedIncarnation,
+        reusedTerminalIncarnation,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
@@ -298,7 +298,7 @@ export async function startLocalWorker(args: {
       timeoutMs,
       readinessDeadline,
       launchedAt,
-      receipt: { ...awaitingReceipt, retainedIncarnation },
+      receipt: { ...awaitingReceipt, reusedTerminalIncarnation },
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,
