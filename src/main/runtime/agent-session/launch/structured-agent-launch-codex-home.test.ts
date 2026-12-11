@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
@@ -223,6 +224,90 @@ describe('structured chat selected CODEX_HOME (#63518)', () => {
     }
     await expect(desktopRuntime.prepareSelectedCodexHomeForChat()).resolves.toBe(HOST_CODEX_HOME_B)
     expect(prepareRuns).toBe(2)
+
+    // ABA selection change mid-prep must never cache or return another account's home under A.
+    const listeners = new Set<
+      (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void
+    >()
+    const managedAccounts = [
+      {
+        id: 'host-acct-1',
+        email: 'a@example.com',
+        managedHomePath: HOST_CODEX_HOME_A,
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      },
+      {
+        id: 'host-acct-2',
+        email: 'b@example.com',
+        managedHomePath: HOST_CODEX_HOME_B,
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ]
+    let abaSettings: GlobalSettings = {
+      ...getDefaultSettings('/home/user'),
+      activeCodexManagedAccountIdsByRuntime: { host: 'host-acct-1', wsl: {} },
+      codexManagedAccounts: managedAccounts
+    }
+    const notifySettings = (updates: Partial<GlobalSettings>) => {
+      abaSettings = { ...abaSettings, ...updates }
+      for (const listener of listeners) {
+        listener(updates, abaSettings)
+      }
+    }
+    // 1. Notified A -> System Default -> A (where first prep returns null) is caught by generation counter.
+    let notifiedCall = 0
+    const notifiedRuntime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getSettings: () => abaSettings,
+        onSettingsChanged: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        }
+      }),
+      undefined,
+      {
+        prepareCodexStructuredLaunch: async () => {
+          notifiedCall += 1
+          if (notifiedCall === 1) {
+            notifySettings({ activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} } })
+            notifySettings({
+              activeCodexManagedAccountIdsByRuntime: { host: 'host-acct-1', wsl: {} }
+            })
+            return null
+          }
+          return HOST_CODEX_HOME_A
+        }
+      }
+    )
+    await expect(notifiedRuntime.prepareSelectedCodexHomeForChat()).resolves.toBe(HOST_CODEX_HOME_A)
+    await expect(notifiedRuntime.prepareSelectedCodexHomeForChat()).resolves.toBe(HOST_CODEX_HOME_A)
+    expect(notifiedCall).toBe(2)
+
+    // 2. Silent A -> B -> A (no listener fired) returning B's home is caught by expected-home check.
+    let silentCall = 0
+    const silentRuntime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getSettings: () => ({
+          activeCodexManagedAccountIdsByRuntime: { host: 'host-acct-1', wsl: {} },
+          codexManagedAccounts: managedAccounts
+        })
+      }),
+      undefined,
+      {
+        resolveCodexStructuredLaunchHome: () => HOST_CODEX_HOME_A,
+        prepareCodexStructuredLaunch: async () => {
+          silentCall += 1
+          return silentCall === 1 ? HOST_CODEX_HOME_B : HOST_CODEX_HOME_A
+        }
+      }
+    )
+    await expect(silentRuntime.prepareSelectedCodexHomeForChat()).resolves.toBe(HOST_CODEX_HOME_A)
+    await expect(silentRuntime.prepareSelectedCodexHomeForChat()).resolves.toBe(HOST_CODEX_HOME_A)
+    expect(silentCall).toBe(2)
 
     // Cross-platform boundary: Windows host never receives a WSL UNC or Linux path.
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
