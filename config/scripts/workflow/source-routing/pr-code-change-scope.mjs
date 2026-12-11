@@ -226,8 +226,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew',
   // Layout frames and layout.apply wire compatibility against the latest release (check-wire-samples-with-release).
   'config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs',
-  'src/shared/workspace-layout/wire-samples/',
-  'src/shared/workspace-layout/published-layout/',
+  'src/shared/workspace-layout/',
   'src/shared/rpc-contract/workspace-layout/'
 ]
 

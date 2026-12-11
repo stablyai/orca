@@ -17,6 +17,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  ORCA_COMPAT_OLD_RELEASE: '1.4.304'
+  ORCA_COMPAT_OLD_RELEASE_SHA512: 'GNKISpvfZtbN1Wu8F5V5NeJxEbJAypSKS/nDnoIk+0pybkJBxKDYPYJ3lVMvlZupdbzZJlciAAxTTtUmwH5J4g=='
+
 jobs:
   # Keep required verify present for docs-only PRs while routing expensive jobs by inputs; empty diffs fail closed to full checks.
   code_paths:
@@ -49,7 +53,8 @@ jobs:
       e2e_should_run: ${{ steps.e2e_filter.outputs.should_run }}
       test_files: ${{ steps.e2e_filter.outputs.test_files }}
       e2e_build_orcad: ${{ steps.e2e_filter.outputs.build_orcad }}
-      e2e_needs_old_release: ${{ steps.e2e_filter.outputs.needs_old_release }}
+      e2e_old_release: ${{ steps.e2e_filter.outputs.old_release }}
+      e2e_old_release_sha512: ${{ steps.e2e_filter.outputs.old_release_sha512 }}
       e2e_layout_cache_oracle: ${{ steps.e2e_filter.outputs.layout_cache_oracle }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
     steps:
@@ -149,7 +154,13 @@ jobs:
           BUILD_ORCAD="$(printf '%s\n' "$CHANGED" | node config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs --needs-orcad "${E2E_SCOPE_ARGS[@]}")"
           echo "build_orcad=$BUILD_ORCAD" >> "$GITHUB_OUTPUT"
           NEEDS_OLD_RELEASE="$(printf '%s\n' "$CHANGED" | node config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs --needs-old-release "${E2E_SCOPE_ARGS[@]}")"
-          echo "needs_old_release=$NEEDS_OLD_RELEASE" >> "$GITHUB_OUTPUT"
+          if [ "$NEEDS_OLD_RELEASE" = true ]; then
+            echo "old_release=$ORCA_COMPAT_OLD_RELEASE" >> "$GITHUB_OUTPUT"
+            echo "old_release_sha512=$ORCA_COMPAT_OLD_RELEASE_SHA512" >> "$GITHUB_OUTPUT"
+          else
+            echo "old_release=" >> "$GITHUB_OUTPUT"
+            echo "old_release_sha512=" >> "$GITHUB_OUTPUT"
+          fi
           LAYOUT_CACHE_ORACLE="$(printf '%s\n' "$CHANGED" | node config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs --layout-cache-oracle "${E2E_SCOPE_ARGS[@]}")"
           echo "layout_cache_oracle=$LAYOUT_CACHE_ORACLE" >> "$GITHUB_OUTPUT"
           WSL_CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)"
@@ -777,7 +788,7 @@ jobs:
 
       # The last shipped release must read today's recorded layout frames and layout.apply requests.
       - name: Release reads today's layout wire samples
-        run: node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs v1.4.304
+        run: node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs "v$ORCA_COMPAT_OLD_RELEASE"
 
   managed_hook_node18:
     name: managed hooks on Node 18
@@ -1203,8 +1214,8 @@ jobs:
       test_files: ${{ needs.code_paths.outputs.test_files }}
       build_orcad: ${{ needs.code_paths.outputs.e2e_build_orcad == 'true' }}
       layout_cache_oracle: ${{ needs.code_paths.outputs.e2e_layout_cache_oracle == 'true' }}
-      old_release: ${{ needs.code_paths.outputs.e2e_needs_old_release == 'true' && '1.4.304' || '' }}
-      old_release_sha512: ${{ needs.code_paths.outputs.e2e_needs_old_release == 'true' && 'GNKISpvfZtbN1Wu8F5V5NeJxEbJAypSKS/nDnoIk+0pybkJBxKDYPYJ3lVMvlZupdbzZJlciAAxTTtUmwH5J4g==' || '' }}
+      old_release: ${{ needs.code_paths.outputs.e2e_old_release }}
+      old_release_sha512: ${{ needs.code_paths.outputs.e2e_old_release_sha512 }}
 
   windows_wsl:
     name: real WSL terminal

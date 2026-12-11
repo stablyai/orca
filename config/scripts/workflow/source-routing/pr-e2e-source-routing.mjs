@@ -53,22 +53,20 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers paired-server layout frames, upgrade/downgrade handover, cold reboot recovery, and older client compatibility.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/persistence\/(?:terminal-topology\/|workspace-session)|src\/main\/runtime\/(?:workspace-layout|session-tabs|rpc\/methods\/workspace-layout|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|lib\/workspace\/persistence)\/|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
+      /^(?:src\/shared\/(?:workspace-layout|rpc-contract\/workspace-layout)\/|src\/main\/ipc\/runtime-environments\/runtime-environments\.ts$|src\/main\/persistence\/(?:terminal-topology\/|workspace-session|window-save-view|profile-state\/(?:backup|startup)\/|loading-store\/profile-writing\/workspace-session-save-)|src\/main\/runtime\/(?:workspace-layout|window-ownership|session-tabs|session-lifecycle\/close|rpc\/methods\/(?:workspace-layout|session-tabs)|terminal\/surface)\/|src\/renderer\/src\/(?:runtime\/workspace-layout|store\/workspace-layout|lib\/workspace\/persistence)\/|tests\/layout-owner-e2e\/(?:layout-compat-baselines\.json$|helpers\/)|\.github\/workflows\/e2e\.yml$|config\/scripts\/workflow\/source-routing\/pr-e2e-source-routing\.mjs$)/.test(
         file
       )
   }
 ]
 
-const ORCAD_E2E_SPECS = new Set([
-  'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
-  'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
-  'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts'
-])
+const ORCAD_E2E_SPEC_PATTERN =
+  /^tests\/layout-owner-e2e\/(?:.*orcad.*|workspace-layout-oracle-headless|server-layout-owner-isolation|layout-compat-(?:new-desktop-on-old-server|old-desktop-on-new-server|old-phone-on-new-server))\.spec\.ts$/
 
 const OLD_RELEASE_E2E_SPECS = new Set([
   'tests/layout-owner-e2e/empty-split-group-lifecycle.spec.ts',
   'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
   'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
+  'tests/layout-owner-e2e/layout-owner-downgrade-alternation.spec.ts',
   'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
   'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
 ])
@@ -109,7 +107,7 @@ export function hasWslSourceChange(changedPaths) {
 
 export function needsOrcadForPrE2e(changedPaths, options = {}) {
   return selectPrE2eSpecs(changedPaths, undefined, options).some((spec) =>
-    ORCAD_E2E_SPECS.has(spec)
+    ORCAD_E2E_SPEC_PATTERN.test(spec)
   )
 }
 
