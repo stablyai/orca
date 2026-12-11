@@ -40,10 +40,11 @@ type SendRuntime = {
 }
 
 export type PendingSendReservation = {
-  stop: () => void
+  stop: (reason?: 'dismiss' | 'stop') => void
   drop: () => void
   settlement: Promise<StructuredAgentSessionSendSettlement>
   retry?: () => void
+  cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
 
 export const runtimes = new Map<string, SendRuntime>()
@@ -231,6 +232,7 @@ export function beginSend(
 ): StructuredAgentSessionSent {
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
+  const activity = owner.trackSend(clientMessageId)
   const afterSequence = getStructuredAgentSessionPendingSends(sessionId).reduce<number | undefined>(
     (max, item) =>
       item.recordedCursor !== undefined
@@ -244,7 +246,7 @@ export function beginSend(
   const { promise: settlement, resolve } =
     Promise.withResolvers<StructuredAgentSessionSendSettlement>()
   runtimes.set(clientMessageId, {
-    activity: owner.trackSend(clientMessageId),
+    activity,
     target,
     abort: new AbortController(),
     deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),

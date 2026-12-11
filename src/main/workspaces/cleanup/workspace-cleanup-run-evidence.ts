@@ -39,7 +39,6 @@ import {
   applyBotWorkspaceEvidence,
   collectBotCleanupPostGitContext,
   collectBotCleanupPreGitContext,
-  findBotBackfillTargetIds,
   resolveWorkspaceCleanupPolicyScope
 } from './workspace-cleanup-bot-evidence-collection'
 import {
@@ -50,16 +49,17 @@ import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanu
 import {
   cleanupInputWithoutGit,
   dirtyEditorWorktreeIds,
+  findBotCleanupPRBackfillIds,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 
 const WORKTREE_PS_LIMIT = 100_000
-const LIVE_AGENT_STATES = new Set(['working', 'blocked', 'waiting'])
 
 export type WorkspaceCleanupWorkspace = {
   ref: WorkspaceCleanupWorkspaceRef
@@ -97,7 +97,10 @@ async function scanTargets(
       {
         signal,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        findAutomationRun: (runId) => readAutomationIndex().getRun(runId),
+        findAutomationRun: (runId) => {
+          const runRead = readAutomationIndex().readRun(runId)
+          return runRead.status === 'ok' ? runRead.run : undefined
+        },
         gitEvidenceReuse
       }
     )
@@ -193,37 +196,37 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
       ;({ membership, summaries } = await loadSummaries())
     }
-    let preGit = await collectBotCleanupPreGitContext({
+    const basePre = { store, runtime, anyRuleEnabled, readAutomationIndex, signal }
+    let preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
+
+    // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
+    const backfillIds = await findBotCleanupPRBackfillIds({
+      summaries,
+      repos,
+      policies,
       store,
       runtime,
-      summaries,
+      preGit,
       anyRuleEnabled,
-      readAutomationIndex
+      anyGeneralRuleEnabled,
+      hasRepoOverride: repoOverride !== undefined,
+      alreadyBackfilledIds: scopedIds,
+      now: args.reviewNow ? args.reviewNow() : now,
+      signal
     })
-
-    // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
-    if (
-      (repoOverride || !anyGeneralRuleEnabled) &&
-      anyRuleEnabled &&
-      preGit.potentialBotIds.size > 0
-    ) {
-      const done = new Set(scopedIds)
-      const backfillIds = findBotBackfillTargetIds({
-        summaries,
-        policies,
-        potentialBotIds: preGit.potentialBotIds
-      }).filter((id) => !done.has(id))
-      if (backfillIds.length > 0) {
-        await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
+    const isRecheck = worktreeId !== undefined || folderKey !== undefined
+    if (backfillIds.length > 0) {
+      await backfillWorkspaceCleanupPRCache({
+        store,
+        runtime,
+        worktreeIds: backfillIds,
+        includeClosedUnlinked: true,
+        signal
+      })
+      // Full passes reuse the first inventory (removals always run a fresh pre-removal recheck); rechecks refresh after backfill.
+      if (isRecheck) {
         ;({ membership, summaries } = await loadSummaries())
-        // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-        preGit = await collectBotCleanupPreGitContext({
-          store,
-          runtime,
-          summaries,
-          anyRuleEnabled,
-          readAutomationIndex
-        })
+        preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
       }
     }
 
@@ -270,8 +273,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
       const freshSummary = freshSummaries[index]!
-      const agentLive = summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state))
-      const paneAgentStates = new Map(summary.agents.map((agent) => [agent.paneKey, agent.state]))
       // A target Git no longer lists carries no evidence, so it can only be kept.
       const baseInput: WorkspaceCleanupEvaluationInput = candidate
         ? candidate
@@ -281,7 +282,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       const hostInput = withCleanupHostBlockers(
         baseInput,
         summary,
-        agentLive,
         dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
       )
       const folderSiblings = membership.siblingsOf(summary)
@@ -309,7 +309,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         repo,
         policy: policies.get(summary.repoId)!,
         input,
-        paneAgentStates,
+        paneAgentStates: workspaceCleanupPaneAgentStates(summary),
         removing: summary.removing === true,
         identity: summaryIdentity(summary),
         folderSiblings,

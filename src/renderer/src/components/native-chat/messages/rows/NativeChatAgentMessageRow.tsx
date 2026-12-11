@@ -257,7 +257,7 @@ export function NativeChatAgentMessageRow({
               // The preview takes only the room left after the names, so it gives way first. Past the
               // cap the name, then its items, cut short; past their floors the end clips sideways only,
               // keeping focus rings whole.
-              'flex min-w-0 shrink items-center overflow-x-clip gap-1 font-medium text-chat-foreground',
+              'flex min-w-0 shrink items-center overflow-x-clip gap-1 font-medium text-chat-sender',
               wideNames ? 'max-w-full' : 'max-w-[max(100cqw-13rem,14rem)]',
               '@max-[400px]/agent-row:contents'
             )}

@@ -12,6 +12,22 @@ import {
   type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
+import {
+  getLastRustPtyHostLaunchStatus,
+  isRustPtyHostStartupTimeoutError,
+  recordRustPtyHostLaunchStatus,
+  resetRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchReason,
+  type RustPtyHostLaunchStatus
+} from './rust-pty-launch-status'
+
+export {
+  getLastRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchReason,
+  type RustPtyHostLaunchStatus
+}
 
 export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
@@ -64,6 +80,7 @@ export function hasActiveRustPtyHostClient(): boolean {
 
 export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | null> {
   if (!isRustPtyHostEnabled()) {
+    recordRustPtyHostLaunchStatus('fallback_node', 'disabled_env')
     return null
   }
   if (sharedClient && !sharedClient.isClosed) {
@@ -73,11 +90,19 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
     return sharedClientInit
   }
   if (Date.now() < failedBinaryUntil) {
+    recordRustPtyHostLaunchStatus('fallback_node', 'disabled_after_failure')
     return null
   }
   const epoch = shutdownEpoch
   sharedClientInit = (async () => {
     const candidates = await resolveRustPtyHostBinaryCandidates()
+    if (candidates.length === 0) {
+      if (epoch === shutdownEpoch) {
+        recordRustPtyHostLaunchStatus('fallback_node', 'binary_missing')
+      }
+      return null
+    }
+    let sawTimeout = false
     for (const binaryPath of candidates) {
       if (epoch !== shutdownEpoch) {
         return null
@@ -121,6 +146,9 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
         }
         const ok = await client.ping(3_000)
         if (!ok || epoch !== shutdownEpoch) {
+          if (!ok) {
+            sawTimeout = true
+          }
           await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: !ok }))
           if (epoch !== shutdownEpoch) {
             return null
@@ -129,8 +157,12 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
         }
         failedBinaryUntil = 0
         sharedClient = client
+        recordRustPtyHostLaunchStatus('launched', 'ok', true)
         return client
-      } catch {
+      } catch (error) {
+        if (isRustPtyHostStartupTimeoutError(error)) {
+          sawTimeout = true
+        }
         if (client) {
           await (
             client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: true })
@@ -138,8 +170,15 @@ export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | 
         }
       }
     }
-    if (candidates.length > 0 && epoch === shutdownEpoch && !isBunStandaloneRuntime()) {
-      failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
+    if (epoch === shutdownEpoch) {
+      if (!isBunStandaloneRuntime()) {
+        failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
+      }
+      recordRustPtyHostLaunchStatus(
+        'fallback_node',
+        sawTimeout ? 'startup_timeout' : 'spawn_error',
+        true
+      )
     }
     return null
   })().finally(() => {
@@ -195,6 +234,7 @@ export async function shutdownSharedRustPtyHostClient(options?: {
 }): Promise<void> {
   shutdownEpoch += 1
   failedBinaryUntil = 0
+  resetRustPtyHostLaunchStatus()
   const pending = sharedClientInit
   const client = sharedClient
   sharedClient = null

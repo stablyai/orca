@@ -252,6 +252,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />
       </ScrollView>

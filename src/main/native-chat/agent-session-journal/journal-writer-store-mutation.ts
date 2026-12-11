@@ -216,6 +216,7 @@ export function resolveJournalWriterStoreMutation(
               : undefined
         })
   if (runtime) {
+    let arrayReplacements: Map<unknown, unknown> | null = null
     for (const [id, after] of draft.records) {
       const before = state.records.get(id)
       const attributed = attributeAgentSessionRuntimeRecord(
@@ -224,12 +225,16 @@ export function resolveJournalWriterStoreMutation(
         runtime.ends,
         runtime.incarnation
       )
+      if (attributed === after) {
+        continue
+      }
       draft.records.set(id, attributed)
       if (value instanceof Map && value.get(id) === after) {
         value.set(id, attributed)
       }
       if (Array.isArray(value)) {
-        value = value.map((entry) => (entry === after ? attributed : entry))
+        arrayReplacements ??= new Map()
+        arrayReplacements.set(after, attributed)
       }
       if (value === after) {
         value = attributed
@@ -241,6 +246,9 @@ export function resolveJournalWriterStoreMutation(
       ) {
         value = { ...value, record: attributed }
       }
+    }
+    if (arrayReplacements && Array.isArray(value)) {
+      value = value.map((entry) => arrayReplacements.get(entry) ?? entry)
     }
   }
   const changed = agentSessionStoreRowChanges(state, draft)
@@ -255,13 +263,15 @@ export function resolveJournalWriterStoreMutation(
       )
     }
   }
+  const acknowledgedRecordIds = new Set(acknowledged.records.upsert.map(([key]) => key))
   for (const id of identity.recordIds) {
-    if (acknowledged.records.upsert.some(([key]) => key === id)) {
+    if (acknowledgedRecordIds.has(id)) {
       continue
     }
     const record = draft.records.get(id)
     if (record) {
       acknowledged.records.upsert.push([id, JSON.stringify(encodeAgentSessionRecord(record))])
+      acknowledgedRecordIds.add(id)
     } else if (!draft.unreadableRecords.has(id)) {
       acknowledged.records.remove.push(id)
     }
