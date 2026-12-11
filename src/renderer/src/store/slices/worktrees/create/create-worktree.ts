@@ -38,6 +38,7 @@ import {
   notifyWorktreeParentDropped,
   resolveWorktreeCreateParent
 } from './worktree-create-parent-pick'
+import { planRendererCreatedWorktreeManualOrder } from './created-worktree-manual-order'
 
 /** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
 export type CreateWorktreeBody = (
@@ -110,8 +111,6 @@ export function createCreateWorktree(
     // Reads before the first await use the call-time store, as when this body was eager.
     let parentState = callState
     try {
-      // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
-      const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
       if (isUnresolvedOwnerHostId(options?.executionHostId)) {
         // Why: the direct-SSH fallback below would otherwise create it on this machine.
         throw new Error('The workspace host is unresolved. Choose a host and retry.')
@@ -190,6 +189,12 @@ export function createCreateWorktree(
       ) {
         throw new Error("The provisioned root's host does not match the workspace host.")
       }
+      const manualOrderPlan = planRendererCreatedWorktreeManualOrder(get(), {
+        repoId,
+        executionHostId: creationHostId,
+        isNested: Boolean(parent.parentWorkspace || crossStoreParent.crossStoreParent),
+        now: Date.now()
+      })
       for (let attempt = 0; attempt < CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS; attempt += 1) {
         try {
           const outcome = await runCreateAttempt(
@@ -204,7 +209,7 @@ export function createCreateWorktree(
                 : undefined,
               parentWorkspace: parent.parentWorkspace,
               ...crossStoreParent,
-              manualOrder
+              manualOrder: manualOrderPlan?.manualOrder
             },
             target,
             pickClientWorktreeCreateSettings(get().settings)
@@ -213,6 +218,15 @@ export function createCreateWorktree(
             warnParentDroppedOnce()
           }
           const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
+          if (manualOrderPlan && manualOrderPlan.companionUpdates.length > 0) {
+            void get().updateWorktreesMeta(
+              manualOrderPlan.companionUpdates.map((update) => ({
+                worktreeId: update.worktreeId,
+                updates: { manualOrder: update.manualOrder },
+                executionHostId: creationHostId
+              }))
+            )
+          }
           const created = get().getKnownWorktreeById(outcome.result.worktree.id, creationHostId)
           if (created) {
             holdCreatedSidebarWorkspace({ worktree: created })

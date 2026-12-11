@@ -22,7 +22,6 @@ import type {
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from '../startup/runtime-worktree-agent-startup'
-import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
 import {
   isPreparedFolderSetup,
@@ -37,6 +36,7 @@ import {
   persistWithTaskFolderRollback,
   taskFolderMetaFields
 } from '../task-folder/plain-folder-task-folder-plan'
+import { persistRuntimeCreatedWorktreeMeta } from './runtime-created-worktree-manual-order'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -108,7 +108,7 @@ export async function createRuntimeFolderWorktree(args: {
     fallbackId: instanceId
   })
   const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
-    deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+    persistRuntimeCreatedWorktreeMeta(deps.store, repo, worktreeId, request, now, {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
@@ -157,7 +157,6 @@ export async function createRuntimeFolderWorktree(args: {
         : {}),
       ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
       ...(request.comment !== undefined ? { comment: request.comment } : {}),
-      ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
   )

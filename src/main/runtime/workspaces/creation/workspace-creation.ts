@@ -191,6 +191,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       request: stampedArgs,
       repo,
       store: this.requireStore(),
+      isNested: lineageResolution.kind !== 'none',
       createdWithAgent: startup.effectiveCreatedWithAgent,
       hostedReviewExecutionContext: this.getHostedReviewExecutionOptions(repo),
       resolveRemoteTrackingBase: (path, base, ...options) =>
