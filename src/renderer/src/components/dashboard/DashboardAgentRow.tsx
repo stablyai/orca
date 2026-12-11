@@ -88,6 +88,7 @@ function stateDotTooltipLabel(
 
 type Props = {
   showModel?: boolean
+  showMessagePreview?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
@@ -120,6 +121,7 @@ type Props = {
 const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
   showModel = true,
+  showMessagePreview = true,
   onDismiss,
   onActivate,
   now,
@@ -183,9 +185,11 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     ? agentRowToolInput(agent.entry, agent.state) || presentation.message || ''
     : ''
   // Why: a child row's message line is the model's, so a child that ended without an outcome says so.
-  const lastAssistantMessage = agent.childRow
-    ? agentChildRowMessageLine(agent.childRow, t)
-    : (agent.entry.lastAssistantMessage?.trim() ?? '')
+  const lastAssistantMessage = !showMessagePreview
+    ? ''
+    : agent.childRow
+      ? agentChildRowMessageLine(agent.childRow, t)
+      : (agent.entry.lastAssistantMessage?.trim() ?? '')
   const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1

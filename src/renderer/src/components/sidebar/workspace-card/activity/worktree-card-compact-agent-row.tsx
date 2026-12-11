@@ -101,6 +101,7 @@ function getCompactAgentTime(
 
 type CompactAgentRowProps = {
   showModel?: boolean
+  showMessagePreview?: boolean
   agent: DashboardAgentRowData
   now: number
   parentConversationDescription?: string
@@ -123,6 +124,7 @@ type CompactAgentRowProps = {
 export const CompactAgentRow = React.memo(function CompactAgentRow({
   agent,
   showModel = true,
+  showMessagePreview = true,
   now,
   parentConversationDescription,
   onActivate,
@@ -157,8 +159,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
   // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
-  const currentMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
-  const turnHoldable = agent.state === 'working' && turn > 0
+  const currentMessage = showMessagePreview ? (agent.entry.lastAssistantMessage?.trim() ?? '') : ''
+  const turnHoldable = showMessagePreview && agent.state === 'working' && turn > 0
   const [held, setHeld] = useState<{ turn: number; message: string } | null>(null)
   if (turnHoldable && currentMessage) {
     if (held?.turn !== turn || held.message !== currentMessage) {
@@ -169,7 +171,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   }
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
-  const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
+  const secondary = showMessagePreview
+    ? getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
+    : ''
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text

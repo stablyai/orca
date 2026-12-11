@@ -227,6 +227,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ showAgentModels: show })
       window.api.ui.set({ showAgentModels: show }).catch(console.error)
     },
+    showAgentMessagePreviews: true,
+    setShowAgentMessagePreviews: (show) => {
+      set({ showAgentMessagePreviews: show })
+      window.api.ui.set({ showAgentMessagePreviews: show }).catch(console.error)
+    },
     agentActivityDisplayMode: DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
     setAgentActivityDisplayMode: (mode) => {
       const normalized = normalizeAgentActivityDisplayMode(mode)

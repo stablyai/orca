@@ -278,6 +278,7 @@
       "showIdleChildren": "Show {{count}} idle child agents"
     },
     "cardProperties": {
+      "agentMessagePreviews": "Agent message previews",
       "agentModel": "Agent model"
     },
     "wslHostOffer": {

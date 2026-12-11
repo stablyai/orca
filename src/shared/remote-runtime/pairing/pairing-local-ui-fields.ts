@@ -18,8 +18,9 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'activityBarOrder',
   'activityBarBotOrder',
   'activityBarHidden',
-  // Sidebar model badges are a client display choice; older hosts reject the new key.
+  // Sidebar agent row details are a client display choice.
   'showAgentModels',
+  'showAgentMessagePreviews',
   // Agent View filters and presentation belong to each client's host catalog and viewport.
   'agentsVisibleHostIds',
   'agentsFilterRepoIds',

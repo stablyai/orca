@@ -129,6 +129,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'worktreeCardProperties',
   '_worktreeCardModeDefaulted',
   'showAgentModels',
+  'showAgentMessagePreviews',
   'agentActivityDisplayMode',
   'workspaceStatuses',
   'workspaceBoardOpacity',

@@ -194,6 +194,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       worktreeCardProperties: WorktreeCardProperties.optional(),
       _worktreeCardModeDefaulted: z.boolean().optional(),
       showAgentModels: z.boolean().optional(),
+      showAgentMessagePreviews: z.boolean().optional(),
       agentActivityDisplayMode: AgentActivityDisplayMode.optional(),
       workspaceStatuses: z.array(WorkspaceStatusDefinition).optional(),
       workspaceBoardOpacity: z.number().finite().optional(),
