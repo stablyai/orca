@@ -19,14 +19,10 @@ import {
 } from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
-  isUsageLimitCutStillBlocked,
   openUsageLimitChats,
-  readCleanupUsageLimitWaitForController,
-  readUsageLimitCutDispositionForController,
-  resolvePublishedUsageLimitState,
-  usageLimitCutContinuable,
-  type UsageLimitCutDisposition
+  usageLimitCutContinuable
 } from './structured-agent-session-usage-limit-disposition'
+import * as disposition from './structured-agent-session-usage-limit-disposition'
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
 export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
@@ -151,7 +147,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private noteLimitedCut(id: string, read: HostUsageLimitCut | null): void {
     if (!this.disposed) {
-      const blocked = isUsageLimitCutStillBlocked(id, read, this.holds, this.deps.now())
+      const blocked = disposition.isUsageLimitCutStillBlocked(id, read, this.holds, this.deps.now())
       this.limitedProviders.noteCut(id, blocked, this.deps.host.store)
     }
   }
@@ -186,7 +182,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       return undefined
     }
     const record = this.deps.host.store.getRecord(id)
-    return resolvePublishedUsageLimitState({
+    return disposition.resolvePublishedUsageLimitState({
       cut,
       hold: this.holds.verdict(id, cut, now),
       cancel: record?.usageLimitContinueCancel,
@@ -201,7 +197,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
 
   readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
-    readCleanupUsageLimitWaitForController(
+    disposition.readCleanupUsageLimitWaitForController(
       id,
       options,
       this.deps,
@@ -219,8 +215,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
-  disposition = (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
-    readUsageLimitCutDispositionForController(
+  disposition = (id: string, turnItemId: string): Promise<disposition.UsageLimitCutDisposition> =>
+    disposition.readUsageLimitCutDispositionForController(
       id,
       turnItemId,
       this.deps,
@@ -279,6 +275,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.running = true
     try {
       const visible = scopedIds ? null : openUsageLimitChats(this.deps.host.store)
+      if (visible && visible.length === 0 && this.shown.size === 0) {
+        return
+      }
       if (visible) {
         this.retainShown(visible)
         await this.cold.readUnread(visible)

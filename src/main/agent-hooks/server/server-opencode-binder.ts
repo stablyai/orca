@@ -111,6 +111,10 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
     const generation = this.openCodeBinderGeneration
     try {
       const deps = this.openCodeBinderDeps
+      const panes = deps.listPanes()
+      if (panes.length === 0 && this.openCodeBinderUnbound.size === 0) {
+        return 0
+      }
       const nowMs = deps.now()
       const fresh = await deps.listSessions(deps.dbPath(), this.openCodeBinderWatermark)
       // Stop resets state and watermark while the worker may still be reading.
@@ -130,7 +134,6 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
       if (sessions.length === 0) {
         return 0
       }
-      const panes = deps.listPanes()
       const processes = await deps.sweep()
       if (generation !== this.openCodeBinderGeneration) {
         return 0

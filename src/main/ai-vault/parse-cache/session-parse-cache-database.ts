@@ -16,34 +16,14 @@ import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
 import { ensureSideTables } from './session-resume-points-table'
 import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
+import {
+  rowsRepairSql,
+  SESSION_PARSE_CACHE_SCHEMA_SQL as SCHEMA_SQL
+} from './session-parse-cache-schema'
 
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
 export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
 
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS rows(
-  path TEXT PRIMARY KEY,
-  mtime_ms REAL NOT NULL,
-  size_bytes INTEGER,
-  platform TEXT NOT NULL,
-  -- JSON, validated on read like any other untrusted file content.
-  sidecar TEXT,
-  session TEXT NOT NULL,
-  skipped_records TEXT NOT NULL,
-  -- Wall-clock ms the transcript was last parsed or found still on disk. Rows
-  -- past an age are re-checked, which is what ends a row whose transcript was
-  -- deleted outside Orca.
-  seen_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS rows_seen_at ON rows(seen_at);
-`
-// Reparse rows cached before a parser fix once, without a schema bump. The pending gate is the
-// outer loop, so later opens skip the rows scan.
-function rowsRepairSql(versionKey: string, rowFilter: string): string {
-  return `DELETE FROM rows WHERE rowid IN (SELECT rows.rowid FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1')) AS pending CROSS JOIN rows WHERE ${rowFilter});
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');\n`
-}
 const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = [
   ['grok_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
   ['grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
@@ -157,8 +137,7 @@ export class SessionParseCacheDatabase {
         const insert = db.prepare(
           `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        db.exec('BEGIN IMMEDIATE')
-        try {
+        this.runTransaction(db, () => {
           for (const [path, entry] of rows) {
             insert.run(
               path,
@@ -171,27 +150,18 @@ export class SessionParseCacheDatabase {
               seenAt
             )
           }
-          db.exec('COMMIT')
-        } catch (error) {
-          if (db.isTransaction) {
-            db.exec('ROLLBACK')
-          }
-          throw error
-        }
+        })
       },
       undefined,
       rows.length
     )
   }
 
-  delete(path: string): void {
-    this.run(
-      (db) => {
-        db.prepare('DELETE FROM rows WHERE path = ?').run(path)
-        db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
-      },
-      undefined,
-      1
+  delete(pathOrPaths: string | readonly string[]): void {
+    this.mutatePaths(
+      pathOrPaths,
+      (t) => `DELETE FROM ${t} WHERE path = ?`,
+      (p) => [p]
     )
   }
 
@@ -232,15 +202,48 @@ export class SessionParseCacheDatabase {
     )
   }
 
-  markSeen(path: string, seenAt: number): void {
+  markSeen(pathOrPaths: string | readonly string[], seenAt: number): void {
+    this.mutatePaths(
+      pathOrPaths,
+      (t) => `UPDATE ${t} SET seen_at = ? WHERE path = ?`,
+      (p) => [seenAt, p]
+    )
+  }
+
+  private mutatePaths(
+    pathOrPaths: string | readonly string[],
+    sqlForTable: (table: 'rows' | 'scope_cwds') => string,
+    params: (path: string) => (string | number)[]
+  ): void {
+    const paths = typeof pathOrPaths === 'string' ? [pathOrPaths] : pathOrPaths
+    if (paths.length === 0) {
+      return
+    }
     this.run(
       (db) => {
-        db.prepare('UPDATE rows SET seen_at = ? WHERE path = ?').run(seenAt, path)
-        db.prepare('UPDATE scope_cwds SET seen_at = ? WHERE path = ?').run(seenAt, path)
+        const stmts = (['rows', 'scope_cwds'] as const).map((t) => db.prepare(sqlForTable(t)))
+        this.runTransaction(db, () => {
+          for (const path of paths) {
+            stmts.forEach((stmt) => stmt.run(...params(path)))
+          }
+        })
       },
       undefined,
-      1
+      paths.length
     )
+  }
+
+  private runTransaction(db: SyncDatabase, body: () => void): void {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      body()
+      db.exec('COMMIT')
+    } catch (error) {
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
+      }
+      throw error
+    }
   }
 
   reclaimSpace(): void {
