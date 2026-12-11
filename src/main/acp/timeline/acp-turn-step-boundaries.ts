@@ -145,7 +145,7 @@ export class AcpTurnStepBoundaries {
       return null
     }
     const hasText = update.content.text.trim().length > 0
-    const messageId = update.messageId || undefined
+    const messageId = this.planOrMessageIdEndsReply ? update.messageId || undefined : undefined
     if (ended || this.switchedMessage(state, messageId)) {
       return this.bound(state, hasText ? 'replying' : 'idle', hasText ? messageId : undefined)
     }

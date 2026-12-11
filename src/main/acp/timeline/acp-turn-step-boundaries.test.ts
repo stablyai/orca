@@ -103,6 +103,32 @@ describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
     ).toBe(true)
   })
 
+  it('keeps closing the anonymous stream at a wakeup boundary when agy tags steps with a messageId', () => {
+    const keyedText = (value: string, messageId: string) =>
+      update({
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: value },
+        messageId
+      })
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      numbersMessages: false
+    })
+    translator.openPrompt('send-1', 1)
+
+    const events = run(translator, [
+      keyedText('Started the subagent.', 'step-1'),
+      usage(1200),
+      keyedText('Subagent finished with 42.', 'step-2'),
+      usage(1400)
+    ])
+    expect(boundaryItems(events)).toHaveLength(1)
+    expect(events.flatMap((event) => (event.type === 'text.close' ? [event.item] : []))).toEqual([
+      { stream: ACP_ANONYMOUS_TEXT_STREAM }
+    ])
+  })
+
   it('emits a reply boundary before tool-only and thought wakeups, while leaving pre-tool narration unbounded', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: SESSION,
