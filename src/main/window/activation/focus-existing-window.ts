@@ -1,4 +1,5 @@
 import type { App, BrowserWindow } from 'electron'
+import { restoreDeferredMainWindowPresentation } from '../main-window/deferred-main-window-presentation'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
@@ -49,6 +50,7 @@ export function safelyRevealWindow(window: BrowserWindow): void {
   showWindowWithoutStealingFocus(window)
   if (!isBackgroundLaunch()) {
     window.focus()
+    restoreDeferredMainWindowPresentation(window)
   }
 }
 

@@ -7,6 +7,10 @@ import {
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
 import { MIN_HEIGHT, MIN_WIDTH, syncTrafficLightPosition } from './main-window-visual-lifecycle'
+import {
+  deferMainWindowPresentation,
+  restoreDeferredMainWindowPresentation
+} from './deferred-main-window-presentation'
 
 export type MainWindowStateLifecycle = {
   clearInitialRevealFallbackTimer: () => void
@@ -45,6 +49,8 @@ export function installMainWindowStateLifecycle(args: {
 
   // Electron 41/macOS reemits ready-to-show for webview creation; run initial maximize only once (#591).
   let handledInitialReadyToShow = false
+  let revealedByUser = false
+  let awaitingSavedPresentation = startMinimized && (savedMaximized || savedFullScreen)
   // Set while a macOS fullscreen restore waits for a focus that can take it.
   let pendingFullScreenRestore: (() => void) | null = null
   let initialRevealFallbackTimer: ReturnType<typeof setTimeout> | null =
@@ -64,6 +70,55 @@ export function installMainWindowStateLifecycle(args: {
     }
   }
 
+  const restoreFullScreen = (background: boolean): void => {
+    if (!savedFullScreen || isBackgroundLaunch() || background) {
+      return
+    }
+    const canRestore = (): boolean =>
+      !windowClosing &&
+      !mainWindow.isDestroyed() &&
+      mainWindow.isVisible() &&
+      !mainWindow.isMinimized() &&
+      mainWindow.isFocused()
+    if (canRestore()) {
+      mainWindow.setFullScreen(true)
+      return
+    }
+    const settleRestore = (): void => {
+      pendingFullScreenRestore = null
+      mainWindow.off('focus', restoreFullScreenWhenVisible)
+      mainWindow.off('restore', restoreFullScreenWhenVisible)
+      mainWindow.off('show', restoreFullScreenWhenVisible)
+      mainWindow.off('enter-full-screen', settleRestore)
+    }
+    const restoreFullScreenWhenVisible = (): void => {
+      if (!canRestore() || mainWindow.isFullScreen()) {
+        return
+      }
+      settleRestore()
+      mainWindow.setFullScreen(true)
+    }
+    pendingFullScreenRestore = restoreFullScreenWhenVisible
+    mainWindow.on('focus', restoreFullScreenWhenVisible)
+    mainWindow.on('restore', restoreFullScreenWhenVisible)
+    mainWindow.on('show', restoreFullScreenWhenVisible)
+    mainWindow.once('enter-full-screen', settleRestore)
+  }
+
+  if (startMinimized) {
+    deferMainWindowPresentation(mainWindow, () => {
+      if (mainWindow.isDestroyed()) {
+        return
+      }
+      revealedByUser = true
+      awaitingSavedPresentation = false
+      if (savedMaximized) {
+        mainWindow.maximize()
+      }
+      restoreFullScreen(false)
+    })
+  }
+
   const revealInitialWindow = (): void => {
     if (mainWindow.isDestroyed()) {
       clearInitialRevealFallbackTimer()
@@ -80,6 +135,9 @@ export function installMainWindowStateLifecycle(args: {
       return
     }
     if (startMinimized) {
+      if (revealedByUser) {
+        return
+      }
       // Windows/macOS keep the window hidden behind the tray/menu bar (and Dock); Linux has no tray so minimize to the taskbar.
       if (process.platform === 'linux') {
         mainWindow.showInactive()
@@ -99,32 +157,14 @@ export function installMainWindowStateLifecycle(args: {
       }
       showWindowWithoutStealingFocus(mainWindow)
     }
-    // Fullscreen needs a shown window; after maximize so leaving it returns there. Background launches must not take a Space.
-    if (savedFullScreen && !isBackgroundLaunch() && !revealInBackground) {
-      // macOS drops the request while the window can't take focus (display asleep or locked at an update relaunch).
-      if (process.platform !== 'darwin' || mainWindow.isFocused()) {
-        mainWindow.setFullScreen(true)
-      } else {
-        // 'focus' can precede key status or land during a cancellable quit; keep waiting until a request can stick.
-        const settleRestore = (): void => {
-          pendingFullScreenRestore = null
-          mainWindow.off('focus', restoreFullScreenOnFocus)
-        }
-        const restoreFullScreenOnFocus = (): void => {
-          if (windowClosing || !mainWindow.isFocused() || mainWindow.isFullScreen()) {
-            return
-          }
-          settleRestore()
-          mainWindow.setFullScreen(true)
-        }
-        pendingFullScreenRestore = restoreFullScreenOnFocus
-        mainWindow.on('focus', restoreFullScreenOnFocus)
-        // Any fullscreen entry, including the user's own, settles the restore so a later exit sticks.
-        mainWindow.once('enter-full-screen', settleRestore)
-      }
-    }
+    restoreFullScreen(revealInBackground)
   }
   mainWindow.on('ready-to-show', revealInitialWindow)
+  mainWindow.on('restore', () => {
+    if (!isWindowlessLaunch() && !isBackgroundLaunch()) {
+      restoreDeferredMainWindowPresentation(mainWindow)
+    }
+  })
   if (revealOnDidFinishLoad === true) {
     mainWindow.webContents.on('did-finish-load', revealInitialWindow)
   }
@@ -139,7 +179,12 @@ export function installMainWindowStateLifecycle(args: {
     }
     boundsTimer = setTimeout(() => {
       boundsTimer = null
-      if (windowClosing || mainWindow.isDestroyed() || mainWindow.isFullScreen()) {
+      if (
+        windowClosing ||
+        awaitingSavedPresentation ||
+        mainWindow.isDestroyed() ||
+        mainWindow.isFullScreen()
+      ) {
         return
       }
       // Persist maximized state and bounds atomically, including near-minimum rejection.
@@ -178,14 +223,14 @@ export function installMainWindowStateLifecycle(args: {
   app.on('before-quit', freezeBoundsOnQuit)
 
   mainWindow.on('maximize', () => {
-    if (windowClosing) {
+    if (windowClosing || awaitingSavedPresentation) {
       return
     }
     void nativeSettings?.requestCoreWrite({ kind: 'ui', updates: { windowMaximized: true } })
     mainWindow.webContents.send('window:maximize-changed', true)
   })
   mainWindow.on('unmaximize', () => {
-    if (windowClosing) {
+    if (windowClosing || awaitingSavedPresentation) {
       return
     }
     mainWindow.webContents.send('window:maximize-changed', false)

@@ -91,6 +91,57 @@
   Pop $R0
 !macroend
 
+!macro ORCA_REMOVE_LOGIN_STARTUP
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  Push $R7
+  StrCpy $R0 0
+  ${do}
+    ClearErrors
+    EnumRegValue $R1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" $R0
+    ${if} ${Errors}
+      ${exitDo}
+    ${endIf}
+    StrCpy $R7 0
+    ClearErrors
+    ReadRegStr $R2 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "$R1"
+    ${ifNot} ${Errors}
+      System::Call 'shell32::CommandLineToArgvW(w R2, *i .R3) p.R4'
+      ${if} $R4 P<> 0
+        ${if} $R3 > 0
+          System::Call '*$R4(p .R5)'
+          System::Call 'kernel32::lstrcmpiW(p R5, w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R6'
+          ${if} $R6 == 0
+            ClearErrors
+            DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "$R1"
+            ${ifNot} ${Errors}
+              StrCpy $R7 1
+              DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "$R1"
+            ${endIf}
+          ${endIf}
+        ${endIf}
+        System::Call 'kernel32::LocalFree(p R4)'
+      ${endIf}
+    ${endIf}
+    ${if} $R7 != 1
+      IntOp $R0 $R0 + 1
+    ${endIf}
+  ${loop}
+  Pop $R7
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+!macroend
+
 !macro customInstall
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${MARKDOWN_PROGID}" "Markdown Document"
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${TABULAR_PROGID}" "Tabular Document"
@@ -112,6 +163,7 @@
 ; see docs/reference/windows-daemon-host-relocation.md.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
+    !insertmacro ORCA_REMOVE_LOGIN_STARTUP
     Push $0
     Push $1
     Push $2

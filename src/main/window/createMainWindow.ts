@@ -200,6 +200,9 @@ export function createMainWindow(
       })
       agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
+      void import('../browser/cookies/session-restore/browser-session-cookie-save-now')
+        .then(({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit())
+        .catch(() => {})
       // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
       recordAgentSessionRuntimeEnd('quit')
     })

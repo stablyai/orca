@@ -1,4 +1,4 @@
-import path from 'node:path'
+import { posix as path } from 'node:path'
 import { START_MINIMIZED_ARG } from '../../../shared/app-lifecycle/launch/start-minimized-argv'
 
 const LINUX_AUTOSTART_DESKTOP_FILENAME = 'orca-ide.desktop'
@@ -8,10 +8,19 @@ export function resolveLinuxAutostartDesktopFilePath(
   env: Readonly<Record<string, string | undefined>>,
   homedir: string
 ): string {
-  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim()
+  const xdgConfigHome = env.XDG_CONFIG_HOME
   const configRoot =
     xdgConfigHome && path.isAbsolute(xdgConfigHome) ? xdgConfigHome : path.join(homedir, '.config')
   return path.join(configRoot, 'autostart', LINUX_AUTOSTART_DESKTOP_FILENAME)
+}
+
+export function resolveLinuxSystemAutostartDesktopFilePaths(
+  env: Readonly<Record<string, string | undefined>>
+): string[] {
+  const configDirs = env.XDG_CONFIG_DIRS || '/etc/xdg'
+  return [...new Set(configDirs.split(':').filter((dir) => path.isAbsolute(dir)))].map((dir) =>
+    path.join(dir, 'autostart', LINUX_AUTOSTART_DESKTOP_FILENAME)
+  )
 }
 
 export function resolveLinuxAutostartExecPath(
@@ -19,15 +28,14 @@ export function resolveLinuxAutostartExecPath(
   execPath: string
 ): string {
   // AppImage mounts into an ephemeral /tmp/.mount_* directory; point autostart at the outer AppImage.
-  const appImagePath = env.APPIMAGE?.trim()
-  const resolved = appImagePath && appImagePath.length > 0 ? appImagePath : execPath.trim()
-  if (resolved.length === 0 || /[\r\n\0]/.test(resolved)) {
+  const appImagePath = env.APPIMAGE
+  const resolved = appImagePath && appImagePath.length > 0 ? appImagePath : execPath
+  if (!path.isAbsolute(resolved) || /[\r\n\0]/.test(resolved)) {
     throw new Error('Invalid executable path for Linux autostart entry.')
   }
   return resolved
 }
 
-/** Quote an Exec argument per Freedesktop Desktop Entry Spec: escape %, \, ", `, $ inside double quotes. */
 export function escapeFreedesktopExecArg(value: string): string {
   if (value.length === 0 || /[\r\n\0]/.test(value)) {
     throw new Error('Invalid argument for Linux autostart entry.')
@@ -38,7 +46,30 @@ export function escapeFreedesktopExecArg(value: string): string {
     .replaceAll('"', '\\"')
     .replaceAll('`', '\\`')
     .replaceAll('$', '\\$')
-  return `"${escaped}"`
+  return `"${escaped}"`.replaceAll('\\', '\\\\').replaceAll('\t', '\\t')
+}
+
+function decodeDesktopEntryString(value: string): string | null {
+  const escapes: Readonly<Record<string, string>> = {
+    s: ' ',
+    n: '\n',
+    t: '\t',
+    r: '\r',
+    '\\': '\\'
+  }
+  let decoded = ''
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] !== '\\') {
+      decoded += value[i]
+      continue
+    }
+    const replacement = escapes[value[++i]]
+    if (replacement === undefined) {
+      return null
+    }
+    decoded += replacement
+  }
+  return decoded
 }
 
 export function tokenizeFreedesktopExec(execValue: string): string[] {
@@ -96,10 +127,13 @@ export function tokenizeFreedesktopExec(execValue: string): string[] {
     inToken = true
   }
 
+  if (quote !== null) {
+    return []
+  }
   if (inToken) {
     tokens.push(current)
   }
-  return tokens
+  return tokens.map((token) => token.replaceAll('%%', '%'))
 }
 
 export function buildLinuxAutostartDesktopEntry(execPath: string, startMinimized: boolean): string {
@@ -126,11 +160,13 @@ export function buildLinuxAutostartDesktopEntry(execPath: string, startMinimized
 export function parseLinuxAutostartDesktopEntry(content: string): {
   openAtLogin: boolean
   startMinimized: boolean
+  tryExec?: string
 } {
   let inDesktopEntry = false
   let hidden: string | null = null
   let gnomeAutostartEnabled: string | null = null
   let execValue: string | null = null
+  let tryExec: string | null = null
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -144,18 +180,23 @@ export function parseLinuxAutostartDesktopEntry(content: string): {
     if (!inDesktopEntry) {
       continue
     }
-    const separatorIndex = line.indexOf('=')
+    const separatorIndex = rawLine.indexOf('=')
     if (separatorIndex <= 0) {
       continue
     }
-    const key = line.slice(0, separatorIndex).trim()
-    const value = line.slice(separatorIndex + 1).trim()
+    const key = rawLine.slice(0, separatorIndex).trim()
+    const value = rawLine.slice(separatorIndex + 1).trimStart()
     if (key === 'Hidden') {
       hidden = value
     } else if (key === 'X-GNOME-Autostart-enabled') {
       gnomeAutostartEnabled = value
     } else if (key === 'Exec') {
-      execValue = value
+      execValue = decodeDesktopEntryString(value)
+    } else if (key === 'TryExec') {
+      tryExec = decodeDesktopEntryString(value)
+      if (tryExec === null) {
+        return { openAtLogin: false, startMinimized: false }
+      }
     }
   }
 
@@ -171,6 +212,7 @@ export function parseLinuxAutostartDesktopEntry(content: string): {
   }
   return {
     openAtLogin: true,
-    startMinimized: tokens.slice(1).includes(START_MINIMIZED_ARG)
+    startMinimized: tokens.slice(1).includes(START_MINIMIZED_ARG),
+    ...(tryExec ? { tryExec } : {})
   }
 }

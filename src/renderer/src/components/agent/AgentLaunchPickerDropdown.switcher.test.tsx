@@ -41,9 +41,15 @@ const entry = (
 })
 
 const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
+const READY_ENTRIES = ENTRIES.map((item) => ({
+  ...item,
+  rows: [{ kind: 'chat' as const, agent: item.agent }]
+}))
 const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
 function renderDropdown(props: {
+  agent?: AgentPickerEntry['agent']
+  keptAgent?: AgentPickerEntry['agent']
   variant?: 'launch' | 'switcher'
   browseOnTab?: boolean
   entries?: AgentPickerEntry[]
@@ -55,7 +61,8 @@ function renderDropdown(props: {
     <TooltipProvider>
       <AgentLaunchPickerDropdown
         entries={props.entries ?? ENTRIES}
-        agent="claude"
+        agent={props.agent ?? 'claude'}
+        keptAgent={props.keptAgent}
         draftScope={{}}
         variant={props.variant}
         selectAgentOnTab={props.variant === 'switcher'}
@@ -129,6 +136,36 @@ it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant'
   expect(rail?.classList).toContain('w-10')
   expect(rail?.nextElementSibling?.className).toContain('border-l')
   expect(rail?.nextElementSibling?.className).not.toMatch(/bg-muted\/55|rounded-lg/)
+})
+
+it('opens on the running agent and keeps it on the rail when the host has no ready row for it', () => {
+  renderDropdown({
+    variant: 'switcher',
+    agent: 'opencode',
+    keptAgent: 'opencode',
+    entries: [entry('opencode', 'OpenCode'), ...READY_ENTRIES]
+  })
+  expect(screen.getByRole('tab', { name: 'OpenCode' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    'OpenCode',
+    'Claude',
+    'Codex'
+  ])
+})
+
+it('keeps a pending pick with no ready row on the rail while open on the running agent', () => {
+  renderDropdown({
+    variant: 'switcher',
+    agent: 'opencode',
+    keptAgent: 'claude',
+    entries: [entry('opencode', 'OpenCode'), ...READY_ENTRIES]
+  })
+  expect(screen.getByRole('tab', { name: 'Claude' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    'OpenCode',
+    'Claude',
+    'Codex'
+  ])
 })
 
 it('uses 36px full-bleed rows in a 216px whole-row list and 38px footer in switcher variant', async () => {
@@ -244,10 +281,28 @@ it('commits on rail click for switcher variant without browseOnTab, and only bro
 
   cleanup()
   const onBrowsePick = vi.fn()
-  renderDropdown({ variant: 'switcher', browseOnTab: true, onPick: onBrowsePick })
+  renderDropdown({
+    variant: 'switcher',
+    browseOnTab: true,
+    entries: [...ENTRIES, entry('opencode', 'OpenCode', { surfaces: [] })],
+    onPick: onBrowsePick
+  })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'OpenCode' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  const uninstalledFooter = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(uninstalledFooter?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-disabled')).toBe('true')
+
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(onBrowsePick).not.toHaveBeenCalled()
   expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  const footer = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(footer?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' })).toBeTruthy()
 
   await act(async () => fireEvent.change(search(), { target: { value: 'Codex' } }))
   await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))

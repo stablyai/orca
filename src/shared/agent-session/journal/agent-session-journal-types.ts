@@ -1,3 +1,4 @@
+import type { AgentJournalMcpApp } from '../../native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentJournalBotMessageFields } from './agent-journal-bot-message-fields'
 import type { AgentJournalTypedBy } from './agent-journal-typed-by'
 import type { AgentJournalStatusItemFields } from './agent-journal-status-item-fields'
@@ -112,6 +113,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
   output?: AgentJournalBoundedPayload
+  /** The MCP App this call rendered, captured once it completed. */
+  mcpApp?: AgentJournalMcpApp
 }
 
 export type AgentJournalDiffItem = {
@@ -142,6 +145,10 @@ export type AgentJournalResolution = {
   resolvedAt: number | null
   /** Why a cancelled prompt went unanswered. Absent on rows written before hosts recorded it. */
   cancelCause?: AgentJournalPromptCancelCause
+  /** Orca handed a question's answer to the agent's input. Absent while that is unknown: before the
+   *  handoff, when it failed, and on rows written before hosts recorded it. A write that fails after
+   *  the handoff, in a relay or a later broken pipe, does not clear it. */
+  delivered?: true
 }
 
 /** dismissed: the person cancelled the card. aborted: the agent's side ended the request, and

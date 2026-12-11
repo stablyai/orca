@@ -3,7 +3,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
-export const getGeneralStartupSearchEntries = createLocalizedCatalog(() => ({
+const getGeneralStartupSearchCatalog = createLocalizedCatalog(() => ({
   launchAtLogin: {
     id: GENERAL_SETTING_ANCHORS.launchAtLogin,
     targetSectionId: GENERAL_SETTING_ANCHORS.launchAtLogin,
@@ -34,5 +34,35 @@ export const getGeneralStartupSearchEntries = createLocalizedCatalog(() => ({
       ...translateSearchKeyword('settings.general.search.keywords.autostart', 'autostart'),
       ...translateSearchKeyword('settings.general.search.keywords.minimized', 'minimized')
     ]
+  },
+  minimizedDescriptions: {
+    win32: translate(
+      'settings.general.startup.startMinimized.descriptionWindows',
+      'Keep the main window hidden in the system tray when Orca launches at login.'
+    ),
+    darwin: translate(
+      'settings.general.startup.startMinimized.descriptionMac',
+      'Keep the main window hidden in the menu bar and Dock when Orca launches at login.'
+    ),
+    linux: translate(
+      'settings.general.startup.startMinimized.descriptionLinux',
+      'Start Orca minimized to the taskbar when it launches at login.'
+    )
   }
 }))
+
+export function getGeneralStartupSearchEntries(
+  platform: NodeJS.Platform = window.api.platform.get().platform
+) {
+  const catalog = getGeneralStartupSearchCatalog()
+  const description =
+    platform === 'win32'
+      ? catalog.minimizedDescriptions.win32
+      : platform === 'darwin'
+        ? catalog.minimizedDescriptions.darwin
+        : catalog.minimizedDescriptions.linux
+  return {
+    launchAtLogin: catalog.launchAtLogin,
+    startMinimized: { ...catalog.startMinimized, description }
+  }
+}

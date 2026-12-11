@@ -19,28 +19,6 @@ type LaunchAtLoginLoadState =
   | { status: 'ready'; value: AppLaunchAtLoginState }
   | { status: 'error' }
 
-function getStartMinimizedDescription(
-  platform: NodeJS.Platform,
-  t: ReturnType<typeof useTranslate>
-): string {
-  if (platform === 'win32') {
-    return t(
-      'settings.general.startup.startMinimized.descriptionWindows',
-      'Keep the main window hidden in the system tray when Orca launches at login.'
-    )
-  }
-  if (platform === 'darwin') {
-    return t(
-      'settings.general.startup.startMinimized.descriptionMac',
-      'Keep the main window hidden in the menu bar and Dock when Orca launches at login.'
-    )
-  }
-  return t(
-    'settings.general.startup.startMinimized.descriptionLinux',
-    'Start Orca minimized to the taskbar when it launches at login.'
-  )
-}
-
 export function GeneralStartupSettingsSection(): React.JSX.Element | null {
   const isWebClient = isWebClientLocation()
   const t = useTranslate()
@@ -88,15 +66,13 @@ export function GeneralStartupSettingsSection(): React.JSX.Element | null {
     return null
   }
 
-  const entries = getGeneralStartupSearchEntries()
+  const entries = getGeneralStartupSearchEntries(window.api.platform.get().platform)
   const showLaunchAtLogin = matchesSettingsSearch(query, entries.launchAtLogin)
   const showStartMinimized = matchesSettingsSearch(query, entries.startMinimized)
   if (!showLaunchAtLogin && !showStartMinimized) {
     return null
   }
 
-  const platform = window.api.platform.get().platform
-  const startMinimizedDescription = getStartMinimizedDescription(platform, t)
   const readyValue = loadState.status === 'ready' ? loadState.value : null
   const canModify = Boolean(readyValue?.canModify) && !saving
   const openAtLogin = readyValue?.openAtLogin ?? false
@@ -115,6 +91,24 @@ export function GeneralStartupSettingsSection(): React.JSX.Element | null {
           )
         : undefined
 
+  const notice =
+    readyValue?.notice === 'requires-approval'
+      ? t(
+          'settings.general.startup.requiresApproval',
+          'Approve Orca in System Settings > General > Login Items to finish enabling launch at login.'
+        )
+      : readyValue?.notice === 'managed-by-system'
+        ? t(
+            'settings.general.startup.managedBySystem',
+            'An administrator controls this startup entry. Ask your administrator to change it.'
+          )
+        : readyValue?.notice === 'conflicting-entries'
+          ? t(
+              'settings.general.startup.conflictingEntries',
+              'Another startup entry launches Orca normally, so minimized startup is not guaranteed.'
+            )
+          : undefined
+
   const applyUpdate = async (nextUpdate: AppLaunchAtLoginUpdate): Promise<void> => {
     if (savingRef.current || !readyValue?.canModify) {
       return
@@ -128,8 +122,19 @@ export function GeneralStartupSettingsSection(): React.JSX.Element | null {
         setLoadState({ status: 'ready', value: authoritative })
       }
     } catch {
-      if (mountedRef.current) {
-        setSaveError(true)
+      try {
+        const authoritative = await window.api.app.getLaunchAtLogin()
+        if (mountedRef.current) {
+          setLoadState({ status: 'ready', value: authoritative })
+        }
+      } catch {
+        if (mountedRef.current) {
+          setLoadState({ status: 'error' })
+        }
+      } finally {
+        if (mountedRef.current) {
+          setSaveError(true)
+        }
       }
     } finally {
       savingRef.current = false
@@ -181,7 +186,7 @@ export function GeneralStartupSettingsSection(): React.JSX.Element | null {
         >
           <SettingsSwitchRow
             label={entries.startMinimized.title}
-            description={startMinimizedDescription}
+            description={entries.startMinimized.description}
             checked={startMinimized}
             disabled={!canModify || !openAtLogin}
             onChange={() => {
@@ -192,6 +197,11 @@ export function GeneralStartupSettingsSection(): React.JSX.Element | null {
             }}
           />
         </SearchableSetting>
+      ) : null}
+      {notice ? (
+        <div data-settings-row="" role="status" className="py-2.5">
+          <p className="text-xs text-muted-foreground">{notice}</p>
+        </div>
       ) : null}
       {loadState.status === 'error' ? (
         <div

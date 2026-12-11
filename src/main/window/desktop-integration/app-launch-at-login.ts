@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir as nodeHomedir } from 'node:os'
 import path from 'node:path'
 import { argvRequestsStartMinimized } from '../../../shared/app-lifecycle/launch/start-minimized-argv'
@@ -8,12 +8,8 @@ import type {
   AppLaunchAtLoginUpdate
 } from '../../../shared/app-lifecycle/launch/launch-at-login-types'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import {
-  buildLinuxAutostartDesktopEntry,
-  parseLinuxAutostartDesktopEntry,
-  resolveLinuxAutostartDesktopFilePath,
-  resolveLinuxAutostartExecPath
-} from './linux-autostart-desktop-entry'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { getLinuxLaunchAtLoginState, setLinuxLaunchAtLoginState } from './linux-launch-at-login'
 import {
   getWindowsLaunchAtLogin,
   setWindowsLaunchAtLogin,
@@ -23,12 +19,15 @@ import {
 export type { ElectronLoginItemsAdapter }
 
 const MACOS_START_MINIMIZED_MARKER_FILENAME = 'launch-at-login-start-minimized.json'
+const macLoginUpdates = new Map<string, Promise<void>>()
 
 export type LaunchAtLoginFsAdapter = {
+  access: typeof access
   mkdir: typeof mkdir
   readFile: typeof readFile
   rename: typeof rename
   rm: typeof rm
+  stat: typeof stat
   writeFile: typeof writeFile
 }
 
@@ -55,7 +54,7 @@ function createDefaultEnvironment(): LaunchAtLoginEnvironment {
       getLoginItemSettings: (options) => app.getLoginItemSettings(options),
       setLoginItemSettings: (settings) => app.setLoginItemSettings(settings)
     },
-    fs: { mkdir, readFile, rename, rm, writeFile }
+    fs: { access, mkdir, readFile, rename, rm, stat, writeFile }
   }
 }
 
@@ -129,8 +128,11 @@ async function readMacStartMinimizedMarker(
       'startMinimized' in parsed &&
       parsed.startMinimized === true
     )
-  } catch {
-    return false
+  } catch (error) {
+    if (isErrnoCode(error, 'ENOENT')) {
+      return false
+    }
+    throw error
   }
 }
 
@@ -170,11 +172,15 @@ export async function getLaunchAtLoginState(
   }
 
   if (environment.platform === 'win32') {
+    const windowsState = getWindowsLaunchAtLogin(
+      environment.execPath,
+      environment.electronLoginItems
+    )
     return {
       supported: true,
-      canModify: true,
+      canModify: windowsState.notice !== 'managed-by-system',
       unavailableReason: null,
-      ...getWindowsLaunchAtLogin(environment.execPath, environment.electronLoginItems)
+      ...windowsState
     }
   }
 
@@ -189,31 +195,14 @@ export async function getLaunchAtLoginState(
       canModify: true,
       unavailableReason: null,
       openAtLogin,
-      startMinimized
+      startMinimized,
+      ...(macSettings.status === 'requires-approval'
+        ? { notice: 'requires-approval' as const }
+        : {})
     }
   }
 
-  const desktopFilePath = resolveLinuxAutostartDesktopFilePath(environment.env, environment.homedir)
-  try {
-    const content = await environment.fs.readFile(desktopFilePath, 'utf8')
-    return {
-      supported: true,
-      canModify: true,
-      unavailableReason: null,
-      ...parseLinuxAutostartDesktopEntry(content)
-    }
-  } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
-      return {
-        supported: true,
-        canModify: true,
-        unavailableReason: null,
-        openAtLogin: false,
-        startMinimized: false
-      }
-    }
-    throw error
-  }
+  return getLinuxLaunchAtLoginState(environment)
 }
 
 export async function setLaunchAtLoginState(
@@ -239,36 +228,22 @@ export async function setLaunchAtLoginState(
   }
 
   if (environment.platform === 'darwin') {
-    environment.electronLoginItems.setLoginItemSettings({
-      openAtLogin: normalized.openAtLogin
+    return runKeyedSerializedOperation(macLoginUpdates, environment.userDataPath, async () => {
+      environment.electronLoginItems.setLoginItemSettings({
+        openAtLogin: normalized.openAtLogin
+      })
+      const after = environment.electronLoginItems.getLoginItemSettings()
+      const registered = Boolean(after.openAtLogin) || after.status === 'requires-approval'
+      await writeMacStartMinimizedMarker(
+        environment.userDataPath,
+        normalized.openAtLogin && registered && normalized.startMinimized,
+        environment.fs
+      )
+      return getLaunchAtLoginState(environment)
     })
-    const after = environment.electronLoginItems.getLoginItemSettings()
-    const effectiveOpenAtLogin = Boolean(after.openAtLogin)
-    const effectiveStartMinimized = effectiveOpenAtLogin && normalized.startMinimized
-    await writeMacStartMinimizedMarker(
-      environment.userDataPath,
-      effectiveStartMinimized,
-      environment.fs
-    )
-    return {
-      supported: true,
-      canModify: true,
-      unavailableReason: null,
-      openAtLogin: effectiveOpenAtLogin,
-      startMinimized: effectiveStartMinimized
-    }
   }
 
-  const desktopFilePath = resolveLinuxAutostartDesktopFilePath(environment.env, environment.homedir)
-  if (!normalized.openAtLogin) {
-    await environment.fs.rm(desktopFilePath, { force: true })
-    return getLaunchAtLoginState(environment)
-  }
-
-  const execPath = resolveLinuxAutostartExecPath(environment.env, environment.execPath)
-  const content = buildLinuxAutostartDesktopEntry(execPath, normalized.startMinimized)
-  await atomicWriteFile(environment.fs, desktopFilePath, content, 0o644)
-  return getLaunchAtLoginState(environment)
+  return setLinuxLaunchAtLoginState(normalized, environment)
 }
 
 export async function shouldStartMainWindowMinimized(
