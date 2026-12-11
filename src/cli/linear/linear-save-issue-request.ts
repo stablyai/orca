@@ -2,6 +2,7 @@ import type { LinearSaveIssueRequest } from '../../shared/linear/agent-access'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
 import {
@@ -11,7 +12,7 @@ import {
   getPriorityFlag,
   getRequiredNonNegativeIntegerFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -20,8 +21,9 @@ export async function buildSaveIssueRequest(
   cwd: string,
   remote: boolean
 ): Promise<LinearSaveIssueRequest> {
-  rejectAllWorkspaceForWrite(flags)
-  const input = getOptionalStringFlag(flags, 'id')
+  const workspaceId = getWriteWorkspaceId(flags)
+  // An empty --id must fail: save-issue reads a missing target as "create a new issue".
+  const input = getPresentStringFlag(flags, 'id')
   const current = flags.get('current') === true
   if (input && current) {
     throw new RuntimeClientError('invalid_argument', 'Pass either <id> or --current, not both')
@@ -34,7 +36,7 @@ export async function buildSaveIssueRequest(
   return {
     input,
     current,
-    workspaceId: getOptionalStringFlag(flags, 'workspace'),
+    workspaceId,
     context: buildLinearCurrentContext(cwd, remote),
     team: getOptionalStringFlag(flags, 'team'),
     title: getOptionalStringFlag(flags, 'title'),

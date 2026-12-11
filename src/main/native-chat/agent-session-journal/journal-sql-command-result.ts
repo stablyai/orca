@@ -3,6 +3,7 @@ import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemForWire } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
+import { journalPreviewSkeleton } from './journal-preview-item-projection'
 import type Database from '../../sqlite/sync-database'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalWriterCommit, JournalWriterPublication } from './journal-writer-changes'
@@ -51,7 +52,13 @@ export function finishJournalSqlCommand(
       )
     : []
   // Main-thread commit consumers only inspect metadata/placements; shorten oversized bodies before postMessage.
-  const boundedItems = result.items.map((item) => agentJournalItemForWire(item).item)
+  // A history catch-up publishes a whole import at once, so its messages go as skeletons.
+  const historyCatchUp = isHistoryCatchUp(command)
+  const boundedItems = result.items.map((item) =>
+    historyCatchUp && item.body.kind === 'message'
+      ? journalPreviewSkeleton(item)
+      : agentJournalItemForWire(item).item
+  )
   const publication: JournalWriterPublication = {
     ...(result.resetPrompts || command.operation.kind === 'epoch-replace'
       ? { resetPrompts: true as const }
@@ -110,6 +117,15 @@ export function finishJournalSqlCommand(
     effects,
     ...(receiptWritten && command.effects ? { receiptWritten: true as const } : {})
   }
+}
+
+function isHistoryCatchUp(command: JournalWriterCommand): boolean {
+  return (
+    command.operation.kind === 'steps' &&
+    command.operation.steps.some(
+      (step) => step.kind === 'settlement' && step.resolution.kind === 'history-catch-up'
+    )
+  )
 }
 
 function publicJournalSqlValue(
@@ -184,6 +200,7 @@ function commandMayChangeWaitingCards(
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':
     case 'queue-steer':

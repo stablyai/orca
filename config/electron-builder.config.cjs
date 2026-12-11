@@ -123,6 +123,10 @@ const {
   signWindowsUninstallerViaSignPath
 } = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
 const {
+  buildElectronBuilderExtraMetadata,
+  isWindowsElectronBuilderTarget
+} = require('./scripts/desktop-distribution/windows/windows-pe-short-version.cjs')
+const {
   verifyWindowsInstallerArchive
 } = require('./scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs')
 const {
@@ -163,6 +167,14 @@ const devChannelBuildVersion = isHourlyChannel
   : isAdhocChannel
     ? process.env.ORCA_ADHOC_BUILD_VERSION
     : undefined
+const rootPackageVersion = JSON.parse(
+  readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
+).version
+const isWindowsBuild = isWindowsElectronBuilderTarget()
+const extraMetadata = buildElectronBuilderExtraMetadata({
+  versionOverride: devChannelBuildVersion ?? localBuildVersion,
+  packageVersion: rootPackageVersion
+})
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
@@ -328,11 +340,12 @@ module.exports = {
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
-  ...(devChannelBuildVersion
-    ? { extraMetadata: { version: devChannelBuildVersion } }
-    : localBuildVersion
-      ? { extraMetadata: { version: localBuildVersion } }
-      : {}),
+  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
+  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
+  // Re-enable once Windows signing moves to Azure Artifact Signing.
+  // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
+  ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
+  ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'
   },
