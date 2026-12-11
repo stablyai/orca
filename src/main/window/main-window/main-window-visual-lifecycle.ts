@@ -105,7 +105,7 @@ const titleBarOverlayWindows = new WeakSet<BrowserWindow>()
 
 /** Native window controls do not scale with webFrame zoom; keep them aligned with the zoomed CSS titlebar. */
 export function syncWindowChrome(win: BrowserWindow, zoomFactor: number): void {
-  if (win.isDestroyed()) {
+  if (win.isDestroyed() || !Number.isFinite(zoomFactor) || zoomFactor <= 0) {
     return
   }
   windowChromeZoomFactors.set(win, zoomFactor)

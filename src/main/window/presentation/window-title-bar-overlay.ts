@@ -24,7 +24,7 @@ export function titleBarOverlayOptions(dark: boolean, zoomFactor: number): Title
   return {
     color: dark ? '#171717' : '#ffffff',
     symbolColor: dark ? '#fafafa' : '#0a0a0a',
-    height: Math.round(TITLEBAR_CSS_HEIGHT * zoomFactor)
+    height: Math.max(1, Math.round(TITLEBAR_CSS_HEIGHT * zoomFactor))
   }
 }
 
