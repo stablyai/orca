@@ -17,7 +17,12 @@ it('rejects a CSV rewritten without changing its size or modification time', asy
   )
   const snapshot = { size: 2_000_000, mtime: 1000, ctime: 1000, isDirectory: false }
   const preview = new CsvPagedPreview({
-    readArgs: { target: { kind: 'local' }, filePath: '/workspace/data.csv' },
+    readArgs: {
+      target: { kind: 'environment', environmentId: 'fixture-host' },
+      worktreeId: 'fixture-worktree',
+      relativePath: 'data.csv',
+      filePath: '/workspace/data.csv'
+    },
     snapshot
   })
   try {
