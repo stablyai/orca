@@ -317,7 +317,8 @@ export function createStructuredSessionMocks() {
           readerAtEnd: () => true,
           revealFindMatch: () => {},
           revealFindRow: () => {},
-          messageCopyText: () => null
+          messageCopyText: () => null,
+          lastResponseCopyText: () => ({ status: 'empty' })
         }))
         return <DeliveryNoticesMock notices={props?.deliveryNotices} />
       }

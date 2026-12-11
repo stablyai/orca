@@ -1,10 +1,15 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject
 } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import { useAppStore } from '@/store'
 import type { NativeChatSessionHistoryScope } from './native-chat-session-history-scope'
 import { formatShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -28,9 +33,12 @@ import {
   type NativeChatPaneShortcut
 } from './pane/routing/native-chat-pane-shortcut'
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from './subagents/native-chat-open-subagent'
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText' | 'revealFindRow'>>
+  Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'lastResponseCopyText' | 'revealFindRow'>
+  >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
 export type NativeChatSurfaceMenu = Omit<
@@ -98,6 +106,68 @@ export function useNativeChatSurface({
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    const platform = getShortcutPlatform()
+    const onKeyDown = (e: KeyboardEvent): void => {
+      const root = rootRef.current
+      if (e.defaultPrevented || !root || !(e.target instanceof Node) || !root.contains(e.target)) {
+        return
+      }
+      if (
+        !keybindingMatchesAction(
+          'chat.copyLastResponse',
+          e,
+          platform,
+          useAppStore.getState().keybindings
+        )
+      ) {
+        return
+      }
+      const transcript = transcriptRef.current
+      if (transcript && !transcript.lastResponseCopyText) {
+        return
+      }
+      // Leave the key to an open subagent sheet (e.g. a Ctrl+C binding still copies its selection).
+      if (root.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)) {
+        return
+      }
+      e.preventDefault()
+      // Immediate: the terminal's window capture listener would otherwise still see the key.
+      e.stopImmediatePropagation()
+      if (e.repeat) {
+        return
+      }
+      const result = transcript?.lastResponseCopyText?.() ?? { status: 'empty' as const }
+      if (result.status === 'older-history') {
+        toast.info(
+          translate(
+            'components.native-chat.copyLastResponse.olderHistory',
+            'Jump to the latest message to copy it'
+          )
+        )
+        return
+      }
+      if (result.status === 'empty') {
+        toast.info(
+          translate('components.native-chat.copyLastResponse.empty', 'No response to copy yet')
+        )
+        return
+      }
+      void window.api.ui.writeClipboardText(result.text).then(
+        () => {
+          toast.success(translate('components.native-chat.copyMessage.copied', 'Copied'))
+        },
+        () => {
+          toast.error(translate('components.native-chat.copyLastResponse.failed', "Couldn't copy"))
+        }
+      )
+    }
+    addAppKeyListener('keydown', onKeyDown)
+    return () => removeAppKeyListener('keydown', onKeyDown)
+  }, [active, transcriptRef])
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({
