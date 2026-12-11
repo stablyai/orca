@@ -30,6 +30,9 @@ const worktreeSetAnswer = lazyZodSchema(() =>
 const terminalCreateAnswer = lazyZodSchema(() =>
   z.object({ terminal: z.object({ handle: z.string() }) })
 )
+const terminalSplitAnswer = lazyZodSchema(() =>
+  z.object({ split: z.object({ handle: z.string() }) })
+)
 const terminalReadAnswer = lazyZodSchema(() =>
   z.object({
     terminal: z.object({
@@ -120,6 +123,21 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     const terminalId = terminalCreateAnswer.parse(answer).terminal.handle
     // A plugin that lost approval, or a worker that cancelled, while the call ran gains no close
     // rights from it.
+    ctx.scope.assertActive()
+    if (!ctx.scope.signal?.aborted) {
+      recordPluginOpenedTerminal(ctx.pluginId, terminalId)
+    }
+    return { terminalId }
+  }),
+  'terminal.split': bind(api['terminal.split'], async (params, ctx) => {
+    const answer = await effect(ctx, 'terminal.split', {
+      terminal: params.terminalId,
+      ...(params.direction ? { direction: params.direction } : {}),
+      ...(params.command ? { command: params.command } : {}),
+      ...(params.retrySplitId ? { retrySplit: params.retrySplitId } : {})
+    })
+    const terminalId = terminalSplitAnswer.parse(answer).split.handle
+    // The split pane is opened by this plugin, so it gains the same close rights as terminal.create.
     ctx.scope.assertActive()
     if (!ctx.scope.signal?.aborted) {
       recordPluginOpenedTerminal(ctx.pluginId, terminalId)

@@ -165,7 +165,8 @@ file, without changing it; read the image to check what you built.
 A `trusted-worker` can act as the `orca` CLI does, on whichever host owns the workspace:
 `host.call('workspace.list')` (`workspace:read`) for ids, kinds, paths and branches;
 `terminal.create({ workspaceId, command })` (`terminal:send`) then `terminal.read({ terminalId,
-maxLines })` (`terminal:read`) for its output; `agent.launch({ workspaceId, agent: 'claude', prompt })`
+maxLines })` (`terminal:read`) for its output; `host.call('terminal.split', { terminalId, direction,
+command })` (`terminal:send`) for a pane beside one, below for `horizontal` and to the right for `vertical`; if that call fails unconfirmed, its message names a `retrySplitId`: call again with it to wait for that pane instead of splitting again. `agent.launch({ workspaceId, agent: 'claude', prompt })`
 (`agent:launch`); `workspace.open({ workspaceId })`, `editor.open({ workspaceId, path })` (a path
 inside it) and `commands.run({ action })` (a built-in `contributes.commands[].action`, never a plugin's
 replacement) need `workspace:write` and the desktop app. Panels get none.
