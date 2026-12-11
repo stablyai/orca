@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
@@ -53,5 +53,55 @@ describe('git host web schemes field', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+  function deferredSave(): { resolve: (schemes: Record<string, 'http' | 'https'>) => void } {
+    let resolve!: (schemes: Record<string, 'http' | 'https'>) => void
+    save.mockImplementationOnce(
+      () =>
+        new Promise<void>((done) => {
+          resolve = (schemes) => {
+            const s = useAppStore.getState().settings!
+            useAppStore.setState({ settings: { ...s, gitHostWebSchemes: schemes } })
+            done()
+          }
+        })
+    )
+    return { resolve: (schemes) => resolve(schemes) }
+  }
+
+  function externalSave(schemes: Record<string, 'http' | 'https'>): void {
+    const s = useAppStore.getState().settings!
+    act(() => useAppStore.setState({ settings: { ...s, gitHostWebSchemes: schemes } }))
+  }
+
+  it('adopts an external save after the draft returns to the submitted text mid-save', async () => {
+    seed({})
+    const pending = deferredSave()
+    render(<GitHostWebSchemesField />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    fireEvent.blur(box)
+    fireEvent.change(box, { target: { value: 'b.test=http' } })
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    await act(async () => pending.resolve({ 'a.test': 'http' }))
+    externalSave({ 'c.test': 'http' })
+    await waitFor(() => expect(box).toHaveProperty('value', 'c.test=http'))
+    fireEvent.blur(box)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a draft that differs from the completed save and still saves it', async () => {
+    seed({})
+    const pending = deferredSave()
+    render(<GitHostWebSchemesField />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    fireEvent.blur(box)
+    fireEvent.change(box, { target: { value: 'b.test=http' } })
+    await act(async () => pending.resolve({ 'a.test': 'http' }))
+    externalSave({ 'c.test': 'http' })
+    expect(box).toHaveProperty('value', 'b.test=http')
+    fireEvent.blur(box)
+    expect(save).toHaveBeenLastCalledWith({ gitHostWebSchemes: { 'b.test': 'http' } })
   })
 })
