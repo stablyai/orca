@@ -83,20 +83,6 @@ function buildHostLedger(
   return { hosts, tabs, unifiedByBucket, tabsByBucket }
 }
 
-/** Full recompute without touching cache or visit counters; for parity tests. */
-export function computeTerminalProvenanceFullForTest(state: TerminalInputs): {
-  hosts: Map<string, string | null>
-  ptys: Map<string, string | null>
-  tabs: Map<string, string | null>
-} {
-  const ptys = buildPtysMap(state.ptyIdsByTabId ?? EMPTY)
-  const { hosts, tabs } = buildHostLedger(
-    state.unifiedTabsByWorktree ?? EMPTY,
-    state.tabsByWorktree ?? EMPTY
-  )
-  return { hosts: hosts.values, ptys, tabs: tabs.values }
-}
-
 /** Which host runs each terminal tab, from its recorded host and its PTY ids. */
 export function terminalProvenance(state: TerminalInputs) {
   const inputs: NormalizedTerminalInputs = {

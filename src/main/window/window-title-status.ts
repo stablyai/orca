@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
 import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
@@ -30,10 +30,6 @@ export {
 }
 
 let activeCoordinator: WindowTitleStatusCoordinator | null = null
-
-function isAgentStatusState(value: unknown): value is AgentStatusPayload['state'] {
-  return value === 'working' || value === 'blocked' || value === 'waiting' || value === 'done'
-}
 
 export function notifyWindowTitleAgentStatusEvent(
   event: Record<string, unknown>,

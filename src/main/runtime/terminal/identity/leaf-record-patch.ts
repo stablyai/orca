@@ -120,7 +120,11 @@ export function buildPatchedLeaves(
   }
   if (existing instanceof WorkspacePartitionedMap) {
     if (!hasOrderChange) {
-      const next = patchPartitionedUnordered(existing, actualRemovals, changedUpserts, ownLeaf)
+      const next = patchPartitionedUnordered(
+        existing,
+        actualRemovals,
+        changedUpserts.map(([key, input]) => [key, ownLeaf(key, input)] as const)
+      )
       if (next) {
         if (
           (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&

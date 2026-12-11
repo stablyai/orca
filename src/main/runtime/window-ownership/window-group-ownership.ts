@@ -22,6 +22,9 @@ import {
 } from '../../../shared/window-ownership/window-group-claims'
 import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+
+export { groupOfTab }
 import type { ProjectRootLookup } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -29,10 +32,6 @@ export type WorkspaceLayoutReader = (ws: WorkspaceIdentity) => WorkspaceLayout |
 
 export function ownershipLevelsOf(state: WindowOwnershipState): OwnershipLevels {
   return { workspaces: state.applied, groups: state.appliedGroups }
-}
-
-export function groupOfTab(layout: WorkspaceLayout | undefined, tabId: string): string | undefined {
-  return layout?.groups.find((group) => group.tabOrder.includes(tabId))?.id
 }
 
 /** A PTY's tab as the layout binds it now (panes move between tabs), else as it was bound. */

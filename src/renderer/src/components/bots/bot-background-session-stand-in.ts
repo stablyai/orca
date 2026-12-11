@@ -179,20 +179,3 @@ export function projectBotSessions(
   }
   return tabs.length > 0 ? tabs : NO_BOT_BACKGROUND_SESSIONS
 }
-
-/** The bot sessions this host lists that have no tab, each as the tab it would open as. */
-export function botBackgroundSessionTabs(
-  bots: readonly Bot[],
-  groups: readonly BotGroup[],
-  sessions: AgentSessionStatusSnapshot,
-  unifiedTabsByWorktree: Record<string, Tab[]>,
-  ownership: BotStandInOwnership = currentBotStandInOwnership()
-): readonly StructuredTab[] {
-  if (bots.length === 0) {
-    return NO_BOT_BACKGROUND_SESSIONS
-  }
-  return projectBotSessions(
-    sessions,
-    botSessionStandIn(bots, groups, unifiedTabsByWorktree, ownership)
-  )
-}

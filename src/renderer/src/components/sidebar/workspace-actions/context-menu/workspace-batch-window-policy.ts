@@ -4,14 +4,13 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  MAIN_WINDOW_KEY,
   claimItemIdentity,
-  isNonFloatingWindowClaim,
   workspaceIdentityOf,
   type ClaimItemIdentity,
   type WindowOwnershipSnapshot,
   type WorkspaceWindowClaim
 } from '../../../../../../shared/window-ownership/window-claims'
+import { poppedBatchClaims } from '../../../../../../shared/window-ownership/window-claim-batch-mutations'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
@@ -68,52 +67,5 @@ export function resolveWorkspaceBatchWindowMenuPlan(args: {
     }
   }
 
-  const directOwnerByItemId = new Map<ClaimItemIdentity, string>()
-  const nonFloatingClaimIdsByWindow = new Map<string, Set<ClaimItemIdentity>>()
-  for (const entry of snapshot.claims) {
-    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
-      continue
-    }
-    const ids = new Set<ClaimItemIdentity>()
-    for (const claim of entry.claims) {
-      if (!isNonFloatingWindowClaim(claim)) {
-        continue
-      }
-      const id = claimItemIdentity(claim)
-      ids.add(id)
-      if (!directOwnerByItemId.has(id)) {
-        directOwnerByItemId.set(id, entry.windowKey)
-      }
-    }
-    nonFloatingClaimIdsByWindow.set(entry.windowKey, ids)
-  }
-
-  const poppedDirectClaims: WorkspaceWindowClaim[] = []
-  const directOwnerWindows = new Set<string>()
-  for (const claim of eligibleClaims) {
-    const owner = directOwnerByItemId.get(claimItemIdentity(claim))
-    if (owner && owner !== MAIN_WINDOW_KEY) {
-      poppedDirectClaims.push(claim)
-      directOwnerWindows.add(owner)
-    }
-  }
-
-  const allEligiblePopped = poppedDirectClaims.length === eligibleClaims.length
-  let soleTargetWindowKey: string | null = null
-  if (allEligiblePopped && directOwnerWindows.size === 1) {
-    const onlyOwner = directOwnerWindows.values().next().value
-    if (onlyOwner && onlyOwner !== thisWindowKey) {
-      const windowIds = nonFloatingClaimIdsByWindow.get(onlyOwner)
-      if (windowIds && windowIds.size === eligibleClaims.length) {
-        soleTargetWindowKey = onlyOwner
-      }
-    }
-  }
-
-  return {
-    eligibleClaims,
-    poppedDirectClaims,
-    allEligiblePopped,
-    soleTargetWindowKey
-  }
+  return { eligibleClaims, ...poppedBatchClaims(snapshot, eligibleClaims, thisWindowKey) }
 }

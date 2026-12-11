@@ -143,21 +143,6 @@ export function useCurrentWindowProjectClaim(): ProjectWindowClaim | null {
   return useMemo(() => currentWindowProjectClaim(snapshot), [snapshot])
 }
 
-export function currentWindowBotClaim(
-  snapshot: WindowOwnershipSnapshot = currentSnapshot
-): BotWindowClaim | null {
-  if (!isBotWindow()) {
-    return null
-  }
-  const claim = primaryClaimForCurrentWindow(snapshot)
-  return claim?.kind === 'bot' ? claim : null
-}
-
-export function useCurrentWindowBotClaim(): BotWindowClaim | null {
-  const snapshot = useWindowOwnershipSnapshot()
-  return useMemo(() => currentWindowBotClaim(snapshot), [snapshot])
-}
-
 export const currentWindowBotClaims = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): readonly BotWindowClaim[] =>

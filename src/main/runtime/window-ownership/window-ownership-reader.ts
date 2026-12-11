@@ -56,10 +56,6 @@ export function ownerOfBoundPty(ptyId: string): string | undefined {
   return activeReader?.groups?.ownerOfPty(ptyId)
 }
 
-export function windowOwnershipSnapshot(): WindowOwnershipSnapshot {
-  return requireWindowOwnershipReader().claimsSnapshot()
-}
-
 export function hasNonMainWorkspaceOwners(): boolean {
   const reader = requireWindowOwnershipReader()
   if (typeof reader.hasNonMainOwners === 'function') {

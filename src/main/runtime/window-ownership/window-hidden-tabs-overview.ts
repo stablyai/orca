@@ -22,14 +22,9 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-model'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
+import { fileBaseName } from '../files/file-paths'
 
 export type WorkspaceTabOverviewEntry = Omit<OtherWindowTabOverview, 'windowKey'>
-
-function fileBaseName(filePath: string): string {
-  const normalized = filePath.replaceAll('\\', '/').replace(/\/+$/, '')
-  const index = normalized.lastIndexOf('/')
-  return index !== -1 ? normalized.slice(index + 1) : normalized
-}
 
 function resolveTabTitle(
   tab: LayoutTab,

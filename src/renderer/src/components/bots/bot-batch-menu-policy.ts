@@ -1,13 +1,12 @@
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
-  MAIN_WINDOW_KEY,
   claimItemIdentity,
-  isNonFloatingWindowClaim,
   type BotWindowClaim,
   type ClaimItemIdentity,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
+import { poppedBatchClaims } from '../../../../shared/window-ownership/window-claim-batch-mutations'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
@@ -112,48 +111,11 @@ export function resolveBotBatchMenuPlan(args: {
     }
   }
 
-  const directOwnerByItemId = new Map<ClaimItemIdentity, string>()
-  const nonFloatingClaimIdsByWindow = new Map<string, Set<ClaimItemIdentity>>()
-  for (const entry of snapshot.claims) {
-    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
-      continue
-    }
-    const ids = new Set<ClaimItemIdentity>()
-    for (const claim of entry.claims) {
-      if (!isNonFloatingWindowClaim(claim)) {
-        continue
-      }
-      const id = claimItemIdentity(claim)
-      ids.add(id)
-      if (!directOwnerByItemId.has(id)) {
-        directOwnerByItemId.set(id, entry.windowKey)
-      }
-    }
-    nonFloatingClaimIdsByWindow.set(entry.windowKey, ids)
-  }
-
-  const poppedDirectClaims: BotWindowClaim[] = []
-  const directOwnerWindows = new Set<string>()
-  for (const claim of eligibleBotClaims) {
-    const owner = directOwnerByItemId.get(claimItemIdentity(claim))
-    if (owner && owner !== MAIN_WINDOW_KEY) {
-      poppedDirectClaims.push(claim)
-      directOwnerWindows.add(owner)
-    }
-  }
-
-  const allEligiblePopped =
-    eligibleBotClaims.length > 0 && poppedDirectClaims.length === eligibleBotClaims.length
-  let soleTargetWindowKey: string | null = null
-  if (allEligiblePopped && directOwnerWindows.size === 1) {
-    const onlyOwner = directOwnerWindows.values().next().value
-    if (onlyOwner && onlyOwner !== thisWindowKey) {
-      const windowIds = nonFloatingClaimIdsByWindow.get(onlyOwner)
-      if (windowIds && windowIds.size === eligibleBotClaims.length) {
-        soleTargetWindowKey = onlyOwner
-      }
-    }
-  }
+  const { poppedDirectClaims, allEligiblePopped, soleTargetWindowKey } = poppedBatchClaims(
+    snapshot,
+    eligibleBotClaims,
+    thisWindowKey
+  )
 
   return {
     eligibleBotClaims,

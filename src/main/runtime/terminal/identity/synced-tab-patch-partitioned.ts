@@ -6,6 +6,7 @@ import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from '../surface/layout-cache-oracle-gate'
+import { patchPartitionedUnordered } from './leaf-record-patch-partitioned'
 import type { WorkspacePartitionedMap } from './workspace-partitioned-map'
 
 export type WorkspaceTabOrderScope = {
@@ -140,65 +141,7 @@ export function patchPartitionedTabsUnordered(
   if (actualRemovals.length === 0 && updated.length === 0) {
     return 'unchanged'
   }
-  const touchedBuckets = new Set<string>()
-  const removalsByBucket = new Map<string, string[]>()
-  for (const tabId of actualRemovals) {
-    const bucketKey = current.bucketKeyOf(tabId)
-    if (bucketKey === undefined) {
-      return null
-    }
-    touchedBuckets.add(bucketKey)
-    const list = removalsByBucket.get(bucketKey)
-    if (list) {
-      list.push(tabId)
-    } else {
-      removalsByBucket.set(bucketKey, [tabId])
-    }
-  }
-  const upsertsByBucket = new Map<string, [string, Readonly<RuntimeSyncedTab>][]>()
-  for (const [tabId, resolved] of updated) {
-    const existingBucket = current.bucketKeyOf(tabId)
-    if (existingBucket !== undefined) {
-      const prev = current.get(tabId)
-      if (prev && prev.worktreeId !== resolved.worktreeId) {
-        return null
-      }
-      touchedBuckets.add(existingBucket)
-      const list = upsertsByBucket.get(existingBucket)
-      if (list) {
-        list.push([tabId, resolved])
-      } else {
-        upsertsByBucket.set(existingBucket, [[tabId, resolved]])
-      }
-    } else {
-      const targetBucket = resolved.worktreeId
-      if (
-        current.bucketEntries(targetBucket) !== undefined &&
-        !current.hasSingleBucket(targetBucket)
-      ) {
-        return null
-      }
-      touchedBuckets.add(targetBucket)
-      const list = upsertsByBucket.get(targetBucket)
-      if (list) {
-        list.push([tabId, resolved])
-      } else {
-        upsertsByBucket.set(targetBucket, [[tabId, resolved]])
-      }
-    }
-  }
-  const replacements = new Map<string, ReadonlyMap<string, Readonly<RuntimeSyncedTab>>>()
-  for (const bucketKey of touchedBuckets) {
-    const nextBucket = new Map<string, Readonly<RuntimeSyncedTab>>(current.bucketEntries(bucketKey))
-    for (const tabId of removalsByBucket.get(bucketKey) ?? []) {
-      nextBucket.delete(tabId)
-    }
-    for (const [tabId, resolved] of upsertsByBucket.get(bucketKey) ?? []) {
-      nextBucket.set(tabId, resolved)
-    }
-    replacements.set(bucketKey, nextBucket)
-  }
-  return current.patchBuckets(replacements)
+  return patchPartitionedUnordered(current, actualRemovals, updated)
 }
 
 export function patchPartitionedTabsSingleWorkspace(

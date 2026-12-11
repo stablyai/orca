@@ -35,11 +35,12 @@ function recordOf(value: unknown, key: string): unknown {
   return isWorkspaceSessionRecord(value) ? value[key] : undefined
 }
 
-function isEmptyOptionalRecord(value: unknown): boolean {
+export function isEmptyOptionalRecord(value: unknown): boolean {
   return value === undefined || (isWorkspaceSessionRecord(value) && Object.keys(value).length === 0)
 }
 
-function reportedKeys(
+/** The keys a window reported changing in a field it sent as entries; null when it sent the field whole. */
+export function reportedKeys(
   entries: WorkspaceSessionEntriesPatch | undefined,
   field: string
 ): string[] | null {
@@ -56,7 +57,7 @@ function reportedKeys(
     : null
 }
 
-function collectRecordDiffKeys(
+export function collectRecordDiffKeys(
   prevRecord: Readonly<Record<string, unknown>> | undefined,
   nextRecord: Readonly<Record<string, unknown>> | undefined,
   compareValues: boolean

@@ -23,14 +23,13 @@ import {
   type StructuredTab
 } from '../native-chat/session/status/structured-agent-session-tabs'
 import {
-  botBackgroundSessionTabs,
   botSessionStandIn,
   NO_BOT_BACKGROUND_SESSIONS,
   projectBotSessions,
   type BotStandInOwnership
 } from './bot-background-session-stand-in'
 
-export { botBackgroundSessionTabs, botSessionStandIn, type BotStandInOwnership }
+export { botSessionStandIn, type BotStandInOwnership }
 
 /** This app's own host's bots, whose tabless sessions its own status feed lists. */
 function readBots(): readonly Bot[] {

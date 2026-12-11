@@ -38,9 +38,8 @@ import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-work
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
+import { lineHoldsActive } from './bot-window-shortcut-targets'
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -366,29 +365,6 @@ export function BotSidebarList({
 }
 
 function ignorePointerDown(): void {}
-
-/** Whether the open workspace is nested anywhere under `line`. */
-function lineHoldsActive(
-  line: Worktree,
-  childrenByParent: ReadonlyMap<string, Worktree[]>,
-  active: { worktreeId: string | null; hostId: ExecutionHostId | null }
-): boolean {
-  const seen = new Set<string>()
-  const queue = [...(childrenByParent.get(getWorktreeHostIdentity(line)) ?? [])]
-  for (let index = 0; index < queue.length; index += 1) {
-    const child = queue[index]!
-    const identity = getWorktreeHostIdentity(child)
-    if (seen.has(identity)) {
-      continue
-    }
-    seen.add(identity)
-    if (isActiveSidebarWorkspace(child, active)) {
-      return true
-    }
-    queue.push(...(childrenByParent.get(identity) ?? []))
-  }
-  return false
-}
 
 /** One entry of the Bots section's reorder, a bot's or a group's; the drag measures this frame. */
 export function BotSidebarDragFrame({

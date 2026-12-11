@@ -31,7 +31,6 @@ import type {
   LayoutContentFacts
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
@@ -107,7 +106,6 @@ export function fullLayoutFrameBuildPatch(
   keys: readonly string[],
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  recordLayoutFallback('renderer_frame.full_build_whole_store')
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
     { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },

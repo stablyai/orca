@@ -4,7 +4,10 @@ import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-
 /** The window that draws a group of a workspace. */
 export type GroupOwnerLookup = (workspaceKey: string, groupId: string) => string
 
-function groupOfTab(workspace: WorkspaceLayout | undefined, tabId: string): string | undefined {
+export function groupOfTab(
+  workspace: WorkspaceLayout | undefined,
+  tabId: string
+): string | undefined {
   return workspace?.groups.find((group) => group.tabOrder.includes(tabId))?.id
 }
 

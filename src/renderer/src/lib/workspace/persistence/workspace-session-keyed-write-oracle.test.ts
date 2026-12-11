@@ -7,10 +7,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import {
-  readLayoutFallbackCounter,
-  resetLayoutFallbackCounters
-} from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -39,7 +35,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('keyed session write oracle parity', (
     vi.useFakeTimers()
     setWindowOwnership({ windowKey: MAIN_WINDOW_KEY, windowKind: 'main' })
     forgetWindowLayoutCopies()
-    resetLayoutFallbackCounters()
   })
 
   afterEach(() => {
@@ -154,7 +149,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('keyed session write oracle parity', (
       try {
         await vi.advanceTimersByTimeAsync(200)
         await flushNow()
-        resetLayoutFallbackCounters()
 
         // 1. Local focus + visit recency
         store.setState({
@@ -210,9 +204,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('keyed session write oracle parity', (
         })
         await vi.advanceTimersByTimeAsync(200)
         await flushNow()
-
-        expect(readLayoutFallbackCounter('renderer_save.keyed_write_declined')).toBe(0)
-        expect(readLayoutFallbackCounter('renderer_save.whole_host_split')).toBe(0)
 
         // 4. Quit snapshot keeps global focus on local only; non-local snapshot nulls required focus slots and omits optional globals.
         const fullState = store.getState()

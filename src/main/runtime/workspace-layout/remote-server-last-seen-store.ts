@@ -3,10 +3,8 @@
 // WorkspaceLayoutProjection, never carries live pane bindings, never written back to the server,
 // and updates incrementally per workspace (O(changed workspaces)).
 
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
+import { PerServerJsonFile } from './per-server-json-file'
 import {
   mergeDesktopOverlayIntoSession,
   projectLastSeenWorkspaceSession,
@@ -17,16 +15,10 @@ export { mergeDesktopOverlayIntoSession, projectLastSeenWorkspaceSession, stripL
 
 export const REMOTE_SERVER_LAST_SEEN_FILE_NAME = 'remote-server-last-seen.json'
 const LAST_SEEN_VERSION = 1
-const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
 
 type PersistedLastSeenEntry = {
   savedAt: number
   workspaces: Record<string, PublishedWorkspaceLayout>
-}
-
-type PersistedLastSeenFile = {
-  readonly version: typeof LAST_SEEN_VERSION
-  readonly servers: Record<string, PersistedLastSeenEntry>
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -69,73 +61,39 @@ function parsePersistedFile(raw: unknown): Map<string, PersistedLastSeenEntry> {
 }
 
 export class RemoteServerLastSeenStore {
-  private readonly entries = new Map<string, PersistedLastSeenEntry>()
+  private readonly file: PerServerJsonFile<PersistedLastSeenEntry>
+  private readonly entries: Map<string, PersistedLastSeenEntry>
   private readonly workspaceFingerprints = new Map<string, Map<string, string>>()
-  private readonly mutatedEnvs = new Set<string>()
-  private writer: AtomicSnapshotWriter | null = null
-  private saveTimer: ReturnType<typeof setTimeout> | null = null
-  private loadPromise: Promise<void> = Promise.resolve()
-  private loadGeneration = 0
-  private dirty = false
 
-  constructor(private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS) {}
+  constructor(debounceMs?: number) {
+    this.file = new PerServerJsonFile(
+      REMOTE_SERVER_LAST_SEEN_FILE_NAME,
+      LAST_SEEN_VERSION,
+      parsePersistedFile,
+      debounceMs
+    )
+    this.entries = this.file.entries
+  }
 
   initialize(
     profileDirectory: string,
     onLoaded?: (environmentIds: readonly string[]) => void
   ): void {
-    const filePath = join(profileDirectory, REMOTE_SERVER_LAST_SEEN_FILE_NAME)
-    this.writer = new AtomicSnapshotWriter(() => filePath, { skipUnchanged: true })
-    this.loadGeneration += 1
-    const generation = this.loadGeneration
-    this.entries.clear()
     this.workspaceFingerprints.clear()
-    this.mutatedEnvs.clear()
-    this.dirty = false
-    this.loadPromise = this.loadFromDisk(filePath, generation, onLoaded)
-  }
-
-  ready(): Promise<void> {
-    return this.loadPromise
-  }
-
-  private async loadFromDisk(
-    filePath: string,
-    generation: number,
-    onLoaded?: (environmentIds: readonly string[]) => void
-  ): Promise<void> {
-    try {
-      const raw = await readFile(filePath, 'utf8')
-      if (generation !== this.loadGeneration) {
-        return
-      }
-      const parsed = parsePersistedFile(JSON.parse(raw))
-      const loadedEnvIds: string[] = []
-      let removedBeforeLoad = false
-      for (const [envId, entry] of parsed) {
-        if (this.mutatedEnvs.has(envId)) {
-          if (!this.entries.has(envId)) {
-            removedBeforeLoad = true
-          }
-          continue
-        }
-        this.entries.set(envId, entry)
+    this.file.initialize(profileDirectory, (environmentIds) => {
+      for (const envId of environmentIds) {
         const fingerprints = new Map<string, string>()
-        for (const [wsKey, layout] of Object.entries(entry.workspaces)) {
+        for (const [wsKey, layout] of Object.entries(this.entries.get(envId)!.workspaces)) {
           fingerprints.set(wsKey, JSON.stringify(layout))
         }
         this.workspaceFingerprints.set(envId, fingerprints)
-        loadedEnvIds.push(envId)
       }
-      if (removedBeforeLoad) {
-        this.scheduleSave()
-      }
-      if (loadedEnvIds.length > 0) {
-        onLoaded?.(loadedEnvIds)
-      }
-    } catch {
-      // Missing or unreadable last-seen file starts empty; next live snapshot repopulates it.
-    }
+      onLoaded?.(environmentIds)
+    })
+  }
+
+  ready(): Promise<void> {
+    return this.file.ready()
   }
 
   has(environmentId: string): boolean {
@@ -155,7 +113,7 @@ export class RemoteServerLastSeenStore {
     environmentId: string,
     workspaces: Readonly<Record<string, PublishedWorkspaceLayout>>
   ): string[] {
-    this.mutatedEnvs.add(environmentId)
+    this.file.markMutated(environmentId)
     let fingerprints = this.workspaceFingerprints.get(environmentId)
     let entry = this.entries.get(environmentId)
     let changed = !entry
@@ -187,7 +145,7 @@ export class RemoteServerLastSeenStore {
     }
     if (changed) {
       entry.savedAt = Date.now()
-      this.scheduleSave()
+      this.file.scheduleSave()
     }
     return removedKeys
   }
@@ -201,7 +159,7 @@ export class RemoteServerLastSeenStore {
     if (updated.length === 0 && removedKeys.length === 0) {
       return false
     }
-    this.mutatedEnvs.add(environmentId)
+    this.file.markMutated(environmentId)
     let fingerprints = this.workspaceFingerprints.get(environmentId)
     let entry = this.entries.get(environmentId)
     let changed = !entry
@@ -230,57 +188,21 @@ export class RemoteServerLastSeenStore {
     }
     if (changed) {
       entry.savedAt = Date.now()
-      this.scheduleSave()
+      this.file.scheduleSave()
     }
     return changed
   }
 
   remove(environmentId: string): void {
-    this.mutatedEnvs.add(environmentId)
     this.workspaceFingerprints.delete(environmentId)
-    if (this.entries.delete(environmentId)) {
-      this.scheduleSave()
-    }
+    this.file.remove(environmentId)
   }
 
   flushSync(): void {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer)
-      this.saveTimer = null
-    }
-    if (!this.dirty || !this.writer) {
-      return
-    }
-    this.dirty = false
-    this.writer.writeSync(() => this.serialize())
+    this.file.flushSync()
   }
 
   dispose(): void {
-    this.loadGeneration += 1
-    this.flushSync()
-  }
-
-  private scheduleSave(): void {
-    this.dirty = true
-    if (!this.writer || this.saveTimer) {
-      return
-    }
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null
-      if (!this.dirty || !this.writer) {
-        return
-      }
-      this.dirty = false
-      void this.writer.write(() => this.serialize()).catch(() => {})
-    }, this.debounceMs)
-    this.saveTimer.unref?.()
-  }
-
-  private serialize(): string {
-    const file: PersistedLastSeenFile = {
-      version: LAST_SEEN_VERSION,
-      servers: Object.fromEntries(this.entries)
-    }
-    return JSON.stringify(file)
+    this.file.dispose()
   }
 }

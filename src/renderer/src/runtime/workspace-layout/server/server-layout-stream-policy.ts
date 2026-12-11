@@ -39,13 +39,6 @@ export type WantedServerStream = {
   readonly pureClient: boolean
 }
 
-export function isPureClientCapabilities(capabilities: readonly string[] | undefined): boolean {
-  return Boolean(
-    capabilities?.includes(LAYOUT_INTENTS_RUNTIME_CAPABILITY) &&
-    capabilities.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)
-  )
-}
-
 /** Determine which paired servers want a layout stream and whether each uses desktop main's pure-client fanout. */
 export function resolveWantedServerStreams(
   environments: readonly PublicKnownRuntimeEnvironment[],

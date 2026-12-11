@@ -58,7 +58,6 @@ import {
 } from './workspace-session-view-routing'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 import {
   completeSecondarySelectionFields,
@@ -154,7 +153,6 @@ export function patchWorkspaceSessionByHost(
     return afterProbe
   }
   const routing = buildHostSessionRouting(state, Boolean(acknowledged && api.patchEntries))
-  recordLayoutFallback('renderer_save.whole_host_split')
   const slices = withoutUnownedSecondaryPartitions(
     splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
   )
@@ -228,7 +226,6 @@ export function buildWorkspaceSessionHostSnapshots(
   state: HostPersistenceState,
   relaysSeparate = false
 ): { snapshots: WorkspaceSessionHostSnapshot[]; desktopRelays: DesktopRelayWrite | null } {
-  recordLayoutFallback('renderer_save.whole_snapshot_persist')
   // Why 'replace': quit snapshots are applied as full partition sets.
   const slices = withoutUnownedSecondaryPartitions(
     splitWorkspaceSessionForWrite(payload, state, 'replace')

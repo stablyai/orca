@@ -16,25 +16,9 @@ import {
 } from './window-view-close-intent-frontmatter-fence'
 import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import { mergeOwnedRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
+import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '../../../shared/window-ownership/secondary-window-global-fields'
 
 const MAX_BROWSER_URL_HISTORY_ENTRIES = 200
-
-/**
- * Global / runtime-owned fields that a non-main window must never overwrite on a full save (F4).
- * On `session:set` / shutdown stage these are preserved from `stored`; on `session:patch` deleted.
- */
-const SECONDARY_PRESERVED_GLOBAL_FIELDS: readonly (keyof WorkspaceSessionPatch)[] = [
-  'activeConnectionIdsAtShutdown',
-  'remoteSessionIdsByTabId',
-  'desktopRelayOwnerByTabId',
-  'desktopRelayAdoptionVersion',
-  'sleepingAgentSessionsByPaneKey',
-  'terminalPtyIncarnationsByPaneKey',
-  'terminalTopologyRevisionByRepoId',
-  'terminalSurfaceTombstonesByPaneKey',
-  'closedTerminalTabTombstonesByTabId',
-  'closedTerminalPanesByPaneKey'
-]
 
 export const SECONDARY_PRESERVED_GLOBAL_FIELD_SET: ReadonlySet<string> = new Set(
   SECONDARY_PRESERVED_GLOBAL_FIELDS

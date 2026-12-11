@@ -5,20 +5,14 @@ import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-pa
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
-import {
-  formatWindowMaterialArgument,
-  resolveWindowMaterial
-} from '../../shared/app-lifecycle/windows/window-material'
-import { windowMaterialOptions } from './presentation/window-material-options'
+import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
 import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
-import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
@@ -34,24 +28,13 @@ import { installMainWindowSwipeNavigation } from './main-window/main-window-swip
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
-import {
-  formatWindowKeyArgument,
-  formatWindowKindArgument
-} from '../../shared/window-ownership/window-identity-arguments'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import {
-  formatHiddenWindowFramePumpArgument,
-  shouldPumpHiddenWindowFrames
-} from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
   MIN_HEIGHT,
-  MIN_WIDTH,
-  TITLEBAR_CSS_CENTER,
-  TRAFFIC_LIGHT_RADIUS,
-  TRAFFIC_LIGHT_X
+  MIN_WIDTH
 } from './main-window/main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
@@ -140,33 +123,12 @@ export function createMainWindow(
     minHeight: MIN_HEIGHT,
     title: opts?.title ?? 'Orca',
     show: false,
-    // Deliver the app-activating click on macOS instead of requiring a second click.
-    acceptFirstMouse: true,
     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
     autoHideMenuBar: true,
-    ...windowMaterialOptions(
+    ...fullWindowChromeOptions(
       windowMaterial,
-      process.platform,
       nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
     ),
-    // Keep macOS traffic lights inset; hide Windows native chrome to avoid duplicate titlebars.
-    titleBarStyle:
-      process.platform === 'darwin'
-        ? 'hiddenInset'
-        : process.platform === 'win32'
-          ? 'hidden'
-          : undefined,
-    // Linux ignores hidden titleBarStyle; remove its native frame to avoid duplicate titlebars.
-    ...(process.platform === 'linux' ? { frame: false } : {}),
-    // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
-    ...(process.platform === 'darwin'
-      ? {
-          trafficLightPosition: {
-            x: TRAFFIC_LIGHT_X,
-            y: TITLEBAR_CSS_CENTER - TRAFFIC_LIGHT_RADIUS
-          }
-        }
-      : {}),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
       preload: desktopPreloadPath(),
@@ -174,16 +136,12 @@ export function createMainWindow(
       webviewTag: true,
       // Keep zoom per window so full windows sharing the main session never couple via HostZoomMap.
       zoomMode: 'isolated',
-      // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
-      additionalArguments: [
-        formatBrowserClientHostIdArgument(getBrowserClientHostId()),
-        formatWindowKeyArgument(MAIN_WINDOW_KEY),
-        formatWindowKindArgument('main'),
-        ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
-        ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
-        ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...sharedPreloadWindowArguments()
-      ]
+      additionalArguments: fullWindowPreloadArguments(
+        MAIN_WINDOW_KEY,
+        'main',
+        windowMaterial,
+        pumpHiddenFrames
+      )
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)

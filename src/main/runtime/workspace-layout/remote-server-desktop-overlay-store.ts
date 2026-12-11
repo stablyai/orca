@@ -3,14 +3,11 @@
 // Stored outside profile-state.db and outside remote-server-last-seen.json so typing pauses
 // coalesce and never rewrite multi-MB layout snapshots or clobber sibling windows.
 
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type {
   PureClientDesktopOverlay,
   PureClientDesktopOverlayPatch
 } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import {
   applyOverlayPatchToEntry,
   mergeOverlayEntry,
@@ -20,62 +17,32 @@ import {
 import {
   OVERLAY_VERSION,
   parsePersistedOverlayFile,
-  type PersistedOverlayFile,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
+import { PerServerJsonFile } from './per-server-json-file'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
-const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
 
 export class RemoteServerDesktopOverlayStore {
-  private readonly entries = new Map<string, PersistedServerOverlay>()
-  private readonly mutatedEnvs = new Set<string>()
-  private writer: AtomicSnapshotWriter | null = null
-  private saveTimer: ReturnType<typeof setTimeout> | null = null
-  private loadPromise: Promise<void> = Promise.resolve()
-  private loadGeneration = 0
-  private dirty = false
+  private readonly file: PerServerJsonFile<PersistedServerOverlay>
+  private readonly entries: Map<string, PersistedServerOverlay>
 
-  constructor(private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS) {}
+  constructor(debounceMs?: number) {
+    this.file = new PerServerJsonFile(
+      REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
+      OVERLAY_VERSION,
+      parsePersistedOverlayFile,
+      debounceMs
+    )
+    this.entries = this.file.entries
+  }
 
   initialize(profileDirectory: string): void {
-    const filePath = join(profileDirectory, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
-    this.writer = new AtomicSnapshotWriter(() => filePath, { skipUnchanged: true })
-    this.loadGeneration += 1
-    const generation = this.loadGeneration
-    this.entries.clear()
-    this.mutatedEnvs.clear()
-    this.dirty = false
-    this.loadPromise = this.loadFromDisk(filePath, generation)
+    this.file.initialize(profileDirectory)
   }
 
   ready(): Promise<void> {
-    return this.loadPromise
-  }
-
-  private async loadFromDisk(filePath: string, generation: number): Promise<void> {
-    try {
-      const raw = await readFile(filePath, 'utf8')
-      if (generation !== this.loadGeneration) {
-        return
-      }
-      const parsed = parsePersistedOverlayFile(JSON.parse(raw))
-      let removedBeforeLoad = false
-      for (const [envId, entry] of parsed) {
-        if (this.mutatedEnvs.has(envId)) {
-          if (!this.entries.has(envId)) {
-            removedBeforeLoad = true
-          }
-          continue
-        }
-        this.entries.set(envId, entry)
-      }
-      if (removedBeforeLoad) {
-        this.scheduleSave()
-      }
-    } catch {
-      // Missing or unreadable overlay file starts empty.
-    }
+    return this.file.ready()
   }
 
   isInitialized(environmentId: string): boolean {
@@ -91,11 +58,11 @@ export class RemoteServerDesktopOverlayStore {
     if (existing?.draftsInitialized) {
       return
     }
-    this.mutatedEnvs.add(environmentId)
+    this.file.markMutated(environmentId)
     const entry: PersistedServerOverlay = existing ?? { draftsInitialized: false, byWindow: {} }
     migrateStoredSessionIntoOverlay(environmentId, entry, readStoredSession())
     this.entries.set(environmentId, entry)
-    this.scheduleSave()
+    this.file.scheduleSave()
   }
 
   /** Trim drafts and local browser pages belonging to workspaces deleted on the server. */
@@ -106,8 +73,8 @@ export class RemoteServerDesktopOverlayStore {
     }
     const changed = removeWorkspacesFromOverlayEntry(entry, removedWorktreeIds)
     if (changed) {
-      this.mutatedEnvs.add(environmentId)
-      this.scheduleSave()
+      this.file.markMutated(environmentId)
+      this.file.scheduleSave()
     }
     return changed
   }
@@ -119,7 +86,7 @@ export class RemoteServerDesktopOverlayStore {
     patch: PureClientDesktopOverlayPatch,
     isWindowLive?: (key: string) => boolean
   ): boolean {
-    this.mutatedEnvs.add(environmentId)
+    this.file.markMutated(environmentId)
     let entry = this.entries.get(environmentId)
     if (!entry) {
       entry = { draftsInitialized: false, byWindow: {} }
@@ -131,7 +98,7 @@ export class RemoteServerDesktopOverlayStore {
       return false
     }
     if (changed) {
-      this.scheduleSave()
+      this.file.scheduleSave()
     }
     return changed
   }
@@ -142,50 +109,14 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   remove(environmentId: string): void {
-    this.mutatedEnvs.add(environmentId)
-    if (this.entries.delete(environmentId)) {
-      this.scheduleSave()
-    }
+    this.file.remove(environmentId)
   }
 
   flushSync(): void {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer)
-      this.saveTimer = null
-    }
-    if (!this.dirty || !this.writer) {
-      return
-    }
-    this.dirty = false
-    this.writer.writeSync(() => this.serialize())
+    this.file.flushSync()
   }
 
   dispose(): void {
-    this.loadGeneration += 1
-    this.flushSync()
-  }
-
-  private scheduleSave(): void {
-    this.dirty = true
-    if (!this.writer || this.saveTimer) {
-      return
-    }
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null
-      if (!this.dirty || !this.writer) {
-        return
-      }
-      this.dirty = false
-      void this.writer.write(() => this.serialize()).catch(() => {})
-    }, this.debounceMs)
-    this.saveTimer.unref?.()
-  }
-
-  private serialize(): string {
-    const file: PersistedOverlayFile = {
-      version: OVERLAY_VERSION,
-      servers: Object.fromEntries(this.entries)
-    }
-    return JSON.stringify(file)
+    this.file.dispose()
   }
 }

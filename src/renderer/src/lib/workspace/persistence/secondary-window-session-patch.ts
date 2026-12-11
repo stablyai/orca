@@ -32,6 +32,7 @@ import {
   ACTIVE_WORKTREE_KEYED_FIELD,
   GLOBAL_KEYED_SESSION_FIELDS
 } from './workspace-session-keyed-scopes'
+import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '../../../../../shared/window-ownership/secondary-window-global-fields'
 
 /** Layout fields main ignores on main-owned partitions and WindowViewRecord never reads. */
 const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
@@ -178,16 +179,7 @@ export function isNoopMainOwnedWholePatch(
 /** Fields main's secondary-window fence unconditionally discards on debounced patches. */
 const SEAM_SECONDARY_DISCARDED_PATCH_FIELDS = [
   'activeTabId',
-  'activeConnectionIdsAtShutdown',
-  'remoteSessionIdsByTabId',
-  'desktopRelayOwnerByTabId',
-  'desktopRelayAdoptionVersion',
-  'sleepingAgentSessionsByPaneKey',
-  'terminalPtyIncarnationsByPaneKey',
-  'terminalTopologyRevisionByRepoId',
-  'terminalSurfaceTombstonesByPaneKey',
-  'closedTerminalTabTombstonesByTabId',
-  'closedTerminalPanesByPaneKey'
+  ...SECONDARY_PRESERVED_GLOBAL_FIELDS
 ] as const
 
 const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set(

@@ -123,12 +123,15 @@ function verifyMainRowStatusMembersAgainstFullRecompute(
 /** Tracks which main-owned workspaces' replica status members are current so steady syncs scan only dirty workspaces. */
 export class MainRowStatusMembersCollector {
   private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
-  private readonly oracleEmitted = new Map<string, Map<string, RendererStatusMember>>()
-  private readonly oracleTabPtyIds = new Map<string, Map<string, string | null>>()
+  /** Test/e2e-only full-recompute check state; never created in shipped builds. */
+  private oracle: {
+    readonly emitted: Map<string, Map<string, RendererStatusMember>>
+    readonly tabPtyIds: Map<string, Map<string, string | null>>
+    seeded: boolean
+  } | null = null
   private snapshots: MobileSessionSnapshotsByWorktree | null = null
   private heldCursor = -1
   private seeded = false
-  private oracleSeeded = false
   private lastOwnership: ReadonlySet<string> | null = null
 
   collect(
@@ -154,8 +157,8 @@ export class MainRowStatusMembersCollector {
     if (!owned || owned.size === 0) {
       this.lastOwnership = owned
       if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-        this.oracleEmitted.clear()
-        this.oracleTabPtyIds.clear()
+        this.oracle?.emitted.clear()
+        this.oracle?.tabPtyIds.clear()
       }
       return
     }
@@ -202,20 +205,21 @@ export class MainRowStatusMembersCollector {
     }
     this.seeded = true
     this.lastOwnership = owned
-    let oracleActive = false
     if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-      oracleActive =
-        isMainLayoutCacheOracleEnabled() && snapshots.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-      if (!oracleActive) {
-        this.oracleSeeded = false
-        this.oracleEmitted.clear()
-        this.oracleTabPtyIds.clear()
-      } else if (!sameSnapshots || (!wasSeeded && !this.oracleSeeded)) {
-        this.oracleEmitted.clear()
-        this.oracleTabPtyIds.clear()
-        this.oracleSeeded = true
-      } else if (!this.oracleSeeded && candidates === null) {
-        this.oracleSeeded = true
+      if (
+        !isMainLayoutCacheOracleEnabled() ||
+        snapshots.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+      ) {
+        this.oracle = null
+      } else {
+        const oracle = (this.oracle ??= { emitted: new Map(), tabPtyIds: new Map(), seeded: false })
+        if (!sameSnapshots || (!wasSeeded && !oracle.seeded)) {
+          oracle.emitted.clear()
+          oracle.tabPtyIds.clear()
+          oracle.seeded = true
+        } else if (!oracle.seeded && candidates === null) {
+          oracle.seeded = true
+        }
       }
     }
     const worktreesToCheck = candidates ?? snapshots.keys()
@@ -227,10 +231,8 @@ export class MainRowStatusMembersCollector {
       if (!stored) {
         this.statusMembersFrom.delete(worktreeId)
         if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-          if (oracleActive) {
-            this.oracleEmitted.delete(worktreeId)
-            this.oracleTabPtyIds.delete(worktreeId)
-          }
+          this.oracle?.emitted.delete(worktreeId)
+          this.oracle?.tabPtyIds.delete(worktreeId)
         }
         continue
       }
@@ -250,17 +252,15 @@ export class MainRowStatusMembersCollector {
         members.set(paneKey, member)
       }
       if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-        if (oracleActive) {
-          this.oracleEmitted.set(worktreeId, built.members)
-          this.oracleTabPtyIds.set(worktreeId, built.tabPtyIds)
-        }
+        this.oracle?.emitted.set(worktreeId, built.members)
+        this.oracle?.tabPtyIds.set(worktreeId, built.tabPtyIds)
       }
     }
     if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-      if (oracleActive && this.oracleSeeded) {
+      if (this.oracle?.seeded) {
         verifyMainRowStatusMembersAgainstFullRecompute(
-          this.oracleEmitted,
-          this.oracleTabPtyIds,
+          this.oracle.emitted,
+          this.oracle.tabPtyIds,
           context,
           reconciled,
           rawBindings
