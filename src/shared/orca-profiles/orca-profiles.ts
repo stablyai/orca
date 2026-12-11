@@ -247,27 +247,6 @@ export type RefreshCurrentOrcaProfileAuthResult =
 // Mirror the server’s fixed role enum so UI options cannot drift from accepted API values.
 export type OrcaOrgRole = 'owner' | 'admin' | 'member'
 
-export type OrcaOrgMember = {
-  // Provisioned teammates without sign-in have no userId; disable mutations requiring that key.
-  userId: string | null
-  email: string
-  displayName?: string
-  role: OrcaOrgRole
-}
-
-export type OrcaOrgPendingInvite = {
-  email: string
-  role: OrcaOrgRole
-  createdAt: number
-}
-
-export type OrcaOrgMembersRoster = {
-  members: OrcaOrgMember[]
-  pendingInvites: OrcaOrgPendingInvite[]
-  viewerRole: OrcaOrgRole
-  canManageMembers: boolean
-}
-
 export function createDefaultLocalOrcaProfile(now: number): OrcaProfileSummary {
   return {
     id: DEFAULT_LOCAL_ORCA_PROFILE_ID,
