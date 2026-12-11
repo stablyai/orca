@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -46,7 +46,7 @@ const edits = (line: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-function bot(memory: string) {
+function bot(memory: string, turnEndWaitMs?: number) {
   const files = new Map([
     [MEMORY, memory],
     [SOUL, 'Be brief.']
@@ -107,7 +107,12 @@ function bot(memory: string) {
         )
     },
     undefined,
-    record
+    record,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    turnEndWaitMs
   )
   const notes: string[] = []
   /** `delivered: false`: the agent resumed, so what it holds is unknown. */
@@ -153,8 +158,32 @@ function bot(memory: string) {
         }
         return plan?.text ?? null
       },
+      /** A turn start returning the full plan (text + note), without swallowing it. */
+      startPlan: async (kind: 'plan' | 'launchUpdate') => {
+        const message = kind === 'plan' ? said('go') : said('see attached')
+        context.handedOver?.(sessionId, message)
+        const plan =
+          kind === 'plan'
+            ? await context.plan(sessionId, message)
+            : await context.launchUpdate?.(sessionId, message)
+        plan?.given(TAKEN)
+        return plan ?? null
+      },
       /** Rows of a turn still running. */
       running: show,
+      /** Starts `turnEnded` whose `readItems` waits on `gate` before returning. */
+      beginEnded: (gate: Promise<void>, ...bodies: AgentJournalItemBody[]) => {
+        show(bodies)
+        context.turnEnded?.(
+          sessionId,
+          `t${journal.length}`,
+          async () => {
+            await gate
+            return { items: journal, openerIds: new Map() }
+          },
+          async (_id, body) => void notes.push(`${sessionId}: ${body.text}`)
+        )
+      },
       /** Rows the conversation shows, then the end of what ran (one turn or a queued batch). */
       ended: async (...bodies: AgentJournalItemBody[]) => {
         show(bodies)
@@ -680,5 +709,67 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
     expect(sent).toContain(OUTSIDE)
     // Forgotten: told as removed, never as a fact it still has.
     expect(sent).toContain('Removed:\n<<<\n- 2026-11-01 owner fact\n>>>')
+  })
+
+  it.each(['plan', 'launchUpdate'] as const)(
+    'not when a %s turn opens while the previous turn end is still in flight',
+    async (kind) => {
+      const { conversation, read, write } = bot(OLD)
+      const chat = conversation('s1')
+      expect(await chat.started()).toBeNull()
+      write(`${read()}${ADDED}\n`)
+      const gate = Promise.withResolvers<void>()
+      chat.beginEnded(gate.promise, said('remember the Friday freeze'), shellAppend)
+      const next = chat.startPlan(kind)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      gate.resolve()
+
+      expect(await next).toBeNull()
+    }
+  )
+
+  it('proceeds after a never-settling turn end times out and does not wait again on the next turn', async () => {
+    vi.useFakeTimers()
+    try {
+      const { conversation, read, write } = bot(OLD, 25)
+      const chat = conversation('s1')
+      expect(await chat.started()).toBeNull()
+      write(`${read()}${ADDED}\n`)
+      chat.beginEnded(new Promise<void>(() => {}), said('remember the Friday freeze'), shellAppend)
+
+      let firstSettled = false
+      const first = chat.startPlan('plan').then((plan) => {
+        firstSettled = true
+        return plan
+      })
+      await Promise.resolve()
+      expect(firstSettled).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(25)
+      expect((await first)?.text).toContain(OUTSIDE)
+
+      // The wedged turn end was evicted on timeout, so the following turn resolves without waiting.
+      expect(await chat.startPlan('plan')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('proceeds immediately when the previous turn end rejects', async () => {
+    vi.useFakeTimers()
+    try {
+      const { conversation, read, write } = bot(OLD, 2_000)
+      const chat = conversation('s1')
+      expect(await chat.started()).toBeNull()
+      write(`${read()}${ADDED}\n`)
+      const failing = Promise.reject(new Error('read failed'))
+      // Catch on the local ref so Node does not flag it before turnEnded awaits it.
+      failing.catch(() => {})
+      chat.beginEnded(failing, said('remember the Friday freeze'), shellAppend)
+
+      expect((await chat.startPlan('plan'))?.text).toContain(OUTSIDE)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
