@@ -216,6 +216,9 @@ function writeAgentModelCatalogSuccess(
       const last = keepPreviousVerification ? previous?.verifiedAt : undefined
       const verifiedAt = last !== undefined && now - last < state.persistenceTtlMs / 2 ? last : now
       entry = withAgentModelCatalogVerification(observed, stamp, verifiedAt)
+    } else if (!settled && observed === previous) {
+      // Progress that changed nothing (an expired list mid re-list) must not wake its waiters.
+      entry = observed
     } else if (!settled && keepPreviousVerification) {
       entry = withAgentModelCatalogVerification(observed, stamp, previous?.verifiedAt)
     } else {
