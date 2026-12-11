@@ -49,6 +49,7 @@ export type UISliceContextual = {
     | 'quick-open'
     | 'worktree-palette'
     | 'workspace-cleanup'
+    | 'delete-old-orca-chats'
     | 'project-added'
     | 'worktree-visibility'
     | 'setup-guide'

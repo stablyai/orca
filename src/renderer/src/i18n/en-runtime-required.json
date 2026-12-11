@@ -3698,6 +3698,14 @@
       "descriptionOneHour_other": "You have {{count}} tabs you haven't viewed in over an hour. Turn on Memory Saver to free up their memory.",
       "description_one": "You have {{count}} tab you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up its memory.",
       "description_other": "You have {{count}} tabs you haven't viewed in over {{hours}} hours. Turn on Memory Saver to free up their memory."
+    },
+    "orcaChatHistory": {
+      "confirmTitle_one": "Delete {{count, number}} chat from deleted workspaces?",
+      "confirmTitle_other": "Delete {{count, number}} chats from deleted workspaces?",
+      "deleted_one": "Deleted {{count, number}} old chat",
+      "deleted_other": "Deleted {{count, number}} old chats",
+      "left_one": "{{count, number}} chat wasn't deleted this time.",
+      "left_other": "{{count, number}} chats weren't deleted this time."
     }
   },
   "pet": {
