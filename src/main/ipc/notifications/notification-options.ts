@@ -29,11 +29,7 @@ const NOTIFICATION_MARKDOWN_SCAN_LIMIT = 4_096
 export function buildNotificationOptions(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator = englishNotificationCopy
-): {
-  title: string
-  body: string
-  silent?: boolean
-} {
+): { title: string; body: string; silent?: boolean } {
   if (args.source === 'terminal-bell') {
     const attention = translate('notifications.bell.attentionRequested', 'Attention requested')
     return {
@@ -95,13 +91,18 @@ function buildAgentTaskCompleteNotificationOptions(
     return null
   }
 
-  const agentLabel = formatNotificationAgentLabel(args.agentType)
+  const agentLabel = formatNotificationAgentLabel(args.agentType, translate)
   const worktreeContext = formatNotificationWorktreeContext(args, translate)
   const statusText = formatAgentNotificationStatusText(args, translate)
 
   return {
     title: `${worktreeContext} - ${agentLabel} ${statusText}`,
-    body: buildAgentTaskCompleteRichBody(args, translate) ?? `${agentLabel} ${statusText}.`
+    body:
+      buildAgentTaskCompleteRichBody(args, translate) ??
+      fillNotificationPlaceholders(
+        translate('notifications.agentTaskComplete.fallbackBody', '{{agentLabel}} {{statusText}}.'),
+        { agentLabel, statusText }
+      )
   }
 }
 
@@ -301,10 +302,7 @@ function agentFailureSentence(
 function buildAgentTaskCompleteFallbackNotificationOptions(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
-): {
-  title: string
-  body: string
-} {
+): { title: string; body: string } {
   return {
     title: fillNotificationPlaceholders(
       translate('notifications.taskComplete.title', 'Task complete in {{worktree}}'),
@@ -324,10 +322,12 @@ function buildAgentTaskCompleteFallbackBody(
         translate('notifications.taskComplete.body', 'A coding agent finished working.'))
 }
 
-function formatNotificationAgentLabel(agentType: string | null | undefined): string {
-  return formatAgentTypeLabel(
-    normalizeNotificationText(agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
-  )
+function formatNotificationAgentLabel(
+  agentType: string | null | undefined,
+  t: NotificationTranslator
+): string {
+  const normalized = normalizeNotificationText(agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
+  return formatAgentTypeLabel(normalized, t('notifications.agentFallback', 'Agent'))
 }
 
 function normalizeNotificationText(value: string | null | undefined, maxLength: number): string {

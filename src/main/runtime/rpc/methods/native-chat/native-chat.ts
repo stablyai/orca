@@ -1,4 +1,6 @@
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { englishTranslate } from '../../../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
 import type {
   NativeChatTranscriptFrame,
@@ -259,11 +261,15 @@ export const NATIVE_CHAT_METHODS = [
         return
       }
       if (!subscription.watching) {
+        const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
         emit({
           type: 'snapshot',
           messages: [],
           hasMore: false,
-          error: 'Transcript unavailable'
+          error: translate(
+            'components.native-chat.transcript.unavailable',
+            'Transcript unavailable'
+          )
         })
       }
       unsubscribe = subscription.unsubscribe

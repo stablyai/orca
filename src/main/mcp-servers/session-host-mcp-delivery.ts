@@ -9,6 +9,8 @@ import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-m
 import type { SessionMcpTools } from './session-mcp-tools'
 import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import { SIGN_IN_NEEDED } from '../bots/tool-relay/bot-tool-relay-sign-in-answer'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 const delivered = new BoundedMap<string, ReadonlySet<string>>({ maxEntries: 2_000 })
 /** Chats whose agent ignores a session's servers: no host-list edit is theirs. */
@@ -141,12 +143,17 @@ export function refuseRemovedOrcaReconnect(
   server: string,
   changes: ReadonlyMap<string, 'removed' | 'changed'>
 ): AgentSessionMcpResult | null {
-  return changes.get(server) === 'removed' && delivered.peek(sessionId)?.has(server)
-    ? {
-        status: 'failed',
-        message: 'Orca removed this server. Your next message restarts the chat without it.'
-      }
-    : null
+  if (changes.get(server) !== 'removed' || !delivered.peek(sessionId)?.has(server)) {
+    return null
+  }
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return {
+    status: 'failed',
+    message: translate(
+      'components.native-chat.mcpTray.serverRemovedRestartNotice',
+      'Orca removed this server. Your next message restarts the chat without it.'
+    )
+  }
 }
 
 /**

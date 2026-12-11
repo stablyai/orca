@@ -1,3 +1,5 @@
+import { englishTranslate } from '../../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { createImportedForkTip } from '../../agent-session-journal/history-import/imported-fork-tip'
 import type {
   OpenCodeForkTipEvent,
@@ -59,6 +61,14 @@ export type OpenCodeTailResult =
   | { messages: NativeChatMessage[]; hasMore: boolean; beforeOffset: number }
   | { error: string; notFound?: true }
 
+function transcriptUnavailableError(): { error: string; notFound: true } {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return {
+    error: translate('components.native-chat.transcript.unavailable', 'Transcript unavailable'),
+    notFound: true
+  }
+}
+
 export async function readOpenCodeNativeChatTranscriptTail(
   args: { sessionId: string; limit: number; beforeOffset?: number; agent?: 'zcode' },
   deps: OpenCodeTranscriptDeps = {},
@@ -72,7 +82,7 @@ export async function readOpenCodeNativeChatTranscriptTail(
       args.agent
     )
     if (!dbPath) {
-      return { error: 'Transcript unavailable', notFound: true }
+      return transcriptUnavailableError()
     }
     const page = await (deps.readPage ?? openCodeTranscriptDefaultDeps.readPage)(
       {
@@ -85,7 +95,7 @@ export async function readOpenCodeNativeChatTranscriptTail(
       signal
     )
     if (!page) {
-      return { error: 'Transcript unavailable', notFound: true }
+      return transcriptUnavailableError()
     }
     return {
       messages: page.items.map((item) => item.message),
@@ -117,7 +127,7 @@ export async function readOpenCodeNativeChatTranscriptFull(
       agent
     )
     if (!dbPath) {
-      return { error: 'Transcript unavailable', notFound: true }
+      return transcriptUnavailableError()
     }
     const readPage = deps.readPage ?? openCodeTranscriptDefaultDeps.readPage
     for (;;) {
@@ -133,7 +143,7 @@ export async function readOpenCodeNativeChatTranscriptFull(
       )
       if (!page) {
         if (cursor === undefined) {
-          return { error: 'Transcript unavailable', notFound: true }
+          return transcriptUnavailableError()
         }
         break
       }

@@ -34,6 +34,7 @@ import {
   OPENS_EVERY_STRUCTURED_CHAT,
   searchWithStructuredOwners
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
+import { translateHostCopy } from '../../i18n/host-copy-translate'
 
 export type RuntimeSessionSearchCall = (
   environmentId: string,
@@ -46,7 +47,6 @@ export type AiVaultSearchHandlerOptions = {
   ensureStructuredSessionOwnership?: () => Promise<void>
 }
 
-const UNROUTABLE_HOST_MESSAGE = 'Agent Session History is not available for this execution host.'
 // Consent is written where the index lives: locally through settings, never here.
 const LOCAL_ENABLE_MESSAGE =
   'Local Agent Session History indexing is changed through Settings, not this channel.'
@@ -119,7 +119,12 @@ function requestedSearchScope(raw: unknown): ParsedExecutionHost {
   }
   const parsed = parseRoutableExecutionHostId(value)
   if (!parsed) {
-    throw new Error(UNROUTABLE_HOST_MESSAGE)
+    throw new Error(
+      translateHostCopy(
+        'auto.web.webPreloadApi.aiVaultUnavailableForHost',
+        'Agent Session History is not available for this execution host.'
+      )
+    )
   }
   return parsed
 }

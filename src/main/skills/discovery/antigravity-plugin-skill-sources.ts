@@ -1,5 +1,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { lastAntigravityChatRunsInOrcaHome } from '../../antigravity/antigravity-chat-route'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
@@ -103,10 +105,13 @@ export async function discoverAntigravityPluginSkillSources(args: {
       if (!manifest || (manifest.disabled === true && !enabledInConfig)) {
         return null
       }
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       const skillsPath = join(pluginPath, 'skills')
       return {
         id: `antigravity-plugin-${stablePathId(skillsPath)}`,
-        label: `Antigravity plugin ${safePluginLabel(folder)}`,
+        label: translate('skills.sourceLabel.antigravityPlugin', 'Antigravity plugin {{plugin}}', {
+          plugin: safePluginLabel(folder)
+        }),
         path: skillsPath,
         sourceKind: 'plugin',
         providers: ['agent-skills'],

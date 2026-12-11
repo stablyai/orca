@@ -1,4 +1,9 @@
-import { readOpenCodeNativeChatTranscriptTail } from './transcript-history/opencode/transcript-opencode'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import {
+  readOpenCodeNativeChatTranscriptTail,
+  type OpenCodeTailResult
+} from './transcript-history/opencode/transcript-opencode'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -234,6 +239,15 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
   }
 }
 
+const transcriptUnavailable = (): string => {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return translate('components.native-chat.transcript.unavailable', 'Transcript unavailable')
+}
+
+type NativeChatTranscriptTailResult =
+  | (Extract<OpenCodeTailResult, { messages: unknown }> & { lifecycle?: NativeChatTurnLifecycle })
+  | { error: string; notFound?: true }
+
 export async function readNativeChatTranscriptTail(
   args: ResolveSessionFileOptions & {
     agent: AgentType
@@ -245,15 +259,7 @@ export async function readNativeChatTranscriptTail(
     sourceOrder?: boolean
   },
   signal?: AbortSignal
-): Promise<
-  | {
-      messages: NativeChatMessage[]
-      lifecycle?: NativeChatTurnLifecycle
-      hasMore: boolean
-      beforeOffset: number
-    }
-  | { error: string; notFound?: true }
-> {
+): Promise<NativeChatTranscriptTailResult> {
   if (resolveNativeChatTranscriptAgent(args.agent) === 'opencode') {
     return readOpenCodeNativeChatTranscriptTail(
       { ...args, agent: args.agent === 'zcode' ? 'zcode' : undefined },
@@ -264,7 +270,7 @@ export async function readNativeChatTranscriptTail(
   const decode = nativeChatLineDecoderForAgent(args.agent)
   const decodeLifecycle = nativeChatTurnLifecycleDecoderForAgent(args.agent)
   if (!decode) {
-    return { error: 'Transcript unavailable' }
+    return { error: transcriptUnavailable() }
   }
   let filePath: string | null
   try {
@@ -279,7 +285,7 @@ export async function readNativeChatTranscriptTail(
   signal?.throwIfAborted()
   // Session IDs can arrive before the first flush; missing paths stay retryable.
   if (!filePath) {
-    return { error: 'Transcript unavailable', notFound: true }
+    return { error: transcriptUnavailable(), notFound: true }
   }
   try {
     const result = await readNativeChatTranscriptTailFile(
@@ -294,14 +300,13 @@ export async function readNativeChatTranscriptTail(
       args.sourceOrder
     )
     signal?.throwIfAborted()
+    const { messages, lifecycle, hasMore, beforeOffset } = result
     return {
-      messages: result.messages,
+      messages,
       // Historical pages cannot rewind live lifecycle; only the current tail describes present turn state.
-      ...(args.beforeOffset === undefined && result.lifecycle
-        ? { lifecycle: result.lifecycle }
-        : {}),
-      hasMore: result.hasMore,
-      beforeOffset: result.beforeOffset
+      ...(args.beforeOffset === undefined && lifecycle ? { lifecycle } : {}),
+      hasMore,
+      beforeOffset
     }
   } catch (error) {
     signal?.throwIfAborted()

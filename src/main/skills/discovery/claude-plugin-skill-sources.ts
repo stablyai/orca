@@ -1,4 +1,6 @@
 import { basename, isAbsolute, join, relative, sep, type posix } from 'node:path'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
@@ -159,10 +161,13 @@ function resolveClaudePluginSkillInstalls(
     // Fallback namespace when the plugin has no manifest name: the `<name>` of `<name>@<marketplace>`.
     const pluginName = pluginId.split('@')[0]
     if (!roots.has(skillsPath)) {
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       roots.set(skillsPath, {
         root: {
           id: `claude-plugin-${stablePathId(skillsPath)}`,
-          label: `Claude plugin ${safePluginLabel(pluginName || pathApi.basename(pluginId))}`,
+          label: translate('skills.sourceLabel.claudePlugin', 'Claude plugin {{plugin}}', {
+            plugin: safePluginLabel(pluginName || pathApi.basename(pluginId))
+          }),
           path: skillsPath,
           sourceKind: 'plugin',
           ...(pluginName ? { pluginName } : {}),

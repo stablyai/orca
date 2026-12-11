@@ -17,6 +17,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
+import { translateMain } from '../i18n/main-i18n'
 import type { GrokTranscriptLookup } from '../../shared/native-chat/grok-transcript-lookup'
 
 export type NativeChatReadSessionArgs = {
@@ -259,7 +260,10 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
         type: 'snapshot',
         messages: [],
         hasMore: false,
-        error: 'Transcript unavailable'
+        error: translateMain(
+          'components.native-chat.transcript.unavailable',
+          'Transcript unavailable'
+        )
       }
     }
     sender.send('nativeChat:appended', payload)

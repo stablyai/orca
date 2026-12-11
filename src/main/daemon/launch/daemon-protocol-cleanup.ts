@@ -6,6 +6,8 @@ import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './dae
 import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 
@@ -97,9 +99,13 @@ export async function cleanupDaemonForProtocol(
     const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion)
     didKillStaleDaemon = killOutcome.killed
     if (killOutcome.liveOwnerSurvived) {
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
       throw new DaemonEndpointOwnershipError(
-        'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'
+        translate(
+          'main.daemon.cleanup.existingDaemonUnconfirmedStopped',
+          'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'
+        )
       )
     }
   } finally {
@@ -111,8 +117,14 @@ export async function cleanupDaemonForProtocol(
       if (idleOnly) {
         return { cleaned: false, killedCount: 0 }
       }
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
-      throw new Error('Timed out waiting for daemon self-shutdown')
+      throw new Error(
+        translate(
+          'main.daemon.cleanup.selfShutdownTimeout',
+          'Timed out waiting for daemon self-shutdown'
+        )
+      )
     }
     return { cleaned: true, killedCount, killedRelayCount }
   }

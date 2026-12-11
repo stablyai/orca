@@ -1,4 +1,6 @@
 import { basename } from 'node:path'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { SkillDiscoverySource } from '../../../shared/skills/discovery/skills'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -17,9 +19,12 @@ export function buildRemoteRepoSkillSources(repos: readonly Repo[]): SkillDiscov
       continue
     }
     const id = `repo-remote-${stablePathId(`${hostId}\0${repo.path}`)}`
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     sources.set(id, {
       id,
-      label: `Repo ${basename(repo.path)}`,
+      label: translate('skills.sourceLabel.repo', 'Repo {{name}}', {
+        name: basename(repo.path)
+      }),
       path: repo.path,
       sourceKind: 'repo',
       providers: ['agent-skills', 'claude'],
