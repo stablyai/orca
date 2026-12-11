@@ -19,10 +19,15 @@ const DARWIN_PS_CAPTURE = [
 ]
 
 /** Linux reads /proc; macOS needs ps. With `reuseOnToolEvents`, a tool event (`orca_hook_tool_event`, set by
- *  `buildPosixClaudeDecisionModeLines`) takes the pane's last ps answer for the same PID and launch; every other
- *  event asks ps again, and each Claude process sends SessionStart first, so a reused PID never inherits an old
- *  answer. Needs `buildPosixHookMetadataCacheLines` first. */
-export function buildHookProcessCapture(options: { reuseOnToolEvents?: boolean } = {}): string[] {
+ *  the hook script) takes the pane's last ps answer for the same PID and launch; every other event asks ps
+ *  again (Claude sends SessionStart first and Antigravity sends PreInvocation first), so a reused PID never
+ *  inherits an old answer. Needs `buildPosixHookMetadataCacheLines` first. */
+export function buildHookProcessCapture(
+  options: { reuseOnToolEvents?: boolean; createCacheFile?: boolean } = {}
+): string[] {
+  const writeGuard = options.createCacheFile
+    ? '[ -z "$orca_agent_cache" ] || { [ ! -f "$orca_agent_cache" ] && [ -z "$orca_agent_record" ]; }'
+    : '[ ! -f "$orca_agent_cache" ]'
   const darwin = options.reuseOnToolEvents
     ? [
         '    orca_agent_cache= orca_agent_cached= orca_agent_header= orca_agent_key="$orca_agent_pid ${#ORCA_AGENT_LAUNCH_TOKEN}:${ORCA_AGENT_LAUNCH_TOKEN:-}"',
@@ -35,13 +40,13 @@ export function buildHookProcessCapture(options: { reuseOnToolEvents?: boolean }
         `    case "\${orca_hook_tool_event:-}:$orca_agent_cached" in "1:$orca_agent_key {\\"pid\\":$orca_agent_pid,\\"platform\\":\\"darwin\\",\\"startTime\\":\\""?*'"}') orca_agent_process=\${orca_agent_cached#"$orca_agent_key "} ;; esac`,
         '    if [ -z "$orca_agent_process" ]; then',
         ...DARWIN_PS_CAPTURE.map((line) => `  ${line}`),
-        // Only the hook's own caller (an unwrapped shell's PID is new on every run), only into a file the header
-        // cache made, and never over another live agent sharing the pane, which would evict it on every switch.
+        // Only the hook's own caller (an unwrapped shell's PID is new on every run), and never over another
+        // live agent sharing the pane, which would evict it on every switch.
         '      orca_agent_owner=${orca_agent_cached%% *}',
         '      case "$orca_agent_owner" in ""|*[!0-9]*|"$orca_agent_pid") ;; *) ! kill -0 "$orca_agent_owner" 2>/dev/null || orca_agent_cache= ;; esac',
         // A failed ps empties the record, so a later tool event can't reuse another process's answer.
         '      orca_agent_record=${orca_agent_process:+"$orca_agent_key $orca_agent_process"}',
-        '      [ ! -f "$orca_agent_cache" ] || [ "$orca_agent_pid" != "${ORCA_HOOK_AGENT_PID:-}" ] || [ "$orca_agent_cached" = "$orca_agent_record" ] || orca_hook_cache_write "$orca_agent_cache" "$orca_agent_header" "$orca_agent_record"',
+        `      ${writeGuard} || [ "$orca_agent_pid" != "\${ORCA_HOOK_AGENT_PID:-}" ] || [ "$orca_agent_cached" = "$orca_agent_record" ] || orca_hook_cache_write "$orca_agent_cache" "$orca_agent_header" "$orca_agent_record"`,
         '    fi'
       ]
     : DARWIN_PS_CAPTURE
