@@ -228,16 +228,13 @@ export function WorkspaceCleanupRuleRowCard({
                 <div>
                   {activeMatches.rows.map((row, index) => {
                     const rowKey = workspaceCleanupRowKey(row)
-                    const canPin =
-                      Boolean(pinKeep?.show) &&
-                      (!pinKeep?.eligibleKeys || pinKeep.eligibleKeys.has(rowKey))
-                    const pinned = canPin && (pinKeep?.kept.has(rowKey) ?? false)
+                    const canPin = Boolean(
+                      pinKeep?.show && (!pinKeep.eligibleKeys || pinKeep.eligibleKeys.has(rowKey))
+                    )
+                    const pinned = canPin && Boolean(pinKeep?.kept.has(rowKey))
                     const held =
                       canPin &&
-                      (pinned ||
-                        (row.folderKey !== undefined &&
-                          (pinKeep?.heldFolders.has(row.folderKey) ?? false)))
-                    const siblingHeld = !pinned && held
+                      (pinned || Boolean(row.folderKey && pinKeep?.heldFolders.has(row.folderKey)))
                     return (
                       <div
                         key={rowKey}
@@ -275,7 +272,7 @@ export function WorkspaceCleanupRuleRowCard({
                         </span>
                         {canPin && pinKeep ? (
                           <div className="flex min-w-24 shrink-0 justify-end">
-                            {siblingHeld ? (
+                            {!pinned && held ? (
                               <span className="text-right text-xs text-muted-foreground">
                                 {t(
                                   'components.settings.workspaceCleanup.pinAndKeep.keptWithFolder',

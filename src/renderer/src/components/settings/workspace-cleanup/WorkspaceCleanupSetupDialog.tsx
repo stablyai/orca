@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -52,15 +52,21 @@ type Draft = {
 }
 
 function applyDraft(current: WorkspaceCleanupRules, draft: Draft): WorkspaceCleanupRules {
-  const next = GENERAL_WORKSPACE_CLEANUP_RULE_KEYS.reduce((rules, key) => {
-    const enabled = draft.enabled[key]
-    return enabled !== undefined && enabled !== rules[key].enabled
-      ? setWorkspaceCleanupRuleEnabled(rules, key, enabled)
-      : rules
-  }, current)
-  const inactive =
-    next.inactive.enabled && draft.inactive ? { ...draft.inactive, enabled: true } : next.inactive
-  return { ...next, inactive, keepWhen: draft.keepWhen ?? next.keepWhen }
+  const next = GENERAL_WORKSPACE_CLEANUP_RULE_KEYS.reduce(
+    (rules, key) =>
+      draft.enabled[key] !== undefined && draft.enabled[key] !== rules[key].enabled
+        ? setWorkspaceCleanupRuleEnabled(rules, key, draft.enabled[key])
+        : rules,
+    current
+  )
+  return {
+    ...next,
+    inactive:
+      next.inactive.enabled && draft.inactive
+        ? { ...draft.inactive, enabled: true }
+        : next.inactive,
+    keepWhen: draft.keepWhen ?? next.keepWhen
+  }
 }
 
 function mayDeleteMore(current: WorkspaceCleanupRules, next: WorkspaceCleanupRules): boolean {
@@ -77,7 +83,6 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const savedRules = useAppStore((state) => state.settings?.workspaceCleanupPolicy)
-  const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
   const current = useMemo(() => normalizeWorkspaceCleanupRules(savedRules), [savedRules])
   const [draft, setDraft] = useState<Draft>({ enabled: {} })
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
@@ -86,40 +91,31 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   const dirty = JSON.stringify(current) !== JSON.stringify(next)
   const checkingRequired = mayDeleteMore(current, next)
   const previewRules = useWorkspaceCleanupRulesPreview(localOwner)
-  const {
-    allLoading,
-    allFailed,
-    byRule,
-    stagedRows,
-    checkingFooter,
-    retryAll,
-    retryStaged,
-    setStagedResult
-  } = useWorkspaceCleanupSetupPreviews({ current, next, checkingRequired, previewRules })
-
-  const eligibleKeys = useMemo(
-    () => new Set((stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS).map(workspaceCleanupRowKey)),
-    [stagedRows]
-  )
-
-  const heldFolders = useMemo(() => {
-    const rows = stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS
-    return new Set(
+  const preview = useWorkspaceCleanupSetupPreviews({
+    current,
+    next,
+    checkingRequired,
+    previewRules
+  })
+  const { stagedRows } = preview
+  const rows = stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS
+  const { eligibleKeys, heldFolders, willDelete, deleteBytes } = useMemo(() => {
+    const eligibleKeys = new Set(rows.map(workspaceCleanupRowKey))
+    const heldFolders = new Set(
       rows.flatMap((r) => (r.folderKey && kept.has(workspaceCleanupRowKey(r)) ? [r.folderKey] : []))
     )
-  }, [kept, stagedRows])
+    const willDelete = rows.filter(
+      (r) => !kept.has(workspaceCleanupRowKey(r)) && !(r.folderKey && heldFolders.has(r.folderKey))
+    )
+    return {
+      eligibleKeys,
+      heldFolders,
+      willDelete,
+      deleteBytes: willDelete.reduce((sum, r) => sum + (r.sizeBytes ?? 0), 0)
+    }
+  }, [kept, rows])
 
-  const willDelete = useMemo(
-    () =>
-      (stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS).filter(
-        (r) =>
-          !kept.has(workspaceCleanupRowKey(r)) && !(r.folderKey && heldFolders.has(r.folderKey))
-      ),
-    [heldFolders, kept, stagedRows]
-  )
-  const deleteBytes = willDelete.reduce((sum, row) => sum + (row.sizeBytes ?? 0), 0)
-
-  const toggleKeep = useCallback((row: WorkspaceCleanupPreviewRow): void => {
+  const toggleKeep = (row: WorkspaceCleanupPreviewRow): void => {
     const key = workspaceCleanupRowKey(row)
     setKept((prev) => {
       const nextSet = new Set(prev)
@@ -128,18 +124,13 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
       }
       return nextSet
     })
-  }, [])
+  }
 
   const apply = (): void => {
-    if (applying || !dirty) {
-      return
+    if (!applying && dirty) {
+      setApplying(true)
+      void runApply().finally(() => mountedRef.current && setApplying(false))
     }
-    setApplying(true)
-    void runApply().finally(() => {
-      if (mountedRef.current) {
-        setApplying(false)
-      }
-    })
   }
 
   const runApply = async (): Promise<void> => {
@@ -148,13 +139,9 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
     )
     const proposed = applyDraft(latest, draft)
     if (mayDeleteMore(latest, proposed)) {
-      let freshProposed: WorkspaceCleanupPreview
-      let freshBaseline: WorkspaceCleanupPreview
+      let pair: [WorkspaceCleanupPreview, WorkspaceCleanupPreview]
       try {
-        ;[freshProposed, freshBaseline] = await Promise.all([
-          previewRules(proposed),
-          previewRules(latest)
-        ])
+        pair = await Promise.all([previewRules(proposed), previewRules(latest)])
       } catch (error) {
         toast.error(
           t(
@@ -168,13 +155,15 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
       if (!mountedRef.current) {
         return
       }
+      const [freshProposed, freshBaseline] = pair
       const freshRows = newRemovals(freshProposed, freshBaseline)
-      const reviewedRows = stagedRows ?? EMPTY_SETUP_PREVIEW_ROWS
-      const reviewed = new Map(
-        reviewedRows.map((r) => [workspaceCleanupRowKey(r), r.folderKey ?? null])
+      const reviewed = new Map(rows.map((r) => [workspaceCleanupRowKey(r), r.folderKey ?? null]))
+      const keptFolders = new Set(
+        freshRows
+          .filter((r) => kept.has(workspaceCleanupRowKey(r)))
+          .map((r) => r.folderKey)
+          .filter(Boolean)
       )
-      const freshKept = freshRows.filter((r) => kept.has(workspaceCleanupRowKey(r)))
-      const keptFolders = new Set(freshKept.map((r) => r.folderKey).filter(Boolean))
       if (
         freshRows.some(
           (r) =>
@@ -184,7 +173,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
               !keptFolders.has(r.folderKey))
         )
       ) {
-        setStagedResult(proposed, freshProposed, freshRows)
+        preview.setStagedResult(proposed, freshProposed, freshRows)
         toast.info(
           t(
             'workspaceCleanup.setup.matchesChanged',
@@ -193,12 +182,14 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         )
         return
       }
-      for (const row of reviewedRows.filter((r) => kept.has(workspaceCleanupRowKey(r)))) {
-        const result = await updateWorktreeMeta(
-          row.worktreeId,
-          { isPinned: true },
-          { executionHostId: row.executionHostId ?? LOCAL_EXECUTION_HOST_ID }
-        )
+      for (const row of rows.filter((r) => kept.has(workspaceCleanupRowKey(r)))) {
+        const result = await useAppStore
+          .getState()
+          .updateWorktreeMeta(
+            row.worktreeId,
+            { isPinned: true },
+            { executionHostId: row.executionHostId ?? LOCAL_EXECUTION_HOST_ID }
+          )
         if (!result.ok) {
           toast.error(
             t('components.settings.workspaceCleanup.pinFailed', "Couldn't keep {{name}}.", {
@@ -230,16 +221,16 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
     if (applying) {
       return
     }
-    const { closeModal, openSettingsTarget, openSettingsPage } = useAppStore.getState()
-    closeModal()
-    openSettingsTarget({
+    const store = useAppStore.getState()
+    store.closeModal()
+    store.openSettingsTarget({
       pane: 'workspace-cleanup',
       repoId: null,
-      hostScope: { kind: 'local' },
+      hostScope: localOwner,
       sectionId: getSettingsTitleTargetId(getWorkspaceCleanupSettingsSearchParts().merged.title),
       focusFirstControl: true
     })
-    openSettingsPage()
+    store.openSettingsPage()
   }
 
   return (
@@ -279,10 +270,10 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
               rules={next}
               botRule="hidden"
               preloadedMatches={{
-                loading: allLoading,
-                failed: allFailed,
-                onRetry: retryAll,
-                byRule,
+                loading: preview.allLoading,
+                failed: preview.allFailed,
+                onRetry: preview.retryAll,
+                byRule: preview.byRule,
                 pinKeepForRule: (key) => ({
                   show: next[key].enabled && checkingRequired,
                   eligibleKeys,
@@ -322,7 +313,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         <DialogFooter variant="bar" className="shrink-0 items-center">
           {dirty ? (
             <p role="status" className="mr-auto text-xs tabular-nums text-muted-foreground">
-              {checkingFooter ? (
+              {preview.checkingFooter ? (
                 t(
                   'components.settings.workspaceCleanup.rules.checking',
                   'Checking which workspaces match…'
@@ -335,7 +326,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
                   )}{' '}
                   <button
                     type="button"
-                    onClick={retryStaged}
+                    onClick={preview.retryStaged}
                     className="font-medium underline underline-offset-4 hover:text-foreground"
                   >
                     {t('components.settings.workspaceCleanup.retry', 'Try again')}
@@ -345,12 +336,17 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
                 t(
                   'components.settings.workspaceCleanup.enable.summary',
                   '{{count}} will be deleted',
-                  { count: willDelete.length }
+                  {
+                    count: willDelete.length
+                  }
                 )
               ) : (
                 t('workspaceCleanup.setup.nothingDeleted', 'Nothing will be deleted now')
               )}
-              {!checkingFooter && stagedRows !== null && willDelete.length > 0 && deleteBytes > 0
+              {!preview.checkingFooter &&
+              stagedRows !== null &&
+              willDelete.length > 0 &&
+              deleteBytes > 0
                 ? ` · ${formatBytes(deleteBytes)}`
                 : null}
             </p>
@@ -362,7 +358,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           </DialogClose>
           <Button
             onClick={apply}
-            disabled={!dirty || checkingFooter || stagedRows === null || applying}
+            disabled={!dirty || preview.checkingFooter || stagedRows === null || applying}
           >
             {t('components.settings.workspaceCleanup.change.apply', 'Apply')}
           </Button>
