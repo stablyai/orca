@@ -10403,7 +10403,10 @@
           "pairedTwice": "與 {{value0}} 為同一台伺服器，已配對兩次。請移除其中一筆，才能編輯其專案。",
           "serverReplaced": "{{value0}} 不是此電腦配對的 Orca 伺服器：Orca 正以其他 SSH 使用者連線至主機，或其伺服器已重新安裝。請在此處開啟 ⋯ 選單並選擇「忘記…」，然後連線至 SSH 主機以配對目前的伺服器。",
           "6f303a89a3": "切換伺服器",
-          "4ae8a4a381": "刪除伺服器"
+          "4ae8a4a381": "刪除伺服器",
+          "removeDefaultServerRowMenuDescription": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。主機上現有的工作階段不受影響。",
+          "connectedNewProjectsRowMenuHint": "已連線至 {{value0}}。若要預設在此建立新專案，請從此伺服器的 ⋯ 選單選擇「在此開啟新專案」。",
+          "removeDefaultServerRowMenuBlocked": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。"
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "複製 {{value0}}"
@@ -13080,7 +13083,9 @@
         "providerAccountScope": {
           "remoteServer": "遠端伺服器：{{value0}}",
           "remoteServerRateLimit": "{{value0}} API 額度是從這臺遠端伺服器上的 CLI 取得。請在「設定」上方的「主機」選單中選擇其他主機，以檢視其額度。",
-          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。"
+          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。",
+          "remoteServerCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此遠端伺服器管理。若要使用其他主機，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。",
+          "localCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請在「設定 > 遠端 Orca 伺服器」中變更預設主機。"
         },
         "settingOwnership": {
           "clientDefault": "用戶端預設",
@@ -13513,7 +13518,8 @@
           "systemPackageHelp": "遠端更新已關閉：此伺服器上的 Orca 是透過系統套件或其他安裝程式安裝的，必須由它來更新。請用安裝時的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
           "disabledByHostPolicyHelp": "遠端更新已關閉。此伺服器的管理員已關閉 Orca 更新。",
           "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
-          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。"
+          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
+          "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Orca」。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面和 {{shortcut}} 始終使用系統瀏覽器。",
@@ -14277,7 +14283,8 @@
             "snapshotSpace": "未完成：此主機沒有足夠空間存放 Orca 在更新前建立的副本。請釋放主機空間後重試。",
             "policyRefused": "未完成：Orca 不會在此主機上啟用此建置版本。請檢查主機後再次更新；如果上次執行它的是較新版本的 Orca，請先更新 Orca。",
             "hostNewer": "未完成：上次執行此主機伺服器的是較新版本的 Orca。請更新 Orca 後重試。",
-            "preflightFailed": "未完成：新的 Orca 伺服器未通過此主機上的啟動檢查，因此 Orca 沒有變更此主機。"
+            "preflightFailed": "未完成：新的 Orca 伺服器未通過此主機上的啟動檢查，因此 Orca 沒有變更此主機。",
+            "defaultServerRowMenu": "未完成：此伺服器是新專案的預設主機。停止前，請從任一伺服器的 ⋯ 選單變更預設主機。"
           },
           "reassurance": "在各臺主機上執行，並透過自己的 SSH 連線存取。程式碼與檔案會留在原處，只有 Orca 的專案、分頁與終端機清單會遷移至主機。"
         },
@@ -14614,7 +14621,15 @@
           "setUp": "設定",
           "overYourSsh": "透過 SSH 連線",
           "newerThanApp": "比此應用程式（v{{version}}）新",
-          "installViaSsh": "透過 SSH 安裝"
+          "installViaSsh": "透過 SSH 安裝",
+          "defaultHostFallback": "新專案開啟位置：{{name}}",
+          "useThisComputer": "使用此電腦",
+          "notShared": "未分享",
+          "add": "新增",
+          "noServers": "沒有伺服器",
+          "makeLocalDefault": "在此電腦上開啟新專案",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_other": "已分享 · {{count}} 個連結"
         },
         "sshBulkRemove": {
           "removedCount": "已移除 {{count}} 台",
@@ -22849,7 +22864,7 @@
         "unavailableState": "狀態不可用",
         "needsYou": "等待你處理",
         "worker": "工作者",
-        "agent": "代理程式",
+        "agent": "子代理程式",
         "command": "命令",
         "workflow": "工作流程",
         "monitor": "監控項目",
@@ -26929,7 +26944,7 @@
       "repair": "請先修復此專案的 WSL 執行環境：其發行版已遺失，或無法使用 WSL。",
       "notWindowsDrive": "此專案有資料夾不在 Windows 磁碟機上。",
       "gitMissing": "尚未安裝 Git for Windows。請從 git-scm.com 安裝，然後再試一次。",
-      "wslWorktrees": "這些工作區是由 WSL Git 建立，Git for Windows 無法讀取：{{paths}}。請移除它們，或讓此專案繼續使用 WSL Git。",
+      "wslWorktrees": "這些工作區是由 WSL Git 建立，Git for Windows 無法讀取：{{paths}}。選擇「Repair」可讓這些工作區改為指向 Windows 路徑。之後，WSL 終端機中的 git 將無法使用這些工作區，就像無法使用由 Git for Windows 建立的工作區一樣。你也可以移除這些工作區，或讓此專案繼續使用 WSL Git。",
       "worktreeFolder": "此專案的新工作區設定為建立在 WSL 內。請先在此專案的設定中選擇 Windows 磁碟機上的資料夾。"
     }
   },
@@ -27352,10 +27367,10 @@
       "mixedLocations": "其部分資料夾不在此發行版中，因此會留在這台電腦上。",
       "notLocal": "它已在另一台主機上執行。",
       "other": "它無法移動。",
-      "windowsGitWorktrees": "Git for Windows 留有此專案部分工作樹的記錄，也可能包含已刪除的工作樹。WSL 主機上的 Git 無法使用這些記錄。請移除這些工作樹，或在 WSL 中執行 git worktree repair，再移動此專案。",
-      "windowsGitDir": "其 Git 資料夾是以 Windows 路徑連結（Git for Windows 設定的工作樹或獨立 Git 資料夾），WSL 主機上的 Git 無法跟隨此路徑。",
+      "windowsGitWorktrees": "Git for Windows 留有此專案部分工作樹的記錄，WSL 主機上的 Git 無法使用這些記錄。選擇「Repair」可讓工作樹改為指向 Linux 路徑。畫面會列出無法修復的工作樹名稱。",
+      "windowsGitDir": "Git 資料夾是以 Windows 路徑連結，WSL 主機上的 Git 無法沿著這個路徑找到資料夾。這是 Git for Windows 為工作樹或獨立 Git 資料夾設定的連結。如果是工作樹，請在 WSL 中從其主專案執行 git worktree repair，並將工作樹的資料夾指定為引數。如果是獨立 Git 資料夾，請將 .git 檔案內的路徑改為 Linux 路徑。接著重新檢查。",
       "gitUnreadable": "Orca 無法及時讀取其 Git 詳細資訊以進行檢查，因此它會留在這台電腦上。請稍後再檢查一次。",
-      "mappedDriveUnverifiable": "Orca 目前無法檢查其磁碟機代號指向的位置。請確認該磁碟機已連線，然後再檢查一次。"
+      "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在 File Explorer 中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。"
     },
     "reloadToast": {
       "title": "重新載入以完成移動"
@@ -29873,7 +29888,7 @@
       "titleMany": "要授予 {{count}} 人存取 {{name}} 的權限嗎？",
       "confirm": "授予存取權限",
       "reject": "拒絕",
-      "confirmWarning": "他們會在 {{computer}} 上以你的身分操作。",
+      "confirmWarning": "他們會在{{computer}}上以你的身分操作。",
       "confirmComputer": "執行命令和修改檔案",
       "confirmNoApprovals": "執行前不會先詢問",
       "confirmMaySkipApprovals": "可能不先詢問就執行",
@@ -29883,7 +29898,7 @@
       "confirmGitHub": "以你的身分在 GitHub 上留言和推送",
       "confirmLinear": "以你的身分更新 Linear 議題",
       "controlNone": "你新增的任何人都可以透過 {{name}}，以你的身分在 {{computer}} 上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
-      "controlOne": "{{person}} 可以透過 {{name}}，以你的身分在 {{computer}} 上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
+      "controlOne": "{{person}} 可以透過 {{name}}，以你的身分在{{computer}}上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
       "controlMany": "他們可以透過 {{name}}，以你的身分在 {{computer}} 上工作：執行命令、開啟和修改檔案，以及使用你已連線的帳戶。",
       "controlBrief": "他們可以在這裡以你的身分操作。",
       "controlBriefIfAdded": "你新增的任何人都可以在這裡以你的身分操作。",
