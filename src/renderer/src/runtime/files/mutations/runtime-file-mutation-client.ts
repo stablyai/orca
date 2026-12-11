@@ -10,6 +10,7 @@ import {
   localAccess
 } from '../runtime-file-routing'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
+import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
@@ -167,16 +168,20 @@ export async function renameRuntimePath(
     }
     return
   }
-  await callRuntimeFileMutation(
-    oldRemoteArgs.target,
-    'files.rename',
-    withSshMutationExpectation(context, {
-      worktree: oldRemoteArgs.worktreeSelector,
-      oldRelativePath: oldRemoteArgs.relativePath,
-      newRelativePath
-    }),
-    15_000
-  )
+  try {
+    await callRuntimeFileMutation(
+      oldRemoteArgs.target,
+      'files.rename',
+      withSshMutationExpectation(context, {
+        worktree: oldRemoteArgs.worktreeSelector,
+        oldRelativePath: oldRemoteArgs.relativePath,
+        newRelativePath
+      }),
+      15_000
+    )
+  } catch (error) {
+    throw isRuntimeFileWriteRefusal(error) ? new FileWriteRefusedError(error.message) : error
+  }
 }
 
 export async function copyRuntimePath(

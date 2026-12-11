@@ -151,8 +151,8 @@ export function createMainWindow(
         : process.platform === 'win32'
           ? 'hidden'
           : undefined,
-    // Linux ignores hidden titleBarStyle; remove its native frame to avoid duplicate titlebars.
-    ...(process.platform === 'linux' ? { frame: false } : {}),
+    // Linux ignores hidden titleBarStyle; disable native frame and GTK CSD shadow (shows as a light border on tiling WMs until maximized, #8972).
+    ...(process.platform === 'linux' ? { frame: false, hasShadow: false } : {}),
     // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
     ...(process.platform === 'darwin'
       ? {
