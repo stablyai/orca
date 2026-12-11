@@ -13,32 +13,48 @@ import { windowsRuntimeDefaultWslDistro } from '../../../../shared/execution-hos
 import { sameWslDistroName } from '../../../../shared/file-access/windows-path-access'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
+
+/**
+ * Where a one-click add browses. `default-host`: the default host is this server. `runtime-default`:
+ * this computer is the default host, but its Windows runtime default names a distro with a WSL host.
+ */
+export type OneClickAddHost = {
+  environmentId: string
+  source: 'default-host' | 'runtime-default'
+}
 
 export type DefaultWslHostFolderPick =
   /** The host is not a WSL host this desktop can browse through Windows. */
   | { kind: 'not-wsl' }
   | { kind: 'picked'; linuxPath: string }
+  /** A runtime-default pick on a Windows drive: this computer adds it, as before the mapping. */
+  | { kind: 'windows-drive'; windowsPath: string }
   /** Cancelled, or refused with its own message. */
   | { kind: 'none' }
 
 /**
  * The host a one-click add browses: the default host when it is a server, else the WSL host for
- * the Windows runtime default's distro, as Add project does. Without that host, this computer.
+ * the Windows runtime default's distro. Unlike Add project this does not wait for the host to be
+ * connected (the click may wake it), but skips a failed host or one being removed.
  */
-export function oneClickAddEnvironmentId(
+export function oneClickAddHost(
   target: RuntimeClientTarget,
   settings: Pick<GlobalSettings, 'localWindowsRuntimeDefault'> | null,
   environments: KnownEnvironments,
-  /** WSL hosts can connect now (server files present, not switched off); else Add project stays local too. */
-  wslHostsConnect: boolean
-): string | null {
-  if (target.kind === 'environment') {
-    return target.environmentId
+  wslHost: {
+    /** WSL hosts can connect now (server files present, not switched off). */
+    connect: boolean
+    statuses: Readonly<Record<string, Pick<WslHostStatus, 'state' | 'removalPending'>>>
   }
-  if (!wslHostsConnect) {
+): OneClickAddHost | null {
+  if (target.kind === 'environment') {
+    return { environmentId: target.environmentId, source: 'default-host' }
+  }
+  if (!wslHost.connect) {
     return null
   }
   // A local target is this computer as the default creation host, which is what the default asks for.
@@ -56,7 +72,11 @@ export function oneClickAddEnvironmentId(
       environment.orcadDeployment?.kind === 'wsl' &&
       sameWslDistroName(environment.orcadDeployment.distro, distro)
   )
-  return host?.id ?? null
+  const status = host ? wslHost.statuses[host.id] : undefined
+  if (!host || status?.state === 'failed' || status?.removalPending) {
+    return null
+  }
+  return { environmentId: host.id, source: 'runtime-default' }
 }
 
 /**
@@ -64,19 +84,30 @@ export function oneClickAddEnvironmentId(
  * Linux path, never the `\\wsl.localhost` spelling Windows' picker hands back.
  */
 export async function pickDefaultWslHostFolder(
-  environmentId: string,
+  host: OneClickAddHost,
   environments: KnownEnvironments
 ): Promise<DefaultWslHostFolderPick> {
-  const access = getWindowsPathAccess(toRuntimeExecutionHostId(environmentId), environments)
+  const access = getWindowsPathAccess(toRuntimeExecutionHostId(host.environmentId), environments)
   if (!access) {
     return { kind: 'not-wsl' }
   }
+  let windowsDrivePath: string | null = null
   const linuxPath = await pickWslHostFolder(access, {
     // Reads only a running host: it wakes a stopped one only while the click's gesture is
     // active and this host owns the focused workspace. Otherwise the picker opens at the root.
-    readHome: async () => (await browseRuntimeServerDirectory(environmentId, '~')).resolvedPath,
+    readHome: async () =>
+      (await browseRuntimeServerDirectory(host.environmentId, '~')).resolvedPath,
     pickDirectory: (args) => window.api.shell.pickDirectory(args),
-    onWindowsDriveRefusal: showWslHostWindowsDriveRefusal
+    onWindowsDriveRefusal: (refusal) => {
+      if (host.source === 'runtime-default' && refusal.windowsPath) {
+        windowsDrivePath = refusal.windowsPath
+        return
+      }
+      showWslHostWindowsDriveRefusal(refusal)
+    }
   })
+  if (windowsDrivePath) {
+    return { kind: 'windows-drive', windowsPath: windowsDrivePath }
+  }
   return linuxPath ? { kind: 'picked', linuxPath } : { kind: 'none' }
 }

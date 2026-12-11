@@ -36,18 +36,25 @@ const WSL_ENV = 'wsl-env'
 const SERVER_ENV = 'server-env'
 const pickDirectory = vi.fn<(args: { defaultPath?: string }) => Promise<string | null>>()
 const pickFolder = vi.fn<() => Promise<string | null>>()
+const addLocal = vi.fn<(args: { path: string; kind: string }) => Promise<{ error: string }>>()
 
 function useDefaultHost({
   activeRuntimeEnvironmentId,
-  wslRuntimeDefault = false
+  wslRuntimeDefault = false,
+  wslHostsSettingOn = true
 }: {
   activeRuntimeEnvironmentId: string | null
   wslRuntimeDefault?: boolean
+  wslHostsSettingOn?: boolean
 }): void {
   useAppStore.setState({
+    wslHostStatuses: {},
+    wslHostServerFiles: 'unknown',
+    wslBridgeOffline: false,
     settings: {
       ...getDefaultSettings('/home/me'),
       activeRuntimeEnvironmentId,
+      experimentalWslHosts: wslHostsSettingOn,
       ...(wslRuntimeDefault
         ? { localWindowsRuntimeDefault: { kind: 'wsl', distro: 'ubuntu' } as const }
         : {})
@@ -74,12 +81,14 @@ describe('one-click addRepo and WSL hosts', () => {
     toastError.mockReset()
     pickDirectory.mockReset()
     pickFolder.mockReset()
+    addLocal.mockReset()
+    addLocal.mockResolvedValue({ error: 'stop after the local add request' })
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     Object.defineProperty(navigator, 'userAgent', {
       value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Orca',
       configurable: true
     })
-    vi.stubGlobal('api', { shell: { pickDirectory }, repos: { pickFolder } })
+    vi.stubGlobal('api', { shell: { pickDirectory }, repos: { pickFolder, add: addLocal } })
     useDefaultHost({ activeRuntimeEnvironmentId: WSL_ENV })
   })
 
@@ -122,6 +131,50 @@ describe('one-click addRepo and WSL hosts', () => {
     ])
   })
 
+  it('keeps the Windows picker when WSL hosts are switched off with the bridge offline', async () => {
+    useDefaultHost({
+      activeRuntimeEnvironmentId: null,
+      wslRuntimeDefault: true,
+      wslHostsSettingOn: false
+    })
+    useAppStore.setState({ wslBridgeOffline: true })
+    pickFolder.mockResolvedValue(null)
+
+    await useAppStore.getState().addRepo()
+
+    expect(pickFolder).toHaveBeenCalledTimes(1)
+    expect(pickDirectory).not.toHaveBeenCalled()
+  })
+
+  it('keeps the Windows picker when the runtime default distro host failed', async () => {
+    useDefaultHost({ activeRuntimeEnvironmentId: null, wslRuntimeDefault: true })
+    useAppStore.setState({
+      wslHostStatuses: {
+        [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state: 'failed', detail: null }
+      }
+    })
+    pickFolder.mockResolvedValue(null)
+
+    await useAppStore.getState().addRepo()
+
+    expect(pickFolder).toHaveBeenCalledTimes(1)
+    expect(pickDirectory).not.toHaveBeenCalled()
+  })
+
+  it('adds a Windows drive pick on this computer under the runtime default, without a refusal', async () => {
+    useDefaultHost({ activeRuntimeEnvironmentId: null, wslRuntimeDefault: true })
+    pickDirectory.mockResolvedValue('C:\\src\\app')
+
+    await useAppStore.getState().addRepo()
+
+    expect(addLocal).toHaveBeenCalledWith({ path: 'C:\\src\\app', kind: 'git' })
+    expect(addRequests()).toEqual([])
+    expect(toastError).not.toHaveBeenCalledWith(
+      'Add Windows drive folders on this computer',
+      expect.anything()
+    )
+  })
+
   it('keeps the Windows picker on this computer when the runtime default is Windows', async () => {
     useDefaultHost({ activeRuntimeEnvironmentId: null })
     pickFolder.mockResolvedValue(null)
@@ -154,7 +207,7 @@ describe('one-click addRepo and WSL hosts', () => {
     expect(addRequests()).toEqual([])
   })
 
-  it('shows the Windows drive refusal for a drive folder and adds nothing', async () => {
+  it('refuses a Windows drive pick on an explicit WSL default host and adds nothing', async () => {
     pickDirectory.mockResolvedValue('C:\\src\\app')
 
     await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
@@ -163,6 +216,7 @@ describe('one-click addRepo and WSL hosts', () => {
       description: expect.stringContaining('C:\\src\\app')
     })
     expect(addRequests()).toEqual([])
+    expect(addLocal).not.toHaveBeenCalled()
   })
 
   it('keeps the explicit-path refusal for a default host that is not WSL', async () => {
