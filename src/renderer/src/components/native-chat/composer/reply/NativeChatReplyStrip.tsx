@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Reply, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -19,7 +19,7 @@ import {
 const ANNOUNCE_DELAY_MS = 100
 
 /** "Replying to …" at the top of the message box: names the message the next send answers. */
-export function NativeChatReplyStrip({
+export const NativeChatReplyStrip = memo(function NativeChatReplyStrip({
   scopeKey,
   agent,
   onDone
@@ -94,7 +94,7 @@ export function NativeChatReplyStrip({
       ) : null}
     </>
   )
-}
+})
 
 function ReplyStripRow({
   words,
