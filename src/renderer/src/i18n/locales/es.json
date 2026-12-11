@@ -22649,6 +22649,7 @@
       },
       "clientAsk": {
         "declined": "Rechazada",
+        "delivered": "Entregada",
         "notConnected": "No estaba conectado",
         "pairedComputer": "Equipo emparejado",
         "waitingForYou": "Esperándote",

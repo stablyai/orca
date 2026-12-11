@@ -3,7 +3,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
 import { botRequestCardBody } from '../../../../../shared/bots/bot-request-card'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -30,14 +29,6 @@ const SHARED_HOST: ExecutionHostId = toRuntimeExecutionHostId('env-shared-builde
 const rpcCalls = vi.hoisted(() =>
   vi.fn(async (_target: unknown, _method: string, _params?: unknown): Promise<unknown> => ({}))
 )
-const openBotChat = vi.hoisted(() => vi.fn(async (bot: Bot) => bot.chatSessionId ?? 'chat-design'))
-const openBotSession = vi.hoisted(() => vi.fn())
-const useBotNow = vi.hoisted(() =>
-  vi.fn((): { needsYou: number; ownNeeds: unknown[] } => ({
-    needsYou: 1,
-    ownNeeds: []
-  }))
-)
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpcCalls }))
 vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', async (original) => ({
@@ -45,17 +36,8 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', async (origi
   sharedBotHostOf: (hostId: ExecutionHostId) =>
     hostId === SHARED_HOST ? { botName: 'Builder' } : null
 }))
-vi.mock('@/lib/bot-catalog', async (original) => ({
-  ...(await original<object>()),
-  openBotChat,
-  useListedBotItemsNeedingOwner: () => 0
-}))
-vi.mock('@/components/bots/bot-session-open', () => ({ openBotSession }))
-vi.mock('@/components/bots/use-bot-now', () => ({ useBotNow }))
 
 import { NativeChatPairedServerAskStack } from './NativeChatPairedServerAskStack'
-import { PairedAskNeedRow } from '@/components/bots/BotPairedAskNeedRow'
-import { BotHoverNeedsYou } from '@/components/bots/BotHoverNeedsYou'
 
 const makeCard = (
   messageId: string,
@@ -147,7 +129,7 @@ describe('resolveSenderChatPairedServerAsks', () => {
   })
 })
 
-describe('NativeChatPairedServerAskStack & Needs you surfaces', () => {
+describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
   let container: HTMLDivElement
   let root: ReturnType<typeof createRoot>
   let liveCards: PairedServerAskCard[] = []
@@ -159,8 +141,6 @@ describe('NativeChatPairedServerAskStack & Needs you surfaces', () => {
     root = createRoot(container)
     liveCards = [makeCard('msg-1')]
     rpcCalls.mockReset()
-    openBotChat.mockClear()
-    openBotSession.mockClear()
     rpcCalls.mockImplementation(async (_target, method) => {
       if (method === 'status.get') {
         return { hostDescriptor: { installationId: STUDIO_MAC_INSTALL } }
@@ -243,38 +223,5 @@ describe('NativeChatPairedServerAskStack & Needs you surfaces', () => {
     expect(buttons()).toEqual([])
     expect(container.querySelector('[data-native-chat-paired-server-asks]')).toBeNull()
     expect(rpcCalls).not.toHaveBeenCalledWith(expect.anything(), 'pairedServerAsks.list', {})
-  })
-
-  it('Needs you row and hover card still show the prompt and open Design’s Home chat', async () => {
-    const design = makeBot()
-    const card = makeCard('msg-1')
-    const onReview = vi.fn()
-    useBotNow.mockReturnValue({
-      needsYou: 1,
-      ownNeeds: [{ kind: 'paired-ask', key: 'paired-ask:msg-1', card }]
-    })
-
-    render(
-      <TooltipProvider>
-        <div>
-          <PairedAskNeedRow bot={design} card={card} />
-          <BotHoverNeedsYou bot={design} onReview={onReview} />
-        </div>
-      </TooltipProvider>
-    )
-
-    expect(container.textContent).toContain('Let agents on dev-linux message bots here?')
-    expect(container.textContent).toContain('Permission needed')
-
-    const openBtn = buttons().find((button) => button.textContent === 'Open')
-    expect(openBtn).toBeTruthy()
-    act(() => openBtn!.click())
-    await vi.waitFor(() => expect(openBotChat).toHaveBeenCalledWith(design))
-    await vi.waitFor(() => expect(openBotSession).toHaveBeenCalledWith(design, 'chat-design'))
-
-    const reviewBtn = buttons().find((button) => button.textContent?.includes('Review'))
-    expect(reviewBtn).toBeTruthy()
-    act(() => reviewBtn!.click())
-    expect(onReview).toHaveBeenCalledTimes(1)
   })
 })

@@ -22227,6 +22227,7 @@
       },
       "clientAsk": {
         "declined": "拒否しました",
+        "delivered": "配信済み",
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",

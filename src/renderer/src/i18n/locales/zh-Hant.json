@@ -22888,6 +22888,7 @@
       },
       "clientAsk": {
         "declined": "已拒絕",
+        "delivered": "已送達",
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",

@@ -55,6 +55,7 @@ export function usePairedServerAsks(bot: Bot | null): readonly PairedServerAskCa
 // Every prompt an agent host holds, for the server chats whose asks wait behind them, read per host.
 type HostCards = {
   cards: readonly PairedServerAskCard[]
+  loaded: boolean
   reading: Promise<void> | null
   again: boolean
   listeners: Set<() => void>
@@ -98,6 +99,7 @@ function hostCardsOf(hostId: ExecutionHostId): HostCards {
   if (!entry) {
     entry = {
       cards: NO_CARDS,
+      loaded: false,
       reading: null,
       again: false,
       listeners: new Set(),
@@ -120,6 +122,7 @@ function readHostCards(hostId: ExecutionHostId): void {
   entry.reading = callRuntimeRpc(botHostTarget(hostId), 'pairedServerAsks.list', {})
     .then((read) => {
       entry.cards = PairedServerAskList.parse(read).cards
+      entry.loaded = true
       publishHostCards()
       entry.listeners.forEach((listener) => listener())
     })
@@ -153,22 +156,29 @@ function subscribeHostCards(hostId: ExecutionHostId, listener: () => void): () =
   }
 }
 
-/** Whether agent host `hostId` still holds an ask behind a server's prompt (it leaves once let in or
- *  declined); null reads nothing. */
-export function useHeldPairedServerAsk(
+export type HeldPairedServerAskState = 'unknown' | 'held' | 'delivered'
+
+/** Whether agent host `hostId` holds `messageId` behind a server's prompt, has already delivered
+ *  it, or hasn't answered yet; null reads nothing. */
+export function useHeldPairedServerAskState(
   messageId: string | undefined,
   hostId: ExecutionHostId | null
-): boolean {
+): HeldPairedServerAskState {
   const subscribeHost = useCallback(
     (listener: () => void) => (hostId ? subscribeHostCards(hostId, listener) : () => {}),
     [hostId]
   )
-  const readHost = useCallback(
-    (): readonly PairedServerAskCard[] => (hostId ? hostCardsOf(hostId).cards : NO_CARDS),
-    [hostId]
-  )
-  const cards = useSyncExternalStore(subscribeHost, readHost, readHost)
-  return messageId !== undefined && isPairedServerAskHeld(cards, messageId)
+  const readHost = useCallback((): HeldPairedServerAskState => {
+    if (!hostId || messageId === undefined) {
+      return 'unknown'
+    }
+    const entry = hostCardsOf(hostId)
+    if (!entry.loaded) {
+      return 'unknown'
+    }
+    return isPairedServerAskHeld(entry.cards, messageId) ? 'held' : 'delivered'
+  }, [hostId, messageId])
+  return useSyncExternalStore(subscribeHost, readHost, readHost)
 }
 
 /** Held prompts across a chat's receiving agent hosts; subscribes to nothing when empty. */

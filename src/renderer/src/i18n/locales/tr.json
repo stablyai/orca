@@ -23209,6 +23209,7 @@
       },
       "clientAsk": {
         "declined": "Reddedildi",
+        "delivered": "Teslim edildi",
         "notConnected": "Bağlı değildi",
         "pairedComputer": "Eşleştirilmiş bilgisayar",
         "waitingForYou": "Sizi bekliyor",

@@ -24337,6 +24337,7 @@
       },
       "clientAsk": {
         "declined": "Отклонено",
+        "delivered": "Доставлено",
         "notConnected": "Не был подключён",
         "pairedComputer": "Сопряжённый компьютер",
         "waitingForYou": "Ждёт вас",

@@ -10,7 +10,7 @@ import { usePairedServerHosts } from '@/components/bots/use-paired-server-client
 import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBots } from '@/lib/bot-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { useHeldPairedServerAsk } from '@/components/bots/use-paired-server-asks'
+import { useHeldPairedServerAskState } from '@/components/bots/use-paired-server-asks'
 import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 import { foldBotRequestMail } from './bot-request-folded-mail'
@@ -97,7 +97,10 @@ export function NativeChatClientAskRequestCard({
       client.computer.trim() ||
       t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
   const sent = Boolean(card.messageId)
-  const held = useHeldPairedServerAsk(card.messageId, reading.outcome === null ? hostId : null)
+  const askState = useHeldPairedServerAskState(
+    card.messageId,
+    reading.outcome === null ? hostId : null
+  )
   const heading = !sent
     ? t('components.native-chat.botRequest.notSentTo', 'Not sent to')
     : card.purpose === 'question'
@@ -106,15 +109,14 @@ export function NativeChatClientAskRequestCard({
   const state = !sent
     ? t('components.native-chat.clientAsk.notConnected', 'Wasn’t connected')
     : reading.outcome === 'dropped'
-      ? // A notice that it went unanswered shows as its details instead.
-        reading.answer
-        ? null
-        : t('components.native-chat.clientAsk.declined', 'Declined')
+      ? t('components.native-chat.clientAsk.declined', 'Declined')
       : reading.outcome === null
         ? here
-          ? held
+          ? askState === 'held'
             ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')
-            : null
+            : askState === 'delivered'
+              ? t('components.native-chat.clientAsk.delivered', 'Delivered')
+              : null
           : t(
               'components.native-chat.clientAsk.waitingOn',
               'Waiting for approval on {{computer}}',
@@ -122,10 +124,18 @@ export function NativeChatClientAskRequestCard({
               { computer }
             )
         : null
+  const badge =
+    !sent || reading.outcome === 'dropped'
+      ? 'failed'
+      : reading.outcome
+        ? null
+        : here && askState === 'delivered'
+          ? 'done'
+          : 'running'
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
-      badge={!sent || reading.outcome === 'dropped' ? 'failed' : reading.outcome ? null : 'running'}
+      badge={badge}
       label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}

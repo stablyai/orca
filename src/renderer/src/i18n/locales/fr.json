@@ -23104,6 +23104,7 @@
       },
       "clientAsk": {
         "declined": "Refusé",
+        "delivered": "Livré",
         "notConnected": "N’était pas connecté",
         "pairedComputer": "Ordinateur appairé",
         "waitingForYou": "En attente de votre réponse",

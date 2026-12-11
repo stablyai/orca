@@ -24242,6 +24242,7 @@
       },
       "clientAsk": {
         "declined": "Recusado",
+        "delivered": "Entregue",
         "notConnected": "Não estava conectado",
         "pairedComputer": "Computador pareado",
         "waitingForYou": "Aguardando você",

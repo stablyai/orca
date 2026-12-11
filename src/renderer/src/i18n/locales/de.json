@@ -23173,6 +23173,7 @@
       },
       "clientAsk": {
         "declined": "Abgelehnt",
+        "delivered": "Zugestellt",
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",

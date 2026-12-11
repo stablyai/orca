@@ -24311,6 +24311,7 @@
       },
       "clientAsk": {
         "declined": "Declined",
+        "delivered": "Delivered",
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",
