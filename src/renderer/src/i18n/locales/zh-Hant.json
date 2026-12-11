@@ -5309,7 +5309,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "沒有符合的檔案。",
         "722a21e1a8": "正在載入檔案...",
-        "1cb6ef47b7": "轉到檔案...",
         "9e97f08d0f": "搜尋要開啟的檔案",
         "ec31e058f7": "轉到檔案",
         "73b44e7bde": "複製安裝命令",
@@ -26884,7 +26883,11 @@
     "moreMatchesAvailable": "可能還有更多符合項目。請縮小搜尋範圍。",
     "recentValidationFailed": "無法檢查最近的檔案：{{error}}",
     "installRipgrepOnRemote": "在遠端主機上安裝 <code>ripgrep</code>，即可快速列出檔案，並遵循 gitignore 規則：",
-    "scanTooLarge": "「快速開啟」的掃描範圍過大（{{reason}}）。"
+    "scanTooLarge": "「快速開啟」的掃描範圍過大（{{reason}}）。",
+    "goToFileOrSymbolPlaceholder": "前往檔案（或輸入 #符號）...",
+    "workspaceSymbolsPrompt": "在 # 後輸入至少 2 個字元以在工作區中搜尋符號。",
+    "workspaceSymbolsLoading": "正在搜尋符號...",
+    "workspaceSymbolsEmpty": "沒有相符的符號。"
   },
   "checksPanel": {
     "commentsUnavailable": "無法載入留言。",
@@ -28983,7 +28986,8 @@
       "botItemNext": "下一個項目",
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
-      "editorNavigateForward": "往前導覽"
+      "editorNavigateForward": "往前導覽",
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
     },
     "group": {
       "global": "全域",

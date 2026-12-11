@@ -4328,7 +4328,6 @@
         "250e5b2dfb": "回车",
         "74e2e1b3e4": "没有匹配的文件",
         "722a21e1a8": "正在加载文件...",
-        "1cb6ef47b7": "转到文件...",
         "9e97f08d0f": "搜索要打开的文件",
         "ec31e058f7": "转到文件",
         "73b44e7bde": "复制安装命令",
@@ -26864,7 +26863,11 @@
     "moreMatchesAvailable": "可能还有更多匹配项，请优化搜索条件以缩小结果范围",
     "recentValidationFailed": "无法检查最近的文件：{{error}}",
     "installRipgrepOnRemote": "在远程主机上安装 <code>ripgrep</code>，即可按 .gitignore 规则快速列出文件：",
-    "scanTooLarge": "“快速打开”的扫描范围过大（{{reason}}）"
+    "scanTooLarge": "“快速打开”的扫描范围过大（{{reason}}）",
+    "goToFileOrSymbolPlaceholder": "转到文件（或输入 #符号）...",
+    "workspaceSymbolsPrompt": "在 # 后输入至少 2 个字符以在工作区中搜索符号。",
+    "workspaceSymbolsLoading": "正在搜索符号...",
+    "workspaceSymbolsEmpty": "没有匹配的符号。"
   },
   "checksPanel": {
     "unlinked": {
@@ -28983,7 +28986,8 @@
       "botItemNext": "下一个事项",
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
-      "editorNavigateForward": "前进导航"
+      "editorNavigateForward": "前进导航",
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
     },
     "group": {
       "global": "全局",

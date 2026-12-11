@@ -5323,7 +5323,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "No matching files.",
         "722a21e1a8": "Loading files...",
-        "1cb6ef47b7": "Go to file...",
         "9e97f08d0f": "Search for a file to open",
         "ec31e058f7": "Go to file",
         "73b44e7bde": "Copy install command",
@@ -26898,7 +26897,11 @@
     "moreMatchesAvailable": "More matches may be available. Refine your search to narrow the results.",
     "recentValidationFailed": "Recent files could not be checked: {{error}}",
     "installRipgrepOnRemote": "Install <code>ripgrep</code> on the remote to enable fast, gitignore-aware listing:",
-    "scanTooLarge": "Quick Open scan too large ({{reason}})."
+    "scanTooLarge": "Quick Open scan too large ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Go to file (or #symbol)...",
+    "workspaceSymbolsPrompt": "Type at least 2 characters after # to search symbols across the workspace.",
+    "workspaceSymbolsLoading": "Searching symbols...",
+    "workspaceSymbolsEmpty": "No matching symbols."
   },
   "checksPanel": {
     "commentsUnavailable": "Could not load comments.",
@@ -29251,7 +29254,8 @@
       "botItemNext": "Next item",
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
-      "editorNavigateForward": "Navigate forward"
+      "editorNavigateForward": "Navigate forward",
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
     },
     "group": {
       "global": "Global",
