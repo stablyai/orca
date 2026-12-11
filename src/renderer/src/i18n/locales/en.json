@@ -1806,6 +1806,10 @@
       "iconPickErrors": {
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
+      },
+      "convertToGit": {
+        "failed": "Couldn't open this project as Git. Check that its folder is the top folder of a Git repository and that its host is reachable.",
+        "action": "Open as Git repository"
       }
     },
     "bots": {
