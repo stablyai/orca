@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { projectPluginWorkspaceTabs, type PluginTabRow } from './plugin-workspace-tabs'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -124,11 +125,15 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
   context: Context | null,
-  terminals: readonly PluginWorkspaceTerminal[]
+  terminals: readonly PluginWorkspaceTerminal[],
+  tabRows?: readonly PluginTabRow[]
 ): PluginWorkspaceContext {
   if (!context) {
     return null
   }
+  const listed = terminals
+    .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
+    .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
   const workspaceId = pluginListedWorkspaceId({
     id: context.worktreeId,
     identityKey: context.identityKey
@@ -140,10 +145,8 @@ export function projectPluginWorkspaceContext(
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH
     ),
     displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
-    terminals: terminals
-      .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
-      .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+    terminals: listed.map(({ id, title }) => (title ? { id, title } : { id })),
+    ...(tabRows ? { tabs: projectPluginWorkspaceTabs(tabRows, listed) } : {})
   }
 }
 

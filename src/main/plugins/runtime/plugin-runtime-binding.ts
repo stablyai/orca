@@ -26,6 +26,12 @@ import {
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
+import {
+  readPluginWorkspaceTabRows,
+  type PluginTabSessionSource,
+  type PluginTabSnapshotSource
+} from '../workers/host-api/plugin-workspace-tabs'
+import { worktreeIdsEqual } from '../../../shared/worktree/id'
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
@@ -35,9 +41,21 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  | 'listAgentStatuses'
+  | 'listAgentTaskTitles'
+  | 'callRuntime'
+  | 'readWorkspaceTabRows'
+  | 'onWorkspaceTabsChanged'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
+  /** The tab lists the runtime already holds; absent where it tracks none. */
+  mobileSessionTabsByWorktree?: { get(worktreeId: string): PluginTabSnapshotSource | undefined }
+  readRemoteLayoutWorkspace?(
+    environmentId: string,
+    worktreeId: string
+  ): PluginTabSnapshotSource | undefined
+  readStoredWorkspaceSession?(hostId?: string): PluginTabSessionSource | undefined
+  onWorkspaceTabsChanged?(listener: (worktreeId: string | null) => void): () => void
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -89,7 +107,26 @@ export function pluginRuntimeDelegate(
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
-    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
+    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey()),
+    ...(runtime.mobileSessionTabsByWorktree
+      ? {
+          readWorkspaceTabRows: (worktreeId: string) =>
+            readPluginWorkspaceTabRows(worktreeId, {
+              hostId: runtime.readStoredWorkspaceSession?.()?.activeWorkspaceExecutionHostId,
+              // Keyed reads only: listing tabs would refresh every PTY provider.
+              localSnapshot: (id) => runtime.mobileSessionTabsByWorktree?.get(id),
+              remoteSnapshot: (environmentId, id) =>
+                runtime.readRemoteLayoutWorkspace?.(environmentId, id),
+              session: (hostId) => runtime.readStoredWorkspaceSession?.(hostId)
+            })
+        }
+      : {}),
+    ...(runtime.onWorkspaceTabsChanged
+      ? {
+          onWorkspaceTabsChanged: (listener) =>
+            runtime.onWorkspaceTabsChanged?.(listener) ?? (() => {})
+        }
+      : {})
   }
 }
 
@@ -226,8 +263,9 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const tabRows = context ? delegate.readWorkspaceTabRows?.(context.worktreeId) : undefined
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
+    change: { context: projectPluginWorkspaceContext(context, terminals, tabRows) },
     worktreeId: context?.worktreeId ?? null
   }
 }
@@ -246,6 +284,7 @@ export function watchPluginWorkspaceContext(input: {
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
+  let focusedWorktreeId: string | null = null
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
@@ -253,6 +292,7 @@ export function watchPluginWorkspaceContext(input: {
       return
     }
     const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    focusedWorktreeId = worktreeId
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature
@@ -264,14 +304,27 @@ export function watchPluginWorkspaceContext(input: {
   }
   const stopSession = input.onSessionWritten(schedule)
   // A folder workspace rename reaches the context through the catalog, not the session.
+  // A paired server's tab layout reaches the context through its recorded snapshot.
   const stopCatalog = input.onStateWritten((domains) => {
-    if (savedWorkspaceCatalog(domains)) {
+    if (savedWorkspaceCatalog(domains) || domains?.includes('remoteLayoutSnapshots')) {
       schedule()
     }
   })
+  // Tab order, titles and membership change in the tab list, which no session write may follow.
+  const stopTabs =
+    input.delegate.onWorkspaceTabsChanged?.((worktreeId) => {
+      if (
+        worktreeId === null ||
+        focusedWorktreeId === null ||
+        worktreeIdsEqual(worktreeId, focusedWorktreeId)
+      ) {
+        schedule()
+      }
+    }) ?? (() => {})
   return () => {
     stopSession()
     stopCatalog()
+    stopTabs()
     if (timer) {
       clearTimeout(timer)
     }

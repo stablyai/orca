@@ -17,6 +17,7 @@ import {
   type PluginAgentStatusRow,
   type PluginListedTerminal
 } from './plugin-workspace-projection'
+import type { PluginTabRow } from './plugin-workspace-tabs'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
@@ -43,6 +44,11 @@ export type PluginRuntimeDelegate = {
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
+  /** A workspace's tabs in the desktop strip's order, from tab lists already held: it never
+   *  refreshes PTYs or asks a host. Undefined when none is known; absent where no runtime tracks tabs. */
+  readWorkspaceTabRows?(worktreeId: string): PluginTabRow[] | undefined
+  /** Called when a workspace's tab list may have changed; null means any workspace. */
+  onWorkspaceTabsChanged?(listener: (worktreeId: string | null) => void): () => void
   /** The hook server's agent rows; absent where no hook server runs. */
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
@@ -101,6 +107,7 @@ export function bindPluginHostServices(input: {
       )
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
     },
+    readWorkspaceTabRows: (worktreeId) => delegate.readWorkspaceTabRows?.(worktreeId),
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {
       try {
