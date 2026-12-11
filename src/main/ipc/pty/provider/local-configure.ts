@@ -29,7 +29,6 @@ import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
 import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -186,7 +185,7 @@ export function configureLocalPtyProvider(args: {
       if (!isCurrentPtyExit({ id, incarnationId })) {
         return
       }
-      const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
+      const viewShown = visibleRendererPtys.has(id)
       // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
       args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })

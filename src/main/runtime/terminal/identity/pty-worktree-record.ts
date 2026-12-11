@@ -15,7 +15,6 @@ import { maxTimestamp } from '../../workspaces/process-listing/runtime-worktree-
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import {
@@ -36,9 +35,8 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     const prior = mainPaneRecordFacts(pty)
     this.terminalIdentity.setPtyConnected(pty, connected)
     pty.disconnectedAt = connected ? null : (pty.disconnectedAt ?? Date.now())
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      noteMainPaneRecordChange(this, prior, pty)
-    }
+
+    noteMainPaneRecordChange(this, prior, pty)
   }
 
   protected abstract nextTitleObservationSequence(): number
@@ -79,10 +77,10 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     > = {}
   ): RuntimePtyWorktreeRecord {
     // Switch point: main's layout is the one answer to a terminal's pane, so no claim is copied.
-    const prior = ORCA_LAYOUT_OWNER_IS_MAIN ? mainPaneRecordFacts(this.ptysById.get(ptyId)) : null
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      state = withoutPaneClaim(state)
-    }
+    const prior = mainPaneRecordFacts(this.ptysById.get(ptyId))
+
+    state = withoutPaneClaim(state)
+
     worktreeId = filedWorkspaceOf(ptyId, worktreeId) ?? worktreeId
     let pty = this.ptysById.get(ptyId)
     const previousTitle = pty?.title
@@ -107,17 +105,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         runtimeSessionOwned: state.runtimeSessionOwned ?? false,
         isWsl: state.isWsl ?? null,
         wslDistro,
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN
-          ? {}
-          : {
-              tabId: state.tabId ?? null,
-              paneKey: state.paneKey ?? null,
-              // Graph silence cannot contradict a never-observed claim, especially headless; the next statement decides.
-              surfaceRecordedAtGraphSequence: Math.max(
-                this.graphSequence,
-                state.surfaceRecordedAtGraphSequence ?? this.graphSequence
-              )
-            }),
+
         ...(state.spawnPaneKey ? { spawnPaneKey: state.spawnPaneKey } : {}),
         launchConfig: null,
         launchToken: null,
@@ -182,10 +170,9 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       }
       // A reused id's new process must not settle exit waits with the old process's code.
       if (state.incarnationId && state.incarnationId !== pty.incarnationId) {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          pty.lastExitCode = null
-          pty.lastExitCause = null
-        }
+        pty.lastExitCode = null
+        pty.lastExitCause = null
+
         if (pty.incarnationId) {
           this.invalidatePtyIncarnationHandle(ptyId)
           this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')

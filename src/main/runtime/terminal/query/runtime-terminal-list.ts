@@ -6,7 +6,6 @@ import type {
   RuntimeTerminalSummary
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtyControllerInventory } from '../lifecycle/runtime-pty-controller-contract'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type {
@@ -149,7 +148,7 @@ export class RuntimeTerminalList {
         if (
           !leaf.ptyId &&
           liveWorktreeIds.has(leaf.worktreeId) &&
-          !(ORCA_LAYOUT_OWNER_IS_MAIN && this.deps.listsEveryPane?.(leaf.worktreeId)) &&
+          !this.deps.listsEveryPane?.(leaf.worktreeId) &&
           !this.deps.isSleptAgentLeaf(leaf)
         ) {
           continue

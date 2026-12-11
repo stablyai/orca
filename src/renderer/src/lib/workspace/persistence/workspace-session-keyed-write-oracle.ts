@@ -7,7 +7,6 @@ import {
   diffJsonValues,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
@@ -139,9 +138,7 @@ export function verifyKeyedSessionWriteOracle(
     return
   }
   const rawPatch = buildWorkspaceSessionPatch(state, fields)
-  const patch = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? withoutSecondaryDiscardedPatchFields(rawPatch)
-    : rawPatch
+  const patch = withoutSecondaryDiscardedPatchFields(rawPatch)
   const slices = splitWorkspaceSessionForWrite(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mirrors patchWorkspaceSessionByHost which passes a partial patch to splitWorkspaceSessionForWrite in 'patch' mode.
     patch as WorkspaceSessionState,
@@ -159,36 +156,35 @@ export function verifyKeyedSessionWriteOracle(
   const expectedByHost: Record<string, WorkspaceSessionEntriesPatch> = {}
   const localSlice: WorkspaceSessionPatch = slices[LOCAL_EXECUTION_HOST_ID] ?? patch
   const localDiff = acknowledged.diff(LOCAL_EXECUTION_HOST_ID, localSlice)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    completeSecondarySelectionFields(localDiff.patch, state)
-    // Switch-on keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
-    if (!Object.hasOwn(actualByHost, LOCAL_EXECUTION_HOST_ID)) {
-      const patchRecord: Readonly<Record<string, unknown>> = patch
-      for (const [field, value] of Object.entries(localDiff.patch.fields)) {
-        const rawValue = patchRecord[field]
-        const prevLocal = acknowledged.acknowledgedField(LOCAL_EXECUTION_HOST_ID, field)
-        if (
-          isEmptyPlainRecord(value) &&
-          isPlainRecord(rawValue) &&
-          Object.keys(rawValue).length > 0 &&
-          (prevLocal === undefined || isEmptyPlainRecord(prevLocal))
-        ) {
-          Reflect.deleteProperty(localDiff.patch.fields, field)
-        }
+
+  completeSecondarySelectionFields(localDiff.patch, state)
+  // Switch-on keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
+  if (!Object.hasOwn(actualByHost, LOCAL_EXECUTION_HOST_ID)) {
+    const patchRecord: Readonly<Record<string, unknown>> = patch
+    for (const [field, value] of Object.entries(localDiff.patch.fields)) {
+      const rawValue = patchRecord[field]
+      const prevLocal = acknowledged.acknowledgedField(LOCAL_EXECUTION_HOST_ID, field)
+      if (
+        isEmptyPlainRecord(value) &&
+        isPlainRecord(rawValue) &&
+        Object.keys(rawValue).length > 0 &&
+        (prevLocal === undefined || isEmptyPlainRecord(prevLocal))
+      ) {
+        Reflect.deleteProperty(localDiff.patch.fields, field)
       }
     }
   }
+
   if (!isEmptyEntriesPatch(localDiff.patch)) {
     expectedByHost[LOCAL_EXECUTION_HOST_ID] = localDiff.patch
   }
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
-    const adjusted = ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice
+    const adjusted = withoutNonLocalMainOwnedGlobals(slice)
     const hostDiff = acknowledged.diff(hostId, adjusted)
     if (isEmptyEntriesPatch(hostDiff.patch)) {
       continue
     }
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       !Object.hasOwn(actualByHost, hostId) &&
       (independentSecondaryMaySkipHost(hostId) || isPureClientPartitionFrozenHost(hostId))
     ) {

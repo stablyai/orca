@@ -133,7 +133,6 @@ import {
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { listRemoteRuntimeSessionTabsAfterCurrentInFlight } from '@/runtime/web-session-tabs-sync/inventory/remote-runtime-session-tabs-inflight'
 import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
@@ -391,9 +390,6 @@ export function createRemoteRuntimePtyTransport(
   let sleptWakeHandle: string | null = null
   // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
   const clearUserWake = (): void => {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     userWakeRequested = false
     resubscribeWokeForUse = false
     sleptWakeHandle = null
@@ -455,10 +451,7 @@ export function createRemoteRuntimePtyTransport(
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
     // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
-    ) {
+    if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
       clearUserWake()
     }
     if (recovery.currentPhase === 'disposed') {
@@ -1143,7 +1136,7 @@ export function createRemoteRuntimePtyTransport(
         return finishBoundedWait()
       }
       const request = nextRequest
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && request === 'activate' && userWakeRequested) {
+      if (request === 'activate' && userWakeRequested) {
         resubscribeWokeForUse = true
       }
       try {
@@ -1169,7 +1162,7 @@ export function createRemoteRuntimePtyTransport(
               await activateHostSessionSurface(
                 hostTabId,
                 worktree,
-                ORCA_LAYOUT_OWNER_IS_MAIN && userWakeRequested ? 'user' : 'automatic',
+                userWakeRequested ? 'user' : 'automatic',
                 requestRemainingMs
               )
         lastRequestError = null
@@ -1319,11 +1312,7 @@ export function createRemoteRuntimePtyTransport(
     // The host's sleep record is what lets held keys follow into the new terminal; read before and after the
     // wait, since another client can commit the sleep while this open is still waiting.
     const hostSleptPaneTerminal = (): boolean =>
-      Boolean(
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
-        paneHandle &&
-        isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle)
-      )
+      Boolean(paneHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle))
     const sleptBeforeWait = hostSleptPaneTerminal()
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
@@ -1394,19 +1383,18 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     const keysFollowWake = Boolean(
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       paneHandle &&
       hostHandle !== paneHandle &&
       (sleptBeforeWait || hostSleptPaneTerminal()) &&
       keepsTypingThroughWake()
     )
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && paneHandle && keysFollowWake) {
+    if (paneHandle && keysFollowWake) {
       // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
       recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      clearUserWake()
-    }
+
+    clearUserWake()
+
     handle = hostHandle
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
@@ -2082,7 +2070,6 @@ export function createRemoteRuntimePtyTransport(
 
   function requestUserWake(): void {
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       destroyed ||
       terminalEnded ||
       recovery.currentPhase === 'idle' ||
@@ -2712,23 +2699,16 @@ export function createRemoteRuntimePtyTransport(
         nextIncarnationId !== null &&
         authoritativePtyIncarnationId !== nextIncarnationId)
     // A newly learned stamp is not evidence that held typing belongs to another process.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      changed &&
-      wokeForUse &&
-      handle &&
-      handle === sleptWakeHandle &&
-      keepsTypingThroughWake()
-    ) {
+    if (changed && wokeForUse && handle && handle === sleptWakeHandle && keepsTypingThroughWake()) {
       heldInputRelease = null
       inputJournal.discard()
       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
     } else if (changed) {
       discardPendingInput()
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      clearUserWake()
-    }
+
+    clearUserWake()
+
     unregisterShutdownHandlers(replacedPtyId)
     handle = nextHandle
     remotePtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
@@ -2995,9 +2975,9 @@ export function createRemoteRuntimePtyTransport(
       if (nextHandle !== previousHandle) {
         rebindRemoteTerminalHandle(nextHandle, null, remotePtyId, wokeForUse)
       }
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        clearUserWake()
-      }
+
+      clearUserWake()
+
       clearPublishedHandleWait()
       await subscribeToHandle(
         recoveryEpoch,
@@ -3332,9 +3312,9 @@ export function createRemoteRuntimePtyTransport(
             recordSameHandleEndReuse(subscribedHandle)
           }
           subscriptionAttached = true
-          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-            forgetHostSleptTerminal(currentRuntimeEnvironmentId, subscribedHandle)
-          }
+
+          forgetHostSleptTerminal(currentRuntimeEnvironmentId, subscribedHandle)
+
           setAttachmentReady(true)
           connecting = false
           markRecoveryHealthy({
@@ -3692,10 +3672,7 @@ export function createRemoteRuntimePtyTransport(
       !options.sessionId && isFirstConnect && opts.keepTypeAheadForNewTerminal?.('connect') === true
     // Why: a slept pane the server names no terminal for still wakes into its own; typing goes to that terminal.
     const wake =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      !options.sessionId &&
-      opts.keepTypeAheadThroughWake?.() === true &&
-      keepsTypingThroughWake()
+      !options.sessionId && opts.keepTypeAheadThroughWake?.() === true && keepsTypingThroughWake()
     isFirstConnect = false
     const expected =
       newTerminal || wake
@@ -4214,9 +4191,9 @@ export function createRemoteRuntimePtyTransport(
     disconnect() {
       settleSignInConnectWait()
       bindExpectation = null
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        clearUserWake()
-      }
+
+      clearUserWake()
+
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4255,9 +4232,9 @@ export function createRemoteRuntimePtyTransport(
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
       bindExpectation = null
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        clearUserWake()
-      }
+
+      clearUserWake()
+
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4282,7 +4259,7 @@ export function createRemoteRuntimePtyTransport(
 
     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
     sendInput(data, inputKind): boolean {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && inputKind === 'driving') {
+      if (inputKind === 'driving') {
         requestUserWake()
       }
       if (releaseThenShouldHold(inputKind)) {
@@ -4303,7 +4280,7 @@ export function createRemoteRuntimePtyTransport(
     sendInputImmediate: (data: string): boolean => sendInputImmediateNow(data),
 
     sendInputAccepted(data, inputKind, options) {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && inputKind === 'driving') {
+      if (inputKind === 'driving') {
         requestUserWake()
       }
       if (releaseThenShouldHold(inputKind) && data) {

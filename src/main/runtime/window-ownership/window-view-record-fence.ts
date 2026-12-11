@@ -10,7 +10,6 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
@@ -117,7 +116,7 @@ export function mergeOwnedRecord<T>(
   if (!hasOwnedIncoming && (stored === undefined || (omitIfUnchangedPatch && !hasOwnedStored))) {
     return undefined
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && !hasOwnedIncoming && !hasOwnedStored && stored !== undefined) {
+  if (!hasOwnedIncoming && !hasOwnedStored && stored !== undefined) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every stored entry is foreign and preserved untouched, so identity avoids allocating an equal copy.
     return stored as Record<string, T>
   }
@@ -148,7 +147,7 @@ export function mergeOwnedWorkspaceMaps(
     incomingMap: Readonly<Record<string, unknown>> | undefined,
     isOwned: (key: string) => boolean
   ): void => {
-    if (requireOwn || !ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (requireOwn) {
       if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
         return
       }

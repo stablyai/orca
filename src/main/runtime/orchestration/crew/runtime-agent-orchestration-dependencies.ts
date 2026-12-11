@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { captureMainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import { captureOrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import {
@@ -74,9 +73,7 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
           }
         : {}),
       captureTerminalCandidates: () => {
-        const ptysForPane = ORCA_LAYOUT_OWNER_IS_MAIN
-          ? captureMainSurfacesPtysForPane(this)
-          : (pane: string) => this.terminalIdentity.paneCandidates.ptysForPane(pane)
+        const ptysForPane = captureMainSurfacesPtysForPane(this)
         return captureOrchestrationTerminalCandidates({
           leaves: this.leaves,
           ptys: this.ptysById,
@@ -84,11 +81,7 @@ export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends Orca
           leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
           capturePaneOf: () => this.captureTerminalPaneReader(),
           ptysForPane,
-          ...(ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {}
-            : {
-                paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty)
-              }),
+
           makePaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
           issueLeaf: (leaf) => this.issueHandle(leaf),
           issuePty: (pty) => this.issuePtyHandle(pty)

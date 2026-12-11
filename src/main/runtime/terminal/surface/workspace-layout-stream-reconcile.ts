@@ -5,7 +5,6 @@ import type * as PaneStartStatuses from './pane-start-statuses'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
@@ -75,7 +74,7 @@ export function reconcileWorkspaceLayoutStream(args: {
     changedKeys: projected.changedKeys
   })
   // Switch point: a window-owned build sends each workspace whole, one frame each.
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !epoch) {
+  if (!epoch) {
     for (const key of removed) {
       deliverLocal({ type: 'removed', key, seq: nextSeq() })
     }

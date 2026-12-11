@@ -57,7 +57,6 @@ import {
   withoutTeammateViewSlices
 } from './workspace-session-view-routing'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 import {
   completeSecondarySelectionFields,
@@ -87,11 +86,9 @@ export type HostSessionRouting = {
 
 export function buildHostSessionRouting(
   state: HostPersistenceState,
-  debounced = false
+  _debounced = false
 ): HostSessionRouting {
-  return ORCA_LAYOUT_OWNER_IS_MAIN || debounced
-    ? memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
-    : buildHostSessionRoutingFresh(state)
+  return memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
 }
 
 export function buildHostIdByWorktreeId(state: HostPersistenceState): HostIdByWorktreeId {
@@ -137,13 +134,8 @@ export function patchWorkspaceSessionByHost(
   acknowledged?: AcknowledgedWorkspaceSessionEntries,
   inputs: readonly SessionRelevantField[] = []
 ): { localWrite: Promise<void>; written: Promise<SessionWriteOutcome | void> } {
-  const patch = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? withoutSecondaryDiscardedPatchFields(rawPatch)
-    : rawPatch
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    isNoopMainOwnedWholePatch(patch, state, Boolean(acknowledged && api.patchEntries))
-  ) {
+  const patch = withoutSecondaryDiscardedPatchFields(rawPatch)
+  if (isNoopMainOwnedWholePatch(patch, state, Boolean(acknowledged && api.patchEntries))) {
     return { localWrite: Promise.resolve(), written: Promise.resolve(undefined) }
   }
   const afterProbe = afterDesktopRelayProbe(api, patch, () =>
@@ -157,13 +149,11 @@ export function patchWorkspaceSessionByHost(
     splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
   )
   const rawRouted = routedSessionHostIds(state, slices)
-  const routed = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new Set([...rawRouted].filter((hostId) => !isSkippedMainOwnedPartition(hostId)))
-    : rawRouted
+  const routed = new Set([...rawRouted].filter((hostId) => !isSkippedMainOwnedPartition(hostId)))
   acknowledged?.retainHosts(routed)
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    settleWindowLayoutCopies(patch, slices, routed)
-  }
+
+  settleWindowLayoutCopies(patch, slices, routed)
+
   const { relayPlan, settleAcknowledgement } = planAcknowledgedHostPatch(
     api,
     slices,
@@ -181,15 +171,13 @@ export function patchWorkspaceSessionByHost(
     LOCAL_EXECUTION_HOST_ID,
     acknowledged,
     carriedLocal,
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (diffPatch) => completeSecondarySelectionFields(diffPatch, state)
-      : undefined
+    (diffPatch) => completeSecondarySelectionFields(diffPatch, state)
   )
   const localWrite = localSlice.then(() => {})
   const hostWrites = nonLocalHostSessionEntries(slices).map(([hostId, slice]) =>
     patchHostSlice(
       api,
-      ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice,
+      withoutNonLocalMainOwnedGlobals(slice),
       hostId,
       acknowledged,
       relayPlan?.carried.get(hostId)
@@ -236,14 +224,12 @@ export function buildWorkspaceSessionHostSnapshots(
   const snapshots: WorkspaceSessionHostSnapshot[] = [
     { state: slices[LOCAL_EXECUTION_HOST_ID] ?? payload },
     ...nonLocalHostSessionEntries(slices).map(([hostId, hostState]) => ({
-      state: ORCA_LAYOUT_OWNER_IS_MAIN
-        ? withoutNonLocalMainOwnedSnapshotGlobals(hostState)
-        : hostState,
+      state: withoutNonLocalMainOwnedSnapshotGlobals(hostState),
       hostId
     }))
   ]
   return {
     desktopRelays,
-    snapshots: ORCA_LAYOUT_OWNER_IS_MAIN ? snapshots.map(withMainOwnedView) : snapshots
+    snapshots: snapshots.map(withMainOwnedView)
   }
 }

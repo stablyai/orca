@@ -3,7 +3,6 @@ import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combine
 import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
@@ -37,13 +36,9 @@ export function applyRemoveWorktreeSuccessState(
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)
     const currentWorktreesByRepo = selectWorktreesByRepo(s)
-    let nextWorktreesByRepo = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? currentWorktreesByRepo
-      : { ...currentWorktreesByRepo }
+    let nextWorktreesByRepo = currentWorktreesByRepo
     for (const [repoId, list] of Object.entries(currentWorktreesByRepo)) {
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-        nextWorktreesByRepo[repoId] = list.filter((w) => w.id !== worktreeId)
-      } else if (list.some((w) => w.id === worktreeId)) {
+      if (list.some((w) => w.id === worktreeId)) {
         if (nextWorktreesByRepo === currentWorktreesByRepo) {
           nextWorktreesByRepo = { ...currentWorktreesByRepo }
         }

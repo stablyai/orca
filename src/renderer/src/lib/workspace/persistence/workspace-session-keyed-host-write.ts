@@ -5,7 +5,6 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { withoutRedundantGlobalFields } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
 import { contestedPartitionHosts } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
@@ -28,7 +27,6 @@ import type {
   WorkspaceSessionFieldEntries
 } from './workspace-session-acknowledged-entries'
 import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   hasWindowLayoutCopy,
@@ -134,12 +132,11 @@ export function patchWorkspaceSessionEntriesByHost(
   const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
   const hostIds = acknowledged.settledHosts(routing, fields)
   if (!hostIds) {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const built = build()
-      if (built && onlySkippedMainOwnedHosts(built, state, hostIdByWorktreeId)) {
-        return Promise.resolve(undefined)
-      }
+    const built = build()
+    if (built && onlySkippedMainOwnedHosts(built, state, hostIdByWorktreeId)) {
+      return Promise.resolve(undefined)
     }
+
     return declineKeyedWrite()
   }
   const built = build()
@@ -213,21 +210,14 @@ export function patchWorkspaceSessionEntriesByHost(
 
   // Under main-owned layout, `local` carries global focus/history/close-intent fields once (matching
   // `withoutNonLocalMainOwnedGlobals` in the whole path). Switch-off never enters keyed globals.
-  const nonLocalGlobals: WorkspaceSessionPatch | undefined =
-    hasGlobals && !ORCA_LAYOUT_OWNER_IS_MAIN
-      ? withoutRedundantGlobalFields(globalFields!, globalFields!)
-      : undefined
+  const nonLocalGlobals: WorkspaceSessionPatch | undefined = undefined
 
   // Switch-on skips untouched partitions entirely; switch-off preserves empty saves for unchanged-save handling.
-  const targetHosts: ExecutionHostId[] = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? [...touchedHosts]
-    : hasGlobals && entriesByHost.size === 0 && removalsByHost.size === 0
-      ? [LOCAL_EXECUTION_HOST_ID]
-      : [...hostIds]
+  const targetHosts: ExecutionHostId[] = [...touchedHosts]
 
   const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
   for (const hostId of targetHosts) {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
+    if (mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
       return declineKeyedWrite()
     }
     const hostGlobals =
@@ -245,7 +235,7 @@ export function patchWorkspaceSessionEntriesByHost(
     if (!diff) {
       return declineKeyedWrite()
     }
-    if (hostId === LOCAL_EXECUTION_HOST_ID && ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
       completeSecondarySelectionFields(diff.patch, state)
     }
     diffs.push([hostId, diff])
@@ -263,33 +253,25 @@ export function patchWorkspaceSessionEntriesByHost(
   }
   const prepared: PreparedKeyedWrite[] = []
   for (const [hostId, diff] of diffs) {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      if (isEmptyEntriesPatch(diff.patch)) {
-        diff.acknowledge()
-        continue
-      }
-      const mapped = keyedEntriesWithMainOwnedView(hostId, diff.patch, {
-        hasResentKeys: diff.hasResentKeys
-      })
-      if (!mapped) {
-        return declineKeyedWrite()
-      }
-      if (isEmptyEntriesPatch(mapped.patch) && !mapped.view) {
-        diff.acknowledge()
-        continue
-      }
-      prepared.push({
-        hostId,
-        diff: { ...diff, patch: mapped.patch },
-        view: mapped.view,
-        hadChanges: !isEmptyEntriesPatch(diff.patch) || Boolean(mapped.view)
-      })
+    if (isEmptyEntriesPatch(diff.patch)) {
+      diff.acknowledge()
+      continue
+    }
+    const mapped = keyedEntriesWithMainOwnedView(hostId, diff.patch, {
+      hasResentKeys: diff.hasResentKeys
+    })
+    if (!mapped) {
+      return declineKeyedWrite()
+    }
+    if (isEmptyEntriesPatch(mapped.patch) && !mapped.view) {
+      diff.acknowledge()
       continue
     }
     prepared.push({
       hostId,
-      diff,
-      hadChanges: !isEmptyEntriesPatch(diff.patch)
+      diff: { ...diff, patch: mapped.patch },
+      view: mapped.view,
+      hadChanges: !isEmptyEntriesPatch(diff.patch) || Boolean(mapped.view)
     })
   }
   if (prepared.length === 0) {

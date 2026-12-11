@@ -1,6 +1,5 @@
 // Project main-owned panes from layout, including older builds' spilled local tabs; paired-server workspaces remain window-mirrored (#18202).
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
@@ -81,18 +80,16 @@ export class TerminalSurfaceIndex {
   /** Worktree id → partition index in `projectedFrom`, so untouched entries read current desktopView/facts. */
   private projectedPartitionByWorktree = new Map<string, number>()
   private routesStale = true
-  private readonly workspaceSurfaces = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new WorkspaceSurfaceCache()
-    : null
+  private readonly workspaceSurfaces = new WorkspaceSurfaceCache()
   /** The per-workspace shares and key/tab ownership indexes `current` was assembled from. */
   private incremental: IncrementalSurfaceState | null = null
-  private readonly revisions = ORCA_LAYOUT_OWNER_IS_MAIN ? new SurfaceRevisionLog() : null
+  private readonly revisions = new SurfaceRevisionLog()
 
   constructor(private readonly deps: TerminalSurfaceIndexDeps) {}
 
   /** Follows each layout operation's end, which also keeps the projection's partitions cached. */
   start(): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.stopWatching) {
+    if (this.stopWatching) {
       return
     }
     const { stop, hasStateWatcher } = startSurfaceWatchers(this.deps, () =>
@@ -135,9 +132,6 @@ export class TerminalSurfaceIndex {
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */
   surfaces(): MainTerminalSurfaces {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return { tabs: [], leaves: [], worktreeIds: new Set(), paneFacts: new Map() }
-    }
     const hostIds = this.deps.hostIds()
     const loaded = hostIds.map((hostId) => this.deps.reads()?.readPartition(hostId) ?? null)
     const result = this.computeSurfaces(hostIds, loaded)
@@ -193,7 +187,6 @@ export class TerminalSurfaceIndex {
       return this.current
     }
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       this.workspaceSurfaces &&
       this.current &&
       this.incremental &&
@@ -286,7 +279,7 @@ export class TerminalSurfaceIndex {
 
   /** Any tab main's last owned projection holds, named by tab id or published session row id. */
   ownedTabOf(worktreeId: string, tabId: string): LayoutTab | null {
-    const ws = ORCA_LAYOUT_OWNER_IS_MAIN ? this.lastOwnedProjectionOf(worktreeId)?.workspace : null
+    const ws = this.lastOwnedProjectionOf(worktreeId)?.workspace
     return ws ? (resolveSessionTabRow(ws, tabId)?.tab ?? null) : null
   }
 
@@ -296,7 +289,7 @@ export class TerminalSurfaceIndex {
     reported?: ReportedWorkspaceView,
     shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
   ): ProjectedSessionTabs | null {
-    const found = ORCA_LAYOUT_OWNER_IS_MAIN ? this.lastOwnedProjectionOf(worktreeId) : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found
       ? projectSessionTabs(
           found.key,
@@ -312,7 +305,7 @@ export class TerminalSurfaceIndex {
 
   /** What main's rows for the workspace are projected from (lastSessionTabsOf), as identities: equal inputs project equal rows. */
   rowInputsOf(worktreeId: string): unknown[] | null {
-    const found = ORCA_LAYOUT_OWNER_IS_MAIN ? this.lastOwnedProjectionOf(worktreeId) : undefined
+    const found = this.lastOwnedProjectionOf(worktreeId)
     return found ? sessionRowInputs(found, this.deps.generatedTitlesEnabled()) : null
   }
 

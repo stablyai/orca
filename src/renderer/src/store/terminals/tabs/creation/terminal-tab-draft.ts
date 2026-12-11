@@ -8,7 +8,6 @@ import { getNextTerminalOrdinal } from '../../../../../../shared/workspace-layou
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getOrphanTerminalIds } from '../../retirement/terminal-orphan-cleanup'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { newGroupSplitIn } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
@@ -101,9 +100,9 @@ export function buildTerminalTabDraft(
     ...(options?.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})
   }
   // Switch point: a tab main already made is drawn with main's creation facts.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    tab = withMainTerminalFacts(tab)
-  }
+
+  tab = withMainTerminalFacts(tab)
+
   return { tab, initialLeafId, orphanTerminalIds, existing, folder, facts }
 }
 
@@ -149,13 +148,6 @@ export function resolveAnchoredTabOrder(
   const rawUnifiedTabs = existingTerminalTab
     ? existingUnifiedTabs
     : [...existingUnifiedTabs, unifiedTab]
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      nextGroupOrder: dedupeTabOrder([...cleanedGroupOrder, unifiedTab.id]),
-      nextUnifiedTabs: rawUnifiedTabs,
-      resolvedAnchorId: undefined
-    }
-  }
   const anchor = requestedAfterTabId
     ? existingUnifiedTabs.find(
         (entry) =>

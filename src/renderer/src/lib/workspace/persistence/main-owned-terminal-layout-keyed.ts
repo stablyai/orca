@@ -1,6 +1,5 @@
 import type { AppState } from '../../../store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { pruneTerminalLayoutScrollbackForTab } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { ownWorkspaceEntries, ownWorkspaceValues } from '../ownership/own-workspace-entries'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
@@ -124,7 +123,7 @@ export function projectPtyIdsByTabIdForSession(
   prevProjected: AppState['ptyIdsByTabId'] | null,
   nextSource: AppState['ptyIdsByTabId']
 ): AppState['ptyIdsByTabId'] {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !prevSource || !prevProjected) {
+  if (!prevSource || !prevProjected) {
     return nextSource
   }
   if (nextSource === prevSource) {
@@ -151,7 +150,7 @@ export function projectLastKnownRelayPtyIdForSession(
   nextTabs: AppState['tabsByWorktree'],
   nextPtyIds: AppState['ptyIdsByTabId']
 ): AppState['lastKnownRelayPtyIdByTabId'] {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !prevSource || !prevProjected || !prevTabs) {
+  if (!prevSource || !prevProjected || !prevTabs) {
     return nextSource
   }
   if (nextSource === prevSource) {

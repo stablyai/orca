@@ -8,11 +8,9 @@ import {
 } from '../runtime/window-ownership/window-view-record-fence'
 import type { Store } from '../persistence/loading-store/store'
 import {
-  captureLegacyRelayBaseline,
   legacyRelayAdoptionBatch,
   type LegacyRelayBaseline
 } from '../persistence/desktop-relay-legacy-adoption'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -155,9 +153,7 @@ export function registerDesktopRelayHandlers(
   ownership?: DesktopRelayOwnershipGate
 ): (hostIds: readonly ExecutionHostId[]) => DesktopRelayHostApply {
   // Main-owned layout never applies the window's relay ids by ownership, so nothing is adopted there.
-  const legacyBaseline: LegacyRelayBaseline = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new Map()
-    : captureLegacyRelayBaseline(store)
+  const legacyBaseline: LegacyRelayBaseline = new Map()
   // One apply batch: legacy adoption indexes rows at most once.
   const relayApplier = (hostIds: readonly ExecutionHostId[]): DesktopRelayHostApply => {
     const adoptionFor = legacyRelayAdoptionBatch(store, legacyBaseline, hostIds)
