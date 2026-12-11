@@ -260,6 +260,9 @@ export class ToolRelayFronts {
     watched.served = served
     served.then(
       () => {
+        if (this.closed || this.watched.get(client) !== watched) {
+          return
+        }
         watched.retryMs = SERVE_RETRY_MIN_MS
         clearTimeout(watched.retry ?? undefined)
         watched.retry = null
@@ -268,7 +271,12 @@ export class ToolRelayFronts {
         // A failed serve is asked again by the next launch or hello, and meanwhile a few times on
         // its own (backing off), so agents kept under an older daemon start needn't wait for one.
         // A serve a newer one replaced leaves the newer one's state alone.
-        if (watched.served !== served || watched.servedConnection !== watched.connection) {
+        if (
+          this.closed ||
+          this.watched.get(client) !== watched ||
+          watched.served !== served ||
+          watched.servedConnection !== watched.connection
+        ) {
           return
         }
         watched.servedConnection = null
@@ -281,6 +289,7 @@ export class ToolRelayFronts {
           watched.retry = null
           // A daemon start that's gone stops here; its next hello serves again.
           if (
+            !this.closed &&
             this.watched.get(client) === watched &&
             watched.connection === connection &&
             client.isConnected()
