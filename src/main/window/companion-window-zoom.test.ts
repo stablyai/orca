@@ -27,13 +27,15 @@ vi.mock('electron', async () => {
     loadFile = vi.fn(async () => {})
     loadURL = vi.fn(async () => {})
     setTitle = vi.fn()
+    setTitleBarOverlay = vi.fn()
   }
   const fakeIpcMain = new EventEmitter()
+  const fakeNativeTheme = Object.assign(new EventEmitter(), { shouldUseDarkColors: false })
   return {
     app: { isPackaged: true, on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
     BrowserWindow: FakeBrowserWindow,
     ipcMain: fakeIpcMain,
-    nativeTheme: { shouldUseDarkColors: false },
+    nativeTheme: fakeNativeTheme,
     powerMonitor: { on: vi.fn(), off: vi.fn() }
   }
 })
