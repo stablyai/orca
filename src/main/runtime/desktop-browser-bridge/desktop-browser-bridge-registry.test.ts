@@ -106,30 +106,46 @@ describe('desktop browser bridge host files', () => {
       { method: 'browser.download', params: { selector: '#dl' }, downloadPath: savePath },
       { timeoutMs: 5_000 }
     )
+    // Prevent unhandled rejections if an assertion below throws before settle().
+    forwarded.catch(() => {})
     const { requestId, params } = lastRequest()
     const transferId = String(params.transferId)
+    let settled = false
+    try {
+      await registry.writeDownload(desktop, {
+        attachmentId,
+        transferId,
+        offset: 0,
+        contentBase64: Buffer.from('incoming ').toString('base64'),
+        final: false
+      })
+      const staged = (await readdir(dir)).filter((name) => name.endsWith('.tmp'))
+      expect(staged).toHaveLength(1)
+      expect(await readFile(path.join(dir, staged[0]), 'utf8')).toBe('incoming ')
+      expect(await readFile(savePath, 'utf8')).toBe('previous')
 
-    await registry.writeDownload(desktop, {
-      attachmentId,
-      transferId,
-      offset: 0,
-      contentBase64: Buffer.from('incoming ').toString('base64'),
-      final: false
-    })
-    const staged = (await readdir(dir)).filter((name) => name.endsWith('.tmp'))
-    expect(staged).toHaveLength(1)
-    expect(await readFile(path.join(dir, staged[0]), 'utf8')).toBe('incoming ')
-    expect(await readFile(savePath, 'utf8')).toBe('previous')
-
-    expect(registry.abortDownload(desktop, { attachmentId, transferId })).toBe(true)
-    registry.settle(desktop, {
-      attachmentId,
-      requestId,
-      ok: false,
-      error: { code: 'browser_download_failed', message: 'canceled' }
-    })
-    await expect(forwarded).rejects.toThrow('canceled')
-    expect(await readdir(dir)).toEqual(['saved.bin'])
-    expect(await readFile(savePath, 'utf8')).toBe('previous')
+      expect(registry.abortDownload(desktop, { attachmentId, transferId })).toBe(true)
+      registry.settle(desktop, {
+        attachmentId,
+        requestId,
+        ok: false,
+        error: { code: 'browser_download_failed', message: 'canceled' }
+      })
+      settled = true
+      await expect(forwarded).rejects.toThrow('canceled')
+      expect(await readdir(dir)).toEqual(['saved.bin'])
+      expect(await readFile(savePath, 'utf8')).toBe('previous')
+    } finally {
+      if (!settled) {
+        registry.abortDownload(desktop, { attachmentId, transferId })
+        registry.settle(desktop, {
+          attachmentId,
+          requestId,
+          ok: false,
+          error: { code: 'browser_download_failed', message: 'cleanup' }
+        })
+        await forwarded.catch(() => {})
+      }
+    }
   })
 })

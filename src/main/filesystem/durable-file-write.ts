@@ -99,7 +99,7 @@ export type DurableFileStream = {
   write(chunk: Uint8Array): Promise<void>
   /** Fsync, close, and publish if `isCurrent` still holds; removes the temp file on every uncommitted path. */
   commit(isCurrent?: () => boolean | Promise<boolean>): Promise<boolean>
-  /** Close any open handle and remove the temp file; safe to call repeatedly. */
+  /** Close any open handle and best-effort remove the temp file; safe to call repeatedly. */
   abort(): Promise<void>
 }
 

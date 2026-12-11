@@ -31,6 +31,8 @@ type ExpectedDownload = {
 
 export class DesktopBrowserBridgeHostDownloads {
   private readonly downloads = new Map<string, ExpectedDownload>()
+  // Canceled transfers still closing their temp files still count toward the attachment cap.
+  private readonly draining = new Set<ExpectedDownload>()
 
   /** Forwards the command with a transfer id the desktop streams the file back under. */
   async forward(
@@ -40,6 +42,9 @@ export class DesktopBrowserBridgeHostDownloads {
   ): Promise<{ path: string }> {
     let waiting = 0
     for (const download of this.downloads.values()) {
+      waiting += download.attachmentId === attachmentId ? 1 : 0
+    }
+    for (const download of this.draining) {
       waiting += download.attachmentId === attachmentId ? 1 : 0
     }
     if (waiting >= MAX_DOWNLOADS_PER_ATTACHMENT) {
@@ -69,6 +74,11 @@ export class DesktopBrowserBridgeHostDownloads {
           code,
           `The download is still in progress and will be saved to ${savePath}.`
         )
+      }
+      // Do not block a timeout or user cancellation behind a stalled disk write.
+      if (code === 'browser_timeout' || code === 'browser_aborted') {
+        void this.cancel(transferId, download)
+        throw error
       }
       await this.cancel(transferId, download)
       if (code === 'browser_download_failed' && download.failure) {
@@ -200,7 +210,14 @@ export class DesktopBrowserBridgeHostDownloads {
   private cancel(transferId: string, download: ExpectedDownload): Promise<void> {
     download.canceled = true
     this.forget(transferId, download)
-    return this.serialize(download, () => this.cleanupStream(download))
+    this.draining.add(download)
+    return this.serialize(download, async () => {
+      try {
+        await this.cleanupStream(download)
+      } finally {
+        this.draining.delete(download)
+      }
+    })
   }
 
   // The waiting command still holds the record, so it can read why.
@@ -212,7 +229,12 @@ export class DesktopBrowserBridgeHostDownloads {
     download.failure = failure
     download.canceled = true
     this.forget(transferId, download)
-    await this.cleanupStream(download)
+    this.draining.add(download)
+    try {
+      await this.cleanupStream(download)
+    } finally {
+      this.draining.delete(download)
+    }
   }
 
   private async cleanupStream(download: ExpectedDownload): Promise<void> {
