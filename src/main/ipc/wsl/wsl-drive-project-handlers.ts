@@ -24,13 +24,15 @@ import {
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
+import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
   'wslDriveProject:alignLineEndings',
-  'wslDriveProject:mappedDrives'
+  'wslDriveProject:mappedDrives',
+  'wslDriveProject:ackRetiredNotices'
 ] as const
 
 export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRuntimeService): void {
@@ -72,6 +74,14 @@ function registerWindowsTargetHandlers(store: Store): void {
   ipcMain.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
     alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
   )
+  // Removes only the shown ids, so a repo main queued after the window read the list survives.
+  ipcMain.handle('wslDriveProject:ackRetiredNotices', (_event, repoIds: unknown) => {
+    const ids = Array.isArray(repoIds) ? repoIds.filter((id) => typeof id === 'string') : []
+    const update = withoutWslRuntimeRetiredNotices(store.getSettings(), ids)
+    if (update) {
+      store.updateSettings(update)
+    }
+  })
   // Never reads a drive: reading one mapped to a distro share would boot the distro.
   ipcMain.handle('wslDriveProject:mappedDrives', async (_event, letters: unknown) => {
     // The classifier's own answer first: it keeps another machine's share, saved answers keep only WSL.

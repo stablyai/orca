@@ -99,3 +99,19 @@ describe('the mapped-drives IPC', () => {
     expect(state.classify).toHaveBeenCalledWith(['D'])
   })
 })
+
+describe('acknowledging "runs on Windows" notices', () => {
+  it('removes only the acknowledged ids from what main holds now', () => {
+    let saved: readonly string[] = ['shown', 'queued-meanwhile']
+    const noticeStore = {
+      getSettings: () => ({ wslRuntimeRetiredNoticeRepoIds: saved }),
+      updateSettings: vi.fn((updates: { wslRuntimeRetiredNoticeRepoIds: readonly string[] }) => {
+        saved = updates.wslRuntimeRetiredNoticeRepoIds
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ack reads and writes only settings
+    registerWslDriveProjectHandlers(noticeStore as never, {} as never)
+    state.handlers.get('wslDriveProject:ackRetiredNotices')!({}, ['shown'])
+    expect(saved).toEqual(['queued-meanwhile'])
+  })
+})

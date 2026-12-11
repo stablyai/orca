@@ -1,7 +1,9 @@
 /**
  * A brand-new project on a Windows drive (`C:\…`) added while the global default runtime is WSL
- * gets Git for Windows, keeping its terminals and agents in WSL: WSL Git there is ~300x slower and
- * misses Windows-side edits. Existing projects convert through wsl-drive-project-windows-git.ts.
+ * runs on Windows once WSL hosts take new work: Orca no longer creates WSL-runtime Windows-drive
+ * projects (the bridge is going away). The repo id is queued for a one-time notice, which offers
+ * "Keep on C:\, run agents in <distro>" on the WSL host, so the WSL intent is never dropped
+ * silently. With WSL hosts off there is no host to point to, so nothing changes.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,6 +21,8 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
 import { wslHostsOptedIn } from '../host-lifecycle/wsl-host-gate'
+import { getWslHostService } from '../host-lifecycle/wsl-host-service-instance'
+import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known'
 
 export type NewWindowsDriveProjectDefaultArgs = {
   platform: string
@@ -26,6 +30,8 @@ export type NewWindowsDriveProjectDefaultArgs = {
   globalWindowsRuntimeDefault: unknown
   /** `gitdir` links of the repo's linked worktrees; null when they can't be read. */
   readWorktreeLinks: (repoPath: string) => string[] | null
+  /** The distro a drive letter was last known to map into (`net use W: \\wsl.localhost\…`); never reads it. */
+  mappedDriveDistro: (path: string) => string | null
 }
 
 /** A local Git repo on a Windows drive (`C:\…`): the only kind the WSL Git router can move. */
@@ -43,53 +49,92 @@ export function newWindowsDriveProjectRuntimePreference(
   args: NewWindowsDriveProjectDefaultArgs
 ): LocalWindowsRuntimePreference | null {
   const { repo } = args
-  if (args.platform !== 'win32' || !isWindowsDriveLocalGitRepo(repo)) {
+  if (
+    args.platform !== 'win32' ||
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+    !/^[A-Za-z]:[\\/]/.test(repo.path) ||
+    // A drive mapped into a distro is that distro's files, not a Windows drive.
+    args.mappedDriveDistro(repo.path) !== null
+  ) {
     return null
   }
   const globalDefault = normalizeGlobalWindowsRuntimeDefault(args.globalWindowsRuntimeDefault)
-  if (globalDefault.kind !== 'wsl' || !globalDefault.distro) {
+  if (globalDefault.kind !== 'wsl') {
     return null
   }
-  // WSL Git wrote Linux-path links that Windows Git can't follow; the preflight refuses these too.
-  const links = args.readWorktreeLinks(repo.path)
-  if (!links || links.some((link) => isForeignLink(link, false))) {
-    return null
+  if (!isFolderRepo(repo)) {
+    // WSL Git wrote Linux-path links that Windows Git can't follow: such a repo was made in WSL and
+    // keeps inheriting it, like the conversion preflight that refuses these.
+    const links = args.readWorktreeLinks(repo.path)
+    if (!links || links.some((link) => isForeignLink(link, false))) {
+      return null
+    }
   }
-  // Pinned like a converted project, so a later global change can't silently switch its Git.
-  return { kind: 'wsl', distro: globalDefault.distro, git: 'windows-host' }
+  // Pinned, so the legacy WSL default never reaches it, now or after a later change.
+  return { kind: 'windows-host' }
 }
 
-/** Sets the default on the project `addRepo` just made for `repo`; true when it wrote. */
+/**
+ * Sets the default on the project `addRepo` just made for `repo` and queues its notice; returns the
+ * settings change to save and broadcast, or null when nothing was written.
+ */
 export function applyNewWindowsDriveProjectDefault(
   state: {
     projects: Pick<Project, 'sourceRepoIds' | 'localWindowsRuntimePreference'>[]
-    settings: Pick<GlobalSettings, 'localWindowsRuntimeDefault'> &
-      Partial<Pick<GlobalSettings, 'experimentalWslHosts'>>
+    settings: Pick<
+      GlobalSettings,
+      'localWindowsRuntimeDefault' | 'experimentalWslHosts' | 'wslRuntimeRetiredNoticeRepoIds'
+    >
   },
   repo: NewWindowsDriveProjectDefaultArgs['repo'] & Pick<Repo, 'id'>,
-  env: Pick<NewWindowsDriveProjectDefaultArgs, 'platform' | 'readWorktreeLinks'> = {
+  env: Pick<
+    NewWindowsDriveProjectDefaultArgs,
+    'platform' | 'readWorktreeLinks' | 'mappedDriveDistro'
+  > & { wslHostsTakeNewWork: () => boolean } = {
     platform: process.platform,
-    readWorktreeLinks: readMainCheckoutWorktreeLinks
+    readWorktreeLinks: readMainCheckoutWorktreeLinks,
+    mappedDriveDistro: wslMappedDriveDistroForPath,
+    wslHostsTakeNewWork: () => wslHostsTakeNewWork(state.settings)
   }
-): boolean {
-  // With the WSL hosts setting off, a new project keeps today's Git.
-  if (!wslHostsOptedIn(state.settings)) {
-    return false
-  }
+): Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'> | null {
   const project = state.projects.find((entry) => entry.sourceRepoIds.includes(repo.id))
   if (!project || project.localWindowsRuntimePreference) {
-    return false
+    return null
   }
   const preference = newWindowsDriveProjectRuntimePreference({
     ...env,
     repo,
     globalWindowsRuntimeDefault: state.settings.localWindowsRuntimeDefault
   })
-  if (!preference) {
-    return false
+  // With no WSL host to offer (hosts off, blocked or unshipped), a new project keeps today's runtime.
+  if (!preference || !env.wslHostsTakeNewWork()) {
+    return null
   }
   project.localWindowsRuntimePreference = preference
-  return true
+  const queued = state.settings.wslRuntimeRetiredNoticeRepoIds ?? []
+  const update = {
+    wslRuntimeRetiredNoticeRepoIds: queued.includes(repo.id) ? queued : [...queued, repo.id]
+  }
+  state.settings.wslRuntimeRetiredNoticeRepoIds = update.wslRuntimeRetiredNoticeRepoIds
+  return update
+}
+
+/** The renderer's `selectWslHostsTakeNewWork`, as main reads it: on, not blocked, server files shipped. */
+export function wslHostsTakeNewWork(
+  settings: Pick<GlobalSettings, 'experimentalWslHosts'>
+): boolean {
+  return wslHostsOptedIn(settings) && getWslHostService()?.hasServerFiles() === true
+}
+
+/** Drops `repoIds` from the queued notices; null when none was queued. Read and written in one turn, so a
+ * repo queued meanwhile is never lost. */
+export function withoutWslRuntimeRetiredNotices(
+  settings: Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'>,
+  repoIds: readonly string[]
+): Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'> | null {
+  const queued = settings.wslRuntimeRetiredNoticeRepoIds ?? []
+  const kept = queued.filter((id) => !repoIds.includes(id))
+  return kept.length === queued.length ? null : { wslRuntimeRetiredNoticeRepoIds: kept }
 }
 
 /** Only a main checkout's `.git` folder; a linked worktree or submodule reads as unknown. */

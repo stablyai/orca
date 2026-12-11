@@ -3,6 +3,15 @@ import type { GlobalWindowsRuntimeDefault } from '../../../../../../shared/execu
 import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
+import { useState } from 'react'
+import {
+  defaultLeavesWslForGood,
+  defaultRuntimeOffersWsl,
+  wslRuntimeLeaveCopy,
+  wslRuntimeRetiredHint
+} from './wsl-runtime-retired-choices'
+import { useWslRuntimeRetired } from './use-wsl-runtime-retired'
+import { RuntimeChangeConfirm } from './RuntimeChangeConfirm'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -28,15 +37,23 @@ export function DefaultWindowsProjectRuntimeSetting({
   wslCapabilitiesLoading
 }: DefaultWindowsProjectRuntimeSettingProps): React.JSX.Element | null {
   const t = useTranslate()
+  const retired = useWslRuntimeRetired()
+  const [confirmingLeave, setConfirmingLeave] = useState(false)
   if (!wslSupportedPlatform) {
     return null
   }
 
   const defaultRuntime = normalizeGlobalWindowsRuntimeDefault(settings.localWindowsRuntimeDefault)
+  // Why: WSL runtimes are retired for new choices; a saved WSL default keeps showing.
+  const offersWsl = defaultRuntimeOffersWsl(defaultRuntime, retired)
   const nextWslDistro = getNextDefaultWslDistro(defaultRuntime, wslDistros)
   const distroOptions = getVisibleDistroOptions(defaultRuntime, wslDistros)
   const handleRuntimeChange = (value: DefaultRuntimeSegment): void => {
     if (value === 'windows-host') {
+      if (defaultLeavesWslForGood(defaultRuntime, value, retired)) {
+        setConfirmingLeave(true)
+        return
+      }
       void updateSettings({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
       return
     }
@@ -59,6 +76,7 @@ export function DefaultWindowsProjectRuntimeSetting({
           defaultRuntime,
           wslAvailable,
           wslCapabilitiesLoading,
+          retired,
           t
         )}
         control={
@@ -73,21 +91,21 @@ export function DefaultWindowsProjectRuntimeSetting({
               equalWidth
               options={[
                 {
-                  value: 'windows-host',
+                  value: 'windows-host' as const,
                   label: t(
                     'auto.components.settings.DefaultWindowsProjectRuntimeSetting.windows',
                     'Windows'
                   )
                 },
                 {
-                  value: 'wsl',
+                  value: 'wsl' as const,
                   label: t(
                     'auto.components.settings.DefaultWindowsProjectRuntimeSetting.wsl',
                     'WSL'
                   ),
                   disabled: wslCapabilitiesLoading || !wslAvailable || !nextWslDistro
                 }
-              ]}
+              ].filter((option) => option.value !== 'wsl' || offersWsl)}
             />
             {defaultRuntime.kind === 'wsl' ? (
               <Select
@@ -129,6 +147,16 @@ export function DefaultWindowsProjectRuntimeSetting({
           </div>
         }
       />
+      {confirmingLeave ? (
+        <RuntimeChangeConfirm
+          message={wslRuntimeLeaveCopy('default', t)}
+          onApply={() => {
+            setConfirmingLeave(false)
+            void updateSettings({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
+          }}
+          onCancel={() => setConfirmingLeave(false)}
+        />
+      ) : null}
     </section>
   )
 }
@@ -162,13 +190,15 @@ function getDefaultRuntimeDescription(
   defaultRuntime: GlobalWindowsRuntimeDefault,
   wslAvailable: boolean,
   wslCapabilitiesLoading: boolean,
+  retired: boolean,
   t: Translate = translate
 ): string {
   if (defaultRuntime.kind === 'windows-host') {
-    return t(
+    const windows = t(
       'auto.components.settings.DefaultWindowsProjectRuntimeSetting.windowsDescription',
       'Projects inherit Windows unless a project overrides it.'
     )
+    return retired ? `${windows} ${wslRuntimeRetiredHint(t)}` : windows
   }
   if (!wslAvailable && !wslCapabilitiesLoading) {
     return t(
