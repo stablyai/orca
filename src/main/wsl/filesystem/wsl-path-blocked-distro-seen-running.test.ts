@@ -1,9 +1,9 @@
-// STA-25873: Quick Open and search on a running WSL project must not wait on a fresh
+// STA-25873: a background touch of a running WSL project must not wait on a fresh
 // `wsl --list --running` after an idle gap, while a stopped distro is still never touched (E9).
 // A live WSL watcher in the distro reports in every ~2 s; that output is the running proof.
 import { EventEmitter } from 'node:events'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
+import type * as DistroCatalog from '../discovery/distro-catalog'
 
 type FakeChild = EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; pid: number }
 type Fake = { distro: string; listed: string[]; list: () => void; child: FakeChild | null }
@@ -16,8 +16,8 @@ const fake = vi.hoisted((): Fake => ({
 }))
 
 // Only wsl.exe is faked: the running-list cache, lease, stop notes and the gate are real.
-vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => {
-  const { resolveRunningWslDistros } = await import('../wsl/discovery/wsl-running-distro-cache')
+vi.mock('../discovery/distro-catalog', async (importOriginal) => {
+  const { resolveRunningWslDistros } = await import('../discovery/wsl-running-distro-cache')
   return {
     ...(await importOriginal<typeof DistroCatalog>()),
     listRunningWslDistrosAsync: (
@@ -29,10 +29,7 @@ vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => {
       }, options)
   }
 })
-vi.mock('../ipc/worktrees/local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: () => ({ wslDistro: fake.distro })
-}))
-vi.mock('../ipc/filesystem/watchers/wsl-watcher-spawn', async (importOriginal) => ({
+vi.mock('../../ipc/filesystem/watchers/wsl-watcher-spawn', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   spawnWslWatcherProcess: () => {
     const child = Object.assign(new EventEmitter(), {
@@ -47,29 +44,21 @@ vi.mock('../ipc/filesystem/watchers/wsl-watcher-spawn', async (importOriginal) =
   }
 }))
 
-import { assertBundledRipgrepRootDistroRunning } from './bundled-ripgrep-wsl-distro-gate'
-import { createWslWatcher } from '../ipc/filesystem/watchers/filesystem-watcher-wsl'
-import { noteWslDistroMayHaveStopped } from '../wsl/discovery/wsl-background-distro-gate'
-import {
-  blockedWslDistroForPath,
-  WSL_UNC_RUNNING_LEASE_MS
-} from '../wsl/filesystem/wsl-path-blocked-distro'
+import { createWslWatcher } from '../../ipc/filesystem/watchers/filesystem-watcher-wsl'
+import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
+import { blockedWslDistroForPath, WSL_UNC_RUNNING_LEASE_MS } from './wsl-path-blocked-distro'
 import {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,
-  setWslBridgeOfflineProjectRoots,
-  WslBridgeOfflineError
-} from '../wsl/host-lifecycle/wsl-bridge-offline'
-import { WslDistroStoppedError } from '../wsl/filesystem/wsl-unc-access-gate'
-import { resetWslDistroSeenRunningForTests } from '../wsl/discovery/wsl-distro-seen-running'
+  setWslBridgeOfflineProjectRoots
+} from '../host-lifecycle/wsl-bridge-offline'
+import { resetWslDistroSeenRunningForTests } from '../discovery/wsl-distro-seen-running'
 
 // The gate's stop notes and running list are module-wide: each test asks about its own distro.
 let distroId = 0
 let ROOT = ''
 let OTHER_WORKTREE = ''
 const platform = process.platform
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: project options are mocked, so the gate reads no store field.
-const store = {} as never
 
 const emitFrame = (child = fake.child!): void => {
   child.stdout.emit('data', Buffer.from('\0\x1e\0\0\x1f\0'))
@@ -124,14 +113,14 @@ afterEach(() => {
   resetWslBridgeOfflineForTests()
 })
 
-describe('rg gate on a WSL project whose distro has a live watcher', () => {
-  it('lets Quick Open and search through after a 30 s idle without a running-list subprocess', async () => {
+describe('background gate on a WSL project whose distro has a live watcher', () => {
+  it('lets a background touch through after a 30 s idle without a running-list subprocess', async () => {
     await startWatcher()
     await idleWithWatcher(30_000)
 
-    await assertBundledRipgrepRootDistroRunning(ROOT, store)
+    expect(await blockedWslDistroForPath(ROOT)).toBeNull()
     // Any project in the same distro: the watcher proves the distro, not one root.
-    await assertBundledRipgrepRootDistroRunning(OTHER_WORKTREE, store)
+    expect(await blockedWslDistroForPath(OTHER_WORKTREE)).toBeNull()
     expect(vi.mocked(fake.list)).not.toHaveBeenCalled()
   })
 
@@ -139,21 +128,20 @@ describe('rg gate on a WSL project whose distro has a live watcher', () => {
     await startWatcher()
     await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1_000)
 
-    await assertBundledRipgrepRootDistroRunning(ROOT, store)
+    expect(await blockedWslDistroForPath(ROOT)).toBeNull()
     expect(vi.mocked(fake.list)).toHaveBeenCalledTimes(1)
   })
 
-  it('never searches a distro that stopped: the watcher dying voids its output', async () => {
+  it('never touches a distro that stopped: the watcher dying voids its output', async () => {
     await startWatcher()
     await idleWithWatcher(4_000)
     // `wsl --terminate`: the watcher child exits, and the distro is no longer listed.
     fake.child!.emit('close', 1, null)
     fake.listed = []
 
-    const search = assertBundledRipgrepRootDistroRunning(ROOT, store)
-    const refused = expect(search).rejects.toBeInstanceOf(WslDistroStoppedError)
+    const read = blockedWslDistroForPath(ROOT)
     await vi.advanceTimersByTimeAsync(10_000)
-    await refused
+    expect(await read).toEqual({ distro: fake.distro, state: 'stopped' })
     expect(vi.mocked(fake.list)).toHaveBeenCalled()
   })
 
@@ -163,9 +151,7 @@ describe('rg gate on a WSL project whose distro has a live watcher', () => {
     setWslBridgeOfflineProjectRoots(() => [ROOT])
     noteWslBridgeOffline(true)
 
-    await expect(assertBundledRipgrepRootDistroRunning(ROOT, store)).rejects.toBeInstanceOf(
-      WslBridgeOfflineError
-    )
+    expect(await blockedWslDistroForPath(ROOT)).toEqual({ distro: fake.distro, state: 'offline' })
     expect(vi.mocked(fake.list)).not.toHaveBeenCalled()
   })
 
@@ -177,10 +163,9 @@ describe('rg gate on a WSL project whose distro has a live watcher', () => {
     fake.listed = []
     await vi.advanceTimersByTimeAsync(10_000)
 
-    const search = assertBundledRipgrepRootDistroRunning(ROOT, store)
-    const refused = expect(search).rejects.toBeInstanceOf(WslDistroStoppedError)
+    const read = blockedWslDistroForPath(ROOT)
     await vi.advanceTimersByTimeAsync(10_000)
-    await refused
+    expect(await read).toEqual({ distro: fake.distro, state: 'stopped' })
     expect(vi.mocked(fake.list)).toHaveBeenCalled()
     watcher.child.emit('close', 0, null)
     await disposing
@@ -192,7 +177,7 @@ describe('rg gate on a WSL project whose distro has a live watcher', () => {
     await idleWithWatcher(4_000, staying.child)
     const disposing = closing.dispose()
 
-    await assertBundledRipgrepRootDistroRunning(ROOT, store)
+    expect(await blockedWslDistroForPath(ROOT)).toBeNull()
     expect(vi.mocked(fake.list)).not.toHaveBeenCalled()
     closing.child.emit('close', 0, null)
     await disposing

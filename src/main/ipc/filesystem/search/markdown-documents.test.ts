@@ -10,7 +10,7 @@ import { listMarkdownDocuments } from './markdown-documents'
 
 vi.mock('../../../ripgrep/bundled-ripgrep-spawn', async (importOriginal) => {
   const actual = await importOriginal<typeof BundledRipgrepSpawn>()
-  return { spawnBundledRipgrep: vi.fn(actual.spawnBundledRipgrep) }
+  return { ...actual, spawnBundledRipgrep: vi.fn(actual.spawnBundledRipgrep) }
 })
 
 class FailedRipgrep extends ChildProcess {

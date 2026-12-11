@@ -1,18 +1,27 @@
 import { wslAwareSpawn } from '../git/command-runner/host-routing/wsl-aware-spawn'
-import { bundledRipgrepCommand, bundledRipgrepWslSpawnOptions } from './bundled-ripgrep-path'
-import { RIPGREP_MISSING_CWD_EXIT_CODE } from '../../shared/ripgrep/ripgrep-process-availability'
+import { parseWslPath } from '../wsl/filesystem/unc-path-access'
+import { WslBridgeOfflineError } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { bundledRipgrepCommand } from './bundled-ripgrep-path'
 
 type WslAwareSpawnOptions = Parameters<typeof wslAwareSpawn>[2]
 
 export type BundledRipgrepSpawnOptions = Omit<
   WslAwareSpawnOptions,
-  'wslDistro' | 'wslShellCommand' | 'useWslLoginShell'
+  'wslDistro' | 'wslShellCommand' | 'useWslLoginShell' | 'cwdFailureExitCode'
 > & {
   cwd: string
-  /** Distro whose git options own this workspace; routes the spawn through wsl.exe. */
-  wslDistro?: string
-  /** Set when rg runs inside WSL, so it emits Linux paths the caller translates back. */
-  wslDistroForOutput?: string
+}
+
+/**
+ * rg runs on the host only. A `\\wsl.localhost` root is a project opened through the retired WSL
+ * bridge: it is offline, and rg must neither run in the distro through wsl.exe nor walk the share
+ * over 9P (which boots a stopped distro). Call before any probe of the root.
+ */
+export function assertBundledRipgrepRootOnHost(rootPath: string): void {
+  const distro = parseWslPath(rootPath)?.distro
+  if (distro) {
+    throw new WslBridgeOfflineError(distro)
+  }
 }
 
 /** Centralize bundled rg spawning; bare names let Windows execute binaries from the workspace before PATH. */
@@ -20,15 +29,7 @@ export function spawnBundledRipgrep(
   args: string[],
   options: BundledRipgrepSpawnOptions
 ): ReturnType<typeof wslAwareSpawn> {
-  const { wslDistro, wslDistroForOutput, ...spawnOptions } = options
-  const command = bundledRipgrepCommand({ wsl: Boolean(wslDistroForOutput) })
-  return wslAwareSpawn(command, args, {
-    ...spawnOptions,
-    ...(wslDistro ? { wslDistro } : {}),
-    // Shell cd failure is exit 1 like rg no-match; WSL needs a distinct cwd verdict.
-    ...(wslDistro || wslDistroForOutput
-      ? { cwdFailureExitCode: RIPGREP_MISSING_CWD_EXIT_CODE }
-      : {}),
-    ...(wslDistroForOutput ? bundledRipgrepWslSpawnOptions(command) : {})
-  })
+  // A UNC cwd would route the spawn into the distro; callers refuse it first, this is the backstop.
+  assertBundledRipgrepRootOnHost(options.cwd)
+  return wslAwareSpawn(bundledRipgrepCommand(), args, options)
 }

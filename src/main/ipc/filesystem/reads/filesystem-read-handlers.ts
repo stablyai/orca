@@ -25,7 +25,7 @@ import {
 } from '../access/local-file-access-resolution'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { listMarkdownDocuments } from '../search/markdown-documents'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { assertBundledRipgrepRootOnHost } from '../../../ripgrep/bundled-ripgrep-spawn'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -174,6 +174,8 @@ export function registerFilesystemReadHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
+      // rg runs on the host only: refuse a bridge root before any probe of its distro.
+      assertBundledRipgrepRootOnHost(args.rootPath)
       await assertWslUncPathRunning(args.rootPath)
       const isFolderRoot = store
         .getFolderWorkspaces?.()
@@ -181,10 +183,7 @@ export function registerFilesystemReadHandlers(
       const rootPath = isFolderRoot
         ? await resolveDesktopAuthorizedPath(args.rootPath, store)
         : await resolveRegisteredWorktreePath(args.rootPath, store)
-      const documents = await listMarkdownDocuments(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath)
-      )
+      const documents = await listMarkdownDocuments(rootPath)
       return rootPath === args.rootPath
         ? documents
         : markdownDocumentsFromRelativePaths(

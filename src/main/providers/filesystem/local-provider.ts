@@ -18,12 +18,10 @@ import {
 } from '../../filesystem/local-file-io/filesystem-create-path'
 import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
 import { classifyFilesystemDirectoryEntries } from '../../filesystem/local-file-io/filesystem-symlink-directory-entries'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../ipc/worktrees/local-worktree-runtime-options'
 import { listMarkdownDocuments } from '../../ipc/filesystem/search/markdown-documents'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { runBundledRipgrepTextSearch } from '../../ripgrep/bundled-ripgrep-text-search'
 import { assertBundledRipgrepRootDistroRunning } from '../../ripgrep/bundled-ripgrep-wsl-distro-gate'
-import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import type { IFilesystemProvider } from './provider-contract'
 import type {
   FileWriteDiskPrecondition,
@@ -178,34 +176,24 @@ export function createLocalFilesystemProvider(
     search: async (searchOptions, { signal } = {}) => {
       throwIfSignalAborted(signal)
       const store = options.requireStore()
-      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
+      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath)
       const rootPath = await waitForPromiseWithSignal(
         resolveAuthorizedPath(searchOptions.rootPath, store),
         signal
       )
       throwIfSignalAborted(signal)
-      const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, searchOptions.rootPath, rootPath).wslDistro
-      )
       return runBundledRipgrepTextSearch({
         options: searchOptions,
         rootPath,
         resultRootPath: rootPath,
-        wslDistro,
-        wslDistroForOutput,
         signal,
         // Request abort owns cancellation; only renderer IPC needs a by-id registry.
         onSpawn: () => () => undefined
       })
     },
     listMarkdownDocuments: async (rootPath) => {
-      const store = options.requireStore()
-      await assertBundledRipgrepRootDistroRunning(rootPath, store)
-      return listMarkdownDocuments(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, rootPath, rootPath)
-      )
+      await assertBundledRipgrepRootDistroRunning(rootPath)
+      return listMarkdownDocuments(rootPath)
     }
   }
 }

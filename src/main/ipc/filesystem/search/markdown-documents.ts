@@ -1,6 +1,8 @@
-import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import {
+  assertBundledRipgrepRootOnHost,
+  spawnBundledRipgrep
+} from '../../../ripgrep/bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
-import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import {
   collectMarkdownDocuments,
   MARKDOWN_DOCUMENT_LISTING_ARGS
@@ -10,23 +12,19 @@ import type { MarkdownDocument } from '../../../../shared/file-listing/file-docu
 
 export async function listMarkdownDocuments(
   rootPath: string,
-  options: { wslDistro?: string; signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal } = {}
 ): Promise<MarkdownDocument[]> {
   options.signal?.throwIfAborted()
-  const { wslDistro, wslDistroForOutput: distro } = resolveBundledRipgrepWslRouting(
-    rootPath,
-    options.wslDistro
-  )
+  // Before the try: its missing-root probe would stat the share and boot a stopped distro.
+  assertBundledRipgrepRootOnHost(rootPath)
   try {
     const child = spawnBundledRipgrep(MARKDOWN_DOCUMENT_LISTING_ARGS, {
       cwd: rootPath,
-      wslDistro,
-      wslDistroForOutput: distro,
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    return await collectMarkdownDocuments(child, rootPath, Boolean(distro), options.signal, {
+    return await collectMarkdownDocuments(child, rootPath, false, options.signal, {
       allowPartialListing: true,
-      stopProcess: () => stopBundledRipgrep(child, Boolean(distro))
+      stopProcess: () => stopBundledRipgrep(child)
     })
   } catch (error) {
     // Why: a missing root has no documents, however rg reported it (spawn ENOENT, exit 2, or a mid-walk delete).
