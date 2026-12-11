@@ -140,7 +140,20 @@ export type AgentJournalResolution = {
   /** Read-time device description; never written back into the journal. */
   resolvedByDevice?: { kind: 'current' } | { kind: 'named'; name: string }
   resolvedAt: number | null
+  /** Why a cancelled prompt went unanswered. Absent on rows written before hosts recorded it. */
+  cancelCause?: AgentJournalPromptCancelCause
 }
+
+/** dismissed: the person cancelled the card. withdrawn: the agent withdrew its request.
+ *  turnEnded / agentEnded: the asking turn or agent run ended first. restarted: a relaunch
+ *  swept it from the previous run. superseded: newer prompts pushed it past the pending cap. */
+export type AgentJournalPromptCancelCause =
+  | 'dismissed'
+  | 'withdrawn'
+  | 'turnEnded'
+  | 'agentEnded'
+  | 'restarted'
+  | 'superseded'
 
 export const AGENT_JOURNAL_PROMPT_INTENTS = [
   'allow_once',

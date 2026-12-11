@@ -141,7 +141,8 @@ async function dismissPrompt(
           state: 'cancelled',
           selectedOptionId: null,
           resolvedBy: ctx.resolvedBy,
-          resolvedAt: ctx.now()
+          resolvedAt: ctx.now(),
+          cancelCause: 'dismissed'
         },
         options: {
           fence: ctx.fence,

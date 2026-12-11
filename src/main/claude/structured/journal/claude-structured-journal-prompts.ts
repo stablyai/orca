@@ -42,7 +42,8 @@ export type ClaudeOpenPromptCard = { promptKey: string; asker: string }
 function cancelledPromptBody(
   body: AgentJournalApprovalItem | AgentJournalQuestionItem
 ): AgentJournalApprovalItem | AgentJournalQuestionItem {
-  const cancelled = cancelledJournalPromptBody(body)
+  // Claude cancels a card only when the SDK aborts its request.
+  const cancelled = cancelledJournalPromptBody(body, 'withdrawn')
   if (!cancelled) {
     throw new Error('Claude prompt body is not cancellable')
   }

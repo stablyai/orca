@@ -199,7 +199,7 @@ export function resolveProviderTimelineSettlement(
     if (!held || !item || !pendingPrompt(item.body)) {
       return []
     }
-    const cancelled = cancelledJournalPromptBody(item.body)
+    const cancelled = cancelledJournalPromptBody(item.body, 'withdrawn')
     return cancelled
       ? [
           {
