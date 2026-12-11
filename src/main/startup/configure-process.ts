@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
-import { isWindowsFnmDefaultAliasDir } from '../../shared/shell/command-resolution/fnm-default-alias-dirs'
+import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -183,7 +183,7 @@ export function patchPackagedProcessPath(): void {
   // env-node shebangs require runtime shims; exclude generic user bins so arbitrary wrappers cannot shadow system tools.
   // An empty home would seed cwd-relative entries like `.volta/bin`.
   for (const path of home ? getVersionManagerBinPaths({ homePath: home }) : []) {
-    if (isWindowsFnmDefaultAliasDir(path)) {
+    if (isWindowsAppendOnlySeedDir(path, home)) {
       appendPaths.push(path)
     } else if (!isGenericUserBinDir(path)) {
       prependPaths.push(path)

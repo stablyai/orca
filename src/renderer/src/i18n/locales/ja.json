@@ -1486,7 +1486,12 @@
       "teamDisabled": "コンピュータ操作はチームによってオフにされています。"
     },
     "browserUse": {
-      "teamDisabled": "Browser Use はチームによってオフにされています。"
+      "teamDisabled": "Browser Use はチームによってオフにされています。",
+      "importIntoRepo": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。このリポジトリの新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoWorkspace": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。このワークスペースの新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoNewTabs": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoProfile": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。{{profile}} にインポートします。",
+      "importProfileFailed": "{{profile}} を作成できませんでした。もう一度お試しください。"
     },
     "keepAwake": {
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
@@ -1725,8 +1730,8 @@
     "pairedServerAccess": {
       "thisServer": "このサーバー",
       "sectionTitle": "他のコンピューターからのメッセージ",
-      "tooltip": "許可したコンピューターの Agent は、ここのボットにメッセージやリクエストを送れます。",
-      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを許可",
+      "tooltip": "オンにすると、確認なしでそのコンピューターの Agent からここのボットへのメッセージを常に許可します。オフの場合、Orca は毎回確認します。",
+      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを常に許可",
       "updateServer": "{{server}} の Orca を更新してください",
       "sharedAgent": "{{agent}}（共有）"
     },
@@ -5162,7 +5167,6 @@
             "74f6c16279": "戻る"
           },
           "backgroundRemoval": {
-            "failed": "削除できなかったワークスペース: {{value0}}",
             "error": "ワークスペースのクリーンアップに失敗しました",
             "skippedAncestor": "ネストされたワークスペースを削除できなかったためスキップしました。",
             "timedOut": "{{value0}} の削除に予想より時間がかかっています。バックグラウンドで継続されます。",
@@ -9203,7 +9207,7 @@
             "df205a675e": "色合いの強さ",
             "ba1d9a0607": "サイドバーの色合い"
           },
-          "b707773a0d": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。",
+          "b707773a0d": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
           "interfaceTitle": "インターフェース",
           "terminalTitle": "ターミナル",
           "windowSidebarSummary": "サイドバー、ステータスバー、ファイルエクスプローラー",
@@ -9321,7 +9325,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "プロファイルを管理",
           "112f70adc4": "{{value0}} から最後にインポート",
-          "72d4815523": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。デフォルトのプロファイルにインポートします。",
           "af8c83ed61": "Chrome、Edge、またはその他のブラウザから Cookie をインポートすると、Agent がログインを再利用できるようになります。",
           "68ea76eb71": "Browser Use スキルをインストールすると、Agent が Orca のブラウザを操作できるようになります。",
           "96b91c6349": "コーディング Agent がログイン情報を使用してこのブラウザを操作できるようにします。",
@@ -11343,7 +11346,7 @@
               "detailed": "詳細",
               "fc7c945fd9": "ワークスペースカードのレイアウト"
             },
-            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。",
+            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
             "showPinnedWorktreesInGroups": {
               "title": "ピン留めしたワークツリーを元のリストにも表示",
               "description": "ピン留めしたワークツリーを Pinned に残したまま、すべて、プロジェクト、ステータス、PR にも表示します。",
@@ -11365,9 +11368,9 @@
               "tray": "トレイ",
               "system": "システムトレイ",
               "minimize": "最小化する",
-              "close": "近い",
+              "close": "閉じる",
               "notification": "通知領域",
-              "background": "背景"
+              "background": "バックグラウンド"
             },
             "cursor": {
               "description": "このコンピュータの Cursor サインインから Cursor プラン使用状況を表示します。",
@@ -23381,15 +23384,17 @@
         "always": "{{server}} を常に許可",
         "deny": "拒否",
         "once": "1 回だけ許可",
+        "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "allow": "許可",
         "notNow": "今はしない",
         "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
         "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
+        "delivered": "配信済み",
+        "notAnswered": "未回答",
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",
@@ -24634,7 +24639,7 @@
         "protection": {
           "title": "保護",
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
-          "keepIgnoredFilesDescription": "通常のワークスペースに適用され、ボットのワークスペースには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
+          "keepIgnoredFilesDescription": "「完了したボットのワークスペースを削除」ルールには適用されません。.env やローカル設定などのファイルは復元できません。node_modules やビルド出力は対象外です。",
           "alwaysKeptLabel": "常に保持",
           "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット。"
         },
@@ -25615,7 +25620,10 @@
         "macFullDiskAccess": "macOS が {{browser}} の Cookie へのアクセスを拒否しました。「システム設定」→「プライバシーとセキュリティ」→「フルディスクアクセス」で Orca にアクセスを許可し、Orca を再起動してください。",
         "sshHostDisconnected": "このページは SSH ホスト経由で接続されなくなりました。再接続してもう一度お試しください。",
         "pageChanged": "インポート中にこのページが閉じられたか、プロファイルが変更されました。もう一度お試しください。",
-        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。"
+        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
+        "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
+        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。",
+        "noRefreshSource": "このプロファイルには更新できるブラウザーのインポートがありません。"
       },
       "notice": {
         "failed": "Cookie をインポートできませんでした: {{reason}}",
@@ -25626,6 +25634,15 @@
       "sshPage": {
         "stored": "{{host}} 用のブラウザに保存しました。",
         "googleCookiesSkipped": "Google の Cookie はインポートされませんでした。{{host}} 経由で閲覧するページを開き、Google にサインインしてください。"
+      },
+      "agentPrompt": {
+        "titleSingle": "Agent が {{site}} のログイン情報を求めています",
+        "titleMany": "Agent が {{count}} 件のサイトのログイン情報を求めています",
+        "importSingle": "{{source}} から {{site}} の Cookie をこのプロファイルにインポートします。他のサイトは変更されません。",
+        "importMany": "{{source}} から {{sites}} の Cookie をこのプロファイルにインポートします。他のサイトは変更されません。",
+        "refreshSingle": "{{source}} からこのプロファイルの {{site}} の Cookie を更新します。他のサイトは変更されません。",
+        "refreshMany": "{{source}} からこのプロファイルの {{sites}} の Cookie を更新します。他のサイトは変更されません。",
+        "deny": "許可しない"
       }
     },
     "passwords": {
@@ -25819,7 +25836,22 @@
         "warning": "警告付きでインポート済み",
         "error": "失敗"
       },
-      "cookiesHost": "{{host}} にインポート"
+      "cookiesHost": "{{host}} にインポート",
+      "sites": {
+        "label": "サイト",
+        "all": "すべてのサイト",
+        "chosen": "選択…",
+        "search": "{{browser}} のサイトを検索",
+        "searchLabel": "サイトを検索",
+        "loading": "サイトを読み込み中…",
+        "empty": "{{browser}} に Cookie のあるサイトはありません",
+        "noMatches": "一致するサイトはありません",
+        "ssoHint": "Google など別のサイト経由でサインインするサイトには、そのサイトも必要です。",
+        "count_other": "{{count}} 件のサイトを選択しました。",
+        "truncated": "{{total}} 件中 {{shown}} 件のサイトを表示しています。他のサイトは検索してください。",
+        "cap": "選択できるサイトは最大 {{max}} 件です。",
+        "cookieCount_other": "Cookie {{count}} 件"
+      }
     },
     "passkey": {
       "notice": {
@@ -25849,6 +25881,42 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} 個の要素"
+    },
+    "signInImport": {
+      "title": "{{browser}} で {{site}} にサインインしていますか?",
+      "detail": "{{browser}} ({{profile}}) から {{site}} の Cookie をインポートすると、そのログインをここで使えます。ほかのサイトは変わりません。",
+      "never": "このサイトでは確認しない",
+      "importing": "インポート中…",
+      "retry": "再試行",
+      "import": "{{browser}} からインポート",
+      "notNow": "後で",
+      "imported_other": "{{browser}} から {{site}} の Cookie を {{count}} 件インポートしました",
+      "importedCount_other": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
+      "settingLabel": "サインインページでログインのインポートを提案",
+      "settingDescription": "サインインページが開き、このコンピュータの別のブラウザにそのサイトの新しい Cookie がある場合、そのサイトだけをインポートするよう提案します。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "インポートした Cookie を更新するには、このサーバーの Orca を更新してください。"
+      },
+      "actionShort": "更新",
+      "menuItem": "{{source}} から更新",
+      "rowAllSites": "すべてのサイト",
+      "rowSiteCount_other": "{{count}} 件のサイト",
+      "justNow": "たった今",
+      "rowRefreshed": "更新: {{time}}",
+      "rowImported": "インポート: {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "{{source}} から {{count}} 件のサイトを更新しました",
+        "keptChanged_other": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}",
+        "moreSites": "{{sites}} ほか {{count}} 件",
+        "refreshTheseToo": "これらも更新",
+        "upToDate": "すでに最新です",
+        "sourceMissingTitle": "{{source}} が見つかりませんでした",
+        "sourceMissingDescription": "更新元を選択してください。",
+        "chooseSource": "ソースを選択…"
+      }
     }
   },
   "runtimeRpc": {
@@ -28436,7 +28504,9 @@
       "botItemBack": "アイテムに戻る",
       "botItemPrevious": "前の項目",
       "botItemNext": "次の項目",
-      "pageSearch": "このページを検索"
+      "pageSearch": "このページを検索",
+      "editorNavigateBack": "戻る",
+      "editorNavigateForward": "進む"
     },
     "group": {
       "global": "グローバル",
@@ -33894,9 +33964,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "保存したチャットは {{size}} の容量を使用しています。削除済みのワークスペースのチャットを削除すると、空き容量を増やせます。",
-      "review": "設定を確認",
-      "title": "古いチャットを整理して空き容量を増やす"
+      "review": "設定を確認"
     },
     "hiddenTabs": {
       "title": "非アクティブなタブのメモリを節約",
@@ -34068,8 +34136,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
-      "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+      "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした"
     },
     "setup": {
       "matchesChanged": "対象のワークスペースが変更されました。更新された一覧を確認して再度適用してください。",
