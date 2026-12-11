@@ -5,8 +5,11 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  renameSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,6 +43,7 @@ describe('scanQwenUsageFiles', () => {
           id: 'e1',
           sessionId: 'sess-1',
           timestamp: '2025-06-15T10:00:00.000Z',
+          localDate: '2025-06-15',
           model: 'qwen3',
           authType: 'openai',
           inputTokens: 100,
@@ -52,6 +56,7 @@ describe('scanQwenUsageFiles', () => {
           id: 'e2',
           sessionId: 'sess-1',
           timestamp: '2025-06-15T11:00:00.000Z',
+          localDate: '2025-06-15',
           model: 'qwen3',
           inputTokens: 50,
           outputTokens: 10
@@ -255,36 +260,6 @@ describe('scanQwenUsageFiles', () => {
     expect(second.sessions[0]?.eventCount).toBe(2)
   })
 
-  it('reclaims events when a rewritten shard invalidates the saved checkpoint', async () => {
-    const qwenHome = join(root, 'qwen-home')
-    const usageDir = join(qwenHome, 'usage')
-    mkdirSync(usageDir, { recursive: true })
-    const shard = join(usageDir, 'token-usage-2025-08.jsonl')
-    const line = (id: string, inputTokens: number, outputTokens: number): string =>
-      `${JSON.stringify({
-        schemaVersion: 1,
-        id,
-        sessionId: 'sess-rewrite',
-        timestamp: '2025-08-01T00:00:00.000Z',
-        inputTokens,
-        outputTokens
-      })}\n`
-    // Large enough that a later shorter rewrite falls below the saved parse offset.
-    writeFileSync(shard, `${line('E', 10, 0)}${line('X', 1, 0)}${' '.repeat(16_384)}\n`, 'utf8')
-
-    const worktrees = [
-      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
-    ]
-    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
-    expect(first.processedFiles[0]?.parseCheckpoint).toBeTruthy()
-
-    writeFileSync(shard, `${line('E', 10, 0)}${line('F', 20, 0)}`, 'utf8')
-    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
-
-    expect(second.sessions[0]?.totalTokens).toBe(30)
-    expect(second.sessions[0]?.eventCount).toBe(2)
-  })
-
   it('discovers shards from multiple runtime roots', async () => {
     const primary = join(root, 'primary')
     const managed = join(root, 'managed-account')
@@ -360,196 +335,6 @@ describe('scanQwenUsageFiles', () => {
     }
   )
 
-  it('does not double count when a new shard claims a resumed checkpoint prefix key', async () => {
-    const qwenHome = join(root, 'qwen-home')
-    const usageDir = join(qwenHome, 'usage')
-    mkdirSync(usageDir, { recursive: true })
-    const laterShard = join(usageDir, 'token-usage-2025-10.jsonl')
-    const sharedEvent = {
-      schemaVersion: 1,
-      id: 'shared-event',
-      sessionId: 'sess-shared',
-      timestamp: '2025-10-01T00:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    const appendedEvent = { ...sharedEvent, id: 'appended-event', inputTokens: 5 }
-    const line = `${JSON.stringify(sharedEvent)}\n`
-    writeFileSync(laterShard, `${line}${' '.repeat(16_384)}\n`, 'utf8')
-
-    const worktrees = [
-      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
-    ]
-    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
-    expect(first.sessions[0]?.totalTokens).toBe(10)
-    expect(first.processedFiles[0]?.parseCheckpoint).toBeTruthy()
-
-    // The earlier shard claims the key first; the later shard then resumes past its prefix.
-    writeFileSync(join(usageDir, 'token-usage-2025-09.jsonl'), line, 'utf8')
-    appendFileSync(laterShard, `${JSON.stringify(appendedEvent)}\n`, 'utf8')
-
-    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
-    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(15)
-  })
-
-  it('reclaims deferred usage when a later owner shard drops the event before the earlier shard', async () => {
-    const qwenHome = join(root, 'qwen-home')
-    const usageDir = join(qwenHome, 'usage')
-    mkdirSync(usageDir, { recursive: true })
-    const earlierDeferredShard = join(usageDir, 'token-usage-2025-09.jsonl')
-    const laterOwnerShard = join(usageDir, 'token-usage-2025-10.jsonl')
-    const retainedEvent = {
-      schemaVersion: 1,
-      id: 'retained-event',
-      sessionId: 'sess-retained',
-      timestamp: '2025-09-01T00:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    const reclaimedEvent = {
-      schemaVersion: 1,
-      id: 'reclaimed-event',
-      sessionId: 'sess-reclaimed',
-      timestamp: '2025-09-01T01:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    const bothLines = `${JSON.stringify(retainedEvent)}\n${JSON.stringify(reclaimedEvent)}\n`
-    writeFileSync(laterOwnerShard, bothLines, 'utf8')
-
-    const worktrees = [
-      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
-    ]
-    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
-    expect(first.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-
-    writeFileSync(earlierDeferredShard, bothLines, 'utf8')
-    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
-    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-    expect(
-      second.processedFiles.find((file) => file.path === earlierDeferredShard)?.hasDeferredClaims
-    ).toBe(true)
-
-    writeFileSync(laterOwnerShard, `${JSON.stringify(retainedEvent)}\n`, 'utf8')
-    const third = await scanQwenUsageFiles(worktrees, second.processedFiles, undefined, [qwenHome])
-    expect(third.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-    expect(
-      third.processedFiles.find((file) => file.path === earlierDeferredShard)?.ownedEventKeys
-    ).toContain('reclaimed-event')
-
-    const fourth = await scanQwenUsageFiles(worktrees, third.processedFiles, undefined, [qwenHome])
-    expect(fourth.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-  })
-
-  it('does not double count when a deferred shard reclaims while the prior owner appends', async () => {
-    const qwenHome = join(root, 'qwen-home')
-    const usageDir = join(qwenHome, 'usage')
-    mkdirSync(usageDir, { recursive: true })
-    const earlierDeferredShard = join(usageDir, 'token-usage-2025-09.jsonl')
-    const laterOwnerShard = join(usageDir, 'token-usage-2025-10.jsonl')
-    const retainedEvent = {
-      schemaVersion: 1,
-      id: 'retained-event',
-      sessionId: 'sess-retained',
-      timestamp: '2025-09-01T00:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    const reclaimedEvent = {
-      schemaVersion: 1,
-      id: 'reclaimed-event',
-      sessionId: 'sess-reclaimed',
-      timestamp: '2025-09-01T01:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    const appendedEvent = {
-      schemaVersion: 1,
-      id: 'appended-event',
-      sessionId: 'sess-appended',
-      timestamp: '2025-10-02T00:00:00.000Z',
-      inputTokens: 0,
-      outputTokens: 0
-    }
-    const bothLines = `${JSON.stringify(retainedEvent)}\n${JSON.stringify(reclaimedEvent)}\n`
-    writeFileSync(laterOwnerShard, bothLines, 'utf8')
-
-    const worktrees = [
-      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
-    ]
-    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
-    expect(first.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-
-    writeFileSync(earlierDeferredShard, bothLines, 'utf8')
-    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
-    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-
-    writeFileSync(laterOwnerShard, `${JSON.stringify(retainedEvent)}\n`, 'utf8')
-    const third = await scanQwenUsageFiles(worktrees, second.processedFiles, undefined, [qwenHome])
-    expect(third.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-
-    writeFileSync(
-      laterOwnerShard,
-      `${JSON.stringify(retainedEvent)}\n${JSON.stringify(appendedEvent)}\n`,
-      'utf8'
-    )
-    const fourth = await scanQwenUsageFiles(worktrees, third.processedFiles, undefined, [qwenHome])
-    expect(fourth.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-    expect(
-      fourth.processedFiles.find((file) => file.path === earlierDeferredShard)?.ownedEventKeys
-    ).toEqual(['reclaimed-event'])
-    expect(
-      fourth.processedFiles.find((file) => file.path === laterOwnerShard)?.ownedEventKeys ?? []
-    ).toContain('retained-event')
-  })
-
-  it('reclaims deferred usage when the owning shard is rewritten in place', async () => {
-    const qwenHome = join(root, 'qwen-home')
-    const usageDir = join(qwenHome, 'usage')
-    mkdirSync(usageDir, { recursive: true })
-    const ownerShard = join(usageDir, 'token-usage-2025-09.jsonl')
-    const deferredShard = join(usageDir, 'token-usage-2025-10.jsonl')
-    const retainedEvent = {
-      schemaVersion: 1,
-      id: 'retained-event',
-      sessionId: 'sess-retained',
-      timestamp: '2025-09-01T00:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    const reclaimedEvent = {
-      schemaVersion: 1,
-      id: 'reclaimed-event',
-      sessionId: 'sess-reclaimed',
-      timestamp: '2025-09-01T01:00:00.000Z',
-      inputTokens: 10,
-      outputTokens: 0
-    }
-    writeFileSync(
-      ownerShard,
-      `${JSON.stringify(retainedEvent)}\n${JSON.stringify(reclaimedEvent)}\n`,
-      'utf8'
-    )
-    writeFileSync(
-      deferredShard,
-      `${JSON.stringify(retainedEvent)}\n${JSON.stringify(reclaimedEvent)}\n`,
-      'utf8'
-    )
-
-    const worktrees = [
-      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
-    ]
-    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
-    expect(first.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-
-    writeFileSync(ownerShard, `${JSON.stringify(retainedEvent)}\n`, 'utf8')
-    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
-    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(20)
-    expect(
-      second.processedFiles.find((file) => file.path === deferredShard)?.ownedEventKeys
-    ).toContain('reclaimed-event')
-  })
-
   it('counts identical idless appends after checkpoint resume', async () => {
     const qwenHome = join(root, 'qwen-home')
     const usageDir = join(qwenHome, 'usage')
@@ -563,7 +348,7 @@ describe('scanQwenUsageFiles', () => {
       outputTokens: 3
     }
     const line = `${JSON.stringify(idlessEvent)}\n`
-    writeFileSync(shard, `${line}${' '.repeat(16_384)}\n`, 'utf8')
+    writeFileSync(shard, line, 'utf8')
 
     const worktrees = [
       { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
@@ -577,54 +362,172 @@ describe('scanQwenUsageFiles', () => {
     expect(second.sessions[0]?.totalTokens).toBe(20)
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'keeps the previous projection when a changed shard becomes unreadable',
-    async () => {
-      const qwenHome = join(root, 'qwen-home')
-      const usageDir = join(qwenHome, 'usage')
+  describe('incremental invariants', () => {
+    const worktreesFor = (paths: Record<string, string> = {}) =>
+      Object.entries(paths).map(([worktreeId, path]) => ({
+        repoId: 'r',
+        worktreeId,
+        path,
+        displayName: worktreeId
+      }))
+    const row = (id: string, inputTokens: number, sessionId = 'sess'): string =>
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id,
+        sessionId,
+        timestamp: '2025-09-01T00:00:00.000Z',
+        localDate: '2025-09-01',
+        inputTokens,
+        outputTokens: 0
+      })}\n`
+    const total = (result: Awaited<ReturnType<typeof scanQwenUsageFiles>>): number =>
+      result.sessions.reduce((sum, session) => sum + session.totalTokens, 0)
+    let usageDir: string
+    let qwenHome: string
+    const shardPath = (month: string): string => join(usageDir, `token-usage-2025-${month}.jsonl`)
+    const scan = (
+      previous: Awaited<ReturnType<typeof scanQwenUsageFiles>> | null,
+      worktrees = worktreesFor(),
+      onFilesScanned?: (count: number) => void
+    ) => scanQwenUsageFiles(worktrees, previous?.processedFiles ?? [], onFilesScanned, [qwenHome])
+
+    beforeEach(() => {
+      qwenHome = join(root, 'qwen-home')
+      usageDir = join(qwenHome, 'usage')
       mkdirSync(usageDir, { recursive: true })
-      const shard = join(usageDir, 'token-usage-2025-03.jsonl')
+    })
+
+    it('rereads from byte zero when a mid-file row changes before the shard grows', async () => {
+      // Padding pushes the edited row away from both ends of the folded prefix.
+      const padding = `${' '.repeat(8192)}\n`
       writeFileSync(
-        shard,
-        `${JSON.stringify({
-          schemaVersion: 1,
-          id: 'keep-1',
-          sessionId: 'sess-keep',
-          timestamp: '2025-03-01T00:00:00.000Z',
-          inputTokens: 100,
-          outputTokens: 10
-        })}\n`,
-        'utf8'
+        shardPath('09'),
+        `${row('a', 10)}${padding}${row('m', 10)}${padding}${row('z', 10)}`
       )
+      const first = await scan(null)
+      expect(total(first)).toBe(30)
 
-      const worktrees = [
-        { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
-      ]
-      const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
-      expect(first.sessions[0]?.totalTokens).toBe(110)
-
-      appendFileSync(
-        shard,
-        `${JSON.stringify({
-          schemaVersion: 1,
-          id: 'keep-2',
-          sessionId: 'sess-keep',
-          timestamp: '2025-03-01T01:00:00.000Z',
-          inputTokens: 5,
-          outputTokens: 1
-        })}\n`
+      writeFileSync(
+        shardPath('09'),
+        `${row('a', 10)}${padding}${row('m', 90)}${padding}${row('z', 10)}`
       )
-      chmodSync(shard, 0o000)
-      try {
-        const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [
-          qwenHome
-        ])
-        // Failed reparse must not wipe the prior 110-token projection.
-        expect(second.sessions[0]?.totalTokens).toBe(110)
-        expect(second.processedFiles).toHaveLength(1)
-      } finally {
-        chmodSync(shard, 0o644)
+      appendFileSync(shardPath('09'), row('n', 1))
+      expect(total(await scan(first))).toBe(111)
+    })
+
+    it('reattributes the whole shard when a known session moves to another cwd', async () => {
+      const worktreeA = join(root, 'wt-a')
+      const worktreeB = join(root, 'wt-b')
+      mkdirSync(worktreeA, { recursive: true })
+      mkdirSync(worktreeB, { recursive: true })
+      const worktrees = worktreesFor({ a: worktreeA, b: worktreeB })
+      writeFileSync(
+        join(qwenHome, 'usage_record.jsonl'),
+        `${JSON.stringify({ sessionId: 'sess', project: worktreeA })}\n`
+      )
+      writeFileSync(shardPath('09'), row('e1', 10))
+      const first = await scan(null, worktrees)
+      expect(first.sessions[0]?.primaryWorktreeId).toBe('a')
+
+      mkdirSync(join(qwenHome, 'projects', 'p', 'chats'), { recursive: true })
+      writeFileSync(
+        join(qwenHome, 'projects', 'p', 'chats', 'sess.jsonl'),
+        `${JSON.stringify({ cwd: worktreeB })}\n`
+      )
+      appendFileSync(shardPath('09'), row('e2', 5))
+      const second = await scan(first, worktrees)
+
+      expect(second.sessions[0]).toMatchObject({ primaryWorktreeId: 'b', totalTokens: 15 })
+      expect(second.sessions[0]?.locationBreakdown.map((entry) => entry.worktreeId)).toEqual(['b'])
+    })
+
+    it('detects a same-size replacement that preserved the mtime', async () => {
+      // Whole-second mtime so the copy below preserves it exactly.
+      const mtime = 1_750_000_000
+      writeFileSync(shardPath('09'), row('old', 11))
+      utimesSync(shardPath('09'), mtime, mtime)
+      const first = await scan(null)
+
+      const replacement = join(root, 'replacement.jsonl')
+      writeFileSync(replacement, row('new', 22))
+      utimesSync(replacement, mtime, mtime)
+      renameSync(replacement, shardPath('09'))
+      expect(statSync(shardPath('09'))).toMatchObject({
+        size: first.processedFiles[0]?.size,
+        mtimeMs: first.processedFiles[0]?.mtimeMs
+      })
+
+      expect(total(await scan(first))).toBe(22)
+    })
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'counts a stable id shared by shards once as owners disappear or become unreadable',
+      async () => {
+        writeFileSync(shardPath('09'), row('shared', 10))
+        writeFileSync(shardPath('10'), `${row('shared', 10)}${row('own', 5)}`)
+        const first = await scan(null)
+        expect(total(first)).toBe(15)
+
+        rmSync(shardPath('09'))
+        const ownerDeleted = await scan(first)
+        expect(total(ownerDeleted)).toBe(15)
+
+        writeFileSync(shardPath('09'), row('shared', 10))
+        const ownerBack = await scan(ownerDeleted)
+        expect(total(ownerBack)).toBe(15)
+
+        appendFileSync(shardPath('09'), row('later', 1))
+        chmodSync(shardPath('09'), 0o000)
+        try {
+          // The unreadable owner keeps its last projection whole; the peer still defers to it.
+          expect(total(await scan(ownerBack))).toBe(15)
+        } finally {
+          chmodSync(shardPath('09'), 0o644)
+        }
       }
-    }
-  )
+    )
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'fails the scan instead of guessing when an unreadable shard loses its owner',
+      async () => {
+        writeFileSync(shardPath('09'), row('shared', 10))
+        writeFileSync(shardPath('10'), `${row('shared', 10)}${row('own', 5)}`)
+        const first = await scan(null)
+
+        rmSync(shardPath('09'))
+        chmodSync(shardPath('10'), 0o000)
+        try {
+          // Its saved total lacks the shared event; keeping it would drop 10 tokens.
+          await expect(scan(first)).rejects.toThrow(/ownership changed/)
+        } finally {
+          chmodSync(shardPath('10'), 0o644)
+        }
+      }
+    )
+
+    it('rereads only shards whose ownership an append changes', async () => {
+      writeFileSync(shardPath('08'), row('a', 1))
+      writeFileSync(shardPath('09'), row('b', 2))
+      writeFileSync(shardPath('10'), `${row('c', 4)}${row('dup', 8)}`)
+      const first = await scan(null)
+      expect(total(first)).toBe(15)
+
+      let reads = 0
+      const countReads = (count: number) => {
+        reads += count
+      }
+      appendFileSync(shardPath('09'), row('fresh', 16))
+      const unrelated = await scan(first, undefined, countReads)
+      expect(reads).toBe(1)
+      expect(total(unrelated)).toBe(31)
+      expect(unrelated.processedFiles[1]?.eventKeys).toEqual(['b', 'fresh'])
+
+      reads = 0
+      appendFileSync(shardPath('09'), row('dup', 8))
+      const takeover = await scan(unrelated, undefined, countReads)
+      expect(reads).toBe(2)
+      expect(total(takeover)).toBe(31)
+      expect(takeover.processedFiles[2]?.deferredEventKeys).toEqual(['dup'])
+    })
+  })
 })

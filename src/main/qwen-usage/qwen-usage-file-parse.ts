@@ -1,13 +1,10 @@
+import type { BigIntStats } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { jsonlPhysicalFileId } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import { parseQwenTokenUsageLine } from './qwen-token-usage-parser'
-import {
-  buildQwenUsageParseCheckpoint,
-  openQwenUsageJsonlReader,
-  resolveQwenUsageParseCheckpoint,
-  validateQwenUsageJsonlReader
-} from './qwen-usage-parse-resume'
 import {
   eventKeyWithOccurrence,
   mergeFileProjections,
@@ -15,222 +12,173 @@ import {
 } from './qwen-usage-projection'
 import type { QwenUsagePersistedFile, QwenUsageProcessedFile } from './types'
 
-export type QwenUsageFileParseInput = {
-  info: QwenUsageProcessedFile
-  cwdBySession: ReadonlyMap<string, string | null>
-  resolveWorktree: UsageWorktreeResolver
-  claimEventKey: (eventKey: string) => boolean
-  /** Drop this file's claims from the shared map before a mid-read retry. */
-  releaseClaimedEventKeys: () => void
-  /** Prefix checkpoint keys another shard already reclaimed must not resume into the merge. */
-  retainPriorPrefixKey?: (eventKey: string) => boolean
-  previous?: QwenUsagePersistedFile
+const LINE_FEED = 0x0a
+const OCCURRENCE_SUFFIX = /#(\d+)$/
+
+export type QwenShardStat = Omit<QwenUsageProcessedFile, 'path'>
+
+export function qwenShardStat(stats: BigIntStats): QwenShardStat {
+  return {
+    fileId: jsonlPhysicalFileId(stats),
+    size: Number(stats.size),
+    // Microseconds stay exact in a double; whole nanoseconds would not.
+    mtimeMs: Number(stats.mtimeNs / 1000n) / 1000
+  }
 }
 
-/** Parse one monthly shard, optionally resuming from a prior checkpoint. */
+export type QwenUsageFileParseInput = {
+  path: string
+  cwdBySession: ReadonlyMap<string, string | null>
+  resolveWorktree: UsageWorktreeResolver
+  /** Keys in shards earlier in scan order; those shards own them. */
+  earlierKeys: ReadonlySet<string>
+  /** Prior projection whose attribution and ownership the caller verified as current. */
+  resumable?: QwenUsagePersistedFile
+}
+
+type ShardSnapshot = { stat: QwenShardStat; bytes: Buffer }
+
+/** One pinned read: the projection and its checkpoint come from these exact bytes. */
+async function readShardSnapshot(path: string): Promise<ShardSnapshot | null> {
+  const handle = await open(path, 'r')
+  try {
+    const stat = qwenShardStat(await handle.stat({ bigint: true }))
+    const bytes = Buffer.alloc(stat.size)
+    let offset = 0
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset)
+      if (bytesRead === 0) {
+        return null
+      }
+      offset += bytesRead
+    }
+    return { stat, bytes }
+  } finally {
+    await handle.close()
+  }
+}
+
+function sha256(bytes: Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+/** Resume only when the same file grew and every previously folded byte is unchanged. */
+function provenAppendBase(
+  { stat, bytes }: ShardSnapshot,
+  previous: QwenUsagePersistedFile | undefined
+): QwenUsagePersistedFile | null {
+  const checkpoint = previous?.parseCheckpoint
+  if (
+    !previous ||
+    !checkpoint ||
+    previous.fileId === null ||
+    previous.fileId !== stat.fileId ||
+    stat.size <= previous.size ||
+    checkpoint.parsedBytes > previous.size
+  ) {
+    return null
+  }
+  return sha256(bytes.subarray(0, checkpoint.parsedBytes)) === checkpoint.prefixSha256
+    ? previous
+    : null
+}
+
+function occurrenceCounts(eventKeys: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const eventKey of eventKeys) {
+    const match = OCCURRENCE_SUFFIX.exec(eventKey)
+    if (match) {
+      const contentKey = eventKey.slice(0, match.index)
+      counts.set(contentKey, Math.max(counts.get(contentKey) ?? 0, Number(match[1]) + 1))
+    }
+  }
+  return counts
+}
+
+function* jsonlLines(
+  bytes: Buffer,
+  start: number
+): Generator<{ line: string; endOffset: number; terminated: boolean }> {
+  let lineStart = start
+  while (lineStart < bytes.length) {
+    const lineFeed = bytes.indexOf(LINE_FEED, lineStart)
+    const lineEnd = lineFeed === -1 ? bytes.length : lineFeed
+    yield {
+      line: bytes.toString('utf8', lineStart, lineEnd),
+      endOffset: lineFeed === -1 ? lineEnd : lineFeed + 1,
+      terminated: lineFeed !== -1
+    }
+    lineStart = lineEnd + 1
+  }
+}
+
+function foldShard(
+  snapshot: ShardSnapshot,
+  input: QwenUsageFileParseInput
+): QwenUsagePersistedFile {
+  const base = provenAppendBase(snapshot, input.resumable)
+  const start = base?.parseCheckpoint?.parsedBytes ?? 0
+  const eventKeys = new Set(base?.eventKeys)
+  const deferredEventKeys = new Set(base?.deferredEventKeys)
+  const sessionCwds = new Map(base?.sessionCwds)
+  const occurrences = occurrenceCounts(base?.eventKeys ?? [])
+  const accumulator = qwenUsageAggregation.createAccumulator()
+  let parsedBytes = start
+  let countedUnterminatedTail = false
+
+  for (const { line, endOffset, terminated } of jsonlLines(snapshot.bytes, start)) {
+    if (terminated) {
+      parsedBytes = endOffset
+    }
+    const parsed = parseQwenTokenUsageLine(line, input.cwdBySession)
+    if (!parsed) {
+      continue
+    }
+    // A valid tail without newline may still grow: count it, but never resume past it.
+    countedUnterminatedTail ||= !terminated
+    const occurrence = occurrences.get(parsed.eventKey) ?? 0
+    occurrences.set(parsed.eventKey, occurrence + 1)
+    const eventKey = eventKeyWithOccurrence(parsed.eventKey, occurrence, parsed.hasStableEventId)
+    if (eventKeys.has(eventKey)) {
+      continue
+    }
+    eventKeys.add(eventKey)
+    if (input.earlierKeys.has(eventKey)) {
+      deferredEventKeys.add(eventKey)
+      continue
+    }
+    sessionCwds.set(parsed.sessionId, parsed.cwd)
+    const attributed = attributeUsageEvent(parsed, input.resolveWorktree)
+    if (attributed) {
+      accumulator.add(parsed.localDay ? { ...attributed, day: parsed.localDay } : attributed)
+    }
+  }
+
+  const appended = accumulator.finalize()
+  return {
+    path: input.path,
+    ...snapshot.stat,
+    ...(base ? mergeFileProjections(base, appended) : appended),
+    eventKeys: [...eventKeys],
+    deferredEventKeys: [...deferredEventKeys],
+    hasDeferredClaims: false,
+    sessionCwds: [...sessionCwds],
+    parseCheckpoint: countedUnterminatedTail
+      ? null
+      : { parsedBytes, prefixSha256: sha256(snapshot.bytes.subarray(0, parsedBytes)) }
+  }
+}
+
+/** Parse one monthly shard, resuming from its checkpoint only on a proven append. */
 export async function parseQwenUsageFile(
   input: QwenUsageFileParseInput
 ): Promise<QwenUsagePersistedFile> {
-  // Mirror Codex: at most one mid-read invalidation retry, then fail instead of spinning.
-  let allowResume = true
+  // A short read means the file shrank mid-read; retry once, then report it unreadable.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const reader = await openQwenUsageJsonlReader(input.info.path)
-    try {
-      const resume = allowResume
-        ? await resolveQwenUsageParseCheckpoint(input.info.path, input.previous, reader)
-        : null
-      if (!resume) {
-        // Full reread must reclaim events; keep append-only reservations only while resuming.
-        input.releaseClaimedEventKeys()
-      }
-      const startOffset = resume?.parsedBytes ?? 0
-      const accumulator = qwenUsageAggregation.createAccumulator()
-      const ownedEventKeys = new Set(startOffset > 0 ? (input.previous?.ownedEventKeys ?? []) : [])
-      const occurrencesByContentKey = new Map<string, number>()
-      if (startOffset > 0 && input.previous) {
-        for (const ownedKey of input.previous.ownedEventKeys) {
-          const separator = ownedKey.lastIndexOf('#')
-          if (separator <= 0) {
-            continue
-          }
-          const contentKey = ownedKey.slice(0, separator)
-          const occurrence = Number(ownedKey.slice(separator + 1))
-          if (!Number.isFinite(occurrence)) {
-            continue
-          }
-          const nextOccurrence = occurrence + 1
-          const seen = occurrencesByContentKey.get(contentKey) ?? 0
-          if (nextOccurrence > seen) {
-            occurrencesByContentKey.set(contentKey, nextOccurrence)
-          }
-        }
-      }
-      const unresolvedSessionIds = new Set(
-        startOffset > 0 ? (input.previous?.unresolvedSessionIds ?? []) : []
-      )
-      // Resume must keep deferred prefix claims until a full reread settles them.
-      let deferredThisPass = startOffset > 0 && input.previous?.hasDeferredClaims === true
-      let parsedBytes = startOffset
-      let partialTailProducedEvent = false
-
-      for await (const { line, endOffset, terminated } of readJsonlLinesFromOffset(
-        input.info.path,
-        startOffset,
-        reader
-      )) {
-        const parsed = parseQwenTokenUsageLine(line, input.cwdBySession)
-        if (terminated) {
-          parsedBytes = endOffset
-        } else if (parsed) {
-          partialTailProducedEvent = true
-        }
-        if (!parsed) {
-          continue
-        }
-        const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
-        occurrencesByContentKey.set(parsed.eventKey, occurrence + 1)
-        const eventKey = eventKeyWithOccurrence(
-          parsed.eventKey,
-          occurrence,
-          parsed.hasStableEventId
-        )
-        // Already counted in this file's projection (resume prefix or earlier duplicate id).
-        if (ownedEventKeys.has(eventKey)) {
-          continue
-        }
-        if (!input.claimEventKey(eventKey)) {
-          deferredThisPass = true
-          continue
-        }
-        ownedEventKeys.add(eventKey)
-        if (parsed.cwd === null) {
-          unresolvedSessionIds.add(parsed.sessionId)
-        } else {
-          unresolvedSessionIds.delete(parsed.sessionId)
-        }
-        const attributed = attributeUsageEvent(parsed, input.resolveWorktree)
-        if (attributed) {
-          const event = parsed.localDay ? { ...attributed, day: parsed.localDay } : attributed
-          accumulator.add(event)
-        }
-      }
-
-      if (!(await validateQwenUsageJsonlReader(reader, resume))) {
-        await reader.handle.close()
-        // Roll back this attempt before the full reread so another shard can claim correctly.
-        input.releaseClaimedEventKeys()
-        allowResume = false
-        continue
-      }
-
-      const resumeStateSuppressed = partialTailProducedEvent
-      const parseCheckpoint = resumeStateSuppressed
-        ? null
-        : await buildQwenUsageParseCheckpoint(
-            input.info.path,
-            parsedBytes,
-            resume?.headDigest ?? null,
-            reader
-          )
-
-      await reader.handle.close()
-
-      if (startOffset > 0 && input.previous && input.retainPriorPrefixKey) {
-        const lostPrefixKey = input.previous.ownedEventKeys.some(
-          (eventKey) => ownedEventKeys.has(eventKey) && !input.retainPriorPrefixKey!(eventKey)
-        )
-        if (lostPrefixKey) {
-          for (const eventKey of input.previous.ownedEventKeys) {
-            if (!input.retainPriorPrefixKey(eventKey)) {
-              ownedEventKeys.delete(eventKey)
-            }
-          }
-          input.releaseClaimedEventKeys()
-          allowResume = false
-          continue
-        }
-      }
-
-      const appended = accumulator.finalize()
-      const merged =
-        startOffset > 0 && input.previous
-          ? mergeFileProjections(input.previous, appended)
-          : appended
-
-      return {
-        path: input.info.path,
-        mtimeMs: input.info.mtimeMs,
-        size: input.info.size,
-        ...merged,
-        ownedEventKeys: [...ownedEventKeys],
-        hasDeferredClaims: deferredThisPass,
-        sessionCwd: null,
-        inheritedCwd: null,
-        parseCheckpoint,
-        unresolvedSessionIds: [...unresolvedSessionIds]
-      }
-    } catch (error) {
-      await reader.handle.close().catch(() => {})
-      input.releaseClaimedEventKeys()
-      throw error
+    const snapshot = await readShardSnapshot(input.path)
+    if (snapshot) {
+      return foldShard(snapshot, input)
     }
   }
-  throw new Error(`Qwen usage shard changed while reading: ${input.info.path}`)
-}
-
-/**
- * Re-aggregate exactly the given owned keys with the same line rules as `parseQwenUsageFile`.
- * Null unless every requested key is found, so callers never accept a partial rebuild.
- */
-export async function projectQwenUsageOwnedKeysFromFile(
-  filePath: string,
-  ownedKeys: ReadonlySet<string>,
-  cwdBySession: ReadonlyMap<string, string | null>,
-  resolveWorktree: UsageWorktreeResolver
-): Promise<{
-  sessions: QwenUsagePersistedFile['sessions']
-  dailyAggregates: QwenUsagePersistedFile['dailyAggregates']
-} | null> {
-  if (ownedKeys.size === 0) {
-    return { sessions: [], dailyAggregates: [] }
-  }
-  let reader: Awaited<ReturnType<typeof openQwenUsageJsonlReader>>
-  try {
-    reader = await openQwenUsageJsonlReader(filePath)
-  } catch {
-    return null
-  }
-  try {
-    const accumulator = qwenUsageAggregation.createAccumulator()
-    const occurrencesByContentKey = new Map<string, number>()
-    const foundKeys = new Set<string>()
-    // Unterminated tails count too: the normal parser accepts a valid final record without newline.
-    for await (const { line } of readJsonlLinesFromOffset(filePath, 0, reader)) {
-      const parsed = parseQwenTokenUsageLine(line, cwdBySession)
-      if (!parsed) {
-        continue
-      }
-      const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
-      occurrencesByContentKey.set(parsed.eventKey, occurrence + 1)
-      const eventKey = eventKeyWithOccurrence(parsed.eventKey, occurrence, parsed.hasStableEventId)
-      if (!ownedKeys.has(eventKey) || foundKeys.has(eventKey)) {
-        continue
-      }
-      foundKeys.add(eventKey)
-      const attributed = attributeUsageEvent(parsed, resolveWorktree)
-      if (!attributed) {
-        continue
-      }
-      const event = parsed.localDay ? { ...attributed, day: parsed.localDay } : attributed
-      accumulator.add(event)
-    }
-    if (foundKeys.size !== ownedKeys.size || !(await validateQwenUsageJsonlReader(reader, null))) {
-      return null
-    }
-    return accumulator.finalize()
-  } catch {
-    return null
-  } finally {
-    await reader.handle.close().catch(() => {})
-  }
+  throw new Error(`Qwen usage shard shrank while reading: ${input.path}`)
 }

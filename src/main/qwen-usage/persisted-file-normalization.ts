@@ -1,23 +1,26 @@
 import type { QwenUsagePersistedFile } from './types'
 
-/** Backfill old caches in both the main process and scan worker. */
+function isUsablePersistedFile(file: QwenUsagePersistedFile): boolean {
+  return (
+    typeof file.path === 'string' &&
+    typeof file.size === 'number' &&
+    typeof file.mtimeMs === 'number' &&
+    Array.isArray(file.sessions) &&
+    Array.isArray(file.dailyAggregates) &&
+    Array.isArray(file.eventKeys) &&
+    Array.isArray(file.deferredEventKeys) &&
+    Array.isArray(file.sessionCwds)
+  )
+}
+
+/** Drop malformed cache entries; the scanner treats their shards as new and rereads them. */
 export function normalizeQwenUsagePersistedFiles(
   files: QwenUsagePersistedFile[] | undefined
 ): QwenUsagePersistedFile[] {
-  return (files ?? []).map((file) => {
-    // Missing projections are unusable; clear the checkpoint so the scanner rereads from byte 0.
-    const hasProjections = Array.isArray(file.sessions) && Array.isArray(file.dailyAggregates)
-    return {
-      ...file,
-      // Keep claims so a deleted owner still frees them for deferred reclaim.
-      ...(hasProjections ? {} : { sessions: [], dailyAggregates: [], mtimeMs: -1, size: -1 }),
-      ownedEventKeys: file.ownedEventKeys ?? [],
-      hasDeferredClaims: file.hasDeferredClaims ?? true,
-      sessionCwd: file.sessionCwd ?? null,
-      inheritedCwd: file.inheritedCwd ?? null,
-      parseCheckpoint: hasProjections ? (file.parseCheckpoint ?? null) : null,
-      unresolvedSessionIds: file.unresolvedSessionIds ?? [],
-      cwdIndexFingerprint: file.cwdIndexFingerprint ?? ''
-    }
-  })
+  return (files ?? []).filter(isUsablePersistedFile).map((file) => ({
+    ...file,
+    fileId: typeof file.fileId === 'string' ? file.fileId : null,
+    hasDeferredClaims: false,
+    parseCheckpoint: file.parseCheckpoint ?? null
+  }))
 }

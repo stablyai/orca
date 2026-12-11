@@ -5,7 +5,6 @@ import type {
   UsageModelBreakdown,
   UsageSession
 } from '../usage/rollups/usage-rollup-records'
-import type { JsonlFileCheckpoint } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 
 // Cost is projected at snapshot/rollup time from DashScope list prices, not persisted per event.
 export type QwenUsageMetric = Record<never, never>
@@ -20,23 +19,29 @@ export type QwenUsageProcessedFile = {
   path: string
   mtimeMs: number
   size: number
+  /** BigInt `dev:ino`; null when the filesystem has no stable identity, which disables reuse. */
+  fileId: string | null
+}
+
+/** Proves a later scan sees the same bytes before resuming past them. */
+export type QwenUsageParseCheckpoint = {
+  parsedBytes: number
+  prefixSha256: string
 }
 
 export type QwenUsagePersistedFile = QwenUsageProcessedFile & {
+  /** Totals for the events this shard owns (not those owned by an earlier shard). */
   sessions: QwenUsageSession[]
   dailyAggregates: QwenUsageDailyAggregate[]
-  /** Prevent copied events from counting in multiple logs. */
-  ownedEventKeys: string[]
-  /** Reparse deferred files when their event owner disappears. */
-  hasDeferredClaims: boolean
-  sessionCwd: string | null
-  inheritedCwd: string | null
-  /** Resume incremental scans of append-only monthly shards. */
-  parseCheckpoint?: JsonlFileCheckpoint | null
-  /** Sessions that lacked cwd at parse time; reparse when the index learns them. */
-  unresolvedSessionIds?: string[]
-  /** Fingerprint of attribution sources used for this projection. */
-  cwdIndexFingerprint?: string
+  /** Every distinct event key read from this shard, owned or not. */
+  eventKeys: string[]
+  /** Subset of `eventKeys` an earlier shard owned when this projection was built. */
+  deferredEventKeys: string[]
+  /** Always false: ownership is recomputed every scan, so owner rereads need not cascade. */
+  hasDeferredClaims: false
+  /** cwd each owned session was attributed with; any change forces a reread. */
+  sessionCwds: [sessionId: string, cwd: string | null][]
+  parseCheckpoint: QwenUsageParseCheckpoint | null
 }
 
 export type QwenUsagePersistedState = {
