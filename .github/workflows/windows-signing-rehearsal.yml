@@ -42,12 +42,20 @@ jobs:
   quota-gate:
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      resolved_sha: ${{ steps.resolve-ref.outputs.resolved_sha }}
     steps:
-      - name: Require explicit SignPath quota confirmation
+      - name: Require explicit SignPath quota confirmation and resolve immutable SHA
+        id: resolve-ref
         env:
           CONFIRM: ${{ inputs.confirm-quota-spend }}
           VERSION_OVERRIDE: ${{ inputs.version-override }}
+          TARGET_REF: ${{ inputs.ref || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           if [ "$CONFIRM" != "spend-signpath-quota" ]; then
             echo "::error::windows-signing-rehearsal.yml is paused to preserve remaining SignPath artifact-byte quota (~383 MB per rehearsal). Pass confirm-quota-spend=spend-signpath-quota only when explicitly authorized."
             exit 1
@@ -58,6 +66,14 @@ jobs:
               exit 1
             fi
           fi
+          # Resolve inputs.ref once so orcad-template and rehearse always build the exact same commit SHA.
+          RESOLVED_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TARGET_REF}" --jq '.sha')"
+          if ! [[ "$RESOLVED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve ref '$TARGET_REF' to a 40-char commit SHA (got '$RESOLVED_SHA')."
+            exit 1
+          fi
+          echo "resolved_sha=$RESOLVED_SHA" >> "$GITHUB_OUTPUT"
+          echo "Resolved ref '$TARGET_REF' -> $RESOLVED_SHA"
 
   # Ship the same qualified template as release-cut so the reseal over SignPath-rewritten binaries is rehearsed too.
   orcad-template:
@@ -67,7 +83,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
-      ref: ${{ inputs.ref || github.sha }}
+      ref: ${{ needs.quota-gate.outputs.resolved_sha }}
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   rehearse:
@@ -88,7 +104,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.quota-gate.outputs.resolved_sha }}
           # Why: nothing here pushes; keep the token out of .git/config.
           persist-credentials: false
 
