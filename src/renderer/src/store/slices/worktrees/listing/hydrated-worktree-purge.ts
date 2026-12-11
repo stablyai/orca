@@ -29,11 +29,12 @@ import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import {
-  HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS,
-  PER_WORKTREE_RECORD_KEYS
+  getPerWorktreeRecords,
+  HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS
 } from '../teardown/per-worktree-state-maps'
 import {
   filterOwnWorkspaceKeys,
+  isOwnWorkspaceKey,
   ownWorkspaceKeys
 } from '@/lib/workspace/ownership/own-workspace-entries'
 
@@ -127,6 +128,31 @@ export function purgeHydratedWorktrees(
       validIds.add(worktree.id)
     }
   }
+  // Protect any worktree with an uncovered remote host entry across all bare-keyed maps too.
+  for (const mapKey of HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS) {
+    const map: Readonly<Record<string, unknown>> | undefined = state[mapKey]
+    if (!map) {
+      continue
+    }
+    for (const rawKey of ownWorkspaceKeys(map)) {
+      if (!isWorktreeHostIdentity(rawKey)) {
+        continue
+      }
+      const bareId = getWorktreeIdFromHostIdentity(rawKey)
+      if (!isOwnWorkspaceKey(bareId)) {
+        continue
+      }
+      const hostId = getExecutionHostIdFromWorktreeHostIdentity(rawKey)
+      if (
+        hostId &&
+        hostId !== LOCAL_EXECUTION_HOST_ID &&
+        parseWorkspaceKey(bareId)?.type !== 'folder' &&
+        !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(bareId), hostId))
+      ) {
+        validIds.add(bareId)
+      }
+    }
+  }
   const folderReposById = Map.groupBy(state.repos.filter(isFolderRepo), (repo) => repo.id)
   const staleIds = new Set<string>()
   const addStaleCandidate = (key: string): void => {
@@ -162,8 +188,7 @@ export function purgeHydratedWorktrees(
     // Why both: map purges match exact keys, so a `worktree:` alias would outlive its bare id.
     staleIds.add(key)
   }
-  for (const mapKey of PER_WORKTREE_RECORD_KEYS) {
-    const map: Readonly<Record<string, unknown>> | undefined = state[mapKey]
+  for (const map of getPerWorktreeRecords(state)) {
     if (!map) {
       continue
     }
@@ -180,16 +205,7 @@ export function purgeHydratedWorktrees(
     for (const rawKey of ownWorkspaceKeys(map)) {
       if (isWorktreeHostIdentity(rawKey)) {
         const bareId = getWorktreeIdFromHostIdentity(rawKey)
-        if (filterOwnWorkspaceKeys([bareId]).length === 0) {
-          continue
-        }
-        const hostId = getExecutionHostIdFromWorktreeHostIdentity(rawKey)
-        if (
-          hostId &&
-          hostId !== LOCAL_EXECUTION_HOST_ID &&
-          parseWorkspaceKey(bareId)?.type !== 'folder' &&
-          !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(bareId), hostId))
-        ) {
+        if (!isOwnWorkspaceKey(bareId)) {
           continue
         }
         addStaleCandidate(bareId)

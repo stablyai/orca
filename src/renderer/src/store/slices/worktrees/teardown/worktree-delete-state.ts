@@ -55,17 +55,9 @@ export function removeDeleteStatesForWorktreeIds(
     return {}
   }
   let next: Record<string, WorktreeDeleteState> | null = null
-  for (const [key, state] of Object.entries(states)) {
+  for (const key of Object.keys(states)) {
     const bareId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
-    const matchesHostKey =
-      state.executionHostId != null &&
-      worktreeIds.has(bareId) &&
-      key === composeWorktreeHostIdentity(state.executionHostId, bareId)
-    if (
-      worktreeIds.has(key) ||
-      matchesHostKey ||
-      (isWorktreeHostIdentity(key) && worktreeIds.has(bareId))
-    ) {
+    if (worktreeIds.has(key) || (isWorktreeHostIdentity(key) && worktreeIds.has(bareId))) {
       next ??= { ...states }
       delete next[key]
     }

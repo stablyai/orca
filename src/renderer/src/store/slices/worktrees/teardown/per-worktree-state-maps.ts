@@ -41,33 +41,6 @@ export const DIRECT_PER_WORKTREE_RECORD_KEYS = [
 
 export type DirectPerWorktreeRecordKey = (typeof DIRECT_PER_WORKTREE_RECORD_KEYS)[number]
 
-/** Worktree-keyed layout/tab records purged by `removeWorktreeLayout`. */
-export const LAYOUT_PER_WORKTREE_RECORD_KEYS = [
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'activeTabTypeByWorktree',
-  'groupsByWorktree',
-  'layoutByWorktree',
-  'activeGroupIdByWorktree',
-  'tabBarOrderByWorktree',
-  'browserTabsByWorktree',
-  'activeTabIdByWorktree',
-  'activeFileIdByWorktree',
-  'activeBrowserTabIdByWorktree'
-] as const satisfies readonly (keyof AppState)[]
-
-/**
- * Per-worktree records whose keys are bare worktree ids or workspace keys (`worktree:` / `folder:`).
- * Shared between stale-key discovery (`purgeHydratedWorktrees`) and `purgeWorktreeTerminalState`.
- */
-export const PER_WORKTREE_RECORD_KEYS = [
-  ...LAYOUT_PER_WORKTREE_RECORD_KEYS,
-  'rightSidebarTabByWorktree',
-  'workspaceLineageByChildKey',
-  'contestedPrimaryHostBySessionKey',
-  ...DIRECT_PER_WORKTREE_RECORD_KEYS
-] as const satisfies readonly (keyof AppState)[]
-
 /** Per-worktree records that may store host-qualified keys (`${hostId}|${worktreeId}`) alongside bare ids. */
 export const HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS = [
   'deleteStateByWorktreeId',
@@ -75,6 +48,32 @@ export const HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS = [
   'workspaceUnreadRaisedByMarkers',
   'workspacesMarkedUnreadByUser'
 ] as const satisfies readonly (keyof AppState)[]
+
+/**
+ * Every per-worktree record on `AppState` keyed by bare worktree id or workspace key (`worktree:` / `folder:`).
+ * Shared between stale-key discovery (`purgeHydratedWorktrees`) and `purgeWorktreeTerminalState`.
+ */
+export function getPerWorktreeRecords(
+  state: AppState
+): readonly (Readonly<Record<string, unknown>> | undefined)[] {
+  return [
+    state.tabsByWorktree,
+    state.unifiedTabsByWorktree,
+    state.activeTabTypeByWorktree,
+    state.groupsByWorktree,
+    state.layoutByWorktree,
+    state.activeGroupIdByWorktree,
+    state.tabBarOrderByWorktree,
+    state.browserTabsByWorktree,
+    state.activeTabIdByWorktree,
+    state.activeFileIdByWorktree,
+    state.activeBrowserTabIdByWorktree,
+    state.rightSidebarTabByWorktree,
+    state.workspaceLineageByChildKey,
+    state.contestedPrimaryHostBySessionKey,
+    ...DIRECT_PER_WORKTREE_RECORD_KEYS.map((key) => state[key])
+  ]
+}
 
 export function omitDirectPerWorktreeRecords(
   s: AppState,

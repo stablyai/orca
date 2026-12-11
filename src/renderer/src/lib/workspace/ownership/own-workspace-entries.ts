@@ -3,7 +3,7 @@
 // rename) reads through here; a keyed read needs nothing.
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-function isOwnWorkspaceKey(key: string): boolean {
+export function isOwnWorkspaceKey(key: string): boolean {
   return !isPersonWorkspaceKey(key)
 }
 

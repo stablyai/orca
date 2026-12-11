@@ -77,7 +77,8 @@ describe('purgeHydratedWorktrees', () => {
     const staleGitOnly = 'repoA::/a/stale-git-only'
     const staleVisitOnly = 'repoA::/a/stale-visit-only'
     const staleActivatedOnly = 'repoA::/a/stale-activated-only'
-    const uncoveredRemoteVisit = 'ssh:hidden-target|repo-hidden::/srv/app'
+    const uncoveredRemoteBare = 'repo-hidden::/srv/app'
+    const uncoveredRemoteVisit = `ssh:hidden-target|${uncoveredRemoteBare}`
     const teammateKey = personWorkspaceKey({
       folderWorkspaceId: 'home-1',
       botId: 'bot-1',
@@ -106,7 +107,12 @@ describe('purgeHydratedWorktrees', () => {
           ]
         }
       },
-      notificationsMutedByWorktree: { [live]: true, [staleUiOnly]: true, [teammateKey]: true },
+      notificationsMutedByWorktree: {
+        [live]: true,
+        [staleUiOnly]: true,
+        [uncoveredRemoteBare]: true,
+        [teammateKey]: true
+      },
       explorerDisplayRootByWorktree: { [live]: 'worktree', [staleUiOnly]: 'repo' },
       gitStatusByWorktree: { [live]: [], [staleGitOnly]: [] },
       rightSidebarTabByWorktree: { [live]: 'explorer', [staleGitOnly]: 'source-control' },
@@ -116,7 +122,12 @@ describe('purgeHydratedWorktrees', () => {
         [uncoveredRemoteVisit]: 75,
         [`local|${teammateKey}`]: 80
       },
-      everActivatedWorktreeIds: new Set([live, staleActivatedOnly, teammateKey])
+      everActivatedWorktreeIds: new Set([
+        live,
+        staleActivatedOnly,
+        uncoveredRemoteBare,
+        teammateKey
+      ])
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the purge reads only repoId, hostId and the listing result.
     const results = [
@@ -130,7 +141,11 @@ describe('purgeHydratedWorktrees', () => {
     purgeHydratedWorktrees(store.setState, store.getState, results)
 
     const after = store.getState()
-    expect(after.notificationsMutedByWorktree).toEqual({ [live]: true, [teammateKey]: true })
+    expect(after.notificationsMutedByWorktree).toEqual({
+      [live]: true,
+      [uncoveredRemoteBare]: true,
+      [teammateKey]: true
+    })
     expect(after.explorerDisplayRootByWorktree).toEqual({ [live]: 'worktree' })
     expect(after.gitStatusByWorktree).toEqual({ [live]: [] })
     expect(after.rightSidebarTabByWorktree).toEqual({ [live]: 'explorer' })
@@ -139,7 +154,7 @@ describe('purgeHydratedWorktrees', () => {
       [uncoveredRemoteVisit]: 75,
       [`local|${teammateKey}`]: 80
     })
-    expect([...after.everActivatedWorktreeIds]).toEqual([live, teammateKey])
+    expect([...after.everActivatedWorktreeIds]).toEqual([live, uncoveredRemoteBare, teammateKey])
 
     // Second pass with no stale keys must be a no-op (zero store writes).
     const setSpy = vi.fn()
