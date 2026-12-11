@@ -22,6 +22,15 @@ import { useOrcaCloudMcp } from './use-orca-cloud-mcp'
 
 const ALL = 'all'
 
+/** The server's host, for the confirmation; its whole address if it doesn't parse. */
+function hostOf(detail: string): string {
+  try {
+    return new URL(detail).host
+  } catch {
+    return detail
+  }
+}
+
 export function McpServerCloudGroup({
   server
 }: {
@@ -62,7 +71,8 @@ export function McpServerCloudGroup({
         ),
         description: t(
           'settings.orcaCloud.mcpServers.sendValues.line',
-          'This server sends saved values, such as an API key. Orca Cloud keeps them encrypted and sends them only to this server, never to an agent.'
+          'They’ll be stored encrypted and sent only to {{host}}.',
+          { host: hostOf(server.detail) }
         ),
         confirmLabel: t('settings.orcaCloud.mcpServers.sendValues.confirm', 'Send and add')
       })
