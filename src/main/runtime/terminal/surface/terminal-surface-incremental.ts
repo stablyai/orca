@@ -2,7 +2,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
+import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import type { AssembledSurfaces } from './terminal-surface-splice'
 import { buildNextAssembledShares, shareMatchesHeldTabOrPty } from './terminal-surface-splice-plan'
@@ -44,8 +44,7 @@ export type IncrementalSurfaceUpdateArgs = {
   projectedHostIds: readonly WorkspaceSessionPartitionId[]
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
   routeChangedKeys?: ReadonlySet<string>
-  projectedWorkspaces: Map<string, ProjectedWorkspace>
-  projectedPartitionByWorktree: Map<string, number>
+  projectedWorkspaces: Map<string, ProjectedWorkspaceEntry>
   workspaceSurfaces: WorkspaceSurfaceCache
   state: IncrementalSurfaceState
   current: AssembledSurfaces
@@ -70,7 +69,6 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     routes,
     routeChangedKeys,
     projectedWorkspaces,
-    projectedPartitionByWorktree,
     workspaceSurfaces,
     state,
     current,
@@ -145,7 +143,6 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
             workspace,
             routes,
             projectedWorkspaces,
-            projectedPartitionByWorktree,
             assembledFrom,
             spillIndexByKey,
             homeOf,
@@ -258,7 +255,6 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     ownedChanges,
     runtimeProjectedUpdates,
     projectedWorkspaces,
-    projectedPartitionByWorktree,
     changedWorktreeIds
   })
   const nextRoutes = applyRouteChanges(routes, routesToDelete, routesToSet)
@@ -279,7 +275,6 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     changedWorktreeIds,
     tabOwnerByTabId,
     projectedWorkspaces,
-    projectedPartitionByWorktree,
     worktreeKeyCount,
     ownedCountByPartition,
     workspaceSurfaces

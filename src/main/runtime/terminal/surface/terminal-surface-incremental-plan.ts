@@ -4,7 +4,7 @@ import { parseExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
+import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import {
   addedMatchingPty,
@@ -19,6 +19,7 @@ import type {
 
 export type OwnedChangeItem = RuntimeProjectedUpdate & {
   hostId: WorkspaceSessionPartitionId
+  partition: LoadedWorkspaceLayoutRead
   slot: number
   oldShare: WorkspaceSurfaces
 }
@@ -41,7 +42,6 @@ export type PlannedReplacedShare = {
 export type PlannedOwnedAddition = {
   key: string
   partitionIndex: number
-  partition: LoadedWorkspaceLayoutRead
   workspace: WorkspaceLayout
   insertSlot: number
   newShare: WorkspaceSurfaces
@@ -221,7 +221,6 @@ export function computeOwnedReplacementsAndAdditions(args: {
     ownedAdditions.push({
       key: addition.key,
       partitionIndex: addition.partitionIndex,
-      partition: addition.partition,
       workspace: addition.workspace,
       insertSlot: partitionEndSlot(ownedCountByPartition, addition.partitionIndex),
       newShare
@@ -233,26 +232,16 @@ export function computeOwnedReplacementsAndAdditions(args: {
 export function recordProjectedUpdates(args: {
   ownedChanges: readonly OwnedChangeItem[]
   runtimeProjectedUpdates: readonly RuntimeProjectedUpdate[]
-  projectedWorkspaces: Map<string, ProjectedWorkspace>
-  projectedPartitionByWorktree: Map<string, number>
+  projectedWorkspaces: Map<string, ProjectedWorkspaceEntry>
   changedWorktreeIds: string[]
 }): void {
-  const {
-    ownedChanges,
-    runtimeProjectedUpdates,
-    projectedWorkspaces,
-    projectedPartitionByWorktree,
-    changedWorktreeIds
-  } = args
+  const { ownedChanges, runtimeProjectedUpdates, projectedWorkspaces, changedWorktreeIds } = args
   const record = (u: RuntimeProjectedUpdate): void => {
-    const { desktopView, facts } = u.partition
     projectedWorkspaces.set(u.workspace.worktreeId, {
       key: u.key,
       workspace: u.workspace,
-      desktopView,
-      facts
+      partitionIndex: u.partitionIndex
     })
-    projectedPartitionByWorktree.set(u.workspace.worktreeId, u.partitionIndex)
   }
   for (const u of ownedChanges) {
     changedWorktreeIds.push(u.workspace.worktreeId)

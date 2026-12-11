@@ -23,7 +23,7 @@ import type {
   ClaimTarget
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { WindowOwnershipCatalogPort, WindowOwnershipPorts } from './window-ownership-ports'
 
 export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   return {
@@ -146,7 +146,8 @@ export function validateWindowClaimRequest(
   claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
   ports: WindowOwnershipPorts,
   item: WindowClaim,
-  target: ClaimTarget
+  target: ClaimTarget,
+  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow']
 ): { ok: true; claim: ClaimableWindowClaim } | { ok: false; code: ClaimRefusalCode } {
   if (item.kind === 'group') {
     return { ok: false, code: 'group_unsupported' }
@@ -213,7 +214,9 @@ export function validateWindowClaimRequest(
     ) {
       return { ok: false, code: 'item_not_found' }
     }
-    const row = ports.catalog.findWorkspaceRow(normalized.hostId, normalized.homeWorkspaceKey)
+    const row = findWorkspaceRow
+      ? findWorkspaceRow(normalized.hostId, normalized.homeWorkspaceKey)
+      : ports.catalog.findWorkspaceRow(normalized.hostId, normalized.homeWorkspaceKey)
     if (row.exists && row.isArchived) {
       return { ok: false, code: 'workspace_archived' }
     }
@@ -236,7 +239,9 @@ export function validateWindowClaimRequest(
   if (ports.catalog.isBotHome?.(normalized.hostId, normalized.workspaceKey)) {
     return { ok: false, code: 'invalid_target' }
   }
-  const row = ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
+  const row = findWorkspaceRow
+    ? findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
+    : ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
   if (!row.exists) {
     return { ok: false, code: 'item_not_found' }
   }

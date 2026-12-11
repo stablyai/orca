@@ -7,7 +7,7 @@ import {
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
+import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import { sameSpillTerminalSignature, spillKeyOf } from './terminal-surface-spill'
 export { applyRouteChanges } from './terminal-surface-routing'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
@@ -57,7 +57,6 @@ export function collectTouchedPartitions(
 
 export type RuntimeProjectedUpdate = {
   partitionIndex: number
-  partition: LoadedWorkspaceLayoutRead
   key: string
   workspace: WorkspaceLayout
 }
@@ -80,8 +79,7 @@ export function planRuntimeIncrementalKey(args: {
   key: string
   workspace: WorkspaceLayout | undefined
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-  projectedWorkspaces: ReadonlyMap<string, ProjectedWorkspace>
-  projectedPartitionByWorktree: ReadonlyMap<string, number>
+  projectedWorkspaces: ReadonlyMap<string, ProjectedWorkspaceEntry>
   assembledFrom: readonly WorkspaceSurfaces[]
   spillIndexByKey: ReadonlyMap<string, number>
   homeOf: (key: string) => WorkspaceSessionPartitionId | null
@@ -101,7 +99,6 @@ export function planRuntimeIncrementalKey(args: {
     workspace,
     routes,
     projectedWorkspaces,
-    projectedPartitionByWorktree,
     assembledFrom,
     spillIndexByKey,
     homeOf,
@@ -141,11 +138,8 @@ export function planRuntimeIncrementalKey(args: {
   }
   if (!workspace) {
     const prevWorkspace = prev.layout.workspaces[key]
-    if (
-      prevWorkspace &&
-      projectedWorkspaces.get(prevWorkspace.worktreeId)?.key === key &&
-      projectedPartitionByWorktree.get(prevWorkspace.worktreeId) === partitionIndex
-    ) {
+    const prevEntry = prevWorkspace ? projectedWorkspaces.get(prevWorkspace.worktreeId) : undefined
+    if (prevEntry?.key === key && prevEntry.partitionIndex === partitionIndex) {
       return false
     }
     if (routes.has(key)) {
@@ -172,21 +166,20 @@ export function planRuntimeIncrementalKey(args: {
       return false
     }
     const existing = projectedWorkspaces.get(workspace.worktreeId)
-    const existingPartition = projectedPartitionByWorktree.get(workspace.worktreeId)
     if (!routes.has(key)) {
       if (
         addedRuntimeWorktrees.has(workspace.worktreeId) ||
-        (existing && (existingPartition ?? Number.MAX_SAFE_INTEGER) >= partitionIndex)
+        (existing && existing.partitionIndex >= partitionIndex)
       ) {
         return false
       }
       if (!existing) {
         addedRuntimeWorktrees.add(workspace.worktreeId)
-        runtimeProjectedUpdates.push({ partitionIndex, partition, key, workspace })
+        runtimeProjectedUpdates.push({ partitionIndex, key, workspace })
       }
       routesToSet.set(key, home)
-    } else if (existing?.key === key && existingPartition === partitionIndex) {
-      runtimeProjectedUpdates.push({ partitionIndex, partition, key, workspace })
+    } else if (existing?.key === key && existing.partitionIndex === partitionIndex) {
+      runtimeProjectedUpdates.push({ partitionIndex, key, workspace })
     }
   } else if (!routes.has(key)) {
     routesToSet.set(key, home)
@@ -243,15 +236,13 @@ export function commitIncrementalIndexMutations(args: {
   ownedAdditions?: readonly {
     key: string
     partitionIndex: number
-    partition: LoadedWorkspaceLayoutRead
     workspace: WorkspaceLayout
     newShare: WorkspaceSurfaces
   }[]
   replaced: readonly { key: string; oldShare: WorkspaceSurfaces; newShare: WorkspaceSurfaces }[]
   changedWorktreeIds: string[]
   tabOwnerByTabId: Map<string, string>
-  projectedWorkspaces: Map<string, ProjectedWorkspace>
-  projectedPartitionByWorktree: Map<string, number>
+  projectedWorkspaces: Map<string, ProjectedWorkspaceEntry>
   worktreeKeyCount: Map<string, number>
   ownedCountByPartition: number[]
   workspaceSurfaces: WorkspaceSurfaceCache
@@ -263,7 +254,6 @@ export function commitIncrementalIndexMutations(args: {
     changedWorktreeIds,
     tabOwnerByTabId,
     projectedWorkspaces,
-    projectedPartitionByWorktree,
     worktreeKeyCount,
     ownedCountByPartition,
     workspaceSurfaces
@@ -276,7 +266,6 @@ export function commitIncrementalIndexMutations(args: {
       }
     }
     projectedWorkspaces.delete(oldShare.worktreeId)
-    projectedPartitionByWorktree.delete(oldShare.worktreeId)
     worktreeKeyCount.delete(oldShare.worktreeId)
     ownedCountByPartition[partitionIndex] = Math.max(
       0,
@@ -284,7 +273,7 @@ export function commitIncrementalIndexMutations(args: {
     )
     workspaceSurfaces.delete(key)
   }
-  for (const { key, partitionIndex, partition, workspace, newShare } of ownedAdditions) {
+  for (const { key, partitionIndex, workspace, newShare } of ownedAdditions) {
     changedWorktreeIds.push(newShare.worktreeId)
     for (const tab of newShare.tabs) {
       tabOwnerByTabId.set(tab.tabId, key)
@@ -292,10 +281,8 @@ export function commitIncrementalIndexMutations(args: {
     projectedWorkspaces.set(workspace.worktreeId, {
       key,
       workspace,
-      desktopView: partition.desktopView,
-      facts: partition.facts
+      partitionIndex
     })
-    projectedPartitionByWorktree.set(workspace.worktreeId, partitionIndex)
     worktreeKeyCount.set(newShare.worktreeId, (worktreeKeyCount.get(newShare.worktreeId) ?? 0) + 1)
     ownedCountByPartition[partitionIndex] = (ownedCountByPartition[partitionIndex] ?? 0) + 1
   }
