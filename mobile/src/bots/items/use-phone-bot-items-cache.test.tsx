@@ -1,7 +1,10 @@
 import { act } from 'react-test-renderer'
 import { afterEach, expect, it } from 'vitest'
 import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import { hookMount } from '../../test-support/rpc-recording/react-mounting/hook-mount'
+import {
+  hookMount,
+  settleQueryNotifications
+} from '../../test-support/rpc-recording/react-mounting/hook-mount'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { hostBotsKey } from '../host-bots-read'
@@ -127,8 +130,10 @@ it('moves the kept seen mark only forward, so a reopen does not dot rows already
   page.mount()
   await port.answer(reply([1]))
   act(() => shown.noteSeen('e12'))
+  await settleQueryNotifications()
   expect(shown.read?.seenEventId).toBe('e12')
   act(() => shown.noteSeen('e5'))
+  await settleQueryNotifications()
   expect(shown.read?.seenEventId).toBe('e12')
   page.leave()
   page.mount()
