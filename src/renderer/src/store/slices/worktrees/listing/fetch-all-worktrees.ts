@@ -11,7 +11,10 @@ import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refre
 import type { SshExecutionHostId } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
 import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
-import { prefetchKnownSshWorktreesForRepos } from './known-ssh-worktree-fetch'
+import {
+  fetchKnownSshWorktreesForRepo,
+  prefetchKnownSshWorktreesForRepos
+} from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
@@ -45,8 +48,12 @@ export function createFetchAllWorktrees(
         connectingSshRequests.push({ repoId: repo.id, executionHostId: parsedHost.id })
       }
     }
+    const prefetchedKeys = new Set<string>()
     try {
       await prefetchKnownSshWorktreesForRepos(set, connectingSshRequests)
+      for (const request of connectingSshRequests) {
+        prefetchedKeys.add(`${request.repoId}\0${request.executionHostId}`)
+      }
     } catch (err) {
       console.error('Failed to fetch persisted SSH worktrees:', err)
     }
@@ -67,7 +74,10 @@ export function createFetchAllWorktrees(
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
               : undefined
           if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
-            // Why: a host that connected after the prefetch has authority now; only still-connecting repos skip the live scan.
+            // Why: a repo that lost authority after the prefetch snapshot was never covered, so read its metadata individually.
+            if (!prefetchedKeys.has(`${repo.id}\0${parsedHost.id}`)) {
+              await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
+            }
             return failed
           }
           const repoKind = getRepoKind(repo)

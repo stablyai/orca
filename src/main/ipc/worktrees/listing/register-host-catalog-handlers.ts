@@ -163,7 +163,19 @@ export function registerHostCatalogHandlers(
         },
         allMeta: () => (allMeta ??= store.getAllWorktreeMeta())
       }
-      return requests.map((request) => listKnownWorktrees(store, request, sources))
+      return requests.map((request) => {
+        try {
+          return listKnownWorktrees(store, request, sources)
+        } catch (err) {
+          // One request with an ambiguous owner must not reject the whole batch.
+          console.error('Failed to list known worktrees for request:', err)
+          return {
+            status: 'rejected',
+            repoId: request?.repoId ?? '',
+            executionHostId: request?.executionHostId ?? 'ssh:'
+          }
+        }
+      })
     }
   )
 

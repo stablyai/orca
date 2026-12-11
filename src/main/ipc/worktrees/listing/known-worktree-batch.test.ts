@@ -35,10 +35,15 @@ function sshRepo(id: string, connectionId: string): Repo {
   }
 }
 
-function setup(repos: Repo[], meta: Record<string, WorktreeMeta>) {
+function setup(
+  repos: Repo[],
+  meta: Record<string, WorktreeMeta>,
+  getRepoRegistrations?: (id: string) => Repo[] | undefined
+) {
   const hostReads: (ExecutionHostId | undefined)[] = []
   const store = partialRuntimeStore({
     getRepos: () => repos,
+    ...(getRepoRegistrations ? { getRepoRegistrations } : {}),
     getRepo: (id) => repos.find((repo) => repo.id === id),
     getProjectHostSetups: () => [],
     setWorktreeMeta: () => metaOn('ssh:box'),
@@ -135,5 +140,32 @@ describe('batched known SSH worktree listing', () => {
     expect(paths(results[1])).toEqual(['/srv/on-b'])
     expect(results[2].status).toBe('rejected')
     expect(results[3].status).toBe('rejected')
+  })
+
+  it('rejects only the request whose owner lookup throws and still lists healthy repos', () => {
+    const repos = [sshRepo('bad', 'box'), sshRepo('good', 'box')]
+    const meta: Record<string, WorktreeMeta> = {
+      [composeWorktreeId('good', '/srv/good-wt')]: metaOn('ssh:box')
+    }
+    const { call } = setup(repos, meta, (id) => {
+      if (id === 'bad') {
+        throw new Error('ambiguous persisted alias')
+      }
+      return undefined
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const results = call<HostQualifiedKnownWorktreeResult[]>(
+      'worktrees:listKnownForExecutionHosts',
+      {
+        requests: [
+          { repoId: 'bad', executionHostId: 'ssh:box' },
+          { repoId: 'good', executionHostId: 'ssh:box' }
+        ]
+      }
+    )
+
+    expect(results[0]).toEqual({ status: 'rejected', repoId: 'bad', executionHostId: 'ssh:box' })
+    expect(paths(results[1])).toEqual(['/srv/good-wt'])
   })
 })
