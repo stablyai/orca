@@ -17,7 +17,7 @@ function createTeamHarness() {
   })
   const commands: (string | undefined)[] = []
   let nextHandle = 0
-  const unused = (): never => {
+  const unexpectedTerminalCall = (): never => {
     throw new Error('unexpected terminal operation')
   }
   const api: AgentTeamsTerminalApi = {
@@ -30,10 +30,10 @@ function createTeamHarness() {
       return { handle: preAllocatedHandle, tabId: 'tab', paneRuntimeId: 1, leafId: 'leaf' }
     },
     closeTerminal: async (handle) => ({ handle, tabId: 'tab', ptyKilled: true }),
-    readTerminal: unused,
-    sendTerminal: unused,
-    focusTerminal: unused,
-    showTerminal: unused
+    readTerminal: unexpectedTerminalCall,
+    sendTerminal: unexpectedTerminalCall,
+    focusTerminal: unexpectedTerminalCall,
+    showTerminal: unexpectedTerminalCall
   }
   const tmux = (argv: string[]) =>
     service.handleTmuxCompat({ ...team, envPane: team.leaderPane, argv }, api)
@@ -54,6 +54,14 @@ describe.skipIf(process.platform === 'win32')('tmux pane commands', () => {
     await tmux(['split-window', '-P', '-F', '#{pane_id}', 'echo one && echo two'])
 
     expect(commands).toEqual(['echo one && echo two'])
+  })
+
+  it('leaves shell-safe arguments bare so every login shell parses them', async () => {
+    const { tmux, commands } = createTeamHarness()
+
+    await tmux(['split-window', '-P', '--', '/bin/echo', '--agent-id', 'a', './x/y:z', 'a+b'])
+
+    expect(commands).toEqual(['/bin/echo --agent-id a ./x/y:z a+b'])
   })
 
   it('preserves separate arguments in a teammate split', async () => {

@@ -1,10 +1,10 @@
 import {
   parseTmuxArgs,
   renderTmuxFormat,
+  tmuxPaneCommand,
   tmuxSendKeysText,
   tmuxValue
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
-import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import {
   formatContext,
@@ -15,13 +15,6 @@ import {
 import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-teams-types'
 
 type ResolvedTarget = { type: 'pane'; pane: TeamPane } | { type: 'window' }
-
-// One argument is a shell command. Several arguments are tmux's direct invocation form.
-function tmuxPaneCommand(positional: readonly string[]): string {
-  return process.platform !== 'win32' && positional.length > 1
-    ? buildShellCommandFromArgv(positional, 'posix')
-    : positional.join(' ')
-}
 
 export class ClaudeAgentTeamsTmuxDispatcher {
   async dispatch(
@@ -123,11 +116,8 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     team.nextPaneNumber += 1
     const splitTarget = resolveSplitTarget(team, targetPane, parsed.flags.has('-h'))
     const { direction } = splitTarget
-    const target = {
-      direction,
-      command: tmuxPaneCommand(parsed.positional) || undefined,
-      fakePaneId
-    }
+    const command = tmuxPaneCommand(parsed.positional, process.platform) || undefined
+    const target = { direction, command, fakePaneId }
     const pane = await splitTeammate(team, api, splitTarget.pane.handle, target, (split) => {
       const added: TeamPane = {
         fakePaneId,
@@ -160,7 +150,7 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     if (pane.fakePaneId === team.leaderPane) {
       throw new Error('refusing to respawn leader pane')
     }
-    const command = tmuxPaneCommand(parsed.positional)
+    const command = tmuxPaneCommand(parsed.positional, process.platform)
     if (!command) {
       return ''
     }
