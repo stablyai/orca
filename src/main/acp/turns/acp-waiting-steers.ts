@@ -1,10 +1,20 @@
 import type { AcpInFlightTurn } from './acp-structured-turn-settlement'
 
+type AcpWaitingSteersReadPoint = { readonly reached: boolean; cleared(): void }
+
 /** Steers sent behind the active prompt, oldest first. Membership is a set, so routing each answer
  *  stays O(1) however many wait. */
 export class AcpWaitingSteers {
   readonly list: AcpInFlightTurn[] = []
   private readonly members = new Set<AcpInFlightTurn>()
+
+  /** `point` is told when no steer waits any longer, however the last one left. */
+  constructor(private readonly point: AcpWaitingSteersReadPoint) {}
+
+  /** The agent has read the steers waiting now, though they are not released yet. */
+  get read(): boolean {
+    return this.point.reached
+  }
 
   get newest(): AcpInFlightTurn | undefined {
     return this.list.at(-1)
@@ -28,12 +38,16 @@ export class AcpWaitingSteers {
   remove(entry: AcpInFlightTurn): void {
     if (this.members.delete(entry)) {
       this.list.splice(this.list.indexOf(entry), 1)
+      if (this.list.length === 0) {
+        this.point.cleared()
+      }
     }
   }
 
   /** Empties the list, returning what it held. */
   take(): AcpInFlightTurn[] {
     this.members.clear()
+    this.point.cleared()
     return this.list.splice(0)
   }
 }
