@@ -14,3 +14,12 @@ export function shouldFiltersHideAllRows(counts: {
     counts.importedWorktreeCardCount === 0
   )
 }
+
+/** Why: before anything is listed, zero rows means "still loading", not "filters hid everything". */
+export function shouldShowClearFilters(state: {
+  hasFilters: boolean
+  startupListingCompleted: boolean
+  listedRepoCount: number
+}): boolean {
+  return state.hasFilters && (state.startupListingCompleted || state.listedRepoCount > 0)
+}
