@@ -54,6 +54,10 @@ const STATUS_LINE_CARDS = {
     block.sentSessionRequest
       ? ({ kind: 'sentSessionRequest', value: block.sentSessionRequest } as const)
       : null,
+  workerMailReceipt: (block: NativeChatBotCardFields) =>
+    block.workerMailReceipt
+      ? ({ kind: 'workerMailReceipt', value: block.workerMailReceipt } as const)
+      : null,
   googleSetup: (block: NativeChatBotCardFields) =>
     block.googleSetup ? ({ kind: 'googleSetup', value: block.googleSetup } as const) : null,
   composioSetup: (block: NativeChatBotCardFields) =>

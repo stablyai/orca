@@ -203,6 +203,8 @@ export type RpcContext = {
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
   // Resolved once at dispatch from a session's environment or a paired Orca's pairing; it wins.
   orchestrationCaller?: OrchestrationEntryCaller
+  // The sender's bot chat can publish a worker-mail receipt for this call.
+  captureWorkerMailRecipients?: boolean
   // Only the trusted compatibility router sets this; params cannot bypass Run consumer binding.
   legacyCoordinatorRunId?: string
   legacyCoordinatorAuthority?: LegacyCoordinatorAuthorityProof

@@ -4,6 +4,7 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-mutation-request'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { RequestShowParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-runs-mutation-request-show-params'
+import { stripPeerWorkerMailEvidence } from '../../../orchestration/peer-worker-mail-evidence'
 
 export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
   defineOrchestrationMethod({
@@ -51,7 +52,7 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
 
 function parseReceipt(receipt: string): unknown {
   try {
-    return JSON.parse(receipt)
+    return stripPeerWorkerMailEvidence(JSON.parse(receipt))
   } catch {
     return undefined
   }

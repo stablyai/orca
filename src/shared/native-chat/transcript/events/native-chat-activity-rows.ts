@@ -36,6 +36,7 @@ const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
   'memoryUpdated',
   'botRequest',
   'sentSessionRequest',
+  'workerMailReceipt',
   'toolAdded'
 ])
 

@@ -24,6 +24,7 @@ import {
   clientAskPullStarted
 } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import { settleReplacedClientPairing } from '../../../../orchestration/federation/client-asks/client-ask-queue'
+import { peerMailRequestMatches } from './peer-mail-worker-provenance'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 const MAX_PULL_WAIT_MS = 25_000
@@ -116,7 +117,13 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         )
       }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
-      const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
+      const receipt = (dispatchId?: string | null) => {
+        return {
+          message: { id: params.messageId, to: params.to },
+          ...(dispatchId ? { workerDispatchId: dispatchId } : {})
+        }
+      }
+      const delivered = async (): Promise<ReturnType<typeof receipt> | null> => {
         const message = db.getPeerMailMessage(params.messageId)
         if (!message) {
           return null
@@ -132,12 +139,18 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             NOTHING_DELIVERED
           )
         }
-        const receipt = { message: { id: params.messageId, to: params.to } }
+        const answer = receipt(
+          message.recipient_dispatch_id &&
+            message.recipient_payload_hash &&
+            peerMailRequestMatches(params, message.recipient_payload_hash)
+            ? message.recipient_dispatch_id
+            : undefined
+        )
         const stored = db.getMessageById(params.messageId)
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
         return !stored || db.getBotRequest(params.messageId)
-          ? receipt
-          : withDeliveryHoldWarning(receipt, runtime, db, stored.to_handle, stored.read !== 0)
+          ? answer
+          : withDeliveryHoldWarning(answer, runtime, db, stored.to_handle, stored.read !== 0)
       }
       // A replay needs no routing, so it never waits on the recipient's preparation.
       const replayed = await delivered()
@@ -156,24 +169,29 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         return { message: { id: params.messageId, to: params.to } }
       }
       const { to, body = params.body } = routed
+      let workerDispatchId: string | undefined
       const landed = await storePeerMailForAgent(
         runtime,
-        { ...params, to, body, peerFingerprint, senderSnapshot },
+        {
+          ...params,
+          to,
+          body,
+          peerFingerprint,
+          senderSnapshot,
+          captureWorkerRecipient: { request: params },
+          onWorkerRecipient: (id) => {
+            workerDispatchId = id
+          }
+        },
         delivered,
         // An older sending Orca ignores the warnings; the sender learns the mail waits unread.
         (stored, takenByWaiter) =>
-          withDeliveryHoldWarning(
-            { message: { id: params.messageId, to: params.to } },
-            runtime,
-            db,
-            stored,
-            takenByWaiter
-          )
+          withDeliveryHoldWarning(receipt(workerDispatchId), runtime, db, stored, takenByWaiter)
       )
       if (landed) {
         return landed
       }
-      return { message: { id: params.messageId, to: params.to } }
+      return receipt(workerDispatchId)
     }
   }),
   defineOrchestrationMethod({

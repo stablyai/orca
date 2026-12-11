@@ -6,6 +6,7 @@ import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routin
 import { prepareSessionRecipient } from '../messaging/session-recipient'
 import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
 import { admitQueuedTerminalDelivery } from '../messaging/send-delivery-admission'
+import { recordPeerMailWorkerRecipient } from './peer-mail-worker-provenance'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 
@@ -35,6 +36,9 @@ export async function storePeerMailForAgent<R>(
     admits?: (to: string) => boolean
     /** A reply coming home to this Orca's own asker keeps its routing. */
     keepLegacyAttachedRouting?: true
+    /** Record provenance for a direct paired-server delivery. */
+    captureWorkerRecipient?: { request: z.infer<typeof PeerMailDeliverParams> }
+    onWorkerRecipient?: (dispatchId: string) => void
   },
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
@@ -83,11 +87,28 @@ export async function storePeerMailForAgent<R>(
   const takenByWaiter = params.keepLegacyAttachedRouting
     ? runtime.hasMessageWaiterFor(recipient.to, messageType)
     : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
+  const captureWorker = params.captureWorkerRecipient
   const stored = db.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,
     ...(params.environmentId ? { environmentId: params.environmentId } : {}),
     remoteParty: null,
+    ...(captureWorker
+      ? {
+          onFirstStore: () => {
+            const dispatchId = recordPeerMailWorkerRecipient(
+              runtime,
+              params.messageId,
+              to,
+              params.peerFingerprint,
+              captureWorker.request
+            )
+            if (dispatchId) {
+              params.onWorkerRecipient?.(dispatchId)
+            }
+          }
+        }
+      : {}),
     message: {
       id: params.messageId,
       from: params.senderLabel,
@@ -102,7 +123,12 @@ export async function storePeerMailForAgent<R>(
       answerSenderSnapshot: params.senderSnapshot
     }
   })
-  if (!stored.duplicate) {
+  if (stored.duplicate) {
+    const landed = await landedAgain()
+    if (landed) {
+      return landed
+    }
+  } else {
     runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
   }
   return received ? received(recipient.to, takenByWaiter) : null

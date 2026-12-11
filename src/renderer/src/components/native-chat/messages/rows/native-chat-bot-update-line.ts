@@ -60,6 +60,7 @@ function cardMark(kind: NativeChatBotCardKind): NativeChatBotUpdateMark {
       return 'memory'
     case 'botRequest':
     case 'sentSessionRequest':
+    case 'workerMailReceipt':
       return 'request'
     case 'composioSetup':
     case 'connectorOffer':

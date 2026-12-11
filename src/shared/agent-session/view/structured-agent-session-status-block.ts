@@ -24,6 +24,7 @@ import { googleSetupCardOf } from '../../google/google-setup-card'
 import { composioSetupCardOf } from '../../composio/composio-setup-card'
 import type { NativeChatTextBlock } from '../../native-chat/native-chat-types'
 import { SentSessionRequestSchema } from '../../native-chat/transcript/events/sent-session-request'
+import { WorkerMailReceiptSchema } from '../../native-chat/transcript/events/worker-mail-receipt'
 import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
   isAgentSessionLegacyCompactionResult
@@ -62,6 +63,8 @@ export function structuredAgentSessionStatusBlock(
     'sentSessionRequest' in body
       ? SentSessionRequestSchema.safeParse(body.sentSessionRequest)
       : null
+  const workerMailReceipt =
+    'workerMailReceipt' in body ? WorkerMailReceiptSchema.safeParse(body.workerMailReceipt) : null
   const modelFallback =
     !failure && !orcaStop && body.presentation === undefined && body.tone === undefined
       ? readClaudeModelFallbackFrame(body.providerFrame)
@@ -98,6 +101,7 @@ export function structuredAgentSessionStatusBlock(
     ...(botImportDone ? { botImportDone } : {}),
     ...(botRequest ? { botRequest } : {}),
     ...(sentSessionRequest?.success ? { sentSessionRequest: sentSessionRequest.data } : {}),
+    ...(workerMailReceipt?.success ? { workerMailReceipt: workerMailReceipt.data } : {}),
     ...(googleSetup ? { googleSetup } : {}),
     ...(composioSetup ? { composioSetup } : {}),
     ...(body.forkedFrom

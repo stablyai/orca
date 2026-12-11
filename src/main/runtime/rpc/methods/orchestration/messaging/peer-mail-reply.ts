@@ -25,6 +25,7 @@ import { queueClientItem } from '../../../../orchestration/federation/client-ask
 import type { ClientReplyPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { z } from 'zod'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { peerWorkerMailEvidence } from '../../../orchestration/peer-worker-mail-evidence'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -144,7 +145,7 @@ export async function replyOverPeerMail(args: {
     localParty: conversation.local_party ?? '',
     localPaneKey: conversation.local_pane_key
   })
-  const held = await deliverPeerMail(runtime, server, current, {
+  const delivered = await deliverPeerMail(runtime, server, current, {
     id,
     to: route.remote_party,
     senderLabel,
@@ -161,7 +162,8 @@ export async function replyOverPeerMail(args: {
       message: { id, subject },
       to: original.from_handle,
       server: server.name,
-      ...(held.length > 0 ? { warnings: held } : {})
+      ...peerWorkerMailEvidence(delivered.workerDispatchId),
+      ...(delivered.warnings.length > 0 ? { warnings: delivered.warnings } : {})
     },
     () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }

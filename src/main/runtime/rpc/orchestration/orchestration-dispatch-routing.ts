@@ -12,6 +12,8 @@ import type {
   LegacyCoordinatorInvocation,
   OrchestrationLegacyCompatibility
 } from './compatibility/orchestration-legacy-compatibility'
+import { stripPeerWorkerMailEvidence } from './peer-worker-mail-evidence'
+import { recordRuntimeFeatureInteraction } from '../dispatch/runtime-feature-interaction'
 
 type RemoteOwnedRouteResult = { handled: false } | { handled: true; result: unknown }
 
@@ -21,6 +23,45 @@ export class OrchestrationDispatchRouting {
   private legacyPromise: Promise<OrchestrationLegacyCompatibility> | null = null
 
   constructor(private readonly runtime: OrcaRuntimeService) {}
+
+  workerMail(
+    request: RpcRequest,
+    params: unknown,
+    context: RpcContext
+  ): Promise<((result: unknown) => Promise<void>) | null> | null {
+    if (
+      (request.method !== 'orchestration.send' && request.method !== 'orchestration.reply') ||
+      !context.orchestrationCaller ||
+      context.orchestrationCaller.kind === 'peer'
+    ) {
+      return null
+    }
+    const caller = context.orchestrationCaller
+    return import('./bot-worker-mail-receipt')
+      .then(({ prepareBotWorkerMailReceipt }) =>
+        prepareBotWorkerMailReceipt(this.runtime, request.method, params, caller)
+      )
+      .catch((error: unknown) => {
+        console.warn('[orchestration] preparing worker mail in its sender chat failed', error)
+        return null
+      })
+  }
+
+  finishWorkerMail(
+    request: RpcRequest,
+    publish: ((result: unknown) => Promise<void>) | null,
+    result: unknown
+  ): unknown {
+    const visible = stripPeerWorkerMailEvidence(result)
+    recordRuntimeFeatureInteraction(
+      this.runtime,
+      request.method,
+      visible,
+      undefined,
+      request.params
+    )
+    return publish ? publish(result).then(() => visible) : visible
+  }
 
   async resolveLegacy(
     request: RpcRequest,

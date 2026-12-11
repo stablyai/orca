@@ -4829,6 +4829,11 @@
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
       "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+    },
+    "workerMail": {
+      "queued": "Queued for",
+      "sent": "Sent to",
+      "truncated": "Message was truncated."
     }
   },
   "sourceControl": {

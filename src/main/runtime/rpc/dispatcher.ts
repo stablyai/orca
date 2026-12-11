@@ -241,6 +241,8 @@ export class RpcDispatcher {
       return compatibility.result
     }
     const effectiveParams = compatibility.params ?? params
+    const pendingReceipt = this.orchestrationRouting.workerMail(request, effectiveParams, context)
+    const workerMailReceipt = pendingReceipt && (await pendingReceipt)
     // Before this Orca's receipts: the server that owns the worker keeps the receipt, under the caller's scoped key.
     const remote = await this.orchestrationRouting.routeRemoteOwned(
       method,
@@ -249,14 +251,7 @@ export class RpcDispatcher {
       context
     )
     if (remote.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        remote.result,
-        undefined,
-        request.params
-      )
-      return remote.result
+      return this.orchestrationRouting.finishWorkerMail(request, workerMailReceipt, remote.result)
     }
     const result = await this.orchestrationRouting.runWithMutationReceipt(
       request,
@@ -277,6 +272,7 @@ export class RpcDispatcher {
             answer(() =>
               method.handler(effectiveParams, {
                 ...context,
+                captureWorkerMailRecipients: Boolean(workerMailReceipt),
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,
                 recordMutationReceipt: mutation?.recordReceipt,
@@ -306,8 +302,7 @@ export class RpcDispatcher {
         })
       })
     }
-    recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
-    return result
+    return this.orchestrationRouting.finishWorkerMail(request, workerMailReceipt, result)
   }
 
   private meta(): RpcEnvelopeMeta {

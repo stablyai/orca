@@ -32,6 +32,7 @@ import {
 import { stageSentSessionRequest } from './sent-session-request-recovery'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
+import { insertWorkerMailMessage } from './worker-mail-recipient'
 
 type SendParamsInput = z.infer<typeof SendParams>
 type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
@@ -40,6 +41,7 @@ export function sendPointToPointMessage(args: {
   params: SendParamsInput
   runtime: OrcaRuntimeService
   db: OrchestrationDb
+  captureWorkerMailRecipients: boolean
   from: string
   to: string
   dispatchId: string | undefined
@@ -107,7 +109,7 @@ export function sendPointToPointMessage(args: {
     }
     // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
     const addressedSession = parseOrcaSessionAddress(params.to)
-    const msg = db.insertMessage({
+    const { value: msg, evidence } = insertWorkerMailMessage(args, {
       from,
       to,
       ...(addressedSession ? { addressedSession } : {}),
@@ -201,7 +203,7 @@ export function sendPointToPointMessage(args: {
         runtime.notifyMessageArrived(msg.to_handle, msg.type)
       )
     }
-    const receipt = withReportWarnings({ message: exposeMessage(msg) })
+    const receipt = withReportWarnings({ message: exposeMessage(msg), ...evidence })
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
     const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
     const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
