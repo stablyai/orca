@@ -77,10 +77,39 @@ export function buildBrowserImportSourceOptions(
   return options
 }
 
+function normalizeAccountEmail(value: string | null | undefined): string | null {
+  const trimmed = value?.trim().toLowerCase()
+  return trimmed ? trimmed : null
+}
+
 export function defaultBrowserImportSourceOption(
   browsers: readonly DetectedImportBrowser[],
-  options: readonly BrowserImportSourceOption[]
+  options: readonly BrowserImportSourceOption[],
+  activeAccountEmail?: string | null
 ): BrowserImportSourceOption | null {
+  const targetAccount = normalizeAccountEmail(activeAccountEmail)
+  if (targetAccount) {
+    for (const browser of browsers) {
+      let firstMatch: BrowserImportSourceOption | null = null
+      for (const opt of options) {
+        if (
+          opt.browserFamily !== browser.family ||
+          normalizeAccountEmail(opt.account) !== targetAccount
+        ) {
+          continue
+        }
+        if (opt.profileDirectory === browser.selectedProfile) {
+          return opt
+        }
+        if (!firstMatch) {
+          firstMatch = opt
+        }
+      }
+      if (firstMatch) {
+        return firstMatch
+      }
+    }
+  }
   const first = browsers[0]
   if (first?.selectedProfile) {
     const preferred = options.find(

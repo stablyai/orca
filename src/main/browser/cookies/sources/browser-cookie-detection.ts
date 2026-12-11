@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import {
   CHROMIUM_BROWSERS,
   browserRootPath,
-  discoverProfiles,
+  discoverChromiumProfiles,
   detectFirefox,
   isSafeBrowserProfileDirectory,
   type DetectedBrowser
@@ -69,6 +69,19 @@ async function hasAnyFileAsync(dir: string, fileNames: readonly string[]): Promi
   return false
 }
 
+function pickPreferredEntry<T extends { profile: { directory: string } }>(
+  entries: readonly T[],
+  preferredDirectories: readonly string[]
+): T | undefined {
+  for (const dir of preferredDirectories) {
+    const match = entries.find((entry) => entry.profile.directory === dir)
+    if (match) {
+      return match
+    }
+  }
+  return entries[0]
+}
+
 async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
   options?: { requireCookies?: boolean }
@@ -78,7 +91,7 @@ async function detectChromiumBrowser(
     return null
   }
   const requireCookies = options?.requireCookies !== false
-  const candidates = discoverProfiles(root)
+  const { profiles: candidates, preferredDirectories } = discoverChromiumProfiles(root)
   const probed = await Promise.all(
     candidates.map(async (profile) => {
       const profileDir = join(root, profile.directory)
@@ -108,7 +121,10 @@ async function detectChromiumBrowser(
   if (requireCookies ? withCookies.length === 0 : eligibleEntries.length === 0) {
     return null
   }
-  const defaultEntry = withCookies[0] ?? eligibleEntries[0]
+  const defaultEntry =
+    pickPreferredEntry(withCookies, preferredDirectories) ??
+    pickPreferredEntry(eligibleEntries, preferredDirectories) ??
+    eligibleEntries[0]
   return {
     family: browser.family,
     label: browser.label,
