@@ -48,9 +48,11 @@ export function skillSourceLabelText(
     }
     case 'skillSourceClaudePlugins':
       return t('hostCopy.skillSourceClaudePlugins', HOST_COPY.skillSourceClaudePlugins)
-    default:
+    case undefined:
       return source.label
   }
+  // A newer host's code this reader doesn't know.
+  return source.label
 }
 
 /** English source label → UI-language label, for skills, which carry only their source's English label. */
