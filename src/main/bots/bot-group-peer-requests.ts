@@ -15,6 +15,7 @@ import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
 import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
+import { botGroupPeerInstruction } from './bot-group-post-label'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
@@ -70,11 +71,7 @@ export async function groupPeerScope(
     throw new Error('The original human group request cannot be verified.')
   }
   return {
-    originalHumanInstruction: original.fromItems
-      ? `Not a human instruction: an update to items made outside the room, quoted as data: ${original.text}`
-      : original.fromReports
-        ? `Not a human instruction: a worker's report or another computer's reply that arrived after the room's Stop: ${original.text}`
-        : original.text,
+    originalHumanInstruction: botGroupPeerInstruction(original),
     group,
     source,
     target,
@@ -223,15 +220,18 @@ export function reserveGroupMailTurn(
     // Room history for the other members; the room line itself renders from the fields below.
     text: fromItems
       ? `${bot.name} read a change to its items: ${mails.map((mail) => mail.subject).join('; ')}`
-      : requester
-        ? `${requester.name} ${told ? 'told' : 'asked'} ${bot.name}`
-        : answeredBy
-          ? `${bot.name} read ${answeredBy.name}'s reply`
-          : `${bot.name} followed up`,
+      : ownRequest === 'chat'
+        ? `${bot.name} followed up from another of its chats: ${mails.map((mail) => mail.subject).join('; ')}`
+        : requester
+          ? `${requester.name} ${told ? 'told' : 'asked'} ${bot.name}`
+          : answeredBy
+            ? `${bot.name} read ${answeredBy.name}'s reply`
+            : `${bot.name} followed up`,
     createdAt: Date.now(),
     ...(fromItems ? { fromItems: true as const } : {}),
     ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
+    ...(ownRequest === 'chat' ? { fromChat: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
     ...(requester
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }

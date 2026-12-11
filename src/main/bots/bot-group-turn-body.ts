@@ -36,6 +36,9 @@ export function botGroupPostSource(
   if (original.fromReports) {
     return { memorySource: cleanBotMemoryLabel(`Late report in ${roomName}`) }
   }
+  if (original.fromChat) {
+    return { memorySource: cleanBotMemoryLabel(`Member's other chat in ${roomName}`) }
+  }
   return original.fromItems
     ? { memorySource: cleanBotMemoryLabel(`Item update in ${roomName}`) }
     : {}
