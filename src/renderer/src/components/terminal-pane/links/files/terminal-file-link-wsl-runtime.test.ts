@@ -23,7 +23,9 @@ const mocks = vi.hoisted(() => ({
   downloadRemoteTerminalFile: vi.fn(),
   downloadRemoteTerminalFolder: vi.fn(),
   statUserOpenedPath: vi.fn(),
-  supportsCapability: vi.fn()
+  supportsCapability: vi.fn(),
+  openTerminalHtmlFileInBrowser: vi.fn(() => true),
+  openLinkedFileInEditor: vi.fn(() => 'tab-1')
 }))
 
 vi.mock('@/runtime/rpc/calls/host-route-call', () => ({
@@ -42,6 +44,15 @@ vi.mock('@/lib/files/access/user-opened-local-path', () => ({
 
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: mocks.supportsCapability
+}))
+
+vi.mock('./terminal-file-link-browser-open', () => ({
+  openTerminalHtmlFileInBrowser: mocks.openTerminalHtmlFileInBrowser
+}))
+
+vi.mock('./terminal-file-link-editor-open', () => ({
+  isExplicitEditorScopeKept: () => true,
+  openLinkedFileInEditor: mocks.openLinkedFileInEditor
 }))
 
 const WINDOWS_USER_AGENT =
@@ -226,7 +237,7 @@ describe('terminal file links for WSL runtime on Windows (#55219)', () => {
     )
 
     expect(htmlActions.destination).toBe('/tmp/claude-1000/scratchpad/report.html')
-    expect(htmlActions.primary?.label).toBe('Open file')
+    expect(htmlActions.primary?.label).toBe('Orca Browser')
     expect(htmlActions.alternate?.label).toBe('Open with default app')
     const secondaryLabels = (htmlActions.secondaryActions ?? []).map((row) => row.label)
     expect(secondaryLabels).toContain('Reveal in File Explorer')
@@ -344,6 +355,80 @@ describe('terminal file links for WSL runtime on Windows (#55219)', () => {
     await flushAsyncWork()
 
     expect(mocks.openFilePath).toHaveBeenCalledWith('/home/user/proj/docs', 'runtime:wsl%3Aubuntu')
+  })
+
+  it('reports failure and does not fall back to Orca when shell.openFilePath returns false or rejects', async () => {
+    const onOpenFailure = vi.fn()
+    mocks.statUserOpenedPath.mockResolvedValueOnce({ isDirectory: false, escapesWorktree: false })
+    mocks.openFilePath.mockResolvedValueOnce(false)
+
+    openDetectedFilePath('/home/user/proj/report.html', null, null, {
+      worktreeId: 'wt-1',
+      worktreePath: '/home/user/proj',
+      runtimeEnvironmentId: 'wsl:ubuntu',
+      openWithSystemDefault: true,
+      onOpenFailure
+    })
+    await flushAsyncWork()
+
+    expect(onOpenFailure).toHaveBeenCalledWith({ verdict: 'unavailable', error: undefined })
+    expect(mocks.openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
+    expect(mocks.openLinkedFileInEditor).not.toHaveBeenCalled()
+
+    // Local non-HTML default-app open rejection also reports once and does not fall back to editor.
+    vi.clearAllMocks()
+    seedWslWorkspace({
+      environments: [],
+      executionHostId: 'local',
+      runtimeOwnerEnvironmentId: ''
+    })
+    const openError = new Error('launch failed')
+    mocks.statUserOpenedPath.mockResolvedValueOnce({ isDirectory: false, escapesWorktree: false })
+    mocks.openFilePath.mockRejectedValueOnce(openError)
+
+    openDetectedFilePath('/home/user/proj/README.md', null, null, {
+      worktreeId: 'wt-1',
+      worktreePath: '/home/user/proj',
+      openWithSystemDefault: true,
+      onOpenFailure
+    })
+    await flushAsyncWork()
+
+    expect(onOpenFailure).toHaveBeenCalledWith({ verdict: 'unavailable', error: openError })
+    expect(mocks.openLinkedFileInEditor).not.toHaveBeenCalled()
+
+    // Stale request: a superseding openDetectedFilePath call suppresses the earlier failure report.
+    vi.clearAllMocks()
+    let resolvePendingOpen!: (opened: boolean) => void
+    mocks.statUserOpenedPath
+      .mockResolvedValueOnce({ isDirectory: false, escapesWorktree: false })
+      .mockResolvedValueOnce({ isDirectory: false, escapesWorktree: false })
+    mocks.openFilePath.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolvePendingOpen = resolve
+        })
+    )
+    mocks.openFilePath.mockResolvedValueOnce(true)
+
+    const staleFailure = vi.fn()
+    openDetectedFilePath('/home/user/proj/README.md', null, null, {
+      worktreeId: 'wt-1',
+      worktreePath: '/home/user/proj',
+      openWithSystemDefault: true,
+      onOpenFailure: staleFailure
+    })
+    await flushAsyncWork()
+
+    openDetectedFilePath('/home/user/proj/OTHER.md', null, null, {
+      worktreeId: 'wt-1',
+      worktreePath: '/home/user/proj',
+      openWithSystemDefault: true
+    })
+    resolvePendingOpen(false)
+    await flushAsyncWork()
+
+    expect(staleFailure).not.toHaveBeenCalled()
   })
 
   it('keeps remote download and omits Reveal for non-WSL servers, SSH, web clients, and non-Windows platforms', () => {

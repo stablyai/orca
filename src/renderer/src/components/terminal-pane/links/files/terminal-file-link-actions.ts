@@ -107,25 +107,12 @@ export function buildFileLinkActions(
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
-<<<<<<< HEAD
   const worktreeRoot = deps.confineToWorktree
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
-  const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
-  // A WSL host's file on this Windows desktop opens in place, with no copy to download first.
-  const opensInPlace =
-    canOpenWithSystemDefault ||
-    (fileContext.sourceHostResolved && wslHostDefaultAppOwner(fileContext) !== null)
-=======
-  const worktreeRoot = resolveKnownWorktreeRootPathLink(
-    mappedPath,
-    useAppStore.getState(),
-    fileContext
-  )
   const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
   const systemOpenOwnerHostId = getTerminalFileSystemOpenOwnerHostId(fileContext)
   const canOpenWithSystemDefault = systemOpenOwnerHostId !== null
->>>>>>> 21fd2ad7761 (fix(terminal): support Windows Explorer reveal and default-app open for WSL runtime file links)
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
   const isMac = navigator.userAgent.includes('Mac')

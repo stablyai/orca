@@ -34,10 +34,10 @@ import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import { isHtmlFilePath } from './local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { tryOpenDetectedFileWithSystemDefault } from './terminal-file-system-open'
 import {
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
@@ -51,13 +51,12 @@ export function openDetectedFilePath(
   column: number | null,
   deps: TerminalFileOpenDeps
 ): void {
-  const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
     worktreePath,
-    terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
+    terminalLinkWslDistro(deps.wslDistro, deps.runtimeEnvironmentId)
   )
   const isCurrentRequest = reserveDetectedFilePathOpenTurn()
   const explicitGroupRequest =
@@ -86,7 +85,7 @@ export function openDetectedFilePath(
 
   void (async () => {
     let statResult
-    let fileContext = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+    let fileContext = getTerminalFileContext(worktreeId, worktreePath, deps.runtimeEnvironmentId)
     const sourceFileHostId =
       terminalFileSourceHost(useAppStore.getState(), fileContext) ??
       getConnectionExecutionHostId(fileContext.connectionId)
@@ -180,29 +179,26 @@ export function openDetectedFilePath(
         : downloadRemoteTerminalFile(fileContext, mappedFilePath, hostGrant))
       return
     }
-    // Remote hints promise Orca before resolution; explicit group requests must reach HTML branch to be refused.
-    const pageDestination =
-      canOpenLocalClientFile &&
-      !clientLocal &&
-      hostGrant === null &&
-      !explicitGroupRequest &&
-      !explicitEditor &&
-      isHtmlFilePath(mappedFilePath)
-        ? explicitBrowser
-          ? 'orca'
-          : (deps.browserDestination ??
-            httpLinkDirectClickDestination(localHtmlFileDestinations(), openWithSystemDefault))
-        : null
-    const opensWithSystemDefault = pageDestination
-      ? pageDestination === 'system'
-      : openWithSystemDefault
-    // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
-    if (opensWithSystemDefault && systemOpenOwnerHostId !== null && !statResult.isDirectory) {
-      // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
-      const location = line === null ? undefined : { line, column: column ?? undefined }
-      if (await window.api.shell.openFilePath(mappedFilePath, systemOpenOwnerHostId, location)) {
-        return
-      }
+    if (
+      await tryOpenDetectedFileWithSystemDefault({
+        filePath: mappedFilePath,
+        systemOpenOwnerHostId,
+        canOpenLocalClientFile,
+        clientLocal,
+        hasHostGrant: hostGrant !== null,
+        isDirectory: statResult.isDirectory,
+        explicitGroupRequest,
+        explicitEditor,
+        explicitBrowser,
+        openWithSystemDefault,
+        browserDestination: deps.browserDestination,
+        line,
+        column,
+        isCurrentRequest,
+        onFailure: deps.onOpenFailure
+      })
+    ) {
+      return
     }
 
     if (statResult.isDirectory) {
@@ -310,7 +306,7 @@ export function openDetectedFilePath(
         filePath: mappedFilePath,
         relativePath,
         worktreeId: targetWorktreeId || '',
-        runtimeEnvironmentId: clientLocal ? null : runtimeEnvironmentId,
+        runtimeEnvironmentId: clientLocal ? null : deps.runtimeEnvironmentId,
         // Why: a tab's owner must match its workspace's to be editable; this one is this computer's.
         ...(clientLocal && targetWorktreeId === worktreeId ? { readOnly: true } : {}),
         ...hostGrant,
