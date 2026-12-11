@@ -90,6 +90,17 @@ describe('empty selector flags', () => {
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
     ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
     [
+      'automations create',
+      'agent',
+      ['automations', 'create'],
+      [
+        ['bot', 'helper'],
+        ['trigger', 'daily'],
+        ['name', 'Nightly'],
+        ['prompt', 'x']
+      ]
+    ],
+    [
       'cookie set',
       'domain',
       ['cookie', 'set'],
