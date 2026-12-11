@@ -316,8 +316,7 @@ describe('version pins', () => {
 
   it('refuses to check or install without a version from the desktop', async () => {
     const server = await makeServer()
-    const guidance =
-      'This server update must come from a desktop that holds the team update policy.'
+    const guidance = 'remote_update_manual_required'
 
     expect(() => server.updater.check('runtime')).toThrow(guidance)
     expect(() => server.updater.check('runtime', { targetTag: ' ' })).toThrow(guidance)

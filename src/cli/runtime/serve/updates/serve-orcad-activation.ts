@@ -1,13 +1,10 @@
 /** Cuts a supervised server over to a staged build under the activation journal, so any interruption ends on one proven slot. */
 import { randomUUID } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
-import { join } from 'node:path'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import type { OrcadBaseIdentity } from '../../../../main/managed-server/activation/orcad-activation-record'
-import type { OrcadSlotIdentity } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
   captureOrcadActivationSnapshot,
@@ -17,9 +14,7 @@ import {
   orcadSnapshotDirName,
   readOrcadActivationRecordStrict,
   readOrcadCandidateProcess,
-  readRemoteOrcadBuildHash,
   resolveOrcadActivationReadinessTimeout,
-  resolveOrcadSlotIdentity,
   withOrcadActivationCandidateProcess,
   withOrcadActivationIncumbentStopped,
   withOrcadActivationLock,
@@ -36,6 +31,7 @@ import {
 import {
   commitActivatedOrcadSlot,
   orcadSettlementMaintenance,
+  resolveCutoverIncumbent,
   settleUnactivatedOrcadCandidate,
   type OrcadSettlementMaintenance
 } from './serve-orcad-cutover-settlement'
@@ -46,7 +42,6 @@ import {
   type ServeChildExit
 } from './serve-orcad-pending-intent'
 import { resolveOrcadSlotRuntime } from './serve-orcad-pinned-runtime'
-import { readBaseTarballManifest } from './serve-orcad-slot-selection'
 import {
   rememberSupervisorFenceTokens,
   reserveSupervisedProfileState,
@@ -135,30 +130,21 @@ export async function executeSupervisedOrcadCutover(options: {
           return refuse(`candidate slot ${candidateVersion} is missing its runtime executable.`)
         }
         // Without a provable way back the incumbent is restarted rather than replaced.
-        let incumbent: OrcadSlotIdentity
-        let previousBase: OrcadBaseIdentity | undefined
+        let resolved
         try {
-          const base = recordBefore.active ? null : await readBaseTarballManifest(options.appRoot)
-          // A newer base tarball can serve under an older record; that record's slot is not the build to return to.
-          const recorded = recordBefore.active ? recordBefore.activeAppVersion : base?.appVersion
-          if (recorded !== intent.fromVersion) {
-            throw new Error(
-              `server ${intent.fromVersion} asked for the update, but the profile records ${recorded ?? 'no build'}.`
-            )
-          }
-          if (recordBefore.active) {
-            incumbent = await resolveOrcadSlotIdentity(slotOpts, recordBefore.active)
-          } else {
-            if (!base) {
-              throw new Error('the base tarball manifest is missing.')
-            }
-            const remoteDir = join(options.appRoot, 'orcad')
-            const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
-            incumbent = { version: base.orcadVersion, remoteDir, buildHash }
-            previousBase = { orcadVersion: base.orcadVersion, buildHash }
-          }
+          resolved = await resolveCutoverIncumbent({
+            appRoot: options.appRoot,
+            fromVersion: intent.fromVersion,
+            recordBefore,
+            slotOpts
+          })
         } catch (error) {
           return refuse(`the build to return to could not be identified: ${errorMessage(error)}`)
+        }
+        const { incumbent, previousBase, effectiveRecordBefore } = resolved
+        if (isStopped()) {
+          await refuse('the server was stopped before the cutover.')
+          return { kind: 'interrupted' }
         }
 
         const startedAt = new Date()
@@ -213,18 +199,32 @@ export async function executeSupervisedOrcadCutover(options: {
           maintenance: orcadSettlementMaintenance(transaction, 'rolled-back')
         }
 
+        if (isStopped()) {
+          return settle('the server was stopped before the cutover.', false, {
+            kind: 'interrupted'
+          })
+        }
         // No other server is admitted from the snapshot until the candidate holds the profile lock.
         try {
           reservation = reserveSupervisedProfileState(userDataPath)
         } catch (error) {
           return settle(`the profile is in use: ${errorMessage(error)}`, false, rolledBack)
         }
-        const captured = await captureOrcadActivationSnapshot(slotOpts, transaction, recordBefore)
+        const captured = await captureOrcadActivationSnapshot(
+          slotOpts,
+          transaction,
+          effectiveRecordBefore
+        )
         if (captured.state === 'failed') {
           const detail = captured.reason ? `: ${captured.reason}` : ''
           return settle(`profile state could not be snapshotted${detail}.`, false, rolledBack)
         }
         await journal(withOrcadActivationSnapshot(transaction, captured.state, new Date()))
+        if (isStopped()) {
+          return settle('the server was stopped during the cutover.', false, {
+            kind: 'interrupted'
+          })
+        }
 
         const spec = orcadServeProcessSpec(
           {
@@ -274,7 +274,7 @@ export async function executeSupervisedOrcadCutover(options: {
                 slotOpts,
                 userDataPath,
                 intent,
-                recordBefore,
+                recordBefore: effectiveRecordBefore,
                 snapshot: captured.snapshot,
                 transaction,
                 previousBase

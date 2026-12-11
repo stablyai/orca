@@ -758,6 +758,50 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     }
   )
 
+  it('refuses a standalone Bun archive with the manual-update error without staging a slot', async () => {
+    const profile = await makeProfile()
+    await profile.slot(C, sha('c'))
+    await profile.record(C, null)
+    const stagingDir = join(profile.userDataPath, 'bun-staging')
+    const orcadDir = join(stagingDir, 'orcad')
+    await mkdir(orcadDir, { recursive: true })
+    const installBundle = vi.fn()
+    const preflight = vi.fn()
+
+    await expect(
+      stageAndPreflightOrcadRelease({
+        userDataPath: profile.userDataPath,
+        installRoot: profile.slotDir(C),
+        arch: 'x64',
+        host,
+        release: {
+          tag: 'v1.4.301',
+          version: '1.4.301',
+          assetName: 'orca-server-linux-x64.tar.gz',
+          tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+          expectedSha256: 'a'.repeat(64)
+        },
+        downloadRelease: async () => ({
+          runtime: 'standalone-bun',
+          stagingDir,
+          topDir: stagingDir,
+          orcadDir,
+          appVersion: '1.4.301',
+          fullVersion: D
+        }),
+        installBundle,
+        preflight,
+        onPercent: () => {}
+      })
+    ).rejects.toThrow(/Update this server manually/)
+
+    expect(installBundle).not.toHaveBeenCalled()
+    expect(preflight).not.toHaveBeenCalled()
+    expect(existsSync(profile.slotDir(D))).toBe(false)
+    expect(existsSync(stagingDir)).toBe(false)
+    expect(existsSync(profile.slotDir(C))).toBe(true)
+  })
+
   it('stops waiting on a terminal count the daemon never answers when cancelled', async () => {
     const profile = await profileAfterTwoUpdates()
     const stop = new AbortController()

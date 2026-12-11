@@ -221,6 +221,26 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(profile.paths.fence)).toBe(false)
     })
 
+    it('recovers an interrupted cutover from a newer manual base tarball even when the superseded slot is gone', async () => {
+      const profile = await createCandidateProfile()
+      await writeFile(
+        join(profile.appRoot, 'VERSION'),
+        'orca 1.4.305\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n'
+      )
+      const stranded = await strandCutover(profile, { changesState: true })
+      const exited = new Promise((resolve) => stranded.once('exit', resolve))
+      stranded.kill('SIGTERM')
+      await exited
+      await rm(profile.activeDir, { recursive: true, force: true })
+
+      expect(await profile.select()).toEqual({ kind: 'base', reason: 'newer-base' })
+      expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toContain(
+        'before-update'
+      )
+      expect(existsSync(profile.paths.fence)).toBe(false)
+      expect(existsSync(profile.paths.journal)).toBe(false)
+    })
+
     // Root ignores directory permissions, which is how this test makes the release fail.
     it.skipIf(process.getuid?.() === 0)(
       'keeps a profile reservation it cannot remove, without throwing, and removes it at the next release',
