@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { resolveWindowControlsOverlayState } from './use-window-controls-overlay'
+import {
+  resolveInitialWindowControlsOverlayState,
+  resolveWindowControlsOverlayState
+} from './use-window-controls-overlay'
 
 const INACTIVE = { active: false, leading: 0, trailing: 0 }
 
@@ -53,5 +56,22 @@ describe('resolveWindowControlsOverlayState', () => {
       leading: 0,
       trailing: 0
     })
+  })
+})
+
+describe('resolveInitialWindowControlsOverlayState', () => {
+  it('keeps controls suppressed when a native-overlay window mounts or reloads in fullscreen', () => {
+    expect(resolveInitialWindowControlsOverlayState(overlay(false, 0, 0), 1000, true)).toEqual({
+      active: true,
+      leading: 0,
+      trailing: 0
+    })
+  })
+
+  it('stays inactive for frameless windows without a native overlay or without the overlay API', () => {
+    expect(resolveInitialWindowControlsOverlayState(overlay(false, 0, 0), 1000, false)).toEqual(
+      INACTIVE
+    )
+    expect(resolveInitialWindowControlsOverlayState(undefined, 1000, true)).toEqual(INACTIVE)
   })
 })

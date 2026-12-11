@@ -134,6 +134,10 @@ export function createMainWindow(
   )
 
   const pumpHiddenFrames = shouldPumpHiddenWindowFrames(process.env, process.platform)
+  const hasNativeTitleBarOverlay = usesNativeTitleBarOverlay(
+    process.platform,
+    linuxTilingWindowMode
+  )
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -176,6 +180,7 @@ export function createMainWindow(
       additionalArguments: [
         formatBrowserClientHostIdArgument(getBrowserClientHostId()),
         ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+        ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
         ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
         ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
         ...sharedPreloadWindowArguments()
@@ -183,7 +188,7 @@ export function createMainWindow(
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
-  if (usesNativeTitleBarOverlay(process.platform, linuxTilingWindowMode)) {
+  if (hasNativeTitleBarOverlay) {
     installTitleBarOverlaySync(mainWindow)
   }
   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)

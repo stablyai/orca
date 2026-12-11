@@ -16,6 +16,7 @@ export type WindowControlsOverlayState = {
 }
 
 const INACTIVE: WindowControlsOverlayState = { active: false, leading: 0, trailing: 0 }
+const ACTIVE_HIDDEN: WindowControlsOverlayState = { active: true, leading: 0, trailing: 0 }
 
 export function resolveWindowControlsOverlayState(
   overlay: WindowControlsOverlayLike | undefined,
@@ -24,7 +25,7 @@ export function resolveWindowControlsOverlayState(
 ): WindowControlsOverlayState {
   if (!overlay?.visible) {
     // Fullscreen hides the overlay; keep it active so frameless fallback controls do not appear.
-    return previous.active ? { active: true, leading: 0, trailing: 0 } : INACTIVE
+    return previous.active ? ACTIVE_HIDDEN : INACTIVE
   }
   const rect = overlay.getTitlebarAreaRect()
   return {
@@ -32,6 +33,16 @@ export function resolveWindowControlsOverlayState(
     leading: Math.max(0, Math.round(rect.x)),
     trailing: Math.max(0, Math.round(viewportWidth - rect.x - rect.width))
   }
+}
+
+export function resolveInitialWindowControlsOverlayState(
+  overlay: WindowControlsOverlayLike | undefined,
+  viewportWidth: number,
+  hasNativeTitleBarOverlay: boolean
+): WindowControlsOverlayState {
+  // Fullscreen hides a native overlay on first mount/reload before geometrychange fires.
+  const seed = overlay && hasNativeTitleBarOverlay ? ACTIVE_HIDDEN : INACTIVE
+  return resolveWindowControlsOverlayState(overlay, viewportWidth, seed)
 }
 
 function isWindowControlsOverlay(value: unknown): value is WindowControlsOverlayLike {
@@ -50,7 +61,11 @@ function sameState(a: WindowControlsOverlayState, b: WindowControlsOverlayState)
 /** Track where the native window buttons sit; the desktop's button layout decides the side on Linux. */
 export function useWindowControlsOverlay(): WindowControlsOverlayState {
   const [state, setState] = useState(() =>
-    resolveWindowControlsOverlayState(readOverlay(), window.innerWidth, INACTIVE)
+    resolveInitialWindowControlsOverlayState(
+      readOverlay(),
+      window.innerWidth,
+      window.api?.ui?.hasNativeTitleBarOverlay === true
+    )
   )
   useEffect(() => {
     const overlay = readOverlay()
