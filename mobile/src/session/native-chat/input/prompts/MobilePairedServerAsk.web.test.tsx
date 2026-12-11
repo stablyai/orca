@@ -102,6 +102,7 @@ function WorkerSlotPairedAskHarness({
   const slot = useMobileNativeChatWorkerApprovalSlot(
     {
       open: [],
+      receipts: [],
       answer: async () => false,
       pairedServerAsks: {
         open: [serverAccessCard],
