@@ -16,10 +16,7 @@ import {
   type NativeChatVisualsLaunch,
   type PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  resolveAgentSessionLaunchDirectory,
-  type AgentSessionLaunchDirectoryDeps
-} from './agent-session-launch-directory'
+import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
@@ -37,7 +34,6 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
-  isWorkspaceGone?: AgentSessionLaunchDirectoryDeps['isWorkspaceGone']
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -333,7 +329,6 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
-    ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

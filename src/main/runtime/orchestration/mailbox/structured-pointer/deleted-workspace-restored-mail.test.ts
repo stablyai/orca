@@ -6,6 +6,7 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
 import { workspaceRecordGone } from '../../../workspaces/catalog/workspace-record-gone'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -43,17 +44,24 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
     sessionId: SESSION,
     location: { workspaceId: WORKTREE, workspaceKind: 'git-worktree', executionHostId: 'local' }
   } as unknown as AgentSessionRecord
-  const launch = (error: Error, catalog: ReturnType<typeof store>) =>
-    resolveAgentSessionLaunchDirectory(
+  const launch = (error: Error, catalog: ReturnType<typeof store>) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only the host's isWorkspaceGone.
+    setStructuredAgentSessionHost({
+      deps: {
+        isWorkspaceGone: (id: string, host: ExecutionHostId) =>
+          workspaceRecordGone(catalog, id, host)
+      }
+    } as never)
+    return resolveAgentSessionLaunchDirectory(
       {
         store: { pinLaunchDirectory: async () => record },
         resolveWorkspacePath: async () => {
           throw error
-        },
-        isWorkspaceGone: (id, host) => workspaceRecordGone(catalog, id, host)
+        }
       },
       record
-    )
+    ).finally(() => setStructuredAgentSessionHost(null))
+  }
   const removed = store([{ id: 'repo-1' }], {})
   const notFound = new Error('selector_not_found')
   await expect(launch(notFound, removed)).rejects.toMatchObject({

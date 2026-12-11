@@ -4,12 +4,10 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
@@ -26,8 +24,6 @@ export type AgentSessionLaunchDirectoryDeps = {
   store: Pick<AgentSessionRecordStore, 'pinLaunchDirectory'>
   /** Absolute path of a workspace on this host, by the workspace's current directory policy. */
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
-  /** Whether Orca's saved catalog no longer has the workspace; absent: never final. */
-  isWorkspaceGone?: (workspaceId: string, hostId: ExecutionHostId) => boolean
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -61,7 +57,7 @@ export async function resolveAgentSessionLaunchDirectory(
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
     throw error instanceof Error &&
       error.message === WORKSPACE_SELECTOR_NOT_FOUND &&
-      deps.isWorkspaceGone?.(workspaceId, executionHostId) === true
+      getStructuredAgentSessionHost()?.deps.isWorkspaceGone?.(workspaceId, executionHostId) === true
       ? agentSessionLaunchFolderMissing(workspaceId)
       : error
   })
