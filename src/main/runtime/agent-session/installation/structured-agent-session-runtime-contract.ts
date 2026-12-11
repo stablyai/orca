@@ -139,6 +139,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveCodexAccountKind?: (home: string) => AgentSessionAccountKind | undefined
   /** Launch prep's sync for a probed home; see `CodexModelCatalogProbeDeps.prepareHome`. */
   prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
+  /** The selected Codex account's home prepared for a launch; null means the system ~/.codex. */
+  prepareCodexLaunchHome?: (launchEnv: NodeJS.ProcessEnv) => Promise<string | null>
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** See `StructuredAgentSessionHostDeps.onSessionTabHidden`. */

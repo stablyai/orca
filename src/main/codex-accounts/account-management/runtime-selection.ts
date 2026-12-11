@@ -118,3 +118,16 @@ export function getCodexSelectionTargetForAccount(
   }
   return { runtime: 'host' }
 }
+
+/** Skipped without a managed account: codex in another agent's chat already uses ~/.codex. */
+export function selectedCodexHomeForOtherAgents(
+  prepare:
+    | ((input: { launchEnv: NodeJS.ProcessEnv }) => string | null | Promise<string | null>)
+    | null,
+  settings: () => Parameters<typeof normalizeCodexRuntimeSelection>[0]
+): (launchEnv: NodeJS.ProcessEnv) => Promise<string | null> {
+  return async (launchEnv) =>
+    prepare && normalizeCodexRuntimeSelection(settings()).host !== null
+      ? ((await prepare({ launchEnv })) ?? null)
+      : null
+}

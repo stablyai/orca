@@ -85,6 +85,8 @@ export type ClaudeStructuredLaunchPartDeps = {
     providerSessionId: string
     claudeConfigDir: string
   }) => Promise<boolean>
+  /** The selected Codex account's home, prepared as a terminal's is; null leaves CODEX_HOME alone. */
+  prepareCodexHome?: (launchEnv: NodeJS.ProcessEnv) => Promise<string | null>
 }
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
@@ -226,6 +228,8 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
+    // A Codex account problem must not stop a Claude chat; codex then keeps its old account.
+    const codexHome = deps.prepareCodexHome?.(baseEnv).catch(() => null) ?? null
     const accountRecipe = await prepareClaudeLaunchAccount(
       router,
       baseEnv,
@@ -253,6 +257,7 @@ export function claudeStructuredLaunchPart(
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
     void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
+    const codexHomePath = await codexHome
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -292,7 +297,10 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env: withSessionMcpToolsEnv(baseEnv, delivered),
+      env: withSessionMcpToolsEnv(
+        codexHomePath ? { ...baseEnv, CODEX_HOME: codexHomePath } : baseEnv,
+        delivered
+      ),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

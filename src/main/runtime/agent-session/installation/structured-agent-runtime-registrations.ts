@@ -153,7 +153,8 @@ function createClaudeAdapter(
         ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
         ...(deps.nativeChatPromptSuggestions
           ? { promptSuggestions: deps.nativeChatPromptSuggestions }
-          : {})
+          : {}),
+        ...(deps.prepareCodexLaunchHome ? { prepareCodexHome: deps.prepareCodexLaunchHome } : {})
       })
     ),
     ...(deps.resolveClaudeCommand ? { resolveClaudeCommand: deps.resolveClaudeCommand } : {}),
