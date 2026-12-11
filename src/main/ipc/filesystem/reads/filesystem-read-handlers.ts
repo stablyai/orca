@@ -141,7 +141,9 @@ export function registerFilesystemReadHandlers(
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
                 imageBySignature: args.access?.kind === 'chat-image',
-                notebookLimit: args.notebookLimit === true
+                // Why: the editor picks its view from the requested name, so a link to a
+                // notebook under another name opens as raw text and keeps the text limit.
+                notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
               })
         },
         { wake: args.wakeWslDistro === true }
