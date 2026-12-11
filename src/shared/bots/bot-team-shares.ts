@@ -39,7 +39,7 @@ export const BotShareSchema = lazyZodSchema(() =>
       declinedAt: z.number().optional(),
       /** The teammate's Home Chat with the agent; absent until they first open it. */
       homeSessionId: z.string().min(1).optional(),
-      /** As Bot.chatStartedAt; older hosts move homeSessionId alone, which leaves it earlier, never later. */
+      /** As Bot.chatStartedAt; an older host moving homeSessionId alone leaves it earlier, never later. */
       homeStartedAt: z.number().optional().catch(undefined),
       /** As Bot.chatAgent; counts only while sessionId is homeSessionId, which older hosts move alone. */
       homeAgent: z
@@ -100,6 +100,8 @@ export const BotSharePeopleFields = {
           .transform((value) => value?.trim() || null),
         /** The owner's Home Chat, once opened, so a view of his workspace knows its Home tab. */
         ownerHomeSessionId: z.string().optional(),
+        /** When that Home began (Bot.chatStartedAt); older hosts drop it. */
+        ownerHomeStartedAt: z.number().optional().catch(undefined),
         teammates: z.array(
           z.object({
             accountId: z.string(),
@@ -107,7 +109,9 @@ export const BotSharePeopleFields = {
             /** They accepted, so their workspace opens; older hosts drop it. */
             joined: z.literal(true).optional(),
             /** Their Home Chat, once opened, so a view of their workspace knows its Home tab. */
-            homeSessionId: z.string().optional()
+            homeSessionId: z.string().optional(),
+            /** When that Home began; older hosts drop it. */
+            homeStartedAt: z.number().optional().catch(undefined)
           })
         )
       })

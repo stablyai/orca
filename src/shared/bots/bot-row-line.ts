@@ -65,8 +65,7 @@ export type BotRowLineInput<R> = {
    *  Look around) only count as needing the owner or working. */
   rows: readonly R[]
   chatSessionId: string | null
-  /** When its Chat began (Bot.chatStartedAt): activity that finished before then belongs to the old
-   *  conversation, so the line no longer says it. Live work still shows. */
+  /** When its Chat began (Bot.chatStartedAt): what finished before is the old conversation's. */
   chatStartedAt?: number
   links: readonly BotRowLineLink[]
   /** Its own side chats, once read; until then, and from an older host, they count as the rest do. */

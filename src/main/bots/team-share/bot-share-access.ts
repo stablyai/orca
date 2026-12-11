@@ -109,7 +109,9 @@ export function botShareListedBots(
       shareViewer: {
         accountId: scope.accountId,
         ownerName: ownerName?.trim() || null,
-        ...(bot.chatSessionId ? { ownerHomeSessionId: bot.chatSessionId } : {}),
+        ...(bot.chatSessionId
+          ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
+          : {}),
         teammates: joinedTeammates(bot)
       }
     }))
@@ -177,7 +179,9 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
             accountId: share.accountId,
             name: botAccountDisplayName(share) ?? '',
             joined: true as const,
-            ...(share.homeSessionId ? { homeSessionId: share.homeSessionId } : {})
+            ...(share.homeSessionId
+              ? { homeSessionId: share.homeSessionId, homeStartedAt: share.homeStartedAt }
+              : {})
           }
         ]
       : []
