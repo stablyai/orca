@@ -58,6 +58,17 @@ export function findSidebarRowAtContentY(
   localY: number
 ): SidebarRowHit | null {
   const containerRect = container.getBoundingClientRect()
+  // Why: a pinned header covers the rows scrolling beneath it, so its rendered bounds win.
+  for (const element of container.querySelectorAll<HTMLElement>(
+    '[data-worktree-sticky-header-active][data-index]'
+  )) {
+    const index = Number(element.dataset.index)
+    const rect = element.getBoundingClientRect()
+    const top = rect.top - containerRect.top + container.scrollTop
+    if (Number.isFinite(index) && localY >= top && localY < top + rect.height) {
+      return { index, top, height: rect.height }
+    }
+  }
   let best: SidebarRowHit | null = null
   for (const element of container.querySelectorAll<HTMLElement>(
     '[data-worktree-virtual-row][data-index]'

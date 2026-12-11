@@ -1,5 +1,6 @@
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getEffectiveProjectGroupManualRank } from '../../../../../../shared/project/groups/project-groups'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import type { RenderRow } from '../listing/render-row'
 import {
@@ -98,6 +99,9 @@ export function computeProjectHeaderDrop(args: {
     return computeReorder()
   }
   const localY = args.pointerY - containerTop + scrollTop
+  if (localY > container.scrollHeight) {
+    return NO_PROJECT_HEADER_DROP
+  }
   const reorderSiblingGroupIds = new Set(
     session.rootProjectHeaderKeys?.flatMap((key) =>
       key.startsWith('group:') ? [key.slice('group:'.length)] : []
@@ -182,13 +186,21 @@ export function commitProjectHeaderGroupMove(args: {
   const siblings = (args.groupMove.sidebarRepoHeaderIdsByBucket.get(`group:${drop.groupId}`) ?? [])
     .map((repoId) => args.repoById.get(repoId))
     .filter((repo): repo is Repo => repo !== undefined)
+  const repoOrderRankById = getLogicalRepoOrderRankById(args.orderedRepoIds)
+  // Why: append after the siblings' effective ranks; the backend default ignores fallback ranks.
   const order =
-    drop.dropIndex === null || siblings.length === 0
+    siblings.length === 0
       ? undefined
-      : getProjectGroupOrderForSidebarDrop({
-          siblings,
-          dropIndex: drop.dropIndex,
-          repoOrderRankById: getLogicalRepoOrderRankById(args.orderedRepoIds)
-        })
+      : drop.dropIndex === null
+        ? Math.max(
+            ...siblings.map((repo, index) =>
+              getEffectiveProjectGroupManualRank(repo, repoOrderRankById, index)
+            )
+          ) + 1
+        : getProjectGroupOrderForSidebarDrop({
+            siblings,
+            dropIndex: drop.dropIndex,
+            repoOrderRankById
+          })
   args.onCommitProjectGroupOrder(draggedRepo, drop.groupId, order)
 }
