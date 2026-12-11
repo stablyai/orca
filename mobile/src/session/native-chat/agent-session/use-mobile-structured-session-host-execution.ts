@@ -38,6 +38,11 @@ export function useMobileStructuredSessionHostExecutionPhase(
   return useHostSummaryValue(args, (summary) => summary?.hostExecutionPhase)
 }
 
+/** The agent the host runs this chat on now, which a switch changes after the tab was made. */
+export function useMobileStructuredSessionHostAgent(args: HostExecutionArgs): string | undefined {
+  return useHostSummaryValue(args, (summary) => summary?.agent)
+}
+
 /** The folder the host runs this chat in when it pinned one (a floating chat's, or the workspace
  *  sub-folder a conversation was adopted from). */
 export function useMobileStructuredSessionLaunchDirectory(

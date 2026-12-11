@@ -61,7 +61,9 @@ export function useSharedAgentChat(args: {
   const hostSupport = useMemo(
     () => ({
       ...structuredAgentSessionHostSupport(args.capabilities ?? []),
-      sendsWithoutFence: true
+      sendsWithoutFence: true,
+      // A teammate must not move the owner's agent onto another of the owner's agents.
+      switchProvider: false
     }),
     [args.capabilities]
   )

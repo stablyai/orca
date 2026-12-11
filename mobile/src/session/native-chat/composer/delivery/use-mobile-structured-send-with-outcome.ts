@@ -12,8 +12,7 @@ import { pendingPromptsAllUnanswerableHere } from '../../../../../../src/shared/
 import {
   SkillRefLimitError,
   structuredAgentSessionSendBody,
-  type StructuredAgentSessionAttachment,
-  type StructuredAgentSessionSendControl
+  type StructuredAgentSessionAttachment
 } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
@@ -32,6 +31,7 @@ import { dispatchMobileStructuredCommand } from '../commands/mobile-structured-c
 import type { MobileStructuredGoalCommands } from '../../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import { sendMobileStructuredAgentSessionMessage } from '../../agent-session/mobile-structured-agent-session-send'
+import type { MobileStructuredSendSelection } from '../../agent-session/mobile-structured-agent-switch-picks'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
 import type { MobileStructuredSendsOut } from './use-mobile-structured-stop-offer'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
@@ -82,10 +82,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   onSendError: MobileNativeChatSendErrorReporter
   // Older hosts accept neither per-chat model nor effort.
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
-  sendSelection?: () => Pick<
-    StructuredAgentSessionSendControl,
-    'options' | 'selection' | 'optionsAgent' | 'targetSelection'
-  >
+  sendSelection?: (intent?: MobileNativeChatSendIntent) => MobileStructuredSendSelection
   sendOptions?: () => Readonly<Record<string, string>> | undefined
   // An older host refuses a send body carrying `skills`; there the `$name` text stands alone.
   hostSupport?: Pick<StructuredAgentSessionHostSupport, 'sendSkills' | 'sendsWithoutFence'> | null
@@ -145,7 +142,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         onSendError('Message not sent')
         return 'rejected'
       }
-      const captured = sendSelection?.() ?? { options: sendOptions?.() }
+      const captured = sendSelection?.(intent) ?? { options: sendOptions?.() }
       const sendAttachments = attachments ?? []
       const hasAttachments = Boolean(sendAttachments.length || images?.length)
       // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.

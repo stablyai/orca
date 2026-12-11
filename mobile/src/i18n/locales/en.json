@@ -4737,10 +4737,14 @@
     },
     "agentSwitch": {
       "title": "Agent",
-      "pending": "Switches to {{agent}} on your next message.",
-      "caption": "The chat keeps its history and continues on the agent you pick from your next message.",
+      "pending": "Switches to {{agent}} on your next message. It starts with its own model and effort.",
+      "caption": "From your next message, the agent you pick takes over and the conversation carries over.",
       "loading": "Loading agents",
-      "loadFailed": "Could not list the other agents on this computer."
+      "loadFailed": "Could not list the other agents on this computer.",
+      "otherServer": "This workspace runs on another Orca server. Pair that server directly to see its agents.",
+      "offline": "Connect to this computer to list its agents.",
+      "noOthers": "No other agent on this computer can run this chat.",
+      "pillLabel": "Agent, switching to {{agent}} on your next message"
     }
   },
   "sourceControl": {

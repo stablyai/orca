@@ -53,6 +53,8 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
   AGENT_SWITCH_PAGE,
   agentSwitchPending,
+  agentSwitchPillPrimary,
+  useAgentSwitchPageGuard,
   MobileNativeChatAgentSwitchPage,
   MobileNativeChatAgentSwitchPendingCaption,
   MobileNativeChatAgentSwitchRow
@@ -108,6 +110,8 @@ export function MobileNativeChatSessionOptionPickers({
   const { pendingId } = controller
   const snapshot = controller.snapshot.filter((descriptor) => descriptor.id !== 'interactionMode')
   const agentSwitch = controller.agentSwitch ?? null
+  // While a switch waits, the old agent's model and effort are not what the next message runs.
+  const switchPending = agentSwitchPending(agentSwitch)
   const hasControls = snapshot.some((descriptor) => descriptor.settable) || agentSwitch !== null
   const canOpen = !sendInFlight && pendingId === null && hasControls
   useEffect(() => {
@@ -150,7 +154,7 @@ export function MobileNativeChatSessionOptionPickers({
   const options = sortNativeChatSessionOptions(snapshot).filter(
     (descriptor) => descriptor !== model && descriptor !== permission
   )
-  const homeRows = [...(model ? [model] : []), ...options]
+  const homeRows = switchPending ? [] : [...(model ? [model] : []), ...options]
   const showWorkingNotice =
     isWorking && (homeView ? homeRows.some(locksMidTurn) : locksMidTurn(activeDescriptor))
 
@@ -167,7 +171,9 @@ export function MobileNativeChatSessionOptionPickers({
     }
   }, [showWorkingNotice])
 
-  if (!model && !permission && options.length === 0) {
+  useAgentSwitchPageGuard(presentation?.page ?? null, agentSwitch, onNavigate)
+  const fallback = permission ?? options[0]
+  if (!fallback && !model && !agentSwitch) {
     return null
   }
   const busy = pendingId !== null || sendInFlight
@@ -178,16 +184,21 @@ export function MobileNativeChatSessionOptionPickers({
   const permissionValue = mobileEffectivePermissionValue(permission)
   const permissionColor = permissionChoiceColor(colors, permissionValue)
   const permissionIcon = !model && permissionValue ? permissionModeIcon(permissionValue) : undefined
-  const primary = model
-    ? nativeChatModelPillLabel(model, say)
-    : mobileSessionOptionSummaryValue((permission ?? options[0])!, t)
+  const primary = agentSwitchPillPrimary(
+    agentSwitch,
+    model
+      ? nativeChatModelPillLabel(model, say)
+      : fallback
+        ? mobileSessionOptionSummaryValue(fallback, t)
+        : ''
+  )
   const permissionDeferred = permission
     ? mobileDeferredPermissionSummary(permission, t)?.full
     : null
   const permissionReported = mobileReportedPermissionAccessibleValue(permission, t)
   // The model pill names permission only to warn; a reported Full access also says it comes from the settings.
   const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
-  const secondary = (model && nativeChatOptionValuesLabel(options, say)) || null
+  const secondary = (model && !switchPending && nativeChatOptionValuesLabel(options, say)) || null
   // The pill shows only the model; its spoken name still carries effort and the permission it warns about.
   const modelValue = [primary, secondary, model && modelPermission].filter(Boolean).join(' ')
 
@@ -229,21 +240,31 @@ export function MobileNativeChatSessionOptionPickers({
         primary={primary}
         warning={permissionColor !== undefined}
         icon={permissionIcon}
-        leading={controller.heldPick || agentSwitchPending(agentSwitch) ? Clock : undefined}
+        leading={controller.heldPick || switchPending ? Clock : undefined}
         accessibleName={
-          model
-            ? permissionColor && !modelPermission
-              ? t(
-                  'chat.sessionOptionPickers.modelFullAccessLabel',
-                  'Model, {{value}}, full access',
-                  {
+          switchPending
+            ? t(
+                'chat.agentSwitch.pillLabel',
+                'Agent, switching to {{agent}} on your next message',
+                {
+                  agent: primary
+                }
+              )
+            : model
+              ? permissionColor && !modelPermission
+                ? t(
+                    'chat.sessionOptionPickers.modelFullAccessLabel',
+                    'Model, {{value}}, full access',
+                    {
+                      value: modelValue
+                    }
+                  )
+                : t('chat.sessionOptionPickers.modelLabel', 'Model, {{value}}', {
                     value: modelValue
-                  }
-                )
-              : t('chat.sessionOptionPickers.modelLabel', 'Model, {{value}}', { value: modelValue })
-            : t('chat.sessionOptionPickers.permissionsLabel', 'Permissions, {{value}}', {
-                value: permissionDeferred ?? permissionReported ?? primary
-              })
+                  })
+              : t('chat.sessionOptionPickers.permissionsLabel', 'Permissions, {{value}}', {
+                  value: permissionDeferred ?? permissionReported ?? primary
+                })
         }
         disabled={!canOpen}
         onPress={() => {

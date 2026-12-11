@@ -26,8 +26,11 @@ import {
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { mobileStructuredSendTargetSelection } from '../../agent-session/mobile-structured-agent-switch-picks'
+import { composedSendSelection } from '../../agent-session/mobile-structured-agent-switch-picks'
+import {
+  mobileStructuredSwitchSendFields,
+  useMobileStructuredLiveAgent
+} from '../../agent-session/use-mobile-structured-live-agent'
 
 const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
@@ -59,8 +62,8 @@ export function useMobileStructuredAgentOptions(args: {
     | 'switchProvider'
   > | null
 }) {
+  const { agent, switches } = useMobileStructuredLiveAgent(args)
   const {
-    agent,
     modelCatalogCache,
     client,
     enabled,
@@ -244,28 +247,26 @@ export function useMobileStructuredAgentOptions(args: {
   const setStructuredOption = writer.setOption
 
   // Controls and capture derive from the same queried base and transient operations.
-  const switches =
-    hostSupport?.switchProvider === true && isAgentSessionProviderSwitchReleased() && !!agent
-  const sendSelection = useCallback(() => {
-    const view = structuredAgentSessionOptionView(
-      optionStateRef.current,
-      undefined,
-      controller.overlay()
-    )
-    // The chat's options were composed for its own agent; the host drops them if the send switches.
-    const switchFields =
-      switches && agent && sessionId
-        ? {
-            optionsAgent: agent,
-            targetSelection: mobileStructuredSendTargetSelection(sessionId, agent)
-          }
-        : {}
-    return hostSupport?.sendSelection
-      ? { selection: structuredAgentSessionMessageSelection(view), ...switchFields }
-      : hostSupport?.sendOptions
-        ? { options: structuredAgentSessionSendSelection(view), ...switchFields }
-        : switchFields
-  }, [controller, hostSupport?.sendSelection, hostSupport?.sendOptions, switches, agent, sessionId])
+  const sendSelection = useCallback(
+    (intent?: Parameters<typeof composedSendSelection>[1]) => {
+      const view = structuredAgentSessionOptionView(
+        optionStateRef.current,
+        undefined,
+        controller.overlay()
+      )
+      // The chat's options were composed for its own agent; the host drops them if the send switches.
+      const switchFields = mobileStructuredSwitchSendFields(switches, agent, sessionId)
+      return composedSendSelection(
+        hostSupport?.sendSelection
+          ? { selection: structuredAgentSessionMessageSelection(view), ...switchFields }
+          : hostSupport?.sendOptions
+            ? { options: structuredAgentSessionSendSelection(view), ...switchFields }
+            : switchFields,
+        intent
+      )
+    },
+    [controller, hostSupport?.sendSelection, hostSupport?.sendOptions, switches, agent, sessionId]
+  )
 
   const { optionPickerRequest, invokeStructuredOption, optionSurface } =
     useMobileStructuredOptionSurface({
@@ -277,6 +278,8 @@ export function useMobileStructuredAgentOptions(args: {
     })
 
   return {
+    /** The agent the chat runs now: the host's report once switching is on, else the tab's. */
+    liveAgent: agent,
     optionPickerRequest,
     conversationCommands:
       conversationSupport?.sessionId === sessionId ? conversationSupport.commands : NO_COMMANDS,

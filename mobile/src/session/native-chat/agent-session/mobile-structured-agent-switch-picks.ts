@@ -1,6 +1,15 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type {
+  StructuredAgentSessionSendControl,
+  StructuredAgentSessionTargetSelection
+} from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+
+/** What a chat's send carries besides its words. */
+export type MobileStructuredSendSelection = Pick<
+  StructuredAgentSessionSendControl,
+  'options' | 'selection' | 'optionsAgent' | 'targetSelection'
+>
 
 // Per chat, the agent its next sends target; kept until another pick, as the desktop composer keeps it.
 const picks = new Map<string, string>()
@@ -16,6 +25,13 @@ export function setMobileStructuredAgentSwitchPick(sessionId: string, agent: str
   }
   picks.set(sessionId, agent)
   listeners.get(sessionId)?.forEach((listener) => listener())
+}
+
+/** Drops the pick once the host runs the picked agent, so a later switch elsewhere is not undone. */
+export function clearMobileStructuredAgentSwitchPick(sessionId: string): void {
+  if (picks.delete(sessionId)) {
+    listeners.get(sessionId)?.forEach((listener) => listener())
+  }
 }
 
 function subscribe(sessionId: string, listener: () => void): () => void {
@@ -40,10 +56,29 @@ export function useMobileStructuredAgentSwitchPick(sessionId: string | null): st
   )
 }
 
-/** What a send carries: the pick when it names another agent, else the chat's own agent. */
+/** A send names a target only for a pick of another agent; naming the running one could undo a
+ *  switch made elsewhere that this phone has not heard of yet. */
 export function mobileStructuredSendTargetSelection(
   sessionId: string,
   activeAgent: string
-): StructuredAgentSessionTargetSelection {
-  return { agent: readMobileStructuredAgentSwitchPick(sessionId) ?? activeAgent }
+): StructuredAgentSessionTargetSelection | undefined {
+  const picked = readMobileStructuredAgentSwitchPick(sessionId)
+  return picked && picked !== activeAgent ? { agent: picked } : undefined
+}
+
+/** As desktop: only a composed message switches; an approval's words and Continue keep the agent. */
+export function composedSendSelection<
+  T extends { targetSelection?: StructuredAgentSessionTargetSelection }
+>(
+  selected: T,
+  intent: { message?: true; usageLimitContinuationOfTurnItemId?: string } | undefined
+): Omit<T, 'targetSelection'> | T {
+  if (
+    !selected.targetSelection ||
+    (!intent?.message && !intent?.usageLimitContinuationOfTurnItemId)
+  ) {
+    return selected
+  }
+  const { targetSelection: _dropped, ...kept } = selected
+  return kept
 }

@@ -236,7 +236,8 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         heldPick: structuredNativeChat.heldPick,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption,
-        switchSessionId: agentSessionHostSupport?.switchProvider ? activeChatSessionId : null
+        switchSessionId: agentSessionHostSupport?.switchProvider ? activeChatSessionId : null,
+        liveAgent: structuredNativeChat.liveAgent
       },
       connState,
       toggleTabChatView,
