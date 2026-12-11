@@ -1,0 +1,26 @@
+From 29c0a0d63f2266287798833ae69a6be23b4b3b06 Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 14:38:58 -0800
+Subject: [PATCH] fix(ci): clear PSModulePath when spawning powershell.exe in
+ sign-e2etest LegalTrademarks check
+
+---
+ .github/workflows/azure-signing-smoke.yml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/.github/workflows/azure-signing-smoke.yml b/.github/workflows/azure-signing-smoke.yml
+index b019d0e903f..c6b24cde7e7 100644
+--- a/.github/workflows/azure-signing-smoke.yml
++++ b/.github/workflows/azure-signing-smoke.yml
+@@ -1509,7 +1509,7 @@ jobs:
+               const trademarks = execFileSync(
+                 'powershell.exe',
+                 ['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:CHK_ORCA).VersionInfo.LegalTrademarks'],
+-                { encoding: 'utf8', env: { ...process.env, CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
++                { encoding: 'utf8', env: { ...process.env, PSModulePath: '', CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
+               ).trim();
+               if (!trademarks.includes('E2E TEST BUILD')) {
+                 throw new Error(`${rel}: extracted Orca.exe missing E2E TEST BUILD LegalTrademarks (got '${trademarks}')`);
+-- 
+2.55.0.windows.3
+
