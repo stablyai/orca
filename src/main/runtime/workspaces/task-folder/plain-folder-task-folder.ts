@@ -6,12 +6,9 @@ import type {
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
-import {
-  assertSafeGitArg,
-  COMPANION_MATERIALIZE_CONCURRENCY,
-  runTaskFolderGit
-} from './task-folder-git'
+import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 import { materializeCompanionGitMember } from './task-folder-companion-git-member'
+import { resolveCompanionMaterializeConcurrency } from './companion-materialize-concurrency'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
@@ -158,7 +155,7 @@ export async function materializePlainFolderTaskFolder(args: {
     // Why concurrent: `worktree add` waits for each repo's post-checkout hook, so serial creation sums them.
     const companionMembers = await mapWithConcurrencyUntilFailure(
       placements,
-      COMPANION_MATERIALIZE_CONCURRENCY,
+      await resolveCompanionMaterializeConcurrency(plan.anchor.sourcePath),
       async ({ companion, relativePath }): Promise<TaskFolderMemberCheckout> => {
         const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
         await fs.mkdir(path.dirname(checkoutPath), { recursive: true })

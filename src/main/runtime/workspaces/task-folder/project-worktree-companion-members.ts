@@ -15,12 +15,9 @@ import {
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
-import {
-  COMPANION_MATERIALIZE_CONCURRENCY,
-  rollbackTaskFolderItems,
-  type TaskFolderRollbackItem
-} from './task-folder-git'
+import { rollbackTaskFolderItems, type TaskFolderRollbackItem } from './task-folder-git'
 import { materializeCompanionGitMember } from './task-folder-companion-git-member'
+import { resolveCompanionMaterializeConcurrency } from './companion-materialize-concurrency'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -202,7 +199,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     // Why concurrent: `worktree add` waits for each repo's post-checkout hook, so serial creation sums them.
     const companionMembers = await mapWithConcurrencyUntilFailure(
       plan.companions,
-      COMPANION_MATERIALIZE_CONCURRENCY,
+      await resolveCompanionMaterializeConcurrency(plan.anchor.sourcePath),
       async (companion): Promise<TaskFolderMemberCheckout> => {
         const checkoutPath = path.join(taskRootPath, companion.segment)
         await fs.mkdir(path.dirname(checkoutPath), { recursive: true })

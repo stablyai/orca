@@ -5,9 +5,6 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
-// Why bounded: each member's post-checkout hook may install deps; the git admission queue caps subprocesses too.
-export const COMPANION_MATERIALIZE_CONCURRENCY = 4
-
 export type TaskFolderRollbackItem = {
   kind: 'git' | 'folder'
   sourcePath: string

@@ -34,6 +34,8 @@ export type OrcaWorktreeDefaults = {
   sharedDirectories?: string[]
   // Copy untracked files matching these relative paths/patterns (e.g. .env.local) into new worktrees.
   include?: string[]
+  // Max multi-repo project members created at once; 1 restores serial creation for hooks unsafe to run concurrently.
+  memberConcurrency?: number
 }
 
 export type OrcaDefaultTabTemplate = {
