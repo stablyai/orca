@@ -37,6 +37,8 @@ export function FeedbackUpdatePromptDialog({
     setShownVersion(update.version)
   }
 
+  // An automatic install restarts as soon as the download finishes, so warn while downloading too.
+  const restartAhead = update?.state === 'downloading' || update?.state === 'downloaded'
   const restartToUpdate = (): void => {
     void window.api.updater.quitAndInstall().catch((error: unknown) => {
       console.error('Failed to restart to update before sending feedback:', error)
@@ -105,7 +107,7 @@ export function FeedbackUpdatePromptDialog({
             )}
           </DialogError>
         ) : null}
-        {update?.state === 'downloaded' ? (
+        {restartAhead ? (
           <p className="text-[13px] text-muted-foreground">
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstTextKept',
@@ -113,7 +115,7 @@ export function FeedbackUpdatePromptDialog({
             )}
           </p>
         ) : null}
-        {update?.state === 'downloaded' && hasImages ? (
+        {restartAhead && hasImages ? (
           <DialogWarning>
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstScreenshotsLost',
