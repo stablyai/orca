@@ -68,6 +68,10 @@ export class PtyBuffer {
 }
 
 function mayContainHttpUrl(text: string): boolean {
+  // Without ANSI escapes, a real HTTP URL must contain '://' contiguously.
+  if (!text.includes('\x1b') && !text.includes('://')) {
+    return false
+  }
   // Control stripping cannot create any character required by an HTTP scheme.
   return (
     (text.includes('h') || text.includes('H')) &&
@@ -89,14 +93,18 @@ function lastLineBreak(text: string): number {
 }
 
 export function stripTerminalControls(text: string): string {
-  return text
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(OSC_PATTERN, '')
-    .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
-    .replace(CSI_PATTERN, '')
-    .replace(ESCAPE_SEQUENCE_PATTERN, '')
-    .replace(CONTROL_PATTERN, '')
+  let out = text
+  if (out.includes('\r')) {
+    out = out.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  }
+  if (out.includes('\x1b')) {
+    out = out
+      .replace(OSC_PATTERN, '')
+      .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
+      .replace(CSI_PATTERN, '')
+      .replace(ESCAPE_SEQUENCE_PATTERN, '')
+  }
+  return out.replace(CONTROL_PATTERN, '')
 }
 
 export function extractUrlCandidates(cleaned: string): URL[] {

@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs'
 import { userManagerEnv } from './daemon-cgroup-scope'
 import { warnWhenRealtimeTimeoutIsZero } from './daemon-rttime-limit'
 import { setPtyActiveProcessLimit } from '../../windows/windows-pty-job'
-import { resolveTerminalScopes, type TerminalScopeRuntime } from './terminal-scopes'
+import {
+  resolveTerminalScopes,
+  type TerminalScopeResolution,
+  type TerminalScopeRuntime
+} from './terminal-scopes'
+import { resolveTerminalScopesAsync } from './terminal-scopes-async'
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 type DaemonLog = (event: string, details?: Record<string, unknown>) => void
@@ -10,16 +15,10 @@ type DaemonLog = (event: string, details?: Record<string, unknown>) => void
 let active: { scopes: TerminalScopeRuntime; log: DaemonLog } | null = null
 let scopeCounter = 0
 
-export function initializeTerminalScopes(
-  daemonScope: string | null,
+function applyTerminalScopeResolution(
+  resolved: TerminalScopeResolution,
   log: DaemonLog
 ): PtyProcessCeilingState {
-  const resolved = resolveTerminalScopes({
-    env: process.env,
-    platform: process.platform,
-    daemonScope,
-    setWindowsLimit: setPtyActiveProcessLimit
-  })
   active = 'on' in resolved.scopes ? { scopes: resolved.scopes.on, log } : null
   // No ManagedOOMPreference on the daemon scope: uresourced <0.5.5 loops on its xattr rewrites and wedges systemd --user.
   if (process.platform === 'linux') {
@@ -36,6 +35,32 @@ export function initializeTerminalScopes(
   }
   warnWhenRealtimeTimeoutIsZero(log)
   return resolved.ceiling
+}
+
+export function initializeTerminalScopes(
+  daemonScope: string | null,
+  log: DaemonLog
+): PtyProcessCeilingState {
+  const resolved = resolveTerminalScopes({
+    env: process.env,
+    platform: process.platform,
+    daemonScope,
+    setWindowsLimit: setPtyActiveProcessLimit
+  })
+  return applyTerminalScopeResolution(resolved, log)
+}
+
+export async function initializeTerminalScopesAsync(
+  daemonScope: string | null,
+  log: DaemonLog
+): Promise<PtyProcessCeilingState> {
+  const resolved = await resolveTerminalScopesAsync({
+    env: process.env,
+    platform: process.platform,
+    daemonScope,
+    setWindowsLimit: setPtyActiveProcessLimit
+  })
+  return applyTerminalScopeResolution(resolved, log)
 }
 
 /** Match Orca’s exact wrapper paths so an unrelated user systemd-run is not hidden. */

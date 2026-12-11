@@ -1,4 +1,5 @@
 import { setImmediate as waitForImmediate } from 'node:timers/promises'
+import type { Socket } from 'node:net'
 import type { DaemonAutomaticWorkGuard } from '../admission/daemon-automatic-work-guard'
 import type { HostTerminalPolicy } from '../admission/host-terminal-policy'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
@@ -74,6 +75,31 @@ export function buildDaemonHandoverContext(
       }
     }
   }
+}
+
+export async function startDaemonServerRuntime(deps: {
+  terminalPolicy: HostTerminalPolicy
+  lifecycle: DaemonServerLifecycle
+  automaticWork: DaemonAutomaticWorkGuard
+  log: DaemonFileLog
+  acceptSocket: (socket: Socket) => void
+}): Promise<void> {
+  if (!deps.lifecycle.isAcceptingWork()) {
+    return
+  }
+  const policyStart = deps.terminalPolicy.start((event, details) => deps.log.log(event, details))
+  try {
+    await Promise.all([policyStart, deps.lifecycle.start(deps.acceptSocket)])
+  } catch (error) {
+    await policyStart.catch(() => {})
+    deps.terminalPolicy.dispose()
+    throw error
+  }
+  if (!deps.lifecycle.isAcceptingWork()) {
+    deps.terminalPolicy.dispose()
+    return
+  }
+  deps.automaticWork.start()
 }
 
 export async function disposeDaemonServerResources(deps: {

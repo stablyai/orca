@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
+import { isDurableDaemonScopeSupportedAsync } from '../process-scopes/daemon-cgroup-scope-async'
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
@@ -38,8 +38,8 @@ export type LaunchedDaemonChild = {
 export async function launchDaemonChild(
   options: DaemonChildSpawnOptions
 ): Promise<LaunchedDaemonChild> {
-  // Probe once: the synchronous systemd-run spawn need not repeat for AppImage fallbacks.
-  const scopeSupported = isDurableDaemonScopeSupported()
+  // Probe asynchronously and reuse the cached binary check across AppImage fallbacks.
+  const scopeSupported = await isDurableDaemonScopeSupportedAsync()
   const appImageRungs = [
     ...(options.extractedGeneration
       ? [{ from: 'the extracted AppImage copy', options: { ...options, appImage: undefined } }]

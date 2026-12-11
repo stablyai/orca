@@ -29,7 +29,7 @@ import {
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
-import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
+import { initializeTerminalScopesAsync } from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -62,11 +62,6 @@ async function main(): Promise<void> {
   configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
-  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
-  const [readyIdentity, bootId] = await Promise.all([
-    readCurrentDaemonReadyIdentity(startedAtMs),
-    readSystemBootId()
-  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
@@ -74,7 +69,6 @@ async function main(): Promise<void> {
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
-  const processCeiling = initializeTerminalScopes(daemonScope, log)
   startDaemonScopeDeathWatch({ daemonScope, log })
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
@@ -85,6 +79,12 @@ async function main(): Promise<void> {
   }
   // Warm the PAM probe before the first terminal spawn pays its latency.
   void runMacosLoginPreflight()
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId, processCeiling] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId(),
+    initializeTerminalScopesAsync(daemonScope, log)
+  ])
 
   // Suppress native PTY callback exceptions to preserve other sessions; rethrow unrelated errors.
   process.on('uncaughtException', (err) => {
