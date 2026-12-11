@@ -7,10 +7,11 @@ import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
 import type { SlackMirrorTurn } from './slack-mirror'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
-import type {
-  ConversationReplyFill,
-  EndedTurnReplies,
-  FilledTurn
+import {
+  emptyRetryOf,
+  type ConversationReplyFill,
+  type EndedTurnReplies,
+  type FilledTurn
 } from './external-conversation-reply-fill'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
@@ -164,6 +165,7 @@ export async function endRepliedTurn(
     stamps,
     ...(reportUsageLimit ? { reportUsageLimit: true as const } : {}),
     ...(turn.opener ? { openerItemId: turn.opener.itemId } : {}),
+    ...emptyRetryOf(turn.opener?.body),
     outcome: end.news.outcome,
     ...(turn.steered ? { steered: true as const } : {}),
     prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',

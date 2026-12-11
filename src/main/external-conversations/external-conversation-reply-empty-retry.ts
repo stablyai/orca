@@ -120,6 +120,8 @@ export function emptyTurnRetry(deps: {
         release()
         return false
       }
+      // The stored claim keeps only a delivery's own fields.
+      const origin = turn.stamps.map(({ ownerAsked: _ownerAsked, ...delivery }) => delivery)
       const body: AgentJournalMessageItem = {
         kind: 'message',
         role: 'user',
@@ -131,12 +133,7 @@ export function emptyTurnRetry(deps: {
         ],
         // Orca's own ask in the conversation the turn answered, naming no one.
         ...turn.askedBy,
-        connectorClaim: {
-          cutTurnId: cut.turnId,
-          cutKind: cut.kind,
-          // The stored claim keeps only a delivery's own fields.
-          origin: turn.stamps.map(({ ownerAsked: _ownerAsked, ...delivery }) => delivery)
-        }
+        connectorClaim: { cutTurnId: cut.turnId, cutKind: cut.kind, origin, emptyRetried: origin }
       }
       // Not awaited: the turn end goes on, and the retry's own turn fills the rows it claims.
       void deps
