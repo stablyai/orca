@@ -41,8 +41,12 @@ export async function cleanupOwnedEphemeralVmRuntime(
     } catch (error) {
       // Preserve a concurrent cleanup that already succeeded while recipe lookup waited.
       const latest = readRuntime()
-      if (latest?.cleanupStatus === 'succeeded') {
-        result = { ok: true as const, runtime: latest, skipped: false }
+      if (latest?.status === 'cleaned' || latest?.cleanupStatus === 'succeeded') {
+        result = {
+          ok: true as const,
+          runtime: latest,
+          skipped: latest.cleanupStatus === 'disabled'
+        }
       } else {
         const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
           status: 'cleanup_failed',
