@@ -30341,7 +30341,6 @@
       "lookedYesterday": "昨日 {{time}} に見回り済み",
       "lookNow": "今すぐ見回り",
       "start": "開始",
-      "dismiss": "提案を非表示",
       "hostOffline": "{{bot}} のコンピュータはオフラインです",
       "title": "提案",
       "lookNowRunning": "すでに見回り中です。",
@@ -30351,7 +30350,15 @@
       "newSuggestions_other": "新規提案 {{count}} 件 · クリックして表示",
       "newCount": "新規 {{count}} 件",
       "newSuggestions": "新規提案 {{count}} 件 · クリックして表示",
-      "lookingShort": "見回り中"
+      "lookingShort": "見回り中",
+      "showMore": "さらに {{count}} 件を表示",
+      "showFewer": "表示数を減らす",
+      "drafted": "下書きに追加済み",
+      "dismissed": "非表示にしました",
+      "undo": "元に戻す",
+      "startNamed": "開始: {{title}}",
+      "dismissNamed": "提案を非表示: {{title}}",
+      "undoNamed": "非表示を元に戻す: {{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} ほか {{count}} 件",

@@ -1,35 +1,36 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   lookedDay,
-  suggestionLinkLabel,
+  SUGGESTION_LIMITS,
   type BotUpNext,
   type Suggestion,
   type UpNextState
 } from '../../../../shared/bots/bot-look-around'
-import { GitHubIcon } from '../icons/GitHubIcon'
-import { LinearIcon } from '../icons/LinearIcon'
-import { SlackIcon } from '../icons/SlackIcon'
 import { BotPanelSection } from './BotPanelSection'
-import { BotRowHoverCard } from './BotPanelRow'
+import { UpNextLine, UpNextRow } from './BotUpNextRow'
 import { useBotPanelFold } from './use-bot-panel-fold'
 import { dismissSuggestion, lookNow, startSuggestion } from './bot-up-next-actions'
+import {
+  dismissalsToSend,
+  withSuggestionLine,
+  type SuggestionLine,
+  type SuggestionLines
+} from './bot-up-next-lines'
 import { BotLookSteps } from './BotLookSteps'
 import { markBotUpNextSeen } from '@/lib/bot-up-next-unseen'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useNativeChatComposerGlow } from '@/components/native-chat/native-chat-composer-glow'
 import { cn } from '@/lib/class-names'
 import { botUpNextGlowScope } from './bot-up-next-reveal'
-
-const SOURCE_ICONS = { slack: SlackIcon, linear: LinearIcon, github: GitHubIcon } as const
 
 const LOOKED_TIME = { hour: 'numeric', minute: '2-digit' } as const
 const LOOKED_DATE = { month: 'short', day: 'numeric' } as const
@@ -71,12 +72,8 @@ export function useLooking(
   }
 }
 
-/** Suggestions newer than the owner had seen when this panel opened, marked seen only while shown. */
-function useNewSuggestions(
-  bot: Bot,
-  upNext: BotUpNext,
-  shown: boolean
-): { newCount: number; seenWhenOpened: number } {
+/** What the owner had seen when this panel opened; the list is marked seen only while shown. */
+function useSeenWhenOpened(bot: Bot, upNext: BotUpNext, shown: boolean): number {
   const { state, items } = upNext
   const [seenWhenOpened] = useState(state.seenAt)
   const hostUnseen = items.some((item) => item.createdAt > state.seenAt)
@@ -86,10 +83,7 @@ function useNewSuggestions(
       void markBotUpNextSeen({ hostId, id })
     }
   }, [hostId, id, hostUnseen, items, shown])
-  return {
-    newCount: items.filter((item) => item.createdAt > seenWhenOpened).length,
-    seenWhenOpened
-  }
+  return seenWhenOpened
 }
 
 /** The header's Look now: a spinner while looking (it opens the steps when there are some), else a
@@ -140,137 +134,20 @@ function UpNextLookButton({
   )
 }
 
-// Takes the pointer only while the row shows its actions, so a hidden action is never clicked.
-const REVEALED_POINTER =
-  "can-hover:pointer-events-none group-hover/upnext:pointer-events-auto [[class~='group/upnext']:has(:focus-visible)_&]:pointer-events-auto"
+const NONE_SENT: ReadonlySet<string> = new Set()
+/** Without hover nothing says the owner left the rows, so the lines go on a timer. */
+const LINES_WITHOUT_HOVER_MS = 8_000
 
-// Inline beside the title without hover. With hover, an overlay over the row's end on hover or focus;
-// the fade hides the text it covers. Only the buttons take the pointer, so a click on the backdrop
-// around them still opens the row's link.
-const ROW_ACTIONS_CLASS_NAME =
-  "flex shrink-0 items-center self-stretch pr-1.5 pl-1 can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-0 can-hover:rounded-r-sm can-hover:bg-accent can-hover:text-accent-foreground can-hover:opacity-0 can-hover:transition-opacity can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-6 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100"
-
-function UpNextRow({
-  bot,
-  item,
-  unseen
-}: {
-  bot: Bot
-  item: Suggestion
-  unseen: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const Icon = item.source ? SOURCE_ICONS[item.source] : null
-  const link = item.link
-  // The panel's fieldset already disables Start and Dismiss; this says why, and their variants keep them readable.
-  const offline = useBotHostOffline(bot.hostId)
-  const offlineId = useId()
-  const offlineText = t('bots.upNext.hostOffline', '{{bot}}’s computer is offline', {
-    bot: bot.name
-  })
-  const actions = (
-    <span
-      className={cn(
-        'flex items-center gap-1',
-        // Disabled buttons take no pointer, so the group under them takes it and says why.
-        offline && `cursor-not-allowed ${REVEALED_POINTER}`
-      )}
-    >
-      <Button
-        variant="outline-on-accent"
-        size="xs"
-        className={cn(!offline && REVEALED_POINTER)}
-        disabled={offline}
-        aria-describedby={offline ? offlineId : undefined}
-        onClick={() => void startSuggestion(bot, item.id)}
-      >
-        {t('bots.upNext.start', 'Start')}
-      </Button>
-      <Button
-        variant="ghost-on-accent"
-        size="icon-xs"
-        className={cn(!offline && REVEALED_POINTER)}
-        disabled={offline}
-        aria-label={t('bots.upNext.dismiss', 'Dismiss')}
-        aria-describedby={offline ? offlineId : undefined}
-        onClick={() => void dismissSuggestion(bot, item.id)}
-      >
-        <X />
-      </Button>
-    </span>
-  )
-  return (
-    // The ring sits on the row, outside the actions' backdrop, so it is never cut off at the end.
-    <div className="group/upnext relative flex w-full min-w-0 items-start rounded-sm hover:bg-accent has-focus-visible:bg-accent has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-ring">
-      <BotRowHoverCard
-        card={
-          <>
-            <p className="font-medium">{item.title}</p>
-            <p className="mt-1 text-muted-foreground">{item.why}</p>
-            {link ? (
-              <p className="mt-1.5 text-muted-foreground">{suggestionLinkLabel(link)}</p>
-            ) : null}
-          </>
-        }
-      >
-        <button
-          type="button"
-          className={cn(
-            'flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left focus-visible:outline-none',
-            link ? 'cursor-pointer' : 'cursor-default'
-          )}
-          aria-disabled={link ? undefined : true}
-          aria-describedby={offline ? offlineId : undefined}
-          onClick={
-            link
-              ? (event) =>
-                  openAppHttpLink(link, {
-                    worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-                    event
-                  })
-              : undefined
-          }
-        >
-          {/* The slot stays without a source so every title in the panel starts at one edge. */}
-          <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
-            {Icon ? <Icon className="size-3.5" /> : null}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
-            {item.title}
-          </span>
-          {unseen ? (
-            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-foreground" />
-          ) : null}
-        </button>
-      </BotRowHoverCard>
-      <span className={ROW_ACTIONS_CLASS_NAME}>
-        {offline ? (
-          <Tooltip>
-            <TooltipTrigger asChild>{actions}</TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {offlineText}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          actions
-        )}
-        {offline ? (
-          <span id={offlineId} className="sr-only">
-            {offlineText}
-          </span>
-        ) : null}
-      </span>
-    </div>
-  )
-}
-
-/** Up next in a bot's Activity list: what its last look suggests; shown while it has some or is looking. */
+/** Suggestions in a bot's Activity list: what its last look suggests; nothing without any. */
 export function BotUpNextSection({
   bot,
-  upNext
+  upNext,
+  hidden = false
 }: {
   bot: Bot
   upNext: BotUpNext
+  /** An item filter is on: not shown, and what it knows of this visit is kept. */
+  hidden?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { state, items } = upNext
@@ -281,15 +158,72 @@ export function BotUpNextSection({
   const fold = useBotPanelFold(bot.id, 'suggestions')
   // A reveal shows them even when folded; folded, they stay unseen until opened (the sidebar doesn't count them).
   const open = fold.open || glowing
-  const { newCount, seenWhenOpened } = useNewSuggestions(bot, upNext, open)
+  const seenWhenOpened = useSeenWhenOpened(bot, upNext, open && !hidden)
+  const offline = useBotHostOffline(bot.hostId)
+  // A reveal lists them all, and they stay listed after its flash.
+  const [expanded, setExpanded] = useState(glowing)
+  const [wasGlowing, setWasGlowing] = useState(glowing)
+  if (glowing !== wasGlowing) {
+    setWasGlowing(glowing)
+    if (glowing) {
+      setExpanded(true)
+    }
+  }
+  const [lines, setLines] = useState<SuggestionLines | null>(null)
+  // Gone from here until the host's list drops them.
+  const [sent, setSent] = useState(NONE_SENT)
+  const rowsRef = useRef<HTMLDivElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (glowing) {
       sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [glowing])
-  if (items.length === 0 && !looking) {
+  // Offline, a dismissal waits for the host; unmounting then drops it and the suggestion stays listed.
+  const settle = useLatestHandler((): void => {
+    if (!lines || offline) {
+      return
+    }
+    dismissalsToSend(lines).forEach((id) => void dismissSuggestion(bot, id))
+    setSent((ids) => new Set([...ids, ...lines.kinds.keys()]))
+    setLines(null)
+  })
+  // The lines go once neither the pointer nor keyboard focus is in the rows.
+  const leave = useLatestHandler((to: EventTarget | null): void => {
+    const rows = rowsRef.current
+    const inRows =
+      rows !== null &&
+      ((to instanceof Node && rows.contains(to)) || rows.matches(':hover, :has(:focus-visible)'))
+    if (!inRows) {
+      settle()
+    }
+  })
+  // The panel closing, or another bot's, sends them at once.
+  useEffect(() => settle, [settle])
+  useEffect(() => {
+    if (!lines || window.matchMedia('(hover: hover)').matches) {
+      return
+    }
+    const timer = setTimeout(settle, LINES_WITHOUT_HOVER_MS)
+    return () => clearTimeout(timer)
+  }, [lines, settle])
+
+  const listed = items.filter((item) => !sent.has(item.id))
+  const list = lines?.list ?? listed
+  if (hidden || list.length === 0) {
     return null
+  }
+  const isNew = (item: Suggestion): boolean =>
+    item.createdAt > seenWhenOpened && !lines?.kinds.has(item.id)
+  const more = list.length - SUGGESTION_LIMITS.shown
+  const moreNew = expanded ? 0 : list.slice(SUGGESTION_LIMITS.shown).filter(isNew).length
+  const newCount = list.filter(isNew).length
+  // The row's line, then keyboard focus: Undo after Dismiss, the row again after Undo.
+  const setLine = (id: string, kind: SuggestionLine | null): void => {
+    flushSync(() => setLines((current) => withSuggestionLine(current, listed, id, kind)))
+    rowsRef.current
+      ?.querySelector<HTMLElement>(`[data-suggestion="${CSS.escape(id)}"] button`)
+      ?.focus()
   }
   const lookButton = (
     <UpNextLookButton
@@ -321,7 +255,7 @@ export function BotUpNextSection({
       summary={
         open ? null : (
           <>
-            {items.length}
+            {list.length - (lines?.kinds.size ?? 0)}
             {newCount > 0 ? (
               <span className="text-foreground">
                 {' · '}
@@ -335,9 +269,62 @@ export function BotUpNextSection({
       live={looking ? lookButton : null}
     >
       {runSessionId && stepsOpen ? <BotLookSteps bot={bot} sessionId={runSessionId} /> : null}
-      {items.map((item) => (
-        <UpNextRow key={item.id} bot={bot} item={item} unseen={item.createdAt > seenWhenOpened} />
-      ))}
+      <div
+        ref={rowsRef}
+        className="flex flex-col"
+        onPointerLeave={() => leave(null)}
+        // A window losing focus is not the owner leaving the rows.
+        onBlur={(event) => document.hasFocus() && leave(event.relatedTarget)}
+      >
+        {(expanded ? list : list.slice(0, SUGGESTION_LIMITS.shown)).map((item) => {
+          const kind = lines?.kinds.get(item.id)
+          return kind ? (
+            <UpNextLine
+              key={item.id}
+              item={item}
+              kind={kind}
+              onUndo={() => setLine(item.id, null)}
+            />
+          ) : (
+            <UpNextRow
+              key={item.id}
+              bot={bot}
+              item={item}
+              unseen={isNew(item)}
+              offline={offline}
+              onStart={() => {
+                setLine(item.id, 'drafted')
+                void startSuggestion(bot, item.id)
+                // Started from the keyboard, focus goes to the message box and the line with it.
+                leave(null)
+              }}
+              onDismiss={() => setLine(item.id, 'dismissed')}
+            />
+          )
+        })}
+        {more > 0 ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className="rounded-sm py-1 pr-2 pl-8 text-left text-xs leading-4 text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? (
+              t('bots.upNext.showFewer', 'Show fewer')
+            ) : (
+              <>
+                {t('bots.upNext.showMore', 'Show {{count}} more', { count: more })}
+                {moreNew > 0 ? (
+                  <span className="text-foreground">
+                    {' · '}
+                    {t('bots.upNext.newCount', '{{count}} new', { count: moreNew })}
+                  </span>
+                ) : null}
+              </>
+            )}
+          </button>
+        ) : null}
+      </div>
     </BotPanelSection>
   )
 }

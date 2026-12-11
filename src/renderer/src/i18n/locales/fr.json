@@ -30770,7 +30770,6 @@
       "lookedYesterday": "Tour d’horizon hier à {{time}}",
       "lookNow": "Faire un tour d’horizon maintenant",
       "start": "Démarrer",
-      "dismiss": "Ignorer",
       "hostOffline": "L’ordinateur de {{bot}} est hors ligne",
       "title": "Suggestions",
       "lookNowRunning": "Tour d’horizon déjà en cours.",
@@ -30782,7 +30781,15 @@
       "newSuggestions_many": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "newCount": "Nouveautés : {{count}}",
       "newSuggestions": "{{count}} nouvelles suggestions · cliquez pour les voir",
-      "lookingShort": "Tour d’horizon en cours"
+      "lookingShort": "Tour d’horizon en cours",
+      "showMore": "Afficher {{count}} de plus",
+      "showFewer": "Afficher moins",
+      "drafted": "Brouillon créé",
+      "dismissed": "Ignorée",
+      "undo": "Annuler",
+      "startNamed": "Démarrer : {{title}}",
+      "dismissNamed": "Ignorer : {{title}}",
+      "undoNamed": "Annuler l’action Ignorer : {{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} et {{count}} de plus",

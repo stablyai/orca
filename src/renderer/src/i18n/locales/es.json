@@ -31210,7 +31210,6 @@
       "lookedYesterday": "Última revisión: ayer, {{time}}",
       "lookNow": "Revisar ahora",
       "start": "Comenzar",
-      "dismiss": "Descartar",
       "hostOffline": "El equipo de {{bot}} está sin conexión",
       "title": "Sugerencias",
       "lookNowRunning": "Ya está revisando.",
@@ -31222,7 +31221,15 @@
       "newSuggestions_many": "{{count}} sugerencias nuevas · haz clic para verlas",
       "newCount": "{{count}} nuevas",
       "newSuggestions": "{{count}} sugerencias nuevas · haz clic para verlas",
-      "lookingShort": "Revisando"
+      "lookingShort": "Revisando",
+      "showMore": "Mostrar {{count}} más",
+      "showFewer": "Mostrar menos",
+      "drafted": "En borrador",
+      "dismissed": "Descartada",
+      "undo": "Deshacer",
+      "startNamed": "Comenzar: {{title}}",
+      "dismissNamed": "Descartar: {{title}}",
+      "undoNamed": "Deshacer descarte: {{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} y {{count}} más",

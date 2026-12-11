@@ -31190,7 +31190,6 @@
       "looked": "Olhou {{time}}",
       "lookedYesterday": "Olhou ontem {{time}}",
       "start": "Iniciar",
-      "dismiss": "Dispensar",
       "hostOffline": "O computador de {{bot}} está offline",
       "title": "Sugestões",
       "lookNowRunning": "Já está dando uma olhada.",
@@ -31200,7 +31199,15 @@
       "newSuggestions_one": "{{count}} nova sugestão · clique para ver",
       "newSuggestions_other": "{{count}} novas sugestões · clique para ver",
       "newSuggestions_many": "{{count}} novas sugestões · clique para ver",
-      "newSuggestions": "{{count}} novas sugestões · clique para ver"
+      "newSuggestions": "{{count}} novas sugestões · clique para ver",
+      "showMore": "Mostrar mais {{count}}",
+      "showFewer": "Mostrar menos",
+      "drafted": "Em rascunho",
+      "dismissed": "Dispensada",
+      "undo": "Desfazer",
+      "startNamed": "Iniciar: {{title}}",
+      "dismissNamed": "Dispensar: {{title}}",
+      "undoNamed": "Desfazer dispensa: {{title}}"
     },
     "webhooks": {
       "delete": {

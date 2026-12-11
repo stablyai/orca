@@ -30127,7 +30127,6 @@
       "lookedYesterday": "檢視於昨天 {{time}}",
       "lookNow": "立即檢視",
       "start": "開始",
-      "dismiss": "忽略",
       "hostOffline": "{{bot}} 的電腦已離線",
       "title": "建議",
       "lookNowRunning": "已在檢視中。",
@@ -30137,7 +30136,15 @@
       "newSuggestions_other": "{{count}} 則新建議 · 點選查看",
       "newCount": "新增 {{count}} 項",
       "newSuggestions": "{{count}} 則新建議 · 點選查看",
-      "lookingShort": "檢視中"
+      "lookingShort": "檢視中",
+      "showMore": "再顯示 {{count}} 個",
+      "showFewer": "顯示較少",
+      "drafted": "已寫入草稿",
+      "dismissed": "已忽略",
+      "undo": "復原",
+      "startNamed": "開始：{{title}}",
+      "dismissNamed": "忽略：{{title}}",
+      "undoNamed": "復原忽略：{{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} 及另外 {{count}} 個",

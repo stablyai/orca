@@ -32382,7 +32382,6 @@
       "lookedYesterday": "Осмотрелся вчера {{time}}",
       "lookNow": "Осмотреться сейчас",
       "start": "Начать",
-      "dismiss": "Скрыть",
       "hostOffline": "Компьютер {{bot}} не в сети",
       "title": "Предложения",
       "lookNowRunning": "Уже осматривается.",
@@ -32395,7 +32394,15 @@
       "newSuggestions_many": "{{count}} нового предложения · нажмите, чтобы посмотреть",
       "lookingShort": "Осматривается",
       "newCount": "Новых: {{count}}",
-      "newSuggestions": "Новых предложений: {{count}} · нажмите, чтобы посмотреть"
+      "newSuggestions": "Новых предложений: {{count}} · нажмите, чтобы посмотреть",
+      "showMore": "Показать ещё {{count}}",
+      "showFewer": "Показать меньше",
+      "drafted": "В черновике",
+      "dismissed": "Скрыто",
+      "undo": "Отменить",
+      "startNamed": "Начать: {{title}}",
+      "dismissNamed": "Скрыть: {{title}}",
+      "undoNamed": "Отменить скрытие: {{title}}"
     },
     "webhooks": {
       "hookCount": "Хуков: {{count}}",

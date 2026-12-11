@@ -548,7 +548,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'bots.googleSetup.progress.done': { zh: '已完成' },
   'featureTips.botsTeammate.agentDone': { zh: '已完成' },
   // Dismissing an Up next suggestion ignores it; the webhook's Checks are its signature checks.
-  'bots.upNext.dismiss': { zh: '忽略' },
   'bots.webhooks.checksLabel': { zh: '验证' }
 }
 

@@ -30471,7 +30471,6 @@
       "lookedYesterday": "Gestern um {{time}} umgesehen",
       "lookNow": "Jetzt umsehen",
       "start": "Starten",
-      "dismiss": "Ausblenden",
       "hostOffline": "Der Computer von {{bot}} ist offline",
       "title": "Vorschläge",
       "lookNowRunning": "Sieht sich bereits um.",
@@ -30482,7 +30481,15 @@
       "newSuggestions_other": "{{count}} neue Vorschläge · zum Ansehen klicken",
       "newCount": "{{count}} neu",
       "newSuggestions": "{{count}} neue Vorschläge · zum Ansehen klicken",
-      "lookingShort": "Sieht sich um"
+      "lookingShort": "Sieht sich um",
+      "showMore": "{{count}} weitere anzeigen",
+      "showFewer": "Weniger anzeigen",
+      "drafted": "Entwurf erstellt",
+      "dismissed": "Ausgeblendet",
+      "undo": "Rückgängig",
+      "startNamed": "Starten: {{title}}",
+      "dismissNamed": "Ausblenden: {{title}}",
+      "undoNamed": "Ausblenden rückgängig machen: {{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} und {{count}} weitere",

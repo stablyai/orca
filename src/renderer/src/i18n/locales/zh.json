@@ -29757,7 +29757,6 @@
       "lookedYesterday": "巡视于昨天 {{time}}",
       "lookNow": "立即巡视",
       "start": "开始",
-      "dismiss": "忽略",
       "hostOffline": "{{bot}} 的电脑已离线",
       "title": "建议",
       "lookNowRunning": "已在巡视中",
@@ -29768,7 +29767,15 @@
       "newSuggestions_other": "{{count}} 条新建议 · 点击查看",
       "newCount": "新增 {{count}} 条",
       "newSuggestions": "{{count}} 条新建议 · 点击查看",
-      "lookingShort": "正在巡视"
+      "lookingShort": "正在巡视",
+      "showMore": "再显示 {{count}} 项",
+      "showFewer": "收起",
+      "drafted": "已写入草稿",
+      "dismissed": "已忽略",
+      "undo": "撤销",
+      "startNamed": "开始：{{title}}",
+      "dismissNamed": "忽略：{{title}}",
+      "undoNamed": "撤销忽略：{{title}}"
     },
     "search": {
       "open": "搜索 bots",
