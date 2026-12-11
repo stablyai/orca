@@ -175,6 +175,7 @@ test('answers with real running state and admits a separate local takeover only 
     rootSequence: owner.sequence,
     displayPlacement: { kind: 'attach', messageId: topic.id }
   })
+  expect(invitation.text).not.toContain(topic.text)
   expect(
     host.deliveries.filter(
       ({ clientMessageId }) => clientMessageId === invitation.turns[0].operationId
@@ -186,6 +187,7 @@ test('reuses the same invitation and remote ask when its acknowledgement is lost
   const { host, remoteDb, peerRequests, firstReceived, replyFirst, homeId } =
     await setupPairedRouting()
   const topic = host.topic('release-topic', 'Release topic')
+  host.groups.store.update({ ...topic, remoteAsks: [] })
   const owner = await host.send('@Writer Have Peer take over the release topic.', {
     displayPlacement: { kind: 'root' }
   })

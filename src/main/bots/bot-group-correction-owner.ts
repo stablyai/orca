@@ -108,7 +108,7 @@ export async function bindCorrectionOwner(groups: BotGroupRuntime, input: Correc
   }
 
   await verify()
-  return { ...seat, host, verify }
+  return { ...seat, host, operationId: active.operationId, verify }
 }
 
 export type BoundCorrectionOwner = Awaited<ReturnType<typeof bindCorrectionOwner>>

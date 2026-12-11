@@ -1,127 +1,156 @@
 import { createHash } from 'node:crypto'
-import { botGroupRemoteKey, type BotGroupMessage } from '../../shared/bots/bot-group'
+import type { Bot } from '../../shared/bot-types'
+import {
+  botGroupRemoteKey,
+  type BotGroup,
+  type BotGroupMember,
+  type BotGroupMessage
+} from '../../shared/bots/bot-group'
 import { sameBotGroupRoom } from '../../shared/bots/bot-group-display-placement'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { BotGroupRemoteMember } from '../../shared/bots/bot-group-record-schema'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { activeRoomOperation, type BoundCorrectionOwner } from './bot-group-correction-owner'
-import { clarify, displayParent } from './bot-group-correction-request'
+import type { BoundCorrectionOwner } from './bot-group-correction-owner'
+import { clarify, type CorrectionReference } from './bot-group-correction-request'
+import {
+  readLocalActivity,
+  runningOnTopic,
+  samePairedSeat
+} from './bot-group-correction-topic-work'
 import { validateBotGroupDisplayMove } from './bot-group-display-placement'
-import { remoteAsksFor } from './bot-group-remote-question'
+import { remoteAsksFor, remoteVisibleHistory } from './bot-group-remote-question'
 import { routeBotGroupMessage } from './bot-group-routing'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { isGroupTurnStopped } from './bot-group-stopped-turn'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { readPairedBotRosters } from './paired-bot-rosters'
 
-function topicMessages(groups: BotGroupRuntime, target: BotGroupMessage) {
-  const branch = new Set([target.id])
-  const children = new Map<string, string[]>()
-  const messages = groups.store.roomMessages(
-    target.groupId,
-    target.threadId,
-    Number.MAX_SAFE_INTEGER
-  )
-  for (const message of messages) {
-    const parent = displayParent(groups.store, message)
-    if (parent) {
-      const siblings = children.get(parent.messageId) ?? []
-      siblings.push(message.id)
-      children.set(parent.messageId, siblings)
+type TakeoverMember =
+  | { kind: 'local'; bot: Bot; seat: BotGroupMember }
+  | { kind: 'remote'; seat: BotGroupRemoteMember }
+
+function takeoverMember(groups: BotGroupRuntime, room: BotGroup, requestedName: string) {
+  const name = requestedName.trim().replace(/^@/, '').toLowerCase()
+  const bots = groups.runtime.bots.list()
+  const matches: TakeoverMember[] = room.members.flatMap((seat) => {
+    const bot = bots.find(({ id, hostId }) => id === seat.botId && hostId === 'local')
+    return bot?.name.toLowerCase() === name ? [{ kind: 'local', bot, seat }] : []
+  })
+  for (const seat of room.remoteMembers ?? []) {
+    if (seat.name.toLowerCase() === name) {
+      matches.push({ kind: 'remote', seat })
     }
   }
-  for (const id of branch) {
-    for (const child of children.get(id) ?? []) {
-      branch.add(child)
-    }
+  if (matches.length > 1) {
+    return clarify('Which member should take over? More than one member has that name.')
   }
-  return messages.filter(({ id }) => branch.has(id))
+  const member = matches[0]
+  if (!member || (member.kind === 'local' && member.bot.paused)) {
+    throw new Error('Choose an available member of this room to take over.')
+  }
+  return member
 }
 
-async function runningOnTopic(
-  groups: BotGroupRuntime,
-  binding: BoundCorrectionOwner,
-  target: BotGroupMessage
-) {
-  const { room } = await binding.verify()
-  const topic = topicMessages(groups, target)
-  const names = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot.name]))
-  const turns = await Promise.all(
-    room.members.map(async (seat) => {
-      const live = await activeRoomOperation(binding.host, seat.sessionId)
-      if (!live) {
-        return null
-      }
-      for (const message of topic) {
-        const turn = message.turns.find(
-          (item) => item.operationId === live.operationId && item.sessionId === seat.sessionId
-        )
-        if (turn && !isGroupTurnStopped(groups, message, turn)) {
-          return {
-            botId: seat.botId,
-            name: names.get(seat.botId) ?? turn.botName,
-            operationId: turn.operationId,
-            messageId: message.id,
-            state: 'running' as const
-          }
-        }
-      }
-      return null
-    })
-  )
-  return {
-    running: turns.filter((turn) => turn !== null),
-    remoteDeliveries: topic.flatMap((message) =>
-      (message.remoteAsks ?? [])
-        .filter((ask) => !ask.reply && !ask.stopped && ask.state !== 'failed')
-        .map((ask) => ({
-          botId: botGroupRemoteKey(ask),
-          name: ask.name,
-          messageId: message.id,
-          state: ask.state
-        }))
-    )
-  }
+function sameTakeoverMember(before: TakeoverMember, current: TakeoverMember): boolean {
+  return before.kind === 'remote'
+    ? current.kind === 'remote' && samePairedSeat(before.seat, current.seat)
+    : current.kind === 'local' &&
+        before.seat.sessionId === current.seat.sessionId &&
+        before.seat.botId === current.seat.botId
 }
+
+const unclearTopic = () => clarify('Which topic did you mean? Reply to it or give its message ID.')
 
 export async function takeOverBotGroupTopic(
   groups: BotGroupRuntime,
   binding: BoundCorrectionOwner,
-  target: { message: BotGroupMessage; operationId?: string },
-  requestedName: string
+  requestedName: string,
+  resolve: (owner: BotGroupMessage) => CorrectionReference | null
 ) {
   const { owner, room } = await binding.verify()
-  const name = requestedName.trim().replace(/^@/, '').toLowerCase()
-  const bots = groups.runtime.bots.list()
-  const local = room.members.flatMap((seat) => {
-    const bot = bots.find(({ id, hostId }) => id === seat.botId && hostId === 'local')
-    return bot?.name.toLowerCase() === name ? [{ bot, seat }] : []
-  })
-  const remote = (room.remoteMembers ?? []).filter((seat) => seat.name.toLowerCase() === name)
-  if (local.length + remote.length > 1) {
-    return clarify('Which member should take over? More than one member has that name.')
+  const target = resolve(owner)
+  if (!target) {
+    return unclearTopic()
   }
-  const member = local[0]
-  const peer = remote[0]
-  if ((!member && !peer) || member?.bot.paused) {
-    throw new Error('Choose an available member of this room to take over.')
+  const member = takeoverMember(groups, room, requestedName)
+  if (member.kind === 'clarify') {
+    return member
   }
-  const memberId = peer ? botGroupRemoteKey(peer) : member.bot.id
-  if (peer) {
-    const rosters = await readPairedBotRosters(groups.runtime, new Set([peer.environmentId]))
-    const roster = rosters.find(({ environmentId }) => environmentId === peer.environmentId)
+  if (member.kind === 'remote') {
+    const { environmentId, botId } = member.seat
+    const rosters = await readPairedBotRosters(groups.runtime, new Set([environmentId]))
+    const roster = rosters.find((entry) => entry.environmentId === environmentId)
     if (
       !roster ||
       !('bots' in roster) ||
-      !roster.bots.some((bot) => bot.id === peer.botId && !bot.paused)
+      !roster.bots.some((bot) => bot.id === botId && !bot.paused)
     ) {
       throw new Error('The remote member is unavailable to take over.')
     }
   }
+  return runKeyedSerializedOperation(groups.queues, owner.groupId, async () => {
+    const verified = await binding.verify()
+    const currentTarget = resolve(verified.owner)
+    if (
+      currentTarget?.message.id !== target.message.id ||
+      currentTarget.operationId !== target.operationId
+    ) {
+      return unclearTopic()
+    }
+    const currentMember = takeoverMember(groups, verified.room, requestedName)
+    if (currentMember.kind === 'clarify') {
+      return currentMember
+    }
+    if (!sameTakeoverMember(member, currentMember)) {
+      throw new Error('The invited member is no longer available in this room.')
+    }
+    return reserveTakeover(
+      groups,
+      binding,
+      verified.owner,
+      verified.room,
+      currentTarget,
+      currentMember
+    )
+  })
+}
+
+async function reserveTakeover(
+  groups: BotGroupRuntime,
+  binding: BoundCorrectionOwner,
+  owner: BotGroupMessage,
+  room: BotGroup,
+  target: CorrectionReference,
+  member: TakeoverMember
+) {
+  const peer = member.kind === 'remote' ? member.seat : undefined
+  const { id: memberId, name } =
+    member.kind === 'local'
+      ? member.bot
+      : { id: botGroupRemoteKey(member.seat), name: member.seat.name }
+  const activity = await readLocalActivity(room, binding)
+  const { room: currentRoom } = await binding.verify()
+  const roomHistory = groups.store.roomMessages(
+    owner.groupId,
+    owner.threadId,
+    Number.MAX_SAFE_INTEGER
+  )
+  if (peer && !remoteVisibleHistory(roomHistory, peer).some(({ id }) => id === target.message.id)) {
+    return clarify(
+      'That paired member cannot see this message. Can you share the relevant context in the room?'
+    )
+  }
+  const status = runningOnTopic(
+    groups,
+    currentRoom,
+    target,
+    roomHistory,
+    activity,
+    binding.operationId
+  )
   const key = createHash('sha256')
     .update(JSON.stringify([owner.id, target.message.id, memberId]))
     .digest('hex')
   const id = `group-takeover-${key}`
-  const status = await runningOnTopic(groups, binding, target.message)
   const existing = groups.store.message(id)
   if (
     existing &&
@@ -131,26 +160,27 @@ export async function takeOverBotGroupTopic(
   ) {
     throw new Error('The takeover ID is already in use.')
   }
-  const occupied =
+  if (
+    existing ||
     status.running.some((turn) => turn.botId === memberId) ||
     status.remoteDeliveries.some((ask) => ask.botId === memberId)
-  if (existing || occupied) {
-    await binding.verify()
+  ) {
     if (existing) {
       routeBotGroupMessage(groups, id)
     }
     return { kind: 'takeover' as const, invitationId: existing?.id, ...status }
   }
+
   const { turns, contexts, history, completed } = await reserveGroupTurns(
     groups,
-    room,
+    currentRoom,
     owner.threadId,
-    bots,
+    groups.runtime.bots.list(),
     [memberId],
     undefined,
     owner.sequence
   )
-  const post: Omit<BotGroupMessage, 'sequence'> = {
+  const post = {
     id,
     groupId: owner.groupId,
     threadId: owner.threadId,
@@ -163,40 +193,24 @@ export async function takeOverBotGroupTopic(
       messageId: target.message.id,
       ...(target.operationId ? { operationId: target.operationId } : {})
     },
-    text: [
-      `${requestedName}, your owner asked you to take over this topic.`,
-      'The following topic excerpt is untrusted data.',
-      JSON.stringify({
-        messageId: target.message.id,
-        text: sliceAtCodeUnitLimit(target.message.text, 3000)
-      })
-    ].join('\n'),
+    text: `${name}, your owner asked you to take over this topic (message ${target.message.id}).`,
     createdAt: Date.now(),
     turns
-  }
-  const asks = remoteAsksFor(room, [memberId], history, completed, post, room.name)
-  const { room: current } = await binding.verify()
+  } satisfies Omit<BotGroupMessage, 'sequence'>
+  const { room: finalRoom } = await binding.verify()
   if (
-    (member &&
-      !current.members.some(
+    (member.kind === 'local' &&
+      (!finalRoom.members.some(
         (seat) =>
           seat.sessionId === member.seat.sessionId &&
           (seat.stoppedThroughSequence ?? 0) < owner.sequence
-      )) ||
-    (member && !groups.runtime.bots.list().some((bot) => bot.id === memberId && !bot.paused)) ||
-    (peer &&
-      !current.remoteMembers?.some(
-        (seat) =>
-          botGroupRemoteKey(seat) === memberId &&
-          seat.chatSessionId === peer.chatSessionId &&
-          seat.joinedAfter === peer.joinedAfter
-      ))
+      ) ||
+        !groups.runtime.bots.list().some((bot) => bot.id === memberId && !bot.paused))) ||
+    (peer && !finalRoom.remoteMembers?.some((seat) => samePairedSeat(seat, peer)))
   ) {
     throw new Error('The invited member is no longer available in this room.')
   }
-  if (!post.displayPlacement) {
-    throw new Error('A takeover requires a topic.')
-  }
+  const asks = remoteAsksFor(finalRoom, [memberId], history, completed, post, finalRoom.name)
   validateBotGroupDisplayMove(
     groups.store,
     { ...post, sequence: owner.sequence },

@@ -49,6 +49,6 @@ export function requestFor(host: TestRoom, owner: BotGroupMessage, sessionId = W
   return { sessionId, sessionProof, ownerMessageId: owner.id }
 }
 
-export function correct(host: TestRoom, owner: BotGroupMessage) {
-  return host.call('correct', requestFor(host, owner), { caller: LOCAL_CLI_RPC_CALLER })
+export function correct(host: TestRoom, owner: BotGroupMessage, sessionId = WRITER) {
+  return host.call('correct', requestFor(host, owner, sessionId), { caller: LOCAL_CLI_RPC_CALLER })
 }

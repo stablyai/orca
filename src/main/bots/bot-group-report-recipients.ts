@@ -49,8 +49,13 @@ function isApostrophe(characters: readonly string[], index: number): boolean {
   return WORD_CHARACTER.test(characters[nextWord] ?? '')
 }
 
-export function blankBotGroupReportQuotes(text: string): string {
+export function blankBotGroupReportQuotes(
+  text: string,
+  replaceQuote?: (contents: string) => string
+): string {
   const characters = [...text]
+  const parts: string[] = []
+  let offset = 0
   for (let start = 0; start < characters.length; start++) {
     const opener = characters[start]
     if ((opener === "'" || opener === '’') && isApostrophe(characters, start)) {
@@ -65,11 +70,22 @@ export function blankBotGroupReportQuotes(text: string): string {
       }
       continue
     }
-    const end = reportQuoteEnd(characters, start, opener, closer)
-    characters.fill(' ', start, end)
+    const closing = reportQuoteEnd(characters, start, opener, closer)
+    if (replaceQuote && closing === undefined) {
+      return ''
+    }
+    const end = closing ?? characters.length
+    parts.push(
+      characters.slice(offset, start).join(''),
+      replaceQuote
+        ? replaceQuote(characters.slice(start + 1, end - 1).join(''))
+        : ' '.repeat(end - start)
+    )
+    offset = end
     start = end - 1
   }
-  return characters.join('')
+  parts.push(characters.slice(offset).join(''))
+  return parts.join('')
 }
 
 function reportQuoteEnd(
@@ -77,7 +93,7 @@ function reportQuoteEnd(
   start: number,
   opener: string,
   closer: string
-): number {
+): number | undefined {
   let depth = 1
   for (let index = start + 1; index < characters.length; index++) {
     const character = characters[index]
@@ -100,7 +116,7 @@ function reportQuoteEnd(
       }
     }
   }
-  return characters.length
+  return undefined
 }
 
 function explicitlyAsked(text: string, name: string): boolean {
