@@ -140,7 +140,8 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       let settled: ProviderRateLimits
       if (this.isApiSpendReading(provider, slot)) {
         refresh.push(provider)
-        const prior = this.state[key]?.apiSpend
+        // A restored reading brings its own saved spend; the slot it replaces has none.
+        const prior = this.state[key]?.apiSpend ?? slot.apiSpend
         settled = { ...slot, apiSpend: prior?.day === formatLocalDay(new Date()) ? prior : null }
       } else if (slot.apiSpend !== undefined) {
         const { apiSpend: _dropped, ...rest } = slot

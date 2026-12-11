@@ -9,6 +9,7 @@ import {
 } from './provider-usage-gate'
 import * as fetchers from './service-full-cycle-fetchers'
 import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
@@ -163,7 +164,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         opencodeSkipped,
         opencodeMissingCredential:
           opencodeMissingCredential ||
-          this.providerUsageGate.isMissingCredentialSkip('opencode-go', this.usageViewers > 0),
+          (this.providerUsageGate.isMissingCredentialSkip('opencode-go', this.usageViewers > 0) &&
+            !(previousState.opencodeGo && hasUsageData(previousState.opencodeGo))),
         opencodeConfigChanged,
         kimiDisabled,
         miniMaxDisabled,
