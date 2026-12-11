@@ -21,6 +21,22 @@ describe('StatusPorcelainParser', () => {
     ])
   })
 
+  it('attributes an executable-bit change to the staged side, not the checkout', () => {
+    const parser = new StatusPorcelainParser()
+    parser.update('1 MM N... 100644 100755 100644 aaaa aaaa script.sh\n', 0)
+    parser.finish()
+    expect(parser.entries).toEqual([
+      {
+        path: 'script.sh',
+        status: 'modified',
+        area: 'staged',
+        indexOid: 'aaaa',
+        executableBitChange: 'added'
+      },
+      { path: 'script.sh', status: 'modified', area: 'unstaged', indexOid: 'aaaa' }
+    ])
+  })
+
   it('carries a partial trailing line across chunk boundaries', () => {
     const parser = new StatusPorcelainParser()
     parser.update('? partial', 0)

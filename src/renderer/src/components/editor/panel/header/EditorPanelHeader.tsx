@@ -1,3 +1,4 @@
+import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
@@ -31,7 +32,7 @@ import type { EditorReloadUi } from '../../external-changes/reload-from-disk/edi
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
-type EditorPanelHeaderProps = {
+type EditorPanelHeaderProps = GitExecutableBitChange & {
   activeFile: OpenFile
   copiedPathVisible: boolean
   isSingleDiff: boolean
@@ -94,6 +95,7 @@ export function EditorPanelHeader({
   markdownFrontmatterVisible,
   sideBySide,
   openFileState,
+  executableBitChange,
   onCopyPath,
   onOpenDiffTargetFile,
   onOpenPreview,
@@ -163,6 +165,7 @@ export function EditorPanelHeader({
         canShowMarkdownPreview={canShowMarkdownPreview}
         onCopyPath={onCopyPath}
         onOpenMarkdownPreview={onOpenMarkdownPreview}
+        executableBitChange={executableBitChange}
       />
       {isSingleDiff && (
         <SendNotesSlot className="ml-1">
