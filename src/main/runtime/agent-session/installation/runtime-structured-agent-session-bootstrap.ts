@@ -38,6 +38,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
+import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -178,6 +179,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
+      isWorkspaceGone: (workspaceId, hostId) =>
+        workspaceRecordGone(context.requireStore(), workspaceId, hostId),
       idleSweep: {
         idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
         onTick: context.onIdleSweepTick

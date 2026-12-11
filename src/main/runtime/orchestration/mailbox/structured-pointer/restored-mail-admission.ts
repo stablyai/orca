@@ -28,7 +28,8 @@ export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => bool
   botChatOutsideLastRunCut = outsideCut
 }
 
-/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake. */
+/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
+ *  and still exists: a removed workspace's chat can never start again. */
 function releasedOpenAwakeRecord(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string
@@ -39,7 +40,8 @@ function releasedOpenAwakeRecord(
     !host.deps.usageLimitAutoContinue?.isWorkspaceAsleep(
       rec.location.workspaceId,
       rec.location.executionHostId
-    )
+    ) &&
+    !host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)
     ? rec
     : null
 }

@@ -13,6 +13,7 @@ import {
   type WorkerResumeSession
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../../../workspaces/catalog/workspace-selector-candidates'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -77,7 +78,15 @@ export async function chooseWorkerFollowUpPlacement(
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
   const wasOpen = structured && !released(found) && chatTabOpen(db, found)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
+  // Only a removed workspace is gone; an unreachable host's workspace refuses as itself.
+  const workspace = await runtime
+    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .catch((error: unknown) => {
+      if (error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND) {
+        return null
+      }
+      throw error
+    })
   if (!workspace) {
     throw new OrchestrationError(
       'worker_workspace_gone',
