@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
 import { AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY } from '../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { isNativeChatShellEnvironmentName } from '../../../src/shared/native-chat/settings/native-chat-shell-environment'
@@ -11,6 +11,7 @@ import { TextInputModal } from '../components/sheets/TextInputModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import {
   argumentsMutation,
   isSecretLookingEnvironmentName,
@@ -25,7 +26,9 @@ const AUTO = 'auto'
 const BLANK = 'blank'
 
 type Sheet =
-  | { kind: 'default-agent' | 'agent' | 'arguments' | 'environment-name' }
+  | { kind: 'default-agent' | 'agent' | 'environment-name' }
+  // The draft starts from the arguments shown at open, so a late save reply can't replace it.
+  | { kind: 'arguments'; initial: string }
   | { kind: 'environment-actions' | 'environment-value'; name: string }
   | null
 
@@ -65,7 +68,8 @@ export function useHostAgentLaunchEditor({
   hostCapabilities,
   hostName,
   enqueue,
-  onFailed
+  onFailed,
+  onUnconfirmed
 }: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
@@ -73,7 +77,15 @@ export function useHostAgentLaunchEditor({
   /** The screen's write queue, so launch changes take turns with its other writes. */
   enqueue: (run: () => Promise<void>) => Promise<void>
   onFailed: () => void
-}): { loaded: boolean; available: boolean; sections: ReactNode; overlays: ReactNode } {
+  /** The save's reply was lost, so the host may or may not have kept it; the editor reloads. */
+  onUnconfirmed: () => void
+}): {
+  loaded: boolean
+  available: boolean
+  readFailed: boolean
+  sections: ReactNode
+  overlays: ReactNode
+} {
   const t = useMobileTranslation()
   const accepts = hostCapabilities.includes(AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY)
   const [launch, setLaunch] = useState<HostAgentLaunch | null>(null)
@@ -81,6 +93,8 @@ export function useHostAgentLaunchEditor({
   // A failed read isn't an answer: only a successful one can show the host lacks these settings.
   const [readFailed, setReadFailed] = useState(false)
   const [readAttempt, setReadAttempt] = useState(0)
+  // Only saves that reply with full settings make an earlier read stale.
+  const savesLanded = useRef(0)
   const [picked, setPicked] = useState<TuiAgent | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
   const openValueSheet = sheet?.kind === 'environment-value' ? sheet : null
@@ -98,13 +112,14 @@ export function useHostAgentLaunchEditor({
       return
     }
     let cancelled = false
+    const savesAtStart = savesLanded.current
     setReadFailed(false)
     setLoaded(false)
     void hostAgentLaunchRead
       .request(client)
       .then((reply) => {
         const verdict = hostAgentLaunchRead.interpret(reply)
-        if (!cancelled) {
+        if (!cancelled && savesAtStart === savesLanded.current) {
           setLaunch(verdict.accepted ? (verdict.value ?? null) : null)
         }
       })
@@ -123,11 +138,12 @@ export function useHostAgentLaunchEditor({
     }
   }, [client, accepts, readAttempt])
 
+  /** True when the sheet can close: the host saved, or may have and the editor reloads. */
   async function mutate(mutation: HostAgentLaunchMutation): Promise<boolean> {
     if (!client) {
       return false
     }
-    let saved = false
+    let settled = false
     await enqueue(async () => {
       try {
         const reply = await hostAgentLaunchMutate.request(client, mutation)
@@ -135,13 +151,20 @@ export function useHostAgentLaunchEditor({
         if (!verdict.accepted || !verdict.value) {
           throw new Error('refused')
         }
+        savesLanded.current += 1
         setLaunch(verdict.value)
-        saved = true
-      } catch {
+        settled = true
+      } catch (error) {
+        if (isRpcDeliveryUnknown(error)) {
+          onUnconfirmed()
+          setReadAttempt((attempt) => attempt + 1)
+          settled = true
+          return
+        }
         onFailed()
       }
     })
-    return saved
+    return settled
   }
 
   async function mutateAndClose(mutation: HostAgentLaunchMutation): Promise<void> {
@@ -169,10 +192,10 @@ export function useHostAgentLaunchEditor({
         />
       </SettingsSection>
     )
-    return { loaded, available: true, sections, overlays: null }
+    return { loaded, available: true, readFailed, sections, overlays: null }
   }
   if (!accepts || !client || !launch) {
-    return { loaded, available: false, sections: null, overlays: null }
+    return { loaded, available: false, readFailed, sections: null, overlays: null }
   }
 
   const agents = editableAgents(launch)
@@ -231,7 +254,7 @@ export function useHostAgentLaunchEditor({
             subtitle={args || t('settings.hostAgentLaunch.argumentsEmpty', 'None')}
             subtitleMono={args.length > 0}
             navigates
-            onPress={() => setSheet({ kind: 'arguments' })}
+            onPress={() => setSheet({ kind: 'arguments', initial: args })}
             testID="host-agent-launch-arguments"
           />
           {names.map((name) => (
@@ -287,7 +310,7 @@ export function useHostAgentLaunchEditor({
         visible={sheet?.kind === 'arguments' && agent !== null}
         title={t('settings.hostAgentLaunch.argumentsTitle', 'Arguments')}
         subtitle={agentLabel}
-        defaultValue={args}
+        defaultValue={sheet?.kind === 'arguments' ? sheet.initial : ''}
         placeholder={t('settings.hostAgentLaunch.argumentsPlaceholder', 'e.g. --verbose')}
         allowEmpty
         onSubmit={(value) => {
@@ -363,5 +386,5 @@ export function useHostAgentLaunchEditor({
     </>
   )
 
-  return { loaded, available: true, sections, overlays }
+  return { loaded, available: true, readFailed, sections, overlays }
 }

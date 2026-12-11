@@ -118,10 +118,17 @@ export default function HostChatSettingsScreen({
   const [settings, setSettings] = useState<HostChatSettings | null>(null)
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
-  const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | null>(null)
+  // An unconfirmed notice names whose settings reload it waits on.
+  const [writeNotice, setWriteNotice] = useState<
+    'failed' | 'unconfirmed' | 'launchUnconfirmed' | null
+  >(null)
   const [pendingWrites, setPendingWrites] = useState(0)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
-  const writesStarted = useRef(0)
+  const writesLanded = useRef(0)
+  // The write in flight: a read landing meanwhile keeps its value and records the host's.
+  const inFlight = useRef<{ key: HostChatSettingKey; value: unknown; hostValue: unknown } | null>(
+    null
+  )
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
   const settingsRef = useRef<HostChatSettings | null>(null)
   const showSettings = (next: HostChatSettings) => {
@@ -136,15 +143,20 @@ export default function HostChatSettingsScreen({
       return
     }
     let cancelled = false
-    const writesAtStart = writesStarted.current
+    const writesAtStart = writesLanded.current
     setReadFailed(false)
     void hostChatSettingsRead
       .request(client)
       .then((reply) => {
         const verdict = hostChatSettingsRead.interpret(reply)
-        // A write that started after this read already replied with newer settings.
-        if (!cancelled && writesAtStart === writesStarted.current) {
-          showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
+        // A write replied with newer settings after this read started.
+        if (!cancelled && writesAtStart === writesLanded.current) {
+          const read: HostChatSettings = verdict.accepted ? (verdict.value ?? {}) : {}
+          const pending = inFlight.current
+          if (pending) {
+            pending.hostValue = read[pending.key]
+          }
+          showSettings(pending ? { ...read, [pending.key]: pending.value } : read)
         }
       })
       .catch(() => {
@@ -181,8 +193,8 @@ export default function HostChatSettingsScreen({
       if (!previous) {
         return
       }
-      // Only writes that reply with full settings make an earlier read stale.
-      writesStarted.current += 1
+      const pending = { key, value: value as unknown, hostValue: previous[key] as unknown }
+      inFlight.current = pending
       showSettings({ ...previous, [key]: value })
       try {
         const reply = await hostChatSettingWrite.request(client, { [key]: value })
@@ -190,6 +202,8 @@ export default function HostChatSettingsScreen({
         if (!verdict.accepted || !verdict.value) {
           throw new Error('refused')
         }
+        // Only writes that reply with full settings make an earlier read stale.
+        writesLanded.current += 1
         showSettings(verdict.value)
       } catch (error) {
         if (isRpcDeliveryUnknown(error)) {
@@ -198,9 +212,11 @@ export default function HostChatSettingsScreen({
           setReadAttempt((attempt) => attempt + 1)
           return
         }
-        // Revert only this key; a read may have landed since the snapshot.
-        showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
+        // Revert only this key, to what the host last reported for it.
+        showSettings({ ...(settingsRef.current ?? previous), [key]: pending.hostValue })
         setWriteNotice('failed')
+      } finally {
+        inFlight.current = null
       }
     })
   }
@@ -212,7 +228,8 @@ export default function HostChatSettingsScreen({
     hostCapabilities,
     hostName: host?.name,
     enqueue: mutate,
-    onFailed: () => setWriteNotice('failed')
+    onFailed: () => setWriteNotice('failed'),
+    onUnconfirmed: () => setWriteNotice('launchUnconfirmed')
   })
   const title = t('settings.hostChatSettings.title', 'Chats on {{name}}', { name: hostName })
   const idleStop = settings?.nativeChatIdleStopMinutes
@@ -358,9 +375,9 @@ export default function HostChatSettingsScreen({
                 'This computer didn’t save the change. Try again.'
               )}
             </SettingsNote>
-          ) : writeNotice === 'unconfirmed' ? (
+          ) : writeNotice !== null ? (
             <SettingsNote error>
-              {readFailed
+              {(writeNotice === 'unconfirmed' ? readFailed : launch.readFailed)
                 ? t(
                     'settings.hostChatSettings.writeUnconfirmedStale',
                     'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
