@@ -56,6 +56,8 @@ export type MobileWebShellFailureCause =
   | 'download-failed'
   | 'status-unreadable'
 
+export type MobileWebShellOpenFailureDetailKind = 'document-load-deadline' | 'page-ready-deadline'
+
 // Show a transient notice beside a running fallback after manifest/asset refusal; neither failure proves newer bytes exist. Reentering the flow asks again.
 export type MobileWebShellUpdateNotice = 'update-failed'
 
@@ -87,6 +89,13 @@ export type MobileWebShellSessionState =
       readonly kind: 'failed'
       readonly reason: MobileWebShellFailureCause
       readonly retriedOnce: boolean
+      readonly buildId?: string
+      readonly detailKind?: MobileWebShellOpenFailureDetailKind
+      readonly detail?: string
+      // True when Retry confirmed the host still serves the exact same failed build and reopening it failed again.
+      readonly sameBuildFailed?: boolean
+      // First post-paint page fault keeps cached bytes on Retry (checking manifest only) before allowing a redownload.
+      readonly preserveCacheOnRetry?: boolean
     }
   | { readonly kind: 'offline' }
 
@@ -159,6 +168,8 @@ export type MobileWebShellSessionEvent =
       readonly reason: MobileWebShellReportedFailure
       // The OS took the renderer while Orca was off screen or for memory; the page is not at fault.
       readonly reclaimed?: boolean
+      // Short, path-masked diagnostic detail (for example a page fault error summary).
+      readonly detail?: string
     }
   | { readonly type: 'retry-pressed' }
   | { readonly type: 'document-started' }
@@ -214,10 +225,20 @@ export type MobileWebShellSession = {
   readonly verdicted: boolean
   // A resume asked for a newer build while the host was not answering; the next open verdict asks.
   readonly resumeCheckDue?: boolean
-  // Try again after a page fault asks the host before reopening cache, so a fixed build replaces the faulting one.
+  // Try again after an open failure asks the host before reopening cache, so a fixed build replaces the failing one.
   readonly manifestFirst: boolean
-  // The build whose painted page already faulted; a repeat may be a damaged lazy chunk, so it fails as an unopened document.
+  // The build whose painted page already faulted; a repeat may be a damaged lazy chunk, allowing one fresh redownload if unverified.
   readonly pageFaultBuildId: string | null
+  // Build freshly downloaded and SHA-256 verified in this session; Retry must never wipe and redownload the same bytes.
+  readonly verifiedDownloadBuildId: string | null
+  // Build whose cache this session already deleted for a redownload; a later generation-unreadable on it stops instead of deleting again.
+  readonly repairedGenerationBuildId: string | null
+  // Retry allowed one fresh redownload of this previously-cached build only if the host manifest still serves it.
+  readonly redownloadBuildId: string | null
+  // Failed build currently being retried without redownload; if the host still serves it and it fails again, surface sameBuildFailed.
+  readonly retryingSameBuildId: string | null
+  // Manifest check confirmed the host still serves the same failed build and we reopened its verified local copy.
+  readonly sameBuildReopened: boolean
   // Stamp effects/results with the incremented flow to reject superseded work.
   readonly flow: number
 }

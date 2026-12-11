@@ -1,7 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import { parentPort, workerData } from 'node:worker_threads'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
 import {
   encodeProfileStateWriterError,
   ProfileStateWriterError
@@ -140,7 +139,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   if (!authority) {
     throw new Error('Profile state writer is not initialized')
   }
-  let exportedRevision: number | null | undefined
   switch (request.command) {
     case 'write-state':
       forgetCommittedProfileStateDomains()
@@ -149,7 +147,8 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'write-complete':
       authority.writeCompleteSerializedDomains(request.replacements, {
         patches: request.patches,
-        patching: profileStateWriterPatching
+        patching: profileStateWriterPatching,
+        ...(request.runPatch ? { automationRunsPatch: request.runPatch } : {})
       })
       break
     case 'write-domains':
@@ -161,7 +160,13 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'write-automation':
       // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
-        automationRunsAfter: request.runPayloads.map((payload): unknown => JSON.parse(payload)),
+        ...(request.runPatch
+          ? { automationRunsPatch: request.runPatch }
+          : {
+              automationRunsAfter: (request.runPayloads ?? []).map((payload): unknown =>
+                JSON.parse(payload)
+              )
+            }),
         patches: request.patches,
         patching: profileStateWriterPatching
       })
@@ -169,31 +174,18 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     case 'assert-revision':
       authority.assertCurrentRevision()
       break
-    case 'export-json':
-      authority.assertCurrentRevision()
-      exportedRevision = authority.writeJsonExport(request.targetPath)
-      break
-    case 'export-latest':
-      authority.assertCurrentRevision()
-      exportedRevision =
-        writeVersionedProfileStateExport(
-          request.targetPath,
-          authority.writeJsonExport.bind(authority)
-        ) ?? null
-      break
     case 'close':
-      if (request.refreshLegacyDocuments) {
+      if (request.compactOnClose) {
         compactLegacyProfileStateOnClose(authority.openDatabase)
       }
-      authority.close({ refreshLegacyDocuments: request.refreshLegacyDocuments })
+      authority.close()
       stopping = true
       break
   }
   return {
     id: request.id,
     ok: true,
-    revision: authority.revision,
-    ...(exportedRevision === undefined ? {} : { exportedRevision })
+    revision: authority.revision
   }
 }
 

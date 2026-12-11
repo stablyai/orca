@@ -8,6 +8,8 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import { SHEET_CURVE } from '../../components/motion/sheet-motion-values'
+import { CircleCheck } from 'lucide-react-native'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
@@ -21,7 +23,7 @@ const REDUCED_CLEAN_FADE_MS = 150
 
 // The clean state settles in when a commit empties the list; on load it is simply there.
 function CleanStateFade({ animate, children }: { animate: boolean; children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(hubStylesSheet)
   const reducedMotion = useReducedMotionEnabled() === true
   const shown = useRef(new Animated.Value(animate ? 0 : 1)).current
   useEffect(() => {
@@ -39,7 +41,7 @@ function CleanStateFade({ animate, children }: { animate: boolean; children: Rea
     ? 1
     : shown.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] })
   return (
-    <Animated.View style={[styles.state, { opacity: shown, transform: [{ scale }] }]}>
+    <Animated.View style={[styles.tabBody, { opacity: shown, transform: [{ scale }] }]}>
       {children}
     </Animated.View>
   )
@@ -48,6 +50,8 @@ function CleanStateFade({ animate, children }: { animate: boolean; children: Rea
 type Props = {
   state: Omit<MobileSourceControlState, 'primaryActionArgs'>
   stageAllInBar: boolean
+  /** False while the PR tab covers it; a hidden list skips row motion. */
+  visible: boolean
   /** Clears the next-step bar the panel floats over the list. */
   bottomInset: number
   onOpenCommits: () => void
@@ -56,6 +60,7 @@ type Props = {
 export function MobileSourceControlContent({
   state,
   stageAllInBar,
+  visible,
   bottomInset,
   onOpenCommits
 }: Props) {
@@ -132,9 +137,11 @@ export function MobileSourceControlContent({
         header={header}
         bottomInset={bottomInset + spacing.lg}
         stageAllInBar={stageAllInBar}
+        animateMoves={visible}
       />
     ),
     [
+      visible,
       bottomInset,
       branchCompareResult,
       branchCompareState,
@@ -199,9 +206,11 @@ export function MobileSourceControlContent({
         {feedback}
         <View style={hubStyles.changesControls}>{header}</View>
         <CleanStateFade animate={cleanedByCommit}>
-          <Text style={styles.stateTitle}>
-            {t('sourceControl.content.noChanges', 'No changes')}
-          </Text>
+          <MobileStateView
+            icon={CircleCheck}
+            title={t('sourceControl.content.noChanges', 'No changes')}
+            bottomInset={bottomInset}
+          />
         </CleanStateFade>
       </View>
     )

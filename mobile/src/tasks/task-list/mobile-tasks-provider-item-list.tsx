@@ -40,6 +40,18 @@ function isEdge(entry: TaskListEntry | undefined): boolean {
   return entry === undefined || entry.type === 'section'
 }
 
+function ProviderTaskItemSeparator({
+  leadingItem,
+  trailingItem
+}: {
+  leadingItem?: { type?: string }
+  trailingItem?: { type?: string }
+}) {
+  return leadingItem?.type === 'section' || trailingItem?.type === 'section' ? null : (
+    <MobileTaskRowSeparator />
+  )
+}
+
 export function renderMobileTasksProviderItemList(
   model: ConnectionPresentationModel,
   colorScheme: MobileColorScheme,
@@ -80,11 +92,7 @@ export function renderMobileTasksProviderItemList(
       data={displayedEntries}
       extraData={colorScheme}
       keyExtractor={(entry) => entry.key}
-      ItemSeparatorComponent={({ leadingItem, trailingItem }) =>
-        leadingItem?.type === 'section' || trailingItem?.type === 'section' ? null : (
-          <MobileTaskRowSeparator />
-        )
-      }
+      ItemSeparatorComponent={ProviderTaskItemSeparator}
       contentContainerStyle={{
         paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
       }}

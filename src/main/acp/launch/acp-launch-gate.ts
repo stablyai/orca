@@ -1,12 +1,80 @@
 // Fence chat starts during host account/runtime changes to prevent stale writes or deleted-file use.
 
+import { posix, win32 } from 'node:path'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
+import {
+  agentSessionAccountHomePath,
+  type AgentSessionAccountHome
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+type SpawnWindowWaiter = {
+  grant: () => void
+}
+
+/** Account-home key for startup serialization; another home never waits on this one. */
+export function acpSpawnWindowKey(
+  home: AgentSessionAccountHome | undefined,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (!home) {
+    return ''
+  }
+  const raw = agentSessionAccountHomePath(home)
+  if (raw === null) {
+    return JSON.stringify(home)
+  }
+  const normalized = (platform === 'win32' ? win32.normalize(raw) : posix.normalize(raw)).replace(
+    /[\\/]+$/,
+    ''
+  )
+  const key = normalized || raw
+  return platform === 'win32' ? key.toLowerCase() : key
+}
+
+/** Holds `gate`'s account spawn window across `spawn`; releases on failure unless handed off. */
+export async function withAcpSpawnWindow<T>(
+  gate: AcpLaunchGate | undefined,
+  accountHome: AgentSessionAccountHome | undefined,
+  signal: AbortSignal | undefined,
+  onPreSpawnAbort: () => void,
+  spawn: (release: () => void, handoff: () => () => void) => Promise<T>
+): Promise<T> {
+  if (!gate) {
+    const noop = (): void => {}
+    return spawn(noop, () => noop)
+  }
+  let releaseWindow: (() => void) | undefined
+  try {
+    releaseWindow = await gate.enterSpawnWindow(acpSpawnWindowKey(accountHome), signal)
+  } catch (error) {
+    onPreSpawnAbort()
+    throw new AgentSessionPreSpawnError(error)
+  }
+  const release = (): void => {
+    const fn = releaseWindow
+    releaseWindow = undefined
+    fn?.()
+  }
+  let handedOff = false
+  try {
+    return await spawn(release, () => {
+      handedOff = true
+      return release
+    })
+  } catch (error) {
+    if (!handedOff) {
+      release()
+    }
+    throw error
+  }
+}
 
 export class AcpLaunchGate {
   private operating = false
   private readonly starts = new Map<AbortController, Promise<void>>()
+  private readonly spawnWindows = new Map<string, SpawnWindowWaiter[]>()
   private readonly retained = new Set<ProviderAcquisitionConnection>()
   private readonly refusal: string
 
@@ -34,6 +102,76 @@ export class AcpLaunchGate {
         this.starts.delete(controller)
         left.resolve()
       }
+    }
+  }
+
+  /**
+   * Serializes cold starts on the same account home from spawn until the session opens (or its
+   * child exits). Aborting a queued waiter leaves the queue immediately; once held, the caller's
+   * cleanup owns release so the next process cannot overlap an exiting one.
+   */
+  enterSpawnWindow(key: string, signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason ?? new Error('aborted'))
+    }
+    const waiters = this.spawnWindows.get(key)
+    if (!waiters) {
+      const queue: SpawnWindowWaiter[] = []
+      this.spawnWindows.set(key, queue)
+      return Promise.resolve(this.createSpawnWindowRelease(key, queue))
+    }
+    return new Promise<() => void>((resolve, reject) => {
+      let settled = false
+      const onAbort = (): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        const index = waiters.indexOf(waiter)
+        if (index !== -1) {
+          waiters.splice(index, 1)
+        }
+        reject(signal?.reason ?? new Error('aborted'))
+      }
+      const waiter: SpawnWindowWaiter = {
+        grant: () => {
+          if (settled) {
+            return
+          }
+          settled = true
+          signal?.removeEventListener('abort', onAbort)
+          if (signal?.aborted) {
+            this.releaseSpawnWindow(key, waiters)
+            reject(signal.reason ?? new Error('aborted'))
+            return
+          }
+          resolve(this.createSpawnWindowRelease(key, waiters))
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      waiters.push(waiter)
+    })
+  }
+
+  private createSpawnWindowRelease(key: string, waiters: SpawnWindowWaiter[]): () => void {
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      this.releaseSpawnWindow(key, waiters)
+    }
+  }
+
+  private releaseSpawnWindow(key: string, waiters: SpawnWindowWaiter[]): void {
+    const next = waiters.shift()
+    if (next) {
+      next.grant()
+      return
+    }
+    if (this.spawnWindows.get(key) === waiters) {
+      this.spawnWindows.delete(key)
     }
   }
 

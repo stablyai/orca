@@ -57,6 +57,10 @@ describe('tool letters from a real page during a pick', () => {
         agentForwarded: [],
         chordOffField: { pages: ['page-1'], pageSawChord: false, copySeen: false },
         chordInField: { pages: [], pageSawChord: true },
+        worktreeChord: {
+          offField: { forwarded: ['ArrowUp'], pageSaw: false },
+          inField: { forwarded: [], pageSaw: true }
+        },
         replacement: {
           oldKind: 'cancelled',
           newKind: 'selected',

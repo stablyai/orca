@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest'
+import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import { emitClaudeStructuredSessionEvent } from './claude-structured-event-delivery'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { nativeChatSessionSkills } from '../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { buildNativeChatPickerItems } from '../../../../shared/native-chat/input/composer/native-chat-picker-items'
 
 const FOLLOW_UP = 'ec94ea32-e87c-4cef-9ff1-be319d2e77a5'
 
@@ -51,4 +54,66 @@ it('settles a follow-up cancelled by the automatic dead-login Stop as not run', 
     })
   )
   expect(session.dispatchWaiters).toHaveLength(0)
+})
+
+it('publishes a mid-chat commands_changed skill straight into the slash menu picker items', () => {
+  const catalog = new ClaudeSlashCommandCatalog()
+  const publish = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: event delivery reads only these fields for command updates.
+  const session = {
+    childWork: { observe: () => {} },
+    backgroundTasks: { observe: () => {} },
+    commands: catalog,
+    events: { publish }
+  } as unknown as ClaudeSession
+
+  emitClaudeStructuredSessionEvent({
+    session,
+    event: {
+      type: 'message',
+      sessionId: 'orca-1',
+      observedAt: 1_000,
+      message: {
+        type: 'system',
+        subtype: 'init',
+        slash_commands: ['help'],
+        skills: ['existing-skill']
+      }
+    },
+    deps: {},
+    publishChildWork: () => {}
+  })
+  publish.mockClear()
+
+  emitClaudeStructuredSessionEvent({
+    session,
+    event: {
+      type: 'message',
+      sessionId: 'orca-1',
+      observedAt: 2_000,
+      message: {
+        type: 'system',
+        subtype: 'commands_changed',
+        commands: [
+          { name: 'help', description: 'Show help' },
+          { name: 'existing-skill', description: 'Existing skill' },
+          { name: 'mid-chat-skill', description: 'Added mid-chat' }
+        ]
+      }
+    },
+    deps: {},
+    publishChildWork: () => {}
+  })
+
+  expect(publish).toHaveBeenCalledTimes(1)
+  const menuSkills = buildNativeChatPickerItems(
+    [],
+    [],
+    '',
+    '/',
+    nativeChatSessionSkills('claude', catalog.commands)
+  )
+    .filter((item) => item.kind === 'skill')
+    .map((item) => item.name)
+  expect(menuSkills).toEqual(['existing-skill', 'mid-chat-skill'])
 })

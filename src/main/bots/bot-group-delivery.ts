@@ -7,7 +7,7 @@ import {
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
-import { BOT_GROUP_THREAD_TITLE_MAX_LENGTH } from '../../shared/bots/bot-group-schema'
+import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
@@ -18,15 +18,18 @@ import {
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
-import { requireStructuredHost, type BotRunFields } from './bot-chat-session'
+import { requireStructuredHost } from './bot-chat-session'
+import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
+import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -138,7 +141,7 @@ function titleThread(groups: BotGroupRuntime, threadId: string, message: BotGrou
   if (group.threads?.find((thread) => thread.id === threadId)?.title) {
     return
   }
-  const title = botGroupMessageSummary(message).slice(0, BOT_GROUP_THREAD_TITLE_MAX_LENGTH)
+  const title = cutBotGroupThreadTitle(botGroupMessageSummary(message))
   const titled = {
     ...group,
     threads: group.threads?.map((thread) =>
@@ -157,18 +160,15 @@ export function assertGroupQueuedMessageAllowed(
   if (!isBotGroupMemberSession(sessionId)) {
     return
   }
-  const message = groups.store.operationMessage(operationId)
-  const turn = message?.turns.find(
-    (turn) => turn.operationId === operationId && turn.sessionId === sessionId
-  )
-  if (!message || !turn) {
+  const found = groupOperationTurn(groups, sessionId, operationId)
+  if (!found) {
     throw new BotFailureError('groupRequestUnverifiable')
   }
   try {
-    assertTurnActive(groups, message, turn)
+    assertTurnActive(groups, found.message, found.turn)
   } catch (error) {
-    recordTurnError(groups, message.id, operationId, error)
-    groups.changed(message.groupId)
+    recordTurnError(groups, found.message.id, operationId, error)
+    groups.changed(found.message.groupId)
     throw error
   }
 }
@@ -176,16 +176,11 @@ export function assertGroupQueuedMessageAllowed(
 function assertTurnActive(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
-  turn: BotGroupTurn
+  turn: BotGroupTurn,
+  run?: BotRunFields
 ): void {
-  const group = groups.store.room(message.groupId, message.threadId)
-  if (
-    !group.members.some(
-      (member) =>
-        member.sessionId === turn.sessionId &&
-        (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
-    )
-  ) {
+  assertBotRunWanted(run)
+  if (isGroupTurnStopped(groups, message, turn)) {
     throw new BotFailureError('groupTurnInactive')
   }
   const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
@@ -194,7 +189,7 @@ function assertTurnActive(
   }
 }
 
-function recordTurnError(
+export function recordTurnError(
   groups: BotGroupRuntime,
   messageId: string,
   operationId: string,
@@ -235,13 +230,12 @@ export async function deliverTurn(
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
       return undefined
     }
-    const beforeRun = () => assertTurnActive(groups, message, turn)
+    const beforeRun = () => assertTurnActive(groups, message, turn, run)
     beforeRun()
     // A hand-off serves the person's post it continues, whose words and images it carries.
     const original =
-      (message.mentioned && message.rootRequestId
-        ? groups.store.message(message.rootRequestId)
-        : null) ?? message
+      (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
+      message
     const body = botGroupTurnBody({
       message,
       original,
@@ -262,7 +256,8 @@ export async function deliverTurn(
           .runtimeFence,
         delivery: 'queue',
         personsMessage: true,
-        beforeRun
+        beforeRun,
+        ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
       }
     })
     if (outcome.kind === 'refused') {
@@ -305,11 +300,7 @@ export function readBotGroup(
   settleDeadGroupMailTurns(groups, messages)
   return {
     group,
-    // Saved replies feed later posts' context only; the room renders each turn from its chat.
-    messages: presentPageAnswers(messages).map((message) => ({
-      ...message,
-      turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
-    })),
+    messages: presentPageAnswers(messages).map(presentBotGroupPageMessage),
     hasEarlier:
       messages.length > 0 &&
       groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0

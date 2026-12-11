@@ -268,9 +268,18 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
+      async (sessionName, target) => {
+        try {
+          const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
+          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
+          return result
+        } catch (error) {
+          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
+          throw error
+        }
+      },
       // Raw commands and batches can click or press keys too.
-      { elements: passthroughElementArgs(args), blockFileChooser: true }
+      { elements: passthroughElementArgs(args), allowFlagElements: true, blockFileChooser: true }
     )
   }
 }
@@ -296,7 +305,8 @@ const ELEMENT_FIRST_COMMANDS = new Set([
 // Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
 function passthroughElementArgs([command, ...operands]: string[]): string[] {
   const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && operands[0]
-    ? [operands[0], ...explicit]
+  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
+  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
+    ? [firstPositional, ...explicit]
     : explicit
 }

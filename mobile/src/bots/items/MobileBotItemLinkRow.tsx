@@ -17,7 +17,6 @@ import {
 import { Text, View } from 'react-native'
 import {
   botItemWorkerRow,
-  botItemWorkerState,
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../src/shared/bots/bot-item-link-rows'
@@ -27,7 +26,7 @@ import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -151,13 +150,9 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'automation':
       return [automationTitle(row, t), automationStatusLine(t)].filter(Boolean).join('\n')
     case 'worker': {
-      const state = botItemWorkerState(row.link.state)
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
-      const stateWord =
-        state === 'unreachable'
-          ? t('bots.chats.statusUnknown', 'Status unknown')
-          : botWorkerStateWord(state, t)
+      const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':
@@ -277,5 +272,5 @@ export function MobileBotItemLinkRow({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  label: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  label: { ...type.meta, color: colors.textMuted }
 }))

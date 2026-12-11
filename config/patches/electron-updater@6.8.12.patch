@@ -1,16 +1,40 @@
 diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
-index 452e93f819eaeb5e6532a831255adc70d854df4b..d69081f1ec2e245218c0f47d2c1731e5c6d1578b 100644
+index 452e93f819eaeb5e6532a831255adc70d854df4b..ff4c4a0387faccdc2165e27b69c958d7aab8ab98 100644
 --- a/out/AppImageUpdater.js
 +++ b/out/AppImageUpdater.js
-@@ -104,8 +104,10 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
+@@ -104,8 +104,34 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
              APPIMAGE_SILENT_INSTALL: "true",
          };
          if (options.isForceRunAfter) {
 +            // Orca: keep the launch data root (stablyai/orca#53161); Chromium reads only the --user-data-dir=PATH form.
 +            const userDataDir = require("electron").app.commandLine.getSwitchValue("user-data-dir");
++            const relaunchArgs = userDataDir ? [`--user-data-dir=${userDataDir}`] : [];
++            // Orca: wait for Linux to reparent the launcher when the old Electron process exits,
++            // so the replacement cannot lose the single-instance lock during quit cleanup.
++            // The ~30 s cap (300 x 0.1 s) must stay above Orca's UPDATE_INSTALL_EXIT_TIMEOUT_MS exit watchdog.
++            const waitForOldProcess = [
++                "remaining=300",
++                "while :; do",
++                "  [ -r /proc/self/stat ] || break",
++                "  IFS= read -r stat < /proc/self/stat || break",
++                "  stat=${stat##*) }",
++                "  stat=${stat#* }",
++                '  [ "${stat%% *}" = "$1" ] || break',
++                '  [ "$remaining" -gt 0 ] || break',
++                "  if sleep 0.1 2>/dev/null; then",
++                "    remaining=$((remaining - 1))",
++                "  elif sleep 1 2>/dev/null; then",
++                "    remaining=$((remaining - 10))",
++                "  else",
++                "    break",
++                "  fi",
++                "done",
++                "shift",
++                'exec "$@"',
++            ].join("\n");
              // eslint-disable-next-line @typescript-eslint/no-floating-promises
 -            this.spawnLog(destination, [], env);
-+            this.spawnLog(destination, userDataDir ? [`--user-data-dir=${userDataDir}`] : [], env);
++            this.spawnLog("/bin/sh", ["-c", waitForOldProcess, "orca-appimage-update", String(process.pid), destination, ...relaunchArgs], env);
          }
          else {
              env.APPIMAGE_EXIT_AFTER_INSTALL = "true";

@@ -92,22 +92,28 @@ export function createBotMemoryRecord(
     folder: string,
     by: BotMemoryAuthor,
     make: (file: string, record: string | null) => BotMemoryChange | Promise<BotMemoryChange>,
-    beforeWrite?: (made: BotMemoryChange) => Promise<void>
+    beforeWrite?: (made: BotMemoryChange) => Promise<void>,
+    signal?: AbortSignal
   ): Promise<BotMemoryChange> => {
+    signal?.throwIfAborted()
     const path = join(folder, 'MEMORY.md')
     let made = NO_CHANGE
-    await after(
+    const pending = after(
       botId,
       async (text) => {
         let unreadable = false
         for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
+          signal?.throwIfAborted()
           const current = await fs.readText(path)
+          signal?.throwIfAborted()
           const base = current ?? ''
           const asked = await make(base, text)
+          signal?.throwIfAborted()
           const next = applyBotMemoryChange(base, asked)
           const recorded = text === null ? next : applyBotMemoryChange(text, asked)
           unreadable = current === null
           await beforeWrite?.(botMemoryChange(base, next))
+          signal?.throwIfAborted()
           const wrote =
             current === null
               ? await fs.writeText(path, next, { exclusive: true })
@@ -117,7 +123,9 @@ export function createBotMemoryRecord(
               botMemoryChange(base, next),
               text === null ? NO_CHANGE : botMemoryChange(text, recorded)
             )
-            noted(botId, by, made)
+            if (bots.get(botId) === owner) {
+              noted(botId, by, made)
+            }
             return recorded
           }
         }
@@ -129,6 +137,8 @@ export function createBotMemoryRecord(
       },
       by.kind === 'bot' ? by.sessionId : undefined
     )
+    const owner = bots.get(botId)
+    await pending
     return made
   }
 

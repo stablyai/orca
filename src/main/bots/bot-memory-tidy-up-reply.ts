@@ -1,13 +1,53 @@
-// A tidy-up run's last message, or why it has none.
+// A tidy-up conversation's start and reply, and the History link for its result.
+import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import type { Bot } from '../../shared/bot-types'
 import {
   type BackgroundRunWatch,
   awaitRunEnd,
+  type RunGate,
   type RunStart,
-  turnFailed
+  startWithinLimit,
+  turnFailed,
+  withLimit
 } from './bot-background-run'
-import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
+import type { BotMemoryRecord } from './bot-memory-record'
+import { TIDY_UP_FAILURES, TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
+import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
+import { refuseWhileHostShutsDown } from './bot-tidy-up-slots'
 
 export type TidyUpFailed = { error: string; alerted: boolean; asleep?: boolean }
+
+export function startTidyUpTurn(
+  watch: BackgroundRunWatch,
+  deps: Pick<BotTidyUpRunnerDeps, 'watchTurns' | 'sessions' | 'stopTurn'>,
+  gate: RunGate,
+  bot: Bot,
+  sessionId: string,
+  prompt: string
+): RunStart {
+  return startWithinLimit(
+    watch,
+    {
+      setup: () => deps.watchTurns(),
+      start: async () => {
+        await gate.beforeFirstMessage()
+        refuseWhileHostShutsDown()
+        const send = await deps.sessions.startConversation(bot, {
+          sessionId,
+          text: prompt,
+          beforeFirstMessage: gate.beforeFirstMessage,
+          beforeDelivery: gate.beforeDelivery,
+          title: 'Tidy-up',
+          actsFor: { actsFor: [...OWNER_ACTS_FOR] }
+        })
+        gate.afterStart()
+        return send
+      },
+      stopTurn: () => deps.stopTurn(sessionId)
+    },
+    TIDY_UP_RUN_LIMIT_MS
+  )
+}
 
 export async function tidyUpReply(
   watch: BackgroundRunWatch,
@@ -22,4 +62,25 @@ export async function tidyUpReply(
   return ended === 'timed_out'
     ? { error: TIDY_UP_FAILURES.timedOut, alerted: false }
     : { error: TIDY_UP_FAILURES.unfinished, alerted: turnFailed(ended) }
+}
+
+/** An outstanding read keeps ownership after its deadline. Later summaries skip the optional
+ * Undo link until it settles, avoiding extra reactions on History's coalesced promise. */
+export class TidyUpHistoryReads {
+  private readonly reading = new Set<string>()
+
+  constructor(private readonly history: BotMemoryRecord['history']) {}
+
+  async read(botId: string): ReturnType<BotMemoryRecord['history']> {
+    if (this.reading.has(botId)) {
+      return []
+    }
+    this.reading.add(botId)
+    const pending = Promise.resolve()
+      .then(() => this.history(botId))
+      .catch(() => [])
+      .finally(() => this.reading.delete(botId))
+    const rows = await withLimit(pending, 10_000)
+    return rows === 'timed_out' ? [] : rows
+  }
 }

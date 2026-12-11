@@ -28,7 +28,7 @@ function normalizeConnectError(error: unknown): unknown {
   return error
 }
 
-/** The host's answer; any refusal (switch off, a Look around, an older host) is a server with no tools. */
+/** The host's answer; any refusal (a Look around, an older host) is a server with no tools. */
 async function readConnection(
   client: RuntimeClient,
   params: {
@@ -89,7 +89,8 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
       },
       readOrcaCliVersion() ?? '0.0.0',
       runMcpCommandBridge,
-      cwd
+      cwd,
+      { normalizeArrayItems: agent === 'antigravity' }
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.

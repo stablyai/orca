@@ -2,14 +2,16 @@ import React from 'react'
 import { toast } from 'sonner'
 import { CircleAlert, Info } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WslMoveBlocker } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-copy'
-import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorLine, type WslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import { WslMoveNotFoundLine } from './WslMoveNotFoundLine'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
@@ -54,59 +56,102 @@ function retry(distro: string): void {
   void window.api.wslMove.orchestratorUserAction({ distro, action: 'retry' })
 }
 
+function retryLabel(
+  record: WslMoveOrchestratorRecord,
+  kind: WslMoveOrchestratorLine['kind'],
+  t: Translate
+): string {
+  if (record.state.kind === 'parked' && record.state.stateLost) {
+    return t('wslMove.orchestrator.move', 'Move')
+  }
+  if (kind === 'distro-replaced') {
+    return t('wslMove.orchestrator.moveToHost', 'Move to host')
+  }
+  return kind === 'declined'
+    ? t('wslMove.orchestrator.moveAgain', 'Move again')
+    : t('wslMove.orchestrator.checkAgain', 'Check again')
+}
+
 /** One line per distro on its host row: why its move waits, and what the user can do. */
 export function WslMoveOrchestratorStatusLine({
-  distro
+  distro,
+  environmentId,
+  onRemoveHost
 }: {
   distro: string
+  /** The host row's environment: Add on host adds moved projects' folders there. */
+  environmentId: string
+  /** The host row's own Remove; R38 offers it in place of the retired Restore. */
+  onRemoveHost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const record = useWslMoveOrchestratorStatus((s) =>
     wslMoveOrchestratorRecordFor(s.records, distro)
   )
   const line = wslMoveOrchestratorLine(record, t)
+  const left = record?.newDistroProjects?.projects
+  const notFoundLine = left ? (
+    <WslMoveNotFoundLine distro={distro} environmentId={environmentId} projects={left} />
+  ) : null
   if (!line || !record) {
-    return null
+    return notFoundLine
   }
   const blockers = record.state.kind === 'deferred' ? record.state.blockers : []
   const paneKey = blockers.find((blocker) => PANE_BLOCKERS.has(blocker.kind))?.ids[0]
   return (
-    <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
-      {line.kind === 'deferred' ? (
-        <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      ) : (
-        <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      )}
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="text-muted-foreground">{line.text}</div>
-        {blockers.map((blocker) => (
-          <div key={blocker.kind} className="text-muted-foreground">
-            {t('wslMove.orchestrator.blocker', '{{title}}. {{hint}}', {
-              title: wslMoveBlockerTitle(blocker.kind, blocker.ids.length, t),
-              hint: wslMoveBlockerHint(blocker.kind, t)
-            })}
+    <>
+      {notFoundLine}
+      <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
+        {line.kind === 'deferred' ? (
+          <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        ) : (
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        )}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-muted-foreground">{line.text}</div>
+          {blockers.map((blocker) => (
+            <div key={blocker.kind} className="text-muted-foreground">
+              {t('wslMove.orchestrator.blocker', '{{title}}. {{hint}}', {
+                title: wslMoveBlockerTitle(blocker.kind, blocker.ids.length, t),
+                hint: wslMoveBlockerHint(blocker.kind, t)
+              })}
+            </div>
+          ))}
+          <div className="flex gap-1.5">
+            {paneKey ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => showBlockingTerminal(paneKey)}
+              >
+                {t('wslMove.orchestrator.showTerminal', 'Show terminal')}
+              </Button>
+            ) : null}
+            {line.kind === 'distro-gone' ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => retry(record.distro)}
+              >
+                {retryLabel(record, line.kind, t)}
+              </Button>
+            )}
+            {line.kind === 'distro-gone' || line.kind === 'distro-replaced' ? (
+              // Secondary beside Move: a restored distro's host may be working fine.
+              <Button
+                type="button"
+                size="xs"
+                variant={line.kind === 'distro-gone' ? 'outline' : 'ghost'}
+                onClick={onRemoveHost}
+              >
+                {t('wslMove.orchestrator.removeHost', 'Remove host…')}
+              </Button>
+            ) : null}
           </div>
-        ))}
-        <div className="flex gap-1.5">
-          {paneKey ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => showBlockingTerminal(paneKey)}
-            >
-              {t('wslMove.orchestrator.showTerminal', 'Show terminal')}
-            </Button>
-          ) : null}
-          <Button type="button" size="xs" variant="outline" onClick={() => retry(record.distro)}>
-            {record.state.kind === 'parked' && record.state.stateLost
-              ? t('wslMove.orchestrator.move', 'Move')
-              : line.kind === 'declined'
-                ? t('wslMove.orchestrator.moveAgain', 'Move again')
-                : t('wslMove.orchestrator.checkAgain', 'Check again')}
-          </Button>
         </div>
       </div>
-    </div>
+    </>
   )
 }

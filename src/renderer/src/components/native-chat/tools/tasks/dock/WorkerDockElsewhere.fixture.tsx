@@ -6,8 +6,8 @@ import { workerDockFixturePane } from './worker-dock-pane-fixture'
 import { RealComposer, running } from './worker-dock-stack-fixture'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
-// Dev-only: a chat's island with the work running in chats it handed work to by mail ("Other
-// chats"), at the narrowest pane, folded and open, with and without its own workers.
+// Dev-only: a chat's island with delegated chats, at the narrowest pane, folded and open, with
+// and without its own workers.
 const SOURCE = '6c3f8e4a-ad5b-4a9c-9e37-2f4d8a0b3c59'
 const chat = (source: string, running: number, title?: string): WorkerDockElsewhereEntry => ({
   source,
@@ -81,7 +81,7 @@ function pane(
   })
 }
 
-/** A: no worker of its own, folded: "25 elsewhere". */
+/** A: no worker of its own, folded: "25 running". */
 export const elsewhereOnlyFolded320 = pane(320, false, [], [scan])
 /** B: two of its own, folded: "2 running · +25". */
 export const ownAndElsewhereFolded320 = pane(320, false, running.slice(0, 2), [scan])
@@ -101,10 +101,18 @@ export const ownAndElsewhereOpen320 = pane(
   [scan],
   focusRow(`[data-worker-dock-row="${running[0]!.id}"]`)
 )
-/** E: five other chats: three rows and "+2 more chats"; the last one unnamed. */
+/** Two delegated chats, open. */
+export const twoChatsOpen320 = pane(320, true, [], five.slice(0, 2))
+/** E: five other chats, every one a row; the last one unnamed. */
 export const fiveChatsOpen320 = pane(320, true, [], five)
 /** Four other chats show whole. */
 export const fourChatsOpen320 = pane(320, true, [], five.slice(1))
+/** Two of its own and seven other chats: past the card's height, the list scrolls. */
+export const sevenChatsOpen720 = pane(720, true, running.slice(0, 2), [
+  ...five,
+  chat('chat-deps', 2, 'Dependency bumps'),
+  chat('chat-flaky', 1, 'Flaky test hunt')
+])
 export const ownAndElsewhereOpen720 = pane(720, true, running.slice(0, 2), [scan])
 /** F: a chat whose place is unknown here: shown as text, not offered as a row to open. */
 export const unlocatedChatOpen320 = pane(

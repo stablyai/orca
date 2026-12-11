@@ -9,6 +9,7 @@ const { dirname, join, relative, resolve } = require('node:path')
 const MODULE_SPECIFIER_RE = /(?<![.\w$])(from|import|require)\s*\(?\s*['"]([^'"\s]+)['"]/g
 const PACKAGE_SPECIFIER_RE = /^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/
 const JS_MODULE_FILE_RE = /\.(?:c|m)?js$/
+const TYPE_DECLARATION_SPECIFIER_RE = /\.d\.(?:c|m)?ts$/
 const IMPORT_CONDITIONS = new Set(['node', 'import', 'default'])
 const REQUIRE_CONDITIONS = new Set(['node', 'require', 'default'])
 
@@ -105,13 +106,14 @@ function snapshotRuntimeModulePaths(nodeModulesDir) {
  * The imports a pruned node_modules can no longer satisfy because pruning deleted their target.
  * Walks every package's Node entry points and the modules they reach; a target missing before
  * the prune too (an optional dependency, a try/catch fallback) is not the prune's doing.
- * `exemptPaths` (relative to `nodeModulesDir`) are deliberately pruned targets nothing loads.
+ * `exemptPaths` (relative to `nodeModulesDir`) are deliberately pruned targets skipped only when
+ * checking `package.json` export declarations, never when a retained JS module imports them.
  */
 function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptPaths = []) {
   const exempt = new Set(exemptPaths)
-  const existedBeforePrune = (path) => {
+  const existedBeforePrune = (path, allowExempt = false) => {
     const relativePath = relative(nodeModulesDir, path)
-    return pathsBeforePrune.has(relativePath) && !exempt.has(relativePath)
+    return pathsBeforePrune.has(relativePath) && !(allowExempt && exempt.has(relativePath))
   }
   const manifests = new Map()
   const readManifest = (packageName) => {
@@ -127,26 +129,31 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
   const problems = []
   const pending = []
   const visited = new Set()
-  const follow = (importer, specifier, candidates) => {
+  const follow = (importer, specifier, candidates, allowExempt = false) => {
     const found = candidates.find(isFile)
     if (found) {
       pending.push(found)
-    } else if (candidates.some(existedBeforePrune)) {
+    } else if (candidates.some((candidate) => existedBeforePrune(candidate, allowExempt))) {
       problems.push(`${importer} -> ${specifier}`)
     }
   }
-  const followPackage = (importer, specifier, conditionSets) => {
+  const followPackage = (importer, specifier, conditionSets, allowExempt = false) => {
     const packageName = packageNameFromSpecifier(specifier)
     const manifest = readManifest(packageName)
     if (!manifest) {
-      if (existedBeforePrune(join(nodeModulesDir, packageName, 'package.json'))) {
+      if (existedBeforePrune(join(nodeModulesDir, packageName, 'package.json'), allowExempt)) {
         problems.push(`${importer} -> ${specifier}`)
       }
       return
     }
     const subpath = `.${specifier.slice(packageName.length)}`
     for (const target of packageSubpathTargets(manifest, subpath, conditionSets)) {
-      follow(importer, specifier, moduleFileCandidates(join(nodeModulesDir, packageName, target)))
+      follow(
+        importer,
+        specifier,
+        moduleFileCandidates(join(nodeModulesDir, packageName, target)),
+        allowExempt
+      )
     }
   }
 
@@ -157,10 +164,12 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
       : []
     // Wildcard subpaths name no single file to check.
     for (const subpath of subpaths.filter((key) => !key.includes('*'))) {
-      followPackage(`${packageName}/package.json`, `${packageName}${subpath.slice(1)}`, [
-        IMPORT_CONDITIONS,
-        REQUIRE_CONDITIONS
-      ])
+      followPackage(
+        `${packageName}/package.json`,
+        `${packageName}${subpath.slice(1)}`,
+        [IMPORT_CONDITIONS, REQUIRE_CONDITIONS],
+        true
+      )
     }
   }
   while (pending.length > 0) {
@@ -171,6 +180,9 @@ function prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptP
     visited.add(file)
     const importer = relative(nodeModulesDir, file).replace(/\\/g, '/')
     for (const [, keyword, specifier] of readFileSync(file, 'utf8').matchAll(MODULE_SPECIFIER_RE)) {
+      if (TYPE_DECLARATION_SPECIFIER_RE.test(specifier)) {
+        continue
+      }
       if (specifier.startsWith('.')) {
         follow(importer, specifier, moduleFileCandidates(resolve(dirname(file), specifier)))
       } else if (PACKAGE_SPECIFIER_RE.test(specifier) && isPackagedExternalSpecifier(specifier)) {

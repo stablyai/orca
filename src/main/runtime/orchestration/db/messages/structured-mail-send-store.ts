@@ -115,15 +115,14 @@ export function getStructuredMailSendMailboxes(this: OrchestrationDb): string[] 
     .flatMap(({ mailbox_handle }) => (typeof mailbox_handle === 'string' ? [mailbox_handle] : []))
 }
 
-/** Reserve a send before the host call: its record and the message's delivered stamp land together,
- *  so no crash between the send and its bookkeeping leaves the message selectable again. The message
- *  stays unread. `replacing` swaps one attempt for the next only while it is still the current one,
- *  so two passes that both saw it fail cannot both send it again. False when another pass holds it. */
+/** Reserve a send before the host call. Escalations defer the delivered stamp until admission.
+ *  `replacing` swaps the current attempt only, so two passes cannot both retry it. */
 export function reserveStructuredMailSend(
   this: OrchestrationDb,
   row: StructuredMailSendRow,
   replacing?: string,
-  whole = false
+  whole = false,
+  stampDelivered = true
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'reserve_structured_mail_send', () => {
     const reserved =
@@ -157,7 +156,9 @@ export function reserveStructuredMailSend(
               replacing
             ).changes === 1
     if (reserved) {
-      this.markAsDelivered([row.message_id], row.mailbox_handle)
+      if (stampDelivered) {
+        this.markAsDelivered([row.message_id], row.mailbox_handle)
+      }
       if (whole) {
         if (replacing === undefined) {
           this.db
@@ -180,6 +181,43 @@ export function reserveStructuredMailSend(
   })
 }
 
+/** The chat has the card: move each message's current attempt under its id. One statement moves
+ *  them all; the whole offers follow, and one left behind only makes a later card a pointer. Returns
+ *  the attempts as they now stand; one another pass changed stays as it was. */
+export function moveStructuredMailSends(
+  this: OrchestrationDb,
+  rows: readonly StructuredMailSendRow[],
+  operationId: string
+): StructuredMailSendRow[] {
+  const moving = rows.filter((row) => row.operation_id !== operationId)
+  const first = moving[0]
+  if (!first) {
+    return [...rows]
+  }
+  const marks = moving.map(() => '?').join(',')
+  const ids = moving.map((row) => row.message_id)
+  const from = moving.map((row) => row.operation_id)
+  this.db
+    .prepare(
+      `UPDATE structured_mail_sends SET operation_id = ?
+        WHERE mailbox_handle = ? AND session_id = ? AND message_id IN (${marks})
+          AND operation_id IN (${marks})`
+    )
+    .run(operationId, first.mailbox_handle, first.session_id, ...ids, ...from)
+  this.db
+    .prepare(
+      `UPDATE messages SET whole_offer_operation_id = ?
+        WHERE id IN (${marks}) AND whole_offer_operation_id IN (${marks})`
+    )
+    .run(operationId, ...ids, ...from)
+  return rows.map((row) =>
+    row.operation_id !== operationId &&
+    this.getStructuredMailSend(row.mailbox_handle, row.message_id)?.operation_id === operationId
+      ? { ...row, operation_id: operationId }
+      : row
+  )
+}
+
 function deleteCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): boolean {
   const deleted =
     db.db
@@ -198,12 +236,16 @@ function deleteCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): 
  *  selected again by whoever owns the mailbox then. A newer attempt is left alone. */
 export function releaseStructuredMailSend(
   this: OrchestrationDb,
-  row: StructuredMailSendRow
+  row: StructuredMailSendRow,
+  /** The send may have reached the agent: its whole offer stays, so the next card only points. */
+  keepWholeOffer = false
 ): boolean {
   return runLifecycleWriteTransaction(this.db, 'release_structured_mail_send', () => {
     const released = deleteCurrentAttempt(this, row)
     if (released) {
       this.markAsUndelivered([row.message_id])
+    }
+    if (released && !keepWholeOffer) {
       this.db
         .prepare(
           `UPDATE messages SET whole_offer_operation_id = NULL
@@ -252,6 +294,7 @@ export type StructuredMailSendStoreMethods = {
   holdsStructuredMailSendOperation: typeof holdsStructuredMailSendOperation
   getStructuredMailSendMailboxesForSession: typeof getStructuredMailSendMailboxesForSession
   reserveStructuredMailSend: typeof reserveStructuredMailSend
+  moveStructuredMailSends: typeof moveStructuredMailSends
   releaseStructuredMailSend: typeof releaseStructuredMailSend
   retireStructuredMailSend: typeof retireStructuredMailSend
 }
@@ -266,6 +309,7 @@ export function attachStructuredMailSendStore(ctor: { prototype: object }): void
     holdsStructuredMailSendOperation,
     getStructuredMailSendMailboxesForSession,
     reserveStructuredMailSend,
+    moveStructuredMailSends,
     releaseStructuredMailSend,
     retireStructuredMailSend
   })

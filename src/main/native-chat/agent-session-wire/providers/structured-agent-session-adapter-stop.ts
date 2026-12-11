@@ -10,11 +10,13 @@ import type {
   AgentJournalQuestionItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionPromptCacheClock } from '../recovery/structured-agent-session-idle-compaction'
 
 export type AgentSessionCloseEvidence = {
   root?: 'live' | 'unverifiable' | 'exited'
   workload?: 'live' | 'unverifiable' | 'exited'
   deathEvidenceKind?: 'kill-delivered'
+  outcomeLost?: true
 }
 export type AgentSessionCloseObserver = (evidence: AgentSessionCloseEvidence | undefined) => void
 
@@ -65,6 +67,14 @@ export type StructuredAgentSessionAdapterStop = {
     /** Re-read journal turn immediately before interrupt; direct callers may omit this guard. */
     resolveLiveTurnId?: () => Promise<string | null>
   }): Promise<AgentSessionCancelOutcome>
+  /** Whether the adapter supports turn-only interruption without closing the provider process. */
+  supportsTurnInterrupt?(sessionId: string, agent?: string): boolean
+  /** Interrupt only the running turn, keeping queued prompts, pending input and the provider process. */
+  interruptTurn?(input: {
+    sessionId: string
+    turnId: string
+    fence: number
+  }): Promise<AgentSessionCancelOutcome>
   /** Wait for in-flight work or grace expiry measured from interrupt issuance. */
   awaitStoppedRequestEnd?(sessionId: string, stoppedAt: number): Promise<void>
   /** Undefined routes through cancelTurn with the prompt. */
@@ -80,6 +90,8 @@ export type StructuredAgentSessionAdapterStop = {
     answer: boolean
     commit: () => Promise<void>
   }): Promise<void>
+  /** The live child's prompt cache, for idle compaction; absent when the agent cannot say. */
+  promptCacheClock?(sessionId: string): AgentSessionPromptCacheClock | null
   /** Open work, keyed as the provider's relay work markers key it, for a detached idle stop. */
   relayOpenWork?(sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null
   /** A kept agent the chat reattached: true when it lacks the tools its launch has and ending it

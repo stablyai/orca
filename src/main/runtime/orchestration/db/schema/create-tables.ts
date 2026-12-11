@@ -5,6 +5,7 @@ import { DERIVED_DELIVERY_SCHEMA_SQL } from './migrate-v41'
 import { REMOVED_WORK_SCHEMA_SQL } from '../reset/removed-orchestration-work-store'
 import { BOT_REQUEST_SCHEMA_SQL } from '../bot-requests/bot-request-store'
 import { BOT_REQUEST_OUTCOME_SCHEMA_SQL } from '../bot-requests/bot-request-outcomes'
+import { BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL } from '../bot-requests/bot-request-pending-notices'
 import { BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL } from '../bot-requests/bot-conversation-acts-for-store'
 import { BOT_RUN_RESEND_SCHEMA_SQL } from '../bot-requests/bot-run-resend-store'
 import { MAIL_WAKE_ATTEMPT_SCHEMA_SQL } from '../messages/mail-wake-attempt-store'
@@ -16,7 +17,7 @@ import { WORKER_BOUND_TERMINAL_SCHEMA_SQL } from '../worker-terminal/worker-boun
 
 export function createTables(this: OrchestrationDb): void {
   this.db.exec(
-    `${createCoreTablesSql()}\n${createGraphTablesSql()}\n${REMOVED_WORK_SCHEMA_SQL}\n${BOT_REQUEST_SCHEMA_SQL}\n${BOT_REQUEST_OUTCOME_SCHEMA_SQL}\n${BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL}\n${BOT_RUN_RESEND_SCHEMA_SQL}\n${MAIL_WAKE_ATTEMPT_SCHEMA_SQL}\n${REMOTE_OWNED_SCHEMA_SQL}\n${PEER_RUN_SCHEMA_SQL}\n${WORKER_PRESENCE_SCHEMA_SQL}\n${PAIRED_SERVER_ASKS_SCHEMA_SQL}\n${WORKER_BOUND_TERMINAL_SCHEMA_SQL}`
+    `${createCoreTablesSql()}\n${createGraphTablesSql()}\n${REMOVED_WORK_SCHEMA_SQL}\n${BOT_REQUEST_SCHEMA_SQL}\n${BOT_REQUEST_OUTCOME_SCHEMA_SQL}\n${BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL}\n${BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL}\n${BOT_RUN_RESEND_SCHEMA_SQL}\n${MAIL_WAKE_ATTEMPT_SCHEMA_SQL}\n${REMOTE_OWNED_SCHEMA_SQL}\n${PEER_RUN_SCHEMA_SQL}\n${WORKER_PRESENCE_SCHEMA_SQL}\n${PAIRED_SERVER_ASKS_SCHEMA_SQL}\n${WORKER_BOUND_TERMINAL_SCHEMA_SQL}`
   )
   // Unreleased builds saved each send's fence as NOT NULL; nothing reads it, and new rows carry none.
   if (this.hasColumn('structured_mail_sends', 'fence')) {
@@ -28,6 +29,12 @@ export function createTables(this: OrchestrationDb): void {
       this.db.exec(`ALTER TABLE remote_placements DROP COLUMN ${column}`)
     }
   }
+  if (!this.hasColumn('bot_conversation_acts_for', 'list_holder')) {
+    this.db.exec('ALTER TABLE bot_conversation_acts_for ADD COLUMN list_holder TEXT')
+  }
+  this.db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_bot_conversation_acts_for_list_holder ON bot_conversation_acts_for(list_holder) WHERE list_holder IS NOT NULL'
+  )
   if (!this.hasColumn('remote_run_links', 'server_name')) {
     this.db.exec('ALTER TABLE remote_run_links ADD COLUMN server_name TEXT')
   }
@@ -51,7 +58,9 @@ export function createTables(this: OrchestrationDb): void {
     ['remote_placements', 'creator_turn_source'],
     ['remote_dispatches', 'creator_handle'],
     ['remote_dispatches', 'creator_turn_source'],
-    ['remote_dispatches', 'worktree_id']
+    ['remote_dispatches', 'worktree_id'],
+    ['remote_dispatches', 'progress_note'],
+    ['remote_dispatches', 'progress_updated_at']
   ] as const) {
     if (!this.hasColumn(table, column)) {
       this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)

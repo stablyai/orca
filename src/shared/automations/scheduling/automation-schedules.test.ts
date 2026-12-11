@@ -4,6 +4,7 @@ import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from './automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 import {
   getAutomationScheduleInputError,
   isRunnableAutomationSchedule,
@@ -12,6 +13,21 @@ import {
 } from './automation-schedule-parsing'
 
 describe('automation schedules', () => {
+  it('accepts mixed-case RRULE keywords and runs on the requested weekday', () => {
+    const schedule = 'freq=WeEkLy;byday=mo,Fr;BYHOUR=9;BYMINUTE=15;wkst=su'
+    const start = Date.parse('2026-12-02T00:00:00Z')
+    expect(getAutomationScheduleInputError(schedule)).toBeNull()
+    expect(nextAutomationOccurrenceAfter(schedule, start, start, 'UTC')).toBe(
+      Date.parse('2026-12-04T09:15:00Z')
+    )
+    expect(canonicalAutomationSchedule(schedule)).toBe(
+      'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=15;WKST=SU'
+    )
+    expect(canonicalAutomationSchedule('0 9 * * mon')).toBe('0 9 * * mon')
+    // Only ASCII folds: older parsers refuse look-alikes such as dotless ı.
+    expect(getAutomationScheduleInputError('FREQ=DAıLY;BYHOUR=9;BYMINUTE=0')).not.toBeNull()
+  })
+
   // Follow the local-time occurrence tests: Windows Node may ignore runtime TZ changes.
   it.skipIf(process.platform === 'win32')('keeps the configured time on spring-forward day', () => {
     const timeZone = 'America/New_York'
@@ -115,7 +131,8 @@ describe('RRULE parts the scheduler drops', () => {
     [everyOtherWednesday, 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=11;BYMINUTE=0'],
     ['FREQ=WEEKLY;BYDAY=MO;BYDAY=WE;BYHOUR=9;COUNT=3', 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=9;BYMINUTE=0'],
     ['FREQ=DAILY;BYDAY=MO;BYHOUR=9=10;UNTIL=20270101T000000Z', 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'],
-    ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=15;INTERVAL=3', 'FREQ=HOURLY;BYMINUTE=15']
+    ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=15;INTERVAL=3', 'FREQ=HOURLY;BYMINUTE=15'],
+    ['FREQ=DAILY;BYHOUR=0x10;BYMINUTE=1e1', 'FREQ=DAILY;BYHOUR=16;BYMINUTE=10']
   ])('rebuilds stored %s for a move with the same runs', (stored, rebuilt) => {
     expect(withoutIgnoredRruleParts(stored)).toBe(rebuilt)
     expect(getAutomationScheduleInputError(rebuilt)).toBeNull()
@@ -154,9 +171,27 @@ describe('schedule refusal text', () => {
       'FREQ=DAILY;COUNT=1',
       `Bad. RRULE part "COUNT=1" is not supported. ${limits} For a single run, use --once. ${accepted}`
     ],
-    ['FREQ=DAILY;INTERVAL=2', `Bad. RRULE part "INTERVAL=2" is not supported. ${accepted}`]
+    ['FREQ=DAILY;INTERVAL=2', `Bad. RRULE part "INTERVAL=2" is not supported. ${accepted}`],
+    [
+      'FREQ=DAILY;BYHOUR=0x10;BYMINUTE=0',
+      `Bad. RRULE part "BYHOUR=0X10" is not supported. ${accepted}`
+    ]
   ])('refuses %j naming what is accepted', (schedule, message) => {
     expect(getAutomationScheduleInputError(schedule, 'Bad.', hints)).toBe(message)
+  })
+
+  it.each([
+    'BYHOUR=1e1;BYMINUTE=0',
+    'BYHOUR=+9;BYMINUTE=0',
+    'BYHOUR=9;BYMINUTE=5.0',
+    'BYMINUTE=0b11'
+  ])('refuses the time %s written in JavaScript notation', (time) => {
+    expect(isValidAutomationSchedule(`FREQ=DAILY;${time}`)).toBe(false)
+    expect(isRunnableAutomationSchedule(`FREQ=DAILY;${time}`)).toBe(true)
+  })
+
+  it('accepts a zero-padded RRULE time', () => {
+    expect(getAutomationScheduleInputError('FREQ=DAILY;BYHOUR=09;BYMINUTE=05')).toBeNull()
   })
 
   it('accepts the cron interval example it gives', () => {

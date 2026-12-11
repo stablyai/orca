@@ -17,7 +17,7 @@ export type RelayOriginPoolOptions = {
   resolvePreferredRegion?: () => Promise<RelayRegion | undefined>
   fetch?: typeof globalThis.fetch
   createControlSocket?: (url: string, relayJwt: string) => WebSocket
-  createDataSocket?: (url: string) => WebSocket
+  createDataSocket?: (url: string, headers?: Record<string, string>) => WebSocket
   random?: () => number
   now?: () => number
 }

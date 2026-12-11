@@ -90,12 +90,22 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return codexSharedLeaseRelayView(this)
   }
 
+  /** Marks a temporary delete lease as closing/releasing before claiming threads so server
+   *  requests are refused and any backlogged shared reader wakes up. */
+  beginDeleteRelease(): void {
+    this.state = 'closing'
+    this.releasing = true
+    this.noteWaiting()
+  }
+
   /** Leaves this app stopping nothing of its run (quit, or a kept run's failed reopen). */
   endQuietly(): void {
     if (this.state !== 'ended') {
       this.state = 'ended'
+      this.releasing = false
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
+      this.noteWaiting()
     }
   }
 

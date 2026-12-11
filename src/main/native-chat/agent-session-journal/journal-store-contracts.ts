@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -7,6 +8,7 @@ import type {
   AgentJournalResolution,
   AgentJournalRenderItem,
   AgentJournalMessageItem,
+  AgentJournalNotAnswered,
   AgentJournalProducerLinkage,
   AgentJournalResetReason,
   AgentJournalRowAttribution,
@@ -20,6 +22,7 @@ import type {
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalTransactionalDatabase } from './database/journal-host-database'
 import type { JournalSqlDatabase } from './database/journal-sql-database'
 import type { JournalLifecycleMutationInput } from './writing/journal-lifecycle-mutation'
@@ -65,6 +68,9 @@ export type JournalPromptMutationInput = {
   kind?: 'approval' | 'question'
   resolution: AgentJournalResolution
   options: JournalItemAppendOptions
+  /** A card Cancel after its own Stop or interrupt: its dismissal replaces the cancellation that
+   *  Stop or interrupt led the provider to write first. */
+  replacesProviderCancel?: true
 }
 
 export type AgentSessionJournalOptions = {
@@ -96,6 +102,8 @@ export type ResolveDispatchInput = {
         providerIdentity: AgentJournalItemIdentity | null
         /** The running turn it joined, which another send opened; absent when it opened its own. */
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** A Stop or a close ended the turn before the agent read this steer. */
+        notAnswered?: AgentJournalNotAnswered
       }
     /** Handover scope: live root turn, otherwise thread. */
     | {
@@ -188,9 +196,11 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 /** The submission's queue link constitutes the entire handoff. */
@@ -236,7 +246,7 @@ export type JournalQueuedMessagesDeps = {
   readOnly: () => boolean
   state: () => JournalReducerState
   /** Fallback pause boundary when this handle could not write its reopen mark. */
-  reopenFloor: () => AgentJournalCursor | null
+  reopenFloor: () => JournalReopenFloor | null
   writer: JournalRowWriter
   /** Notify after legacy deletion that appends no row. */
   committed: () => void
@@ -250,6 +260,8 @@ export type JournalStopAcceptanceInput = {
   fence: number
   /** Read the live turn when the event is written. */
   liveTurnId: () => string | null
+  /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+  coversConnectorFollowUps?: true
 }
 
 export type JournalStopAcceptance = {

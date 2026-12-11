@@ -164,11 +164,17 @@ function hookTrust(scriptContent: string): { contentHash: string; scriptContent:
 function archiveTrust(
   repo: WorkspaceHookOwner,
   sharedHooks: OrcaHooks | null
-): { contentHash: string; scriptContent: string } | null {
+): { contentHash: string; scriptContent: string; sharedFolder?: string } | null {
   const localArchive = repo.hookSettings?.scripts.archive?.trim()
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(localArchive)
   })
   const sharedArchive = sharedHooks?.scripts.archive?.trim()
-  return policy === 'local-only' || !sharedArchive ? null : hookTrust(sharedArchive)
+  if (policy === 'local-only' || !sharedArchive) {
+    return null
+  }
+  // Clients ask for a folder's archive on its own: it runs in the folder every workspace shares.
+  return isFolderRepo(repo)
+    ? { ...hookTrust(sharedArchive), sharedFolder: repo.path }
+    : hookTrust(sharedArchive)
 }

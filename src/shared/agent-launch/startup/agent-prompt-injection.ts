@@ -1,4 +1,5 @@
 import { countAgentTuiInputLines } from './agent-tui-input-clear'
+import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
 import {
   iterateTerminalInputChunks,
@@ -93,8 +94,8 @@ export function getAgentPromptHeldSubmitBudgetMs(
   return Math.max(0, Math.min(Math.max(startupMs, pasteBurstMs), capMs))
 }
 
-// Codex dedupes a repeated placeholder label as `[Pasted Content N chars] #2`.
-export const PASTED_CONTENT_PLACEHOLDER = /\[Pasted Content (\d+) chars\](?: #\d+)?/g
+// Codex dedupes a repeated placeholder label as `[Pasted Content N chars] #2`, and wraps it at its spaces.
+export const PASTED_CONTENT_PLACEHOLDER = /\[Pasted\s+Content\s+(\d+)\s+chars\](?:\s+#\d+)?/g
 // Why: a held 10,312-char prompt with 142 LFs read as 10,597 on Windows Codex 0.162.1, i.e. 2 more
 // per LF plus 1 per Enter the burst absorbed; the slack absorbs small counting drift.
 const HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED = 2
@@ -103,8 +104,15 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 // OpenCode collapses a paste of 3+ lines or more than 150 chars to its trimmed text's line count,
 // unless its `prompt.paste` config is 'full'.
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
+// Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
+const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
+// dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
+// to peek` (zh `N 行・M 字`); String.raw keeps the orcad bundle ASCII.
+const DSH_PASTE_FOLD_CHIP = new RegExp(
+  String.raw`^\u25B8 (\d+) (?:lines|\u884C)\u30FB(\d+) (?:chars|\u5B57)\u30FB[^\n]*$`
+)
 
 /** The text OpenCode measures a paste of `prompt` by. */
 function openCodePasteText(prompt: string): string {
@@ -121,17 +129,123 @@ export function openCodeCollapsesPaste(prompt: string): boolean {
 }
 
 /** Whether the composer's typed text is exactly `prompt`: proof its paste landed. Spacing the
- *  projection can't vouch for, such as a wrap or trailing whitespace, fails it and keeps the wait. */
+ *  projection can't vouch for, such as trailing whitespace, fails it and keeps the wait. With
+ *  `wrapColumns`, a row break after a row the composer filled reads as the prompt's space there
+ *  (or nothing, mid-word); a newline in the prompt still has to show as one (#62583). */
 export function isCompleteAgentPromptDraft(
   draft: string | null | undefined,
-  prompt: string
+  prompt: string,
+  wrapColumns?: number
 ): boolean {
+  if (!draft) {
+    return false
+  }
   const lineEndings = (text: string): string => text.replace(/\r\n?/g, '\n')
-  return !!draft && lineEndings(draft) === lineEndings(sanitizeAgentPromptText(prompt))
+  const expected = lineEndings(sanitizeAgentPromptText(prompt))
+  const typed = lineEndings(draft)
+  if (typed === expected || wrapColumns === undefined) {
+    return typed === expected
+  }
+  const [firstRow, ...nextRows] = typed.split('\n')
+  if (!expected.startsWith(firstRow)) {
+    return false
+  }
+  let end = firstRow.length
+  let previousRow = firstRow
+  for (const row of nextRows) {
+    const next = expected[end]
+    if (next !== '\n') {
+      // Why: the composer wraps at a space and splits only a word too long for a row, so its own
+      // wrap is a break where what follows could not have fit on the row before it.
+      const carried = next === ' ' ? ` ${/^\S*/.exec(row)?.[0] ?? ''}` : ([...row][0] ?? '')
+      if (
+        next === undefined ||
+        terminalDisplayWidth(previousRow) + terminalDisplayWidth(carried) <= wrapColumns
+      ) {
+        return false
+      }
+    }
+    end += next === '\n' || next === ' ' ? 1 : 0
+    if (!expected.startsWith(row, end)) {
+      return false
+    }
+    end += row.length
+    previousRow = row
+  }
+  return end === expected.length
 }
 
-/** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders or
- *  as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
+// Why drop whitespace: Codex paints its own wraps, which read back as line breaks wherever they
+// fall, including mid-word and between CJK characters that have no space there (#51750).
+function unspaced(text: string): string {
+  return text.replace(/\s+/g, '')
+}
+
+/** Whether a draft split around `[Pasted Content N chars]` chips (text, count, text, ...) is
+ *  `expected` held: its text in the prompt in order, the chips covering the rest (#47412). */
+function isHeldPastedContentDraft(
+  parts: string[],
+  expected: string,
+  absorbedEnters: number
+): boolean {
+  // Why trim: a wrap or a cut at a space leaves unclear which side holds the space.
+  const covers = (gap: string, chars: number): boolean =>
+    chars >= [...gap.trim()].length &&
+    chars <=
+      [...gap].length +
+        (gap.split('\n').length - 1) * HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED +
+        absorbedEnters +
+        HELD_PROMPT_COUNT_SLACK_CHARS
+  let solid = ''
+  const solidIndex: number[] = []
+  if (parts.some((part, index) => index % 2 === 0 && /\S/.test(part))) {
+    for (const word of expected.matchAll(/\S+/g)) {
+      solid += word[0]
+      for (let offset = 0; offset < word[0].length; offset += 1) {
+        solidIndex.push(word.index + offset)
+      }
+    }
+  }
+  let gapStart = 0
+  let solidStart = 0
+  let pastedChars = 0
+  for (let index = 0; index < parts.length; index += 2) {
+    const text = unspaced(parts[index])
+    if (text) {
+      const last = index === parts.length - 1
+      // Why long text past the last chip: a short one could be the user's own words after the paste.
+      if (last && text.length < HELD_PROMPT_TEXT_MIN_CHARS) {
+        return false
+      }
+      let at: number
+      if (last) {
+        at = solid.endsWith(text) ? solid.length - text.length : -1
+      } else {
+        at = solid.indexOf(text, solidStart)
+      }
+      if (at < solidStart) {
+        return false
+      }
+      if (index === 0) {
+        // Why: a short head off the prompt's start could be the user's own text.
+        if (at > 0 && text.length < HELD_PROMPT_TEXT_MIN_CHARS) {
+          return false
+        }
+      } else if (!covers(expected.slice(gapStart, solidIndex[at]), pastedChars)) {
+        return false
+      }
+      gapStart = solidIndex[at + text.length - 1] + 1
+      solidStart = at + text.length
+      pastedChars = 0
+    }
+    // Why a sum: a burst read with a pause flushes as several placeholders.
+    pastedChars += Number(parts[index + 1] ?? 0)
+  }
+  return covers(expected.slice(gapStart), pastedChars)
+}
+
+/** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders,
+ *  dsh's `▸ N lines・M chars` fold chip or as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
 export function isHeldAgentPromptDraft(
   draft: string | undefined,
   prompt: string,
@@ -145,31 +259,26 @@ export function isHeldAgentPromptDraft(
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
-  let pastedChars = 0
-  const literal = draft.replace(PASTED_CONTENT_PLACEHOLDER, (_match, count: string) => {
-    pastedChars += Number(count)
-    return ''
-  })
-  if (pastedChars > 0) {
-    // Why nothing beside the placeholders: text the user typed or pasted in must not be submitted.
-    if (literal.trim()) {
-      return false
-    }
-    const expectedChars = [...expected].length
-    const lineFeeds = expected.split('\n').length - 1
-    // Why a sum: a burst read with a pause flushes as several placeholders.
+  const copilotLines = COPILOT_PASTED_LINES_PLACEHOLDER.exec(draft.trim())?.[1]
+  if (copilotLines !== undefined) {
+    const shownLines = Number(copilotLines)
+    const rawLines = countAgentTuiInputLines(expected)
+    const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
+    return shownLines >= trimmedLines && shownLines <= rawLines
+  }
+  const dshFold = DSH_PASTE_FOLD_CHIP.exec(draft.trim())
+  if (dshFold) {
+    // Why 8 spaces: dsh expands a pasted tab; it counts UTF-16 units, as String#length does.
+    const pasted = expected.replace(/\t/g, '        ')
     return (
-      pastedChars >= expectedChars &&
-      pastedChars <=
-        expectedChars +
-          lineFeeds * HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED +
-          absorbedEnters +
-          HELD_PROMPT_COUNT_SLACK_CHARS
+      Number(dshFold[1]) === pasted.split('\n').length &&
+      Math.abs(Number(dshFold[2]) - pasted.length) <= HELD_PROMPT_COUNT_SLACK_CHARS
     )
   }
-  // Why drop whitespace: Codex paints its own wraps, which read back as line breaks wherever they
-  // fall, including mid-word and between CJK characters that have no space there (#51750).
-  const unspaced = (text: string): string => text.replace(/\s+/g, '')
+  const parts = draft.split(PASTED_CONTENT_PLACEHOLDER)
+  if (parts.length > 1) {
+    return isHeldPastedContentDraft(parts, expected, absorbedEnters)
+  }
   const shown = unspaced(draft)
   const wanted = unspaced(expected)
   // Why a long tail only: a scrolled composer shows the paste's end; a short or inner fragment

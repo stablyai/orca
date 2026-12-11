@@ -1,6 +1,7 @@
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { AgentCliMinimumVersionPolicy } from '../../../agent-launch/preflight/agent-cli-minimum-version'
 import type { StructuredAgentCliConversations } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type {
   StructuredAgentSessionAdapter,
@@ -38,6 +39,8 @@ export type StructuredAgentRuntimeAdapter = StructuredAgentSessionAdapter & {
   closeAll: () => Promise<void>
   /** Resolves once exits the agent observed have been published; absent when it publishes at once. */
   drainObservedExits?: () => Promise<void>
+  /** Resolves once background persistence writes launched during close/exit have settled. */
+  drainPendingWrites?: () => Promise<void>
 }
 
 /** Which account home a chat of an agent pins, asked on the host that runs it. */
@@ -70,6 +73,8 @@ export type StructuredAgentAccountHomeServices = {
   stateDirectory: string
   /** The environment a chat start of `agent` on this host would launch from. */
   hostLaunchEnvironment: (agent: string) => Promise<Record<string, string>>
+  /** The Arguments a chat start of `agent` on this host would launch with. */
+  launchArgs: (agent: string) => readonly string[]
   /** This host's saved settings, read per launch. */
   hostSettings: () => AcpHostBackendSettings
 }
@@ -102,9 +107,11 @@ export type StructuredAgentLaunchCheck = {
   resolveLaunch: (
     env: Record<string, string>,
     commandSettings: StructuredAgentCommandSettings
-  ) => { command: string; prefixArgs: string[]; env: Record<string, string> }
-  /** The ascending releases that binary's `--version` must reach; see `agentCliMinimumVersion`. */
-  minimumVersions: readonly string[]
+  ) =>
+    | Promise<{ command: string; prefixArgs: string[]; env: Record<string, string> }>
+    | { command: string; prefixArgs: string[]; env: Record<string, string> }
+  /** The release floors or family selector for this binary; see `agentCliMinimumVersion`. */
+  minimumVersions: AgentCliMinimumVersionPolicy
   /** Arguments before `--version`. */
   versionArgs?: readonly string[]
 }
@@ -135,6 +142,12 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   launchCheck?: StructuredAgentLaunchCheck
   /** How the host health snapshot finds this agent's chat program; absent answers unknown. */
   chatProgram?: StructuredAgentChatProgram
+  /** What keeps a new chat on `accountHome` from running Orca commands as itself, as a reason, or
+   *  null; absent when every chat's tools carry the chat's own identity. */
+  chatToolIdentityGap?: (
+    accountHome: AgentSessionAccountHome,
+    agentVersion: string | undefined
+  ) => Promise<string | null>
   /** The account a chat of this agent pins; see `StructuredAgentAccountHomeRequest`. */
   resolveAccountHome: (
     request: StructuredAgentAccountHomeRequest,

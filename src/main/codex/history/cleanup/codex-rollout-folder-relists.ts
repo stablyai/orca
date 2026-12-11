@@ -1,148 +1,218 @@
-import { realpath } from 'node:fs/promises'
+import type { Dirent, Stats } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { createCodexRolloutFolderStamps } from './codex-rollout-folder-stamps'
-import { createNestedWslLinkProbe, statUnlessAbsent } from './codex-rollout-path-probes'
+import { resolveCodexSubdirRoots } from './codex-rollout-archive-snapshot'
 
 const RELISTS_PER_SWEEP = 25
+const UNFINISHED_HEADER_GRACE_MS = 10 * 60 * 1000
 
-/** A real sessions or archived_sessions folder. */
-export type CodexRolloutRoot = { path: string; archive: boolean }
+export type RolloutDirectoryEntry = Pick<Dirent, 'name' | 'isDirectory' | 'isFile'>
 
-/** Each home's real rollout roots, once each; `complete` is false when one couldn't be resolved. */
-export async function resolveCodexRolloutRoots(
-  homes: readonly string[],
-  visited: Set<string>
-): Promise<{ roots: CodexRolloutRoot[]; complete: boolean }> {
-  let complete = true
-  const roots: CodexRolloutRoot[] = []
-  for (const home of homes) {
-    for (const name of ['sessions', 'archived_sessions']) {
-      try {
-        const path = await realpath(join(home, name))
-        if (!visited.has(path)) {
-          visited.add(path)
-          roots.push({ path, archive: name !== 'sessions' })
-        }
-      } catch (error) {
-        complete &&= isDefinitiveAbsence(error)
+export async function readNewRolloutEntries(
+  dir: string,
+  names: readonly string[],
+  seen: ReadonlySet<string>,
+  signal?: AbortSignal
+): Promise<RolloutDirectoryEntry[] | null> {
+  const entries: RolloutDirectoryEntry[] = []
+  for (const name of names) {
+    signal?.throwIfAborted()
+    const id = codexPhysicalRolloutId(name)
+    if (!id || seen.has(id)) {
+      continue
+    }
+    try {
+      if ((await lstat(join(dir, name))).isFile()) {
+        entries.push({ name, isDirectory: () => false, isFile: () => true })
       }
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        // A concurrent move or compression invalidated the names just read.
+        return null
+      }
+      throw error
     }
   }
-  return { roots, complete }
+  return entries
 }
 
-export type CodexRolloutFolderRelists = {
-  /** Stats what a full walk of this root lists: run the returned stamp once that walk succeeded. */
-  beforeWalk(root: CodexRolloutRoot, dates: readonly string[][]): Promise<() => void>
-  /**
-   * The folders a new or newly archived rollout lands in, below roots already walked. Waits first
-   * until a changed one would list settled, so one change is listed once: call it before reading
-   * anything else, so nothing read earlier goes stale during the wait.
-   */
-  settle(roots: readonly CodexRolloutRoot[], dates: readonly string[][]): Promise<string[]>
-  /**
-   * Whether every folder settle names is still current: a fork written into one already read, while
-   * later files were still being read, would otherwise go unseen. Call it last.
-   */
-  unchanged(roots: readonly CodexRolloutRoot[], dates: readonly string[][]): Promise<boolean>
-  /** Whether a refresh now would be refused: the cap is spent and a folder needs listing again. */
-  blocked(roots: readonly CodexRolloutRoot[], dates: readonly string[][]): Promise<boolean>
-  /** Lists a folder again when it changed; false past the cap, which keeps the candidate. */
-  relist(folder: string, list: (folder: string) => Promise<boolean>): Promise<boolean>
-  report(): void
+/** Codex names new rollouts by local date. Keep the stable sweep's window around today. */
+function recentRolloutDates(): string[][] {
+  const now = Date.now()
+  return [-3, -2, -1, 0, 1].map((offset) => {
+    const day = new Date(now)
+    day.setDate(day.getDate() + offset)
+    return [
+      String(day.getFullYear()),
+      String(day.getMonth() + 1).padStart(2, '0'),
+      String(day.getDate()).padStart(2, '0')
+    ]
+  })
 }
 
-/**
- * Re-listing a folder is O(entries), and each deletion in it changes it: a sweep re-lists at most
- * RELISTS_PER_SWEEP changed folders, and later candidates wait for the next sweep.
- */
-export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRolloutFolderRelists {
+export function recentRolloutFolders(root: string): Set<string> {
+  return new Set(recentRolloutDates().map((parts) => join(root, ...parts)))
+}
+
+export async function isStaleUnfinishedRollout(path: string): Promise<boolean> {
+  try {
+    const entry = await lstat(path)
+    return Date.now() - entry.mtimeMs >= UNFINISHED_HEADER_GRACE_MS
+  } catch {
+    return false
+  }
+}
+
+async function readDirectory(path: string): Promise<Stats | null> {
+  try {
+    const entry = await lstat(path)
+    return entry.isDirectory() ? entry : null
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+type RolloutFolder = { path: string; entry: Stats; archive: boolean }
+
+async function readFolders(
+  sessions: ReadonlySet<string>,
+  archives: ReadonlySet<string>,
+  dates: readonly string[][]
+): Promise<RolloutFolder[]> {
+  const probes = new Map<string, Promise<Stats | null>>()
+  const read = (path: string) => {
+    const probe = probes.get(path) ?? readDirectory(path)
+    probes.set(path, probe)
+    return probe
+  }
+  const folders = await Promise.all([
+    ...[...sessions].flatMap((root) =>
+      dates.map(async (parts) => {
+        let path = root
+        // Match the scan's refusal to follow links below a rollout root, including into WSL.
+        for (const part of parts) {
+          path = join(path, part)
+          if (!(await read(path))) {
+            return []
+          }
+        }
+        const entry = await read(path)
+        return entry ? [{ path, entry, archive: false }] : []
+      })
+    ),
+    ...[...archives].map(async (path) => {
+      const entry = await read(path)
+      return entry ? [{ path, entry, archive: true }] : []
+    })
+  ])
+  return folders.flat()
+}
+
+export function createCodexRolloutFolderRelists(signal?: AbortSignal) {
   const stamps = createCodexRolloutFolderStamps()
-  let left = RELISTS_PER_SWEEP
-  let refused = 0
-
-  /** Today's dated folders and the archive, skipping any below a link into WSL. */
-  const foldersOf = async (roots: readonly CodexRolloutRoot[], dates: readonly string[][]) => {
-    const linked = createNestedWslLinkProbe()
-    const folders: string[] = []
-    for (const root of roots) {
-      for (const parts of root.archive ? [[]] : dates) {
-        if (!(await linked(root.path, parts))) {
-          folders.push(join(root.path, ...parts))
-        }
+  let remaining = RELISTS_PER_SWEEP
+  const archiveNamesRemaining = new Map<string, number>()
+  const beforeWalk = async (path: string) => {
+    const statAt = Date.now()
+    const entry = await readDirectory(path)
+    return () => {
+      if (entry) {
+        stamps.listed(path, entry, statAt)
       }
     }
-    return folders
-  }
-
-  const unchanged = async (roots: readonly CodexRolloutRoot[], dates: readonly string[][]) => {
-    for (const folder of await foldersOf(roots, dates)) {
-      const entry = await statUnlessAbsent(folder)
-      // An unsettled stamp proves nothing: a later change in the same tick can share it.
-      if (entry === undefined || (entry && stamps.state(folder, entry) !== 'current')) {
-        return false
-      }
-    }
-    return true
   }
 
   return {
-    beforeWalk: async (root, dates) => {
-      const stats = await Promise.all(
-        (await foldersOf([root], dates)).map(async (folder) => ({
-          folder,
-          statAt: Date.now(),
-          entry: await statUnlessAbsent(folder)
-        }))
-      )
-      return () => {
-        for (const { folder, statAt, entry } of stats) {
-          if (entry) {
-            stamps.listed(folder, entry, statAt)
-          }
+    beforeWalk: async (path: string, archive: boolean) => {
+      const remember = await beforeWalk(path)
+      return (names: number) => {
+        remember()
+        // Charge archive re-lists by names read so our own unlinks can shrink the work.
+        if (archive) {
+          archiveNamesRemaining.set(path, Math.max(1, names) * (RELISTS_PER_SWEEP + 1))
         }
       }
     },
-    settle: async (roots, dates) => {
-      const folders = await foldersOf(roots, dates)
-      let wait = 0
-      for (const folder of left > 0 ? folders : []) {
-        const entry = await statUnlessAbsent(folder)
-        if (entry && stamps.state(folder, entry) !== 'current') {
-          wait = Math.max(wait, stamps.unsettledFor(entry.mtimeMs))
-        }
+    refresh: async (
+      homes: readonly string[],
+      scannedRoots: ReadonlyMap<string, boolean>,
+      verifyOnly: boolean,
+      visit: (path: string, archive: boolean, names: readonly string[]) => Promise<boolean>
+    ): Promise<boolean> => {
+      signal?.throwIfAborted()
+      const options = {
+        homes,
+        onReadError: () => undefined,
+        signal
       }
-      await delay(wait, undefined, { signal })
-      return folders
-    },
-    unchanged,
-    blocked: async (roots, dates) => left === 0 && !(await unchanged(roots, dates)),
-    relist: async (folder, list) => {
-      const statAt = Date.now()
-      const entry = await statUnlessAbsent(folder)
-      if (!entry || stamps.state(folder, entry) === 'current') {
-        return entry !== undefined
-      }
-      if (left === 0) {
-        refused += 1
+      const [sessions, archives] = await Promise.all([
+        resolveCodexSubdirRoots({ ...options, subdir: 'sessions', resolvedRoots: new Map() }),
+        resolveCodexSubdirRoots({
+          ...options,
+          subdir: 'archived_sessions',
+          resolvedRoots: new Map()
+        })
+      ])
+      if (
+        !sessions.complete ||
+        !archives.complete ||
+        [...sessions.paths, ...archives.paths].some((path) => scannedRoots.get(path) !== true)
+      ) {
         return false
       }
-      left -= 1
-      const listed = await list(folder)
-      if (listed) {
-        stamps.listed(folder, entry, statAt)
+      const dates = recentRolloutDates()
+      const currentFolders = () => readFolders(sessions.paths, archives.paths, dates)
+      const changed = (folder: RolloutFolder) =>
+        stamps.state(folder.path, folder.entry) !== 'current'
+      const folders = (await currentFolders()).filter(changed)
+      if (folders.length === 0) {
+        return true
       }
-      return listed
-    },
-    report: () => {
-      if (refused > 0) {
-        console.info(
-          `[workspace-cleanup] Kept ${refused} Codex rollouts for the next sweep: folder re-list cap reached`
-        )
-        refused = 0
+      if (verifyOnly) {
+        return false
       }
+      // Each unlink in a watched folder also changes its stamp. Fail closed at the stable cap.
+      if (
+        folders.some(
+          ({ path, archive }) => archive && (archiveNamesRemaining.get(path) ?? 0) <= 0
+        ) ||
+        folders.filter(({ archive }) => !archive).length > remaining
+      ) {
+        return false
+      }
+      const unsettledFor = () =>
+        Math.max(...folders.map(({ entry }) => stamps.unsettledFor(entry.mtimeMs)))
+      // Timers truncate fractional ms and can fire early against Date.now(): re-check until settled.
+      for (let wait = unsettledFor(); wait > 0; wait = unsettledFor()) {
+        await delay(wait, undefined, { signal })
+      }
+      for (const { path, archive } of folders) {
+        signal?.throwIfAborted()
+        const remember = await beforeWalk(path)
+        const names = await readdir(path)
+        if (archive) {
+          const budget = (archiveNamesRemaining.get(path) ?? 0) - Math.max(1, names.length)
+          archiveNamesRemaining.set(path, budget)
+          if (budget < 0) {
+            return false
+          }
+        } else {
+          remaining -= 1
+        }
+        if (!(await visit(path, archive, names))) {
+          return false
+        }
+        remember()
+      }
+      // A fork can appear in an earlier folder while later folders are being read.
+      return !(await currentFolders()).some(changed)
     }
   }
 }

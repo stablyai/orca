@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -157,7 +157,7 @@ export async function readPairedChatTab(args: {
       snapshot,
       receivedFrame,
       runtimeId,
-      readRuntimeStatuses().get(environmentId)?.status?.runtimeId
+      readRuntimeHostStatusEntry(environmentId)?.status?.runtimeId
     )
   ) {
     return

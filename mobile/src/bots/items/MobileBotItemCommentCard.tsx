@@ -1,14 +1,19 @@
 // One comment in an item's Activity, on its own card: a face, who and when on one line, the reply it
-// quotes, its words at chat's prose size with its images and files, a question's lines, and for a comment
-// sent from the box that didn't reach the host, Not sent · Retry · Discard.
-import { useEffect, useRef, type Ref } from 'react'
+// quotes, its words at the body size with its images and files, a question's lines, and for a comment
+// sent from the box, Sending… while it's on its way and Not sent · Retry · Discard if it didn't arrive.
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert, UserRound } from 'lucide-react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
 import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { Bot } from '../../../../src/shared/bot-types'
 import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
+import {
+  createBotItemSendingCueHook,
+  type BotItemPendingCommentNotice
+} from '../../../../src/shared/bots/bot-item-pending-comment-row'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
 import { MobileBotAvatar } from '../MobileBotAvatar'
@@ -16,7 +21,7 @@ import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
@@ -26,7 +31,7 @@ import {
 } from './MobileBotItemCommentAttachments'
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
-import { useBotItemProseScale } from './bot-item-prose-scale'
+import { useBotItemProse } from './bot-item-prose-scale'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -65,11 +70,14 @@ function CommentFace({
 }
 
 export function MobileBotItemCommentCard({
+  viewer,
   item,
   entry,
   attachments,
   botAvatar,
-  failed,
+  notice,
+  onRetry,
+  onDiscard,
   ref,
   onShowQuestion,
   onShowLive,
@@ -77,6 +85,8 @@ export function MobileBotItemCommentCard({
   sent,
   asking = false
 }: {
+  /** The bot as this phone has it: a teammate's copy names who is looking. */
+  viewer: Pick<Bot, 'shareViewer'>
   item: BotItem
   entry: Pick<Extract<BotItemActivityEntry, { kind: 'comment' }>, 'event' | 'replyTo' | 'waiting'> &
     Partial<
@@ -88,8 +98,9 @@ export function MobileBotItemCommentCard({
   attachments: MobileBotItemAttachmentSource
   /** The item's bot's picture, beside its own comments. */
   botAvatar: MobileBotAvatarSource
-  /** A comment sent from the box that didn't reach the host; no Retry when it may have. */
-  failed?: { retry: (() => void) | null; discard: () => void }
+  notice?: BotItemPendingCommentNotice | null
+  onRetry?: () => void
+  onDiscard?: () => void
   ref?: Ref<HostInstance>
   /** Its quote's tap; null while the question isn't in the Activity read so far. */
   onShowQuestion?: (() => void) | null
@@ -107,10 +118,10 @@ export function MobileBotItemCommentCard({
   const t = useMobileTranslation()
   const { event, replyTo, waiting } = entry
   const time = useMobileMessageTime()
-  const proseScale = useBotItemProseScale()
+  const prose = useBotItemProse()
   const shape = botItemQuestionShape(event.data)
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
-  const name = botItemActorName(event, item, t)
+  const name = botItemActorName(event, item, t, viewer)
   return (
     <View ref={ref} style={styles.card}>
       {flash ? <CommentFlash key={flash.at} still={flash.still} end={flash.end} /> : null}
@@ -145,7 +156,8 @@ export function MobileBotItemCommentCard({
             <MobileNativeChatMarkdown
               content={text}
               rangeSelectable={INLINE_TEXT_SELECTION}
-              textScale={proseScale}
+              textScale={prose.textScale}
+              lineSpacing={prose.lineSpacing}
             />
           ) : null}
         </MobileBotItemCommentAttachments>
@@ -162,22 +174,25 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
-        {failed ? (
+        {notice?.kind === 'sending' ? (
+          <SendingNote key={notice.showAt} showAt={notice.showAt} />
+        ) : null}
+        {notice?.kind === 'failure' ? (
           <View style={styles.failed}>
             <CircleAlert size={ICON} color={colors.statusRed} />
             <Text style={[styles.line, styles.notSent]}>
-              {failed.retry
+              {notice.canRetry
                 ? t('bots.items.activity.notSent', 'Not sent.')
                 : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
             </Text>
-            {failed.retry ? (
-              <Pressable onPress={failed.retry} accessibilityRole="button" hitSlop={8}>
+            {notice.canRetry ? (
+              <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
                 <Text style={[styles.line, styles.retry]}>
                   {t('bots.items.activity.retry', 'Retry')}
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={failed.discard} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={onDiscard} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.line}>{t('bots.items.activity.discard', 'Discard')}</Text>
             </Pressable>
           </View>
@@ -185,6 +200,18 @@ export function MobileBotItemCommentCard({
       </View>
     </View>
   )
+}
+
+const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+
+function SendingNote({ showAt }: { showAt: number }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return useBotItemSendingCue(showAt) ? (
+    <Text style={styles.line} accessibilityLiveRegion="polite">
+      {t('bots.items.ask.sending', 'Sending…')}
+    </Text>
+  ) : null
 }
 
 // The desktop's: held, then easing out; with reduced motion it holds a little longer and goes at once.
@@ -249,13 +276,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  author: {
-    flexShrink: 1,
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
+  author: { ...type.rowTitle, flexShrink: 1, fontWeight: '600', color: colors.textPrimary },
   failed: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -264,11 +285,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   notSent: { color: colors.statusRed },
   retry: { fontWeight: '600', color: colors.textPrimary },
-  line: { fontSize: 13, lineHeight: 18, color: colors.textMuted },
-  meta: {
-    flexShrink: 0,
-    fontSize: typography.bodySize,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
+  line: { ...type.footnote, color: colors.textMuted },
+  meta: { ...type.meta, flexShrink: 0, color: colors.textMuted }
 }))

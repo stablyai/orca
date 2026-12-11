@@ -34,7 +34,10 @@ vi.mock('../../sessions/profiles/browser-session-registry', () => ({
   }
 }))
 vi.mock('../installation/browser-extension-install-store', () => ({
-  getBrowserExtensionInstallStore: () => ({ get: () => mocks.installed })
+  getBrowserExtensionInstallStore: () => ({
+    get: () => mocks.installed,
+    getForWrite: () => mocks.installed
+  })
 }))
 vi.mock('../permissions/browser-extension-install-prompt', () => ({
   requestBrowserExtensionInstallPrompt: vi.fn()

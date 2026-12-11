@@ -38,8 +38,10 @@ import {
 import { step } from './mobile-web-shell-session-step'
 import { reducePageDocumentLifecycle } from '../page-document/page-document-lifecycle'
 import {
+  CLEAR_RETRY_FLAGS,
   reduceRetryPressed,
   reduceShellFailed,
+  resolveManifestOpen,
   type RefetchAfterDelete
 } from '../update-recovery/shell-failure-recovery'
 
@@ -72,8 +74,10 @@ export function createMobileWebShellSession(
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
-    manifestFirst: false,
     pageFaultBuildId: null,
+    verifiedDownloadBuildId: null,
+    repairedGenerationBuildId: null,
+    ...CLEAR_RETRY_FLAGS,
     flow: 0
   }
 }
@@ -113,7 +117,7 @@ function onCacheRead(
     return step(session, { cached: generation })
   }
   const manifestFirst = session.manifestFirst || refreshRequested
-  // Only this read honors Try again / Reconnect's ask-first; a later flow opens cache as usual.
+  // Only this read honors Try again / Reconnect's ask-first; keep it armed while read-manifest is in flight so a gate restart still checks first.
   const patch = { cached: generation, manifestFirst: false }
   const verdict = gateVerdict(gates)
   if (verdict.kind === 'open') {
@@ -129,7 +133,9 @@ function onCacheRead(
         return opened
       }
     }
-    return step(session, { ...patch, state: CHECKING }, [{ kind: 'read-manifest' }])
+    return step(session, { cached: generation, manifestFirst, state: CHECKING }, [
+      { kind: 'read-manifest' }
+    ])
   }
   if (generation === null || !shellRunsGeneration(generation.compat)) {
     // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
@@ -149,7 +155,7 @@ function onCacheRead(
   // An absent route offline means offline, not evidence the unreachable desktop is outdated.
   return openByOwnRoutes(session, generation, {
     unclaimed: verdict.kind === 'offline' ? OFFLINE : CHECKING,
-    patch
+    patch: { ...patch, ...CLEAR_RETRY_FLAGS }
   })
 }
 
@@ -171,7 +177,7 @@ function onManifestRead(
     manifest
   })
   if (verdict.kind === 'blocked') {
-    return step(session, { state: { kind: 'wall', verdict } })
+    return step(session, { ...CLEAR_RETRY_FLAGS, state: { kind: 'wall', verdict } })
   }
   const view = {
     ...routeViewOf(manifest.routes, session.routePathname, session.wide),
@@ -185,35 +191,19 @@ function onManifestRead(
       refusal !== null && (session.appNamesRoute || refusal.reason === 'page-route-grant-missing')
         ? ({ kind: 'wall', verdict: refusal } as const)
         : ROUTE_UNAVAILABLE
-    return step(session, { ...view, state })
+    return step(session, { ...view, ...CLEAR_RETRY_FLAGS, state })
   }
-  // Build ids digest assets, so matching ids can open cached bytes unchanged.
-  const cached = session.cached
-  if (cached?.buildId === manifest.buildId) {
-    return openCached(session, cached, { ...view, verdicted: true })
-  }
-  return step(
-    session,
-    {
-      ...view,
-      verdicted: true,
-      requestedBuildId: manifest.buildId,
-      requestedCompat: manifest,
-      state: {
-        kind: 'fetching',
-        completedAssets: 0,
-        totalAssets: manifest.totalAssets,
-        receivedBytes: 0,
-        totalBytes: manifest.totalBytes
-      }
-    },
-    [{ kind: 'download' }]
-  )
+  return resolveManifestOpen(session, manifest, view, openCached)
 }
 
 // Reenter gates after failure: ready may hold unreadable reconnect status, which must not become a bundle-unavailable wall.
-const refetchAfterDelete: RefetchAfterDelete = (session, gates) =>
-  startFlow(session, gates, { retriedOnce: true, cached: null }, [{ kind: 'delete-cache' }])
+const refetchAfterDelete: RefetchAfterDelete = (session, gates, buildId) =>
+  startFlow(
+    session,
+    gates,
+    { retriedOnce: true, repairedGenerationBuildId: buildId, cached: null, ...CLEAR_RETRY_FLAGS },
+    [{ kind: 'delete-cache' }]
+  )
 
 function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileWebShellStep {
   if (session.state.kind === 'failed' && session.state.reason === 'host-profile-unreadable') {
@@ -223,9 +213,11 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   if (session.gates === null || sameRouteView(view, session)) {
     return step(session, { wide })
   }
-  // Preserve the flow counter so startFlow advances beyond every result still in flight.
+  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId and repairedGenerationBuildId so rotation cannot grant another redownload.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
+    verifiedDownloadBuildId: session.verifiedDownloadBuildId,
+    repairedGenerationBuildId: session.repairedGenerationBuildId,
     flow: session.flow
   }
   return startFlow(fresh, session.gates)
@@ -276,14 +268,17 @@ export function reduceMobileWebShellSession(
         ? onUpdateFailed(session, event.cause)
         : onDownloadFailed(session, event.cause)
     case 'shell-failed':
-      return reduceShellFailed(session, event.reason, refetchAfterDelete, event.reclaimed === true)
+      return reduceShellFailed(session, event.reason, refetchAfterDelete, {
+        reclaimed: event.reclaimed === true,
+        detail: event.detail
+      })
     case 'remounted':
     case 'document-started':
     case 'document-loaded':
     case 'page-ready-deadline':
     case 'document-load-deadline':
-      return reducePageDocumentLifecycle(session, event, (failed) =>
-        reduceShellFailed(failed, 'document-load-failed', refetchAfterDelete)
+      return reducePageDocumentLifecycle(session, event, (failed, detailKind) =>
+        reduceShellFailed(failed, 'document-load-failed', refetchAfterDelete, { detailKind })
       )
     case 'page-ready':
       return step(
@@ -300,7 +295,8 @@ export function reduceMobileWebShellSession(
           ? {
               ...pageDocumentStatePatch(session, event),
               remountedOnce: false,
-              reclaimedOnce: false
+              reclaimedOnce: false,
+              sameBuildReopened: false
             }
           : {}
       )

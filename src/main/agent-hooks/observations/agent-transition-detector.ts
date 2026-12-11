@@ -1,3 +1,4 @@
+import { isHostListAgentPane } from '../../runtime/terminal/records/pty-audience'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -20,7 +21,9 @@ import type { AgentHookServer } from '../server/agent-hook-server'
 export type AgentTransitionStore = Pick<
   AgentHookServer,
   'getStatusSnapshot' | 'getStatusSnapshotForPane' | 'subscribeStatusRowMutations'
->
+> & {
+  subscribeStatusFreshness?: AgentHookServer['subscribeStatusFreshness']
+}
 
 export type AgentPaneWorkspace = { worktreeId: string; sshHostId: ExecutionHostId | null }
 
@@ -76,7 +79,9 @@ export class AgentTransitionDetector {
   private readonly panes = new Map<string, TrackedPane>()
   // The first title for each PTY seeds state rather than reporting a transition.
   private readonly titlePanes = new Map<string, TitlePane>()
-  private readonly listeners = new Set<(change: AgentPaneChange) => void>()
+  /** In subscription order; `true` for a host-lists-only listener. */
+  private readonly listeners = new Map<(change: AgentPaneChange) => void, boolean>()
+  private readonly freshnessListeners = new Set<(paneKey: string) => void>()
   private store: AgentTransitionStore | null = null
 
   constructor(
@@ -87,11 +92,29 @@ export class AgentTransitionDetector {
     }
   ) {}
 
-  /** Subscribe before attach to receive its initial statuses. */
+  /** Every pane's changes. Subscribe before attach to receive its initial statuses. */
   subscribe(listener: (change: AgentPaneChange) => void): () => void {
-    this.listeners.add(listener)
+    return this.listen(listener, false)
+  }
+
+  /** The host lists' panes alone: the owner's sidebar and notifications, which a teammate's own
+   *  terminal never reaches. */
+  subscribeHostLists(listener: (change: AgentPaneChange) => void): () => void {
+    return this.listen(listener, true)
+  }
+
+  private listen(listener: (change: AgentPaneChange) => void, hostListsOnly: boolean): () => void {
+    this.listeners.set(listener, hostListsOnly)
     return () => {
       this.listeners.delete(listener)
+    }
+  }
+
+  /** Freshness-only hook observations (same waiting row renewed); does not fire phase listeners. */
+  subscribeFreshness(listener: (paneKey: string) => void): () => void {
+    this.freshnessListeners.add(listener)
+    return () => {
+      this.freshnessListeners.delete(listener)
     }
   }
 
@@ -107,7 +130,17 @@ export class AgentTransitionDetector {
         }
       }
     })
+    const unsubscribeFreshness = store.subscribeStatusFreshness?.(({ paneKey }) => {
+      for (const listener of this.freshnessListeners) {
+        try {
+          listener(paneKey)
+        } catch (error) {
+          console.error('[agent-transitions] freshness listener threw', error)
+        }
+      }
+    })
     return () => {
+      unsubscribeFreshness?.()
       unsubscribe()
       this.store = null
     }
@@ -269,8 +302,22 @@ export class AgentTransitionDetector {
     return latest
   }
 
+  /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
+  isHostListRow(
+    row: Pick<AgentStatusIpcPayload, 'paneKey' | 'worktreeId' | 'orchestration' | 'connectionId'>
+  ): boolean {
+    const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
+    return isHostListAgentPane(row.paneKey, worktreeId)
+  }
+
   private emit(change: AgentPaneChange): void {
-    for (const listener of this.listeners) {
+    // A chat's change is the owner's; a terminal's when filed under a workspace not a teammate's own.
+    // One no one can place is no one's news.
+    const hostList = isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
+    for (const [listener, hostListsOnly] of this.listeners) {
+      if (hostListsOnly && !hostList) {
+        continue
+      }
       try {
         listener(change)
       } catch (error) {

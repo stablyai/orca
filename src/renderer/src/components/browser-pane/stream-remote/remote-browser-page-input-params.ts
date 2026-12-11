@@ -14,6 +14,8 @@ import type {
 /** The keyboard proxy's handlers: keys, pastes, and text the input method or layout produced. */
 export type RemoteBrowserKeyboardProxyHandlers = {
   onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  onKeyUp: () => void
+  onBlur: () => void
   onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void
   onText: React.ReactEventHandler<HTMLTextAreaElement>
 }
@@ -32,7 +34,7 @@ export type RemoteBrowserPageInputParams = {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   remoteCssViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
-  frameMetadata: BrowserScreencastFrameMetadata | null
+  frameMetadataRef: React.RefObject<BrowserScreencastFrameMetadata | null>
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string

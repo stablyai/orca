@@ -83,9 +83,13 @@ export type TerminalActions = {
       initialLeafId?: string
       /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
       pendingStartup?: TerminalState['pendingStartupByTabId'][string]
+      /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
+      initialCwd?: string
       /** Published atomically with pendingStartup for automatic resume ownership. */
       automaticResumeClaim?: AutomaticAgentResumeClaim
       activate?: boolean
+      /** Places the new tab immediately after this in-group tab on initial draw and in main. */
+      afterTabId?: string
       /** Creates the tab in a new split group instead of targetGroupId. */
       split?: TabSplitTarget
       recordInteraction?: boolean
@@ -160,7 +164,11 @@ export type TerminalActions = {
   /** Binds only live tabs and migrates replacement identity state before publishing ownership. */
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
   /** Reconciles exact exits; bulk clear intentionally retains relay-grace identity. */
-  clearTabPtyId: (tabId: string, ptyId?: string) => void
+  clearTabPtyId: (
+    tabId: string,
+    ptyId?: string,
+    options?: { preserveSharedPtyState?: boolean; skipActivityBump?: boolean }
+  ) => void
   /** Protects a tab from orphan cleanup after an unverified PTY loss. */
   markUnverifiedPtyLoss: (tabId: string) => void
   /** Records the relay's own answer that a PTY id is gone; the one `exited` a respawn may act on. */
@@ -197,6 +205,10 @@ export type TerminalActions = {
   isPtyShutdownPending: (ptyId: string) => boolean
   /** Codex also marks its restart notices answered. */
   queuePaneAccountRestarts: (ptyIds: string[], agent: AccountRestartAgent) => void
+  discardPendingPaneAccountRestarts: (
+    agent: AccountRestartAgent,
+    keepPtyIds?: ReadonlySet<string>
+  ) => void
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
+import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'
 import { serveHeldLoopbackCallback } from './loopback-callback'
 import {
   orcaCallbackReceivedPage,
@@ -115,6 +116,10 @@ export function beginOrcaCloudPkceFlow(
       authorizeUrl.searchParams.set('code_challenge', codeChallenge)
       authorizeUrl.searchParams.set('code_challenge_method', 'S256')
       authorizeUrl.searchParams.set('local_profile_id', localProfileId)
+      const managedPolicy = getActiveManagedPolicy()
+      if (managedPolicy?.ssoDomainHint) {
+        authorizeUrl.searchParams.set('domain_hint', managedPolicy.ssoDomainHint)
+      }
       options.onAuthorizeUrl?.(authorizeUrl.toString())
       try {
         await options.openBrowser(authorizeUrl.toString())

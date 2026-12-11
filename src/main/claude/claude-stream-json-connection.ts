@@ -78,6 +78,7 @@ export type ClaudeChildExitVerdict = {
   tree: DescendantTreeVerdict
   processless?: boolean
   killDelivered?: true
+  outcomeLost?: true
 }
 
 export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
@@ -273,6 +274,8 @@ export async function openClaudeStreamJsonConnection(
     return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
   }
 
+  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
+
   const close = (options?: ProviderProcessCloseOptions): Promise<boolean> => {
     closePromise ??= (async () => {
       closing = true
@@ -281,9 +284,8 @@ export async function openClaudeStreamJsonConnection(
       await (tree.refresh?.() ?? tree.capture())
       inbox.end()
       const result = await managed.closeWriter(tree, options)
-      const proven = claudeChildCloseProven(result) || result.killDelivered === true
       inbox.fail(new Error('claude stream-json connection closed'))
-      if (!proven) {
+      if (!claudeChildCloseProven(result) && result.killDelivered !== true) {
         if (managed.lastCloseResult?.root === 'exited' && managed.lastCloseResult.tree === 'live') {
           console.warn('[claude-stream-json] root exited but a descendant survived the close:', {
             pid: spawner.pid
@@ -292,12 +294,11 @@ export async function openClaudeStreamJsonConnection(
         closePromise = null
         return false
       }
-      const drained = await withTimeout(
-        readerDone.then(() => true),
-        CLAUDE_READER_DRAIN_AFTER_EXIT_MS,
-        false
-      )
-      if (!drained) {
+      if (
+        !isHandedOff() &&
+        (await withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)) ===
+          false
+      ) {
         console.warn('[claude-stream-json] output still open after the proven exit:', {
           pid: spawner.pid
         })
@@ -324,15 +325,16 @@ export async function openClaudeStreamJsonConnection(
       return managed.executableMissing
     },
     get handedOff() {
-      return 'handedOff' in managed.child && managed.child.handedOff === true
+      return isHandedOff()
     },
     get exitVerdict() {
+      const killDelivered = Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: managed.rootVerdict,
         tree: tree.treeVerdict,
-        ...(tree.killDelivered || managed.lastCloseResult?.killDelivered
-          ? { killDelivered: true as const }
-          : {}),
+        ...(killDelivered ? { killDelivered: true as const } : {}),
+        ...(outcomeLost ? { outcomeLost: true as const } : {}),
         ...(managed.processless ? { processless: true } : {})
       } as const
     },

@@ -8,6 +8,10 @@ import {
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { BotChatTreeWorker } from '../../../../../../src/shared/bots/bot-chat-tree'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
@@ -16,6 +20,8 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListGroup'
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -198,7 +204,10 @@ function MobileNativeChatWorkerDockImpl({
               row.question === undefined
                 ? dispatchOpener(openSender, row.dispatchId, row.name)
                 : null
-            const preciseState = stateLabel(t, row.state)
+            const badge = workerDockActivityBadge(row)
+            const preciseState = badge
+              ? workerActivityBadgeLabel(badge, t)
+              : stateLabel(t, row.state)
             const question = row.question?.trim() || null
             const reason =
               row.state === 'failed' || row.state === 'unexpected'
@@ -212,6 +221,13 @@ function MobileNativeChatWorkerDockImpl({
                 nested={false}
                 subtitle={question ?? reason ?? preciseState}
                 stateLabel={preciseState}
+                leading={
+                  badge ? (
+                    <MobileNativeChatEventIcon badge={badge}>
+                      <MobileAgentIcon agentId={row.agent ?? 'unknown'} size={14} />
+                    </MobileNativeChatEventIcon>
+                  ) : undefined
+                }
                 onOpen={() => {
                   afterClose.current = openWorker
                   close()

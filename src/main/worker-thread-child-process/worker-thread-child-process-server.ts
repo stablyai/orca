@@ -5,6 +5,11 @@ import {
 } from '@orca/process-host/native-executable-resolution'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { spawnProcess } from '@orca/process-host'
+import {
+  isWindowsProcessStartTimeAvailable,
+  readWindowsProcessCreationTime
+} from '../windows/windows-process-table'
+import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
@@ -55,14 +60,30 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   ): void => {
     let child: ChildProcessWithoutNullStreams
     try {
-      child = spawnProcess({ ...spec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      const env =
+        spec.env !== undefined
+          ? spec.env
+          : spec.gitEnvRecipe
+            ? applyWorkerGitEnvRecipe(spec.gitEnvRecipe)
+            : undefined
+      child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return
     }
     // A failed creation has no pid and reports through 'error'; Node's own 'spawn' event would come a turn later.
     if (child.pid !== undefined) {
-      port.postMessage({ type: 'spawn', id, pid: child.pid })
+      // Read Windows creation time synchronously before the event loop can reap the child handle and release its PID.
+      const creationTimeMs =
+        process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
+          ? readWindowsProcessCreationTime(child.pid)
+          : undefined
+      port.postMessage({
+        type: 'spawn',
+        id,
+        pid: child.pid,
+        ...(creationTimeMs !== undefined ? { creationTimeMs } : {})
+      })
     }
     const state: NonNullable<ReturnType<typeof children.get>> = {
       child,

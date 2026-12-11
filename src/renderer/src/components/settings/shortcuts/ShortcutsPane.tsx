@@ -1,6 +1,6 @@
 import { shallow } from 'zustand/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../../store/index'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
@@ -20,7 +20,13 @@ import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides
+} from '../../../../../shared/keybindings/types'
+
+const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
@@ -62,16 +68,23 @@ export function ShortcutsPane(): React.JSX.Element {
   )
   const [shortcutQuery, setShortcutQuery] = useState('')
   const [shortcutFilter, setShortcutFilter] = useState<ShortcutFilter>('all')
+  const shortcutSearchRef = useRef<HTMLInputElement>(null)
 
+  if (!agentDashboardEnabled && recordingActionId === 'dashboard.toggle') {
+    setRecordingActionId(null)
+    setRecordingBindingIndex(null)
+  }
   useShortcutRecorderFocus(recordingActionId !== null)
 
   const { groups, conflictByAction } = catalog
+  const commonOverrides = keybindingSnapshot?.commonOverrides ?? EMPTY_COMMON_OVERRIDES
   const { filterCounts, shortcutRows, visibleShortcutCount, visibleShortcutGroups } = useMemo(
     () =>
       buildShortcutRowVisibility(
         {
           groups,
           keybindings,
+          commonOverrides,
           conflictByAction,
           terminalShortcutPolicy,
           platform,
@@ -86,6 +99,7 @@ export function ShortcutsPane(): React.JSX.Element {
       ),
     [
       agentDashboardEnabled,
+      commonOverrides,
       conflictByAction,
       groups,
       keybindings,
@@ -116,8 +130,19 @@ export function ShortcutsPane(): React.JSX.Element {
     await saveBindings(actionId, removeBindingAt(current, index))
   }
 
-  const resetBinding = async (actionId: KeybindingActionId): Promise<void> => {
-    await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))
+  const resetBinding = async (
+    actionId: KeybindingActionId,
+    button: HTMLButtonElement
+  ): Promise<void> => {
+    const restoreFocus =
+      !agentDashboardEnabled && actionId === 'dashboard.toggle' && document.activeElement === button
+    if (
+      (await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))) &&
+      restoreFocus &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      shortcutSearchRef.current?.focus({ preventScroll: true })
+    }
   }
 
   const disableBinding = async (actionId: KeybindingActionId): Promise<void> => {
@@ -182,6 +207,7 @@ export function ShortcutsPane(): React.JSX.Element {
         {/* Below xl, give the rail only content height and the list the remaining space; equal auto rows can overlap. */}
         <div className="grid min-h-0 flex-1 gap-6 max-xl:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">
           <ShortcutFilterRail
+            searchInputRef={shortcutSearchRef}
             query={shortcutQuery}
             onQueryChange={setShortcutQuery}
             filter={shortcutFilter}
@@ -229,9 +255,9 @@ export function ShortcutsPane(): React.JSX.Element {
               }
               void removeBinding(actionId, index)
             }}
-            onResetAction={(actionId) => {
+            onResetAction={(actionId, button) => {
               clearRecordingForAction(actionId)
-              void resetBinding(actionId)
+              void resetBinding(actionId, button)
             }}
             onDisableAction={(actionId) => {
               const current = effectiveBindingsForAction(actionId)

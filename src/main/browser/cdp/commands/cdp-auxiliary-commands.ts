@@ -16,6 +16,7 @@ import type {
   BrowserViewportResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { CdpCommandSender } from '../debugger/cdp-command-sender'
+import { bumpGuestDeviceMetricsEpoch } from '../debugger/guest-cdp-command'
 
 type ActiveCdpContext = {
   guest: WebContents
@@ -97,7 +98,8 @@ export class CdpAuxiliaryCommands {
     deviceScaleFactor = 1,
     mobile = false
   ): Promise<BrowserViewportResult> {
-    return this.host.run(async ({ sender }) => {
+    return this.host.run(async ({ guest, sender }) => {
+      bumpGuestDeviceMetricsEpoch(guest)
       await sender('Emulation.setDeviceMetricsOverride', {
         width,
         height,

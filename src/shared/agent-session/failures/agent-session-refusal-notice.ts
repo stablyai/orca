@@ -21,6 +21,7 @@ import {
   type AgentSessionWriteRefusal
 } from './agent-session-write-failure'
 import {
+  agentSessionPickUnavailablePart,
   agentSessionRefusalReasonWords,
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
@@ -83,7 +84,8 @@ function causeParts(
   const saysNotDone =
     (write === 'read-history' && AGENT_SESSION_HISTORY_UNREAD_CAUSES.has(cause)) ||
     (cause === 'questionChanged' && write === 'answer') ||
-    (cause === 'cancelNotSaved' && write === 'stop')
+    (cause === 'cancelNotSaved' && write === 'stop') ||
+    (cause === 'goalsDisabled' && write === 'goal')
   return saysNotDone ? [cause] : [cause, NOT_DONE[write]]
 }
 
@@ -127,6 +129,10 @@ function reasonParts(
         expired.length > 1 ? 'reattachFiles' : 'reattachFile'
       ]
     }
+  }
+  const pickUnavailable = agentSessionPickUnavailablePart(failure, context)
+  if (pickUnavailable) {
+    return [pickUnavailable, NOT_DONE[write]]
   }
   const commandWhileWorking =
     failure.code === 'agent_session_operation_invalid'

@@ -33,9 +33,20 @@ export type SessionHostMcpServers = {
 const relayed = (server: BotToolServer): server is BotToolServer & { credential: string } =>
   'url' in server && server.credential !== undefined
 
-/** A session's servers ready for its CLI; only `SessionMcpTools.for` makes one, so no saved value slips through. */
+/** A session's servers ready for its CLI; only `SessionMcpTools.for` (or the empty singletons) makes one, so no saved value slips through. */
 export class SessionMcpTools {
-  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null)
+  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null, false)
+  /** Non-bot launch whose host MCP config file and `.orca` directory are absent (`ENOENT`). */
+  static readonly noneWithAbsentHostConfig = new SessionMcpTools(
+    [],
+    {},
+    {},
+    false,
+    new Set(),
+    null,
+    null,
+    true
+  )
   // A private member makes the type nominal: a plain object with the same fields isn't one.
   declare private readonly nominal: true
 
@@ -54,7 +65,11 @@ export class SessionMcpTools {
      * as long as the agent runs, so the agent may outlive this app there. Null: the address and token
      * end with the app.
      */
-    readonly front: string | null
+    readonly front: string | null,
+    /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
+    readonly botId: string | null,
+    /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
+    readonly hostMcpConfigAbsent: boolean = false
   ) {}
 
   /**
@@ -90,7 +105,15 @@ export class SessionMcpTools {
     if (!launch.bot && !hostRelayed) {
       return host.length === 0
         ? SessionMcpTools.none
-        : new SessionMcpTools(host, {}, {}, false, new Set(host.map((server) => server.name)), null)
+        : new SessionMcpTools(
+            host,
+            {},
+            {},
+            false,
+            new Set(host.map((server) => server.name)),
+            null,
+            null
+          )
     }
     // A bot that takes the host list keeps its reach to it even while none of its servers is relayed.
     const folders: RelayFolders = {
@@ -120,14 +143,18 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
+    // Antigravity (Gemini) rejects array tool parameters without `items`; relayed servers normalize them.
+    const normalize = launch.agent === 'antigravity'
     const throughRelay =
       (scope: keyof RelayFolders) =>
       (server: BotToolServer): BotToolServer => {
         if (relayed(server)) {
-          return viaRelay(server, relayToolUrl(origin, scope, server.credential))
+          return viaRelay(server, relayToolUrl(origin, scope, server.credential, normalize))
         }
         const process = scope === 'host' ? sharedId(server) : undefined
-        return process === undefined ? server : viaRelay(server, relayProcessUrl(origin, process))
+        return process === undefined
+          ? server
+          : viaRelay(server, relayProcessUrl(origin, process, normalize))
       }
     // Codex saves its own env into shell snapshots on disk, so only the commands it runs get the token.
     const commandsOnly = launch.agent === 'codex' && launch.terminal !== true
@@ -137,7 +164,8 @@ export class SessionMcpTools {
       commandsOnly ? tokenEnv : {},
       own.some(relayed) || hostRelayed,
       new Set(host.map((server) => server.name)),
-      front ?? null
+      front ?? null,
+      launch.bot?.botId ?? null
     )
   }
 
@@ -188,7 +216,8 @@ export class SessionMcpTools {
         stripMcpToken(this.commandEnv),
         nextRelayed,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
-        this.front
+        this.front,
+        this.botId
       ),
       skipped: [...skipped]
     }
@@ -203,6 +232,16 @@ const hasHeaders = (server: BotToolServer): boolean =>
 
 const ENV_REFERENCING_AGENTS: ReadonlySet<string> = new Set(['claude', 'pi'])
 
+/** Ensures loopback hosts are listed in both NO_PROXY spellings so relayed MCP calls bypass proxies. */
+export function withLoopbackNoProxy(env: Readonly<Record<string, string>>): Record<string, string> {
+  const existing = [env.NO_PROXY, env.no_proxy]
+    .flatMap((value) => (value ?? '').split(','))
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  const noProxy = [...new Set([...existing, ...LOOPBACK_HOSTS])].join(',')
+  return { ...env, NO_PROXY: noProxy, no_proxy: noProxy }
+}
+
 /** `env` with the tools' additions, and loopback added to both NO_PROXY spellings when needed. */
 export function withSessionMcpToolsEnv(
   env: Record<string, string>,
@@ -212,10 +251,5 @@ export function withSessionMcpToolsEnv(
     return Object.keys(tools.env).length > 0 ? { ...env, ...tools.env } : env
   }
   // Both CLIs send loopback calls into HTTP(S)_PROXY unless NO_PROXY names loopback.
-  const existing = [env.NO_PROXY, env.no_proxy]
-    .flatMap((value) => (value ?? '').split(','))
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-  const noProxy = [...new Set([...existing, ...LOOPBACK_HOSTS])].join(',')
-  return { ...env, ...tools.env, NO_PROXY: noProxy, no_proxy: noProxy }
+  return withLoopbackNoProxy({ ...env, ...tools.env })
 }

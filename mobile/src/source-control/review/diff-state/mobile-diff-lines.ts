@@ -31,10 +31,31 @@ export function buildMobileDiffLines(
   const modifiedKeys = options?.ignoreTrimWhitespace
     ? modifiedLines.map((line) => line.trim())
     : modifiedLines
-  const changes =
-    (originalKeys.length + 1) * (modifiedKeys.length + 1) <= MAX_DIFF_CELLS
-      ? buildLcsDiffChanges(originalKeys, modifiedKeys)
-      : buildMobileDiffChanges(originalKeys, modifiedKeys)
+  // Trim identical leading and trailing lines before sizing or filling the DP table.
+  let prefix = 0
+  const minLen = Math.min(originalKeys.length, modifiedKeys.length)
+  while (prefix < minLen && originalKeys[prefix] === modifiedKeys[prefix]) {
+    prefix += 1
+  }
+  let suffix = 0
+  while (
+    suffix < minLen - prefix &&
+    originalKeys[originalKeys.length - 1 - suffix] ===
+      modifiedKeys[modifiedKeys.length - 1 - suffix]
+  ) {
+    suffix += 1
+  }
+  const midOrig = originalKeys.slice(prefix, originalKeys.length - suffix)
+  const midMod = modifiedKeys.slice(prefix, modifiedKeys.length - suffix)
+  const changes = wrapTrimmedDiffChanges(
+    prefix,
+    suffix,
+    midOrig.length === 0 && midMod.length === 0
+      ? []
+      : (midOrig.length + 1) * (midMod.length + 1) <= MAX_DIFF_CELLS
+        ? buildLcsDiffChanges(midOrig, midMod)
+        : buildMobileDiffChanges(midOrig, midMod)
+  )
   const lines = buildChangeDiffLines(changes, originalLines, modifiedLines)
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
@@ -42,6 +63,20 @@ export function buildMobileDiffLines(
     lines[MAX_MOBILE_DIFF_LINES] = TRUNCATED_LINE
   }
   return { lines, truncated }
+}
+
+function* wrapTrimmedDiffChanges(
+  prefix: number,
+  suffix: number,
+  middle: Iterable<MobileDiffChange>
+): Generator<MobileDiffChange> {
+  if (prefix > 0) {
+    yield { count: prefix, added: false, removed: false }
+  }
+  yield* middle
+  if (suffix > 0) {
+    yield { count: suffix, added: false, removed: false }
+  }
 }
 
 function splitContentLines(content: string): string[] {
