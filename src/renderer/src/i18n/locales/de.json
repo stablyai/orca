@@ -7218,10 +7218,7 @@
             "claudeUseMultiKindTooltip_one": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "claudeUseMultiKindTooltip_other": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "claudeLimitResetsAvailable_one": "{{count}} Zurücksetzung verfügbar",
-            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar",
-            "resetMinuteSuffix": "m",
-            "resetHourSuffix": "h",
-            "resetDaySuffix": "T"
+            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
