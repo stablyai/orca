@@ -25198,7 +25198,9 @@
             "whisperTiny": "O menor download. Bom para experimentar o ditado.",
             "whisperTurbo": "Mais idiomas, cerca de 100. Lento sem GPU.",
             "senseVoice": "Rápido. Para chinês, japonês e coreano.",
-            "nemotron": "{{languages}} idiomas, incluindo árabe, hindi e japonês."
+            "nemotron": "{{languages}} idiomas, incluindo árabe, hindi e japonês.",
+            "cohereTranscribe2": "{{languages}} idiomas. Maior precisão medida em francês e português.",
+            "cohereTranscribe2Nano": "Rápido. {{languages}} idiomas, incluindo árabe e vietnamita."
           }
         },
         "vocabulary": {

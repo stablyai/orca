@@ -21,6 +21,13 @@ minimumReleaseAgeExclude:
   - '@xterm/addon-unicode11@0.10.0-beta.334'
   - '@xterm/addon-web-links@0.13.0-beta.334'
   - '@xterm/addon-webgl@0.20.0-beta.333'
+  # Cohere Transcribe 2 needs transcribe.cpp 0.6.0 (cohere_v2); published 2026-12-07, drop after 2026-12-10.
+  - 'transcribe-cpp@0.6.0'
+  - '@transcribe-cpp/darwin-arm64-metal@0.6.0'
+  - '@transcribe-cpp/darwin-x64-cpu@0.6.0'
+  - '@transcribe-cpp/linux-arm64-cpu-vulkan@0.6.0'
+  - '@transcribe-cpp/linux-x64-cpu-vulkan@0.6.0'
+  - '@transcribe-cpp/win32-x64-cpu-vulkan@0.6.0'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
