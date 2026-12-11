@@ -83,6 +83,34 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
 
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 
+// Unconditional whenReady + first-mount roots whose static closures belong in `main-ready` /
+// `packed-backend-ready` instead of pulling `main-lazy-misc` or the full `packed-backend` chunk at idle.
+export const MAIN_READY_ROOT_SUFFIXES = [
+  '/src/main/startup/main-process-ready-foundation.ts',
+  '/src/main/startup/main-process-ready-runtime.ts',
+  '/src/main/startup/runtime-startup/main-process-runtime-launch.ts',
+  '/src/main/startup/main-window/main-process-i18n-menu.ts',
+  '/src/main/startup/profile-startup/dev-education-suppression.ts',
+  '/src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts',
+  '/src/main/startup/cloud-startup/main-process-relay-startup.ts',
+  '/src/main/startup/cloud-startup/main-process-push-startup.ts',
+  '/src/main/startup/agent-accounts/main-process-account-services.ts',
+  '/src/main/agent-hooks/installation/managed-agent-hook-startup.ts',
+  '/src/main/ipc/onboarding.ts',
+  '/src/main/star-nag/service.ts',
+  '/src/main/ipc/keybindings.ts',
+  '/src/main/updater/lifecycle/updater-ipc-handlers.ts',
+  '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',
+  '/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts',
+  '/src/main/ipc/mobile.ts',
+  '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
+  '/src/main/memory/hydrate-local-pty-registry.ts',
+  '/src/main/ipc/preflight/preflight.ts',
+  '/src/main/updater/updater-service.ts',
+  '/src/main/ipc/pty/ipc/pty-management.ts',
+  '/src/main/avatar-generation/avatar-generation-ipc.ts'
+] as const
+
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
   {
@@ -160,8 +188,10 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-bootstrap', priority: 24.6 },
   { name: 'packed-backend-usage', priority: 24.4 },
   { name: 'packed-backend-startup', priority: 24 },
+  { name: 'packed-backend-ready', priority: 23.5 },
   { name: 'packed-backend', priority: 23 },
   { name: 'main-startup', priority: 20 },
+  { name: 'main-ready', priority: 19.5 },
   ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
     name: rule.chunk,
     priority: 19 - index

@@ -8,6 +8,7 @@ import {
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
+  MAIN_READY_ROOT_SUFFIXES,
   type ModuleInfoLookup,
   normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
@@ -38,7 +39,7 @@ export {
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 24
 export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 44
+export const MAX_TOTAL_MAIN_CHUNKS = 46
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -149,6 +150,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const backendUsageIds = usageServiceModuleId
         ? collectReachableModules([usageServiceModuleId], getModuleInfo, true)
         : new Set<string>()
+      const mainReadyRootIds = [...this.getModuleIds()].filter((id) => {
+        const normalized = normalizeModulePath(id)
+        return MAIN_READY_ROOT_SUFFIXES.some((suffix) => normalized.endsWith(suffix))
+      })
+      const mainReadyStaticIds = collectReachableModules(mainReadyRootIds, getModuleInfo, false)
 
       for (const id of this.getModuleIds()) {
         const info = getModuleInfo(id)
@@ -273,10 +279,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? 'packed-backend-usage'
                 : isMainStatic
                   ? 'packed-backend-startup'
-                  : 'packed-backend'
+                  : mainReadyStaticIds.has(id)
+                    ? 'packed-backend-ready'
+                    : 'packed-backend'
           )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')
+        } else if (mainReadyStaticIds.has(id)) {
+          chunkNameByModuleId.set(id, 'main-ready')
         } else {
           chunkNameByModuleId.set(id, classifyMainLazyChunk(id))
         }
