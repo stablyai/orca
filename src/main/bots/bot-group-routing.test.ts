@@ -54,6 +54,17 @@ it('requires a replacement router or disabled routing when removing the configur
   expect(host.groups.store.get(ROOM).members.map(({ botId }) => botId)).toContain('router')
 })
 
+it('allows a rename while the saved router is paused', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  host.paused.add('router')
+  expect(
+    await host.call('update', { groupId: ROOM, revision: 1, name: 'Ship room' })
+  ).toMatchObject({
+    ok: true,
+    result: { group: { name: 'Ship room', autoRouting: ROUTE_CONFIG } }
+  })
+})
+
 it('rejects multiple responders for an unmentioned owner post', async () => {
   const host = await setup({ autoRouting: ROUTE_CONFIG, replyMode: { kind: 'all' } })
   const post = await host.send('Who can verify the build?')
@@ -67,7 +78,7 @@ it('rejects multiple responders for an unmentioned owner post', async () => {
   expect(host.deliveries).toEqual([])
 })
 
-it.each([40, 121])(
+it.each([40, 201])(
   'finds the newest exact older topics behind %i unrelated topics',
   async (count) => {
     const host = await setup({ autoRouting: ROUTE_CONFIG })
@@ -95,6 +106,19 @@ it.each([40, 121])(
     }
   }
 )
+
+it('leaves an exact older topic outside the search window out of the router prompt', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  host.topic('outside-window', 'Release PR #123')
+  for (let index = 0; index < 2_000; index++) {
+    host.topic(`unrelated-${index}`, 'Review the nightly build')
+  }
+  const post = await host.send('What changed in PR #123?')
+  const router = await host.waitForRouter()
+  await finishRouter(host, router, '{"topic":"new","recipientBotIds":[]}')
+  await host.settle(post.id)
+  expect(host.routedPrompts[0]).not.toContain('"id":"outside-window"')
+})
 
 it('classifies a topic without changing default recipients', async () => {
   const host = await setup({

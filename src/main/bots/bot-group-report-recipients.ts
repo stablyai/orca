@@ -14,8 +14,17 @@ export async function addressedBotGroupReportRecipients(
   const text = blankReportQuotes(
     blankBotGroupReplyReferences(await blankBotGroupMarkdown(fullText))
   )
+  const starts = [0, ...Array.from(text.matchAll(/[.!?;。！？；—–\n]/g), ({ index }) => index + 1)]
+  const prefix = /[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)?/y
+  const clauses = starts.map((start) => {
+    prefix.lastIndex = start
+    prefix.test(text)
+    return prefix.lastIndex
+  })
   return roster
-    .filter(({ id, name }) => id !== authorId && name.length > 0 && explicitlyAsked(text, name))
+    .filter(
+      ({ id, name }) => id !== authorId && name.length > 0 && explicitlyAsked(text, clauses, name)
+    )
     .map(({ id }) => id)
 }
 
@@ -103,19 +112,22 @@ function reportQuoteEnd(
   return characters.length
 }
 
-function explicitlyAsked(text: string, name: string): boolean {
+function explicitlyAsked(text: string, clauses: readonly number[], name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const address = `@?${escaped}(?![\\p{L}\\p{N}_])`
   const request = '(?:please\\b|(?:can|could|would|will) you\\b|请)'
   const imperative =
     '(?:check|confirm|fix|inspect|investigate|reproduce|rerun|review|test|verify)\\b'
-  const addressedRequest = `(?:${request}|[,，:：](?:\\s*(?:${request}|${imperative})|[^.!?\\n]*[?？]))`
-  const clauseStart = '(?:^|\\n)[ \\t]*(?:[-+*]|\\d+[.)])[ \\t]+|(?:^|[.!?;。！？；—–\\n])\\s*'
-  return new RegExp(
-    `(?:${clauseStart})(?:${address}\\s*${addressedRequest}|` +
-      `(?:please|can|could|would|will)\\s+${address}(?:\\s|[,，:：]))`,
-    'iu'
-  ).test(text)
+  const addressedRequest = `(?:${request}|[,，:：](?:[ \\t]*(?:${request}|${imperative})|[^.!?;。！？；—–\\n]*[?？]))`
+  const ask = new RegExp(
+    `(?:${address}[ \\t]*${addressedRequest}|` +
+      `(?:please|can|could|would|will)[ \\t]+${address}(?:[ \\t]|[,，:：]))`,
+    'iuy'
+  )
+  return clauses.some((start) => {
+    ask.lastIndex = start
+    return ask.test(text)
+  })
 }
 
 export function uninvitedBotGroupReportRecipients(

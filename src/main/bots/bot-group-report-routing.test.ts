@@ -302,7 +302,7 @@ it('moves the bot’s late report while preserving the stopped topic and its wor
   expect(latest.rootRequestId).toBe(source.rootRequestId)
   expect(latest.rootSequence).toBe(source.rootSequence)
   expect(report.rootRequestId).toBe(source.rootRequestId)
-  expect(report.rootSequence).toBe(source.rootSequence)
+  expect(report.rootSequence).toBe(source.rootSequence ?? source.sequence)
   expect(isGroupTurnStopped(host.groups, older, turn)).toBe(true)
   expect(isGroupTurnStopped(host.groups, latest, latest.turns[0])).toBe(false)
   expect(host.groups.store.workerOperation(worker)).toBe(turn.operationId)
@@ -367,6 +367,46 @@ it('never invites from a fenced log whose opening marker is clipped from the dis
   await finishRouter(host, router, '{"topic":"new","recipientBotIds":["writer"]}')
   await host.settle(id)
   expect(host.groups.store.message(id)?.turns).toEqual([])
+  expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
+})
+
+it('finds only the addressed member outside a long fenced build log', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const text = [
+    'Build passed.',
+    '```text',
+    'Router, check logs.',
+    ...Array(8_000).fill('Build step finished.'),
+    '```',
+    '2) Writer, are the artifacts signed？'
+  ].join('\n')
+  const id = await finishReport(host, await startRun(host), text)
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer"]}'
+  )
+  await host.settle(id)
+  expect(host.routedPrompts[0]).toContain('"addressedRecipientIds":["writer"]')
+  await eventually(() =>
+    expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT, WRITER])
+  )
+})
+
+it('honors a recipient stop recorded at the sequence of the report source', async () => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  const native = await startRun(host)
+  const source = host.groups.store.operationMessage(native.send.clientMessageId)!
+  await host.groups.stop(ROOM, 'writer')
+  const id = await finishReport(host, native, 'Writer, please verify the artifacts.')
+  await finishRouter(
+    host,
+    await host.waitForRouter(),
+    '{"topic":"new","recipientBotIds":["writer"]}'
+  )
+  await host.settle(id)
+  await eventually(() => expect(host.groups.deliveries.size).toBe(0))
+  expect(host.groups.store.message(id)?.rootSequence).toBe(source.sequence)
   expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
 })
 
@@ -676,7 +716,8 @@ it.each([
     'Writer'
   ],
   ["Writer's turn is next — Release Bot, please check.", 'Release Bot'],
-  ["Writer's turn is next – Release Bot, please check.", 'Release Bot']
+  ["Writer's turn is next – Release Bot, please check.", 'Release Bot'],
+  ['Build passed. QA.Writer, please check.', 'QA.Writer']
 ])('invites a member directly addressed outside quotes in %j', async (body, writerName) => {
   const host = await setup({ autoRouting: ROUTE_CONFIG }, undefined, writerName)
   const topic = host.topic('status')

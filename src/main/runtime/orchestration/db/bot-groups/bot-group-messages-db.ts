@@ -78,15 +78,16 @@ export function listBotGroupRoomMessages(
   threadId: string | undefined,
   limit = 40,
   beforeSequence = Number.MAX_SAFE_INTEGER,
-  topicNeedles?: readonly string[]
+  topicSearch?: { needles: readonly string[]; fromSequence: number }
 ): BotGroupMessage[] {
   return this.db
     .prepare(
       `SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ?
          AND coalesce(json_extract(record, '$.threadId'), '') = ?
          ${
-           topicNeedles
-             ? `AND json_extract(record, '$.author.kind') = 'owner'
+           topicSearch
+             ? `AND sequence >= ?
+           AND json_extract(record, '$.author.kind') = 'owner'
            AND (json_extract(record, '$.displayPlacement.kind') = 'root'
              OR (json_type(record, '$.displayPlacement') IS NULL AND json_type(record, '$.rootRequestId') IS NULL))
            AND EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(json_extract(record, '$.text')), value) > 0)`
@@ -98,7 +99,7 @@ export function listBotGroupRoomMessages(
       groupId,
       beforeSequence,
       threadId ?? '',
-      ...(topicNeedles ? [JSON.stringify(topicNeedles)] : []),
+      ...(topicSearch ? [topicSearch.fromSequence, JSON.stringify(topicSearch.needles)] : []),
       limit
     )
     .toReversed()

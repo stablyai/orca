@@ -38,10 +38,10 @@ export class BotGroupRoutingStore {
   olderTopics(
     { groupId, threadId }: Pick<BotGroupMessage, 'groupId' | 'threadId'>,
     beforeSequence: number,
-    needles: readonly string[]
+    search: { needles: readonly string[]; fromSequence: number }
   ): BotGroupMessage[] {
     return listBotGroupRoomMessages
-      .call(this.db, groupId, threadId, 80, beforeSequence, needles)
+      .call(this.db, groupId, threadId, 80, beforeSequence, search)
       .toReversed()
   }
 

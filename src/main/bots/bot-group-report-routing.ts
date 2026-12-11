@@ -62,7 +62,7 @@ export async function publishBotGroupReport(
       text: reply.text,
       createdAt: at,
       rootRequestId: source.rootRequestId,
-      rootSequence: source.rootSequence,
+      rootSequence: source.rootSequence ?? source.sequence,
       reportOperationId: turn.operationId,
       turns: [],
       routing: {
