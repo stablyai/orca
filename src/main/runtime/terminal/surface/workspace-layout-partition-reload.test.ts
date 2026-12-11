@@ -21,8 +21,14 @@ import {
   key,
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
+import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
-import { partialReloadKeysBetween } from './workspace-layout-partition-merge'
+import {
+  MAX_PARTIAL_RELOAD_DELTA_CHAIN,
+  partialReloadDeltaLogSize,
+  partialReloadKeysBetween
+} from './workspace-layout-partition-merge'
 
 vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
@@ -169,6 +175,82 @@ it('matches a whole load across a multi-command sequence and preserves subsumed-
     expect(current.loaded.desktopView.activeTabId).toBe(canonicalRow.id)
     expect(current.loaded.desktopView.activeTabIdByWorktree?.[key(1)]).toBe(canonicalRow.id)
   }
+})
+
+it('keeps partial reload and session patch delta chains bounded after writes past the cap', () => {
+  let session = fleet()
+  let current = whole(session)
+  const sessions: WorkspaceSessionState[] = [session]
+  const loads = [current.loaded]
+  const totalSteps = MAX_PARTIAL_RELOAD_DELTA_CHAIN + 16
+
+  for (let step = 1; step <= totalSteps; step++) {
+    const idx = step % 12
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'renameTab',
+      workspace: key(idx),
+      tabId: `t${idx}`,
+      kind: 'custom',
+      title: `Step ${step}`
+    })
+    expect(change.session).not.toBeNull()
+    session = change.session!
+    sessions.push(session)
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      current,
+      session,
+      new Set(change.workspaces ?? []),
+      nameBasedLoadContext()
+    )
+    expect(reloaded).not.toBeNull()
+    current = reloaded!.load
+    loads.push(current.loaded)
+  }
+
+  const latestLoad = loads[totalSteps]!
+  expect(partialReloadDeltaLogSize(latestLoad)).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
+  expect(partialReloadKeysBetween(loads[0]!, latestLoad)).toBeNull()
+  expect(
+    partialReloadKeysBetween(loads[totalSteps - MAX_PARTIAL_RELOAD_DELTA_CHAIN - 1]!, latestLoad)
+  ).toBeNull()
+  const recentKeys = partialReloadKeysBetween(
+    loads[totalSteps - MAX_PARTIAL_RELOAD_DELTA_CHAIN]!,
+    latestLoad
+  )
+  expect(recentKeys).not.toBeNull()
+  expect(recentKeys!.size).toBe(Math.min(12, MAX_PARTIAL_RELOAD_DELTA_CHAIN))
+
+  // Single-slot pending session patch delta never retains earlier sessions, and clears once consumed.
+  const latestSession = sessions[totalSteps]!
+  for (let i = 0; i < totalSteps; i++) {
+    expect(hasPendingSessionPatchDeltaFor(sessions[i]!)).toBe(false)
+  }
+  expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(true)
+  expect(
+    tieWorkspaces([latestSession], [key(totalSteps % 12)], [], LOCAL_EXECUTION_HOST_ID)
+  ).not.toBeNull()
+  expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(false)
+  // Two consecutive commands overwrite the single slot without chaining.
+  const step41 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, latestSession, {
+    type: 'renameTab',
+    workspace: key(3),
+    tabId: 't3',
+    kind: 'custom',
+    title: 'Step 41'
+  }).session!
+  expect(hasPendingSessionPatchDeltaFor(step41)).toBe(true)
+  const step42 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, step41, {
+    type: 'renameTab',
+    workspace: key(4),
+    tabId: 't4',
+    kind: 'custom',
+    title: 'Step 42'
+  }).session!
+  expect(hasPendingSessionPatchDeltaFor(step41)).toBe(false)
+  expect(hasPendingSessionPatchDeltaFor(step42)).toBe(true)
+  expect(tieWorkspaces([step42], [key(4)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
+  expect(hasPendingSessionPatchDeltaFor(step42)).toBe(false)
 })
 
 describe('direct commit projection and deferred partition merge', () => {
