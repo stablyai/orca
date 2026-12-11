@@ -282,6 +282,8 @@ function AgentLaunchPickerPane(
   const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
+  const current = agent === entry.agent
+  const browsing = Boolean(props.browseOnTab) && !current
   const setup = useAgentPickerSetup({
     entry,
     // Without a form source, the form's own value is what a kept setup must still derive from.
@@ -290,20 +292,17 @@ function AgentLaunchPickerPane(
     surface: selected?.surface ?? source?.surface ?? props.searchPick?.surface,
     draftScope: props.draftScope,
     mode: 'select',
-    open: true
+    open: true,
+    discardOnUnmount: browsing
   })
-  const current = agent === entry.agent
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
   /** Takes the pane's setup into the form; `surface` when the user named where it opens. */
   const commit = (close: boolean, surface?: AgentPickerSurface) => {
     const draft = setup.getDraft()
-    if (!draft) {
-      return
-    }
-    const accepted = acceptAgentPickerArguments(entry, draft)
-    const picked = surface ? { ...accepted, surface } : accepted
-    if (!setup.accept(picked, !close)) {
+    const accepted = draft && acceptAgentPickerArguments(entry, draft)
+    const picked = accepted && (surface ? { ...accepted, surface } : accepted)
+    if (!picked || !setup.accept(picked, !close)) {
       return
     }
     onPick(entry.agent, picked, entry, surface, permissionPicked.current)
@@ -377,7 +376,7 @@ function AgentLaunchPickerPane(
     : undefined
   return (
     <AgentLaunchSetupPanel
-      {...{ entry, browseOnTab: props.browseOnTab }}
+      {...{ entry, browseOnTab: props.browseOnTab, browsing }}
       mode="select"
       draft={setup.draft}
       getDraft={setup.getDraft}
@@ -392,7 +391,6 @@ function AgentLaunchPickerPane(
       effortSlot={props.effortSlot}
       effortDefault={props.effortDefault}
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
-      browsing={Boolean(props.browseOnTab) && !current}
       search={{
         entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,

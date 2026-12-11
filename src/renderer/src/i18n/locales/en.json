@@ -1527,12 +1527,9 @@
         "effort": "Effort",
         "agentDefault": "Agent default",
         "effortDefault": "Default",
-        "savedModel": "Model from Settings: {{value0}}",
         "chatsOnly": "Applies to chats only",
         "terminalsOnly": "Applies to terminals only",
-        "extraArgs": "Extra CLI arguments",
-        "launchOptions": "Model and permissions",
-        "savedLaunchOptions": "Saved options: {{value0}}. Older servers use their own permission settings."
+        "launchOptions": "Model and permissions"
       }
     },
     "ssh": {
@@ -4084,10 +4081,6 @@
         "serverSshUpdateRequired": "Update the server to see ports on its SSH hosts.",
         "hostMismatch": "The server scanned a different host than this workspace runs on."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
@@ -6122,16 +6115,6 @@
         "dialog": {
           "f26c4baeda": "Close",
           "minimize": "Minimize"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "No projects match your search.",
-              "bfd8ce21c6": "All projects",
-              "a58a0cd100": "Search projects...",
-              "65a3dae41d": "No projects"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "Close"
@@ -10935,7 +10918,7 @@
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
           "workerAutoReleaseTitle": "Auto-close finished workers",
-          "workerAutoReleaseDescription": "Closes a worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes.",
+          "workerAutoReleaseDescription": "Orca closes an orchestration worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes.",
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
@@ -23633,15 +23616,6 @@
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal"
       },
-      "modelDescriptions": {
-        "grok_4_7": "xAI's latest frontier model",
-        "grok_4_6": "xAI's previous frontier model",
-        "grok_4_5": "An earlier xAI frontier model",
-        "fable": "Most capable for the hardest, longest-running tasks",
-        "opus": "Best for everyday, complex tasks",
-        "sonnet": "Efficient for routine tasks",
-        "haiku": "Fastest for quick answers"
-      },
       "transcript": {
         "imageFallback": "Image"
       },
@@ -25954,13 +25928,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
         "bannerRunning": "Closes {{minutes}} min after finishing",
         "bannerFinished": "Finished · closes in {{countdown}}",
+        "bannerFinishedShort": "Closes in {{countdown}}",
         "bannerFinishedStatus": "Worker finished · closes soon",
         "boundRunning": "Closes with {{worker}}",
-        "boundFinished": "{{worker}} finished · Closes in {{countdown}}",
+        "boundFinished": "{{worker}} finished · closes in {{countdown}}",
+        "boundFinishedShort": "{{worker}} · closes in {{countdown}}",
         "boundFallbackName": "its worker"
       }
     },
@@ -33960,7 +33937,8 @@
     "disk": {
       "title": "Your disk is almost full",
       "descriptionWithFreeSpace": "Your disk has {{size}} left. Delete workspaces you no longer need to free up space.",
-      "reviewWorkspaces": "Review workspaces"
+      "turnOnAutoCleanup": "Turn on auto-cleanup",
+      "reviewAutoCleanup": "Review auto-cleanup"
     },
     "dontShowAgain": "Don't show again",
     "orcaChatHistory": {
@@ -34120,6 +34098,12 @@
     }
   },
   "workspaceCleanup": {
+    "setup": {
+      "matchesChanged": "Matching workspaces changed. Review the updated list and apply again.",
+      "nothingDeleted": "Nothing will be deleted now",
+      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>.",
+      "title": "Automatic workspace cleanup"
+    },
     "removal": {
       "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"

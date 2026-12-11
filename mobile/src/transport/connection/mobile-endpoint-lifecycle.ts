@@ -188,6 +188,8 @@ function createSupervisor(
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
     randomBytes: ExpoCrypto.getRandomBytes,

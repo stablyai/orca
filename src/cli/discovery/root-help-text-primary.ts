@@ -207,8 +207,6 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  orchestration worker-release Release a settled worker's terminal after archiving its output",
   '  orchestration worker-keep-open Keep a worker open after it finishes',
   '  orchestration worker-list Report worker terminal resource accounting',
-  '  orchestration coordinator-start Retired: load the current orchestration skill',
-  '  orchestration coordinator-stop Retired: load the current orchestration skill',
   '  orchestration gate-create Create a decision gate blocking a task',
   '  orchestration gate-resolve Resolve a pending decision gate',
   '  orchestration gate-list   List decision gates',
