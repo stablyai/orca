@@ -51,6 +51,11 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     return this.initialization
   }
 
+  /** A raw control request the SDK's query has no method for (`mcp_call`, mod surface requests). */
+  request(request: ControlRequest): Promise<ControlAnswer> {
+    return this.sendControl(request)
+  }
+
   async supportedModels(): ReturnType<Query['supportedModels']> {
     return (await this.initialization).models
   }
@@ -121,6 +126,17 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     await this.sendControl({ subtype: 'mcp_toggle', serverName, enabled })
   }
 
+  async readMcpResource(serverName: string, uri: string): ReturnType<Query['readMcpResource']> {
+    const contents = responseField(
+      await this.sendControl({ subtype: 'mcp_read_resource', serverName, uri }),
+      'contents'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own reply, returned as the SDK returns it.
+    return { contents: Array.isArray(contents) ? contents : [] } as Awaited<
+      ReturnType<Query['readMcpResource']>
+    >
+  }
+
   async mcpAuthenticate(serverName: string, redirectUri?: string): Promise<unknown> {
     return (await this.sendControl({ subtype: 'mcp_authenticate', serverName, redirectUri }))
       .response
@@ -147,11 +163,6 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
   async cancelAsyncMessage(uuid: string): Promise<unknown> {
     const answer = await this.sendControl({ subtype: 'cancel_async_message', message_uuid: uuid })
     return responseField(answer, 'cancelled')
-  }
-
-  /** Any other request, as the SDK query's own `request` writes it (mod surface requests). */
-  request(request: ControlRequest): Promise<ControlAnswer> {
-    return this.sendControl(request)
   }
 }
 

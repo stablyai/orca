@@ -1,8 +1,9 @@
 import { wslNotRunningRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 
-// Per worktree, the stopped WSL distro that refused its last status read (STA-25107).
+// Per worktree, the stopped WSL distro that refused its last read of one kind (STA-25107).
 type WorktreeReads = {
   // The distro this worktree lives on, if a `\\wsl.localhost` path; a signal for it mid-read matters.
   pathDistro: string | null
@@ -14,109 +15,129 @@ type WorktreeReads = {
   replayUnlessAnswered: boolean
 }
 
-const worktrees = new Map<string, WorktreeReads>()
-const ranListeners = new Map<string, Set<() => void>>()
+export type WslReadRefusals = {
+  /** Runs one read for `worktreeId`, noting whether a stopped WSL distro refused it. */
+  track: <T>(worktreeId: string, worktreePath: string, read: () => Promise<T>) => Promise<T>
+  /** Whether `distro`'s running signal re-reads this worktree now; mid-read it waits. */
+  hear: (worktreeId: string, distro: string) => boolean
+  /** Watches one worktree for refusals; hears a mid-read signal's replay. Returns a stop. */
+  watch: (worktreeId: string, listener: () => void) => () => void
+  trackedCountForTests: () => number
+  resetForTests: () => void
+}
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
 
-function settle(worktreeId: string, entry: WorktreeReads, error: unknown): void {
-  entry.reads -= 1
-  // An aborted read got no answer: what last refused this worktree still stands.
-  if (!isAbort(error)) {
-    entry.refused = wslNotRunningRefusalDistro(error)
-  }
-  const replay =
-    error !== null &&
-    (entry.replayUnlessAnswered ||
-      (entry.refused !== null && entry.ranDuringRead.has(entry.refused)))
-  const listeners = ranListeners.get(worktreeId)
-  if (entry.reads === 0) {
-    entry.ranDuringRead = new Set()
-    entry.replayUnlessAnswered = false
-    // Only refused worktrees an observer still watches stay tracked; nothing else re-reads.
-    if (entry.refused === null || !listeners) {
-      worktrees.delete(worktreeId)
+/** One tracker per read kind, so one kind answering never clears another kind's refusal. */
+export function createWslReadRefusals(): WslReadRefusals {
+  const worktrees = new Map<string, WorktreeReads>()
+  const ranListeners = new Map<string, Set<() => void>>()
+
+  function settle(worktreeId: string, entry: WorktreeReads, error: unknown): void {
+    entry.reads -= 1
+    // An aborted read got no answer: what last refused this worktree still stands.
+    if (!isAbort(error)) {
+      entry.refused = wslNotRunningRefusalDistro(error)
+    }
+    const replay =
+      error !== null &&
+      (entry.replayUnlessAnswered ||
+        (entry.refused !== null && entry.ranDuringRead.has(entry.refused)))
+    const listeners = ranListeners.get(worktreeId)
+    if (entry.reads === 0) {
+      entry.ranDuringRead = new Set()
+      entry.replayUnlessAnswered = false
+      // Only refused worktrees an observer still watches stay tracked; nothing else re-reads.
+      if (entry.refused === null || !listeners) {
+        worktrees.delete(worktreeId)
+      }
+    }
+    if (replay) {
+      listeners?.forEach((listener) => listener())
     }
   }
-  if (replay) {
-    listeners?.forEach((listener) => listener())
+
+  return {
+    track: async (worktreeId, worktreePath, read) => {
+      const entry = worktrees.get(worktreeId) ?? {
+        pathDistro: null,
+        reads: 0,
+        refused: null,
+        ranDuringRead: new Set(),
+        replayUnlessAnswered: false
+      }
+      entry.pathDistro = parseWslUncPath(worktreePath)?.distro.toLowerCase() ?? null
+      entry.reads += 1
+      worktrees.set(worktreeId, entry)
+      try {
+        const result = await read()
+        settle(worktreeId, entry, null)
+        return result
+      } catch (error) {
+        settle(worktreeId, entry, error)
+        throw error
+      }
+    },
+    hear: (worktreeId, distro) => {
+      const entry = worktrees.get(worktreeId)
+      if (entry && entry.reads > 0) {
+        entry.ranDuringRead.add(distro)
+        entry.replayUnlessAnswered ||= distro === entry.pathDistro || distro === entry.refused
+        return false
+      }
+      return entry?.refused === distro
+    },
+    watch: (worktreeId, listener) => {
+      const listeners = ranListeners.get(worktreeId) ?? new Set()
+      listeners.add(listener)
+      ranListeners.set(worktreeId, listeners)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0 && ranListeners.get(worktreeId) === listeners) {
+          ranListeners.delete(worktreeId)
+          // Removed or no longer observed: its refusal has no one left to re-read.
+          if (!worktrees.get(worktreeId)?.reads) {
+            worktrees.delete(worktreeId)
+          }
+        }
+      }
+    },
+    trackedCountForTests: () => worktrees.size,
+    resetForTests: () => {
+      worktrees.clear()
+      ranListeners.clear()
+    }
   }
 }
 
-/** Runs one status read for `worktreeId`, noting whether a stopped WSL distro refused it. */
-export async function trackWslStatusRead<T>(
-  worktreeId: string,
-  worktreePath: string,
-  read: () => Promise<T>
-): Promise<T> {
-  const entry = worktrees.get(worktreeId) ?? {
-    pathDistro: null,
-    reads: 0,
-    refused: null,
-    ranDuringRead: new Set(),
-    replayUnlessAnswered: false
-  }
-  entry.pathDistro = parseWslUncPath(worktreePath)?.distro.toLowerCase() ?? null
-  entry.reads += 1
-  worktrees.set(worktreeId, entry)
-  try {
-    const result = await read()
-    settle(worktreeId, entry, null)
-    return result
-  } catch (error) {
-    settle(worktreeId, entry, error)
-    throw error
-  }
+export const wslStatusRefusals = createWslReadRefusals()
+export const wslBranchCompareRefusals = createWslReadRefusals()
+
+// Only main's own gate refuses a local read, and only main's running signal reaches this window.
+function tracksLocally(context: { target: { kind: string }; worktreeId?: string | null }): boolean {
+  return !!context.worktreeId && context.target.kind === 'local'
 }
 
 /** A status read noted per worktree, so a distro's start re-reads only the statuses it refused. */
 export function getRuntimeGitStatusNotingWslRefusal(
   ...args: Parameters<typeof getRuntimeGitStatus>
 ): ReturnType<typeof getRuntimeGitStatus> {
-  const { target, worktreeId, worktreePath } = args[0]
-  // Only main's own gate refuses a local read, and only main's running signal reaches this window.
-  return worktreeId && target.kind === 'local'
-    ? trackWslStatusRead(worktreeId, worktreePath, () => getRuntimeGitStatus(...args))
+  const { worktreeId, worktreePath } = args[0]
+  return worktreeId && tracksLocally(args[0])
+    ? wslStatusRefusals.track(worktreeId, worktreePath, () => getRuntimeGitStatus(...args))
     : getRuntimeGitStatus(...args)
 }
 
-/** Whether `distro`'s running signal re-reads this worktree's status now; mid-read it waits. */
-export function hearWslDistroRunning(worktreeId: string, distro: string): boolean {
-  const entry = worktrees.get(worktreeId)
-  if (entry && entry.reads > 0) {
-    entry.ranDuringRead.add(distro)
-    entry.replayUnlessAnswered ||= distro === entry.pathDistro || distro === entry.refused
-    return false
-  }
-  return entry?.refused === distro
-}
-
-/** Watches one worktree's status for WSL refusals; hears a mid-read signal's replay. Returns a stop. */
-export function watchWslStatusRefusals(worktreeId: string, listener: () => void): () => void {
-  const listeners = ranListeners.get(worktreeId) ?? new Set()
-  listeners.add(listener)
-  ranListeners.set(worktreeId, listeners)
-  return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0 && ranListeners.get(worktreeId) === listeners) {
-      ranListeners.delete(worktreeId)
-      // Removed or no longer observed: its refusal has no one left to re-read.
-      if (!worktrees.get(worktreeId)?.reads) {
-        worktrees.delete(worktreeId)
-      }
-    }
-  }
-}
-
-/** For tests: how many worktrees hold a refusal record. */
-export function trackedWslStatusRefusalCountForTests(): number {
-  return worktrees.size
-}
-
-/** For tests: forget every tracked read. */
-export function resetWslStatusRefusalsForTests(): void {
-  worktrees.clear()
-  ranListeners.clear()
+/** A branch compare noted per worktree, so a distro's start re-reads only the compares it refused. */
+export function getRuntimeGitBranchCompareNotingWslRefusal(
+  ...args: Parameters<typeof getRuntimeGitBranchCompare>
+): ReturnType<typeof getRuntimeGitBranchCompare> {
+  const { worktreeId, worktreePath } = args[0]
+  return worktreeId && tracksLocally(args[0])
+    ? wslBranchCompareRefusals.track(worktreeId, worktreePath, () =>
+        getRuntimeGitBranchCompare(...args)
+      )
+    : getRuntimeGitBranchCompare(...args)
 }

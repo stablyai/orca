@@ -8,6 +8,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import * as appControls from './claude-agent-sdk-mcp-app-controls'
 import { claudeUiRequest, type ClaudeUiControls } from './claude-ui-control-request'
 
 export class ClaudeControlRequestError extends Error {
@@ -141,7 +142,7 @@ export type ClaudeMcpAuthentication = {
   callbackExpected?: boolean
 }
 
-export type ClaudeMcpControls = {
+export type ClaudeMcpControls = appControls.ClaudeMcpAppControls & {
   status: () => Promise<McpServerStatus[]>
   /** Waits for the server to connect. */
   reconnect: (name: string) => Promise<void>
@@ -188,14 +189,11 @@ function claudeQueryMcpCallbackSubmitter(
 const missingClaudeControl = (subtype: string): Promise<never> =>
   Promise.reject(new ClaudeControlRequestError(subtype, `this SDK exposes no ${subtype} request`))
 
-type RunControl = <T>(
-  subtype: string,
-  invoke: (query: ClaudeControlQuery) => Promise<T>,
-  timeoutMs?: number | null
-) => Promise<T>
+type RunControl = appControls.RunControl
 
 function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   return {
+    ...appControls.createClaudeMcpAppControls(run, missingClaudeControl),
     status: () => run('mcp_status', (query) => query.mcpServerStatus(), 15_000),
     reconnect: (name) => run('mcp_reconnect', (query) => query.reconnectMcpServer(name), 30_000),
     toggle: (name, enabled) =>
@@ -273,7 +271,7 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
   }
   return {
     mcp: createClaudeMcpControls(run),
-    uiRequest: claudeUiRequest(run),
+    uiRequest: claudeUiRequest(run, missingClaudeControl),
     interrupt: (options) =>
       run(
         'interrupt',
