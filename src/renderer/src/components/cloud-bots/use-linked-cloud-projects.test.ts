@@ -22,7 +22,7 @@ function project(id: string, cloudId?: string): Pick<Project, 'id' | 'cloudTarge
 function env(
   environmentId: string,
   patch: { hasSecrets?: boolean; activeBuildId?: string | null } = {}
-) {
+): RepoOptionEnvironment {
   return {
     environmentId,
     name: environmentId,
