@@ -9,6 +9,7 @@ export type FakeLarkAppConfig = {
   activateStatus?: number
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
+  recalledMessageIds?: string[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
 
@@ -150,6 +151,10 @@ export function handleFakeLarkHttp(
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
     const data = readFakeRecord(body)
+    if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
+      sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
+      return
+    }
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
       sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
       return
