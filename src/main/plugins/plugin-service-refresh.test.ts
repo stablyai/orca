@@ -468,6 +468,20 @@ describe('PluginService failed content-pack pass', () => {
     }
   })
 
+  it('rejects with the content-pack error even when a change listener throws', async () => {
+    const { service } = await createApprovedService()
+    service.onChanged(() => {
+      throw new Error('listener boom')
+    })
+    const boom = new Error('reconcile boom')
+    vi.spyOn(service.contentPacks, 'reconcile').mockRejectedValueOnce(boom)
+    try {
+      await expect(service.reconcileActivationState()).rejects.toBe(boom)
+    } finally {
+      await service.dispose()
+    }
+  })
+
   it.each(triggers)(
     'keeps a lazy worker stopped while failed and restarts it on the next event after %s()',
     async (trigger) => {

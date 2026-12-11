@@ -53,10 +53,14 @@ export class PluginReconciledRevisions {
       )
     } catch (error) {
       this.revisions.clear()
-      // Why: a failed pass leaves no plugin active, so stop every worker to match. Cleanup must
-      // not mask the original error.
+      // Why: a failed pass leaves no plugin active, so stop every worker to match. Neither cleanup
+      // nor a throwing listener may mask the original error.
       await this.onFailedPass.stopWorkers().catch(() => undefined)
-      this.onFailedPass.notifyChanged()
+      try {
+        this.onFailedPass.notifyChanged()
+      } catch {
+        // The content-pack error below is the one callers need.
+      }
       throw error
     }
     const next = new Map<string, string>()
