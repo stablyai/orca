@@ -103,10 +103,11 @@ function SortableAccountRow({
       {render(
         <span
           className={cn(
-            'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground',
+            'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none',
+            // Hidden until its row is hovered or keyboard-focused; pointer-events follow so the invisible handle cannot be clicked.
             !isDragging &&
               !menuOpen &&
-              'opacity-60 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
+              'pointer-events-none opacity-0 group-hover/account-row:pointer-events-auto group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:pointer-events-auto group-has-[:focus-visible]/account-row:opacity-100'
           )}
         >
           <DropdownMenu open={menuOpen} onOpenChange={(open) => setMenuOpen(open && !saving)}>
@@ -116,7 +117,7 @@ function SortableAccountRow({
                 type="button"
                 variant="ghost-inset"
                 size="icon-xs"
-                className="size-6 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
+                className="h-6 w-3 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
                 aria-disabled={saving || undefined}
                 aria-label={t('accounts.order.handle', 'Reorder {{account}}', { account: label })}
                 onPointerDown={(event) => {
