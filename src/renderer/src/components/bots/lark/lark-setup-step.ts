@@ -27,13 +27,6 @@ export type LarkSetupStep =
       pairingCode?: string
       error: string | null
     }
-  | {
-      kind: 'pairing'
-      region: LarkRegion
-      app: ConnectorLarkAppStatus
-      pairingCode: string
-      error: string | null
-    }
 
 export type LarkSetupEvent =
   | { type: 'pick_region'; region: LarkRegion }
@@ -43,7 +36,6 @@ export type LarkSetupEvent =
   | { type: 'qr_failed'; error: string }
   | { type: 'connected'; app: ConnectorLarkAppStatus }
   | { type: 'pending_admin'; app: ConnectorLarkAppStatus }
-  | { type: 'pairing_needed'; app: ConnectorLarkAppStatus; pairingCode: string }
   | {
       type: 'manual_connected'
       app: ConnectorLarkAppStatus
@@ -101,14 +93,6 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
       return { kind: 'connected', region: event.app.region, app: event.app, error: null }
     case 'pending_admin':
       return { kind: 'pending-admin', region: event.app.region, app: event.app, error: null }
-    case 'pairing_needed':
-      return {
-        kind: 'pairing',
-        region: event.app.region,
-        app: event.app,
-        pairingCode: event.pairingCode,
-        error: null
-      }
     case 'manual_connected':
       return {
         kind: 'manual-finish',
