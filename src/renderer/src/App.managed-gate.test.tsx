@@ -94,8 +94,7 @@ vi.mock('./app-shell/chrome/use-app-chrome-layout', () => ({
   useAppChromeLayout: () => ({
     activeView: 'workspace',
     creationLayoutActive: false,
-    workspaceChromeActive: true,
-    collapsedSidebarHeaderWidth: 64
+    workspaceChromeActive: true
   })
 }))
 vi.mock('./app-shell/storage/use-app-session-persistence', () => ({

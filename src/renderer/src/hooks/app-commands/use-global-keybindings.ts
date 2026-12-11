@@ -228,22 +228,28 @@ export function useGlobalKeybindings(args: {
         }
       }
 
-      const handlers = createAppCommandHandlers(state, input, context)
+      let handlers: ReturnType<typeof createAppCommandHandlers> | null = null
+      const getHandlers = () => {
+        if (handlers === null) {
+          handlers = createAppCommandHandlers(state, input, context)
+        }
+        return handlers
+      }
       if (
         matchAppShortcut('sidebar.childWorkspaces.toggle') &&
-        handlers.get('sidebar.childWorkspaces.toggle')?.()
+        getHandlers().get('sidebar.childWorkspaces.toggle')?.()
       ) {
         return
       }
       if (
         input.key !== 'Dead' &&
         matchAppShortcut('view.plugins') &&
-        handlers.get('view.plugins')?.()
+        getHandlers().get('view.plugins')?.()
       ) {
         return
       }
       for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
-        if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
+        if (matchAppShortcut(actionId) && getHandlers().get(actionId)?.()) {
           return
         }
       }
