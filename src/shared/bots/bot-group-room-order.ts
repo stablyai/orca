@@ -40,7 +40,12 @@ export function botGroupRoomTimeline(
   if (!replies.length) {
     return ordered
   }
-  const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply]))
+  const reported = new Set(messages.map(({ reportOperationId }) => reportOperationId))
+  const posted = new Map(
+    replies.flatMap((reply) =>
+      reported.has(reply.turn.operationId) ? [] : [[reply.turn.operationId, reply]]
+    )
+  )
   const loaded = new Set(messages.map(({ sequence }) => sequence))
   for (const message of messages) {
     for (const turn of message.turns) {

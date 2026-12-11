@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import {
   botGroupRoomMembers,
   type BotGroup,
+  type BotGroupAutoRoutingConfig,
   type BotGroupCreate,
   type BotGroupMember,
   type BotGroupUpdate
@@ -15,8 +16,17 @@ import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
-import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { publishMembershipRevocation, withFormerSessions } from './bot-group-membership-revocation'
 import { removeBotGroupHome } from './bot-home-workspace'
+
+function validateAutoRouting(config: BotGroupAutoRoutingConfig | undefined, bots: readonly Bot[]) {
+  if (
+    (config?.topicClassification || config?.recipientSelection) &&
+    !bots.some((bot) => bot.id === config.routerBotId && !bot.paused)
+  ) {
+    throw new Error('Choose an available local room member as the router.')
+  }
+}
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -41,6 +51,7 @@ export async function createBotGroup(
   input: z.infer<typeof BotGroupCreate>
 ): Promise<BotGroup> {
   const bots = requireGroupBots(groups, input.botIds)
+  validateAutoRouting(input.autoRouting, bots)
   const remoteMembers = await remote.resolveNewGroupRemoteMembers(groups, bots, input)
   const id = randomUUID()
   const members = await startMembers(groups, bots)
@@ -56,6 +67,7 @@ export async function createBotGroup(
       members,
       ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
       replyMode: { kind: 'bot', botId: bots[0].id },
+      ...(input.autoRouting ? { autoRouting: input.autoRouting } : {}),
       createdAt: Date.now()
     }
     groups.store.put(group)
@@ -83,6 +95,10 @@ export async function updateBotGroup(
     }
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)
+    const savedRouter = previous.autoRouting?.routerBotId
+    if (input.autoRouting || (input.botIds && savedRouter && !botIds.includes(savedRouter))) {
+      validateAutoRouting(input.autoRouting ?? previous.autoRouting, bots)
+    }
     const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
     const joiningBots = bots.filter(
       (bot) => !previous.members.some((member) => member.botId === bot.id)
@@ -113,6 +129,7 @@ export async function updateBotGroup(
       }
       return await retireMembers(groups, {
         ...previous,
+        ...(input.autoRouting ? { autoRouting: input.autoRouting } : {}),
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
@@ -266,30 +283,6 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
   await closeSessions(groups, leaving)
   groups.changed()
   return group
-}
-
-/** Each room remembers the sessions that left it, so its Session History rows still open it. */
-function withFormerSessions(previous: BotGroup, next: BotGroup): BotGroup {
-  type Room = Pick<BotGroup, 'members' | 'formerSessionIds'>
-  const remember = <T extends Room>(room: T, before: Room | undefined): T => {
-    const left = (before?.members ?? [])
-      .map((member) => member.sessionId)
-      .filter((sessionId) => !room.members.some((member) => member.sessionId === sessionId))
-    return left.length === 0
-      ? room
-      : { ...room, formerSessionIds: [...(room.formerSessionIds ?? []), ...left] }
-  }
-  return {
-    ...remember(next, previous),
-    ...(next.threads && {
-      threads: next.threads.map((thread) =>
-        remember(
-          thread,
-          previous.threads?.find((entry) => entry.id === thread.id)
-        )
-      )
-    })
-  }
 }
 
 /** One background native session per bot; if any fails to start, the others close. */

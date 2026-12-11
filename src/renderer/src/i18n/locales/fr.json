@@ -32548,7 +32548,12 @@
       "notStarted": "Non démarré",
       "renameThreadNeedsHostUpdate": "Mettez à jour Orca sur {{host}} pour renommer les fils.",
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
-      "pickLocalBot": "Choisissez un bot sur cet ordinateur"
+      "pickLocalBot": "Choisissez un bot sur cet ordinateur",
+      "thread": {
+        "replyCount_one": "{{count}} réponse",
+        "replyCount_other": "{{count}} réponses",
+        "replyCount_many": "{{count}} réponses"
+      }
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",

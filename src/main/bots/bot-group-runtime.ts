@@ -4,6 +4,7 @@ import type {
   BotGroup,
   BotGroupCreate,
   BotGroupRenameThread,
+  BotGroupReparent,
   BotGroupSend,
   BotGroupUpdate
 } from '../../shared/bots/bot-group'
@@ -27,15 +28,16 @@ import {
 import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
-  resumePendingGroupDeliveries,
-  sendBotGroupMessage,
-  type SendBotGroupMessageOptions
+  resumePendingGroupDeliveries
 } from './bot-group-delivery'
+import { sendBotGroupMessage, type SendBotGroupMessageOptions } from './bot-group-send'
+import { routeBotGroupMessage } from './bot-group-routing'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
+import { reparentBotGroupMessage } from './bot-group-display-placement'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
   assertGroupPeerScope,
@@ -52,6 +54,8 @@ import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
+import { BotGroupRoutingStore } from '../runtime/orchestration/db/bot-groups/bot-group-routing-db'
+import { isBotGroupRouterSession } from './bot-look-around-policy'
 
 const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
@@ -147,7 +151,7 @@ export function assertBotGroupQueuedMessageAllowed(
   sessionId: string,
   messageId: string
 ): void {
-  if (isBotGroupMemberSession(sessionId)) {
+  if (isBotGroupMemberSession(sessionId) || isBotGroupRouterSession(sessionId)) {
     runtimeBotGroups(runtime).assertQueuedMessageAllowed(sessionId, messageId)
   }
 }
@@ -204,6 +208,18 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
 /** One host's group rooms: the store plus the per-room queue and in-flight deliveries. */
 export class BotGroupRuntime {
   readonly store: BotGroupStore
+  readonly routing: BotGroupRoutingStore
+  readonly activeRoutes = new Set<string>()
+  readonly activeRouterTurns = new Map<
+    string,
+    {
+      sessionId: string
+      groupId: string
+      threadId: string | undefined
+      botId: string
+      controller: AbortController
+    }
+  >()
   private readonly homeFolderIdSet = new Set<string>()
   private homeFolderIdSnapshot: readonly string[] = []
   /** Serializes membership, send and stop per room. */
@@ -217,8 +233,14 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    this.store = new BotGroupStore(runtime.getOrchestrationDb())
+    this.database = runtime.getOrchestrationDb()
+    this.store = new BotGroupStore(this.database)
+    this.routing = new BotGroupRoutingStore(this.database)
   }
+
+  private readonly database: ReturnType<OrcaRuntimeService['getOrchestrationDb']>
+
+  ownsDatabase = () => this.runtime.getOrchestrationDb() === this.database
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
@@ -256,6 +278,7 @@ export class BotGroupRuntime {
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
+  reparent = (input: z.infer<typeof BotGroupReparent>) => reparentBotGroupMessage(this, input)
   newThread = (groupId: string) =>
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
@@ -274,7 +297,12 @@ export class BotGroupRuntime {
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
-  resumePending = () => resumePendingGroupDeliveries(this)
+  resumePending = () => {
+    resumePendingGroupDeliveries(this)
+    for (const id of this.routing.unsettled()) {
+      routeBotGroupMessage(this, id)
+    }
+  }
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
   peerScope = (

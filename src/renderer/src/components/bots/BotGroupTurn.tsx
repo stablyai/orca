@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useMemo, type ReactNode } from 'react'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
@@ -55,6 +55,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   turn,
   line,
   detached,
+  allowQuietWake,
   session,
   onStop,
   onReply,
@@ -63,7 +64,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   roomLinks,
   roomRows,
   tabId,
-  isVisible
+  isVisible,
+  threadRail,
+  beforeBody
 }: {
   /** The group's host, which runs its members. */
   hostId: ExecutionHostId
@@ -72,6 +75,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   turn: Turn
   line?: BotGroupMessage
   detached?: true
+  allowQuietWake?: boolean
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -83,6 +87,10 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
+  /** Optional Reddit-style left threadline rail aligned beneath this turn's avatar. */
+  threadRail?: ReactNode
+  /** Optional inline metadata shown at the top of the indented body column. */
+  beforeBody?: ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -112,7 +120,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const canHide = Boolean(line || detached)
+  const canHide = Boolean(line || detached || allowQuietWake)
   const quiet = useMemo(
     () => canHide && isQuietBotGroupWake(turn, items, detached),
     [canHide, turn, items, detached]
@@ -311,7 +319,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         <section
           data-group-turn={turn.operationId}
           data-group-bot={turn.botId}
-          className="space-y-4"
+          className={threadRail !== undefined ? 'space-y-0' : 'space-y-4'}
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           <NativeChatWorkingStatus
@@ -350,19 +358,43 @@ export const BotGroupTurn = memo(function BotGroupTurn({
               </>
             }
           />
-          {rejection ? (
-            <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
-              {rejection}
-            </p>
-          ) : null}
-          {noReplyLabel ? (
-            <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
-          ) : null}
-          {scope.bar}
-          {scope.lead}
-          <NativeChatBotAnswerContext value>
-            <NativeChatTranscriptRowStack slots={rows} context={context} />
-          </NativeChatBotAnswerContext>
+          {threadRail !== undefined ? (
+            <div className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2">
+              <div className="relative">{threadRail}</div>
+              <div className="min-w-0 space-y-3 pt-1.5 pb-0.5">
+                {beforeBody}
+                {rejection ? (
+                  <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
+                    {rejection}
+                  </p>
+                ) : null}
+                {noReplyLabel ? (
+                  <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
+                ) : null}
+                {scope.bar}
+                {scope.lead}
+                <NativeChatBotAnswerContext value>
+                  <NativeChatTranscriptRowStack slots={rows} context={context} />
+                </NativeChatBotAnswerContext>
+              </div>
+            </div>
+          ) : (
+            <>
+              {rejection ? (
+                <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
+                  {rejection}
+                </p>
+              ) : null}
+              {noReplyLabel ? (
+                <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
+              ) : null}
+              {scope.bar}
+              {scope.lead}
+              <NativeChatBotAnswerContext value>
+                <NativeChatTranscriptRowStack slots={rows} context={context} />
+              </NativeChatBotAnswerContext>
+            </>
+          )}
         </section>
       </NativeChatLinkProviders>
     </BotGroupTranscriptOwner>

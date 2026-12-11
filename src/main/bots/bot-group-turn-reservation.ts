@@ -19,14 +19,15 @@ export async function reserveGroupTurns(
   bots: readonly Bot[],
   botIds: readonly string[],
   /** A turn's own operation id, such as an automation run's derived message id. */
-  operationIdOf: (botId: string) => string | undefined = () => undefined
+  operationIdOf: (botId: string) => string | undefined = () => undefined,
+  beforeSequence?: number
 ): Promise<{
   turns: BotGroupTurn[]
   contexts: Map<string, string>
   history: BotGroupMessage[]
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
 }> {
-  const page = groups.store.roomMessages(group.id, threadId, 40)
+  const page = groups.store.roomMessages(group.id, threadId, 40, beforeSequence)
   const completed = await completedGroupReplies(groups, page)
   // Remote answers are merged after that read, so one that arrived during it is in this context.
   const history = collectRemoteAnswers(groups, page)

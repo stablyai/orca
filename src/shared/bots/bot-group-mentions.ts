@@ -1,8 +1,11 @@
 import type { Bot } from '../bot-types'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
-import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { BotFailureError } from './bot-failure-copy'
+
+import { blankBotGroupMentionText, blankBotGroupQuotedHistory } from './bot-group-mention-masking'
+
+export { blankBotGroupReplyReferences } from './bot-group-mention-masking'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
@@ -24,23 +27,6 @@ const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 const LEADING_GAP = /^[\s,:!?]*$/u
 // A member's reply addresses `@Name` wherever the name is not run into more word characters.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
-const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
-// A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
-const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
-// Code and quoted prose is data, never an address; blanked to keep every offset in place.
-const UNADDRESSED_PROSE =
-  /```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"/gmu
-// A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
-// so a stray quote before it never pairs with its opening quote.
-const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
-// A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
-// closing quote or backtick.
-const withFileReferences = (unaddressed: RegExp) =>
-  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
-const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
-const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
-const blank = (span: string) => ' '.repeat(span.length)
-
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
 export function botGroupMentions(
@@ -125,10 +111,10 @@ function roomMentions(
   group: RoomRoster,
   bots: readonly Named[],
   nameEnd?: RegExp,
-  unaddressed = UNADDRESSED_TEXT
+  reply = false
 ): BotGroupMention[] {
   return botGroupMentions(
-    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
+    blankBotGroupMentionText(text, reply),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -145,12 +131,12 @@ export function botGroupReplyMentions(
   bots: readonly Named[],
   speakerId: string
 ): { id: string; start: number }[] {
-  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, blank)
+  const unquoted = blankBotGroupQuotedHistory(prose)
   const named = new Map<string, number>()
   // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, UNADDRESSED_REPLY)) {
+  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, true)) {
     const [id] = mention.ids
     if (
       mention.match === 'member' &&
@@ -180,23 +166,76 @@ const unique = (mentions: readonly BotGroupMention[]) => [
   ...new Set(mentions.flatMap((mention) => mention.ids))
 ]
 
-/** `draft` prefixed to address `botId` by its current name; unchanged once it left the room, so an
- *  old turn's reply never reaches whoever now holds its historical name. */
+export type BotGroupReplyDraftResult = { draft: string; automaticPrefix: string | null }
+
+/** Strips an unedited automatic `@Bot ` prefix from the start of `draft`; returns `null` once the
+ *  user has edited, moved, or extended that mention into a longer member name. */
+export function stripUneditedBotGroupReplyPrefix(
+  draft: string,
+  automaticPrefix: string | null | undefined,
+  group: Room,
+  bots: readonly Named[]
+): string | null {
+  if (!automaticPrefix || !draft.startsWith(automaticPrefix)) {
+    return null
+  }
+  const first = roomMentions(draft, group, bots)[0]
+  return first && first.start === 0 && first.end > automaticPrefix.trimEnd().length
+    ? null
+    : draft.slice(automaticPrefix.length)
+}
+
+/** Applies or replaces an automatic `@Bot ` reply prefix while preserving user-authored text and mentions. */
+export function botGroupReplyDraftWithPrefix(
+  botId: string,
+  draft: string,
+  group: Room,
+  bots: readonly Named[],
+  previousAutomaticPrefix?: string | null
+): BotGroupReplyDraftResult {
+  const bot = group.members.some((member) => member.botId === botId)
+    ? bots.find((candidate) => candidate.id === botId)
+    : undefined
+  const stripped = stripUneditedBotGroupReplyPrefix(draft, previousAutomaticPrefix, group, bots)
+  const baseDraft = stripped ?? draft
+  if (!bot) {
+    return { draft: baseDraft, automaticPrefix: null }
+  }
+  const audience = botGroupDraftAudience(baseDraft, group, bots)
+  if (
+    audience !== 'invalid' &&
+    audience.addressed &&
+    (stripped === null || audience.ids.includes(bot.id))
+  ) {
+    return { draft: baseDraft, automaticPrefix: null }
+  }
+  const prefix = `@${bot.name} `
+  return { draft: `${prefix}${baseDraft}`, automaticPrefix: prefix }
+}
+
+/** `draft` prefixed to address `botId` by its current name; unchanged once it left the room or when
+ *  the draft already carries an explicit mention, so an old turn's reply never reaches whoever now
+ *  holds its historical name and manual mentions are never duplicated or clobbered. */
 export function botGroupReplyDraft(
   botId: string,
   draft: string,
   group: Room,
   bots: readonly Named[]
 ): string {
-  const bot = group.members.some((member) => member.botId === botId)
-    ? bots.find((candidate) => candidate.id === botId)
-    : undefined
-  return bot ? `@${bot.name} ${draft}` : draft
+  return botGroupReplyDraftWithPrefix(botId, draft, group, bots).draft
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
 export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
+  return botGroupAudiencePlan(text, group, bots).ids
+}
+
+export function botGroupAudiencePlan(
+  text: string,
+  group: Room,
+  bots: readonly Named[]
+): { ids: string[]; addressed: boolean } {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -206,13 +245,13 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
-    return targets
+    return { ids: targets, addressed: true }
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
-  return fallback
+  return { ids: fallback, addressed: false }
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the

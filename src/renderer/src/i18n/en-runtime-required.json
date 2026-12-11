@@ -1884,6 +1884,10 @@
       "remoteShortened": "Shortened. Full answer is on {{computer}}.",
       "remoteStopped": "Stopped here",
       "remoteUnknown": "Delivery unknown",
+      "thread": {
+        "replyCount_one": "{{count}} reply",
+        "replyCount_other": "{{count}} replies"
+      },
       "unavailableBot": "Unavailable bot"
     },
     "hover": {

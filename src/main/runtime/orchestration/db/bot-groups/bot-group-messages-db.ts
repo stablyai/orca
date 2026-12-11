@@ -1,41 +1,41 @@
 import { BotGroupMessageSchema } from '../../../../../shared/bots/bot-group-schema'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
-import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
-import type { MessageRow } from '../orchestration-records'
-import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { BotGroupRoutingField, type BotGroupRoutingRecord } from './bot-group-routing-record'
+import type {
+  listBotGroupIdsWithUnreadRoomMail,
+  listBotGroupRemoteAnswerMessages
+} from './bot-group-peer-mail-db'
+
+import {
+  moveBotGroupTurnAttachments,
+  advanceBotGroupPlacementRevision
+} from './bot-group-display-placement-db'
+import { runBotGroupTransaction } from './bot-group-transaction-db'
+
+export { runBotGroupTransaction } from './bot-group-transaction-db'
 
 const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
-const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
-  .map((column) => `m.${column}`)
-  .join(', ')
-
-export function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
-  this.db.exec('SAVEPOINT bot_group_write')
-  try {
-    work()
-    this.db.exec('RELEASE bot_group_write')
-  } catch (error) {
-    this.db.exec('ROLLBACK TO bot_group_write')
-    this.db.exec('RELEASE bot_group_write')
-    throw error
-  }
-}
 
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
+type StoredMessage = BotGroupMessage & { routing?: BotGroupRoutingRecord }
 
 function messageRowFromDb(
   conn: OrchestrationDbConnection,
-  row: Record<string, unknown>
-): BotGroupMessage {
-  const message = MessageRecordSchema.parse(JSON.parse(String(row.record)))
+  row: Record<string, unknown>,
+  includeRouting = false
+): StoredMessage {
+  const raw: unknown = JSON.parse(String(row.record))
+  const message = MessageRecordSchema.parse(raw)
+  const routing = includeRouting ? BotGroupRoutingField.parse(raw).routing : undefined
   const workers = conn.db.prepare(
     'SELECT dispatch_id FROM bot_group_worker_operations WHERE operation_id = ? ORDER BY rowid'
   )
   return {
     ...message,
+    ...(routing ? { routing } : {}),
     sequence: Number(row.sequence),
     turns: message.turns.map(({ workerDispatchIds: _stored, ...turn }) => {
       const dispatchIds = workers.all(turn.operationId).map((worker) => String(worker.dispatch_id))
@@ -58,11 +58,14 @@ export function listBotGroupMessages(
   this: OrchestrationDbConnection,
   groupId: string,
   limit = 40,
-  beforeSequence = Number.MAX_SAFE_INTEGER
+  beforeSequence = Number.MAX_SAFE_INTEGER,
+  unfinishedRouting = false
 ): BotGroupMessage[] {
   return this.db
     .prepare(
-      'SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?'
+      `SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ?
+         ${unfinishedRouting ? "AND json_extract(record, '$.routing.receipt.stage') <> 'done'" : ''}
+         ORDER BY sequence DESC LIMIT ?`
     )
     .all(groupId, beforeSequence, limit)
     .toReversed()
@@ -74,26 +77,44 @@ export function listBotGroupRoomMessages(
   groupId: string,
   threadId: string | undefined,
   limit = 40,
-  beforeSequence = Number.MAX_SAFE_INTEGER
+  beforeSequence = Number.MAX_SAFE_INTEGER,
+  topicSearch?: { needles: readonly string[]; fromSequence: number }
 ): BotGroupMessage[] {
   return this.db
     .prepare(
       `SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ?
-         AND coalesce(json_extract(record, '$.threadId'), '') = ? ORDER BY sequence DESC LIMIT ?`
+         AND coalesce(json_extract(record, '$.threadId'), '') = ?
+         ${
+           topicSearch
+             ? `AND sequence >= ?
+           AND json_extract(record, '$.author.kind') = 'owner'
+           AND (json_extract(record, '$.displayPlacement.kind') = 'root'
+             OR (json_type(record, '$.displayPlacement') IS NULL AND json_type(record, '$.rootRequestId') IS NULL))
+           AND EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(json_extract(record, '$.text')), value) > 0)`
+             : ''
+         }
+         ORDER BY sequence DESC LIMIT ?`
     )
-    .all(groupId, beforeSequence, threadId ?? '', limit)
+    .all(
+      groupId,
+      beforeSequence,
+      threadId ?? '',
+      ...(topicSearch ? [topicSearch.fromSequence, JSON.stringify(topicSearch.needles)] : []),
+      limit
+    )
     .toReversed()
     .map((row) => messageRowFromDb(this, row))
 }
 
 export function getBotGroupMessage(
   this: OrchestrationDbConnection,
-  id: string
-): BotGroupMessage | null {
+  id: string,
+  includeRouting = false
+): StoredMessage | null {
   const row = this.db
     .prepare('SELECT sequence, record FROM bot_group_messages WHERE id = ?')
     .get(id)
-  return row ? messageRowFromDb(this, row) : null
+  return row ? messageRowFromDb(this, row, includeRouting) : null
 }
 
 export function getBotGroupRemoteAskMessage(
@@ -108,41 +129,25 @@ export function getBotGroupRemoteAskMessage(
 
 export function getBotGroupOperationMessage(
   this: OrchestrationDbConnection,
-  operationId: string
-): BotGroupMessage | null {
+  operationId: string,
+  includeRouting = false
+): StoredMessage | null {
   const row = this.db
     .prepare('SELECT message_id FROM bot_group_operations WHERE operation_id = ?')
     .get(operationId)
-  return row ? getBotGroupMessage.call(this, String(row.message_id)) : null
+  return row ? getBotGroupMessage.call(this, String(row.message_id), includeRouting) : null
 }
 
 export function appendBotGroupMessage(
   this: OrchestrationDbConnection,
-  message: Omit<BotGroupMessage, 'sequence'>,
+  message: Omit<StoredMessage, 'sequence'>,
   contexts = new Map<string, string>()
 ): BotGroupMessage {
   runBotGroupTransaction.call(this, () => {
     this.db
       .prepare('INSERT INTO bot_group_messages(id, group_id, record) VALUES (?, ?, ?)')
       .run(message.id, message.groupId, JSON.stringify(message))
-    for (const { requestId } of message.remoteAsks ?? []) {
-      this.db
-        .prepare(
-          'INSERT OR IGNORE INTO bot_group_remote_asks(request_id, message_id) VALUES (?, ?)'
-        )
-        .run(requestId, message.id)
-    }
-    for (const { operationId } of message.turns) {
-      linkOperation(this, operationId, message.id)
-      const context = contexts.get(operationId)
-      if (context !== undefined) {
-        this.db
-          .prepare(
-            'INSERT INTO bot_group_pending(operation_id, group_id, context) VALUES (?, ?, ?)'
-          )
-          .run(operationId, message.groupId, context)
-      }
-    }
+    reserveBotGroupDeliveries(this, message, contexts, message.routing?.operationId)
   })
   const stored = getBotGroupMessage.call(this, message.id)
   if (!stored) {
@@ -151,9 +156,41 @@ export function appendBotGroupMessage(
   return stored
 }
 
+export function reserveBotGroupDeliveries(
+  { db }: OrchestrationDbConnection,
+  message: Pick<BotGroupMessage, 'id' | 'groupId' | 'turns' | 'remoteAsks'>,
+  contexts: ReadonlyMap<string, string>,
+  routerOperationId?: string
+): void {
+  for (const { requestId } of message.remoteAsks ?? []) {
+    db.prepare(
+      'INSERT OR IGNORE INTO bot_group_remote_asks(request_id, message_id) VALUES (?, ?)'
+    ).run(requestId, message.id)
+  }
+  const operationIds = message.turns.map(({ operationId }) => operationId)
+  if (routerOperationId) {
+    operationIds.push(`route:${routerOperationId}`)
+  }
+  for (const operationId of operationIds) {
+    linkOperation({ db }, operationId, message.id)
+    const context = contexts.get(operationId)
+    if (context !== undefined) {
+      db.prepare(
+        'INSERT INTO bot_group_pending(operation_id, group_id, context) VALUES (?, ?, ?)'
+      ).run(operationId, message.groupId, context)
+    }
+  }
+}
+
 export function updateBotGroupMessage(
   this: OrchestrationDbConnection,
-  { sequence: _sequence, ...message }: BotGroupMessage
+  {
+    sequence: _sequence,
+    displayPlacement: _placement,
+    reportOperationId: _reportOperationId,
+    routing: _routing,
+    ...message
+  }: StoredMessage
 ): void {
   const turns = message.turns.map(({ workerDispatchIds: _workers, ...turn }) => turn)
   this.db
@@ -167,13 +204,15 @@ export function retargetBotGroupMessage(
   operationId: string
 ): void {
   const message = getBotGroupMessage.call(this, messageId)
-  if (!message?.turns[0]) {
+  if (!message?.turns[0] || message.turns[0].operationId === operationId) {
     return
   }
   runBotGroupTransaction.call(this, () => {
     const { error: _error, failure: _failure, ...turn } = message.turns[0]
     updateBotGroupMessage.call(this, { ...message, turns: [{ ...turn, operationId }] })
     linkOperation(this, operationId, messageId)
+    moveBotGroupTurnAttachments(this, message, turn.operationId, operationId)
+    advanceBotGroupPlacementRevision(this, message.groupId)
   })
 }
 
@@ -249,26 +288,6 @@ export function findBotGroupMailLine(
   return id ? getBotGroupMessage.call(this, id) : null
 }
 
-export function listBotGroupRemoteAnswerMessages(
-  this: OrchestrationDb,
-  address: string,
-  environmentId: string,
-  requestId: string
-): MessageRow[] {
-  // Explicit column list enables SyncDatabase statement caching across repeated ask lookups.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ALIASED_MESSAGE_COLUMNS projects every MessageRow column.
-  return this.db
-    .prepare(
-      `SELECT ${ALIASED_MESSAGE_COLUMNS} FROM messages m
-       JOIN peer_mail_messages p ON p.message_id = m.id
-       JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
-       WHERE c.role = 'home' AND c.local_party = ? AND c.environment_id = ?
-         AND m.to_handle = ? AND m.thread_id = ?
-       ORDER BY m.sequence`
-    )
-    .all(address, environmentId, address, requestId) as MessageRow[]
-}
-
 export function listUnreadBotGroupRoomMail(
   this: OrchestrationDb,
   address: string
@@ -278,18 +297,6 @@ export function listUnreadBotGroupRoomMail(
   return this.db
     .prepare('SELECT id, thread_id FROM messages WHERE to_handle = ? AND read = 0')
     .all(address) as UnreadBotGroupRoomMailRow[]
-}
-
-export function listBotGroupIdsWithUnreadRoomMail(this: OrchestrationDb): string[] {
-  const unread = this.db.prepare('SELECT 1 FROM messages WHERE to_handle = ? AND read = 0 LIMIT 1')
-  const groupIds: string[] = []
-  for (const row of this.db.prepare('SELECT id FROM bot_groups').all()) {
-    const groupId = String(row.id)
-    if (unread.get(botGroupRoomMailAddress(groupId))) {
-      groupIds.push(groupId)
-    }
-  }
-  return groupIds
 }
 
 export type BotGroupMessagesDbMethods = {

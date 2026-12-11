@@ -7,7 +7,11 @@ import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type {
+  BotGroup,
+  BotGroupDisplayPlacement,
+  BotGroupMessage
+} from '../../../../shared/bots/bot-group'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
@@ -26,6 +30,8 @@ async function sendBotGroupPost({
   threadId,
   text,
   images,
+  displayPlacement,
+  replySelectionId,
   setSending,
   onSent,
   onError
@@ -34,8 +40,10 @@ async function sendBotGroupPost({
   threadId: string | undefined
   text: string
   images: readonly string[]
+  displayPlacement?: BotGroupDisplayPlacement
+  replySelectionId: number | null
   setSending: (sending: boolean) => void
-  onSent: (message: BotGroupMessage) => void
+  onSent: (message: BotGroupMessage, replySelectionId: number | null) => void
   onError: (error: string | null) => void
 }): Promise<boolean> {
   setSending(true)
@@ -46,9 +54,10 @@ async function sendBotGroupPost({
       revision: group.revision,
       messageId: createBrowserUuid(),
       text,
+      ...(displayPlacement ? { displayPlacement } : {}),
       ...(images.length > 0 ? { images } : {})
     })
-    onSent(message)
+    onSent(message, replySelectionId)
     onError(null)
     return true
   } catch (error) {
@@ -64,6 +73,8 @@ export function useBotGroupComposerTransport({
   threadId,
   group,
   chosen,
+  displayPlacement,
+  replySelectionId = null,
   onSent,
   onError
 }: {
@@ -71,7 +82,9 @@ export function useBotGroupComposerTransport({
   threadId: string | undefined
   group: BotGroup | undefined
   chosen: BotGroupSession | undefined
-  onSent: (message: BotGroupMessage) => void
+  displayPlacement?: BotGroupDisplayPlacement
+  replySelectionId?: number | null
+  onSent: (message: BotGroupMessage, replySelectionId: number | null) => void
   onError: (error: string | null) => void
 }): NativeChatStructuredComposerTransport {
   const t = useTranslate()
@@ -128,6 +141,8 @@ export function useBotGroupComposerTransport({
         threadId,
         text,
         images: attachments.map(({ path }) => path),
+        displayPlacement,
+        replySelectionId,
         setSending,
         onSent,
         onError

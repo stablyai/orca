@@ -8,6 +8,8 @@ import {
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { botGroupReportId } from '../../shared/bots/bot-group-report'
+import { sameBotGroupRoom } from '../../shared/bots/bot-group-display-placement'
 
 const BOT_GROUP_PAGE_REPLY_LIMIT = 4_000
 
@@ -22,11 +24,24 @@ function presentBotGroupPageTurn(turn: BotGroupTurn): BotGroupTurn {
 }
 
 /** Strip internal mailFollowUp flags and bound saved turn reply previews for a room page. */
-export function presentBotGroupPageMessage({
-  mailFollowUp: _mailFollowUp,
-  ...message
-}: BotGroupMessage): BotGroupMessage {
-  return { ...message, turns: message.turns.map(presentBotGroupPageTurn) }
+export function presentBotGroupPageMessage(
+  groups: BotGroupRuntime,
+  { mailFollowUp: _mailFollowUp, ...message }: BotGroupMessage
+): BotGroupMessage {
+  const { reportOperationId } = message
+  const source = reportOperationId ? groups.store.operationMessage(reportOperationId) : null
+  const reportSource = source && sameBotGroupRoom(source, message) ? source : undefined
+  const report = reportSource?.turns.find(({ operationId }) => operationId === reportOperationId)
+  const turns = message.turns.filter(
+    ({ operationId }) =>
+      !(message.automationRun || message.fromItems || message.fromReports) ||
+      !groups.store.message(botGroupReportId(operationId))
+  )
+  return {
+    ...message,
+    ...(reportSource ? { reportSourceMessageId: reportSource.id } : {}),
+    turns: (report ? [report, ...turns] : turns).map(presentBotGroupPageTurn)
+  }
 }
 
 /** One turn's journal rows, resolved through the room's stored operation rather than a client sessionId. */

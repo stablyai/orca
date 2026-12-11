@@ -11,6 +11,15 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orc
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'group', 'correct'],
+    summary: 'Carry out the room correction requested by the owner in this active turn',
+    usage: 'orca bot group correct --message <current owner message ID> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'message'],
+    notes: [
+      'Run this from the member turn serving that owner message. If the result asks a question, ask the owner before acting.'
+    ]
+  },
+  {
     path: ['bot', 'create'],
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',

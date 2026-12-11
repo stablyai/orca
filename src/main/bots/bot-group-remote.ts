@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { RemoteComputerRefusal, refusedAsk } from './bot-group-remote-refusal'
 import type { z } from 'zod'
@@ -25,7 +26,7 @@ import { isRemoteServerUnreachable } from '../runtime/orchestration/federation/r
 type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 
 /** Asks whose mail is being handed to their computer now, by request id. */
-const sending = new Set<string>()
+const sending = new Map<string, Set<BotGroupRuntime>>()
 
 /** Whether this ask's mail is being handed over now; one stored as sending that is not may or may
  *  not have reached its computer. */
@@ -162,7 +163,7 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
       throw new BotFailureError('groupPeerTooOld', { host: name })
     }
     // Only no answer at all may clear by itself; an unpaired computer or a refusal won't.
-    throw new RemoteComputerRefusal(name, text(error), isRemoteServerUnreachable(error))
+    throw new RemoteComputerRefusal(name, errorMessage(error), isRemoteServerUnreachable(error))
   }
 }
 
@@ -176,16 +177,22 @@ export async function deliverRemoteAsks(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   /** The words of each ask of a post this call stored; null for a replayed send. */
-  bodies: ReadonlyMap<string, string> | null
+  bodies: ReadonlyMap<string, string> | null,
+  options: { routed?: true } = {}
 ): Promise<void> {
   const asks = (message.remoteAsks ?? []).filter(
-    (ask) => ask.state === 'sending' && bodies?.has(ask.requestId) && !sending.has(ask.requestId)
+    (ask) =>
+      ask.state === 'sending' &&
+      bodies?.has(ask.requestId) &&
+      !sending.get(ask.requestId)?.has(groups)
   )
   if (asks.length === 0) {
     return
   }
   for (const ask of asks) {
-    sending.add(ask.requestId)
+    const attempts = sending.get(ask.requestId) ?? new Set<BotGroupRuntime>()
+    attempts.add(groups)
+    sending.set(ask.requestId, attempts)
   }
   try {
     const group = groups.store.get(message.groupId)
@@ -199,7 +206,10 @@ export async function deliverRemoteAsks(
           } catch (error) {
             const refused = refusedAsk(error)
             for (const ask of computerAsks) {
-              await settleAsk(groups, message, ask.requestId, { state: 'failed', ...refused })
+              await settleAsk(groups, message, ask.requestId, {
+                state: 'failed',
+                ...(options.routed && !routedAskStillOwed(groups, message, ask) ? {} : refused)
+              })
             }
             return
           }
@@ -211,6 +221,10 @@ export async function deliverRemoteAsks(
           })
           try {
             for (const ask of computerAsks) {
+              if (options.routed && !routedAskStillOwed(groups, message, ask)) {
+                await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                continue
+              }
               try {
                 await deliverPeerMail(groups.runtime, server, conversation, {
                   id: ask.requestId,
@@ -227,7 +241,7 @@ export async function deliverRemoteAsks(
               } catch (error) {
                 await settleAsk(groups, message, ask.requestId, {
                   state: refusedBeforeAdmission(error) ? 'failed' : 'unknown',
-                  error: text(error)
+                  error: errorMessage(error)
                 })
               }
             }
@@ -240,10 +254,38 @@ export async function deliverRemoteAsks(
     )
   } finally {
     for (const ask of asks) {
-      sending.delete(ask.requestId)
+      const attempts = sending.get(ask.requestId)
+      attempts?.delete(groups)
+      if (!attempts?.size) {
+        sending.delete(ask.requestId)
+      }
     }
     groups.changed(message.groupId)
   }
+}
+
+function routedAskStillOwed(
+  groups: BotGroupRuntime,
+  message: BotGroupMessage,
+  ask: BotGroupRemoteAsk
+): boolean {
+  const current = groups.store
+    .message(message.id)
+    ?.remoteAsks?.find(({ requestId }) => requestId === ask.requestId)
+  return (
+    current?.state === 'sending' &&
+    !current.stopped &&
+    !current.reply &&
+    groups.runtime.bots.enabled() &&
+    groups.store
+      .room(message.groupId, message.threadId)
+      .remoteMembers?.some(
+        (member) =>
+          botGroupRemoteKey(member) === botGroupRemoteKey(ask) &&
+          member.chatSessionId === ask.chatSessionId &&
+          member.joinedAfter === ask.joinedAfter
+      ) === true
+  )
 }
 
 function refusedBeforeAdmission(error: unknown): boolean {
@@ -258,10 +300,6 @@ function refusedBeforeAdmission(error: unknown): boolean {
   return effectsApplied === false || REFUSED_BEFORE_ADMISSION.has(error.code)
 }
 
-function text(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** Writes one ask's delivery outcome on the current post, in the room's queue. It never replaces
  *  an answer or notice already in; a late answer still replaces it. */
 async function settleAsk(
@@ -272,13 +310,15 @@ async function settleAsk(
 ): Promise<void> {
   await runKeyedSerializedOperation(groups.queues, message.groupId, async () => {
     const current = groups.store.message(message.id)
-    if (!current?.remoteAsks?.some((ask) => ask.requestId === requestId)) {
+    const sending = (ask: BotGroupRemoteAsk) =>
+      ask.requestId === requestId && ask.state === 'sending' && !ask.reply
+    if (!current?.remoteAsks?.some(sending)) {
       return
     }
     groups.store.update({
       ...current,
       remoteAsks: current.remoteAsks.map((ask) =>
-        ask.requestId === requestId && !ask.reply
+        sending(ask)
           ? { ...(outcome.error ? newError(ask, outcome) : ask), state: outcome.state }
           : ask
       )

@@ -32353,6 +32353,11 @@
         "members": "Membros",
         "membersCount": "Membros {{count}}",
         "noMembers": "Nenhum bot neste grupo"
+      },
+      "thread": {
+        "replyCount_one": "{{count}} resposta",
+        "replyCount_other": "{{count}} respostas",
+        "replyCount_many": "{{count}} respostas"
       }
     },
     "host": {
