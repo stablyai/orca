@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import type { PolicyView } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
 import { orcaCloudProjectIdOf } from '../../../../shared/project/cloud/project-cloud-link'
 import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
+import { SECRET_GRANTS_FEATURE, useCloudBotsFeatures } from './use-cloud-bots-features'
 
 type GrantRow = { name: string; description?: string; buildStage: boolean }
 
@@ -44,13 +45,15 @@ export function CloudBotProjectSecretsGroup({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const projects = useAppStore((state) => state.projects)
+  const features = useCloudBotsFeatures()
   // The bot's environment is a Cloud project; this desktop's project linked to it holds the names.
   const project =
     projects.find((entry) => orcaCloudProjectIdOf(entry) === policy.environment.environmentId) ??
     null
   const granted = policy.environment.secretGrants ?? []
   const rows = cloudBotGrantRows(project?.config?.secretDeclarations ?? [], granted)
-  if (rows.length === 0) {
+  // A connector from before grants would refuse the field: show nothing until it says it serves them.
+  if (rows.length === 0 || !features?.has(SECRET_GRANTS_FEATURE)) {
     return null
   }
   const grantedSet = new Set(granted)

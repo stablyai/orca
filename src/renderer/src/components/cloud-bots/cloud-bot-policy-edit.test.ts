@@ -21,23 +21,20 @@ function save(view: PolicyView, change?: { secretGrants?: string[] }) {
 }
 
 describe('policyInputFrom and secret grants', () => {
-  it('sends no grants field for a bot without grants, as a connector before grants expects', () => {
-    const input = save(withGrants())
-    expect('secretGrants' in input.environment).toBe(false)
-    expect(PolicyInput.safeParse(input).success).toBe(true)
+  it('leaves the field out of an unrelated save, so the connector keeps the stored grants', () => {
+    for (const view of [withGrants(), withGrants(['NPM_TOKEN'])]) {
+      const input = save(view)
+      expect('secretGrants' in input.environment).toBe(false)
+      expect(PolicyInput.safeParse(input).success).toBe(true)
+    }
   })
 
-  it('keeps the stored grants on an unrelated settings save', () => {
-    expect(save(withGrants(['NPM_TOKEN'])).environment.secretGrants).toEqual(['NPM_TOKEN'])
-  })
-
-  it('replaces the grants when given, and turning the last one off drops the field', () => {
+  it('sends the grant switches’ list, and [] when the last one is turned off', () => {
     const view = withGrants(['NPM_TOKEN'])
-    expect(save(view, { secretGrants: ['NPM_TOKEN', 'DB_URL'] }).environment.secretGrants).toEqual([
-      'NPM_TOKEN',
-      'DB_URL'
-    ])
-    expect('secretGrants' in save(view, { secretGrants: [] }).environment).toBe(false)
+    expect(
+      save(view, { secretGrants: ['NPM_TOKEN', 'DB_URL', 'DB_URL'] }).environment.secretGrants
+    ).toEqual(['NPM_TOKEN', 'DB_URL'])
+    expect(save(view, { secretGrants: [] }).environment.secretGrants).toEqual([])
   })
 })
 

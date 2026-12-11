@@ -8,8 +8,9 @@ import type {
 import { cloudBotLoginAgent } from './cloud-bot-login-provider'
 
 /**
- * `secretGrants` replaces the stored grants when given. Grants are sent only when there are some: a
- * connector from before grants refuses the field, and an empty list means the same as none.
+ * `secretGrants` replaces the stored grants when given (`[]` clears them). Otherwise the field is left
+ * out, and the connector keeps the bot's grants (it advertises `secret-grants`); a connector from before
+ * grants refuses the field, so it is only ever sent from the grant switches, which it never shows.
  */
 export function policyInputFrom(
   view: PolicyView,
@@ -17,7 +18,7 @@ export function policyInputFrom(
   change: { secretGrants?: readonly string[] } = {}
 ): PolicyInput {
   const { repo, environment, budgets, payer } = view
-  const grants = [...new Set(change.secretGrants ?? environment.secretGrants ?? [])]
+  const grants = change.secretGrants ? [...new Set(change.secretGrants)] : null
   return {
     instructions: view.instructions,
     repo: {
@@ -30,8 +31,7 @@ export function policyInputFrom(
       environmentId: environment.environmentId,
       buildId: environment.buildId,
       machineSize: environment.machineSize === 'large' ? 'large' : 'standard',
-      // Kept on every save: a settings edit elsewhere must not drop the bot's grants.
-      ...(grants.length > 0 ? { secretGrants: grants } : {})
+      ...(grants ? { secretGrants: grants } : {})
     },
     // The bot's own harness: a Codex bot's settings save must not turn it into a Claude Code one.
     harness: {
