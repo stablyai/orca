@@ -189,7 +189,7 @@ function buildNativeEditMenuTemplate(
     { role: 'cut', label: translateMain('menu.cut', 'Cut') },
     { role: 'copy', label: translateMain('menu.copy', 'Copy') },
     editableContextPasteItem(labels.paste, webContents),
-    // Plain-text contenteditable composers already paste literally; omit redundant text-only mode.
+    // The chat composer's menu paste reads link HTML in either mode, so a text-only item would not paste plain text.
     ...(params.formControlType !== 'none'
       ? [editableContextPasteItem(labels.pasteAsPlainText, webContents, { plainTextOnly: true })]
       : []),

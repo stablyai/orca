@@ -14,8 +14,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-paste'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
-import { keybindingMatchesInput } from '../../../../../shared/keybindings/matching'
+import { pasteNativeChatPlainTextOnMacChord } from './native-chat-plain-text-paste-chord'
 
 type NativeChatPasteBridgeRefs = {
   rootRef: RefObject<HTMLDivElement | null>
@@ -184,19 +183,8 @@ export function useNativeChatPasteBridge({
       onPasteRequest(event)
     }
 
-    // macOS sends Cmd+Shift+V to a Paste and Match Style menu item Orca's Edit menu lacks; Chromium
-    // handles Ctrl+Shift+V itself, and a browser tab has its own menu item (#64102).
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (
-        keybindingMatchesInput('Mod+Shift+V', event, 'darwin') &&
-        !event.defaultPrevented &&
-        isMacPlatform() &&
-        !isWebClientLocation() &&
-        isEditableTarget(event.target)
-      ) {
-        event.preventDefault()
-        window.api.ui.performNativePaste({ mode: 'paste-and-match-style' })
-      }
+      pasteNativeChatPlainTextOnMacChord(event, isEditableTarget)
     }
 
     window.addEventListener('paste', onOwnedPaste, true)
