@@ -139,15 +139,25 @@ export default function MonacoEditor({
     if (!mountedEditor || !worktreeId) {
       return
     }
-    const model = mountedEditor.getModel()
-    if (!model) {
-      return
+    const registerCurrent = (): (() => void) => {
+      const model = mountedEditor.getModel()
+      return model
+        ? registerNavigationModelContext(model.uri.toString(), {
+            worktreeId,
+            filePath,
+            relativePath
+          })
+        : () => {}
     }
-    return registerNavigationModelContext(model.uri.toString(), {
-      worktreeId,
-      filePath,
-      relativePath
+    let unregister = registerCurrent()
+    const modelSub = mountedEditor.onDidChangeModel(() => {
+      unregister()
+      unregister = registerCurrent()
     })
+    return () => {
+      modelSub.dispose()
+      unregister()
+    }
   }, [mountedEditor, modelUri, worktreeId, filePath, relativePath])
   useEditorModelRekeyCarry(fileId, modelUri)
   useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)

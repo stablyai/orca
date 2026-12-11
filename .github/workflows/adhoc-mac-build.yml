@@ -274,8 +274,8 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-    # Notary waits dominate; 12 vCPUs packaged no faster than the hourly build’s 6.
-    runs-on: blacksmith-6vcpu-macos-15
+    # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
     # Allow 150min for install 3×10 + publish 2×45 + ~25 setup/build/verify; outer timeout would prevent cleanup.
     timeout-minutes: 150
     env:
@@ -326,7 +326,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/Library/Caches/orca-node-runtime
-          key: orca-node-runtime-mac-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -339,9 +339,9 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-builder-mac-${{ steps.eb-versions.outputs.versions }}
+          key: electron-builder-mac-${{ matrix.arch }}-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-mac-
+            electron-builder-mac-${{ matrix.arch }}-
 
       # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
       - name: Prune stale Electron downloads
@@ -390,11 +390,6 @@ jobs:
             native/process-footprint-macos/.build/release
             native/socket-owner-macos/.build/release
           key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
-
-      # The arm64 runner's Rust has only its own target; x64 packaging needs the Rust terminal host (#54923).
-      - name: Add the x64 Rust target
-        if: matrix.arch == 'x64'
-        run: rustup target add x86_64-apple-darwin
 
       - name: Build app
         run: |
@@ -448,7 +443,7 @@ jobs:
           timeout_minutes: 45
           max_attempts: 2
           retry_wait_seconds: 30
-          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-arm64 darwin-x64 && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_ADHOC=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
+          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-${{ matrix.arch }} && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_ADHOC=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
         env:
           ORCA_ADHOC_BUILD_VERSION: ${{ needs.orcad-template-support.outputs.version }}
           ORCA_BUILD_COMMIT: ${{ needs.orcad-template-support.outputs.commit }}

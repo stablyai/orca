@@ -1591,7 +1591,8 @@
         "sshHostDisconnected": "Esta página não está mais conectada pelo host SSH. Reconecte e tente novamente.",
         "pageChanged": "Esta página foi fechada ou mudou de perfil durante a importação. Tente novamente.",
         "noCookiesForSites": "Nenhum cookie encontrado para {{sites}}.",
-        "serverCantImportSites": "Atualize o Orca neste servidor para importar os sites escolhidos."
+        "serverCantImportSites": "Atualize o Orca neste servidor para importar os sites escolhidos.",
+        "noRefreshSource": "Não há nenhuma importação de navegador para atualizar neste perfil."
       },
       "notice": {
         "failed": "Não foi possível importar cookies: {{reason}}",
@@ -1603,6 +1604,15 @@
       "sshPage": {
         "stored": "Salvo no navegador de {{host}}.",
         "googleCookiesSkipped": "Os cookies do Google não foram importados. Abra uma página que navegue por {{host}} e entre no Google."
+      },
+      "agentPrompt": {
+        "titleSingle": "Um agente quer seu login do {{site}}",
+        "titleMany": "Um agente quer logins de {{count}} sites",
+        "importSingle": "Importe os cookies de {{site}} de {{source}} para este perfil. Outros sites não são alterados.",
+        "importMany": "Importe os cookies de {{sites}} de {{source}} para este perfil. Outros sites não são alterados.",
+        "refreshSingle": "Atualize os cookies de {{site}} de {{source}} neste perfil. Outros sites não são alterados.",
+        "refreshMany": "Atualize os cookies de {{sites}} de {{source}} neste perfil. Outros sites não são alterados.",
+        "deny": "Não permitir"
       }
     },
     "googleCookieClear": {
@@ -1880,6 +1890,35 @@
       "importedCount_other": "{{countLabel}} cookies de {{site}} importados do {{browser}}",
       "settingLabel": "Sugerir importar logins em páginas de login",
       "settingDescription": "Quando uma página de login abre e outro navegador deste computador tem cookies mais recentes desse site, oferece importar apenas esse site."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Atualize o Orca neste servidor para atualizar os cookies importados."
+      },
+      "actionShort": "Atualizar",
+      "menuItem": "Atualizar de {{source}}",
+      "rowAllSites": "todos os sites",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_many": "{{count}} sites",
+      "rowSiteCount_other": "{{count}} sites",
+      "justNow": "agora mesmo",
+      "rowRefreshed": "atualizado {{time}}",
+      "rowImported": "importado {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{count}} site atualizado de {{source}}",
+        "refreshed_many": "{{count}} sites atualizados de {{source}}",
+        "refreshed_other": "{{count}} sites atualizados de {{source}}",
+        "keptChanged_one": "{{count}} site alterado no Orca foi mantido: {{sites}}",
+        "keptChanged_many": "{{count}} sites alterados no Orca foram mantidos: {{sites}}",
+        "keptChanged_other": "{{count}} sites alterados no Orca foram mantidos: {{sites}}",
+        "moreSites": "{{sites}} e mais {{count}}",
+        "refreshTheseToo": "Atualizar estes também",
+        "upToDate": "Já está atualizado",
+        "sourceMissingTitle": "{{source}} não foi encontrado",
+        "sourceMissingDescription": "Escolha de onde atualizar.",
+        "chooseSource": "Escolher fonte…"
+      }
     }
   },
   "settings": {
@@ -3619,8 +3658,8 @@
     "pairedServerAccess": {
       "thisServer": "este servidor",
       "sectionTitle": "Mensagens de outros computadores",
-      "tooltip": "Agentes em computadores permitidos podem enviar mensagens e pedidos aos bots daqui.",
-      "switchLabel": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui",
+      "tooltip": "Permite sempre que agentes de um computador enviem mensagens aos bots daqui sem perguntar. Desativado, o Orca pergunta toda vez.",
+      "switchLabel": "Sempre permitir que agentes em {{server}} enviem mensagens aos bots daqui",
       "updateServer": "Atualize o Orca em {{server}}",
       "sharedAgent": "{{agent}} (compartilhado)"
     },
@@ -6865,7 +6904,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
+            "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
             "468448bba4": "aquarela",
             "f586abfa35": "azul",
             "651f35b2c6": "alternador",
@@ -8183,7 +8222,7 @@
           }
         },
         "AppearancePane": {
-          "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
+          "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
           "0cd9b8228f": "Escolha o ícone do app exibido no Dock e no alternador de janelas.",
           "61d842eca0": "Mostra o atalho do Orca Mobile na barra lateral. Ele continua disponível na Caixa de Ferramentas.",
           "dc29f3cc0d": "Barra Lateral",
@@ -25274,15 +25313,17 @@
         "always": "Sempre permitir {{server}}",
         "deny": "Negar",
         "once": "Permitir uma vez",
+        "alwaysAllow": "Sempre permitir",
         "thisServer": "este servidor",
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
-        "allow": "Permitir",
         "notNow": "Agora não",
         "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui?",
         "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots daqui?"
       },
       "clientAsk": {
         "declined": "Recusado",
+        "delivered": "Entregue",
+        "notAnswered": "Sem resposta",
         "notConnected": "Não estava conectado",
         "pairedComputer": "Computador pareado",
         "waitingForYou": "Aguardando você",
@@ -28991,7 +29032,9 @@
       "botItemPrevious": "Item anterior",
       "botItemNext": "Próximo item",
       "pageSearch": "Buscar nesta página",
-      "botItemBack": "Voltar aos itens"
+      "botItemBack": "Voltar aos itens",
+      "editorNavigateBack": "Navegar para trás",
+      "editorNavigateForward": "Navegar para frente"
     },
     "group": {
       "global": "Global",

@@ -2474,6 +2474,7 @@
         "macFullDiskAccess": "macOS denied access to {{browser}} cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access, then restart Orca.",
         "noCookies": "No cookies found in {{browser}}.",
         "noCookiesForSites": "No cookies found for {{sites}}.",
+        "noRefreshSource": "There is no browser import to refresh for this profile.",
         "noValidCookies": "No valid cookies found in {{browser}}.",
         "notAuthorized": "Not authorized",
         "pageChanged": "This page closed or changed profile during the import. Try again.",
@@ -2486,6 +2487,16 @@
       "notice": {
         "importedCount_one": "Imported {{countLabel}} cookie",
         "importedCount_other": "Imported {{countLabel}} cookies"
+      }
+    },
+    "cookieRefresh": {
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} sites",
+      "toast": {
+        "keptChanged_one": "Kept {{count}} site that changed in Orca: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Orca: {{sites}}",
+        "refreshed_one": "Refreshed {{count}} site from {{source}}",
+        "refreshed_other": "Refreshed {{count}} sites from {{source}}"
       }
     },
     "grabToast": {

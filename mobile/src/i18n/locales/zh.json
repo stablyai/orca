@@ -376,7 +376,14 @@
       "openLinkAnonymous": "浏览器中的网页想在此设备上打开另一个应用",
       "openLink": "打开链接",
       "username": "用户名",
-      "password": "密码"
+      "password": "密码",
+      "cookieImportTitleSingle": "代理请求使用你的 {{site}} 登录状态",
+      "cookieImportTitleMany": "代理请求使用 {{count}} 个网站的登录状态",
+      "cookieImportDescription": "从 {{source}} 导入 {{sites}} 的 Cookie 到此配置文件。不会影响其他网站。",
+      "cookieRefreshDescription": "从 {{source}} 刷新此配置文件中 {{sites}} 的 Cookie。不会影响其他网站。",
+      "dontAllow": "不允许",
+      "import": "导入",
+      "refresh": "刷新"
     }
   },
   "chat": {
@@ -1467,12 +1474,12 @@
     "pairedServerAsk": {
       "title": "{{from}} 想给这台电脑上的 {{to}} 发消息",
       "once": "允许一次",
+      "alwaysAllow": "始终允许",
       "always": "始终允许 {{server}}",
       "deny": "拒绝",
       "thisServer": "此服务器",
       "onThisServer": "此服务器",
       "serverAccess": "允许 {{server}} 上的智能体向这里的机器人发送消息吗？",
-      "allow": "允许",
       "notNow": "暂不"
     },
     "tidyUpOff": {

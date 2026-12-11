@@ -35,6 +35,9 @@ export function browserRoutePartitionStorageDependencies(
     isPartitionLive,
     clearPartitionStorage: async (partition) => {
       await forgetBrowserRoutePartitionSessionCookies(partition)
+      await import('../../cookies/refresh/browser-cookie-import-record')
+        .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(partition))
+        .catch(() => {})
       if (isPartitionLive(partition)) {
         return
       }

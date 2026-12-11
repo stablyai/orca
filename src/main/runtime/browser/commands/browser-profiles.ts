@@ -1,4 +1,5 @@
 import type { BrowserCookieSourceSitesResult } from '../../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { BrowserCookieRefreshSource } from '../../../../shared/browser/cookies/browser-cookie-refresh'
 import type { RuntimeProfileCookieImportParams } from './browser-profile-cookie-import'
 import type {
   BrowserDetectProfilesResult,
@@ -272,6 +273,27 @@ export class RuntimeBrowserProfiles {
     const { listCookieImportSourceSitesInWorker } =
       await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
     return listCookieImportSourceSitesInWorker(params)
+  }
+
+  /** A host's own profile jar: what it can refresh from, for paired clients' Settings. */
+  async browserProfileCookieRefreshSource(params: {
+    profileId: string
+  }): Promise<{ source: BrowserCookieRefreshSource | null }> {
+    const { browserCookieRefreshSource } =
+      await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
+    return { source: (await browserCookieRefreshSource({ profileId: params.profileId })) ?? null }
+  }
+
+  async browserProfileRefreshCookies(params: {
+    profileId: string
+    includeChanged?: boolean
+    browserPageId?: string
+    agentApproval?: true
+  }): Promise<BrowserProfileImportFromBrowserResult> {
+    return (await import('./browser-profile-cookie-import')).refreshCookiesInRuntimeProfile(
+      params,
+      this.host.getRuntimeId()
+    )
   }
 
   async browserProfileImportFromBrowser(

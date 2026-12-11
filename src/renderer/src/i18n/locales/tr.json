@@ -589,7 +589,8 @@
         "sshHostDisconnected": "Bu sayfa artık SSH ana bilgisayarı üzerinden bağlı değil. Yeniden bağlanıp tekrar deneyin.",
         "pageChanged": "Bu sayfa içe aktarma sırasında kapandı veya profil değiştirdi. Tekrar deneyin.",
         "noCookiesForSites": "{{sites}} için çerez bulunamadı.",
-        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin."
+        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin.",
+        "noRefreshSource": "Bu profil için yenilenecek bir tarayıcı içe aktarması yok."
       },
       "notice": {
         "failed": "Çerezler içe aktarılamadı: {{reason}}",
@@ -600,6 +601,15 @@
       "sshPage": {
         "stored": "{{host}} tarayıcısında saklandı.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
+      },
+      "agentPrompt": {
+        "titleSingle": "Bir aracı {{site}} oturumunuzu istiyor",
+        "titleMany": "Bir aracı {{count}} site için oturum istiyor",
+        "importSingle": "{{source}} kaynağından {{site}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+        "importMany": "{{source}} kaynağından {{sites}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+        "refreshSingle": "{{source}} kaynağından bu profildeki {{site}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+        "refreshMany": "{{source}} kaynağından bu profildeki {{sites}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+        "deny": "İzin verme"
       }
     },
     "passwords": {
@@ -855,6 +865,32 @@
       "importedCount_other": "{{browser}} üzerinden {{countLabel}} {{site}} çerezi içe aktarıldı",
       "settingLabel": "Oturum açma sayfalarında oturum içe aktarmayı öner",
       "settingDescription": "Bir oturum açma sayfası açıldığında ve bu bilgisayardaki başka bir tarayıcıda o site için daha yeni çerezler varsa, yalnızca o siteyi içe aktarmayı önerir."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "İçe aktarılan çerezleri yenilemek için bu sunucudaki Orca'yı güncelleyin."
+      },
+      "actionShort": "Yenile",
+      "menuItem": "{{source}} kaynağından yenile",
+      "rowAllSites": "tüm siteler",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} site",
+      "justNow": "az önce",
+      "rowRefreshed": "{{time}} yenilendi",
+      "rowImported": "{{time}} içe aktarıldı",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{source}} kaynağından {{count}} site yenilendi",
+        "refreshed_other": "{{source}} kaynağından {{count}} site yenilendi",
+        "keptChanged_one": "Orca'da değişen {{count}} site korundu: {{sites}}",
+        "keptChanged_other": "Orca'da değişen {{count}} site korundu: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} daha",
+        "refreshTheseToo": "Bunları da yenile",
+        "upToDate": "Zaten güncel",
+        "sourceMissingTitle": "{{source}} bulunamadı",
+        "sourceMissingDescription": "Nereden yenileneceğini seçin.",
+        "chooseSource": "Kaynak seç…"
+      }
     }
   },
   "editor": {
@@ -2618,8 +2654,8 @@
     "pairedServerAccess": {
       "thisServer": "bu sunucu",
       "sectionTitle": "Diğer bilgisayarlardan gelen mesajlar",
-      "tooltip": "İzin verilen bilgisayarlardaki ajanlar buradaki botlara mesaj ve istek gönderebilir.",
-      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin ver",
+      "tooltip": "Bir bilgisayardaki ajanların sormadan buradaki botlara mesaj göndermesine her zaman izin verir. Kapalıyken Orca her seferinde sorar.",
+      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine her zaman izin ver",
       "updateServer": "{{server}} üzerindeki Orca’yı güncelleyin",
       "sharedAgent": "{{agent}} (paylaşılan)"
     },
@@ -10110,7 +10146,7 @@
           "5f5142a62a": "Önceki simge"
         },
         "AppearancePane": {
-          "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar.",
+          "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
           "0cd9b8228f": "Dock ve pencere değiştiricide gösterilen uygulama simgesini seçin.",
           "61d842eca0": "Orca Mobile kısayolunu kenar çubuğunda gösterin. Araç kutusundan erişilebilir olmaya devam eder.",
           "dc29f3cc0d": "Kenar Çubuğu",
@@ -12164,7 +12200,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar.",
+            "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
             "468448bba4": "suluboya",
             "f586abfa35": "mavi",
             "651f35b2c6": "değiştirici",
@@ -24145,15 +24181,17 @@
         "always": "{{server}} için her zaman izin ver",
         "deny": "Reddet",
         "once": "Bir kez izin ver",
+        "alwaysAllow": "Her zaman izin ver",
         "thisServer": "bu sunucu",
         "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
-        "allow": "İzin ver",
         "notNow": "Şimdi değil",
         "serverTitle": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
         "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
       },
       "clientAsk": {
         "declined": "Reddedildi",
+        "delivered": "Teslim edildi",
+        "notAnswered": "Yanıtlanmadı",
         "notConnected": "Bağlı değildi",
         "pairedComputer": "Eşleştirilmiş bilgisayar",
         "waitingForYou": "Sizi bekliyor",
@@ -28549,7 +28587,9 @@
       "tabNewBrowserSplitRight": "Sağdaki yeni bölmede tarayıcı sekmesi aç",
       "5468defe61": "Tüm projeleri daralt veya genişlet",
       "botItemBack": "Öğelere dön",
-      "pageSearch": "Bu sayfada ara"
+      "pageSearch": "Bu sayfada ara",
+      "editorNavigateBack": "Geri git",
+      "editorNavigateForward": "İleri git"
     },
     "group": {
       "global": "Genel",

@@ -195,6 +195,19 @@ it('refreshes the saved body when a restaged section expands while the path is s
   )
 })
 
+it('shows the newest body when a collapsed section is restaged twice before expanding', async () => {
+  let liveDiff = textDiff(before, saved)
+  const review = await openReview(async () => liveDiff)
+  act(() => review.current.setCollapsed(true))
+  publishStatus([restaged])
+  liveDiff = textDiff(before, updated)
+  publishStatus([{ ...staged, indexOid: 'second-restage-index' }])
+  await act(async () => review.current.setCollapsed(false))
+  expect(review.current.section.modifiedContent).toBe(
+    'base\nfirst staged hunk\nsecond staged hunk\n'
+  )
+})
+
 it('keeps the saved body when a commit lands while the restage refresh is in flight', async () => {
   const refresh = Promise.withResolvers<GitDiffResult>()
   const refreshStarted = Promise.withResolvers<void>()
@@ -245,8 +258,8 @@ it('keeps the saved body when a deferred restage refresh mounts after the commit
   liveDiff = textDiff(updated, updated)
   publishStatus([])
   await act(async () => review.current.setCollapsed(false))
-  // The deferred reload still runs; its result must not replace the review.
-  expect(read).toHaveBeenCalledTimes(2)
+  // The commit retired the pin before the deferred reload ran, so it skips the read.
+  expect(read).toHaveBeenCalledTimes(1)
   expect(review.current.section.modifiedContent).toBe('base\nfirst staged hunk\n')
 })
 
@@ -324,6 +337,6 @@ it('keeps the first body when a restage during the first load is then committed'
   await act(async () => firstLoad.resolve(textDiff(before, saved)))
   publishStatus([])
   await act(async () => review.current.setCollapsed(false))
-  expect(read).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(1)
   expect(review.current.section.modifiedContent).toBe('base\nfirst staged hunk\n')
 })

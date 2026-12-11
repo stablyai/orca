@@ -332,7 +332,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       id,
       cut,
       onAccepted: () => this.deps.accountSwitch?.confirmContinued(id, switchCut),
-      onTerminalFailure: () => this.deps.accountSwitch?.releaseSwitched(id, switchCut)
+      onTerminalFailure: (r) => this.deps.accountSwitch?.failSwitched(id, switchCut, r)
     })
   }
 }

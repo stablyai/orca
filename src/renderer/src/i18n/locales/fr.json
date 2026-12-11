@@ -286,7 +286,8 @@
         "sshHostDisconnected": "Cette page n’est plus connectée via son hôte SSH. Reconnectez-vous et réessayez.",
         "pageChanged": "Cette page a été fermée ou a changé de profil pendant l’importation. Réessayez.",
         "noCookiesForSites": "Aucun cookie trouvé pour {{sites}}.",
-        "serverCantImportSites": "Mettez à jour Orca sur ce serveur pour importer les sites choisis."
+        "serverCantImportSites": "Mettez à jour Orca sur ce serveur pour importer les sites choisis.",
+        "noRefreshSource": "Il n’y a aucune importation de navigateur à actualiser pour ce profil."
       },
       "notice": {
         "failed": "Impossible d'importer les cookies : {{reason}}",
@@ -298,6 +299,15 @@
       "sshPage": {
         "stored": "Enregistré dans le navigateur de {{host}}.",
         "googleCookiesSkipped": "Les cookies Google n’ont pas été importés. Ouvrez une page qui navigue via {{host}}, puis connectez-vous à Google."
+      },
+      "agentPrompt": {
+        "titleSingle": "Un agent demande votre connexion {{site}}",
+        "titleMany": "Un agent demande des connexions pour {{count}} sites",
+        "importSingle": "Importez les cookies de {{site}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "importMany": "Importez les cookies pour {{sites}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "refreshSingle": "Actualisez les cookies de {{site}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "refreshMany": "Actualisez les cookies pour {{sites}} depuis {{source}} dans ce profil. Les autres sites ne sont pas modifiés.",
+        "deny": "Ne pas autoriser"
       }
     },
     "passwords": {
@@ -560,6 +570,35 @@
       "importedCount_other": "{{countLabel}} cookies de {{site}} importés depuis {{browser}}",
       "settingLabel": "Proposer d’importer les connexions sur les pages de connexion",
       "settingDescription": "Quand une page de connexion s’ouvre et qu’un autre navigateur de cet ordinateur a des cookies plus récents pour ce site, propose d’importer uniquement ce site."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Mettez à jour Orca sur ce serveur pour actualiser les cookies importés."
+      },
+      "actionShort": "Actualiser",
+      "menuItem": "Actualiser depuis {{source}}",
+      "rowAllSites": "tous les sites",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_many": "{{count}} sites",
+      "rowSiteCount_other": "{{count}} sites",
+      "justNow": "à l'instant",
+      "rowRefreshed": "actualisé {{time}}",
+      "rowImported": "importé {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{count}} site actualisé depuis {{source}}",
+        "refreshed_many": "{{count}} sites actualisés depuis {{source}}",
+        "refreshed_other": "{{count}} sites actualisés depuis {{source}}",
+        "keptChanged_one": "{{count}} site modifié dans Orca conservé : {{sites}}",
+        "keptChanged_many": "{{count}} sites modifiés dans Orca conservés : {{sites}}",
+        "keptChanged_other": "{{count}} sites modifiés dans Orca conservés : {{sites}}",
+        "moreSites": "{{sites}} +{{count}}",
+        "refreshTheseToo": "Actualiser ceux-ci aussi",
+        "upToDate": "Déjà à jour",
+        "sourceMissingTitle": "{{source}} est introuvable",
+        "sourceMissingDescription": "Choisissez la source d'actualisation.",
+        "chooseSource": "Choisir la source…"
+      }
     }
   },
   "githubChecks": {
@@ -2309,8 +2348,8 @@
     "pairedServerAccess": {
       "thisServer": "ce serveur",
       "sectionTitle": "Messages d’autres ordinateurs",
-      "tooltip": "Les agents des ordinateurs autorisés peuvent envoyer des messages et des demandes aux bots d’ici.",
-      "switchLabel": "Autoriser les agents de {{server}} à écrire aux bots d’ici",
+      "tooltip": "Autorise toujours les agents d’un ordinateur à écrire aux bots d’ici sans demander. Désactivé, Orca demande à chaque fois.",
+      "switchLabel": "Toujours autoriser les agents de {{server}} à écrire aux bots d’ici",
       "updateServer": "Mettez à jour Orca sur {{server}}",
       "sharedAgent": "{{agent}} (partagé)"
     },
@@ -9943,7 +9982,7 @@
           "5f5142a62a": "Icône précédente"
         },
         "AppearancePane": {
-          "b707773a0d": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter.",
+          "b707773a0d": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter. Sous Linux, si aucun hôte de la zone de notification ne peut être confirmé, la fenêtre est réduite à la place.",
           "0cd9b8228f": "Choisissez l'icône d'app affichée dans le Dock et le sélecteur de fenêtres.",
           "61d842eca0": "Afficher le raccourci Orca Mobile dans la barre latérale. Il reste accessible depuis la Toolbox.",
           "dc29f3cc0d": "Barre latérale",
@@ -11998,7 +12037,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter.",
+            "4d5b9427b5": "Quand activé, fermer la fenêtre laisse Orca tourner dans la zone de notification au lieu de quitter. Sous Linux, si aucun hôte de la zone de notification ne peut être confirmé, la fenêtre est réduite à la place.",
             "468448bba4": "aquarelle",
             "f586abfa35": "bleu",
             "651f35b2c6": "sélecteur",
@@ -12130,9 +12169,9 @@
             "usagePercentageDisplayTitle": "Pourcentages d'utilisation",
             "usagePercentageDisplayDescription": "Choisissez si les limites des fournisseurs affichent le pourcentage utilisé ou restant.",
             "tray": {
-              "tray": "plateau",
+              "tray": "zone de notification",
               "system": "barre d'état système",
-              "minimize": "minimiser",
+              "minimize": "réduire",
               "close": "fermer",
               "notification": "zone de notification",
               "background": "arrière-plan"
@@ -24078,15 +24117,17 @@
         "always": "Toujours autoriser {{server}}",
         "deny": "Refuser",
         "once": "Autoriser une fois",
+        "alwaysAllow": "Toujours autoriser",
         "thisServer": "ce serveur",
         "title": "{{from}} veut envoyer un message à {{to}} sur cet ordinateur",
-        "allow": "Autoriser",
         "notNow": "Pas maintenant",
         "serverTitle": "Autoriser les agents de {{server}} à écrire aux bots d’ici ?",
         "serverTitlePills": "Autoriser les agents de <server>{{server}}</server> à écrire aux bots d’ici ?"
       },
       "clientAsk": {
         "declined": "Refusé",
+        "delivered": "Livré",
+        "notAnswered": "Sans réponse",
         "notConnected": "N’était pas connecté",
         "pairedComputer": "Ordinateur appairé",
         "waitingForYou": "En attente de votre réponse",
@@ -28991,7 +29032,9 @@
       "botItemBack": "Retour aux éléments",
       "botItemPrevious": "Élément précédent",
       "botItemNext": "Élément suivant",
-      "pageSearch": "Rechercher dans cette page"
+      "pageSearch": "Rechercher dans cette page",
+      "editorNavigateBack": "Naviguer en arrière",
+      "editorNavigateForward": "Naviguer en avant"
     },
     "group": {
       "global": "Global",
