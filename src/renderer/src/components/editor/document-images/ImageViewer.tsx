@@ -16,6 +16,7 @@ import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useSvgObjectUrl } from './use-svg-object-url'
+import { useTiffPreviewUrl } from './use-tiff-preview-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
 import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
@@ -27,6 +28,7 @@ import {
 const LazyPdfViewer = lazyWithRetry(() => import('../pdf/PdfViewer'))
 const FALLBACK_IMAGE_MIME_TYPE = 'image/png'
 const SVG_MIME_TYPE = 'image/svg+xml'
+const TIFF_MIME_TYPE = 'image/tiff'
 
 type ImageViewerProps = {
   /** Base64 bytes, for git blobs, diffs and the web client. */
@@ -79,14 +81,22 @@ export default function ImageViewer({
   )
   const svgUrl = useSvgObjectUrl(svgMarkup)
   const svgSize = useMemo(() => (svgMarkup ? readSvgIntrinsicSize(svgMarkup) : null), [svgMarkup])
+  // Why: no image element draws TIFF, so a worker decodes it to PNG first.
+  const decodesTiff = mimeType === TIFF_MIME_TYPE && !src
+  const tiff = useTiffPreviewUrl(decodesTiff && cleanedContent ? cleanedContent : null)
   const previewSrc = useMemo(() => {
     if (svgMarkup !== null) {
       return svgUrl
     }
+    if (decodesTiff) {
+      return tiff.url
+    }
     return src && mimeType.startsWith('image/') ? src : buildImageDataUri(mimeType, cleanedContent)
-  }, [cleanedContent, mimeType, src, svgMarkup, svgUrl])
+  }, [cleanedContent, decodesTiff, mimeType, src, svgMarkup, svgUrl, tiff.url])
   const imageError =
-    (previewSrc === null && svgMarkup === null && cleanedContent.length > 0) ||
+    (previewSrc === null && svgMarkup === null && !decodesTiff && cleanedContent.length > 0) ||
+    tiff.failed ||
+    (decodesTiff && cleanedContent.length === 0) ||
     (previewSrc !== null && failedPreviewSrc === previewSrc)
   // A remint changes only the URL's revision; keep the size, and with it the zoom, across it.
   const loadedKey = src && svgMarkup === null ? src.split('?')[0] : previewSrc

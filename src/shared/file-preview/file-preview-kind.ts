@@ -9,6 +9,8 @@ export type FilePreview = { kind: FilePreviewKind; mimeType: string }
 export const IMAGE_AND_PDF_PREVIEW_MIME_TYPES: Readonly<Record<string, string>> = Object.freeze({
   ...IMAGE_FILE_MIME_TYPES,
   '.avif': 'image/avif',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
   '.pdf': 'application/pdf'
 })
 
@@ -47,4 +49,14 @@ export function streamsPreviewByRange(preview: FilePreview | null): boolean {
 /** Images and PDFs read a URL when their viewer asks, and base64 elsewhere (diffs, the web client). */
 export function isDocumentPreview(preview: FilePreview | null): boolean {
   return preview?.kind === 'image' || preview?.kind === 'pdf'
+}
+
+/** TIFF is previewed but no image element draws it: the viewer decodes base64, so no media URL is minted. */
+export function isTiffPreview(preview: FilePreview | null): boolean {
+  return preview?.mimeType === 'image/tiff'
+}
+
+/** Images chat can draw as an image element; TIFF is only decoded by the file viewer. */
+export function isChatImagePreview(preview: FilePreview | null): boolean {
+  return preview?.kind === 'image' && !isTiffPreview(preview)
 }

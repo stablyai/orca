@@ -1,7 +1,8 @@
 import { stat } from 'node:fs/promises'
 import {
   filePreviewExtension,
-  filePreviewForPath
+  filePreviewForPath,
+  isChatImagePreview
 } from '../../../../shared/file-preview/file-preview-kind'
 import {
   openLocalRegularFile,
@@ -11,7 +12,7 @@ import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
 /** Chat draws images only (PDFs need another surface); Telegram's `.jpg` links lead to extensionless files, so those count by their bytes. */
 export async function isChatImageTarget(filePath: string): Promise<boolean> {
-  if (filePreviewForPath(filePath)?.kind === 'image') {
+  if (isChatImagePreview(filePreviewForPath(filePath))) {
     return true
   }
   if (filePreviewExtension(filePath) !== '') {
