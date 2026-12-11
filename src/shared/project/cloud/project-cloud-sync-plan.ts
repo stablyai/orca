@@ -12,6 +12,7 @@ import {
   cloudProjectPatch,
   desiredCloudProject,
   type DesiredCloudProject,
+  type OrcaCloudProjectOptions,
   type OrcaCloudProjectRefusal
 } from './project-cloud-link'
 import type { ProjectCloudTarget } from './project-cloud-target-types'
@@ -97,7 +98,8 @@ function mergedConfig(
 export function planCloudProjectSync(
   project: Pick<Project, 'members' | 'sourceRepoIds' | 'config' | 'cloudTarget'>,
   repos: readonly Pick<Repo, 'id' | 'gitRemoteIdentity'>[],
-  remote: Pick<CloudProjectView, 'repos' | 'envVars' | 'secrets' | 'revision'>
+  remote: Pick<CloudProjectView, 'repos' | 'envVars' | 'secrets' | 'revision'>,
+  options: OrcaCloudProjectOptions = {}
 ):
   | {
       ok: true
@@ -107,7 +109,7 @@ export function planCloudProjectSync(
       patch: CloudProjectUpdateInput | null
     }
   | { ok: false; refusal: OrcaCloudProjectRefusal } {
-  const local = desiredCloudProject(project, repos)
+  const local = desiredCloudProject(project, repos, options)
   if (!local.ok) {
     return local
   }
@@ -118,7 +120,9 @@ export function planCloudProjectSync(
     mergeByName(local.desired.envVars, base?.envVars, remote.envVars),
     mergeByName(stagesOf(local.desired.secrets), base?.secrets, stagesOf(remote.secrets))
   )
-  const resolved = adopted ? desiredCloudProject({ ...project, config: adopted }, repos) : local
+  const resolved = adopted
+    ? desiredCloudProject({ ...project, config: adopted }, repos, options)
+    : local
   if (!resolved.ok) {
     return resolved
   }

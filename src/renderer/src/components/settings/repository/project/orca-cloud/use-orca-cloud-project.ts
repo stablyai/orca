@@ -5,7 +5,8 @@ import type {
   OrcaCloudProjectError,
   OrcaCloudProjectResult,
   OrcaCloudProjectStatus,
-  OrcaCloudProjectVariables
+  OrcaCloudProjectVariables,
+  OrcaCloudVariableTarget
 } from '../../../../../../../shared/hosted-sandbox/cloud-project-api'
 import type { Project } from '../../../../../../../shared/project/project-types'
 
@@ -48,8 +49,22 @@ export type OrcaCloudProjectHost = {
   link: () => Promise<void>
   unlink: () => Promise<void>
   sync: () => Promise<void>
-  setVariable: (name: string, value: string) => Promise<OrcaCloudProjectError | null>
-  removeVariable: (name: string) => Promise<void>
+  /** Project scope unless `target` names another. */
+  setVariable: (
+    name: string,
+    value: string,
+    target?: OrcaCloudVariableTarget
+  ) => Promise<OrcaCloudProjectError | null>
+  removeVariable: (name: string, target?: OrcaCloudVariableTarget) => Promise<void>
+}
+
+/** Busy key for one name in one scope, so a row knows which of its buttons is working. */
+export function variableBusyKey(
+  verb: 'set' | 'remove',
+  name: string,
+  target?: OrcaCloudVariableTarget
+): Exclude<Busy, null> {
+  return `${verb}:${target?.scope ?? 'project'}:${name}`
 }
 
 // Main syncs a linked project about 1.5 s after an edit; read the status once that has settled.
@@ -136,10 +151,10 @@ export function useOrcaCloudProjectHost(project: Project): OrcaCloudProjectHost 
     link: () => run('link', () => api?.link(projectId)),
     unlink: () => run('unlink', () => api?.unlink(projectId)),
     sync: () => run('sync', () => api?.sync(projectId)),
-    setVariable: async (name, value) => {
-      setBusy(`set:${name}`)
+    setVariable: async (name, value, target) => {
+      setBusy(variableBusyKey('set', name, target))
       try {
-        const answer = await api?.setVariable(projectId, name, value)
+        const answer = await api?.setVariable(projectId, name, value, target)
         if (answer && !answer.ok) {
           return answer.error
         }
@@ -149,10 +164,10 @@ export function useOrcaCloudProjectHost(project: Project): OrcaCloudProjectHost 
         setBusy(null)
       }
     },
-    removeVariable: async (name) => {
-      setBusy(`remove:${name}`)
+    removeVariable: async (name, target) => {
+      setBusy(variableBusyKey('remove', name, target))
       try {
-        const answer = await api?.removeVariable(projectId, name)
+        const answer = await api?.removeVariable(projectId, name, target)
         if (answer && !answer.ok) {
           setError(answer.error)
         }

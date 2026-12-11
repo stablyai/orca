@@ -1,5 +1,5 @@
-// Drives one secret request card: the typed value lives only here, is sent once to Orca Cloud (PUT
-// /v1/secrets/:scope/:NAME through main), then orcad is told the outcome. The value never goes to orcad.
+// Drives one secret request card: the typed value lives only here, is sent once to Orca Cloud through
+// main (secret-request-save.ts), then orcad is told the outcome. The value never goes to orcad.
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -24,13 +24,19 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
   SECRETS_RESOLVE_REQUEST_METHOD,
   SECRETS_TOUCH_REQUEST_METHOD,
+  secretRequestHint,
   type SecretRequestScope,
   type SecretsResolveRequestResult,
   type SecretsTouchRequestResult
 } from '../../../../shared/secret-request-contract'
 import { cloudWorkspaceSecretsMode } from '@/lib/orca-cloud/cloud-workspace-secrets-mode'
-import type { CloudSecretsErrorCode } from '../../../../shared/cloud-secrets/cloud-secrets-wire'
 import { canWriteRepo } from './secret-request-repo-write'
+import {
+  saveSecretRequestValue,
+  secretRequestCardHint,
+  secretRequestScopes,
+  useSecretRequestWorkspaceTarget
+} from './secret-request-save'
 import type {
   SecretRequestCardActions,
   SecretRequestCardModel,
@@ -40,13 +46,6 @@ import type {
 /** While the card has focus or a typed value, keep the request alive, at most once a minute. */
 export const SECRET_REQUEST_TOUCH_INTERVAL_MS = 60_000
 const RPC_TIMEOUT_MS = 15_000
-
-/** Failures that mean the request never reached Orca Cloud: nothing changed, so retry is safe. */
-const TRANSPORT_FAILURES: ReadonlySet<CloudSecretsErrorCode> = new Set([
-  'unavailable',
-  'timeout',
-  'unknown'
-])
 
 export { resetSecretRequestCardCachesForTests } from './secret-request-repo-write'
 
@@ -93,7 +92,8 @@ export function useSecretRequestCard(args: {
   const { requestId } = event
   const t = useTranslate()
   const [value, setValue] = useState('')
-  const [scope, setScope] = useState<SecretRequestScope>('personal')
+  // Null until the person picks: the card then offers the narrowest scope it has.
+  const [scope, setScope] = useState<SecretRequestScope | null>(null)
   const [failed, setFailed] = useState(false)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
@@ -103,6 +103,7 @@ export function useSecretRequestCard(args: {
   const [sharedWorkspace, setSharedWorkspace] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const repoKey = useWorkspaceRepoKey(event.worktreeId ?? worktreeId)
+  const target = useSecretRequestWorkspaceTarget(environmentId, event.worktreeId ?? worktreeId)
   const local = entry.local
 
   useEffect(() => {
@@ -187,48 +188,42 @@ export function useSecretRequestCard(args: {
     }
   }, [holding, environmentId, requestId])
 
-  const repoScope = repoKey !== null && repoWritable
-  const scopes: SecretRequestScope[] = sharedWorkspace
-    ? repoScope
-      ? ['repo']
-      : []
-    : repoScope
-      ? ['personal', 'repo']
-      : ['personal']
-  const effectiveScope: SecretRequestScope = scopes.includes(scope)
-    ? scope
-    : (scopes[0] ?? 'personal')
+  const scopes = secretRequestScopes({
+    target,
+    sharedWorkspace,
+    repoWritable: repoKey !== null && repoWritable
+  })
+  const effectiveScope: SecretRequestScope =
+    scope !== null && scopes.includes(scope) ? scope : (scopes[0] ?? 'personal')
 
   const add = useCallback(async () => {
-    const api = window.api.cloudSecrets
     if (!value || local !== null || scopes.length === 0) {
       return
     }
     setFailed(false)
     setFieldError(null)
-    if (!api) {
-      setFailed(true)
-      return
-    }
     setSecretRequestLocal(environmentId, requestId, 'saving')
-    const target =
-      effectiveScope === 'repo' && repoKey
-        ? { scope: 'repo' as const, repo: repoKey }
-        : { scope: 'personal' as const }
-    const result = await api.put({ target, name: event.name, value }).catch(() => null)
-    if (!result || !result.ok) {
-      const code: CloudSecretsErrorCode = result?.ok === false ? result.error : 'unknown'
+    const saved = await saveSecretRequestValue({
+      target,
+      scope: effectiveScope,
+      repoKey,
+      name: event.name,
+      value
+    })
+    if (!saved.ok) {
       setSecretRequestLocal(environmentId, requestId, null)
-      if (TRANSPORT_FAILURES.has(code)) {
+      if (saved.kind === 'transport') {
         setFailed(true)
       } else {
-        setFieldError(cloudSecretsErrorCopy(code, t))
+        setFieldError(saved.message ?? cloudSecretsErrorCopy(saved.code ?? 'unknown', t))
       }
       return
     }
     // Saved: the value is gone from the renderer from here on.
     setValue('')
-    void api.refreshEnv({ runtimeEnvironmentId: environmentId }).catch(() => {})
+    void window.api.cloudSecrets
+      ?.refreshEnv({ runtimeEnvironmentId: environmentId })
+      .catch(() => {})
     const outcome = await resolveRequest(environmentId, requestId, 'provided')
     // Only a confirmed 'provided' means the agent was told; otherwise say so and let the person tell it.
     setSecretRequestLocal(
@@ -242,6 +237,7 @@ export function useSecretRequestCard(args: {
     scopes.length,
     environmentId,
     requestId,
+    target,
     effectiveScope,
     repoKey,
     event.name,
@@ -265,7 +261,7 @@ export function useSecretRequestCard(args: {
       agent,
       name: event.name,
       reason: event.reason ?? null,
-      suggestedRepo: event.scope === 'repo',
+      suggestedScope: secretRequestCardHint(secretRequestHint(event), target !== null),
       scopes,
       scope: effectiveScope,
       sharedWorkspace,

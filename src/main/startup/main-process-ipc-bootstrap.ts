@@ -94,6 +94,10 @@ export function registerMainProcessIpcHandlers(): void {
     if (cloudBotRun) {
       return { kind: 'cloud-bot-run', ...cloudBotRun }
     }
+    // Linking Slack serves cloud bots too, so it doesn't wait on the local bots switch either.
+    if (state.deepLinks.consumeSlackConnect()) {
+      return { kind: 'slack-connect' }
+    }
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()

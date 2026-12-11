@@ -100,7 +100,7 @@ export async function handleEphemeralVmProvision(
   if (!recipe) {
     return provisionFailure(await provisionRecipeMissing(args.recipeId))
   }
-  const refused = await refuseOrcaCloudWithoutGithub(recipe, repo.repo.path)
+  const refused = await refuseOrcaCloudWithoutGithub(recipe, repo.repo.path, args.projectId)
   if (refused) {
     return provisionFailure(refused)
   }

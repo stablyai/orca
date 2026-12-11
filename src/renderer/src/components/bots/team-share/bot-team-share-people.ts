@@ -25,8 +25,13 @@ export type TeamSharePerson =
       email: string
     }
 
-/** What the Add field offers: an invite for a typed email; the host links it to their Orca account. */
-export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
+/**
+ * What the Add field offers: an invite for a typed email, which the host links to their Orca
+ * account; or someone already on the team, by name (an Orca Cloud bot's people come from its team).
+ */
+export type TeamShareSuggestion =
+  | { kind: 'invite'; key: string; email: string }
+  | { kind: 'member'; key: string; email: string; name: string }
 
 export type TeamShareOwner = {
   name: string

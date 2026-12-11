@@ -5,7 +5,7 @@ import type {
   OrcaCloudEnvironmentError,
   OrcaCloudEnvironmentResult
 } from './hosted-environment-api'
-import type { CloudProjectVariable } from './cloud-project-wire'
+import type { CloudProjectVariable, CloudProjectVariableScope } from './cloud-project-wire'
 import type { OrcaCloudProjectRefusal } from '../project/cloud/project-cloud-link'
 
 export type OrcaCloudProjectResult<T> = OrcaCloudEnvironmentResult<T>
@@ -42,11 +42,27 @@ export type OrcaCloudProjectStatus =
 export type OrcaCloudProjectVariables = {
   variables: CloudProjectVariable[]
   canWriteProject: boolean
+  /** Which scopes the caller may write; absent from an older main, read as project only. */
+  canWrite?: { project: boolean; personal: boolean; thread: boolean }
+}
+
+/** Where a value is written. Absent: project (shared), as before scopes reached the desktop.
+ *  `thread` names the one Cloud workspace (`sandboxId`, sbx_…) it applies to. */
+export type OrcaCloudVariableTarget = { scope: CloudProjectVariableScope; sandboxId?: string }
+
+/** A Cloud workspace made from a linked project: where a value asked for there can be saved. */
+export type OrcaCloudWorkspaceTarget = {
+  /** The desktop project, as setVariable takes it. */
+  projectId: string
+  sandboxId: string
+  canWrite: { project: boolean; personal: boolean; thread: boolean }
 }
 
 export type OrcaCloudProjectsApi = {
   /** Orca Cloud is set up in this build and the control plane serves Cloud projects. */
   isAvailable: () => Promise<boolean>
+  /** The control plane also runs multi-repo projects (every repo cloned at boot); behind its flag. */
+  multiRepoAvailable: () => Promise<boolean>
   status: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
   /** Creates the Cloud project, or links the existing one for the same repository, then syncs. */
   link: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
@@ -54,14 +70,22 @@ export type OrcaCloudProjectsApi = {
   unlink: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
   sync: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
   variables: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectVariables>>
-  /** Project scope. The value goes straight to Orca Cloud; nothing keeps or logs it here. */
+  /** Project scope unless `target` says otherwise. The value goes straight to Orca Cloud; nothing
+   *  keeps or logs it here. */
   setVariable: (
     projectId: string,
     name: string,
-    value: string
+    value: string,
+    target?: OrcaCloudVariableTarget
   ) => Promise<OrcaCloudProjectResult<{ name: string }>>
   removeVariable: (
     projectId: string,
-    name: string
+    name: string,
+    target?: OrcaCloudVariableTarget
   ) => Promise<OrcaCloudProjectResult<{ name: string }>>
+  /** Null data when the workspace isn't the caller's own unshared workspace of a linked project. */
+  workspaceTarget: (
+    runtimeEnvironmentId: string,
+    worktreeId: string
+  ) => Promise<OrcaCloudProjectResult<OrcaCloudWorkspaceTarget | null>>
 }

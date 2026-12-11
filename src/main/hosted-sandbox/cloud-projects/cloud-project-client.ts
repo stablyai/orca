@@ -18,6 +18,7 @@ import {
   type CloudProjectVariablesView,
   type CloudProjectView
 } from '../../../shared/hosted-sandbox/cloud-project-wire'
+import type { OrcaCloudVariableTarget } from '../../../shared/hosted-sandbox/cloud-project-api'
 import {
   errorFromResponse,
   HostedEnvironmentRequestError,
@@ -35,10 +36,26 @@ export type CloudProjectClient = {
     patch: CloudProjectUpdateInput,
     signal?: AbortSignal
   ): Promise<CloudProjectView>
-  variables(id: string, signal?: AbortSignal): Promise<CloudProjectVariablesView>
-  /** Project scope (shared by the project's workspaces and builds). */
-  putVariable(id: string, name: string, value: string, signal?: AbortSignal): Promise<void>
-  deleteVariable(id: string, name: string, signal?: AbortSignal): Promise<void>
+  /** With `sandboxId`, also that workspace's own (thread) values; 404 when it isn't the caller's
+   *  unshared workspace of this project. */
+  variables(
+    id: string,
+    options?: { sandboxId?: string; signal?: AbortSignal }
+  ): Promise<CloudProjectVariablesView>
+  /** Project scope (shared by the project's workspaces and builds) unless `target` names another. */
+  putVariable(
+    id: string,
+    name: string,
+    value: string,
+    target?: OrcaCloudVariableTarget,
+    signal?: AbortSignal
+  ): Promise<void>
+  deleteVariable(
+    id: string,
+    name: string,
+    target?: OrcaCloudVariableTarget,
+    signal?: AbortSignal
+  ): Promise<void>
 }
 
 type CloudProjectClientOptions = {
@@ -107,16 +124,20 @@ export function createCloudProjectClient(options: CloudProjectClientOptions): Cl
     update: async (id, patch, signal) =>
       (await call('PATCH', projectPath(id), CloudProjectResponseSchema, { body: patch, signal }))
         .project,
-    variables: (id, signal) =>
-      call('GET', projectPath(id, '/variables'), CloudProjectVariablesViewSchema, { signal }),
-    putVariable: async (id, name, value, signal) => {
-      await call('PUT', variablePath(id, name), CloudProjectVariableWrittenSchema, {
+    variables: (id, options) =>
+      call('GET', variablesPath(id, options?.sandboxId), CloudProjectVariablesViewSchema, {
+        signal: options?.signal
+      }),
+    putVariable: async (id, name, value, target, signal) => {
+      await call('PUT', variablePath(id, name, target), CloudProjectVariableWrittenSchema, {
         body: { value },
         signal
       })
     },
-    deleteVariable: async (id, name, signal) => {
-      await call('DELETE', variablePath(id, name), CloudProjectDeletedResponseSchema, { signal })
+    deleteVariable: async (id, name, target, signal) => {
+      await call('DELETE', variablePath(id, name, target), CloudProjectDeletedResponseSchema, {
+        signal
+      })
     }
   }
 }
@@ -128,9 +149,29 @@ function projectPath(id: string, suffix = ''): string {
   return `v1/cloud-projects/${id}${suffix}`
 }
 
-function variablePath(id: string, name: string): string {
+const SANDBOX_ID = /^sbx_[0-9a-f]{24}$/
+
+function variablesPath(id: string, sandboxId?: string): string {
+  if (sandboxId === undefined) {
+    return projectPath(id, '/variables')
+  }
+  if (!SANDBOX_ID.test(sandboxId)) {
+    throw new HostedEnvironmentRequestError('invalid_request', 'sandbox_id', 'Invalid workspace.')
+  }
+  return projectPath(id, `/variables?sandbox=${sandboxId}`)
+}
+
+export function variablePath(id: string, name: string, target?: OrcaCloudVariableTarget): string {
   if (!CLOUD_PROJECT_VARIABLE_NAME.test(name)) {
     throw new HostedEnvironmentRequestError('invalid_request', 'invalid_name', 'Invalid name.')
   }
-  return projectPath(id, `/variables/${name}?scope=project`)
+  const scope = target?.scope ?? 'project'
+  if (scope !== 'thread') {
+    return projectPath(id, `/variables/${name}?scope=${scope}`)
+  }
+  // One workspace's value: the control plane checks the caller owns that workspace of this project.
+  if (!target?.sandboxId || !SANDBOX_ID.test(target.sandboxId)) {
+    throw new HostedEnvironmentRequestError('invalid_request', 'sandbox_id', 'Invalid workspace.')
+  }
+  return projectPath(id, `/variables/${name}?scope=thread&sandbox=${target.sandboxId}`)
 }
