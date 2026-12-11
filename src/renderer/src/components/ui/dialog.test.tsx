@@ -151,6 +151,8 @@ describe('DialogContent initial focus-ring suppression', () => {
     expect(onKeyDownCapture).toHaveBeenCalledTimes(2)
     unmount()
 
+    fireEvent.pointerDown(document.body)
+
     render(
       <Dialog open>
         <DialogContent size="confirm" initialFocus="cancel" onBlurCapture={onBlurCapture}>
@@ -173,5 +175,44 @@ describe('DialogContent initial focus-ring suppression', () => {
     fireEvent.blur(secondCancel, { relatedTarget: update })
     expect(secondContent.hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
     expect(onBlurCapture).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not suppress the focus ring when opened via keyboard navigation, and suppresses again after pointer input', () => {
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+
+    const { unmount } = render(
+      <Dialog open>
+        <DialogContent size="confirm" initialFocus="cancel">
+          <DialogHeader>
+            <DialogTitle>Keyboard opened</DialogTitle>
+            <DialogDescription>Ring stays visible.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogCancel>Cancel</DialogCancel>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+
+    expect(screen.getByRole('dialog').hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
+    unmount()
+
+    fireEvent.pointerDown(document.body)
+
+    render(
+      <Dialog open>
+        <DialogContent size="confirm" initialFocus="cancel">
+          <DialogHeader>
+            <DialogTitle>Pointer opened</DialogTitle>
+            <DialogDescription>Ring is suppressed until keyboard nav.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogCancel>Cancel</DialogCancel>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+
+    expect(screen.getByRole('dialog').hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
   })
 })
