@@ -312,6 +312,7 @@
         "sentry": "Look into errors and the events behind them",
         "stripe": "Look up payments, customers and subscriptions",
         "supabase": "Query databases and manage projects",
+        "thingweave": "Plan hardware projects, specs and BOMs",
         "todoist": "Add, sort and complete tasks",
         "vercel": "Check deployments and read their logs",
         "zapier": "Run actions in the apps you set up in Zapier"
