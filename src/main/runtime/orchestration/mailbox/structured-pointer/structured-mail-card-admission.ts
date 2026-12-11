@@ -1,6 +1,7 @@
 /** Hand a chat one card for a pass's mail: one operation id, a reservation per message. */
 
 import type { MessageRow } from '../../db/orchestration-records'
+import { compareMessagesByPriorityThenSequence } from '../../db/messages/message-priority-order'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import {
@@ -66,7 +67,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     isResend(input)
       ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
       : [...input]
-  ).toSorted((a, b) => a.sequence - b.sequence)
+  ).toSorted(compareMessagesByPriorityThenSequence)
   if (members.length === 0) {
     return 'next'
   }

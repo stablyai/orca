@@ -2,6 +2,7 @@ import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import type { WorkerFollowUpReceipt } from '../workers/worker-start-agent-view'
 import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { RecipientQueueSummary } from '../../../shared/orchestration/mailbox/recipient-queue-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
@@ -112,7 +113,11 @@ type SendRecipientWarning = {
 
 type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
 
-export type OrchestrationSendResult = { next?: string; interrupt?: SendInterruptStatus } & (
+export type OrchestrationSendResult = {
+  next?: string
+  interrupt?: SendInterruptStatus
+  recipientQueue?: RecipientQueueSummary
+} & (
   | {
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult
@@ -148,6 +153,17 @@ export type OrchestrationSendResult = { next?: string; interrupt?: SendInterrupt
       warnings?: SendRecipientWarning[]
     }
 )
+
+export function formatRecipientQueueLine(queue: RecipientQueueSummary): string {
+  const parts = [`unread=${queue.unreadCount}`, `highUnread=${queue.highUnreadCount}`]
+  if (queue.oldestUnreadAgeSec !== null) {
+    parts.push(`oldestUnreadAgeSec=${queue.oldestUnreadAgeSec}`)
+  }
+  if (queue.turnRunning !== undefined) {
+    parts.push(`turnRunning=${queue.turnRunning}`)
+  }
+  return `Queue: ${parts.join(' ')}`
+}
 
 export function formatSendAgentReceipt({
   interrupt,

@@ -1,3 +1,4 @@
+import type { RecipientQueueSummary } from '../../../../../../shared/orchestration/mailbox/recipient-queue-summary'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
@@ -6,7 +7,7 @@ import { structuredAgentSessionSendBlock } from '../../../../../native-chat/agen
 import { readStructuredMailAdmitFacts } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import {
   describeMailboxDeliveryHold,
-  readMailboxDeliveryHold,
+  readMailboxDeliveryState,
   type ChatMailAdmitFacts,
   type MailboxDeliveryHold
 } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
@@ -15,6 +16,15 @@ import {
   listActiveDispatchesWithUnreadMail
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import type { SendRecipientWarning } from './recipient-routing'
+import {
+  buildRecipientBacklogWarning,
+  isBotSessionMailbox,
+  mailboxOfSentReceipt,
+  mergeSendWarnings,
+  readQueueStatsSafely,
+  toRecipientQueueSummary,
+  type QueueTelemetryRuntime
+} from './send-recipient-queue-telemetry'
 
 const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
   hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled'
@@ -25,7 +35,8 @@ type HoldRuntime = Pick<
 > &
   Partial<
     Pick<OrcaRuntimeService, 'readSleepingMailHold' | 'notifyMessageArrived' | 'getOrchestrationDb'>
-  >
+  > &
+  QueueTelemetryRuntime
 
 /** The receipt line for mail the delivery gate would hold right now; null when it would deliver.
  *  Never throws: the mail is already stored, so a failed read must not fail the send. */
@@ -35,88 +46,133 @@ export async function sendDeliveryHoldWarning(
   recipient: string
 ): Promise<SendRecipientWarning | null> {
   try {
-    return (await readDeliveryHoldWithWarning(runtime, db, recipient))?.warning ?? null
+    return (await readDeliveryHoldAndTurnState(runtime, db, recipient)).holdWarning
   } catch (error) {
     console.warn('[orchestration] delivery hold read failed', recipient, error)
     return null
   }
 }
 
-async function readDeliveryHoldWithWarning(
+async function readDeliveryHoldAndTurnState(
   runtime: HoldRuntime,
   db: OrchestrationDb,
   recipient: string,
   readChatAdmit = readStructuredMailAdmitFacts,
   signal?: AbortSignal
-): Promise<{ hold: MailboxDeliveryHold; warning: SendRecipientWarning } | null> {
+): Promise<{
+  hold?: MailboxDeliveryHold
+  holdWarning: SendRecipientWarning | null
+  turnRunning?: boolean
+}> {
   if (signal?.aborted) {
-    return null
+    return { holdWarning: null }
   }
   if (recipient.startsWith('dispatch:')) {
     const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
     if (dispatch?.status !== 'dispatched') {
-      return null
+      return { holdWarning: null }
     }
   }
   const sleeping = await runtime.readSleepingMailHold?.(recipient)
   if (signal?.aborted) {
-    return null
+    return { holdWarning: null }
   }
-  const hold =
-    sleeping ??
-    (await readMailboxDeliveryHold(recipient, {
-      chatSessionFor: (mailbox) => {
-        const custody = structuredMailboxCustody(mailbox, db)
-        return typeof custody === 'object' ? custody.sessionId : null
-      },
-      readChatAdmit,
-      readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
-    }))
-  const warning: SendRecipientWarning | null = hold
-    ? {
-        code: 'recipient_delivery_held',
-        recipient,
-        message: describeMailboxDeliveryHold(
-          recipient,
-          hold,
-          // The receiver runs the command, so name the CLI its own terminal resolves.
-          hold.kind === 'unverified'
-            ? runtime.getTerminalOrchestrationCliTarget(hold.terminal).cliCommand
-            : undefined
-        )
-      }
-    : null
-  return hold && warning ? { hold, warning } : null
+  if (sleeping) {
+    return {
+      hold: sleeping,
+      holdWarning: toDeliveryHoldWarning(runtime, recipient, sleeping)
+    }
+  }
+  const state = await readMailboxDeliveryState(recipient, {
+    chatSessionFor: (mailbox) => {
+      const custody = structuredMailboxCustody(mailbox, db)
+      return typeof custody === 'object' ? custody.sessionId : null
+    },
+    readChatAdmit,
+    readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
+  })
+  return {
+    ...(state.hold ? { hold: state.hold } : {}),
+    holdWarning: state.hold ? toDeliveryHoldWarning(runtime, recipient, state.hold) : null,
+    ...(state.turnRunning !== undefined ? { turnRunning: state.turnRunning } : {})
+  }
 }
 
-/** A stored send's receipt with the hold line added, when the delivery gate would hold it. A message
- *  a waiting `check --wait` took is read by that call, so no hold applies to it. */
+function toDeliveryHoldWarning(
+  runtime: HoldRuntime,
+  recipient: string,
+  hold: MailboxDeliveryHold
+): SendRecipientWarning {
+  return {
+    code: 'recipient_delivery_held',
+    recipient,
+    message: describeMailboxDeliveryHold(
+      recipient,
+      hold,
+      // The receiver runs the command, so name the CLI its own terminal resolves.
+      hold.kind === 'unverified'
+        ? runtime.getTerminalOrchestrationCliTarget(hold.terminal).cliCommand
+        : undefined
+    )
+  }
+}
+
+/** A stored send's receipt with hold and queue telemetry added. A message a waiting
+ *  `check --wait` took is read by that call, so no hold or queue backlog applies to it. */
 export async function withDeliveryHoldWarning<T>(
   sent: T,
   runtime: HoldRuntime,
   db: OrchestrationDb,
   recipient: string,
-  takenByWaiter: boolean
-): Promise<T | (T & { warnings: unknown[] })> {
-  const result =
-    takenByWaiter || isLifecycleRejection(sent) || isRecordedStatusNote(sent)
-      ? null
-      : await readDeliveryHoldWithWarning(runtime, db, recipient).catch((error) => {
-          console.warn('[orchestration] delivery hold read failed', recipient, error)
-          return null
-        })
-  if (!result || typeof sent !== 'object' || sent === null) {
+  takenByWaiter: boolean,
+  options?: { botRecipient?: boolean }
+): Promise<T | (T & { recipientQueue?: RecipientQueueSummary; warnings?: unknown[] })> {
+  if (
+    takenByWaiter ||
+    isLifecycleRejection(sent) ||
+    isRecordedStatusNote(sent) ||
+    typeof sent !== 'object' ||
+    sent === null
+  ) {
     return sent
   }
-  if (!isScheduledUsageLimit(result.hold)) {
+  let holdState: {
+    hold?: MailboxDeliveryHold
+    holdWarning: SendRecipientWarning | null
+    turnRunning?: boolean
+  } = { holdWarning: null }
+  try {
+    holdState = await readDeliveryHoldAndTurnState(runtime, db, recipient)
+  } catch (error) {
+    console.warn('[orchestration] delivery hold read failed', recipient, error)
+  }
+  if (holdState.holdWarning && !isScheduledUsageLimit(holdState.hold)) {
     const msg =
       'message' in sent && sent.message && typeof sent.message === 'object' ? sent.message : null
     const id = msg && 'id' in msg && typeof msg.id === 'string' ? msg.id : undefined
     armStrandedDispatchMailCheck(runtime, db, recipient, id)
   }
-  const prior = 'warnings' in sent && Array.isArray(sent.warnings) ? sent.warnings : []
-  return { ...sent, warnings: [...prior, result.warning] }
+  const targetMailbox = mailboxOfSentReceipt(sent) ?? recipient
+  const stats = readQueueStatsSafely(db, targetMailbox)
+  const botRecipient =
+    Boolean(options?.botRecipient) ||
+    recipient.startsWith('bot:') ||
+    isBotSessionMailbox(runtime, targetMailbox)
+  const extraWarnings: SendRecipientWarning[] = []
+  if (holdState.holdWarning) {
+    extraWarnings.push(holdState.holdWarning)
+  }
+  const backlogWarning = stats
+    ? buildRecipientBacklogWarning(recipient, stats, holdState.turnRunning, { botRecipient })
+    : null
+  if (backlogWarning) {
+    extraWarnings.push(backlogWarning)
+  }
+  const withWarnings = mergeSendWarnings(sent, extraWarnings)
+  return stats
+    ? { ...withWarnings, recipientQueue: toRecipientQueueSummary(stats, holdState.turnRunning) }
+    : withWarnings
 }
 
 // A refused lifecycle message is stored as a status rejection the receipt already reports; it is not
@@ -175,9 +231,9 @@ export function armStrandedDispatchMailCheck(
 ): void {
   const readHold = async (cur: OrchestrationDb, signal: AbortSignal) => {
     const chat = async (id: string) => (signal.aborted ? null : readPublishedChatMailAdmitFacts(id))
-    const r = await readDeliveryHoldWithWarning(runtime, cur, recipient, chat, signal)
-    return r && !signal.aborted
-      ? { description: r.warning.message, scheduledUsageLimit: isScheduledUsageLimit(r.hold) }
+    const r = await readDeliveryHoldAndTurnState(runtime, cur, recipient, chat, signal)
+    return r.hold && r.holdWarning && !signal.aborted
+      ? { description: r.holdWarning.message, scheduledUsageLimit: isScheduledUsageLimit(r.hold) }
       : null
   }
   armStrandedDispatchMail(runtime, db, recipient, readHold, messageId)

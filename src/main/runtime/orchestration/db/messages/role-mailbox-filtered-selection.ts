@@ -1,6 +1,7 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
+import { MESSAGE_PRIORITY_ORDER_SQL } from './message-priority-order'
 import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
 
 export type AudienceDeliverySelection = {
@@ -67,7 +68,7 @@ export function selectUnfilteredMailboxMessageIds(
       `SELECT id FROM messages
        WHERE run_id = ? AND to_handle = ? AND read = 0
          AND delivery_contract = 'current_delivery'
-       ORDER BY sequence ASC LIMIT ?`
+       ORDER BY ${MESSAGE_PRIORITY_ORDER_SQL} LIMIT ?`
     )
     .all(params.runId, params.mailboxHandle, limit)
     .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))

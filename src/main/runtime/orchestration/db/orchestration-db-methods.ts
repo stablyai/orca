@@ -30,6 +30,7 @@ import type { DirectMailboxRoutingMethods } from './messages/direct-mailbox-rout
 import type { ForeignDirectMailboxRoutingMethods } from './messages/foreign-direct-mailbox-routing'
 import type { MailboxPointerEnterStateMethods } from './messages/mailbox-pointer-enter-state'
 import type { MessageInboxMethods } from './messages/message-inbox'
+import type { RecipientQueueStatsMethods } from './messages/recipient-queue-stats'
 import type { BotRequestStoreMethods } from './bot-requests/bot-request-store'
 import type { BotConversationActsForMethods } from './bot-requests/bot-conversation-acts-for-store'
 import type { BotRunResendMethods } from './bot-requests/bot-run-resend-store'
@@ -104,6 +105,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   MessageInsertMethods &
   RoleMailboxDeliveryMethods &
   MessageInboxMethods &
+  RecipientQueueStatsMethods &
   MailboxPointerEnterStateMethods &
   DirectMailboxRoutingMethods &
   ForeignDirectMailboxRoutingMethods &

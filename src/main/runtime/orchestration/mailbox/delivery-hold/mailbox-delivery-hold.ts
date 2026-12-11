@@ -99,17 +99,37 @@ export function chatMailHold(facts: ChatMailAdmitFacts): MailboxDeliveryHold | n
   return facts.failedTurn ? { kind: 'failed-turn', ...facts.failedTurn } : null
 }
 
-export async function readMailboxDeliveryHold(
+export type MailboxDeliveryState = {
+  hold: MailboxDeliveryHold | null
+  turnRunning?: boolean
+}
+
+export async function readMailboxDeliveryState(
   mailbox: string,
   readers: MailboxDeliveryHoldReaders
-): Promise<MailboxDeliveryHold | null> {
+): Promise<MailboxDeliveryState> {
   const sessionId = readers.chatSessionFor(mailbox)
   if (sessionId) {
     // An unreadable chat proves nothing either way.
     const facts = await readers.readChatAdmit(sessionId)
-    return facts ? chatMailHold(facts) : null
+    if (!facts) {
+      return { hold: null }
+    }
+    return {
+      hold: chatMailHold(facts),
+      ...(facts.attached && facts.turnRunning !== undefined
+        ? { turnRunning: facts.turnRunning }
+        : {})
+    }
   }
-  return readers.readTerminalHold(mailbox)
+  return { hold: readers.readTerminalHold(mailbox) }
+}
+
+export async function readMailboxDeliveryHold(
+  mailbox: string,
+  readers: MailboxDeliveryHoldReaders
+): Promise<MailboxDeliveryHold | null> {
+  return (await readMailboxDeliveryState(mailbox, readers)).hold
 }
 
 export function describeMailboxDeliveryHold(

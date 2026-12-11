@@ -1,4 +1,5 @@
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
+import { MESSAGE_PRIORITY_ORDER_SQL } from './message-priority-order'
 import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
@@ -76,7 +77,7 @@ export function getUnreadMessages(
       .prepare(
         `SELECT * FROM messages
          WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'${typeSql}${runOwnedSql}
-         ORDER BY sequence`
+         ORDER BY ${MESSAGE_PRIORITY_ORDER_SQL}`
       )
       .all(toHandle, ...(types ?? [])) as MessageRow[]
   )
@@ -278,20 +279,13 @@ export function getThreadMessagesFor(
   toHandle: string,
   afterSequence?: number
 ): MessageRow[] {
-  if (afterSequence !== undefined) {
-    return exposeMessageListTimestamps(
-      this.db
-        .prepare(
-          'SELECT * FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC'
-        )
-        .all(threadId, toHandle, afterSequence) as MessageRow[]
-    )
-  }
-  return exposeMessageListTimestamps(
-    this.db
-      .prepare('SELECT * FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC')
-      .all(threadId, toHandle) as MessageRow[]
-  )
+  const sql =
+    afterSequence !== undefined
+      ? 'SELECT * FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC'
+      : 'SELECT * FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC'
+  const params =
+    afterSequence !== undefined ? [threadId, toHandle, afterSequence] : [threadId, toHandle]
+  return exposeMessageListTimestamps(this.db.prepare(sql).all(...params) as MessageRow[])
 }
 
 export type MessageInboxMethods = {
