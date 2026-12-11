@@ -13,12 +13,12 @@ import {
   buildWslLoginShellCommand
 } from '../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
-import { isWindowsFnmDefaultAliasDir } from '../../shared/shell/command-resolution/fnm-default-alias-dirs'
 import {
   getVersionManagerBinPaths,
   resolveCliCommand,
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { stdioForWindowsInteractiveChild } from './windows-console-input'
 import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
@@ -68,7 +68,7 @@ function addAgentNodePaths(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const existing = new Set(currentEntries)
   const missing = getVersionManagerBinPaths().filter((entry) => !existing.has(entry))
   if (missing.length > 0) {
-    const append = missing.filter(isWindowsFnmDefaultAliasDir)
+    const append = missing.filter(isWindowsAppendOnlySeedDir)
     const prepend = missing.filter((entry) => !append.includes(entry))
     env[pathKey] = [...prepend, ...currentEntries, ...append].join(delimiter)
   }
