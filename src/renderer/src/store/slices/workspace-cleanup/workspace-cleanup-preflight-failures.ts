@@ -23,6 +23,7 @@ export function getWorkspaceCleanupMissingFailure(
     worktreeId: target.worktreeId,
     ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
     displayName: target.displayName,
+    reasonCode: 'workspace-missing',
     message: translate(
       'auto.store.slices.workspace.cleanup.9d6e531da6',
       'Workspace no longer exists.'
@@ -53,6 +54,8 @@ export function getWorkspaceCleanupAgentStartedFailure(
     worktreeId: target.worktreeId,
     ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
     displayName: candidate.displayName,
+    ...(candidate.branch ? { branch: candidate.branch } : {}),
+    reasonCode: 'agent-running',
     message: translate(
       'auto.store.slices.workspace.cleanup.agentStartedSinceConfirmation',
       'An agent is running in this workspace. Delete it again to review stopping the agent.'
@@ -90,6 +93,7 @@ export function getWorkspaceCleanupRepoScanFailure(
     worktreeId: target.worktreeId,
     ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
     displayName: target.displayName,
+    reasonCode: 'git-status-unavailable',
     message: error.executionHostId
       ? translate(
           'auto.store.slices.workspace.cleanup.gitStatusUnavailable',
@@ -111,11 +115,44 @@ export function getWorkspaceCleanupGitUnavailableFailure(
     worktreeId: target.worktreeId,
     ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
     displayName: candidate.displayName,
+    ...(candidate.branch ? { branch: candidate.branch } : {}),
+    reasonCode: 'git-status-unavailable',
     message: translate(
       'auto.store.slices.workspace.cleanup.gitStatusUnavailable',
       "Orca couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list."
     ),
     canDeleteAnyway: true
+  }
+}
+
+export function getWorkspaceCleanupBlockerReasonCode(
+  blockers: readonly WorkspaceCleanupCandidate['blockers'][number][]
+): WorkspaceCleanupFailure['reasonCode'] {
+  if (blockers.includes('live-agent')) {
+    return 'agent-running'
+  }
+  if (blockers.includes('dirty-files')) {
+    return 'uncommitted-changes'
+  }
+  if (blockers.includes('git-status-error')) {
+    return 'git-status-unavailable'
+  }
+  return 'removal-failed'
+}
+
+export function getWorkspaceCleanupPreflightFailure(
+  target: PreflightFailureTarget,
+  candidate: WorkspaceCleanupCandidate,
+  message: string,
+  reasonCode?: WorkspaceCleanupFailure['reasonCode']
+): WorkspaceCleanupFailure {
+  return {
+    worktreeId: target.worktreeId,
+    ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
+    displayName: candidate.displayName,
+    ...(candidate.branch ? { branch: candidate.branch } : {}),
+    ...(reasonCode ? { reasonCode } : {}),
+    message
   }
 }
 

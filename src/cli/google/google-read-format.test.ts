@@ -10,12 +10,14 @@ const NOW = Date.parse('2026-11-03T19:05:00Z')
 // Mid-June noon UTC is still 2020 in every zone, so the year check does not depend on TZ.
 const IN_2020 = Date.parse('2020-06-15T12:00:00Z')
 
-// Continuation commands are quoted for the caller's shell; pin POSIX so the expected text is fixed.
+// Continuation commands are quoted for the caller's shell; pin POSIX and the default CLI name.
 beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.stubEnv('ORCA_CLI_COMMAND', 'orca')
 })
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 describe('Google read output', () => {
@@ -209,6 +211,31 @@ describe('Google read output', () => {
         .at(-1)
     expect(page('subject:"$5 off" from:sam')).toBe(
       `Next page: orca gmail search 'subject:"$5 off" from:sam' --page p2 --account ada@acme.dev`
+    )
+  })
+
+  it('names the Linux desktop CLI in the next-page command', () => {
+    vi.stubEnv('ORCA_CLI_COMMAND', '/opt/stably-orca/orca-ide')
+    const page = formatGmailSearch(
+      {
+        account: 'ada@acme.dev',
+        nextPageToken: 'p2',
+        threads: [
+          {
+            ref: 'gmail:thread:t1',
+            subject: 'Deal',
+            from: 'Sam',
+            at: NOW,
+            snippet: '',
+            messages: 1,
+            unread: false
+          }
+        ]
+      },
+      'x'
+    )
+    expect(page.split('\n').at(-1)).toBe(
+      'Next page: orca-ide gmail search x --page p2 --account ada@acme.dev'
     )
   })
 })

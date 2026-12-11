@@ -53,7 +53,8 @@ function row(
   answerDeliveryId: string,
   prose: string,
   externalId = DM,
-  outcome: JournalConnectorReplyOutcome = 'answered'
+  outcome: JournalConnectorReplyOutcome = 'answered',
+  toolsRan?: true
 ): JournalConnectorReplyRow {
   return {
     account: telegramReplyAccount(BOT_ID),
@@ -63,7 +64,7 @@ function row(
     epoch: 'e-1',
     messageId: `m-${deliveryId}`,
     queued: false,
-    fill: { answerDeliveryId, outcome, prose, filledAt: NOW }
+    fill: { answerDeliveryId, outcome, prose, ...(toolsRan ? { toolsRan } : {}), filledAt: NOW }
   }
 }
 
@@ -390,6 +391,20 @@ describe('Telegram reply drain', () => {
     await drain(h, m.journal)
     expect(h.posts()).toEqual([])
     expect(m.sentIds).toEqual(['d-1'])
+  })
+
+  it('warns that actions may have run when a no_answer turn ran tools', async () => {
+    const h = await harness()
+    const m = memoryJournal([
+      row('d-1', 'a-1', '', DM, 'no_answer', true),
+      row('d-2', 'a-2', '', DM, 'no_answer')
+    ])
+    await drain(h, m.journal)
+    expect(h.posts().map((p) => p.text)).toEqual([
+      'I finished without writing a reply. Ask again if you still need one. I may have already taken some actions, so check before asking again.',
+      'I finished without writing a reply. Ask again if you still need one.'
+    ])
+    expect(m.sentIds).toEqual(['d-1', 'd-2'])
   })
 
   it('reads again after a running drain when a reply is filled meanwhile', async () => {

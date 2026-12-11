@@ -52,6 +52,7 @@ import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
   ContextualTourOverlay,
+  DeleteOldOrcaChatsDialog,
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
@@ -292,6 +293,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
+        {activeModal === 'delete-old-orca-chats' ? (
+          <ModalBoundary boundaryId="modal.delete-old-orca-chats" resetKey>
+            <DeleteOldOrcaChatsDialog />
+          </ModalBoundary>
+        ) : null}
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
             <DeleteWorktreeDialog />

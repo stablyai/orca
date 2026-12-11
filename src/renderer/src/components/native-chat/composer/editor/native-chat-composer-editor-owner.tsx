@@ -237,6 +237,12 @@ export function NativeChatComposerEditorOwner({ children }: { children: React.Re
   return <ComposerEditorOwner value={owner}>{children}</ComposerEditorOwner>
 }
 
+export function syncEditorEditable(editor: Editor | null, editable: boolean): void {
+  if (editor && !isNativeChatComposerEditorDisposed(editor) && editor.isEditable !== editable) {
+    editor.setEditable(editable, false)
+  }
+}
+
 export function useNativeChatComposerEditor(
   scope: string,
   options: Options
@@ -246,9 +252,22 @@ export function useNativeChatComposerEditor(
   const entry = (owner ?? local.editors).get(scope, options)
   useEffect(() => (owner ? undefined : local.editors.retain()), [local, owner])
   useLayoutEffect(() => {
-    if (!isNativeChatComposerEditorDisposed(entry.editor)) {
-      entry.editor.setOptions({ editorProps: entry.options.editorProps })
+    if (isNativeChatComposerEditorDisposed(entry.editor)) {
+      return undefined
     }
+    const view = mountedEditorView(entry.editor)
+    if (view?.composing) {
+      // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
+      const flush = (): void => {
+        if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
+          entry.editor.setOptions({ editorProps: entry.options.editorProps })
+        }
+      }
+      view.dom.addEventListener('compositionend', flush, { once: true })
+      return () => view.dom.removeEventListener('compositionend', flush)
+    }
+    entry.editor.setOptions({ editorProps: entry.options.editorProps })
+    return undefined
   })
   return entry
 }

@@ -41,6 +41,7 @@ import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
+import { useTranslate } from '@/i18n/use-translate'
 
 type MonacoEditorProps = {
   fileId: string
@@ -92,6 +93,7 @@ export default function MonacoEditor({
   liveTail = false,
   autoHeight = false
 }: MonacoEditorProps): React.JSX.Element {
+  const t = useTranslate()
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const editorContainerRef = useRef<HTMLDivElement | null>(null)
   const [mountedEditor, setMountedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
@@ -322,6 +324,7 @@ export default function MonacoEditor({
         // Use defaultValue because Orca owns later content sync; controlled values would duplicate setValue.
         defaultValue={content}
         theme={monacoTheme}
+        loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
         onMount={handleMount}
         options={{
           dropIntoEditor: { enabled: false },

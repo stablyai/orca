@@ -1,4 +1,5 @@
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieSourceSitesResult } from '../../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { RuntimeProfileCookieImportParams } from './browser-profile-cookie-import'
 import type {
   BrowserDetectProfilesResult,
   BrowserProfileCreateResult,
@@ -264,59 +265,22 @@ export class RuntimeBrowserProfiles {
     }
   }
 
-  async browserProfileImportFromBrowser(params: {
-    profileId: string
+  async browserProfileListSourceSites(params: {
     browserFamily: string
     browserProfile?: string
-    supportsPartitionSkippedCookies?: true
-  }): Promise<BrowserProfileImportFromBrowserResult> {
-    const profile = browserSessionRegistry.getProfile(params.profileId)
-    if (!profile) {
-      return browserCookieImportFailure('profileNotFound')
-    }
-    if (
-      params.browserProfile &&
-      (/[/\\]/.test(params.browserProfile) || params.browserProfile.includes('..'))
-    ) {
-      return browserCookieImportFailure('invalidBrowserProfile')
-    }
+  }): Promise<BrowserCookieSourceSitesResult> {
+    const { listCookieImportSourceSitesInWorker } =
+      await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
+    return listCookieImportSourceSitesInWorker(params)
+  }
 
-    const [det, imp] = await Promise.all([
-      import('../../../browser/cookies/sources/browser-cookie-detection'),
-      import('../../../browser/cookies/browser-cookie-import')
-    ])
-    const browsers = await det.detectInstalledBrowsers()
-    let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
-    if (!browser) {
-      return browserCookieImportFailure('browserNotFound')
-    }
-
-    if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-      const reselected = await det.selectBrowserProfile(browser, params.browserProfile)
-      if (!reselected) {
-        return browserCookieImportFailure('browserProfileDatabaseMissing', {
-          profile: params.browserProfile
-        })
-      }
-      browser = reselected
-    }
-
-    const result = await imp.importCookiesFromBrowser(browser, profile.partition, {
-      canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true
-    })
-    if (!result.ok) {
-      return result
-    }
-
-    const profileName =
-      browser.profiles.find((candidate) => candidate.directory === browser.selectedProfile)?.name ??
-      browser.selectedProfile
-    browserSessionRegistry.updateProfileSource(params.profileId, {
-      browserFamily: browser.family,
-      profileName,
-      importedAt: Date.now()
-    })
-    return { ...result, profileId: params.profileId, executorRuntimeId: this.host.getRuntimeId() }
+  async browserProfileImportFromBrowser(
+    params: RuntimeProfileCookieImportParams
+  ): Promise<BrowserProfileImportFromBrowserResult> {
+    return (await import('./browser-profile-cookie-import')).importCookiesIntoRuntimeProfile(
+      params,
+      this.host.getRuntimeId()
+    )
   }
 
   async browserProfileClearGoogleCookies(params: { profileId: string; executorRuntimeId: string }) {

@@ -15,6 +15,7 @@ import { EditorContent } from '@tiptap/react'
 import {
   isNativeChatComposerEditorDisposed,
   NativeChatComposerEditorView,
+  syncEditorEditable,
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -243,13 +244,7 @@ function NativePromptEditor({
     return subscribeToNativeChatComposerDraft(scopeKey, capture)
   }, [editor, scopeKey, historyPaths])
 
-  useLayoutEffect(
-    () =>
-      !isNativeChatComposerEditorDisposed(editor)
-        ? editor.setEditable(!disabled, false)
-        : undefined,
-    [disabled, editor]
-  )
+  useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
   useLayoutEffect(
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,

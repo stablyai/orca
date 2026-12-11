@@ -8,6 +8,8 @@ import {
   ProfileClearCookies,
   ProfileClearGoogleCookies,
   ProfileImportFromBrowser,
+  ProfileImportSitesFromBrowser,
+  ProfileListSourceSites,
   TabProfileClone,
   TabSetProfile,
   TabShow
@@ -19,6 +21,15 @@ export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): voi
   if (isAgentRpcCaller(context.caller) && !isBrowserEngineSidecarLaunch()) {
     throw new InvalidArgumentError(
       "Agents can't clear a browser profile's cookies. Clear them from Settings › Browser in Orca."
+    )
+  }
+}
+
+/** Reading another browser's sign-ins stays a person's action until agents get their own approval. */
+function refuseAgentCookieImport(context: Pick<RpcContext, 'caller'>): void {
+  if (isAgentRpcCaller(context.caller) && !isBrowserEngineSidecarLaunch()) {
+    throw new InvalidArgumentError(
+      "Agents can't import cookies from another browser. Import them from the browser's ⋯ menu in Orca."
     )
   }
 }
@@ -78,7 +89,30 @@ export const BROWSER_PROFILE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ProfileImportFromBrowser,
-    handler: async (params, { runtime }) => runtime.browserProfileImportFromBrowser(params)
+    handler: async (params, context) => {
+      refuseAgentCookieImport(context)
+      return context.runtime.browserProfileImportFromBrowser(params)
+    }
+  }),
+  defineMethod({
+    name: 'browser.profileImportSitesFromBrowser',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProfileImportSitesFromBrowser,
+    handler: async (params, context) => {
+      refuseAgentCookieImport(context)
+      return context.runtime.browserProfileImportFromBrowser(params)
+    }
+  }),
+  defineMethod({
+    name: 'browser.profileListSourceSites',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProfileListSourceSites,
+    handler: async (params, context) => {
+      refuseAgentCookieImport(context)
+      return context.runtime.browserProfileListSourceSites(params)
+    }
   }),
   defineMethod({
     name: 'browser.profileClearGoogleCookies',

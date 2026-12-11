@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { requireGitHubTaskTarget, sameGitHubTask } from '../item-detail/github-task-identity'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
@@ -84,7 +85,12 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         !projectRowDetail.headSha ||
         !projectRowDetail.baseSha
       ) {
-        setProjectRowDetailError('Unable to load file contents for this pull request.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.itemActions.loadFileContentsUnavailable',
+            'Unable to load file contents for this pull request.'
+          )
+        )
         return
       }
       const request = beginFileLoad(
@@ -117,7 +123,9 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           return
         }
         setProjectRowDetailError(
-          err instanceof Error ? err.message : 'Failed to load file contents'
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.loadFileContentsFailed', 'Failed to load file contents')
         )
       } finally {
         request.finish()
@@ -161,7 +169,12 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         return
       }
       if (projectRowDetail?.provider !== 'github' || !projectRowDetail.headSha) {
-        setProjectRowDetailError('Unable to comment without the PR head SHA.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.itemActions.missingPrHeadSha',
+            'Unable to comment without the PR head SHA.'
+          )
+        )
         return
       }
       const draftKey = `${file.path}:${line}`
@@ -187,7 +200,10 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         )
         const result = githubReviewCommentWrite.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to add review comment')
+          throw new Error(
+            result.error ??
+              translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
+          )
         }
         const comment: DetailComment = result.comment ?? {
           id: `local-${Date.now()}`,
@@ -210,7 +226,9 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
       } catch (err) {
         triggerError()
         setProjectRowDetailError(
-          err instanceof Error ? err.message : 'Failed to add review comment'
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
         )
       } finally {
         setProjectMutating(false)
@@ -258,7 +276,10 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         )
         const result = githubPullRequestMerge.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to merge pull request')
+          throw new Error(
+            result.error ??
+              translate('tasks.projectBoard.mergePullRequestFailed', 'Failed to merge pull request')
+          )
         }
         triggerSuccess()
         setProjectRowItem((current) =>
@@ -282,7 +303,9 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         triggerError()
         reportProjectRowError(
           row,
-          err instanceof Error ? err.message : 'Failed to merge pull request'
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.mergePullRequestFailed', 'Failed to merge pull request')
         )
       } finally {
         setProjectMutating(false)
@@ -336,7 +359,13 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
                 })
               )
         if (updated.ok === false) {
-          throw new Error(updated.error ?? 'Failed to update GitHub status')
+          throw new Error(
+            updated.error ??
+              translate(
+                'tasks.projectBoard.updateGitHubStatusFailed',
+                'Failed to update GitHub status'
+              )
+          )
         }
         refreshList()
         if (!isCurrent()) {
@@ -348,7 +377,11 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to update status')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status')
+        )
       } finally {
         finish()
       }
