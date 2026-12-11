@@ -192,6 +192,7 @@ export async function performPrompt(
     resolvedAt: ctx.now()
   }
   const committed: { item?: Awaited<ReturnType<typeof ctx.journal.appendItem>> } = {}
+  const handedOff: string[] = []
   try {
     await ctx.adapter.answerPrompt({
       sessionId: ctx.sessionId,
@@ -199,6 +200,7 @@ export async function performPrompt(
       kind: input.kind,
       response,
       fence: ctx.fence,
+      handedOff: (itemIds) => handedOff.push(...itemIds),
       commit: async () => {
         committed.item = await ctx.journal.mutatePrompt(
           {
@@ -250,6 +252,17 @@ export async function performPrompt(
   const appended = committed.item
   if (!appended) {
     throw new Error(`Provider adapter did not commit prompt ${input.itemId}.`)
+  }
+  // Only answers the provider took are marked; a Codex answer held for its request's other
+  // questions is marked with the last of them.
+  if (input.kind === 'question' && handedOff.length > 0) {
+    await ctx.journal.markPromptsDelivered({
+      delivered: handedOff,
+      options: {
+        fence: ctx.fence,
+        turnScope: await readContextStructuredAgentSessionTurnScope(ctx)
+      }
+    })
   }
   return {
     ok: true,

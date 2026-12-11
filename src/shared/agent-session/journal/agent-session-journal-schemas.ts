@@ -144,7 +144,8 @@ const Resolution = z.object({
     .optional(),
   resolvedAt: z.number().nullable(),
   // Open like `state`: a cause a newer host writes must not turn the row malformed.
-  cancelCause: z.string().min(1).optional()
+  cancelCause: z.string().min(1).optional(),
+  delivered: z.boolean().optional()
 })
 
 const MessageBody = z.object({

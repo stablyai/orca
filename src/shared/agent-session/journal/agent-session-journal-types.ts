@@ -142,6 +142,9 @@ export type AgentJournalResolution = {
   resolvedAt: number | null
   /** Why a cancelled prompt went unanswered. Absent on rows written before hosts recorded it. */
   cancelCause?: AgentJournalPromptCancelCause
+  /** A question's answer reached the provider's transport. Absent while that is unknown: before the
+   *  handoff, when it failed, and on rows written before hosts recorded it. */
+  delivered?: true
 }
 
 /** dismissed: the person cancelled the card. aborted: the agent's side ended the request, and

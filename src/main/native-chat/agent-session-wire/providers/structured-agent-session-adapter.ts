@@ -306,6 +306,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     response: AgentSessionPromptResponse
     fence: number
     commit: () => Promise<void>
+    /** Called once the provider's transport took a reply, with the items whose answers it carried. */
+    handedOff?: (itemIds: readonly string[]) => void
   }): Promise<void>
   setOption(
     input: StructuredAgentSessionSetOptionInput
