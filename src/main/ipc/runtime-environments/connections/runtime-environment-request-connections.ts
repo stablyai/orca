@@ -32,7 +32,7 @@ import {
   getRuntimeEnvironmentTransportGeneration
 } from './runtime-environment-transport-generation'
 import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-environment-contact-loss'
-import { reconnectSharedControlIfIdle } from '../runtime-environment-shared-control-reconnect'
+import { reconnectEnvironmentSharedControlIfIdle } from '../runtime-environment-shared-control-reconnect'
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
@@ -62,8 +62,7 @@ export const {
   ensureRemoteRuntimeSharedControlConnection,
   // A status refresh must not tear down a control socket that is already dialing or up (e.g. one
   // pre-opened for a wake): only an idle one is reopened.
-  reconnectRemoteRuntimeSharedControlConnection: (environmentId) =>
-    reconnectSharedControlIfIdle(sharedControlConnections.get(environmentId)?.connection),
+  reconnectRemoteRuntimeSharedControlConnection: reconnectEnvironmentSharedControlIfIdle,
   pauseRemoteRuntimeSharedControlRetry,
   // After each verified status the host may become one link (runtime-environment-one-link.ts).
   noteRemoteRuntimeHostCapabilities: (environmentId, pairedConnection, hostCapabilities) =>
