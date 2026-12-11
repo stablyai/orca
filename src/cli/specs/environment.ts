@@ -22,7 +22,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Answers "what can I target and what do I pass" in one place: this machine, the SSH targets registered on it, and the Orca servers paired with it.',
       'The three kinds are reached differently. A paired Orca server is a connection, selected with --environment <name>. An SSH target is a machine the connected Orca host reaches, selected with --host ssh:<id>. Passing one where the other belongs is the most common way to get an empty or missing-host answer.',
-      'Commands that take --host also accept any name this list prints, such as --host "this machine" or --host <ssh-target-name> (except `orca host rm`, which takes only the ssh:<target-id> form). A name two hosts share is refused with the exact flag for each.',
+      'Commands that take --host also accept any name this list prints, such as --host "this machine" or --host <ssh-target-name> (except `orca host rm`, which takes only the ssh:<target-id> form, and `orca host add`, whose --host is the ssh destination to save). A name two hosts share is refused with the exact flag for each.',
       'SSH rows include the detected remote platform after that target has connected (linux, darwin, or win32); disconnected or older targets report platform unknown.',
       'SSH rows also include whether the target is currently connected and its lifecycle status when known.',
       'Paired-server rows come from the pairing store and report platform unknown; ask one server directly with `orca host name --environment <name>`.',
@@ -46,6 +46,41 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca host rm --host ssh:ssh-1783599077486-fyasux',
       'orca host rm --host ssh:ssh-1783599077486-fyasux --json'
+    ]
+  },
+  {
+    path: ['host', 'add'],
+    summary: 'Save an SSH target on this Orca host, optionally connecting to it',
+    usage:
+      'orca host add --host <host-or-ssh-config-alias> [--user <user>] [--port <port>] [--name <name>] [--connect] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host', 'user', 'port', 'name', 'connect'],
+    notes: [
+      'Saves the target the same way Settings → SSH → Add Target does, then prints its --host ssh:<target-id> flag.',
+      '--host is the ssh destination: a hostname, an IP address, or a Host alias from ~/.ssh/config. An alias keeps its HostName, User, Port, ProxyCommand and ProxyJump, because ssh resolves it at connect time.',
+      '--user and --port override the ssh config values; --port defaults to 22, which yields to the alias Port. --name sets the label `orca host list` prints and defaults to [user@]host[:port].',
+      '--connect connects right after saving, like `orca host connect`. If connecting fails, the target stays saved.',
+      'Needs the Orca desktop app running on this machine: SSH targets are managed by the desktop app, not by a headless Orca server.',
+      '--environment and --pairing-code are rejected rather than ignored: SSH targets are saved in this machine’s own Orca runtime.'
+    ],
+    examples: [
+      'orca host add --host build-box',
+      'orca host add --host 203.0.113.10 --user dev --port 2222 --name build-box --connect --json'
+    ]
+  },
+  {
+    path: ['host', 'connect'],
+    summary: 'Connect this Orca host to one saved SSH target',
+    usage: 'orca host connect --host <ssh:target-id|name> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host'],
+    notes: [
+      'Connects the same way Settings does, deploying the Orca relay to the remote machine on first connect.',
+      'Takes the --host ssh:<target-id> form or the unique name that `orca host list` prints. This machine and paired Orca servers are refused.',
+      'Needs the Orca desktop app running on this machine: SSH targets are managed by the desktop app, not by a headless Orca server.',
+      '--environment and --pairing-code are rejected rather than ignored: the SSH connection is opened by this machine’s own Orca runtime.'
+    ],
+    examples: [
+      'orca host connect --host ssh:ssh-1783599077486-fyasux',
+      'orca host connect --host build-box --json'
     ]
   },
   {
