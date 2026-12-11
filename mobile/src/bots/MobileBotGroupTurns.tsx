@@ -11,13 +11,13 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { Reply, Square } from 'lucide-react-native'
 import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
+  botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
-import { structuredAgentTurnAnchors } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
@@ -48,7 +48,6 @@ import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
-import { useMobileBotGroupHistoryPaging } from './use-mobile-bot-group-history-paging'
 import {
   deriveMobileBotGroupTurnHeader,
   deriveMobileBotGroupTurnNoReply,
@@ -113,35 +112,37 @@ export const MobileBotGroupReader = memo(function Reader({
     hostSupport: support,
     onSendError: onError
   })
-  const journal = useMemo(
-    () => ({ items: session.journal.items, submissions: session.journal.submissions }),
-    [session.journal.items, session.journal.submissions]
-  )
-  const turnAnchors = useMemo(
-    () => structuredAgentTurnAnchors(journal.items, journal.submissions),
-    [journal.items, journal.submissions]
-  )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
   const groupTurnItems = useMemo(
-    () => indexJournal(journal, turn.operationIds, turnAnchors),
-    [indexJournal, journal, turn.operationIds, turnAnchors]
+    () => indexJournal(session.journal, turn.operationIds),
+    [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds]
   )
-  useMobileBotGroupHistoryPaging({
-    client,
-    sourceIdentity,
-    sessionId: turn.sessionId,
-    operationIds: turn.operationIds,
+  const { hasMore, loadingEarlier, loadEarlier, status } = session.session
+  useEffect(() => {
+    if (
+      visible &&
+      connected &&
+      status === 'ready' &&
+      hasMore &&
+      !loadingEarlier &&
+      // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
+      turn.operationIds.some(
+        (id) => groupTurnItems(id).length === 0 && botGroupOperationAdmitted(session.journal, id)
+      )
+    ) {
+      void loadEarlier()
+    }
+  }, [
     visible,
     connected,
-    epoch: session.session.epoch,
-    readCurrent: session.session.readCurrent,
-    hasMore: session.session.hasMore,
-    loadingEarlier: session.session.loadingEarlier,
-    journal: groupTurnItems,
-    oldestSequence: session.journal.items[0]?.sequence ?? null,
-    holdsQueuedMessage: session.queued.holds,
-    loadEarlier: session.session.loadEarlier
-  })
+    status,
+    hasMore,
+    loadingEarlier,
+    loadEarlier,
+    turn.operationIds,
+    groupTurnItems,
+    session.journal
+  ])
   const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
   useEffect(() => {
     report(turn.sessionId, view)

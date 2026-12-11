@@ -19,19 +19,6 @@ export {
 } from './bot-group-journal'
 
 export {
-  classifyMissingBotGroupOperations,
-  createBotGroupPagingTracker,
-  EMPTY_BOT_GROUP_MISSING_OPERATIONS,
-  MAX_EARLIER_OPERATIONS_QUERY,
-  queryEarliestBotGroupEarlierOperation,
-  resetBotGroupPagingTracker,
-  type BotGroupEarlierOperation,
-  type BotGroupMissingOperations,
-  type BotGroupPagingTracker,
-  type EarlierOperationsChunkQuery
-} from './bot-group-missing-operations'
-
-export {
   BotGroupCreate,
   BotGroupRead,
   BotGroupTurnRows,

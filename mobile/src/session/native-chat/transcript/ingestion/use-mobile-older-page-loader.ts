@@ -8,8 +8,6 @@ export const OLDER_PAGES_PER_TAP = 8
 
 export type OlderPageStep = 'drew' | 'drew-nothing' | 'end' | 'failed' | 'unavailable'
 
-export type OlderPageLoadResult = OlderPageStep | 'superseded'
-
 export type OlderPagePhase = 'idle' | 'loading' | 'failed' | 'unavailable'
 
 export type OlderPageReader = (request: {
@@ -20,7 +18,7 @@ export type OlderPageReader = (request: {
 // Own settlement and supersession together so either path clears paging progress.
 export function useMobileOlderPageLoader(): {
   phase: OlderPagePhase
-  load: (reader: OlderPageReader) => Promise<OlderPageLoadResult>
+  load: (reader: OlderPageReader) => void
   /** The window the read was for is gone: ends it silently and clears the spinner and the line. */
   supersede: () => void
 } {
@@ -30,43 +28,36 @@ export function useMobileOlderPageLoader(): {
   // History that can't be read stays so until the window is replaced, whatever re-triggers a read.
   const unavailableRef = useRef(false)
 
-  const load = useCallback((reader: OlderPageReader): Promise<OlderPageLoadResult> => {
-    if (unavailableRef.current) {
-      return Promise.resolve('unavailable')
-    }
-    if (tokenRef.current) {
-      return Promise.resolve('superseded')
+  const load = useCallback((reader: OlderPageReader) => {
+    if (tokenRef.current || unavailableRef.current) {
+      return
     }
     const token = {}
     tokenRef.current = token
     setPhase('loading')
     const isCurrent = (): boolean => tokenRef.current === token
     const deadline = Date.now() + OLDER_PAGE_BUDGET_MS
-    return (
-      (async (): Promise<OlderPageStep> => {
-        let step: OlderPageStep = 'drew-nothing'
-        for (let page = 0; page < OLDER_PAGES_PER_TAP && step === 'drew-nothing'; page += 1) {
-          const timeoutMs = deadline - Date.now()
-          // Too little left to be answered: what landed stays, and the next tap reads on.
-          if (!isCurrent() || timeoutMs < RPC_REQUEST_MIN_ACK_MS) {
-            return 'end'
-          }
-          step = await reader({ timeoutMs, isCurrent })
+    void (async (): Promise<OlderPageStep> => {
+      let step: OlderPageStep = 'drew-nothing'
+      for (let page = 0; page < OLDER_PAGES_PER_TAP && step === 'drew-nothing'; page += 1) {
+        const timeoutMs = deadline - Date.now()
+        // Too little left to be answered: what landed stays, and the next tap reads on.
+        if (!isCurrent() || timeoutMs < RPC_REQUEST_MIN_ACK_MS) {
+          return 'end'
         }
-        return step
-      })()
-        // Contain fire-and-forget page failures rather than leaking transport rejections.
-        .catch((): OlderPageStep => 'failed')
-        .then((step): OlderPageLoadResult => {
-          if (isCurrent()) {
-            tokenRef.current = null
-            unavailableRef.current = step === 'unavailable'
-            setPhase(step === 'failed' || step === 'unavailable' ? step : 'idle')
-            return step
-          }
-          return 'superseded'
-        })
-    )
+        step = await reader({ timeoutMs, isCurrent })
+      }
+      return step
+    })()
+      // Contain fire-and-forget page failures rather than leaking transport rejections.
+      .catch((): OlderPageStep => 'failed')
+      .then((step) => {
+        if (isCurrent()) {
+          tokenRef.current = null
+          unavailableRef.current = step === 'unavailable'
+          setPhase(step === 'failed' || step === 'unavailable' ? step : 'idle')
+        }
+      })
   }, [])
 
   const supersede = useCallback(() => {

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexStructuredSession } from './codex-structured-session-start'
+import { readCodexMessageSteeringInputs } from '../turns/codex-structured-message-options'
+import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {
@@ -254,5 +256,25 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(opens[1].params).toMatchObject({ threadId: 'thread-old' })
     expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
     expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-old')
+  })
+})
+
+describe('a Codex start that inherits Fast from the thread', () => {
+  it('steers an unchanged Fast answer into the opening turn, and holds a real tier change', async () => {
+    const server = codexAppServer({}, false, (method) =>
+      method === 'thread/start'
+        ? { thread: { id: 'thread-new', turns: [] }, model: 'gpt', serviceTier: 'priority' }
+        : undefined
+    )
+    const { start, openInput } = context(server.connection, null)
+    await openCodexStructuredSession(start, openInput)
+    const steering = readCodexMessageSteeringInputs(start.sessions.get('s1'), {
+      fence: 1,
+      acquisitionGeneration: 'g7'
+    })
+    expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'priority' })).toBe(
+      false
+    )
+    expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'default' })).toBe(true)
   })
 })

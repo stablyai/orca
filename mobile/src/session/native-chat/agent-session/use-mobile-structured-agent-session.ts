@@ -119,8 +119,8 @@ export function useMobileStructuredAgentSession(
     onSendError,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const { clearing, transcriptItems, messages, receipts, onClearSent } =
-    useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
+  const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
+  const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
   const queueSendsNext = structuredAgentSessionQueueSendsNext(state.nextQueuedMessageId, isWorking)
@@ -151,12 +151,12 @@ export function useMobileStructuredAgentSession(
     hostStopping,
     stopPressed: stopPress.pressed,
     queueCapable,
-    queueFollowUps: queueFollowUps || optionFields.steering === 'queue',
+    queueFollowUps: queueFollowUps || options.steering === 'queue',
     queueSendsNext
   })
   const goal = useMobileStructuredThreadGoal(args, state, {
     sessionKey,
-    report: optionFields.threadGoalSupport,
+    report: options.threadGoalSupport,
     turnId,
     workingStartedAt: timing.workingStartedAt,
     working: isWorking || queueSendsNext,
@@ -176,7 +176,7 @@ export function useMobileStructuredAgentSession(
     stopping: turnIndicator.stopping,
     ...sends,
     commandPending: commandPendingRef,
-    onClearSent,
+    onClearSent: transcript.onClearSent,
     sendsOut,
     controller: mcp.commands,
     sessionCommands: args.sessionCommands,
@@ -214,6 +214,11 @@ export function useMobileStructuredAgentSession(
     onSendError,
     composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
+  const unresolvedFailureRows = useMobileUnresolvedFailureRows(state.items)
+  const usageLimit = useMobileNativeChatUsageLimit(args, state, {
+    busy: isWorking || queueSendsNext || sendsOut.sending(),
+    send: rewindState.sendWithOutcome
+  })
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
     appendComposerText: args.appendComposerText,
@@ -242,9 +247,11 @@ export function useMobileStructuredAgentSession(
   })
   // Stop preserves host-held cards under queue pause; only a later user action resumes them.
   const requestCancel = useMobileStructuredRequestCancel({
-    ...stateArgs,
+    client,
+    enabled,
     hostSupport,
     onSendError,
+    sessionId,
     stateRef
   })
 
@@ -260,8 +267,6 @@ export function useMobileStructuredAgentSession(
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
       status: state.status,
-      epoch: state.epoch,
-      readCurrent: state.status === 'ready' && savedAt === null,
       // A stored copy can't answer "is this ask still open?" until a live frame confirms it.
       transcriptLoading: state.status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state),
@@ -298,11 +303,8 @@ export function useMobileStructuredAgentSession(
     threadGoal: goal.threadGoal,
     mcpPanel: mcp.mcpPanel,
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
-    usageLimit: useMobileNativeChatUsageLimit(args, state, {
-      busy: isWorking || queueSendsNext || sendsOut.sending(),
-      send: rewindState.sendWithOutcome
-    }),
-    unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
+    usageLimit,
+    unresolvedFailureRows,
     promptSuggestion: sessionState.promptSuggestion
   }
 }

@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
 } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import { isRootAgentJournalItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
+import {
+  type AgentSessionHistoryResult,
+  AGENT_SESSION_HISTORY_MAX_LIMIT
+} from '../../../../../src/shared/agent-session/agent-session-wire'
 import { structuredAgentSessionHolderId } from '../../../../../src/shared/agent-session/view/structured-agent-session-holder'
 import { startStructuredAgentSessionLiveRead } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
+import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
+  oldestStructuredAgentSessionCursor,
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
 } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -19,14 +25,10 @@ import {
   type PromptSuggestionNegotiation
 } from './mobile-structured-subscribe-capabilities'
 import {
+  agentSessionReadFailureRefusal,
   agentSessionReadRefusalText,
   callAgentSession
 } from './mobile-structured-agent-session-rpc'
-import {
-  loadMobileStructuredEarlierPages,
-  type MobileStructuredLoadEarlierOptions,
-  type MobileStructuredOlderPageOutcome
-} from './mobile-structured-older-page-read'
 import {
   startMobileTranscriptHold,
   subscribeTranscriptAfterHold
@@ -50,8 +52,6 @@ const MAX_RETAINED_SESSION_STATES = 32
 /** Match desktop's 48ms coalesce window; mobile text reveal already interpolates smoothly at 30fps over 180ms. */
 const STREAMED_TEXT_COALESCE_MS = 48
 
-export type { MobileStructuredLoadEarlierOptions, MobileStructuredOlderPageOutcome }
-
 export function useMobileStructuredAgentState(
   args: {
     onCommandsChanged?: () => void
@@ -70,9 +70,7 @@ export function useMobileStructuredAgentState(
   queuedMessages: AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
   olderPages: OlderPagePhase
-  loadEarlier: (
-    options?: MobileStructuredLoadEarlierOptions
-  ) => Promise<MobileStructuredOlderPageOutcome>
+  loadEarlier: () => void
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
   promptSuggestion: string | null
@@ -219,19 +217,61 @@ export function useMobileStructuredAgentState(
     supersede
   ])
 
-  const loadEarlier = useCallback(
-    (options?: MobileStructuredLoadEarlierOptions): Promise<MobileStructuredOlderPageOutcome> =>
-      loadMobileStructuredEarlierPages({
-        client,
-        sessionId,
-        sessionKey,
-        stateRef,
-        apply,
-        loadOlderPages,
-        options
-      }),
-    [apply, client, loadOlderPages, sessionId, sessionKey]
-  )
+  const loadEarlier = useCallback(() => {
+    const start = oldestStructuredAgentSessionCursor(stateRef.current)
+    if (!client || !sessionId || !sessionKey || !stateRef.current.hasOlder || !start) {
+      return
+    }
+    let cursor = start
+    // Track all heads produced during this tap while refs lag commits; any other head proves live trimming and restarts paging from the new boundary.
+    let heads = new Set([start.sequence])
+    const intact = (): boolean => {
+      const head = oldestStructuredAgentSessionCursor(stateRef.current)
+      return head?.epoch === cursor.epoch && heads.has(head.sequence)
+    }
+    loadOlderPages(async ({ timeoutMs, isCurrent }) => {
+      if (!intact()) {
+        const head = oldestStructuredAgentSessionCursor(stateRef.current)
+        if (!head) {
+          return 'end'
+        }
+        cursor = head
+        heads = new Set([head.sequence])
+      }
+      let result: AgentSessionHistoryResult
+      try {
+        result = await callAgentSession<AgentSessionHistoryResult>(
+          client,
+          'agentSession.history',
+          { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
+          timeoutMs
+        )
+      } catch (error) {
+        return isFinalAgentSessionReadRefusal(agentSessionReadFailureRefusal(error))
+          ? 'unavailable'
+          : 'failed'
+      }
+      if (!isCurrent()) {
+        return 'end'
+      }
+      if (!result.ok) {
+        return 'end'
+      }
+      if (!intact()) {
+        return 'drew-nothing'
+      }
+      const { page } = result
+      apply({ type: 'older-page', requestedCursor: cursor, page })
+      const oldest = page.items[0]
+      if (!page.hasOlder || !oldest) {
+        return 'end'
+      }
+      heads.add(oldest.sequence)
+      cursor = page.window.nextCursor
+      // Subagent-only pages add no visible rows; keep paging until the reader has content or history ends.
+      return page.items.some(isRootAgentJournalItem) ? 'drew' : 'drew-nothing'
+    })
+  }, [apply, client, loadOlderPages, sessionId, sessionKey])
 
   // Auto-page once per invisible head: subagent-only windows cannot scroll to request earlier history, including byte-capped first pages.
   const drawsNothingFrom =
@@ -249,7 +289,7 @@ export function useMobileStructuredAgentState(
       return
     }
     readBackFromRef.current = drawsNothingFrom
-    void loadEarlier()
+    loadEarlier()
   }, [drawsNothingFrom, loadEarlier, loadingEarlier])
 
   // A published null is an empty queue; only an absent list is no claim.

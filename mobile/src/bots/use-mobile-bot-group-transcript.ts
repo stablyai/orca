@@ -266,9 +266,7 @@ export function useMobileBotGroupTranscript(
   const turns = useMemo(
     () =>
       groupedBy(
-        timeline
-          .flatMap((row) => row.turns)
-          .filter((turn) => !turn.revoked && !turn.frozenItems && turn.error === undefined),
+        timeline.flatMap((row) => row.turns).filter((turn) => !turn.revoked),
         (turn) => turn.sessionId
       ),
     [timeline]

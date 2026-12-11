@@ -26,9 +26,15 @@
   width: 100%;
 }
 
-.pane-manager-root .xterm-viewport {
-  /* Keep xterm’s gutter stable; Linux auto-scrollbar churn can feed resize/reflow jitter. */
-  overflow-y: scroll;
+/* xterm 6 uses .xterm-scrollable-element's DOM scrollbar; suppress xterm.css's legacy native
+   scrollbar on the unused .xterm-viewport so Linux classic scrollbars cannot allocate a wider gutter (#61189). */
+.xterm .xterm-viewport {
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.xterm .xterm-viewport::-webkit-scrollbar {
+  display: none;
 }
 
 /* Override xterm.css’s black viewport layer, which leaks 1px lines on light terminals at fractional positions.
