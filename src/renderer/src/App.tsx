@@ -1,5 +1,5 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -8,7 +8,7 @@ import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-pro
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
-import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
+import { lazyWithRetry } from './app-shell/startup/lazy-with-retry'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
@@ -50,8 +50,18 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
+
+const ManagedSignInGate = lazyWithRetry(() =>
+  import('./components/orca-profiles/ManagedSignInGate').then((m) => ({
+    default: m.ManagedSignInGate
+  }))
+)
+const SkillFreshnessNudge = lazyWithRetry(() =>
+  import('./components/skills/freshness/SkillFreshnessNudge').then((m) => ({
+    default: m.SkillFreshnessNudge
+  }))
+)
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
@@ -133,7 +143,9 @@ function App(): React.JSX.Element {
     >
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <Suspense fallback={null}>
+            <ManagedSignInGate />
+          </Suspense>
         ) : (
           <>
             <ConfirmationDialogProvider>
@@ -166,7 +178,9 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          <SkillFreshnessNudge />
+          <Suspense fallback={null}>
+            <SkillFreshnessNudge />
+          </Suspense>
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
           <AccountSwitchDialog agent="claude" />

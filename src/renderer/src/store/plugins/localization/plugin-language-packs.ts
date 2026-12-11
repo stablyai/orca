@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
-import {
-  isPluginLanguagePackRegistration,
-  type PluginLanguagePackRegistration
-} from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 
 const languagePacks = createPluginContentListStore<PluginLanguagePackRegistration>({
   kind: 'language packs',
   list: (api) => api.listLanguagePacks,
-  isEntry: isPluginLanguagePackRegistration
+  // Defer loading protected-copy-keys.json (112 KB) unless at least one plugin language pack is installed.
+  loadIsEntry: async () =>
+    (await import('../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'))
+      .isPluginLanguagePackRegistration
 })
 
 export const usePluginLanguagePackStore = languagePacks.useStore

@@ -19,7 +19,9 @@ export function createPluginContentListStore<Entry extends { id: string }>(optio
   /** Plural noun for logs, e.g. "language packs". */
   kind: string
   list: (api: PluginsApi) => (() => Promise<unknown>) | undefined
-  isEntry: (value: unknown) => value is Entry
+  isEntry?: (value: unknown) => value is Entry
+  /** Lazy validator loader so heavy schemas/tables stay off the boot graph when the list is empty. */
+  loadIsEntry?: () => Promise<(value: unknown) => value is Entry>
 }) {
   let requestGeneration = 0
   let latestRequestStartedAt: number | null = null
@@ -42,7 +44,11 @@ export function createPluginContentListStore<Entry extends { id: string }>(optio
       }
       try {
         const response = await list()
-        const entries = Array.isArray(response) ? response.filter(options.isEntry) : []
+        let entries: Entry[] = []
+        if (Array.isArray(response) && response.length > 0) {
+          const isEntry = options.isEntry ?? (await options.loadIsEntry?.())
+          entries = isEntry ? response.filter(isEntry) : []
+        }
         // Why: a non-array response and a rejected member are different upstream bugs; keep them distinguishable in the log.
         if (!Array.isArray(response)) {
           console.warn(`[plugins] Ignoring non-array ${options.kind} list (${typeof response})`)
