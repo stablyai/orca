@@ -2,7 +2,6 @@
 import {
   LONG_CONTEXT_THRESHOLD_TOKENS,
   MODEL_PRICING as CODEX_MODEL_PRICING,
-  normalizeModelForPricing as normalizeCodexModel,
   type CodexModelPricing
 } from '../codex-usage/codex-model-pricing'
 import {
@@ -27,13 +26,6 @@ const GEMINI_31_PRO_LONG_CONTEXT_RATES: Omit<
   CopilotTokenRates,
   'longContext' | 'longContextThresholdTokens'
 > = { input: 4, cachedInput: 0.4, output: 18, cacheWrite: 4 }
-
-const UNPRICED_LABELS = new Set(['auto', 'default', 'unknown'])
-
-const DATED_SNAPSHOT_SUFFIX = /^\d{4}-\d{2}-\d{2}$/
-
-// Why: Codex prices these sibling names at the parent key; the sibling-prefix guard would otherwise drop them.
-const CODEX_PRICING_ALIASES: Record<string, string> = { 'gpt-5-codex': 'gpt-5' }
 
 // Why: OpenAI API list prices (USD per 1M tokens), platform.openai.com/docs/pricing — checked 2026-12-06.
 const COPILOT_OPENAI_PRICING: Record<string, CopilotTokenRates> = {
@@ -94,30 +86,6 @@ const GROK_MODEL_PRICING: Record<string, CopilotTokenRates> = {
   'grok-code-fast-1': { input: 0.2, cachedInput: 0.02, output: 1.5, cacheWrite: 0.2 }
 }
 
-const TIER_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'none', 'build']
-
-function stripTierSuffixes(model: string): string {
-  let current = model
-  for (let index = 0; index < 4; index++) {
-    const suffix = TIER_SUFFIXES.find((tier) => current.endsWith(`-${tier}`))
-    if (!suffix) {
-      return current
-    }
-    current = current.slice(0, -suffix.length - 1)
-  }
-  return current
-}
-
-function isExactOrDatedSnapshot(model: string, base: string): boolean {
-  if (model === base) {
-    return true
-  }
-  if (!model.startsWith(`${base}-`)) {
-    return false
-  }
-  return DATED_SNAPSHOT_SUFFIX.test(model.slice(base.length + 1))
-}
-
 function fromCodexPricing(pricing: CodexModelPricing): CopilotTokenRates {
   return {
     input: pricing.input,
@@ -159,123 +127,39 @@ function fromClaudePricing(pricing: (typeof CLAUDE_MODEL_PRICING)[string]): Copi
   }
 }
 
-function normalizeCopilotOpenAiModel(model: string): string | null {
-  const normalized = stripTierSuffixes(model.toLowerCase().trim())
-  if (Object.hasOwn(COPILOT_OPENAI_PRICING, normalized)) {
-    return normalized
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gpt-4.1')) {
-    return 'gpt-4.1'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gpt-4o')) {
-    return 'gpt-4o'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gpt-5-mini')) {
-    return 'gpt-5-mini'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gpt-5.1-codex-mini')) {
-    return 'gpt-5.1-codex-mini'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'o3')) {
-    return 'o3'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'o4-mini')) {
-    return 'o4-mini'
-  }
-  return null
+// Why: one table so every listed key resolves the same way (exact or dated snapshot), with no prefix guessing.
+const PRICING = new Map<string, CopilotTokenRates>([
+  ...Object.entries(CODEX_MODEL_PRICING).map(
+    ([key, pricing]) => [key, fromCodexPricing(pricing)] as const
+  ),
+  ...Object.entries(COPILOT_OPENAI_PRICING),
+  ...Object.entries(GEMINI_MODEL_PRICING),
+  ...Object.entries(GROK_MODEL_PRICING)
+])
+
+// Why: explicit sibling names billed at another key; unlisted siblings (e.g. gpt-5.2-mini) stay unpriced.
+const PRICING_ALIASES: Record<string, string> = {
+  'gpt-5-codex': 'gpt-5',
+  'gpt-5.6': 'gpt-5.6-sol',
+  'grok-4-0709': 'grok-4',
+  'grok-4-fast': 'grok-4-1-fast-reasoning',
+  'grok-4-fast-reasoning': 'grok-4-1-fast-reasoning',
+  'grok-4-fast-non-reasoning': 'grok-4-1-fast-reasoning',
+  'grok-4-1-fast': 'grok-4-1-fast-reasoning',
+  'grok-4-1-fast-non-reasoning': 'grok-4-1-fast-reasoning'
 }
 
-function normalizeGeminiModel(model: string): string | null {
-  const normalized = stripTierSuffixes(model.toLowerCase().trim())
-  if (Object.hasOwn(GEMINI_MODEL_PRICING, normalized)) {
-    return normalized
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-3-pro-preview')) {
-    return 'gemini-3-pro-preview'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-3.1-pro')) {
-    return 'gemini-3.1-pro'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-2.5-pro')) {
-    return 'gemini-2.5-pro'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-2.5-flash')) {
-    return 'gemini-2.5-flash'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-2.0-flash')) {
-    return 'gemini-2.0-flash'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-1.5-pro')) {
-    return 'gemini-1.5-pro'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'gemini-1.5-flash')) {
-    return 'gemini-1.5-flash'
-  }
-  return null
-}
+const TIER_SUFFIX = /-(?:minimal|low|medium|high|xhigh|max|none|build)$/
+const PARENTHESIZED_TIER = /\s*\((?:minimal|low|medium|high|xhigh|max|ultra|auto|none)\)$/
+const DATED_SNAPSHOT_SUFFIX = /-\d{4}-\d{2}-\d{2}$/
+const MAX_TIER_SUFFIXES = 4
 
-function normalizeGrokModel(model: string): string | null {
-  const normalized = stripTierSuffixes(model.toLowerCase().trim())
-  if (
-    normalized === 'grok-4-1-fast-reasoning' ||
-    normalized.startsWith('grok-4-1-fast-reasoning-') ||
-    normalized === 'grok-4-1-fast' ||
-    normalized.startsWith('grok-4-1-fast-')
-  ) {
-    return 'grok-4-1-fast-reasoning'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'grok-code-fast-1')) {
-    return 'grok-code-fast-1'
-  }
-  if (normalized === 'grok-4-fast' || normalized.startsWith('grok-4-fast-')) {
-    return 'grok-4-1-fast-reasoning'
-  }
-  if (Object.hasOwn(GROK_MODEL_PRICING, normalized)) {
-    return normalized
-  }
-  if (isExactOrDatedSnapshot(normalized, 'grok-3-mini')) {
-    return 'grok-3-mini'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'grok-3-fast')) {
-    return 'grok-3-fast'
-  }
-  if (isExactOrDatedSnapshot(normalized, 'grok-3')) {
-    return 'grok-3'
-  }
-  if (normalized === 'grok-4' || normalized === 'grok-4-0709') {
-    return 'grok-4'
-  }
-  return null
-}
-
-function isUnpricedCodexMini(model: string): boolean {
-  const normalized = stripTierSuffixes(model.toLowerCase().trim())
-  return /-codex-mini(?:-|$)/.test(normalized) && normalizeCopilotOpenAiModel(model) === null
-}
-
-function resolveCodexPricingKey(model: string): string | null {
-  const codexKey = normalizeCodexModel(model)
-  if (!codexKey) {
-    return null
-  }
-  const normalized = stripTierSuffixes(model.toLowerCase().trim())
-  if (normalized === codexKey || Object.hasOwn(CODEX_MODEL_PRICING, normalized)) {
-    return Object.hasOwn(CODEX_MODEL_PRICING, normalized) ? normalized : codexKey
-  }
-  const alias = Object.keys(CODEX_PRICING_ALIASES).find((key) =>
-    isExactOrDatedSnapshot(normalized, key)
-  )
-  if (alias && CODEX_PRICING_ALIASES[alias] === codexKey) {
-    return codexKey
-  }
-  const datedKeys = Object.keys(CODEX_MODEL_PRICING)
-    .sort((left, right) => right.length - left.length)
-    .filter((key) => isExactOrDatedSnapshot(normalized, key))
-  if (datedKeys.length > 0) {
-    return datedKeys[0]
-  }
-  if (normalizeCodexModel(normalized) === codexKey && !normalized.startsWith(`${codexKey}-`)) {
-    return codexKey
+function lookupPricingKey(name: string): string | null {
+  for (const candidate of [name, name.replace(DATED_SNAPSHOT_SUFFIX, '')]) {
+    const key = PRICING_ALIASES[candidate] ?? candidate
+    if (PRICING.has(key)) {
+      return key
+    }
   }
   return null
 }
@@ -284,23 +168,20 @@ export function normalizeModelForPricing(model: string | null): string | null {
   if (!model?.trim()) {
     return null
   }
-  const lower = model.toLowerCase().trim()
-  if (UNPRICED_LABELS.has(lower)) {
-    return null
+  let name = model.toLowerCase().trim().replace(PARENTHESIZED_TIER, '')
+  // Why: look up before each strip so keys ending in a tier word (gpt-5.1-codex-max) keep their own rates.
+  for (let stripped = 0; stripped <= MAX_TIER_SUFFIXES; stripped++) {
+    const key = lookupPricingKey(name)
+    if (key) {
+      return key
+    }
+    const next = name.replace(TIER_SUFFIX, '')
+    if (next === name) {
+      break
+    }
+    name = next
   }
-  const copilotOpenAi = normalizeCopilotOpenAiModel(lower)
-  if (copilotOpenAi) {
-    return copilotOpenAi
-  }
-  if (isUnpricedCodexMini(model)) {
-    return null
-  }
-  return (
-    resolveCodexPricingKey(model) ??
-    normalizeClaudeModel(model) ??
-    normalizeGeminiModel(lower) ??
-    normalizeGrokModel(lower)
-  )
+  return normalizeClaudeModel(model)
 }
 
 export function resolveCopilotTokenRates(model: string | null): CopilotTokenRates | null {
@@ -308,20 +189,11 @@ export function resolveCopilotTokenRates(model: string | null): CopilotTokenRate
   if (!key) {
     return null
   }
-  if (Object.hasOwn(COPILOT_OPENAI_PRICING, key)) {
-    return COPILOT_OPENAI_PRICING[key]
+  const rates = PRICING.get(key)
+  if (rates) {
+    return rates
   }
-  if (Object.hasOwn(CODEX_MODEL_PRICING, key)) {
-    return fromCodexPricing(CODEX_MODEL_PRICING[key])
-  }
-  if (Object.hasOwn(CLAUDE_MODEL_PRICING, key)) {
-    return fromClaudePricing(CLAUDE_MODEL_PRICING[key])
-  }
-  if (Object.hasOwn(GEMINI_MODEL_PRICING, key)) {
-    return GEMINI_MODEL_PRICING[key]
-  }
-  if (Object.hasOwn(GROK_MODEL_PRICING, key)) {
-    return GROK_MODEL_PRICING[key]
-  }
-  return null
+  return Object.hasOwn(CLAUDE_MODEL_PRICING, key)
+    ? fromClaudePricing(CLAUDE_MODEL_PRICING[key])
+    : null
 }

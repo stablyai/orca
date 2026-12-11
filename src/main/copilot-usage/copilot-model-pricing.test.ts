@@ -204,6 +204,24 @@ describe('copilot model pricing', () => {
     expect(resolveCopilotTokenRates('grok-3-fast')).toMatchObject({ input: 5, output: 25 })
   })
 
+  it('resolves dated snapshots of every listed key without guessing unlisted siblings', () => {
+    expect(normalizeModelForPricing('gpt-4o-mini-2024-07-18')).toBe('gpt-4o-mini')
+    expect(resolveCopilotTokenRates('gpt-4o-mini-2024-07-18')).toMatchObject({
+      input: 0.15,
+      output: 0.6
+    })
+    expect(normalizeModelForPricing('gpt-4o-2024-08-06')).toBe('gpt-4o')
+    expect(normalizeModelForPricing('o3-mini-2025-01-31')).toBe('o3-mini')
+    expect(normalizeModelForPricing('gpt-4.1-nano-2025-04-14')).toBe('gpt-4.1-nano')
+    expect(normalizeModelForPricing('gpt-5.4-mini-2026-03-17-high')).toBe('gpt-5.4-mini')
+    expect(normalizeModelForPricing('gpt-5.1-codex-max')).toBe('gpt-5.1-codex-max')
+    expect(normalizeModelForPricing('gpt-5.1-codex-max-high')).toBe('gpt-5.1-codex-max')
+    expect(normalizeModelForPricing('gpt-5.4 (high)')).toBe('gpt-5.4')
+    expect(normalizeModelForPricing('gpt-4o-mini-search')).toBeNull()
+    expect(normalizeModelForPricing('gpt-5.2-codex-mini')).toBeNull()
+    expect(normalizeModelForPricing('grok-4-1-fast-preview')).toBeNull()
+  })
+
   it('uses rechecked vendor list rates for o3 and grok-code-fast-1', () => {
     expect(resolveCopilotTokenRates('o3')).toMatchObject({
       input: 2,
