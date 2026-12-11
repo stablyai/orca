@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store/index'
 
 const LOCAL_TARGET = { kind: 'local' } as const
@@ -7,7 +8,7 @@ const STARTUP_CHECK_DELAY_MS = 15_000
 // Matches the host's hourly release cache so long-running windows discover new CLIs without restart.
 const PERIODIC_CHECK_INTERVAL_MS = 60 * 60_000
 
-/** Checks this computer's CLIs shortly after launch and hourly thereafter, apart from the status bar so a hidden bar can't skip it; other hosts are checked when a chat starts or its model picker opens. */
+/** Checks this computer's CLIs shortly after launch and hourly while visible, apart from the status bar so a hidden bar can't skip it; other hosts are checked when a chat starts or its model picker opens. */
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
   const enabled = useAppStore((s) => s.settings?.checkAgentCliUpdates !== false)
@@ -21,18 +22,18 @@ export function useLocalAgentCliUpdateCheck(): void {
       clearAgentCliUpdates()
       return
     }
-    let interval: number | undefined
+    let stopInterval: (() => void) | null = null
     const timer = window.setTimeout(() => {
-      void checkAgentCliUpdates(LOCAL_TARGET)
-      interval = window.setInterval(() => {
-        void checkAgentCliUpdates(LOCAL_TARGET)
-      }, PERIODIC_CHECK_INTERVAL_MS)
+      stopInterval = installWindowVisibilityInterval({
+        run: () => {
+          void checkAgentCliUpdates(LOCAL_TARGET)
+        },
+        intervalMs: PERIODIC_CHECK_INTERVAL_MS
+      })
     }, STARTUP_CHECK_DELAY_MS)
     return () => {
       window.clearTimeout(timer)
-      if (interval !== undefined) {
-        window.clearInterval(interval)
-      }
+      stopInterval?.()
     }
   }, [checkAgentCliUpdates, clearAgentCliUpdates, enabled, settingsLoaded])
 }
