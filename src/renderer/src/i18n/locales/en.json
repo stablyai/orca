@@ -29243,7 +29243,8 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "sidebarActivityToggle": "Toggle activity view"
     },
     "group": {
       "global": "Global",

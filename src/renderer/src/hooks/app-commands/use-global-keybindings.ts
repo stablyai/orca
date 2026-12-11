@@ -28,10 +28,10 @@ import {
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
 import {
   createAppCommandHandlers,
-  getKeybindingContext,
   type AppShortcutState,
   type ShortcutDispatchInput
 } from '../../lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
 import { useAppShortcutActions } from './use-app-shortcut-actions'
 import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../../components/floating-terminal/workspace/use-floating-workspace-panel'
@@ -232,6 +232,12 @@ export function useGlobalKeybindings(args: {
       if (
         matchAppShortcut('sidebar.childWorkspaces.toggle') &&
         handlers.get('sidebar.childWorkspaces.toggle')?.()
+      ) {
+        return
+      }
+      if (
+        matchAppShortcut('sidebar.activity.toggle') &&
+        handlers.get('sidebar.activity.toggle')?.()
       ) {
         return
       }
