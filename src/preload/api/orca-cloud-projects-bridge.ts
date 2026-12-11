@@ -11,5 +11,7 @@ export const orcaCloudProjectsApi = {
   setVariable: (projectId, name, value, target) =>
     ipcRenderer.invoke('orcaCloudProjects:setVariable', projectId, name, value, target),
   removeVariable: (projectId, name, target) =>
-    ipcRenderer.invoke('orcaCloudProjects:removeVariable', projectId, name, target)
+    ipcRenderer.invoke('orcaCloudProjects:removeVariable', projectId, name, target),
+  workspaceTarget: (runtimeEnvironmentId, worktreeId) =>
+    ipcRenderer.invoke('orcaCloudProjects:workspaceTarget', runtimeEnvironmentId, worktreeId)
 } satisfies PreloadApi['orcaCloudProjects']

@@ -160,11 +160,20 @@ export function parseSecretRequestWait(value: string | boolean | undefined): num
   return Math.min(seconds, MAX_WAIT_SEC)
 }
 
+/** `workspace` is the CLI's word for the thread scope; `repo` is the older name of `project`. */
 function parseScope(value: string | undefined): SecretRequestScope | undefined {
-  if (value === undefined || value === 'personal' || value === 'repo') {
-    return value
+  switch (value) {
+    case undefined:
+    case 'personal':
+    case 'project':
+      return value
+    case 'repo':
+      return 'project'
+    case 'workspace':
+      return 'thread'
+    default:
+      throw new RuntimeClientError('invalid_argument', '--scope is workspace, personal or project')
   }
-  throw new RuntimeClientError('invalid_argument', '--scope is personal or repo')
 }
 
 export const SECRET_HANDLERS: Record<string, CommandHandler> = {

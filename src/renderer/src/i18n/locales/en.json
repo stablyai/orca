@@ -36384,7 +36384,6 @@
     "dismiss": "Dismiss",
     "valueLabel": "Value for {{name}}",
     "valuePlaceholder": "Value",
-    "repoHint": "{{agent}} suggested Repository",
     "unreachable": "Couldn’t reach Orca Cloud.",
     "nothingChanged": "Nothing was changed.",
     "retry": "Try again",
@@ -36396,7 +36395,6 @@
     "showMore": "Show more",
     "scopeLabel": "Scope for {{name}}",
     "savedAfterExpiry": "Saved. {{agent}} stopped waiting, so tell it the secret is ready.",
-    "doneRepo": "{{name}} added to this repository’s secrets.",
     "done": "{{name}} added to your personal secrets.",
     "doneDetail": "New shells get it now. {{agent}} was told it’s ready.",
     "doneDetailExpired": "New shells get it now.",
@@ -36409,7 +36407,13 @@
     "helpBeforeSave": "Saves to your Cloud secrets. Commands in this workspace can read it as ${{name}}.",
     "sharedNoScope": "This workspace is shared, so it doesn’t get personal secrets.",
     "sharedAskAdmin": "Ask an owner or admin to add {{name}} to this repository’s secrets.",
-    "sharedRepoOnly": "This workspace is shared, so it only gets repository and shared values."
+    "sharedProjectOnly": "This workspace is shared, so it only gets project and team values.",
+    "scopeHint": "{{agent}} suggested {{scope}}",
+    "scope": {
+      "thread": "This workspace"
+    },
+    "doneProject": "{{name}} added to this project’s secrets.",
+    "doneThread": "{{name}} added to this workspace."
   },
   "agentApiKeys": {
     "cloud": {

@@ -50,6 +50,14 @@ export type OrcaCloudProjectVariables = {
  *  `thread` names the one Cloud workspace (`sandboxId`, sbx_…) it applies to. */
 export type OrcaCloudVariableTarget = { scope: CloudProjectVariableScope; sandboxId?: string }
 
+/** A Cloud workspace made from a linked project: where a value asked for there can be saved. */
+export type OrcaCloudWorkspaceTarget = {
+  /** The desktop project, as setVariable takes it. */
+  projectId: string
+  sandboxId: string
+  canWrite: { project: boolean; personal: boolean; thread: boolean }
+}
+
 export type OrcaCloudProjectsApi = {
   /** Orca Cloud is set up in this build and the control plane serves Cloud projects. */
   isAvailable: () => Promise<boolean>
@@ -73,4 +81,9 @@ export type OrcaCloudProjectsApi = {
     name: string,
     target?: OrcaCloudVariableTarget
   ) => Promise<OrcaCloudProjectResult<{ name: string }>>
+  /** Null data when the workspace isn't the caller's own unshared workspace of a linked project. */
+  workspaceTarget: (
+    runtimeEnvironmentId: string,
+    worktreeId: string
+  ) => Promise<OrcaCloudProjectResult<OrcaCloudWorkspaceTarget | null>>
 }
