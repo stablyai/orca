@@ -114,7 +114,9 @@ export function EditorPanelHeaderPath({
             disabled={!canCopyHeaderPath}
             title={headerCopyState.pathTitle}
           >
-            <span className="editor-header-path-prefix">{displayPath.prefix}</span>
+            <span className="editor-header-path-prefix">
+              <bdi>{displayPath.prefix}</bdi>
+            </span>
             <span className="editor-header-path-file">{displayPath.fileName}</span>
           </button>
         )}
