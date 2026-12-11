@@ -57,4 +57,28 @@ describe('forwarded system-browser opens', () => {
       expect.objectContaining({ url: 'http://app.localhost.:3000/', forwardId: 'pf-1' })
     )
   })
+
+  it('forwards { background: true } through openForwardedUrl and the plain openUrl fallback', async () => {
+    const openForwardedUrl = vi.fn(() =>
+      Promise.resolve({ opened: true, url: 'http://localhost:3000/a', movedToIpv4: false })
+    )
+    stubShell({ openForwardedUrl })
+
+    await openForwardedUrlInSystemBrowser('http://localhost:3000/a', forward, 'ssh', {
+      background: true
+    })
+
+    expect(openForwardedUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'http://localhost:3000/a', background: true })
+    )
+
+    const openUrl = vi.fn(() => Promise.resolve())
+    stubShell({ openUrl })
+
+    await openForwardedUrlInSystemBrowser('http://localhost:3000/b', forward, 'ssh', {
+      background: true
+    })
+
+    expect(openUrl).toHaveBeenCalledWith('http://localhost:3000/b', { background: true })
+  })
 })

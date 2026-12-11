@@ -20,6 +20,8 @@ export type OpenHttpLinkOptions = {
   allowClientBrowserFallback?: boolean
   /** Unconditional: always use the system browser regardless of settings. */
   forceSystemBrowser?: boolean
+  /** Open the system browser without activating it (used for middle-click gestures). */
+  backgroundSystemBrowser?: boolean
   /** Unconditional for local sources: open inside Orca regardless of settings. */
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
@@ -171,6 +173,8 @@ export type RoutedHttpLinkOptions = {
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
+  /** Open the system browser without bringing it to the foreground. */
+  backgroundSystemBrowser?: boolean
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
 }
 
@@ -188,6 +192,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
+  const backgroundOption = deps.backgroundSystemBrowser ? { backgroundSystemBrowser: true } : {}
   if (deps.forceDestination) {
     openHttpLink(url, {
       ...(linkContext ? { linkContext } : {}),
@@ -195,6 +200,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       worktreeId: deps.worktreeId,
       forceInApp: deps.forceDestination === 'orca',
       forceSystemBrowser: deps.forceDestination === 'system',
+      ...backgroundOption,
       sourceOwner,
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
     })
@@ -207,6 +213,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
       modifierHeld: true,
+      ...backgroundOption,
       sourceOwner,
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
     })
@@ -221,6 +228,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       ...(linkContext ? { linkContext } : {}),
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
+      ...backgroundOption,
       sourceOwner,
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
     })
@@ -235,6 +243,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
         allowRemoteInApp: true,
         worktreeId: deps.worktreeId,
         forceSystemBrowser: !openInOrca,
+        ...backgroundOption,
         sourceOwner,
         ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
       })
@@ -245,6 +254,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
         allowRemoteInApp: true,
         worktreeId: deps.worktreeId,
         forceSystemBrowser: true,
+        ...backgroundOption,
         sourceOwner,
         ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
       })
