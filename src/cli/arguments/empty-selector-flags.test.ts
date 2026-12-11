@@ -7,7 +7,8 @@ import { RuntimeClient } from '../runtime/client'
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
-// orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope.
+// orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope, and
+// slack find --workspace / --search and slack read --before / --download / --out were dropped.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -159,8 +160,27 @@ describe('empty selector flags', () => {
         ['page', 'page-1'],
         ['timeout', '5000']
       ]
+    ],
+    ['slack find', 'search', ['slack', 'find'], []],
+    ['slack find', 'search', ['slack', 'find'], [], '   '],
+    ['slack find', 'workspace', ['slack', 'find'], [['search', 'deploy']]],
+    ['slack find <query>', 'workspace', ['slack', 'find'], [['query', '#general']]],
+    ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
+    ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
+    [
+      'slack read',
+      'out',
+      ['slack', 'read'],
+      [
+        ['ref', 'slack:T1:C1:1.0'],
+        ['download', 'F1']
+      ]
     ]
   ] as const)('%s rejects a blank --%s', async (_name, flag, path, base, value: string = '') => {
+    // Slack verbs refuse outside a bot session before they read any flag.
+    if (path[0] === 'slack') {
+      vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
+    }
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, value]])
     await expect(dispatch([...path], { flags, client, cwd: '/tmp', json: true })).rejects.toThrow(
