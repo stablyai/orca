@@ -38,10 +38,7 @@ import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
-import {
-  sweepStaleCheckpointScratch,
-  trackActiveCheckpointScratchToken
-} from './git-checkpoint-scratch-sweep'
+import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
@@ -98,7 +95,6 @@ async function captureOnce(
   const sharedObjects = path.join(gitCommonDir, 'objects')
   const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
   const privateLfs = path.join(privateObjects, 'lfs')
-  const releaseScratchToken = trackActiveCheckpointScratchToken(token)
   void sweepStaleCheckpointScratch(gitCommonDir)
   const quotedObjects = quoteGitAlternatePath(sharedObjects)
   const commitEnv = buildCheckpointEnv({
@@ -261,7 +257,6 @@ async function captureOnce(
       rm(keptIndexPath, { force: true }).catch(() => {}),
       rm(privateObjects, { recursive: true, force: true }).catch(() => {})
     ])
-    releaseScratchToken()
   }
 }
 
