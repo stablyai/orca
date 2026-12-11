@@ -1,11 +1,9 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
-import * as botGroups from '../bots/bot-group-runtime'
-import * as botGroupRemote from '../bots/bot-group-remote-answers'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
-import { botSessionHooks } from '../bots/bot-turn-ended'
+import * as lazyBots from '../bots/lazy-bot-session-hooks'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
@@ -62,19 +60,14 @@ import {
 import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
 import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
-import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
-  protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
-    botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
-  }
-
   // Bot rules only for bot sessions; lazy, as the base builds its mail delivery first.
   protected override structuredMailOwner() {
-    return botGroups.botMailOwner(this)
+    return lazyBots.createLazyBotMailOwner(this)
   }
 
   protected override structuredMailReplyFollowUp = chatReplyFollowUp(this)
@@ -84,15 +77,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   }
 
   protected override botGroupRoomMailArrived(groupId: string): void {
-    botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
+    lazyBots.notifyRemoteBotGroupMailArrivedLazy(this, groupId)
   }
 
   // Runs only when a bot is deleted, before its workspace goes.
-  protected override async leaveBotGroups(botId: string): Promise<void> {
-    const { forgetPairedServerAsksOf } =
-      await import('./orchestration/federation/paired-server-asks/paired-server-ask-removal')
-    forgetPairedServerAsksOf(this, botId)
-    return botGroups.runtimeBotGroups(this).removeBot(botId)
+  protected override leaveBotGroups(botId: string): Promise<void> {
+    return lazyBots.leaveBotGroupsLazy(this, botId)
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
@@ -211,10 +201,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
     publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
-    this.botSessions = botSessionHooks(this)
-    this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
+    this.botSessions = lazyBots.createLazyBotSessionHooks(this)
+    lazyBots.installLazyBotChatTreeIndex(this)
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
-    this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
+    this.automation.botChat = lazyBots.wrapLazyGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
   }
 
@@ -293,7 +283,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
     startRestoredWorkerMailLazy(this, db, isCurrent)
-    botGroups.startBotGroupsSoon(this, isCurrent)
+    lazyBots.startBotGroupsSoonLazy(this, isCurrent)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
       notifyAgentQuestionLazy(this, taker, ids, chat)
     )

@@ -300,6 +300,9 @@ export function readSharedBotChatTreeParts(
 }
 
 export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTreeHost {
+  if (!runtime.botChatTreeIndex && runtime.bots.list().length > 0) {
+    runtime.botChatTreeIndex = runtimeBotChatTreeIndex(runtime)
+  }
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {

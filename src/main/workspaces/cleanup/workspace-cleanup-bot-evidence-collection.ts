@@ -13,7 +13,7 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-slot'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import {
   knownHostInstallationId,

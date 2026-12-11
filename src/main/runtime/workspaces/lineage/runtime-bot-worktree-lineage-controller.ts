@@ -2,7 +2,10 @@ import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/o
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds, groupHomeMemberBot } from '../../../bots/bot-group-runtime'
+import {
+  loadedBotGroupHomeFolderIds,
+  groupHomeMemberBot
+} from '../../../bots/bot-group-runtime-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   botCreatedLineage,

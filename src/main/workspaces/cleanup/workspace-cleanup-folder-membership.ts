@@ -1,5 +1,5 @@
 // Which worktrees one folder workspace lists, so cleanup removes them together or not at all (#44715).
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-slot'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { Repo } from '../../../shared/repository/repo-types'

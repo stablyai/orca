@@ -17,6 +17,11 @@ import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import {
+  buildBotAttentionDeliveryDeps,
+  buildBotStructuredSessionHostDeps,
+  type BotSessionHostBootstrapContext
+} from './runtime-bot-session-host-deps'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
@@ -93,9 +98,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   structuredAgentCatalogDependencies: () => ReturnType<
     OrcaRuntimeService['structuredAgentCatalogDependencies']
   >
-  botStructuredSessionHostDeps: (
-    requireStore: () => RuntimeStore
-  ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
+  botSessionHostContext: BotSessionHostBootstrapContext
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   resolveStructuredAgentSwitchAccountHome: NonNullable<
@@ -120,7 +123,6 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMailOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
-  botAttentionDeliveryDeps: () => ReturnType<OrcaRuntimeService['botAttentionDeliveryDeps']>
   readOrchestrationForPaneKey: NonNullable<StructuredAttentionDeps['readOrchestration']>
   dispatchMobileNotification: StructuredAttentionDeps['dispatch']
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
@@ -175,7 +177,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      ...buildBotStructuredSessionHostDeps(context.botSessionHostContext, () =>
+        context.requireStore()
+      ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: {
@@ -229,7 +233,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         readNotificationSettings: () => context.requireStore().getSettings().notifications,
         readWorkspaceLabels: (scope) =>
           readStructuredAttentionWorkspaceLabels(context.requireStore(), scope),
-        ...context.botAttentionDeliveryDeps(),
+        ...buildBotAttentionDeliveryDeps(context.botSessionHostContext),
         // The same contexts the session's chat row carries.
         readOrchestration: (paneKey) => context.readOrchestrationForPaneKey(paneKey),
         dispatch: (event) => context.dispatchMobileNotification(event),

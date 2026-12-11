@@ -16,7 +16,7 @@ import {
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
-import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime-slot'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
