@@ -1566,7 +1566,8 @@
         "alsoTidied_other": "{{count}} lignes également rangées",
         "alsoTidied_many": "{{count}} lignes également rangées",
         "undoConfirmLead": "MEMORY.md revient à son état précédent.",
-        "undoTip": "Remet MEMORY.md dans son état d’avant ce rangement. Les copies dans les fichiers thématiques et dans l’archive restent."
+        "undoTip": "Remet MEMORY.md dans son état d’avant ce rangement. Les copies dans les fichiers thématiques et dans l’archive restent.",
+        "undoAction": "Défaire"
       },
       "notifyCouldNotFinishOnHostDescription": "L’exécution d’une automatisation ou un worker échoue. Seuls les téléphones associés à {{host}} en sont informés.",
       "group": {

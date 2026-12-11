@@ -1264,7 +1264,8 @@
         "alsoTidied_one": "ほか {{count}} 行も整理しました",
         "alsoTidied_other": "ほか {{count}} 行も整理しました",
         "undoConfirmLead": "MEMORY.md を元の状態に戻します。",
-        "undoTip": "MEMORY.md をこの整理の前の状態に戻します。トピックファイルとアーカイブのコピーはそのまま残ります。"
+        "undoTip": "MEMORY.md をこの整理の前の状態に戻します。トピックファイルとアーカイブのコピーはそのまま残ります。",
+        "undoAction": "元に戻す"
       },
       "notifyCouldNotFinishOnHostDescription": "オートメーションの実行またはワーカーが失敗したとき。{{host}} とペアリングされているスマートフォンにのみ通知されます。",
       "group": {

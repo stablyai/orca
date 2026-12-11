@@ -2102,7 +2102,8 @@
         "alsoTidied_one": "Außerdem {{count}} Zeile aufgeräumt",
         "alsoTidied_other": "Außerdem {{count}} Zeilen aufgeräumt",
         "undoConfirmLead": "MEMORY.md wird auf den vorherigen Stand zurückgesetzt.",
-        "undoTip": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück. Kopien in Themendateien und im Archiv bleiben erhalten."
+        "undoTip": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück. Kopien in Themendateien und im Archiv bleiben erhalten.",
+        "undoAction": "Rückgängig"
       },
       "notifyCouldNotFinishOnHostDescription": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl. Nur mit {{host}} gekoppelte Smartphones erhalten die Benachrichtigung.",
       "group": {

@@ -1801,7 +1801,8 @@
         "alsoTidied_one": "另整理了 {{count}} 行",
         "alsoTidied_other": "另整理了 {{count}} 行",
         "undoConfirmLead": "MEMORY.md 會回到原來的樣子。",
-        "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。"
+        "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
+        "undoAction": "復原"
       },
       "notifyCouldNotFinishOnHostDescription": "自動化執行或工作者失敗時通知。只有與 {{host}} 配對的手機會收到。",
       "group": {

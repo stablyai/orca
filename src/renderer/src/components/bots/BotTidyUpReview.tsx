@@ -265,7 +265,7 @@ function BotTidyUpReviewBody({
               onUndo()
             }}
           >
-            {t('common.undo', 'Undo')}
+            {t('settings.bots.tidyUp.undoAction', 'Undo')}
           </Button>
         </DialogFooter>
       ) : (
@@ -289,7 +289,7 @@ function BotTidyUpReviewBody({
                     setConfirmingUndo(true)
                   }}
                 >
-                  {t('common.undo', 'Undo')}
+                  {t('settings.bots.tidyUp.undoAction', 'Undo')}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4} wrap="normal" className="max-w-56">

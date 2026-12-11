@@ -2002,7 +2002,8 @@
         "alsoTidied_one": "Ayrıca {{count}} satır düzenlendi",
         "alsoTidied_other": "Ayrıca {{count}} satır düzenlendi",
         "undoConfirmLead": "MEMORY.md eski hâline döner.",
-        "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır."
+        "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır.",
+        "undoAction": "Geri al"
       },
       "lookAround": {
         "title": "Etrafa göz at",

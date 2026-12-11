@@ -108,7 +108,7 @@ export const expanded = defineFixture({
 })
 
 export const longLine = defineFixture({
-  width: 320,
+  width: 640,
   render: () => (
     <BotTidyUpReview
       run={{ ...RUN, learned: [LONG_FACT, ...LEARNED_POOL.slice(1, 4)] }}
@@ -123,7 +123,7 @@ export const longLine = defineFixture({
 })
 
 export const nothingLearned = defineFixture({
-  width: 480,
+  width: 640,
   render: () => (
     <BotTidyUpReview
       run={{ ...RUN_WITH_TIDIED, learned: [] }}
@@ -135,7 +135,7 @@ export const nothingLearned = defineFixture({
 })
 
 export const undone = defineFixture({
-  width: 480,
+  width: 640,
   render: () => (
     <BotTidyUpReview
       run={{ ...RUN, undone: true }}

@@ -1177,7 +1177,8 @@
         "alsoTidied_one": "另整理了 {{count}} 行",
         "alsoTidied_other": "另整理了 {{count}} 行",
         "undoConfirmLead": "MEMORY.md 将恢复原状",
-        "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留"
+        "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
+        "undoAction": "撤销"
       },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
