@@ -65,6 +65,13 @@ describe('bundled rg on Windows', () => {
     })
   })
 
+  it('reads an uppercase drive mount through its drive too, not refusing it as offline', () => {
+    expect(bundledRipgrepHostRoot('\\\\wsl.localhost\\Ubuntu\\mnt\\C\\src\\proj')).toBe(
+      'C:\\src\\proj'
+    )
+    expect(bundledRipgrepHostRoot('\\\\wsl$\\Ubuntu\\mnt\\D')).toBe('D:\\')
+  })
+
   it('refuses a bridge markdown listing without probing the share for a missing root', async () => {
     await expect(listMarkdownDocuments(BRIDGE_ROOT)).rejects.toBeInstanceOf(WslBridgeOfflineError)
     expect(spawned).not.toHaveBeenCalled()
