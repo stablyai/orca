@@ -62,6 +62,13 @@ pnpm test --changed=origin/main --maxWorkers=2      # also commits since the mer
 
 Affected tests follow Vitest's static import graph, so run suites explicitly for dynamic imports, fixtures, or subprocess inputs. Local affected tests do not replace CI. If a file passes alone but fails after others, add `// @orca-isolated-worker` to it.
 
+The cross-version wire tests load source from older Orca releases. Fetch Orca's upstream tags and history before running them:
+
+- Shallow clone: `git fetch --unshallow --tags https://github.com/stablyai/orca.git`
+- Full clone: `git fetch --tags https://github.com/stablyai/orca.git`
+
+Then run `pnpm test tests/e2e/cross-version-wire`.
+
 ## Pull Requests
 
 Fill in every section of [`.github/pull_request_template.md`](https://github.com/stablyai/orca/blob/main/.github/pull_request_template.md): an ELI5, what changed and why, a linked issue (required for outside contributors), a before and after (screenshots or videos) for any UI or behavior change (only if there is truly no visual or interaction change, write exactly `N/A` and briefly say why), how you tested it, the risk, its performance impact (one line such as `None, because …` is fine when nothing gets slower or heavier), and under Review a short summary from your AI coding agent covering cross-platform, SSH/remote, agent and integration compatibility, performance, UI quality, and security. Keep each PR small and focused on one topic.
