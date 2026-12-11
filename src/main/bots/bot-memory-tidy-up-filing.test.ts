@@ -75,4 +75,20 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     })
     expect(checked).toEqual({ refused: TIDY_UP_FAILURES.tooManyFiled })
   })
+
+  it('takes out a line past the limit that the draft replaces', () => {
+    const corrected = '- 2026-01-25 fact 24, corrected'
+    const checked = checkTidyUpDraft(before, {
+      index: `${pointer}\n${corrected}\n${lines(range(25, 40))}`,
+      topics: new Map([['older', range(0, 25).map(fact)]]),
+      replaced: [fact(24)]
+    })
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    const after = applyBotMemoryChange(before, checked.plan.change)
+    expect(after).toContain(corrected)
+    expect(after).not.toContain(`${fact(24)}\n`)
+    expect(after).toContain(fact(23))
+  })
 })

@@ -147,6 +147,7 @@ export function checkTidyUpDraft(
   // Past a night's limit, every topic files its first line, so every pointer to one has its file;
   // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.
   const unfiled = new Set<string>()
+  const replacing = keysOf(draft.replaced)
   const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
   let room =
     TIDY_UP_MAX_FILED - [...topics.values()].filter((lines) => filing(lines).length > 0).length
@@ -157,7 +158,12 @@ export function checkTidyUpDraft(
     const body = filing(lines)
     const take = Math.min(body.length, room + 1)
     room -= Math.max(take - 1, 0)
-    keysOf(body.slice(take)).forEach((key) => unfiled.add(key))
+    for (const key of keysOf(body.slice(take))) {
+      // A line the draft replaces goes as asked, never kept beside its correction.
+      if (!replacing.has(key)) {
+        unfiled.add(key)
+      }
+    }
     topics.set(name, [...lines.slice(0, lines.length - body.length), ...body.slice(0, take)])
   }
   const filedLines = [...topics.values()].flat()
