@@ -94,7 +94,9 @@ export async function probeWslAgentExecutableIdentity(
       }
       const verified =
         result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
-      if (generation === wslInvalidationGeneration) {
+      // Never cache negative misses when the WSL login environment failed to resolve.
+      const cacheable = verified || result.environmentResolved === true
+      if (cacheable && generation === wslInvalidationGeneration) {
         setBoundedCache(cacheKey, {
           expiresAt: Date.now() + WSL_IDENTITY_CACHE_TTL_MS,
           verified
