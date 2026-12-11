@@ -10,6 +10,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
+import { ProjectGroupNestingMenuItems } from './project-group-nesting-menu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 
 export function ProjectGroupHeaderMenuContent({
@@ -17,16 +18,20 @@ export function ProjectGroupHeaderMenuContent({
   hostId,
   label,
   projectGroup,
+  projectGroups,
   onRefreshProjectGroup,
   onRename,
+  onCreateSubgroup,
   onDelete
 }: {
   groupId: string
   hostId?: ExecutionHostId
   label: string
   projectGroup: ProjectGroup | null
+  projectGroups: readonly ProjectGroup[]
   onRefreshProjectGroup?: (projectGroup: ProjectGroup) => void
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
+  onCreateSubgroup: (parentGroupId: string, hostId: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -91,6 +96,14 @@ export function ProjectGroupHeaderMenuContent({
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
       </DropdownMenuItem>
+      {hostId ? (
+        <ProjectGroupNestingMenuItems
+          groupId={groupId}
+          hostId={hostId}
+          projectGroups={projectGroups}
+          onCreateSubgroup={onCreateSubgroup}
+        />
+      ) : null}
       <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
       </DropdownMenuItem>

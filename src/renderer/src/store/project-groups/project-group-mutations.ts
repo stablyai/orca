@@ -22,6 +22,7 @@ import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
+import { moveProjectThroughClientGroups } from './project-group-remote-members'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -32,7 +33,7 @@ function notifyProjectGroupOnOtherHost(): void {
     {
       description: translate(
         'auto.store.slices.repos.moveToGroupOtherHostDesc',
-        'The computer this project runs on does not have this group. A project can only join groups saved on its own computer.'
+        'This group is saved on another computer. A project can join groups saved on its own computer or on this one.'
       )
     }
   )
@@ -56,7 +57,7 @@ export function createProjectGroupMutationActions(
   | 'moveProjectToGroup'
 > {
   return {
-    createProjectGroup: async (name, hostId) => {
+    createProjectGroup: async (name, hostId, parentGroupId = null) => {
       try {
         // Why: a new group lands on the host of the project that seeds it, not the focused one.
         const target = ipcOrRuntimeTargetForHostId(hostId)
@@ -67,13 +68,14 @@ export function createProjectGroupMutationActions(
           target.kind === 'local'
             ? await window.api.projectGroups.create({
                 name,
+                parentGroupId,
                 createdFrom: 'manual'
               })
             : (
                 await callRuntimeRpc<{ group: ProjectGroup }>(
                   target,
                   'projectGroup.create',
-                  { name, createdFrom: 'manual' },
+                  { name, parentGroupId, createdFrom: 'manual' },
                   { timeoutMs: 15_000 }
                 )
               ).group
@@ -245,7 +247,16 @@ export function createProjectGroupMutationActions(
         if (!repo || !repoHostId || !target) {
           return fail(notifyProjectMoveFailed)
         }
-        if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
+        const joinsHostGroup =
+          !groupId || isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)
+        const clientMove =
+          target.kind === 'environment'
+            ? await moveProjectThroughClientGroups(get(), repo, groupId, order, joinsHostGroup)
+            : null
+        if (clientMove !== null) {
+          return clientMove
+        }
+        if (!joinsHostGroup) {
           return fail(notifyProjectGroupOnOtherHost)
         }
         const moved =

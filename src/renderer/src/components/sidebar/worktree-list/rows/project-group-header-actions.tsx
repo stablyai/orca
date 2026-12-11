@@ -30,8 +30,10 @@ export function ProjectGroupHeaderMenu({
   hostId,
   label,
   projectGroup,
+  projectGroups,
   onRefreshProjectGroup,
   onRename,
+  onCreateSubgroup,
   onDelete
 }: {
   groupId: string
@@ -39,8 +41,10 @@ export function ProjectGroupHeaderMenu({
   hostId?: ExecutionHostId
   label: string
   projectGroup: ProjectGroup | null
+  projectGroups: readonly ProjectGroup[]
   onRefreshProjectGroup?: (projectGroup: ProjectGroup) => void
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
+  onCreateSubgroup: (parentGroupId: string, hostId: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -74,8 +78,10 @@ export function ProjectGroupHeaderMenu({
             hostId={hostId}
             label={label}
             projectGroup={projectGroup}
+            projectGroups={projectGroups}
             onRefreshProjectGroup={onRefreshProjectGroup}
             onRename={onRename}
+            onCreateSubgroup={onCreateSubgroup}
             onDelete={onDelete}
           />
         </React.Suspense>

@@ -24,6 +24,7 @@ import {
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { selectSidebarRepos } from '@/store/project-groups/project-group-remote-members'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
@@ -78,7 +79,7 @@ export function computeRenderedSidebarRows(
     state.worktreeCardProperties
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
+  const repoMap = getIndexedRepoMap(selectSidebarRepos(state))
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects = indexHiddenProjects(state.repos, defaultHostId)
   const visibleRepos = filterReposForVisibleHosts(state.repos, visibleHostIdSet, defaultHostId)

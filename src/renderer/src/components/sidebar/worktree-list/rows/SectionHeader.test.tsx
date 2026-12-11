@@ -28,7 +28,12 @@ function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
       onHandlePointerDown: vi.fn()
     },
     repoDrag: {
-      state: { draggingRepoId: null, dropIndex: null, dropIndicatorY: null },
+      state: {
+        draggingRepoId: null,
+        dropIndex: null,
+        dropIndicatorY: null,
+        dropTargetGroupId: null
+      },
       onHandlePointerDown: vi.fn()
     },
     projectGroupDrag: {
@@ -69,6 +74,7 @@ function makeCtx(overrides: Partial<SectionHeaderRowContext> = {}): SectionHeade
       onCreateForRepo: vi.fn()
     },
     onRenameProjectGroup: vi.fn(),
+    onCreateProjectSubgroup: vi.fn(),
     onDeleteProjectGroup: vi.fn(),
     onCreateFolderWorkspace: vi.fn(),
     onWorkspaceStatusDragOver: vi.fn(),
