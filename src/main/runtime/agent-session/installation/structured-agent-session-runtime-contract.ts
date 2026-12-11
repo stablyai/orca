@@ -139,6 +139,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveCodexAccountKind?: (home: string) => AgentSessionAccountKind | undefined
   /** Launch prep's sync for a probed home; see `CodexModelCatalogProbeDeps.prepareHome`. */
   prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
+  /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
+  prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** See `StructuredAgentSessionHostDeps.onSessionTabHidden`. */
