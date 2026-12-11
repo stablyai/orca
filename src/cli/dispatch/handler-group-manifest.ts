@@ -73,6 +73,12 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../automations/automations.js')).AUTOMATION_HANDLERS
   },
   {
+    name: 'automations-enable',
+    keys: ['automations enable', 'automations disable'],
+    load: async () =>
+      (await import('../automations/automation-enable-cli.js')).AUTOMATION_ENABLE_HANDLERS
+  },
+  {
     name: 'project',
     keys: [
       'project list',
