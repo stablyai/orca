@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import type { Translate } from '@/i18n/use-translate'
 import { managedPolicyErrorText } from './managed-policy-error-copy'
 
 const zhHant: Record<string, string> = {
   'orcaProfiles.managedPolicy.errors.invalidOfflineGraceHours':
     'offlineGraceHours 必須是介於 1 到 {{max}} 之間的整數。'
 }
-const t = ((key: string, fallback: string, values?: Record<string, unknown>) =>
+const t: Translate = (key, fallback, options) =>
   (zhHant[key] ?? fallback).replace(/\{\{(\w+)\}\}/g, (_slot, name: string) =>
-    String(values?.[name])
-  )) as Parameters<typeof managedPolicyErrorText>[1]
+    String(options?.[name])
+  )
 
 describe('managedPolicyErrorText', () => {
   it('translates a coded policy error', () => {
