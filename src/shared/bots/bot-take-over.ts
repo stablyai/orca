@@ -39,7 +39,7 @@ export function botTakeOverAskLine(takeOver: Pick<BotTakeOver, 'workspace' | 'ag
  *  divider (and the goal as the owner's words), never as this text. */
 export function botTakeOverKickoff(takeOver: BotTakeOver): string {
   const { workspace, agents, goal } = takeOver
-  const workspacePath = splitWorktreeIdForFilesystem(workspace.id)?.worktreePath.trim()
+  const workspacePath = splitWorktreeIdForFilesystem(workspace.id)?.worktreePath
   const where = [
     `id:${workspace.id}`,
     ...(workspace.project ? [`project ${workspace.project}`] : []),
@@ -49,7 +49,7 @@ export function botTakeOverKickoff(takeOver: BotTakeOver): string {
         ]
       : [])
   ].join(', ')
-  const filePaths = workspacePath
+  const filePaths = workspacePath?.trim()
     ? `Its path is ${workspacePath}; use full paths under it when pointing at its files (relative paths resolve against your home folder).`
     : 'Use full paths when pointing at its files (relative paths resolve against your home folder).'
   const team =

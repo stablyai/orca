@@ -38,5 +38,13 @@ describe('botTakeOverKickoff', () => {
     expect(folderInstanceKickoff).toContain(
       'Its path is /Users/alex/notes; use full paths under it when pointing at its files'
     )
+
+    const trailingSpaceKickoff = botTakeOverKickoff({
+      workspace: { id: 'repo-5::/Users/alex/projects/demo-app ', name: 'demo-app' },
+      agents: []
+    })
+    expect(trailingSpaceKickoff).toContain(
+      'Its path is /Users/alex/projects/demo-app ; use full paths under it when pointing at its files'
+    )
   })
 })
