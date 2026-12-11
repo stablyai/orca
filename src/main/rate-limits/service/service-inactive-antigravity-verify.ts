@@ -133,7 +133,8 @@ export async function verifySingleInactiveAntigravityAccount(
     }
     // Why: a saved ok read settles the row whether a pass left it reading or an earlier read failed.
     const status = host.state.readStatus.get(account.id)
-    if (probe.outcome?.kind === 'ok' && status && !isCancelled()) {
+    // stop() clears every status first, so a save that lands after it finds none and writes nothing.
+    if (probe.outcome?.kind === 'ok' && status) {
       if (!updated) {
         host.state.readStatus.set(account.id, 'failed')
       } else if (status === 'reading' || savedReadingIds(updated, [recordInput]).length > 0) {
