@@ -88,4 +88,19 @@ describe('getProjectRemoteDisplay', () => {
       })?.webUrl
     ).toBe('http://ghe.example:8080/owner/repo')
   })
+
+  it('applies the configured scheme when the ssh path is percent-encoded', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'ssh://git@ghe.example/owner/my%2Drepo.git'
+          }
+        },
+        { 'ghe.example': 'http' }
+      )?.webUrl
+    ).toBe('http://ghe.example/owner/my-repo')
+  })
 })
