@@ -209,7 +209,7 @@ describe('lifecycle reconciliation', () => {
     expect(db.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(false)
   })
 
-  it('hands a creator\'s unread helper mail to the Run when its successful report settles', () => {
+  it("hands a creator's unread helper mail to the Run when its successful report settles", () => {
     db = new OrchestrationDb(':memory:')
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
     const creator = createRootDispatch(db, task.id, 'term_creator')
