@@ -726,6 +726,37 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
 })
 
+it.each(['opencode', 'opencode2'])(
+  'renews an expired %s listing across restart even when its models and config match',
+  async (agent) => {
+    const dir = await createTempStateDir()
+    let now = 1_000_000
+    const open = async () => {
+      const store = new AgentModelCatalogStore({ now: () => now })
+      const persistence = openTestPersistence(dir)
+      await store.attachPersistence(persistence)
+      store.observeInputs('workspace', 'same-config')
+      return { store, persistence }
+    }
+    const listing = async () => ({ origin: 'probe' as const, models: models(['fixture/model']) })
+    const first = await open()
+    await first.store.refresh('workspace', agent, listing)
+    await first.persistence.close()
+
+    const second = await open()
+    now += 15 * 60_000 - 1
+    expect(second.store.probeDue('workspace')).toBe(false)
+    now++
+    expect(second.store.probeDue('workspace')).toBe(true)
+    await second.store.refresh('workspace', agent, listing)
+    await second.persistence.close()
+
+    const third = await open()
+    expect(third.store.probeDue('workspace')).toBe(false)
+    expect(third.store.get('workspace')?.verifiedAt).toBe(now)
+  }
+)
+
 it('close saves a catalog still waiting for its delayed write', async () => {
   const dir = await createTempStateDir()
   const store = new AgentModelCatalogStore()

@@ -4,7 +4,7 @@ import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
 } from '../../../../components/motion/sheet-motion-values'
-import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
 import {
   COMPOSER_BOX_EDGE,
@@ -27,7 +27,7 @@ type Phase = 'rest' | 'start' | 'run'
  */
 export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion() === true
   const edges = 2 * COMPOSER_BOX_EDGE
   // The pill's field stops short of the send slot, which holds the mic, or the mic and Stop.
   const [slotWidth, setSlotWidth] = useState(COMPOSER_CONTROL_SIZE)
