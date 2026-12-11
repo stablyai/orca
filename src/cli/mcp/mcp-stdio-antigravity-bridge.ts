@@ -1,6 +1,7 @@
-// Bridges parent/child MCP stdio streams while normalizing `tools/list` array `items` schemas for
-// Antigravity. Uses an O(n) doubling-slab line framer, one drain listener per direction, bounded
-// client inspection, and zero-copy raw passthrough whenever no `tools/list` request is in flight.
+// Bridges parent/child MCP stdio streams while normalizing `tools/list` schemas for Antigravity
+// (missing array `items`, Go-incompatible regexes). Uses an O(n) doubling-slab line framer, one
+// drain listener per direction, bounded client inspection, and zero-copy raw passthrough whenever
+// no `tools/list` request is in flight.
 import type { Readable, Writable } from 'node:stream'
 import {
   normalizeMcpToolsListMessage,
@@ -267,7 +268,7 @@ export type StdioBridgeStreams = {
 }
 
 /** Wires client/child stdio streams for a command MCP server and returns a cleanup callback. */
-export function attachStdioArrayItemsBridge(streams: StdioBridgeStreams): () => void {
+export function attachStdioAntigravityBridge(streams: StdioBridgeStreams): () => void {
   const { clientIn, clientOut, childIn, childOut, onBrokenSink } = streams
   const pendingIds = new Set<string | number>()
   const inFramer = new RawLineFramer(MAX_CLIENT_INSPECT_BYTES)

@@ -1,9 +1,11 @@
-// Normalizes MCP tool JSON schemas so every array-typed node has a typed `items` schema object,
-// preventing Gemini / Antigravity 400 INVALID_ARGUMENT ("items: missing field") rejections.
+// Normalizes MCP tool JSON schemas for Antigravity: fills missing array `items` (Gemini 400 "items: missing
+// field") and drops `pattern`s / `patternProperties` keys Go's RE2 can't compile (agy rejects the toolbox).
 // Pure, Hermes-safe, copy-on-write, and shared across sync CLI and cooperative-async host paths.
+import { isRe2CompatiblePattern } from './re2-pattern-syntax'
 
 const MAX_SCHEMA_DEPTH = 64
 const NODES_PER_SLICE = 512
+const MAX_PATTERN_LENGTH = 1 << 16
 const FALLBACK_ITEMS = { type: 'string' } as const
 const PRIMITIVE_ITEM_TYPES = new Set(['string', 'number', 'integer', 'boolean'])
 const MAP_OF_SCHEMAS_KEYS = new Set(
@@ -88,20 +90,40 @@ function clampMaxItems(existing: unknown, limit: number): number {
     : limit
 }
 
+function* spendBudget(budget: SliceBudget, nodes: number): WalkGen<void> {
+  if (budget !== null && (budget.remaining -= nodes) <= 0) {
+    yield undefined
+    budget.remaining = NODES_PER_SLICE
+  }
+}
+
+// Bounds main-thread scan time: a pattern costs one slice node plus one per 128 chars; longer ones are dropped.
+function* isRe2CompatibleGen(pattern: string, budget: SliceBudget): WalkGen<boolean> {
+  yield* spendBudget(budget, 1 + Math.floor(pattern.length / 128))
+  return pattern.length <= MAX_PATTERN_LENGTH && isRe2CompatiblePattern(pattern)
+}
+
 function* normalizeMapGen(
   map: JsonRecord,
+  keyword: string,
   depth: number,
   ancestors: Set<object>,
-  budget: SliceBudget,
-  onlyPlain = false
+  budget: SliceBudget
 ): WalkGen<JsonRecord> {
   let out: JsonRecord | null = null
   for (const key in map) {
     if (!Object.hasOwn(map, key)) {
       continue
     }
+    // With `additionalProperties: false` this forbids keys the dropped regex allowed; still better
+    // than agy refusing the whole toolbox.
+    if (keyword === 'patternProperties' && !(yield* isRe2CompatibleGen(key, budget))) {
+      out ??= { ...map }
+      delete out[key]
+      continue
+    }
     const value = map[key]
-    if (onlyPlain && !isPlainSchemaObject(value)) {
+    if (keyword === 'dependencies' && !isPlainSchemaObject(value)) {
       continue
     }
     const next = yield* normalizeNodeGen(value, depth + 1, ancestors, budget)
@@ -139,13 +161,7 @@ function* normalizeNodeGen(
   if (!isPlainSchemaObject(value) || depth >= MAX_SCHEMA_DEPTH || ancestors.has(value)) {
     return value
   }
-  if (budget !== null) {
-    budget.remaining -= 1
-    if (budget.remaining <= 0) {
-      yield undefined
-      budget.remaining = NODES_PER_SLICE
-    }
-  }
+  yield* spendBudget(budget, 1)
   ancestors.add(value)
   try {
     let out: JsonRecord = value
@@ -170,9 +186,13 @@ function* normalizeNodeGen(
         (MAP_OF_SCHEMAS_KEYS.has(key) || key === 'dependencies') &&
         isPlainSchemaObject(field)
       ) {
-        const next = yield* normalizeMapGen(field, depth, ancestors, budget, key === 'dependencies')
+        const next = yield* normalizeMapGen(field, key, depth, ancestors, budget)
         if (next !== field) {
           set(key, next)
+        }
+      } else if (key === 'pattern' && typeof field === 'string') {
+        if (!(yield* isRe2CompatibleGen(field, budget))) {
+          delete ensureCopy().pattern
         }
       } else if (SINGLE_SCHEMA_KEYS.has(key) && isPlainSchemaObject(field)) {
         const next = yield* normalizeNodeGen(field, depth + 1, ancestors, budget)
@@ -278,7 +298,7 @@ async function runAsync<T>(gen: WalkGen<T>, signal?: AbortSignal): Promise<T> {
   return step.value
 }
 
-export const normalizeArrayItemsSchema = (schema: unknown): unknown =>
+export const normalizeAntigravitySchema = (schema: unknown): unknown =>
   runSync(normalizeNodeGen(schema, 0, new Set(), null))
 
 export function normalizeMcpToolsListResult<T extends Record<string, unknown>>(result: T): T
