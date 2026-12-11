@@ -1,4 +1,5 @@
 // A bot's Activity, built on its execution host from the host's own facts, so every client reads the same rows.
+import { selectedSavedAccount } from '../providers/accounts/selected-saved-account'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
@@ -26,6 +27,7 @@ import { botLookAround } from '../../shared/bots/bot-look-around'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import type { BotActivityRead } from '../../shared/bots/bot-activity-schema'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 
 /** The chats and panes whose Dispatches are the bot's workers. */
 export type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }
@@ -266,16 +268,19 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       const now = Date.now()
       const setting = botLookAround(bot)
       const state = runtime.lookAround.get(bot.id)
-      const nextAt = lookAroundNextAt(setting, state, now)
-      const dueNow = !bot.paused && lookAroundDueAt(setting, state, now, false) !== null
+      const selected = selectedSavedAccount(bot.agent)
+      const nextAt = lookAroundNextAt(setting, state, now, selected)
+      const dueNow = !bot.paused && lookAroundDueAt(setting, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
     },
     automations: () => runtime.listAutomationsForScope().automations,
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
-      const created = runtime
-        .getOrchestrationDb()
-        .listDispatchesCreatedByAny(creators, BOT_ACTIVITY_COMPLETED_LIMIT)
+      const created = await orchestrationReader().read(
+        runtime.getOrchestrationDb(),
+        'dispatchesCreatedByAny',
+        { creators, recentLimit: BOT_ACTIVITY_COMPLETED_LIMIT }
+      )
       const creatorById = new Map(created.map((dispatch) => [dispatch.id, dispatch]))
       const { readDispatchWorkers } =
         await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')

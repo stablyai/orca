@@ -1,38 +1,27 @@
-import { spacing, typography } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../components/list/ListGroup'
 
 export const stylesSheet = themedStyleSheet((colors) => ({
+  // A grouped page, as Settings and Edit computer are: sheetGroup groups on the grey page.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.groupedPage
   },
+  bar: { backgroundColor: colors.groupedPage },
   scroll: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm
   },
-  // On a screen, not a sheet: one step above the page, as the other screen groups are.
-  group: {
-    backgroundColor: colors.bgPanel
-  },
+  // Settings' note under a group: 13/18 secondary at the rows' text edge.
   groupNote: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    lineHeight: 18,
+    ...type.footnote,
+    color: colors.textSecondary,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingTop: spacing.sm
   },
-  footerHint: {
-    flexDirection: 'row',
+  fetchingDetail: {
     alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingTop: spacing.md
-  },
-  footerHintText: {
-    flex: 1,
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    lineHeight: 18
+    marginTop: spacing.xs
   }
 }))

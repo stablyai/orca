@@ -15,8 +15,10 @@ import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
 } from './ipynb-code-cell-lines'
+import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from '../document/ipynb-parse'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
+import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -30,12 +32,18 @@ const CODE_ROW_STYLE = {
   fontFamily: 'inherit'
 } as const
 
-export function IpynbMarkdownCell({ source }: { source: string }): React.JSX.Element {
+export function IpynbMarkdownCell({
+  source,
+  components = NO_MARKDOWN_COMPONENTS
+}: {
+  source: string
+  components?: Components
+}): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
   return (
     <div className={isDark ? 'markdown-dark' : 'markdown-light'}>
       <div className="markdown-body">
-        <MarkdownPreviewBody content={source} components={NO_MARKDOWN_COMPONENTS} />
+        <MarkdownPreviewBody content={source} components={components} />
       </div>
     </div>
   )
@@ -78,7 +86,9 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
         onDoubleClick={() => activate(null)}
         onKeyDown={activateOnEnter}
       >
-        <IpynbMarkdownCell source={source} />
+        <IpynbCellAttachments attachments={cell.attachments}>
+          <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
+        </IpynbCellAttachments>
       </div>
     )
   }
@@ -246,6 +256,7 @@ function IpynbSourceEditor({
       scrollbar: { alwaysConsumeMouseWheel: false },
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
+    installIpynbSelectionScroll(editorInstance, container)
     editorRef.current = editorInstance
     // Monaco can add the horizontal scrollbar after measuring lines late; reserve it so that height change cannot end a drag.
     let minHeight = press?.previewScrollsX
@@ -301,7 +312,21 @@ function IpynbSourceEditor({
         callbacksRef.current.onChange(model.getValue())
       }
     })
-    editorInstance.onDidBlurEditorWidget(() => callbacksRef.current.onDeactivate())
+    const focusIsInEditor = (): boolean => container.contains(document.activeElement)
+    const deactivateUnlessFocusReturned = (): void => {
+      if (!focusIsInEditor()) {
+        callbacksRef.current.onDeactivate()
+      }
+    }
+    // Why: leaving the app keeps the cell editing so the caret comes back; recheck when the window
+    // refocuses because focus may have moved meanwhile, e.g. into a browser pane.
+    editorInstance.onDidBlurEditorWidget(() => {
+      if (focusIsInEditor()) {
+        window.addEventListener('focus', deactivateUnlessFocusReturned, { once: true })
+      } else {
+        callbacksRef.current.onDeactivate()
+      }
+    })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
@@ -310,6 +335,7 @@ function IpynbSourceEditor({
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
+      window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
       editorInstance.dispose()
       model.dispose()

@@ -1,5 +1,14 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy, CopyPlus, Edit3, FilePlus2, FolderPlus, Share, Trash2 } from 'lucide-react-native'
+import {
+  Copy,
+  CopyPlus,
+  Edit3,
+  FilePlus2,
+  FolderPlus,
+  Share,
+  Trash2,
+  Upload
+} from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import {
   ActionSheetContent,
@@ -8,7 +17,7 @@ import {
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useHostMutation, type HostMutationCallOptions } from '../../query/host-mutation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TreeNode } from './file-tree'
@@ -56,6 +65,8 @@ export type ExplorerWrites = {
   onMoved: (from: string, to: string) => void
   onRemoved: (relativePath: string) => void
   showToast: (message: string) => void
+  /** Null where the host or the phone can't take uploads. */
+  upload: ((parent: string) => void) | null
 }
 
 /** Which row's actions are open, the root's New File/New Folder, and the one drawer that shows them. */
@@ -100,41 +111,35 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
     const written = pin()
     const send = (vars: Parameters<typeof copy.mutate>[0]) =>
       copy.mutate(vars, { route: written.route })
-    void duplicateExplorerFile(client, send, target, node).then(
-      () => {
-        if (written.current()) {
-          triggerSuccess()
-        }
-      },
-      (error: unknown) => {
-        if (!written.current()) {
-          return
-        }
-        triggerError()
-        showToast(
-          t(
-            'files.fileExplorerRowActions.duplicateFailed',
-            "Couldn't duplicate {{name}}. {{reason}}",
-            {
-              name: node.name,
-              reason: error instanceof Error ? error.message : ''
-            }
-          ).trim()
-        )
+    triggerSelection()
+    void duplicateExplorerFile(client, send, target, node).catch((error: unknown) => {
+      if (!written.current()) {
+        return
       }
-    )
+      triggerError()
+      showToast(
+        t(
+          'files.fileExplorerRowActions.duplicateFailed',
+          "Couldn't duplicate {{name}}. {{reason}}",
+          {
+            name: node.name,
+            reason: error instanceof Error ? error.message : ''
+          }
+        ).trim()
+      )
+    })
   }
 
   const deleteNode = (node: TreeNode) => {
     close()
     const isDirectory = node.kind === 'directory'
     const written = pin()
+    triggerSelection()
     void remove
       .mutate({ target, relativePath: node.relativePath, isDirectory }, { route: written.route })
       .then(
         () => {
           if (written.current()) {
-            triggerSuccess()
             onRemoved(node.relativePath)
           }
         },
@@ -153,6 +158,15 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
       )
   }
 
+  const rootUpload = (upload: (parent: string) => void): ActionSheetAction => ({
+    id: 'upload',
+    label: t('files.fileExplorerRowActions.uploadFiles', 'Upload files'),
+    icon: Upload,
+    onPress: () => {
+      close()
+      upload('')
+    }
+  })
   let content: ReactNode = null
   if (view?.kind === 'menu') {
     content = (
@@ -170,6 +184,7 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
         }
         onOpen={open}
         onDuplicate={duplicate}
+        onUpload={writes.upload}
         onClose={close}
       />
     )
@@ -191,18 +206,23 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
     content = (
       <ActionSheetContent
         actions={[
-          {
-            id: 'newFile',
-            label: t('files.fileExplorerRowActions.newFile', 'New File'),
-            icon: FilePlus2,
-            onPress: () => open({ kind: 'create', parent: '', type: 'file' })
-          },
-          {
-            id: 'newFolder',
-            label: t('files.fileExplorerRowActions.newFolder', 'New Folder'),
-            icon: FolderPlus,
-            onPress: () => open({ kind: 'create', parent: '', type: 'folder' })
-          }
+          ...(writes.upload ? [rootUpload(writes.upload)] : []),
+          ...(canMutate
+            ? [
+                {
+                  id: 'newFile',
+                  label: t('files.fileExplorerRowActions.newFile', 'New file'),
+                  icon: FilePlus2,
+                  onPress: () => open({ kind: 'create', parent: '', type: 'file' })
+                },
+                {
+                  id: 'newFolder',
+                  label: t('files.fileExplorerRowActions.newFolder', 'New folder'),
+                  icon: FolderPlus,
+                  onPress: () => open({ kind: 'create', parent: '', type: 'folder' })
+                }
+              ]
+            : [])
         ]}
       />
     )
@@ -243,13 +263,14 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
     openCreate: canMutate
       ? (type: CreateKind, parent: string) => open({ kind: 'create', parent, type })
       : null,
-    /** New File / New Folder at the root as a sheet, for a panel without the header menu; null without writes. */
-    openNewChoice: canMutate
-      ? () => {
-          void preloadNameSheet()
-          open({ kind: 'new' })
-        }
-      : null,
+    /** Upload / New File / New Folder at the root as a sheet, for a panel without the header menu; null without writes. */
+    openNewChoice:
+      canMutate || writes.upload
+        ? () => {
+            void preloadNameSheet()
+            open({ kind: 'new' })
+          }
+        : null,
     rowActionsSheet: (
       <BottomDrawer visible={view != null} onClose={close}>
         {content}
@@ -258,7 +279,7 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
   }
 }
 
-/** A long-pressed row's actions, named like the desktop File Explorer menu. */
+/** A long-pressed row's actions, the desktop File Explorer menu's in sentence case. */
 function RowActionsMenu({
   node,
   canMutate,
@@ -266,6 +287,7 @@ function RowActionsMenu({
   share,
   onOpen,
   onDuplicate,
+  onUpload,
   onClose
 }: {
   node: TreeNode
@@ -275,6 +297,7 @@ function RowActionsMenu({
   share: { loading: boolean; onPress: () => void } | null
   onOpen: (view: SheetView) => void
   onDuplicate: (node: TreeNode) => void
+  onUpload: ((parent: string) => void) | null
   onClose: () => void
 }) {
   const t = useMobileTranslation()
@@ -287,7 +310,7 @@ function RowActionsMenu({
     icon: Copy,
     onPress: () => {
       onClose()
-      void clipboard.writeText(text).then(triggerSuccess, triggerError)
+      void clipboard.writeText(text).catch(triggerError)
     }
   })
   const writes: ActionSheetAction[] = !canMutate
@@ -298,14 +321,14 @@ function RowActionsMenu({
               {
                 id: 'newFile',
                 group: 'new',
-                label: t('files.fileExplorerRowActions.newFile', 'New File'),
+                label: t('files.fileExplorerRowActions.newFile', 'New file'),
                 icon: FilePlus2,
                 onPress: () => onOpen({ kind: 'create', parent: node.relativePath, type: 'file' })
               },
               {
                 id: 'newFolder',
                 group: 'new',
-                label: t('files.fileExplorerRowActions.newFolder', 'New Folder'),
+                label: t('files.fileExplorerRowActions.newFolder', 'New folder'),
                 icon: FolderPlus,
                 onPress: () => onOpen({ kind: 'create', parent: node.relativePath, type: 'folder' })
               }
@@ -333,6 +356,20 @@ function RowActionsMenu({
             ])
       ]
   const actions: ActionSheetAction[] = [
+    ...(isDirectory && onUpload
+      ? [
+          {
+            id: 'upload',
+            group: 'new',
+            label: t('files.fileExplorerRowActions.uploadHere', 'Upload here'),
+            icon: Upload,
+            onPress: () => {
+              onClose()
+              onUpload(node.relativePath)
+            }
+          }
+        ]
+      : []),
     ...(share
       ? [
           {
@@ -346,10 +383,10 @@ function RowActionsMenu({
         ]
       : []),
     ...writes,
-    copyAction('copyName', t('files.fileExplorerRowActions.copyName', 'Copy Name'), node.name),
+    copyAction('copyName', t('files.fileExplorerRowActions.copyName', 'Copy name'), node.name),
     copyAction(
       'copyRelativePath',
-      t('files.fileExplorerRowActions.copyRelativePath', 'Copy Relative Path'),
+      t('files.fileExplorerRowActions.copyRelativePath', 'Copy path'),
       node.relativePath
     ),
     ...(canMutate

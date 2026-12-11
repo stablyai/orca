@@ -190,7 +190,13 @@ it.each([
     .getState()
     .hydratePersistedUI(makePersistedUI({ manuallyUnreadTurnsByPaneKey: protections }), 'startup')
   expect(marks.localStorage.setItem).toHaveBeenCalledTimes(1)
-  expect(useAppStore.getState().manuallyUnreadTurnsByPaneKey).toEqual({ ...terminals, ...legacy })
+  // The live chat keeps its mark through the cap, so the oldest terminal mark goes instead.
+  const { [`terminal-0:${leafId}`]: _evicted, ...keptTerminals } = terminals
+  expect(useAppStore.getState().manuallyUnreadTurnsByPaneKey).toEqual({
+    ...keptTerminals,
+    [CHAT]: 2000,
+    ...legacy
+  })
 
   const worktreeId = 'repo::/foreground'
   const groupId = 'viewed-group'
@@ -239,11 +245,14 @@ it.each([
   })
   stop()
 
-  const terminalKeys = Object.keys(terminals)
-  expect(membership?.mock.calls.length ?? 0).toBe(lookups)
+  const terminalKeys = Object.keys(keptTerminals)
+  // Plus one for the live chat's own key.
+  expect(membership?.mock.calls.length ?? 0).toBe(lookups + 1)
   expect(clear).toHaveBeenCalledExactlyOnceWith(
     chatVisible ? terminalKeys : [...terminalKeys, CHAT]
   )
-  expect(useAppStore.getState().manuallyUnreadTurnsByPaneKey).toEqual(chatVisible ? legacy : {})
+  expect(useAppStore.getState().manuallyUnreadTurnsByPaneKey).toEqual(
+    chatVisible ? { ...legacy, [CHAT]: 2000 } : {}
+  )
   expect(useAppStore.getState().acknowledgedAgentsByPaneKey[CHAT]).toBeUndefined()
 })

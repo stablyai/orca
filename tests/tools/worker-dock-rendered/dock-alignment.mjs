@@ -14,10 +14,10 @@ const { browser, results, open, check, assert } = await createFixtureSession({
   fixture: 'native-chat/tools/tasks/dock/DockAlignment'
 })
 
-// The first bordered box at or under each row's root. The folded chip hugs its label and sits
-// centered over the rows, so it is checked for its center instead of its edges.
+// The first bordered box at or under each row's root. The chip hugs its label and the open panel
+// is capped narrower, both centered over the rows, so they are checked for their centers instead.
 const ROWS = [
-  ['chip', '[data-worker-dock-morph="closed"]'],
+  ['chip', '[data-worker-dock-chip]'],
   ['panel', '[data-worker-dock-card]'],
   ['goal', '[data-native-chat-thread-goal]'],
   ['queued', '[data-native-chat-queue]'],
@@ -71,21 +71,23 @@ for (const width of [320, 390, 720]) {
           rows.some((row) => row.name === 'composer' || row.name === 'prompt'),
           'no base row'
         )
-        const edged = rows.filter((row) => row.name !== 'chip')
+        const centered = new Set(['chip', 'panel'])
+        const edged = rows.filter((row) => !centered.has(row.name))
         const lefts = edged.map((row) => row.left)
         const rights = edged.map((row) => row.right)
         assert(Math.max(...lefts) - Math.min(...lefts) <= 1, `left edges differ: ${lefts}`)
         assert(Math.max(...rights) - Math.min(...rights) <= 1, `right edges differ: ${rights}`)
-        const chip = rows.find((row) => row.name === 'chip')
         const center = (Math.min(...lefts) + Math.max(...rights)) / 2
-        assert(
-          !chip || Math.abs((chip.left + chip.right) / 2 - center) <= 1,
-          `chip centered at ${chip && (chip.left + chip.right) / 2}, rows at ${center}`
-        )
-        assert(
-          !chip || (chip.left >= Math.min(...lefts) - 1 && chip.right <= Math.max(...rights) + 1),
-          'chip runs past the rows'
-        )
+        for (const box of rows.filter((row) => centered.has(row.name))) {
+          assert(
+            Math.abs((box.left + box.right) / 2 - center) <= 1,
+            `${box.name} centered at ${(box.left + box.right) / 2}, rows at ${center}`
+          )
+          assert(
+            box.left >= Math.min(...lefts) - 1 && box.right <= Math.max(...rights) + 1,
+            `${box.name} runs past the rows`
+          )
+        }
         if (shots) {
           await page.evaluate(
             ([left, right]) => {

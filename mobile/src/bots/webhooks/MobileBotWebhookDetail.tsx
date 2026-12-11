@@ -13,6 +13,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { HostUpdateNotice, useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-cards/MobileBotWebhookCard'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -28,6 +29,7 @@ import {
 import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations'
 import { usePhoneWebhookCalls } from './use-phone-webhooks'
 import { copyPhoneWebhookUrl } from './mobile-webhook-url-copy'
+import { visibleWithOverflow } from '../../../../src/shared/list-overflow'
 
 const URL_KEY_MASK = '••••••••'
 // Closed lists show this many; Show all reveals the rest the host returned.
@@ -41,6 +43,8 @@ type DetailProps = {
   banner: ReactNode
   /** Why the host can't act on the hook now, if it can't. */
   hostLine: string | null
+  /** The bot's computer is too old for its hooks: the update notice in the line's place. */
+  hostNeedsUpdate: boolean
   ready: boolean
   busy: boolean
   showToast: (message: string) => void
@@ -58,6 +62,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
   const now = useNow(30_000)
   const { hook, ready, busy } = props
   const clipboard = useClipboardWriter()
+  const hostUpdate = useHostUpdateToast()
   const [copying, setCopying] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef<HostInstance>(null)
@@ -85,7 +90,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         () => scope === keyScope.current
       )
       if (copied.kind === 'refused') {
-        props.showToast(webhookErrorMessage(copied.code, props.botName, t))
+        props.showToast(webhookErrorMessage(copied.code, props.botName, t, hostUpdate.message))
       } else if (copied.kind === 'copied') {
         props.showToast(t('bots.webhooks.copiedUrl', 'URL copied'))
       }
@@ -115,7 +120,16 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         }
       />
       {props.banner}
-      {props.hostLine ? <SettingsNote>{props.hostLine}</SettingsNote> : null}
+      {props.hostNeedsUpdate ? (
+        <ListGroup>
+          <HostUpdateNotice
+            variant="row"
+            feature={t('bots.webhooks.needsNewerOrca', 'Webhooks need a newer version.')}
+          />
+        </ListGroup>
+      ) : props.hostLine ? (
+        <SettingsNote>{props.hostLine}</SettingsNote>
+      ) : null}
       {hook.state === 'orphaned' ? (
         <SettingsNote>
           {t(
@@ -251,17 +265,19 @@ function RecentCalls(props: {
   version: number
 }) {
   const t = useMobileTranslation()
+  const hostUpdate = useHostUpdateToast()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const read = usePhoneWebhookCalls(props.client, props.hook.hookId, props.version)
   const [showAll, setShowAll] = useState(false)
   const calls = read.status === 'ready' ? read.value : []
-  const shown = showAll ? calls : calls.slice(0, SHOWN_CALLS)
+  const collapsed = visibleWithOverflow(calls, SHOWN_CALLS)
+  const shown = showAll ? calls : collapsed.visible
   return (
     <>
       <SectionHeader
         title={t('bots.webhooks.recentCalls', 'Recent calls')}
         trailing={
-          calls.length > SHOWN_CALLS ? (
+          collapsed.hiddenCount > 0 ? (
             <MobileBotTextButton
               label={
                 showAll
@@ -274,7 +290,9 @@ function RecentCalls(props: {
         }
       />
       {read.status === 'failed' ? (
-        <SettingsNote>{webhookErrorMessage(read.error, props.botName, t)}</SettingsNote>
+        <SettingsNote>
+          {webhookErrorMessage(read.error, props.botName, t, hostUpdate.message)}
+        </SettingsNote>
       ) : read.status === 'ready' && calls.length === 0 ? (
         <SettingsNote>{t('bots.webhooks.noCalls', 'No calls yet.')}</SettingsNote>
       ) : shown.length > 0 ? (

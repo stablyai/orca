@@ -11,6 +11,8 @@ import {
 import { compactAgentStatusLine } from '../../../src/shared/agent-status/presentation/agent-compact-status'
 import { resolveProgramStatusPresentation } from '../../../src/shared/program-status/presentation'
 import { botNeedsYouCount } from '../../../src/shared/bots/bot-now'
+import type { BotGroup } from '../../../src/shared/bots/bot-group-schema'
+import { botGroupRowLine } from '../../../src/shared/bots/bot-sidebar-entries'
 import {
   botRowLimit,
   type NamedUsageLimitStop
@@ -19,6 +21,7 @@ import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
+import { botOthersWorkScope, type BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import { mobileUsageLimitStopText } from './mobile-usage-limit-copy'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
@@ -59,21 +62,32 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
 export function mobileBotRowNeedsYou(
   line: Pick<MobileBotRowFacts['line'], 'workers' | 'itemsNeedingYou'>,
   rows: readonly RuntimeWorktreeAgentRow[],
-  now: number
+  now: number,
+  othersWork?: BotOthersWork
 ): number {
-  const asking = rows.filter((row) => {
+  const asking = readersRows(rows, othersWork).filter((row) => {
     const dot = agentDotState(row, now)
     return dot === 'blocked' || dot === 'waiting'
   }).length
   return botNeedsYouCount(asking + (line.workers?.permission ?? 0), line.itemsNeedingYou ?? 0)
 }
 
+/** The Home's agent rows its reader's status counts: other people's chats and workers left out. */
+export function readersRows<R extends Pick<RuntimeWorktreeAgentRow, 'paneKey'>>(
+  rows: readonly R[],
+  othersWork: BotOthersWork | undefined
+): R[] {
+  const scope = botOthersWorkScope(othersWork)
+  return rows.filter((row) => !scope.hasPane(row.paneKey))
+}
+
 export function mobileBotRowLine(
-  bot: Pick<MobileBotRowFacts, 'paused' | 'line'>,
-  rows: readonly RuntimeWorktreeAgentRow[],
+  bot: Pick<MobileBotRowFacts, 'paused' | 'line' | 'othersWork'>,
+  allRows: readonly RuntimeWorktreeAgentRow[],
   now: number,
   t: Translate
 ): BotRowLine | null {
+  const rows = readersRows(allRows, bot.othersWork)
   return selectBotRowLine(
     {
       ...bot.line,
@@ -121,4 +135,22 @@ export function mobileBotRowLimitText(
   return [place, mobileUsageLimitStopText(limit.stop, now, t, intlLocale)]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** A room's row line, the same on Home and a computer's page: its newest post, else how many are in it
+ *  (its faces already show who). */
+export function mobileBotGroupLine(
+  group: Pick<BotGroup, 'latest'>,
+  members: number,
+  t: Translate
+): { text: string; at: number | null } {
+  return group.latest
+    ? botGroupRowLine(group, [], t('bots.groups.you', 'You'))
+    : {
+        text: t('bots.groups.memberAgents', '{{count}} agents', {
+          count: members,
+          defaultValue_one: '{{count}} agent'
+        }),
+        at: null
+      }
 }

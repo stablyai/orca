@@ -55,6 +55,7 @@ export function stallRecoveredMessage(
     type: 'stall-recovered',
     tier: record && isHangTierObservation(record) ? 'hang' : 'stall',
     unresponsiveMs,
-    endedAt
+    endedAt,
+    ...(record?.blockingCall ? { blockingCall: record.blockingCall.call } : {})
   }
 }

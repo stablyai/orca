@@ -44,6 +44,14 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
     localGitOptions?: { wslDistro?: string }
   }> {
     const store = this.requireStore()
+    // A folder workspace is its own folder, as its files are (a shared agent's Home is one).
+    const folderScope = await this.resolveFolderWorkspaceLaunchScope(worktreeSelector)
+    if (folderScope?.folderWorkspace) {
+      return {
+        worktree: this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace),
+        executionHostId: getConnectionExecutionHostId(folderScope.connectionId)
+      }
+    }
     const worktree = await this.resolveGitWorktreeSelector(worktreeSelector)
     const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
     if (routing.kind === 'ambiguous') {

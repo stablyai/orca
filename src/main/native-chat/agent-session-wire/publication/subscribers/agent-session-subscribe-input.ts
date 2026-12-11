@@ -10,6 +10,7 @@ import type {
 import type { CurrentRequestsSubscriber } from '../../observations/agent-session-current-requests'
 import type { ForkMarker } from '../history/agent-session-fork-marker'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
+import type { AgentSessionHistoryScope } from '../history/agent-session-history-page'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { SubscriberHostWork, SubscriberLiveRow } from './agent-session-subscriber-live-text'
@@ -24,6 +25,8 @@ export type AgentSessionSubscribeInput = {
   cursor?: AgentJournalCursor
   /** Bound each frame to the phone bridge’s limit; RPC enables this for every phone. */
   boundedFrames?: boolean
+  /** Omit non-root subagent rows when the client renders only root rows and reads prompts via currentRequests. */
+  scope?: AgentSessionHistoryScope
   projectQueuePublication?: SubscriberFieldState['projectQueuePublication']
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
@@ -42,6 +45,8 @@ export type AgentSessionSubscribeInput = {
   liveTextShown?: boolean
   /** Hands the stream a setter for when its viewer says it is shown or hidden. */
   onLiveTextShown?: (set: (shown: boolean) => void) => void
+  /** This reader's audience projection of the roster, before fitting and comparison. */
+  projectBackgroundTasks?: SubscriberFieldState['projectBackgroundTasks']
 }
 
 export type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
@@ -56,6 +61,7 @@ export type Subscriber = {
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
   snapshotCatchUp?: boolean
+  scope?: AgentSessionHistoryScope
   /** The fence of a snapshot whose capture was abandoned; the next delivery sends it, not a batch. */
   owedSnapshotFence?: number
   showsPromptSuggestions?: boolean

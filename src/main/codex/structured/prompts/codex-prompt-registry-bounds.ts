@@ -51,6 +51,20 @@ export function codexPromptRegistryEntryBytes(prompt: CodexPromptRegistryEntryBo
   return bytes + (prompt.formBytes ?? 0)
 }
 
+/** Stable per-app-server elicitation fence when running over a kept daemon relay. */
+export const codexMcpElicitationRelayFence = (relayId: string): string => `relay:${relayId}`
+
+/** Fence elicitation request ids per app-server instance: relay id while kept, random otherwise. */
+export function codexMcpElicitationItemId(
+  requestId: number | string,
+  fence: string,
+  turnId: string | null,
+  supported: boolean
+): string | null {
+  // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
+  return supported && turnId ? `mcp-elicitation:${fence}:${requestId}` : null
+}
+
 export function codexPromptTurnIdentity(turnId: string): {
   turnId: string | null
   turnIdDigest?: string
@@ -134,11 +148,7 @@ export function readQuestionOptionAnswers(
     for (const option of options) {
       const record = typeof option === 'object' && option !== null ? option : {}
       const label = (record as { label?: unknown }).label
-      if (
-        typeof label !== 'string' ||
-        label.length === 0 ||
-        (record as { isOther?: unknown }).isOther === true
-      ) {
+      if (typeof label !== 'string' || label.length === 0) {
         continue
       }
       if (++optionCount > CODEX_PROMPT_MAX_OPTIONS) {

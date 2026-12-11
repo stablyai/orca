@@ -2,10 +2,14 @@ import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
-import { warmPwshAvailabilityCache } from '../pty/shell-startup/pwsh'
+import {
+  configureDetachedRustPtyHost,
+  shutdownSharedRustPtyHostClient
+} from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -19,8 +23,12 @@ import {
 } from '../providers/shell-launch/macos/tcc-login-shell'
 import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
-import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
+import {
+  readCurrentDaemonReadyIdentity,
+  reportDaemonReady
+} from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
+import { readSystemBootId } from '../system/system-boot'
 import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
@@ -50,9 +58,15 @@ async function main(): Promise<void> {
     logFilePath
   } = parseArgs(process.argv.slice(2))
   const startedAtMs = Date.now() - process.uptime() * 1000
+  // Detached orca-terminal-host lives alongside daemon endpoints so PTYs survive JS daemon upgrades.
+  configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
-  const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId()
+  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
@@ -62,8 +76,6 @@ async function main(): Promise<void> {
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   startDaemonScopeDeathWatch({ daemonScope, log })
-  void warmPwshAvailabilityCache()
-
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
     const outcome = await prepareMacosTccLoginShell()
@@ -112,6 +124,7 @@ async function main(): Promise<void> {
         await daemon.shutdown()
         daemon = null
       }
+      await shutdownSharedRustPtyHostClient()
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
@@ -183,28 +196,34 @@ async function main(): Promise<void> {
       process.platform === 'darwin' &&
       process.ppid === 1 &&
       process.env.ORCA_PROVIDER_HOST === '1' &&
-      /\/(?:Orca Agents|Orca Terminal Host)\.app\/Contents\/MacOS\/(?:Orca Agents|orca-terminal-host)$/.test(
-        process.execPath
-      ),
+      process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents'),
     ...(pidPath ? { pidPath } : {}),
     ...(launchNonce ? { launchNonce } : {}),
     ...(pidPath ? { startedAtMs } : {}),
     ...(entryPath ? { entryPath } : {}),
     ...(appVersion ? { appVersion } : {}),
     ...(spawnerExecPath ? { spawnerExecPath } : {}),
-    ...(pidPath && launchNonce
+    ...(launchNonce
       ? {
-          publishEndpointOwnership: () =>
-            publishDaemonPidFile(pidPath, {
+          publishEndpointOwnership: (targetPidPath?: string) => {
+            const effectivePidPath = targetPidPath || pidPath
+            if (!effectivePidPath) {
+              return
+            }
+            const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
+            publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
+              ...(bootId ? { bootId } : {}),
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),
+              ...(rebound ? { launchSocketPath: socketPath, launchTokenPath: tokenPath } : {}),
               // Record actual cgroup membership rather than unverified launcher intent.
               cgroupUnit: detectOwnCgroupScopeUnit(),
               processCeiling,
               launchNonce
             })
+          }
         }
       : {}),
     log: daemonLog,
@@ -226,23 +245,21 @@ async function main(): Promise<void> {
           : {})
       }),
     onIdleShutdown: () => {
+      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
     onRpcShutdown: () => {
       shutdownDeadline.cancel()
-      process.exit(0)
+      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
     onShutdownRequested: beginShutdown
   })
   deathWatch?.start()
 
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
-  daemonLog.log('ready')
+  reportDaemonReady(readyIdentity, daemonLog)
 
   warmWindowsConptyOnce()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.

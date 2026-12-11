@@ -10,7 +10,7 @@ import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ChoiceRows, DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -114,6 +114,7 @@ export function MobileBotShareCreate(props: {
           fromShare: { reviewId: review.reviewId, toolIds: props.toolIds }
         })
       )
+      triggerSuccess()
       props.onCreated(bot)
     } catch (cause) {
       setCreating(false)

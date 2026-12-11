@@ -54,12 +54,17 @@ export function useClientHostedBrowserPageViewport(
   scrollerRef: RefObject<HTMLDivElement | null>
   /** The box the guest attaches to: the scroller's size, or the preset's. Refs, so the guest attaches in the pane's first commit. */
   contentRef: RefObject<HTMLDivElement | null>
+  scroller: HTMLDivElement | null
+  content: HTMLDivElement | null
   applyOverride: (trigger: 'attach' | 'load') => void
 } {
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const presetIdRef = useRef(presetId)
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [elements, setElements] = useState<{
+    scroller: HTMLDivElement | null
+    content: HTMLDivElement | null
+  }>({ scroller: null, content: null })
   useLayoutEffect(() => {
     presetIdRef.current = presetId
     const scroller = scrollerRef.current
@@ -73,21 +78,25 @@ export function useClientHostedBrowserPageViewport(
       preset ? { width: preset.width, height: preset.height } : null
     )
   }, [presetId])
-  useLayoutEffect(() => setScroller(scrollerRef.current), [])
-  useBrowserPageViewportScrollReporting(browserPageId, scroller, presetId)
+  useLayoutEffect(
+    () => setElements({ scroller: scrollerRef.current, content: contentRef.current }),
+    []
+  )
+  useBrowserPageViewportScrollReporting(browserPageId, elements.scroller, presetId)
   useEffect(() => {
     // Main sends these only while a preset outsizes the pane.
     const subscribe = window.api.ui.onScrollBrowserPage
-    if (!subscribe || !scroller) {
+    if (!subscribe || !elements.scroller) {
       return
     }
+    const scroller = elements.scroller
     return subscribe((event) => {
       if (event.browserPageId === browserPageId) {
         scroller.scrollLeft += event.deltaX
         scroller.scrollTop += event.deltaY
       }
     })
-  }, [browserPageId, scroller])
+  }, [browserPageId, elements.scroller])
   const applyOverride = useCallback(
     (trigger: 'attach' | 'load') =>
       applyClientHostedBrowserViewportOverride(
@@ -98,24 +107,37 @@ export function useClientHostedBrowserPageViewport(
       ),
     [browserPageId]
   )
-  return { scrollerRef, contentRef, applyOverride }
+  return {
+    scrollerRef,
+    contentRef,
+    scroller: elements.scroller,
+    content: elements.content,
+    applyOverride
+  }
 }
 
 /** The scroller and preset-sized box the guest attaches to; children such as the drawing screenshot share the guest's box. */
 export function ClientHostedBrowserPageBox({
   scrollerRef,
   contentRef,
+  elevated = false,
   children
 }: {
   scrollerRef: RefObject<HTMLDivElement | null>
   contentRef: RefObject<HTMLDivElement | null>
-  children: ReactNode
+  /** Lift above the body-mounted webview host while an in-box drawing overlay owns pointer input. */
+  elevated?: boolean
+  children?: ReactNode
 }): React.JSX.Element {
   return (
     <div
       ref={scrollerRef}
       data-browser-page-scroller=""
-      className="scrollbar-sleek absolute inset-0 overflow-hidden"
+      className={
+        elevated
+          ? 'scrollbar-sleek absolute inset-0 z-[5] isolate overflow-hidden'
+          : 'scrollbar-sleek absolute inset-0 isolate overflow-hidden'
+      }
     >
       <div ref={contentRef} className="relative mx-auto">
         {children}

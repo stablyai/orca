@@ -1,7 +1,7 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionOptionCatalog, CatalogOption } from './agent-session-option-catalog-types'
 
-/** agy lists each level of a model family as "<family>-<level>", e.g. gemini-3.8-flash-low. */
+/** agy lists each level of a model family as "<family>-<level>" or "<family>:<level>". */
 export const ANTIGRAVITY_EFFORT_LEVELS = [
   'none',
   'minimal',
@@ -12,15 +12,42 @@ export const ANTIGRAVITY_EFFORT_LEVELS = [
   'max'
 ] as const
 
+export type AntigravityEffortLevel = (typeof ANTIGRAVITY_EFFORT_LEVELS)[number]
+
 export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
-  `^(.+)-(${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
+  `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
 )
 
-/** agy's TUI runs its default model for a leveled id that conflicts with --effort (#39556). */
-export function composeAntigravityLaunchModel(modelId: string, effort: unknown): string {
-  const match = ANTIGRAVITY_LEVEL_SUFFIX.exec(modelId)
-  return typeof effort === 'string' && match && match[2] !== effort ? match[1] : modelId
+/** A leveled Antigravity id names its effort, so no separate effort may override it (#45701). */
+export function isAntigravityLeveledModel(agent: string, modelId: string): boolean {
+  return agent === 'antigravity' && ANTIGRAVITY_LEVEL_SUFFIX.test(modelId)
 }
+
+export function parseAntigravityLevelModelId(
+  modelId: string
+): { family: string; separator: '-' | ':'; level: AntigravityEffortLevel } | null {
+  const match = ANTIGRAVITY_LEVEL_SUFFIX.exec(modelId)
+  if (!match) {
+    return null
+  }
+  const family = match[1]
+  const separator = modelId[family.length] === ':' ? ':' : '-'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: regex only matches ANTIGRAVITY_EFFORT_LEVELS.
+  return { family, separator, level: match[2] as AntigravityEffortLevel }
+}
+
+/** agy's TUI runs its default model for a leveled id that conflicts with --effort (#39556).
+ *  A gateway's `:<level>` id is the model itself, and its family may not be one. */
+export function composeAntigravityLaunchModel(modelId: string, effort: unknown): string {
+  const parsed = parseAntigravityLevelModelId(modelId)
+  return typeof effort === 'string' && parsed?.separator === '-' && parsed.level !== effort
+    ? parsed.family
+    : modelId
+}
+
+/** agy parses Go flags, where single- and double-dash spellings are the same flag. */
+export const ANTIGRAVITY_MODEL_FLAGS = ['--model', '-model'] as const
+export const ANTIGRAVITY_EFFORT_FLAGS = ['--effort', '-effort'] as const
 
 const ANTIGRAVITY_EFFORT: CatalogOption = {
   id: 'effort',
@@ -41,7 +68,7 @@ const ANTIGRAVITY_EFFORT: CatalogOption = {
       [
         {
           kind: 'value',
-          names: ['--effort'],
+          names: ANTIGRAVITY_EFFORT_FLAGS,
           lift: 'separate-and-long-equals'
         }
       ],
@@ -61,7 +88,7 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       [
         {
           kind: 'value',
-          names: ['--model'],
+          names: ANTIGRAVITY_MODEL_FLAGS,
           lift: 'separate-and-long-equals'
         }
       ],

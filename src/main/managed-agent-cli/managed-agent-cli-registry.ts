@@ -1,6 +1,6 @@
 // Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
-import { delimiter, dirname } from 'node:path'
+import { basename, delimiter, dirname } from 'node:path'
 import type { ManagedAgentCli } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -18,7 +18,7 @@ import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
 import { KIMI_MANAGED_CLI } from '../kimi/kimi-managed-runtime'
 import { OMP_MANAGED_CLI } from '../omp/omp-managed-runtime'
 import {
-  CURSOR_MINIMUM_VERSIONS,
+  cursorMinimumVersion,
   OPENCODE2_MINIMUM_VERSIONS,
   OPENCODE_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
@@ -76,7 +76,7 @@ const MANAGED_AGENT_CLIS: Record<ManagedAgentCliId, ManagedAgentCli> = {
     registryId: 'cursor',
     command: (platform) =>
       platform === 'win32' ? 'dist-package/cursor-agent.cmd' : 'dist-package/cursor-agent',
-    minimumVersions: CURSOR_MINIMUM_VERSIONS
+    minimumVersions: cursorMinimumVersion
   }),
   copilot: COPILOT_MANAGED_CLI,
   grok: GROK_MANAGED_CLI,
@@ -126,6 +126,12 @@ export function managedAgentCommandFor(agent: string): string | null {
 export function installedManagedAgentCommand(agent: ManagedAgentCliId): string | null {
   const folder = installedFolders.get(agent)
   return folder ? MANAGED_AGENT_CLIS[agent].executable(folder) : null
+}
+
+/** The version of Orca's installed copy of `agent`; each release folder is named for it. */
+export function installedManagedAgentVersion(agent: ManagedAgentCliId): string | null {
+  const folder = installedFolders.get(agent)
+  return folder ? basename(folder) : null
 }
 
 /** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */

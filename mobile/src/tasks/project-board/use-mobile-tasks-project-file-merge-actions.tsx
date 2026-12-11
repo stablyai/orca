@@ -1,3 +1,4 @@
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { requireGitHubTaskTarget, sameGitHubTask } from '../item-detail/github-task-identity'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import type { ProjectReviewCheckActionsModel } from './use-mobile-tasks-project-review-check-actions'
@@ -28,6 +29,7 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'prFileContents'
   | 'projectMutating'
   | 'projectRowDetail'
+  | 'reportProjectRowError'
   | 'setActionItem'
   | 'setError'
   | 'setExpandedPrFilePath'
@@ -56,6 +58,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     prFileContents,
     projectMutating,
     projectRowDetail,
+    reportProjectRowError,
     setActionItem,
     setError,
     setExpandedPrFilePath,
@@ -205,6 +208,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
             : current
         )
       } catch (err) {
+        triggerError()
         setProjectRowDetailError(
           err instanceof Error ? err.message : 'Failed to add review comment'
         )
@@ -256,6 +260,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         if (result.ok === false) {
           throw new Error(result.error ?? 'Failed to merge pull request')
         }
+        triggerSuccess()
         setProjectRowItem((current) =>
           current?.id === row.id
             ? { ...current, content: { ...current.content, state: 'MERGED' } }
@@ -274,7 +279,9 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
             : table
         )
       } catch (err) {
-        setProjectRowDetailError(
+        triggerError()
+        reportProjectRowError(
+          row,
           err instanceof Error ? err.message : 'Failed to merge pull request'
         )
       } finally {
@@ -340,6 +347,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         if (!isCurrent()) {
           return
         }
+        triggerError()
         setError(err instanceof Error ? err.message : 'Failed to update status')
       } finally {
         finish()

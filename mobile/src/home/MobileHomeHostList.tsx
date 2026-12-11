@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react-native'
 import { Fragment, memo, useCallback } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { View } from 'react-native'
+import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -43,7 +44,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         first={props.first}
       />
       <View style={homeListStyles.group}>
-        {props.hosts.map((host, index) => (
+        {props.hosts.map((host) => (
           <Fragment key={host.id}>
             <MobileHomeHostRow
               item={host}
@@ -57,30 +58,15 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
               onOpen={props.onOpen}
               onOpenActions={props.onOpenActions}
             />
-            <View
-              style={[
-                homeListStyles.separator,
-                index === props.hosts.length - 1 && homeListStyles.fullSeparator
-              ]}
-            />
+            <View style={homeListStyles.separator} />
           </Fragment>
         ))}
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            homeListStyles.actionRow,
-            homeListStyles.columnActionRow,
-            pressed && homeListStyles.rowPressed
-          ]}
+        <ListRow
+          title={t('home.computers.pairComputer', 'Pair a computer')}
+          accent
+          leading={<Plus size={18} color={colors.accentBlue} />}
           onPress={props.onPairDesktop}
-        >
-          <View style={homeListStyles.actionColumn}>
-            <Plus size={18} color={colors.accentBlue} />
-          </View>
-          <Text style={homeListStyles.actionLabel}>
-            {t('home.computers.pairComputer', 'Pair a computer')}
-          </Text>
-        </Pressable>
+        />
       </View>
     </>
   )

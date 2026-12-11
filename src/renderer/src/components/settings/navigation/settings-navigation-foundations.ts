@@ -194,6 +194,19 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
 }
 
+export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
+  const active = container?.querySelector<HTMLElement>('[data-current="true"]')
+  if (!container || !active) {
+    return
+  }
+  const containerRect = container.getBoundingClientRect()
+  const activeRect = active.getBoundingClientRect()
+  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+    return
+  }
+  active.scrollIntoView({ block: 'center' })
+}
+
 export function readSourceControlAiSettings(settings: GlobalSettings): SourceControlAiSettings {
   return normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi)
 }
@@ -204,6 +217,26 @@ export function cancelPendingSettingsSubsectionScrollFrame(
   if (frameRef.current !== null) {
     cancelAnimationFrame(frameRef.current)
     frameRef.current = null
+  }
+}
+
+export function scheduleSettingsSubsectionScroll(
+  frameRef: MutableRefObject<number | null>,
+  scroll: () => void
+): void {
+  scroll()
+  cancelPendingSettingsSubsectionScrollFrame(frameRef)
+  let completed = false
+  let frameId: number | undefined
+  frameId = requestAnimationFrame(() => {
+    completed = true
+    if (frameRef.current === frameId) {
+      frameRef.current = null
+    }
+    scroll()
+  })
+  if (!completed) {
+    frameRef.current = frameId
   }
 }
 

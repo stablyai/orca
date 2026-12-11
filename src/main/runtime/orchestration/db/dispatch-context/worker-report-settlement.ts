@@ -38,11 +38,11 @@ function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettl
   if (!params.observation) {
     return
   }
-  const existing = db
-    .getAttemptObservationFacts(params.dispatchId)
-    .find((fact) => fact.id === params.observation?.id)
+  const existing = db.db
+    .prepare('SELECT sequence FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
+    .get(params.observation.id, params.dispatchId)
   const sequence =
-    existing?.sequence ??
+    (typeof existing?.sequence === 'number' ? existing.sequence : undefined) ??
     ((
       db.db
         .prepare(
@@ -108,7 +108,6 @@ export function settleWorkerReportInTransaction(
     settledDispatchStatus === expectedDispatchStatus &&
     task.status === expectedTaskStatus
   ) {
-    recordAcceptedReportFact(this, params)
     return { action: 'settled', outcome: params.outcome, duplicate: true }
   }
   const unprovenWorker = isWorkerStateIn(UNPROVEN_WORKER_STATES, reportingWorker?.state)
@@ -155,10 +154,11 @@ export function settleWorkerReportInTransaction(
   }
   const siblingDispatchIds = this.db
     .prepare(
-      `SELECT id FROM dispatch_contexts
+      `SELECT id FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
        WHERE task_id = ? AND id != ? AND status IN ('pending', 'dispatched')`
     )
-    .all(params.taskId, params.dispatchId) as { id: string }[]
+    .all(params.taskId, params.dispatchId)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 
   this.db.exec('SAVEPOINT settle_worker_report')
   if (settledByUnobservedPrompt) {
@@ -251,7 +251,7 @@ export function settleWorkerReportInTransaction(
   if (params.outcome === 'failed') {
     this.closeQuestionsForDispatch(params.dispatchId)
     for (const sibling of siblingDispatchIds) {
-      this.closeQuestionsForDispatch(sibling.id)
+      this.closeQuestionsForDispatch(sibling)
     }
   }
   if (reportingWorker && this.workerAutoReleaseEnabled?.() !== false) {

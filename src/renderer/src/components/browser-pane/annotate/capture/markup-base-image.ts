@@ -89,7 +89,11 @@ export async function flattenCapturedPage(capture: {
   }
 }
 
-function captureFromImage(element: HTMLImageElement): MarkupBaseImage {
+async function captureFromImage(element: HTMLImageElement): Promise<MarkupBaseImage> {
+  // A frame committed just now is still loading, and a newer one replacing it rejects the decode.
+  for (let attempt = 0; attempt < 2 && !element.complete; attempt += 1) {
+    await element.decode?.().catch(() => {})
+  }
   const width = element.naturalWidth || element.width
   const height = element.naturalHeight || element.height
   // Reject undecoded/detached frames; drawImage would silently produce a blank PNG.
@@ -104,14 +108,19 @@ function flattenToOpaquePng(image: CanvasImageSource, width: number, height: num
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('markup: 2d context unavailable for base image')
+  try {
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      throw new Error('markup: 2d context unavailable for base image')
+    }
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, width, height)
+    ctx.drawImage(image, 0, 0, width, height)
+    return canvas.toDataURL('image/png')
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, width, height)
-  ctx.drawImage(image, 0, 0, width, height)
-  return canvas.toDataURL('image/png')
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {

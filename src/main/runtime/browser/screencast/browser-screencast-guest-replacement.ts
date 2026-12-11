@@ -2,7 +2,6 @@ import type { BrowserScreencastSession } from '../../../browser/cdp/screencast/b
 
 type ReplaceableStream = {
   stopping: boolean
-  session: Pick<BrowserScreencastSession, 'done'> | null
   started: Promise<Pick<BrowserScreencastSession, 'done' | 'stop'>>
 }
 
@@ -19,8 +18,15 @@ export class BrowserScreencastGuestReplacements<Stream extends ReplaceableStream
   async settle(browserPageId: string): Promise<void> {
     for (;;) {
       const active = this.activeByPageId.get(browserPageId)
+      // A stream can be marked stopping while it is still starting, before it has a session.
       const wait =
-        this.byPageId.get(browserPageId) ?? (active?.stopping ? active.session?.done : undefined)
+        this.byPageId.get(browserPageId) ??
+        (active?.stopping
+          ? active.started.then(
+              (session) => session.done,
+              () => {}
+            )
+          : undefined)
       if (!wait) {
         return
       }

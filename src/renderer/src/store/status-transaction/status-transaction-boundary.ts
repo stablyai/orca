@@ -3,6 +3,7 @@ import type { AppState } from '../types'
 import type { AcceptedAgentStatuses } from '../slices/agent-status/status-ownership/accepted-agent-statuses'
 import { createAgentStatusTransactionOwner } from '../slices/agent-status/status-ownership/agent-status-transaction-owner'
 import { stageHostStatusDraft } from '../slices/runtime-status/host-status-transaction-draft'
+import { stagePairedDeviceIds } from '../slices/runtime-status/paired-device-id-slot'
 import { createStatusTransaction, swapOpenStatusTransaction } from './status-transaction'
 
 type StorePartial =
@@ -64,6 +65,7 @@ export function withStatusTransaction(
           }
           // Host statuses stage first: agent projection preparation reads the composed root write.
           stageHostStatusDraft(transaction, current, next)
+          stagePairedDeviceIds(current, next, transaction.hostStatuses)
           agentDraft = agentStatuses.stage(current, next)
         } finally {
           transaction.hostStatuses = outerHostStatuses

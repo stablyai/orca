@@ -11,6 +11,7 @@ import {
   type RawBitbucketBuildStatus,
   type RawBitbucketPullRequest
 } from './pull-request-mappers'
+import { findOwnedBranchPullRequest } from './branch-pull-request-source'
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
@@ -18,6 +19,7 @@ import {
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { accountNameFromUser, fetchBitbucketUserResult } from './user-request'
 import {
@@ -85,7 +87,7 @@ async function requestJson<T>(
     return null
   }
   try {
-    const response = await fetch(apiUrl(config.baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(apiUrl(config.baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)
@@ -113,10 +115,6 @@ async function requestJson<T>(
 
 function encodedRepoPath(repo: BitbucketRepoRef): string {
   return `${encodeURIComponent(repo.workspace)}/${encodeURIComponent(repo.repoSlug)}`
-}
-
-function escapeBitbucketQueryString(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
 function allStateFilter(): string {
@@ -234,11 +232,8 @@ export async function getBitbucketPullRequestForBranch(
     return null
   }
 
-  const repo = await getBitbucketRepoRef(
-    repoPath,
-    connectionId,
-    getHostedReviewLocalGitOptions(options)
-  )
+  const localGitOptions = getHostedReviewLocalGitOptions(options)
+  const repo = await getBitbucketRepoRef(repoPath, connectionId, localGitOptions)
   if (!repo) {
     return null
   }
@@ -256,23 +251,28 @@ export async function getBitbucketPullRequestForBranch(
   }
 
   if (branchName) {
-    const query = [
-      `source.branch.name = "${escapeBitbucketQueryString(branchName)}"`,
-      allStateFilter()
-    ].join(' AND ')
-    const list = await requestJson<{ values?: RawBitbucketPullRequest[] }>(
-      `/repositories/${encodedRepoPath(repo)}/pullrequests`,
-      {
-        searchParams: {
-          pagelen: '1',
-          sort: '-updated_on',
-          q: query,
-          state: ALL_PULL_REQUEST_STATES
-        }
-      },
-      throwOnFailure
-    )
-    const raw = list?.values?.[0]
+    const readNewest = async (sourceFilters: readonly string[], pageLength: number) => {
+      const query = [...sourceFilters, allStateFilter()].join(' AND ')
+      const list = await requestJson<{ values?: RawBitbucketPullRequest[] }>(
+        `/repositories/${encodedRepoPath(repo)}/pullrequests`,
+        {
+          searchParams: {
+            pagelen: String(pageLength),
+            sort: '-updated_on',
+            q: query,
+            state: ALL_PULL_REQUEST_STATES
+          }
+        },
+        throwOnFailure
+      )
+      return list?.values ?? []
+    }
+    const raw = await findOwnedBranchPullRequest(readNewest, {
+      repoPath,
+      branchName,
+      connectionId,
+      localGitOptions
+    })
     if (raw) {
       const state = mapBitbucketPullRequestState(raw.state)
       // Exclude implicit merged matches so they cannot block a new PR on the branch.
@@ -284,7 +284,7 @@ export async function getBitbucketPullRequestForBranch(
         branchName,
         repoPath,
         connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
+        localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
         return normalizePullRequest(repo, raw)

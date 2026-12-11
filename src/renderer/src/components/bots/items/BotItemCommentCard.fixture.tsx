@@ -147,6 +147,46 @@ export const longOption = defineFixture({
   )
 })
 
+const LONG_ROWS: BotItemAsk = {
+  context: [
+    "Your words: 'one more terra seat, Neon high instead of Opus, no sol'.",
+    'That conflicts with your earlier rule that review seats must be sol-level or stronger. Nothing changed yet.'
+  ].join(' '),
+  questions: [
+    {
+      prompt:
+        'Does that replace the sol-minimum rule, and for which councils, including the councils that are already running?',
+      options: [
+        { label: 'Replace the sol-minimum rule for all councils, including running ones' },
+        { label: 'Only for a council you name (tell me which PR or item)' }
+      ],
+      recommended: 1
+    }
+  ]
+}
+
+// Long context, question and options at the narrowest pane: the context whole, nothing wider.
+export const longRowsNarrow = defineFixture({
+  width: 300,
+  render: () => (
+    <Feed>
+      <Card event={ask('q5', LONG_ROWS)} waiting />
+    </Feed>
+  )
+})
+
+// Other… with words typed: its Enter badge shows.
+export const otherTyped = defineFixture({
+  width: 340,
+  interact: async (frame) => {
+    const field = frame.querySelector<HTMLTextAreaElement>('textarea')
+    field?.focus()
+    document.execCommand('insertText', false, 'Merge after the docs PR lands')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  },
+  render: () => <Pending />
+})
+
 // Asked in prose, no quick replies: tagged, nothing to rule off.
 function ProseQuestion(): React.JSX.Element {
   return (
@@ -216,7 +256,7 @@ const LONG_CONTEXT: BotItemAsk = {
   ].join('\n')
 }
 
-// Answered while the item is open: it stays whole until the item is opened again.
+// Answered while the item is open: it folds to its answer line, which opens it again.
 function AnsweredWhileOpen(): React.JSX.Element {
   const [waiting, setWaiting] = useState(true)
   useEffect(() => setWaiting(false), [])
@@ -230,6 +270,37 @@ function AnsweredWhileOpen(): React.JSX.Element {
     </Feed>
   )
 }
+
+// A long plain comment clamps behind Show more; a long ask context stays whole.
+const longComment: BotItemEvent = {
+  ...plain,
+  id: 'p2',
+  data: {
+    text: `${LONG_CONTEXT.context!}\n\n${LONG_CONTEXT.context!}`
+  }
+}
+export const longContext = defineFixture({
+  width: 340,
+  render: () => (
+    <Feed>
+      <Card event={longComment} waiting={false} />
+      <Card event={ask('q1', LONG_CONTEXT)} waiting />
+    </Feed>
+  )
+})
+// Answered, then opened from its answer line: the long context shows whole, with no Show more.
+export const answeredLongContext = defineFixture({
+  width: 340,
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  },
+  render: () => (
+    <Feed>
+      <Card event={ask('q1', LONG_CONTEXT)} waiting={false} answers={[answer]} />
+    </Feed>
+  )
+})
 
 export const answeredWhileOpen = defineFixture({ width: 340, render: () => <AnsweredWhileOpen /> })
 export const answeredWide = defineFixture({ width: 560, render: () => <Answered /> })

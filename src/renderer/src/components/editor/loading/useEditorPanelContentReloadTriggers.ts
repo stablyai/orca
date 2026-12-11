@@ -52,6 +52,7 @@ export function useEditorPanelContentReloadTriggers({
         area: entry.area,
         status: entry.status,
         oldPath: entry.oldPath,
+        indexOid: entry.indexOid,
         conflictStatus: entry.conflictStatus
       }))
     )

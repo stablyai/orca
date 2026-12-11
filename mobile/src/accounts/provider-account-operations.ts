@@ -6,7 +6,9 @@ const AntigravityAccountStateSchema = z.looseObject({
   accounts: z.array(
     z.looseObject({
       id: z.string().min(1),
-      email: z.string().nullable()
+      email: z.string().nullable(),
+      displayName: z.string().optional(),
+      subject: z.string().nullable().optional()
     })
   ),
   activeAccountId: z.string().nullable(),
