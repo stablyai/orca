@@ -23908,6 +23908,9 @@
       },
       "mcpApp": {
         "closed": "The {{server}} app was closed",
+        "confirmRun": "Run",
+        "confirmSubtitle": "Your agent doesn't ask before running tools an app calls.",
+        "confirmTitle": "Let the {{server}} app run {{tool}}?",
         "loading": "Loading the {{server}} app",
         "retry": "Try again",
         "show": "Show app",

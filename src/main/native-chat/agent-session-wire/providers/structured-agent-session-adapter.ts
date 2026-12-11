@@ -194,7 +194,8 @@ export type StructuredAgentSessionSetOptionInput = {
 export type StructuredAgentSessionMcpApps = {
   callTool(
     sessionId: string,
-    call: { server: string; tool: string; arguments: Record<string, unknown> }
+    /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
+    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
   ): Promise<McpAppToolResult>
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }
