@@ -9,16 +9,11 @@ import {
   parseWindowViewRecord,
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
-import { windowSaveKeepingMainSleepRecords } from '../persistence/window-save-sleep-records'
 import {
   windowSaveKeepingRelayOwnership,
   type WindowSessionSetOptions
 } from '../persistence/window-save-relay-ownership'
-import {
-  carriedRelayStatus,
-  parseCarriedDesktopRelays,
-  registerDesktopRelayHandlers
-} from './session-desktop-relays'
+import { registerDesktopRelayHandlers } from './session-desktop-relays'
 import {
   isSessionPartitionFenced,
   recordSessionWriteTrace,
@@ -27,14 +22,8 @@ import {
   resolveFullWindowSender
 } from './session-write-trace'
 import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/desktop-relay-write'
-import type { DesktopRelayHostWrite } from '../../shared/workspace-session/desktop-relay-ownership'
 import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
 import { noteWindowSessionSaveUnchanged } from '../browser/extensions/tabs-and-windows/browser-extension-discarded-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
-} from '../../shared/execution-host/execution-host'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -98,7 +87,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     }
   }
 
-  const relayApplier = registerDesktopRelayHandlers(store, isFenced, {
+  registerDesktopRelayHandlers(store, isFenced, {
     resolveFullWindowKey,
     ownerOf: runtime.windowOwnership ? (ws) => runtime.windowOwnership.ownerOf(ws) : undefined,
     hasSecondaryClaims: runtime.windowOwnership
@@ -133,20 +122,10 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         hostId,
         senderWindowKey
       )
-      const next = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? sessionForMain(save, hostId, fencedView)
-        : windowSaveKeepingMainSleepRecords(stored, save, 'set')
-      // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
-      const relays = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? null
-        : parseCarriedDesktopRelays(options?.carried, hostId)
-      const relayHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-      const applied = relays ? relayApplier([relayHostId])(relayHostId, relays, next) : null
-      // One publish for the snapshot and the relay ids that ride with it.
+      const next = sessionForMain(save, hostId, fencedView)
       runWithDraftWriteWindow(senderWindowKey, () => {
-        store.setWorkspaceSession({ ...next, ...applied?.patch }, hostId)
+        store.setWorkspaceSession(next, hostId)
       })
-      applied?.stored()
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -154,18 +133,15 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         sender,
         rejectedForeign
       })
-      const status = carriedRelayStatus(applied)
-      return status ? { status: 'applied', relays: status } : { status: 'applied' }
+      return { status: 'applied' }
     }
   )
 
-  /** `relays`: the window's relay ids for this partition, applied by ownership in the same publish. */
   const patchWindowSession = (
     senderWindowKey: string,
     toPatch: (stored: WorkspaceSessionState) => WorkspaceSessionPatch,
     hostId: string | null | undefined,
     entries?: WorkspaceSessionEntriesPatch,
-    relays?: DesktopRelayHostWrite | null,
     view?: WindowViewRecord
   ): Omit<WorkspaceSessionEntriesPatchResult, 'normalizedFields'> & {
     unkept?: Record<string, string[]>
@@ -182,40 +158,15 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       senderWindowKey
     )
     const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
-    const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? patchForMain(args, hostId, entries, fencedView)
-      : {
-          save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'),
-          written: undefined,
-          unkept: undefined
-        }
-    // Main-owned layout recomputes relay ids itself; the window never sends them separately there.
-    const relayHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-    const applied =
-      relays && !ORCA_LAYOUT_OWNER_IS_MAIN
-        ? relayApplier([relayHostId])(relayHostId, relays, { ...stored, ...save })
-        : null
-    const relayStatus = carriedRelayStatus(applied)
-    const withRelays = relayStatus ? { relays: relayStatus } : {}
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)
-        : isNoopWindowSessionPatch(stored, save)
-    ) {
-      if (applied?.patch) {
-        store.patchWorkspaceSessionRelays(applied.patch, hostId, applied.changedTabIds)
-        applied.stored()
-        return { status: 'applied', ...withRelays }
-      }
+    const { save, written, unkept } = patchForMain(args, hostId, entries, fencedView)
+    if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchanged(hostId)
-      return { status: 'unchanged', ...withRelays, ...(unkept ? { unkept } : {}) }
+      return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
-    // One publish for the entries and the relay ids that ride with them.
     runWithDraftWriteWindow(senderWindowKey, () => {
-      store.patchWorkspaceSession({ ...save, ...applied?.patch }, hostId, written)
+      store.patchWorkspaceSession(save, hostId, written)
     })
-    applied?.stored()
-    return { status: 'applied', ...withRelays, ...(unkept ? { unkept } : {}) }
+    return { status: 'applied', ...(unkept ? { unkept } : {}) }
   }
 
   // `view`: the window's view record of the workspaces main owns (main-owned layouts).
@@ -237,7 +188,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         () => fencedPatch,
         hostId,
         undefined,
-        null,
         parseWindowViewRecord(view)
       )
       recordSessionWriteTrace({
@@ -257,7 +207,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       event,
       args: WorkspaceSessionEntriesPatch,
       hostId?: string | null,
-      relays?: unknown,
+      _relays?: unknown,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
       const sender = resolveFullWindowSender(event)
@@ -281,7 +231,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         (stored) => applyWorkspaceSessionEntriesPatch(stored, fencedArgs),
         hostId,
         fencedArgs,
-        parseCarriedDesktopRelays(relays, hostId),
         parseWindowViewRecord(view)
       )
       recordSessionWriteTrace({

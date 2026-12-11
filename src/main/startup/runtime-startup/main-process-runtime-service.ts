@@ -38,7 +38,6 @@ import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/id
 import { bindTerminalPaneStatusLifecycle } from '../../ipc/pty/pane/terminal-pane-status-lifecycle'
 import { startAgentStateRulesLiveUpdates } from '../../runtime/agent-state-rules/agent-state-rules-live-update'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/journal-legacy-retirement-reporting'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
 import type { RuntimeDesktopHostPorts } from '../../backend/runtime-desktop-host-ports'
@@ -159,46 +158,46 @@ export function initializeMainProcessRuntime(
   )
   bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   // Main records pane resume state from accepted status, and owns paired-server upstream layout streams.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    agentHookServer.subscribeEnrichedStatus((enriched) =>
-      runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
-    )
-    agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
-    agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
-    runtime.remoteServerLayouts?.partitions.initialize(getProfileUserDataPath(), {
-      getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
-      readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
-      onHandBackToStore: (hostId, session) => {
-        store.handBackDowngradedRuntimeSession(hostId, session)
-      },
-      onFreezeChanged: (environmentId, frozen) => {
-        for (const entry of fullAppWindows()) {
-          if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
-            entry.window.webContents.send('session:pure-client-frozen-changed', {
-              environmentId,
-              frozen
-            })
-          }
+
+  agentHookServer.subscribeEnrichedStatus((enriched) =>
+    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+  )
+  agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
+  agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
+  runtime.remoteServerLayouts?.partitions.initialize(getProfileUserDataPath(), {
+    getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
+    readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
+    onHandBackToStore: (hostId, session) => {
+      store.handBackDowngradedRuntimeSession(hostId, session)
+    },
+    onFreezeChanged: (environmentId, frozen) => {
+      for (const entry of fullAppWindows()) {
+        if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
+          entry.window.webContents.send('session:pure-client-frozen-changed', {
+            environmentId,
+            frozen
+          })
         }
       }
-    })
-    const detachWindowWatch = onAppWindowsChanged((event) => {
-      if (event.type === 'unregistered' && event.entry.trust === 'full') {
-        runtime.remoteServerLayouts?.onWindowClosed(event.entry.windowKey)
-      }
-    })
-    const detachRemoteLayouts = runtime.remoteServerLayouts?.attachTransport(
-      createRemoteServerLayoutTransport(() => userDataPath)
-    )
-    deps.registerCleanup(() => {
-      detachWindowWatch()
-      detachRemoteLayouts?.()
-      runtime.remoteServerLayouts?.dispose()
-    })
-  }
+    }
+  })
+  const detachWindowWatch = onAppWindowsChanged((event) => {
+    if (event.type === 'unregistered' && event.entry.trust === 'full') {
+      runtime.remoteServerLayouts?.onWindowClosed(event.entry.windowKey)
+    }
+  })
+  const detachRemoteLayouts = runtime.remoteServerLayouts?.attachTransport(
+    createRemoteServerLayoutTransport(() => userDataPath)
+  )
+  deps.registerCleanup(() => {
+    detachWindowWatch()
+    detachRemoteLayouts?.()
+    runtime.remoteServerLayouts?.dispose()
+  })
+
   attachSharedRuntimeHostPorts(runtime, {
     desktopHost: deps.desktopHost,
-    followSystemAppearance: ORCA_LAYOUT_OWNER_IS_MAIN
+    followSystemAppearance: true
   })
   runtime.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>

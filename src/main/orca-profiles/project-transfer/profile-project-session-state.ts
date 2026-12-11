@@ -1,5 +1,4 @@
 import { isRecordedWslMovedRepo } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -9,11 +8,7 @@ import {
   sessionFieldsRemovedWithWorkspace
 } from './profile-project-session-field-disposition'
 import { removeWorkspaceSessionOwners } from '../../persistence/restoring-sessions/session-owner-removal'
-import {
-  isRepoWorktreeId,
-  ownerKeyBelongsToRepo,
-  removeRepoWorktreeRecord
-} from './profile-project-worktree-identity'
+import { isRepoWorktreeId, ownerKeyBelongsToRepo } from './profile-project-worktree-identity'
 
 function mergeTerminalTopologyRevisions(
   base: Record<string, number> | undefined,
@@ -144,10 +139,9 @@ export function removeRepoFromHostWorkspaceSessions(
 ): Partial<Record<ExecutionHostId, WorkspaceSessionState>> {
   // A moved repo's id names its host's live workspaces too; removing the local row spares them.
   if (isRecordedWslMovedRepo(repoId)) {
-    return ORCA_LAYOUT_OWNER_IS_MAIN && sessions ? sessions : { ...sessions }
+    return sessions ?? {}
   }
-  let next: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | null =
-    ORCA_LAYOUT_OWNER_IS_MAIN && sessions ? null : {}
+  let next: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | null = sessions ? null : {}
   for (const [hostId, session] of Object.entries(sessions ?? {})) {
     const updated = removeRepoFromWorkspaceSession(session, repoId)
     if (next) {
@@ -179,57 +173,38 @@ export function removeRepoFromWorkspaceSession(
       }
     }
   }
-  const afterOwners =
-    ownerKeys.size > 0
-      ? removeWorkspaceSessionOwners(base, ownerKeys)!
-      : ORCA_LAYOUT_OWNER_IS_MAIN
-        ? base
-        : structuredClone(base)
-  let next: WorkspaceSessionState | null = ORCA_LAYOUT_OWNER_IS_MAIN ? null : afterOwners
+  const afterOwners = ownerKeys.size > 0 ? removeWorkspaceSessionOwners(base, ownerKeys)! : base
+  let next: WorkspaceSessionState | null = null
   const draft = (): WorkspaceSessionState => (next ??= { ...afterOwners })
   for (const field of SESSION_FIELDS_PRUNED_BY_OWNER_KEY) {
     const raw: unknown = (next ?? afterOwners)[field]
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-        continue
+
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      continue
+    }
+    let copy: Record<string, unknown> | null = null
+    for (const key of Object.keys(raw)) {
+      if (ownerKeyBelongsToRepo(key, repoId)) {
+        copy ??= { ...raw }
+        delete copy[key]
       }
-      let copy: Record<string, unknown> | null = null
-      for (const key of Object.keys(raw)) {
-        if (ownerKeyBelongsToRepo(key, repoId)) {
-          copy ??= { ...raw }
-          delete copy[key]
-        }
-      }
-      if (copy) {
-        Reflect.set(draft(), field, copy)
-      }
-    } else {
-      const record =
-        typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-          ? Object.fromEntries(Object.entries(raw))
-          : undefined
-      Reflect.set(draft(), field, removeRepoWorktreeRecord(record, repoId))
+    }
+    if (copy) {
+      Reflect.set(draft(), field, copy)
     }
   }
   if (afterOwners.terminalSurfaceTombstonesByPaneKey) {
     const tombstones = afterOwners.terminalSurfaceTombstonesByPaneKey
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      let copy: typeof tombstones | null = null
-      for (const [key, tombstone] of Object.entries(tombstones)) {
-        if (ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)) {
-          copy ??= { ...tombstones }
-          delete copy[key]
-        }
+
+    let copy: typeof tombstones | null = null
+    for (const [key, tombstone] of Object.entries(tombstones)) {
+      if (ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)) {
+        copy ??= { ...tombstones }
+        delete copy[key]
       }
-      if (copy) {
-        draft().terminalSurfaceTombstonesByPaneKey = copy
-      }
-    } else {
-      draft().terminalSurfaceTombstonesByPaneKey = Object.fromEntries(
-        Object.entries(tombstones).filter(
-          ([, tombstone]) => !ownerKeyBelongsToRepo(tombstone.worktreeId, repoId)
-        )
-      )
+    }
+    if (copy) {
+      draft().terminalSurfaceTombstonesByPaneKey = copy
     }
   }
   if (afterOwners.activeWorktreeId && isRepoWorktreeId(repoId, afterOwners.activeWorktreeId)) {
@@ -242,7 +217,6 @@ export function removeRepoFromWorkspaceSession(
     draft().activeWorkspaceKey = null
   }
   if (
-    !ORCA_LAYOUT_OWNER_IS_MAIN ||
     afterOwners.activeWorktreeIdsOnShutdown?.some((worktreeId) =>
       isRepoWorktreeId(repoId, worktreeId)
     )

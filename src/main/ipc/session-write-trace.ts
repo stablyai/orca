@@ -7,7 +7,6 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { PureClientDesktopOverlayPatch } from '../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
@@ -32,8 +31,7 @@ export function isSessionPartitionFenced(
   return (
     refusesWindowWrites(hostId) ||
     isFrozenOrcadSourceSessionPartition(store, hostId) ||
-    (ORCA_LAYOUT_OWNER_IS_MAIN &&
-      Boolean(runtime.remoteServerLayouts?.isRuntimePartitionFrozen(hostId))) ||
+    Boolean(runtime.remoteServerLayouts?.isRuntimePartitionFrozen(hostId)) ||
     isWslMoveWindowWriteHeld()
   )
 }
@@ -151,16 +149,14 @@ export function registerSessionReadAndFlushHandlers(
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', async (event, hostId?: string | null) => {
     await runtime.windowOwnership?.ready
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      await runtime.remoteServerLayouts?.partitions.ready()
-    }
+
+    await runtime.remoteServerLayouts?.partitions.ready()
+
     if (refusesWindowWrites(hostId)) {
       return getDefaultWorkspaceSession()
     }
     const stored = store.getWorkspaceSession(hostId)
-    const lastSeen = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
-      : null
+    const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
     const session = lastSeen ?? stored
     const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
     if (!senderWindowKey || !runtime.windowOwnership) {
@@ -181,13 +177,10 @@ export function registerSessionReadAndFlushHandlers(
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
   ipcMain.handle('session:list-host-ids', async () => {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      await runtime.remoteServerLayouts?.partitions.ready()
-    }
+    await runtime.remoteServerLayouts?.partitions.ready()
+
     const hostIds = store.getWorkspaceSessionHostIds()
-    const lastSeenHostIds = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? [])
-      : []
+    const lastSeenHostIds = runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? []
     const combined =
       lastSeenHostIds.length > 0 ? [...new Set([...hostIds, ...lastSeenHostIds])] : hostIds
     return visibleSessionHostIds(store, combined)
@@ -195,7 +188,7 @@ export function registerSessionReadAndFlushHandlers(
   ipcMain.handle(
     'session:set-pure-client-frozen',
     (event, environmentId: string, frozen: boolean): boolean => {
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || typeof environmentId !== 'string' || !environmentId) {
+      if (typeof environmentId !== 'string' || !environmentId) {
         return false
       }
       const sender = resolveFullWindowSender(event)
@@ -214,9 +207,6 @@ export function registerSessionReadAndFlushHandlers(
     }
   )
   ipcMain.handle('session:list-pure-client-frozen', async () => {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return []
-    }
     await runtime.remoteServerLayouts?.partitions.ready()
     return runtime.remoteServerLayouts?.partitions.listFrozenEnvironmentIds() ?? []
   })
@@ -224,7 +214,6 @@ export function registerSessionReadAndFlushHandlers(
     'session:save-pure-client-desktop-overlay',
     async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         typeof environmentId === 'string' &&
         environmentId &&
         patch &&

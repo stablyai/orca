@@ -15,7 +15,6 @@ import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
 import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
@@ -234,17 +233,15 @@ export function createRendererShutdownCheckpointService(
                   store
                 )
               : parsedView
-            const staged = ORCA_LAYOUT_OWNER_IS_MAIN
-              ? stagedSessionForMain(
-                  store,
-                  fencedState,
-                  hostId,
-                  fencedView,
-                  quitResumeRecordsFor,
-                  reconnectFactsFor
-                )
-              : { session: fencedState, written: undefined, unchanged: false }
-            if (ORCA_LAYOUT_OWNER_IS_MAIN && staged.unchanged) {
+            const staged = stagedSessionForMain(
+              store,
+              fencedState,
+              hostId,
+              fencedView,
+              quitResumeRecordsFor,
+              reconnectFactsFor
+            )
+            if (staged.unchanged) {
               recordSessionWriteTrace({
                 op: 'shutdown-stage',
                 hostId,
