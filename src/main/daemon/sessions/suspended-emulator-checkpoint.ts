@@ -7,7 +7,7 @@ import type {
 } from '../protocol/terminal-snapshot'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
-export const DEFAULT_DAEMON_IDLE_SUSPEND_MS = 60_000
+export const DEFAULT_DAEMON_IDLE_SUSPEND_MS = 15_000
 export const EXITED_SESSION_IDLE_SUSPEND_MS = 5_000
 export const MAX_IDLE_SUSPEND_MS = 2_147_483_647
 

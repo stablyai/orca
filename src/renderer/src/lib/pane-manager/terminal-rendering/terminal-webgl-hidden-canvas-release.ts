@@ -1,5 +1,5 @@
 // Why: reallocating the backing on reveal costs about one frame, so only terminals left hidden this long pay it.
-export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
+export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 10_000
 // Rapid chat <-> terminal toggles within 5s stay zero-allocation; longer chat sessions free the occluded GPU surfaces.
 export const CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS = 5_000
 

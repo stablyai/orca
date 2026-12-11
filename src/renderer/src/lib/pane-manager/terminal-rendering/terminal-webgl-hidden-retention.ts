@@ -1,9 +1,9 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { disposeWebgl } from './pane-webgl-renderer'
 
-// Hidden panes drop their ~15 MiB drawing buffers after 30s (#52650), leaving ~3.5 MiB/context
-// (atlas texture only) and +0 MiB Metal graphics; 12 keeps 2x more workspaces at ~0.1-1.2ms switch-back.
-const MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS = 12
+// Hidden panes drop their ~15 MiB drawing buffers after 10s, leaving ~3.5 MiB/context
+// (atlas texture only); 6 keeps instant switch-back for active MRU workspaces while bounding GPU memory.
+const MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS = 6
 
 /** Identity of the surface whose hidden panes are retained; compared by reference only. */
 export type HiddenWebglRetentionOwner = WeakKey
