@@ -60,7 +60,7 @@ function setup(features: string[] | undefined) {
     store: {
       getProjects: () => projects,
       getRepos: () => [repo('r-api', 'acme/api'), repo('r-web', 'acme/web')],
-      updateProject: (id, updates) => {
+      updateProject: (_id, updates) => {
         Object.assign(projects[0]!, updates)
         return projects[0]!
       }
