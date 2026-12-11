@@ -63,6 +63,8 @@ function AutomationRunRow(props: {
 
 /** The detail's last three runs, as rows under its Recent runs header. */
 export function AutomationRecentRuns(props: {
+  /** The page's first section, close under the bar. */
+  first?: boolean
   history: AutomationRunObservation
   connected: boolean
   /** False while a page covers it, so its clock stops. */
@@ -76,7 +78,10 @@ export function AutomationRecentRuns(props: {
   const recent = history.runs.slice(0, 3)
   return (
     <>
-      <SectionHeader title={t('automations.mobile.recentRuns', 'Recent runs')} />
+      <SectionHeader
+        title={t('automations.mobile.recentRuns', 'Recent runs')}
+        first={props.first}
+      />
       <ListGroup>
         {history.error ? (
           <ListRow

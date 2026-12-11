@@ -8687,6 +8687,8 @@
       "keepEditing": "Keep editing",
       "on": "On",
       "repeats": "Repeats",
+      "cancelWait": "Cancel wait",
+      "cancelWaitRetained": "Cancel “{{name}}” and delete its runs?",
       "once": "Once",
       "moreActions": "More actions",
       "noRunsYet": "No runs yet",

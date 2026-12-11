@@ -1,5 +1,9 @@
 import { hasAutomationSchedule } from '../../../../src/shared/automation-event-triggers'
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
+import {
+  automationLastRunFailed,
+  automationWaitSpent
+} from '../../automations/automation-attention'
 import { automationDueAt } from '../../automations/automation-next-run-label'
 
 export type HomeAutomationGroup = 'attention' | 'active' | 'paused' | 'done'
@@ -22,29 +26,19 @@ export type HomeAutomationListItem =
       last: boolean
     }
 
-// The desktop list's Needs attention: the last run failed or couldn't start without help.
-const ATTENTION_RUN_STATUSES: ReadonlySet<string> = new Set([
-  'dispatch_failed',
-  'skipped_needs_interactive_auth',
-  'skipped_unavailable'
-])
 const GROUP_ORDER: readonly HomeAutomationGroup[] = ['attention', 'active', 'paused', 'done']
 
 /** Paused by the host's saved value, so a row moves only once its switch is saved. A one-time
- *  wait is Done once its run fired, or completed after its time. A manual run before then, or a
- *  refused, missed or failed one, leaves the wait armed. */
+ *  wait is Done once spent, unless its run failed: the host counts a failed wait as fired too. */
 export function homeAutomationGroup(row: MobileAutomationRow, now: number): HomeAutomationGroup {
-  const status = row.item.usageSummary?.lastRunStatus
-  const due = automationDueAt(row.automation)
-  const spent = row.fired === true || (status === 'completed' && !(due !== undefined && due > now))
-  if (row.automation.once !== undefined && spent) {
+  const failed = automationLastRunFailed(row)
+  if (automationWaitSpent(row, now) && !failed) {
     return 'done'
   }
   if (!row.automation.enabled) {
     return 'paused'
   }
-  return row.item.selector.kind === 'orphan' ||
-    (status != null && ATTENTION_RUN_STATUSES.has(status))
+  return row.item.selector.kind === 'orphan' || automationLastRunFailed(row)
     ? 'attention'
     : 'active'
 }

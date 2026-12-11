@@ -3,7 +3,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { Ellipsis, History, Pencil, Play, Trash2 } from 'lucide-react-native'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -17,7 +17,10 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
-import { automationNextRunShortLabel } from './automation-next-run-label'
+import { automationDueAt, automationNextRunShortLabel } from './automation-next-run-label'
+import { automationLastRunFailed, automationWaitSpent } from './automation-attention'
+import { automationDate } from './automation-run-presentation'
+import { AutomationRecentRuns } from './AutomationRunList'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
@@ -38,6 +41,8 @@ export function AutomationDetail(props: {
   onToggle: (enabled: boolean) => void
   /** Opens the editor on the section a row shows. */
   onEdit: (section: AutomationEditorSection) => void
+  /** Its recent runs: first when the last run failed, so the failure is what the page opens on. */
+  recentRuns: Omit<ComponentProps<typeof AutomationRecentRuns>, 'first'>
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
@@ -129,12 +134,15 @@ export function AutomationDetail(props: {
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
     editable ? { picker: true, onPress: () => props.onEdit(section) } : {}
+  const runsFirst = automationLastRunFailed(props.row)
+  const due = automation.once ? automationDueAt(automation) : undefined
   return (
     <>
       {item.selector.kind === 'orphan' ? (
         <SettingsNote error>{automationOrphanIssueText(item.selector.issue, t)}</SettingsNote>
       ) : null}
-      <SettingsSection first>
+      {runsFirst ? <AutomationRecentRuns {...props.recentRuns} first /> : null}
+      <SettingsSection first={!runsFirst}>
         <ListRow
           title={t('automations.mobile.on', 'On')}
           accessory={
@@ -153,8 +161,17 @@ export function AutomationDetail(props: {
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.schedule', 'Schedule')}>
         <ListRow
-          title={t('automations.mobile.repeats', 'Repeats')}
-          value={automationScheduleText(automation, t, intlLocale)}
+          title={
+            automation.once
+              ? t('automations.mobile.runs', 'Runs')
+              : t('automations.mobile.repeats', 'Repeats')
+          }
+          value={[
+            automationScheduleText(automation, t, intlLocale),
+            due === undefined ? null : automationDate(due, t, intlLocale)
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           {...drill('when')}
         />
         <ListRow
@@ -185,6 +202,7 @@ export function AutomationDetail(props: {
           onPress={editable ? () => props.onEdit('prompt') : undefined}
         />
       </SettingsSection>
+      {runsFirst ? null : <AutomationRecentRuns {...props.recentRuns} />}
     </>
   )
 }
@@ -210,13 +228,23 @@ export function automationDetailBar(
       subtitle: automationNextRunShortLabel(row.automation, t, intlLocale),
       onBack
     },
-    trailing: <AutomationDetailMenu {...actions} name={row.automation.name} />
+    trailing: (
+      <AutomationDetailMenu
+        {...actions}
+        name={row.automation.name}
+        // An armed wait is cancelled rather than deleted; the same delete, in the wait's words.
+        wait={row.automation.once !== undefined && !automationWaitSpent(row, Date.now())}
+      />
+    )
   }
 }
 
-/** The detail's ⋯ in the bar: Edit, All runs and Delete, which asks first. */
-function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
+/** The detail's ⋯ in the bar: Edit, All runs and Delete (Cancel wait for a wait), which asks first. */
+function AutomationDetailMenu(props: DetailMenuActions & { name: string; wait: boolean }) {
   const t = useMobileTranslation()
+  const remove = props.wait
+    ? t('automations.mobile.cancelWait', 'Cancel wait')
+    : t('common.delete', 'Delete')
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const anchor = useRef<HostInstance>(null)
@@ -224,13 +252,17 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
     <>
       <ConfirmModal
         visible={confirming}
-        title={t('common.delete', 'Delete')}
-        message={t(
-          'automations.mobile.deleteRetained',
-          'Delete “{{name}}” and its retained runs?',
-          { name: props.name }
-        )}
-        confirmLabel={t('common.delete', 'Delete')}
+        title={remove}
+        message={
+          props.wait
+            ? t('automations.mobile.cancelWaitRetained', 'Cancel “{{name}}” and delete its runs?', {
+                name: props.name
+              })
+            : t('automations.mobile.deleteRetained', 'Delete “{{name}}” and its retained runs?', {
+                name: props.name
+              })
+        }
+        confirmLabel={remove}
         destructive
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
@@ -264,7 +296,7 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
           ],
           [
             {
-              label: t('common.delete', 'Delete'),
+              label: remove,
               icon: Trash2,
               destructive: true,
               disabled: props.disabled,
