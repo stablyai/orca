@@ -26,7 +26,7 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
   })
 
   setBunAotRuntimePrestageHandler((nextVersion) => lifecycle.prestageForUpdate(nextVersion))
-  app.once('before-quit', () => {
+  app.once('will-quit', () => {
     setBunAotRuntimePrestageHandler(null)
     lifecycle.dispose()
   })
@@ -35,9 +35,11 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
     enabled: store.getSettings().experimentalBunAotRuntime === true,
     userDataPath,
     appVersion
-  }).then((binaryPresent) => {
-    lifecycle.onBootInitialized(binaryPresent)
   })
+    .then((binaryPresent) => {
+      lifecycle.onBootInitialized(binaryPresent)
+    })
+    .catch(() => {})
 
   manager.subscribe((status: BunAotRuntimeStatus) => {
     for (const win of BrowserWindow.getAllWindows()) {
