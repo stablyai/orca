@@ -239,9 +239,9 @@ export function drawHostBotEntries(
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
-    // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
-    // down host's last tree is not live, and its bot lists nothing.
-    const tree = query || offline ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
+    // Searching lists matching workspaces flat; a folded or down host's bot lists nothing.
+    const tree =
+      !listsUnder || query ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     // Until its first read lands it lists nothing, so its rows don't swap under you.
     const chatItems =
       tree === 'loading'
