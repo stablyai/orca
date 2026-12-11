@@ -160,7 +160,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     expandsSlashCommandsFromText: true
   },
   // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
-  'qoder-cn': null
+  'qoder-cn': null,
+  // A custom agent's skills are its own; live sessions report its commands.
+  'custom-acp': null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets
