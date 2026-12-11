@@ -113,6 +113,33 @@ export function withBotHome(
   }
 }
 
+/** Stamps `agent` on every existing Home whose agent was never recorded, before `bot.agent` moves away. */
+export function withUnrecordedBotHomeAgents(bot: Bot, agent: BotAgent): Bot {
+  const needsOwner = bot.chatSessionId !== null && bot.chatAgent === undefined
+  const needsShare = (share: BotShare): share is BotAccountShare & { homeSessionId: string } =>
+    share.kind === 'account' &&
+    botShareUsable(share) &&
+    Boolean(share.homeSessionId) &&
+    share.homeAgent?.sessionId !== share.homeSessionId
+  const sharesChanged = Boolean(bot.shares?.some(needsShare))
+  if (!needsOwner && !sharesChanged) {
+    return bot
+  }
+  return {
+    ...bot,
+    ...(needsOwner ? { chatAgent: agent } : {}),
+    ...(sharesChanged && bot.shares
+      ? {
+          shares: bot.shares.map((share) =>
+            needsShare(share)
+              ? { ...share, homeAgent: { sessionId: share.homeSessionId, agent } }
+              : share
+          )
+        }
+      : {})
+  }
+}
+
 /** The shares with every Home pointer to a deleted session cleared: a pointer only names a chat that
  *  exists. The same `shares` back when none names one. */
 export function withoutBotHome(
