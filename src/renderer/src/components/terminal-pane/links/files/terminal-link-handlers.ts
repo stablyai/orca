@@ -15,6 +15,7 @@ import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { rangeForParsedLinkOnRow } from '../../../../../../shared/terminal/links/terminal-link-row-range'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
@@ -98,7 +99,14 @@ export function createFilePathLinkProvider(
         const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
         // Why guesses too: every reading below is shown only once the host finds its file.
         return [...links, ...guesses].flatMap((parsed) => {
-          const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
+          const range = logicalLine.rowScopedLinks
+            ? rangeForParsedLinkOnRow(
+                logicalLine,
+                parsed.startIndex,
+                parsed.endIndex,
+                bufferLineNumber
+              )
+            : rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
             ? [{ logicalLine, parsed, range }]
             : []
