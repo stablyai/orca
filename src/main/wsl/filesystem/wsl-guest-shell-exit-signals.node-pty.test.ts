@@ -152,6 +152,15 @@ async function signalAfterFailure(shell: string, wsl: boolean, signal: NodeJS.Si
   return { ...(await pane.ended()), handlers }
 }
 
+// Set a recognizable prompt (avoiding the literal in the echoed line) so Ctrl-D is sent only once
+// the shell's line editor has disabled ICANON; on Linux n_tty, VEOF sent during ICANON is lost.
+const IDLE_PROMPT_AFTER_FAILURE: Record<string, string> = {
+  bash: `PS1="\${PS1}"'PR''OMPT> '; false`,
+  sh: `PS1="\${PS1}"'PR''OMPT> '; false`,
+  zsh: `PS1="\${PS1}"'PR''OMPT> '; false`,
+  fish: `function fish_prompt; printf 'PR%sMPT> ' O; end; false`
+}
+
 const SHELLS = Object.keys(LAUNCHES).filter((shell) => has(LAUNCHES[shell](true).file))
 
 describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
@@ -174,8 +183,8 @@ describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
     'reports nothing for Ctrl-D',
     async () => {
       const pane = startShell(shell, true)
-      pane.write("false; printf 'RE%sDY\\n' A")
-      await pane.printed('READY')
+      pane.write(IDLE_PROMPT_AFTER_FAILURE[shell])
+      await pane.printed('PROMPT> ')
       pane.type('\x04')
       expect((await pane.ended()).markers).toEqual([])
     },
