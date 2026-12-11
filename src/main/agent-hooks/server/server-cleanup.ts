@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { AgentHookServerPaneSleep } from './server-pane-sleep'
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import {
@@ -149,9 +150,9 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
             ? endedPresenceOf(previous)
             : { agent: identityOf()?.status.agentType ?? 'unknown', ended: true }
           : undefined)
-      if (endedPresence) {
-        this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
-      }
+      const recorded = endedPresence
+        ? this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
+        : undefined
       if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
         untouched.push(resolvedPaneKey)
         continue
@@ -159,8 +160,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       const resumeRow = options?.preserveResumeIdentity
         ? this.toRetainedProviderSessionRow(previous)
         : null
-      const retained =
-        resumeRow && endedPresence ? { ...resumeRow, agentPresence: endedPresence } : resumeRow
+      const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
       clearPane(resolvedPaneKey)
       if (retained) {
         admitLegacyAgentStatus(
@@ -185,7 +185,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       return
     }
     const ownedByRemoved = (claim: { connectionId: string | null; worktreeId?: string }): boolean =>
-      Boolean(claim.worktreeId && worktreeIdsEqual(claim.worktreeId, worktreeId)) &&
+      worktreeIdsEqual(physicalWorkspaceOf(claim.worktreeId ?? ''), worktreeId) &&
       (!parsed ||
         (parsed.kind === 'ssh'
           ? claim.connectionId === parsed.targetId

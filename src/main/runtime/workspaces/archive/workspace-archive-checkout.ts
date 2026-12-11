@@ -25,6 +25,7 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
+import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -53,10 +54,16 @@ export async function resolveArchivableCheckout(
   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
     throw new Error('This workspace is already being deleted.')
   }
-  const registered = (
-    await listWorktreesStrict(repo.path, getLocalProjectWorktreeGitOptions(store, repo))
-  ).find((worktree) => areWorktreePathsEqual(worktree.path, target.path))
-  if (!registered || registered.isMainWorktree || !(await runtimePathExists(target.path))) {
+  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
+    areWorktreePathsEqual(worktree.path, target.path)
+  )
+  if (
+    !registered ||
+    registered.isMainWorktree ||
+    !(await runtimePathExists(target.path)) ||
+    (await readCheckoutMarkerState(registered.path, gitOptions)).kind !== 'file'
+  ) {
     throw new Error('Only a linked Git worktree that is still on disk can be archived.')
   }
   if (!normalizeLocalBranchRef(registered.branch)) {

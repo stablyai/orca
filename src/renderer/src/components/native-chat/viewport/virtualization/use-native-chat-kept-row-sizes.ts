@@ -1,6 +1,10 @@
 import { useLayoutEffect, useState } from 'react'
 import { measureElement, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
 import { useNativeChatViewMemory } from '../../pane/ownership/native-chat-view-memory'
+import {
+  createMermaidRowSizeTracker,
+  type MermaidRowSizeTracker
+} from './native-chat-mermaid-row-sizes'
 
 const KEPT_ROW_SIZE_SETS = 1
 export type KeptRowSizes = { width: number | undefined; rows: VirtualItem[] }
@@ -13,8 +17,32 @@ const virtualizerTranscriptKey = new WeakMap<VirtualizerHandle, string | undefin
 const checkedTranscriptKey = new WeakMap<VirtualizerHandle, string | undefined>()
 const pendingSeededKeys = new WeakMap<VirtualizerHandle, Set<VirtualItem['key']>>()
 const outgoingSwapRows = new WeakMap<VirtualizerHandle, VirtualItem[]>()
-const lastCommittedWidth = new WeakMap<VirtualizerHandle, number | undefined>()
 const lastCommittedVirtualItems = new WeakMap<VirtualizerHandle, readonly VirtualItem[]>()
+const mermaidRowSizeTrackers = new WeakMap<VirtualizerHandle, MermaidRowSizeTracker>()
+
+function mermaidRowSizeTracker(instance: VirtualizerHandle): MermaidRowSizeTracker {
+  let tracker = mermaidRowSizeTrackers.get(instance)
+  if (!tracker) {
+    tracker = createMermaidRowSizeTracker()
+    mermaidRowSizeTrackers.set(instance, tracker)
+  }
+  return tracker
+}
+
+export function mermaidDiagramCountChanged(
+  instance: VirtualizerHandle,
+  key: VirtualItem['key']
+): boolean {
+  return mermaidRowSizeTrackers.get(instance)?.diagramCountChanged(key) === true
+}
+
+/** Discard Mermaid diagram baselines for rows that left the transcript while keeping active ones. */
+export function retainMermaidRowSizes(
+  instance: VirtualizerHandle,
+  keys: ReadonlySet<VirtualItem['key']>
+): void {
+  mermaidRowSizeTrackers.get(instance)?.retain(keys)
+}
 
 function measuredRowsExcludingUnverifiedSeeds(
   virtualizer: VirtualizerHandle,
@@ -52,21 +80,28 @@ export function useNativeChatKeptRowSizesState(
 
 /**
  * Wraps TanStack's default `measureElement` to retire each seeded key only once it receives
- * a real ResizeObserver measurement (`entry !== undefined`).
+ * a real ResizeObserver measurement (`entry !== undefined`), and feeds each measurement to the
+ * row's Mermaid size tracker.
  */
 export function measureNativeChatRowElement(
   element: Element,
   entry: ResizeObserverEntry | undefined,
   instance: VirtualizerHandle
 ): number {
+  const key = instance.options.getItemKey(instance.indexFromElement(element))
   if (entry !== undefined && !instance.options.useCachedMeasurements) {
     const pending = pendingSeededKeys.get(instance)
     if (pending && pending.size > 0) {
-      const index = instance.indexFromElement(element)
-      pending.delete(instance.options.getItemKey(index))
+      pending.delete(key)
     }
   }
-  return measureElement(element, entry, instance)
+  const size = measureElement(element, entry, instance)
+  mermaidRowSizeTracker(instance).noteMeasurement(
+    key,
+    element,
+    instance.itemSizeCache.get(key) !== size
+  )
+  return size
 }
 
 /**
@@ -90,6 +125,7 @@ export function syncVirtualizerKeptRowSizesOnSwap(
   }
   virtualizerTranscriptKey.set(virtualizer, transcriptKey)
   checkedTranscriptKey.delete(virtualizer)
+  mermaidRowSizeTrackers.delete(virtualizer)
   outgoingSwapRows.set(
     virtualizer,
     measuredRowsExcludingUnverifiedSeeds(
@@ -120,20 +156,17 @@ export function useNativeChatKeptRowSizesEffects({
   kept,
   keepRows,
   transcriptKey,
-  scrollRef,
   virtualizer,
   virtualItems
 }: {
   kept: KeptRowSizes | undefined
   keepRows: (value: KeptRowSizes | undefined) => void
   transcriptKey: string | undefined
-  scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: VirtualizerHandle
   virtualItems: readonly VirtualItem[]
 }): void {
+  // Widths come from the virtualizer's own scroll-element rect (set before this effect), never a layout read here.
   useLayoutEffect(() => {
-    const width = scrollRef.current?.clientWidth
-    lastCommittedWidth.set(virtualizer, width)
     // Run the kept-height validation once per data swap (transcriptKey), never on Activity reveal.
     if (
       checkedTranscriptKey.has(virtualizer) &&
@@ -147,11 +180,14 @@ export function useNativeChatKeptRowSizesEffects({
     }
     // Before the first paint: drop kept heights unless every kept row mounted again at the same width.
     const mounted = new Set(virtualizer.getVirtualItems().map((item) => item.key))
-    if (width !== kept.width || kept.rows.some((item) => !mounted.has(item.key))) {
+    if (
+      virtualizer.scrollRect?.width !== kept.width ||
+      kept.rows.some((item) => !mounted.has(item.key))
+    ) {
       pendingSeededKeys.delete(virtualizer)
       virtualizer.measure()
     }
-  }, [kept, scrollRef, transcriptKey, virtualizer])
+  }, [kept, transcriptKey, virtualizer])
 
   // Keep the latest committed visible range so slot swaps save only visible rows, not full measured history.
   useLayoutEffect(() => {
@@ -184,18 +220,17 @@ export function useNativeChatKeptRowSizesEffects({
 
   useLayoutEffect(
     () => () => {
+      const width = virtualizer.scrollRect?.width
       const swapped = virtualizerTranscriptKey.get(virtualizer) !== transcriptKey
       if (swapped) {
         const rows = outgoingSwapRows.get(virtualizer) ?? []
         outgoingSwapRows.delete(virtualizer)
-        keepRows(rows.length > 0 ? { width: lastCommittedWidth.get(virtualizer), rows } : undefined)
+        keepRows(rows.length > 0 ? { width, rows } : undefined)
         return
       }
       const shown = measuredRowsExcludingUnverifiedSeeds(virtualizer, virtualizer.getVirtualItems())
-      keepRows(
-        shown.length > 0 ? { width: scrollRef.current?.clientWidth, rows: shown } : undefined
-      )
+      keepRows(shown.length > 0 ? { width, rows: shown } : undefined)
     },
-    [keepRows, scrollRef, transcriptKey, virtualizer]
+    [keepRows, transcriptKey, virtualizer]
   )
 }

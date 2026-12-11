@@ -1,4 +1,3 @@
-import { orcadGrantsUnaskedAgentHooks } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
@@ -6,10 +5,9 @@ import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
 import {
   isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent,
-  isAgentStatusHooksSwitchedOnForAgent
+  isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { startHostManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
+import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -39,10 +37,10 @@ export function stopOrcadAgentListeners(server: AgentHookServer): void {
  * Call `readinessPublished` once readiness is out; work held off the ready path starts then.
  */
 export function startOrcadManagedAgentHooks(
-  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged' | 'updateSettings'>,
+  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>,
   setStatusHooksEnabled: (enabled: boolean) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-): { readinessPublished: () => void; onRemoteRuntimeClientReady?: () => void } {
+): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
   const agentView = getClaudeAgentViewService()
@@ -64,15 +62,15 @@ export function startOrcadManagedAgentHooks(
     // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
     startAfter: published.promise,
     isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
-    shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(getSettings(), 'codex'),
     resolveLaunchHome: () => null
   })
-  const onRemoteRuntimeClientReady = startHostManagedAgentHooks(store, {
-    isQuitting: () => stopping,
-    shouldHydrateShellPath,
-    grantUnasked: orcadGrantsUnaskedAgentHooks(process.env),
-    startAfter: adoptLoginShellAgentHomes()
-  })
+  void adoptLoginShellAgentHomes().then(() =>
+    reconcileStartupManagedAgentHooks({
+      getSettings,
+      isQuitting: () => stopping,
+      shouldHydrateShellPath
+    })
+  )
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
   try {
@@ -80,8 +78,5 @@ export function startOrcadManagedAgentHooks(
   } catch (error) {
     console.warn('[orcad] could not refresh OpenCode status plugins:', error)
   }
-  return {
-    readinessPublished: () => published.resolve(),
-    onRemoteRuntimeClientReady
-  }
+  return { readinessPublished: () => published.resolve() }
 }

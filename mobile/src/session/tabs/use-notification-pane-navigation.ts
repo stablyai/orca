@@ -2,6 +2,7 @@ import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
+import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { useSessionRouteRequest } from '../use-session-route-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { notificationPaneTab } from './notification-pane-tab'
@@ -15,7 +16,8 @@ export function useNotificationPaneNavigation({
   connState,
   switchSessionTab,
   worktreeId,
-  openNativeSession
+  openNativeSession,
+  awaitingInitialRouteOpenRef
 }: {
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
@@ -23,16 +25,18 @@ export function useNotificationPaneNavigation({
   switchSessionTab: (tab: MobileSessionTab) => void
   worktreeId?: string
   openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
+  awaitingInitialRouteOpenRef?: { current: boolean | string }
 }) {
   const request = useSessionRouteRequest('paneKey')
   const applied = useRef<typeof request>(null)
 
   useEffect(() => {
     const paneKey = request?.value
-    if (!request || applied.current === request) {
+    if (!request || applied.current === request || !paneKey) {
       return
     }
-    if (!paneKey || !terminalsLoaded) {
+    setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
+    if (!terminalsLoaded) {
       return
     }
     if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
@@ -75,6 +79,7 @@ export function useNotificationPaneNavigation({
     switchSessionTab,
     terminalsLoaded,
     worktreeId,
-    openNativeSession
+    openNativeSession,
+    awaitingInitialRouteOpenRef
   ])
 }

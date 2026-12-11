@@ -9,6 +9,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
+import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
@@ -291,13 +292,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     })
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printResult(result, json, (value) =>
-      // Hosts that predate waiting answer on acceptance.
-      value.removing
-        ? 'removed: false\nOrca is still deleting the checkout in the background.'
-        : value.removed === true
-          ? 'removed: true'
-          : 'Removal is not confirmed.'
-    )
+    printWorktreeRemovalOutcome(result, json)
   }
 }

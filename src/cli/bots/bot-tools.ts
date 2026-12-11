@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-tool-sign-in'
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -20,7 +24,7 @@ import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-i
 const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' }
 
 async function target(context: Pick<HandlerContext, 'flags' | 'client'>) {
-  const selector = getOptionalStringFlag(context.flags, 'bot')
+  const selector = getPresentStringFlag(context.flags, 'bot')
   return {
     ...callerChat(),
     ...(selector ? { botId: (await findBot(context.client, selector)).id } : {})

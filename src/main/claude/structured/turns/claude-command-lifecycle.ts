@@ -43,14 +43,6 @@ export function observeClaudeCommandLifecycle(
     return
   }
   const state = message.state
-  if (
-    (state === 'queued' || state === 'started') &&
-    waiter.commandLifecycle === undefined &&
-    !waiter.retired &&
-    waiter.clientMessageId
-  ) {
-    session.events?.setProviderReceived?.(waiter.clientMessageId)
-  }
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state

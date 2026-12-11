@@ -35,14 +35,19 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     const onPointerUp = (event: PointerEvent): void => {
       upOnIcon = onIcon(event)
     }
-    const onKeyDown = (): void => {
+    const resetPress = (): void => {
       downOnIcon = false
       upOnIcon = false
     }
+    // Why: a leave with a button held is an excursion; the press origin must survive it.
+    const onPointerLeave = (event: PointerEvent): void => {
+      if (event.buttons === 0) {
+        resetPress()
+      }
+    }
     const onClick = (event: MouseEvent): void => {
       const straddled = downOnIcon !== upOnIcon
-      downOnIcon = false
-      upOnIcon = false
+      resetPress()
       if (straddled) {
         event.stopPropagation()
       }
@@ -51,14 +56,19 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     item.addEventListener('blur', onBlur)
     item.addEventListener('pointerdown', onPointerDown, true)
     item.addEventListener('pointerup', onPointerUp, true)
-    item.addEventListener('keydown', onKeyDown, true)
+    item.addEventListener('pointercancel', resetPress, true)
+    // Target-only: pointerleave does not bubble, so capture would fire when leaving the icon for the row.
+    item.addEventListener('pointerleave', onPointerLeave)
+    item.addEventListener('keydown', resetPress, true)
     item.addEventListener('click', onClick, true)
     return () => {
       item.removeEventListener('focus', onFocus)
       item.removeEventListener('blur', onBlur)
       item.removeEventListener('pointerdown', onPointerDown, true)
       item.removeEventListener('pointerup', onPointerUp, true)
-      item.removeEventListener('keydown', onKeyDown, true)
+      item.removeEventListener('pointercancel', resetPress, true)
+      item.removeEventListener('pointerleave', onPointerLeave)
+      item.removeEventListener('keydown', resetPress, true)
       item.removeEventListener('click', onClick, true)
     }
   }, [])
@@ -118,7 +128,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
             setKeyboardOpen(false)
           }
         }}
-        className="max-w-[240px]"
+        className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"
       >
         <span aria-hidden className="text-2xs [overflow-wrap:anywhere]">
           {note}

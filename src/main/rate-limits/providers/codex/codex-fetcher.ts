@@ -2,209 +2,213 @@ import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
-import {
-  buildWslExecArgs,
-  buildWslLoginShellCommand
-} from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
-import { resolveCodexCommand } from '../../../codex-cli/command'
+import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
 } from '../../../codex-cli/codex-home-process-lock'
-import { isCodexStateDbBackfillPending } from '../../../codex/history/index/codex-state-db'
-import {
-  hasCodexStateDbBackfillRecoveryGivenUp,
-  startCodexStateDbBackfillRecoveryInBackground
-} from '../../../codex/history/index/codex-state-db-backfill-recovery'
+import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
+import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
+import { recoverHiddenProbeCwdBounded, resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
-import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
-import { getMainHttpClient } from '../../../network/http-client'
+import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
+import {
+  codexAuthPresenceFailureMessage,
+  isManagedHostCodexHome,
+  resolveManagedCodexAuthFallback,
+  runCodexProbeWithProxyPlan
+} from './codex-rpc-proxy-env'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
-import {
-  fetchCodexRateLimitsViaBackend,
-  supplementCodexUsageWindows
-} from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
-import { readCodexBackendOnlyUsage } from './codex-backend-only-usage'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
-import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
+import { consumeCodexRateLimitResetCreditFromBackend } from './codex-reset-credit-client'
 import {
-  consumeCodexRateLimitResetCreditFromBackend,
-  supplementCodexRateLimitResetCredits
-} from './codex-reset-credit-client'
-import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
+  CodexRpcMethodUnsupportedError,
+  consumeCodexResetCreditViaRpc,
+  readCodexRateLimitsViaRpc,
+  type CodexRpcRateLimitChild
+} from './codex-rpc-rate-limit-probe'
 import {
-  getHiddenProbeWslCwdSetupCommands,
-  recoverHiddenProbeCwd,
-  resolveHiddenProbeCwd
-} from '../../../lib/hidden-probe-cwd'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import {
-  wslDistroStoppedMessage,
-  wslDistroUnverifiableMessage
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+  buildWslCodexCommand,
+  fetchBackendUsage,
+  processEnvWithoutCodexHome,
+  readCodexUsageDuringStateDbBackfill,
+  requestCodexBackend,
+  supplementBackendMetadata
+} from './codex-app-server-spawn'
+import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
+import { readUnselectedSystemDefaultCodexUsage } from './codex-usage-routing'
 
 const RPC_TIMEOUT_MS = 10_000
+const REDEEM_RPC_TIMEOUT_MS = 20_000
 const WSL_RPC_TIMEOUT_MS = 25_000
 const RPC_INIT_TIMEOUT_MS = 30_000
 const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 
-function buildWslCodexCommand(
-  codexHomePath: string,
-  args: string[]
-): { command: string; args: string[] } | null {
-  const wslInfo = parseWslUncPath(codexHomePath)
-  if (process.platform !== 'win32' || !wslInfo) {
-    return null
-  }
-  const setupCommands = [
-    ...getHiddenProbeWslCwdSetupCommands(),
-    `export CODEX_HOME=${quotePosixShell(wslInfo.linuxPath)}`
-  ].join(' && ')
-  const execSuffix = `${args.map(quotePosixShell).join(' ')} <&3 >&4 3<&- 4>&-`
-  const loginShellCommand = buildWslLoginShellCommand(
-    [setupCommands, `exec codex ${execSuffix}`].join(' && ')
-  )
-  const command = [
-    'exec 3<&0',
-    'exec 4>&1',
-    'exec </dev/null',
-    'exec >/dev/null',
-    loginShellCommand
-  ].join('\n')
-  return {
-    command: windowsSystem32Binary('wsl.exe'),
-    args: buildWslExecArgs(wslInfo.distro, ['sh', '-c', command])
-  }
-}
-
-/** A background poll must not start a stopped distro (E9); the home gate ran before slow awaits. */
-async function stoppedWslHomeRefusal(codexHomePath: string): Promise<ProviderRateLimits | null> {
-  const blocked = await blockedWslDistroForPath(codexHomePath)
-  if (!blocked) {
-    return null
-  }
-  return codexUnavailable(
-    blocked.state === 'stopped'
-      ? wslDistroStoppedMessage(blocked.distro, false)
-      : wslDistroUnverifiableMessage(blocked.distro),
-    'error'
-  )
-}
-
-function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
-  const env = { ...process.env }
-  delete env.CODEX_HOME
-  return env
-}
-
-function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
-  // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
-}
-
-async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<ProviderRateLimits> {
-  if (options?.signal?.aborted) {
-    return abortedCodexRateLimitResult()
-  }
-  const codexArgs = [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
-  const codexHomePath = options?.codexHomePath
+async function runCodexAppServerProbe<T>(
+  options: {
+    codexHomePath?: string | null
+    networkProxySettings?: NetworkProxySettings
+    envOverride?: NodeJS.ProcessEnv
+    signal?: AbortSignal
+    rpcTimeoutMs: number
+  },
+  run: (ctx: {
+    child: CodexRpcRateLimitChild
+    codexCommand: string
+    initTimeoutMs: number
+    rpcTimeoutMs: number
+    onSpawnError: (error: Error) => void
+    terminate: () => Promise<void>
+  }) => Promise<T>
+): Promise<T> {
+  const codexHomePath = options.codexHomePath
+  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
+  const codexArgs = isManagedHostCodexHome(codexHomePath)
+    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+    : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  // The home was gated before the process lock, which can wait tens of seconds; a stop since must hold.
-  const refusal = wslCodex && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
-  if (refusal) {
-    return refusal
-  }
-  if (options?.signal?.aborted) {
-    return abortedCodexRateLimitResult()
-  }
-  const codexCommand = wslCodex ? 'codex' : resolveCodexCommand()
-  const env = withCliRuntimeOnPath(codexCommand, {
-    ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
-    // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
-    ...(wslCodex ? {} : buildConfiguredProxyEnv(options?.networkProxySettings)),
-    ...(options?.codexHomePath && !wslCodex ? { CODEX_HOME: options.codexHomePath } : {})
-  })
-  const runRpcProbe = async (cwd: string | undefined) => {
+  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
+  const env = withCliRuntimeOnPath(
+    codexCommand,
+    options.envOverride ?? {
+      ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
+      // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
+      ...(wslCodex ? {} : buildConfiguredProxyEnv(options.networkProxySettings)),
+      ...(codexHomePath && !wslCodex ? { CODEX_HOME: codexHomePath } : {})
+    }
+  )
+  const runOnce = async (cwd: string | undefined) => {
     let spawnError: Error | null = null
-    // Worker spawn avoids cold Windows process-creation stalls (#27362); bare npm shims stay visible to spawnProcess.
     const child = spawnProcessOnWorkerThread({
       program: wslCodex ? wslCodex.command : codexCommand,
       args: wslCodex ? wslCodex.args : codexArgs,
-      // wsl.exe holds cwd busy for ~60s; keep probes outside profile folders (#29845).
       cwd,
       env
     })
-    const result = await readCodexRateLimitsViaRpc({
-      child,
-      codexCommand,
-      initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
-      rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : RPC_TIMEOUT_MS,
-      fetchOptions: options,
-      onSpawnError: (error) => (spawnError ??= error),
-      terminate: () => terminateCodexProbeChild(child)
-    })
-    return { result, spawnError }
+    try {
+      const result = await run({
+        child,
+        codexCommand,
+        initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
+        rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : options.rpcTimeoutMs,
+        onSpawnError: (error) => (spawnError ??= error),
+        terminate: () => terminateCodexProbeChild(child)
+      })
+      return { ok: true as const, result, spawnError }
+    } catch (error) {
+      return { ok: false as const, error, spawnError }
+    }
   }
   const cwd = wslCodex ? resolveWslInteropSpawnCwd() : resolveHiddenProbeCwd()
-  const first = await runRpcProbe(cwd)
+  const first = await runOnce(cwd)
   const recoveredCwd =
-    !wslCodex && !options?.signal?.aborted && first.spawnError
-      ? await recoverHiddenProbeCwd(cwd, first.spawnError)
+    !wslCodex && !options.signal?.aborted && first.spawnError
+      ? await recoverHiddenProbeCwdBounded(cwd, first.spawnError, options.signal)
       : null
-  return recoveredCwd !== null ? (await runRpcProbe(recoveredCwd)).result : first.result
+  const final = recoveredCwd !== null ? await runOnce(recoveredCwd) : first
+  if (!final.ok) {
+    throw final.error
+  }
+  return final.result
 }
 
-export function consumeCodexRateLimitResetCredit(options: {
+async function fetchViaRpc(
+  options?: CodexRateLimitFetchOptions,
+  canRunLockedAttempt?: () => Promise<boolean>
+): Promise<ProviderRateLimits | null> {
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  const codexHomePath = options?.codexHomePath
+  const isWslHome = Boolean(codexHomePath && parseWslUncPath(codexHomePath))
+  const isWslProbe = process.platform === 'win32' && isWslHome
+  const lockKey = resolveCodexHomeProcessLockKey(codexHomePath)
+  return runCodexProbeWithProxyPlan(
+    codexHomePath,
+    isWslProbe,
+    isWslProbe ? processEnvWithoutCodexHome() : { ...process.env },
+    options?.networkProxySettings,
+    options?.signal,
+    (attemptEnv) =>
+      withCodexHomeProcessLock(lockKey, async () => {
+        if (options?.signal?.aborted) {
+          return abortedCodexRateLimitResult()
+        }
+        if (canRunLockedAttempt && !(await canRunLockedAttempt())) {
+          return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
+        }
+        if (options?.signal?.aborted) {
+          return abortedCodexRateLimitResult()
+        }
+        // The home was gated before the process lock, which can wait tens of seconds; a stop since must hold.
+        const refusal =
+          isWslHome && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
+        if (refusal || options?.signal?.aborted) {
+          return refusal ?? abortedCodexRateLimitResult()
+        }
+        return runCodexAppServerProbe(
+          {
+            codexHomePath,
+            networkProxySettings: options?.networkProxySettings,
+            envOverride: attemptEnv,
+            signal: options?.signal,
+            rpcTimeoutMs: RPC_TIMEOUT_MS
+          },
+          (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options })
+        )
+      })
+  )
+}
+
+export async function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
+  networkProxySettings?: NetworkProxySettings
 }): Promise<CodexRateLimitResetOutcome> {
-  return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
-}
-
-async function supplementBackendMetadata(
-  limits: ProviderRateLimits,
-  options?: CodexRateLimitFetchOptions
-): Promise<ProviderRateLimits> {
-  const withWindows = await supplementCodexUsageWindows(limits, requestCodexBackend, options)
-  return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
-}
-
-function codexUnavailable(error: string, status: 'error' | 'unavailable'): ProviderRateLimits {
-  return {
-    provider: 'codex',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status
+  if (!options.idempotencyKey.trim()) {
+    throw new Error('Codex reset idempotency key is required')
   }
-}
-
-async function fetchBackendUsage(
-  options: CodexRateLimitFetchOptions | undefined,
-  readUsage = fetchCodexRateLimitsViaBackend
-): Promise<ProviderRateLimits | null> {
+  const authPresence = await probeCodexAuthPresence(options.codexHomePath)
+  if (authPresence !== 'present') {
+    throw new Error(codexAuthPresenceFailureMessage(authPresence))
+  }
   try {
-    const result = await readUsage(requestCodexBackend, options)
-    if (options?.signal?.aborted) {
-      return abortedCodexRateLimitResult()
+    return await withCodexHomeProcessLock(
+      resolveCodexHomeProcessLockKey(options.codexHomePath),
+      async () => {
+        const codexHomePath = options.codexHomePath
+        const isWslHome = Boolean(codexHomePath && parseWslUncPath(codexHomePath))
+        const refusal =
+          isWslHome && codexHomePath ? await stoppedWslHomeRefusal(codexHomePath) : null
+        if (refusal) {
+          throw new Error(refusal.error ?? 'WSL distro is stopped')
+        }
+        return runCodexAppServerProbe(
+          {
+            codexHomePath,
+            networkProxySettings: options.networkProxySettings,
+            rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
+          },
+          (ctx) => consumeCodexResetCreditViaRpc({ ...ctx, idempotencyKey: options.idempotencyKey })
+        )
+      }
+    )
+  } catch (error) {
+    // Older Codex CLIs lack account/rateLimitResetCredit/consume; fall back to HTTP (#5494).
+    if (error instanceof CodexRpcMethodUnsupportedError) {
+      return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
     }
-    return result?.status === 'ok'
-      ? await supplementCodexRateLimitResetCredits(result, requestCodexBackend, options)
-      : result
-  } catch {
-    return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
+    throw error
   }
 }
 
@@ -226,26 +230,20 @@ async function readCodexRateLimits(
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
-  if (authPresence === 'absent') {
-    return codexUnavailable('Codex not signed in', 'unavailable')
-  }
   if (authPresence !== 'present') {
     return codexUnavailable(
-      authPresence === 'timeout'
-        ? 'Timed out while checking Codex sign-in status'
-        : 'Codex sign-in status is unavailable',
-      'error'
+      codexAuthPresenceFailureMessage(authPresence),
+      authPresence === 'absent' ? 'unavailable' : 'error'
     )
   }
 
   if (options?.backendUsageOnly) {
-    return (
-      (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
-      codexUnavailable('Codex usage is unavailable', 'error')
-    )
+    return readUnselectedSystemDefaultCodexUsage(options, fetchViaRpc)
   }
-  const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
-  const wslBackendResult = isWslHome ? await fetchBackendUsage(options) : null
+
+  const home = options?.codexHomePath
+  const wslHome = home && parseWslUncPath(home) ? home : null
+  const wslBackendResult = wslHome ? await fetchBackendUsage(options) : null
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
@@ -254,38 +252,26 @@ async function readCodexRateLimits(
   }
 
   // The pending check reads state.sqlite over UNC after the auth probe and HTTP read.
-  const homeRefusal =
-    isWslHome && options?.codexHomePath ? await stoppedWslHomeRefusal(options.codexHomePath) : null
+  const homeRefusal = wslHome ? await stoppedWslHomeRefusal(wslHome) : null
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }
   if (homeRefusal) {
     return wslBackendResult ?? homeRefusal
   }
-  if (options?.codexHomePath && isCodexStateDbBackfillPending(options.codexHomePath)) {
-    void startCodexStateDbBackfillRecoveryInBackground(options.codexHomePath)
-    // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
-    const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
-    if (options?.signal?.aborted) {
-      return abortedCodexRateLimitResult()
-    }
-    if (backendResult) {
-      return backendResult
-    }
-    return codexUnavailable(
-      hasCodexStateDbBackfillRecoveryGivenUp(options.codexHomePath)
-        ? `Codex could not rebuild its session index in ${options.codexHomePath}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
-        : 'Codex is rebuilding its session index; usage will refresh when recovery finishes',
-      'error'
-    )
+
+  // On the SQLite reader worker: over UNC a sync open stalls main while 9P is busy.
+  const backfillPending = home && (await readCodexStateDbBackfillPendingStateOffMain(home))
+  if (options?.signal?.aborted) {
+    return abortedCodexRateLimitResult()
+  }
+  if (home && backfillPending === 'pending') {
+    return readCodexUsageDuringStateDbBackfill(home, wslHome, wslBackendResult, options)
   }
 
   let rpcFailure: ProviderRateLimits
   try {
-    const rpcResult = await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(options?.codexHomePath),
-      () => fetchViaRpc(options)
-    )
+    const rpcResult = (await fetchViaRpc(options)) ?? codexUnavailable('RPC failed', 'error')
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
@@ -301,9 +287,16 @@ async function readCodexRateLimits(
       if (options?.signal?.aborted) {
         return abortedCodexRateLimitResult()
       }
-      return rejection.usageMetadata?.failureKind === 'usage-unavailable'
-        ? rejection
-        : (wslBackendResult ?? rejection)
+      if (wslBackendResult && rejection.usageMetadata?.failureKind !== 'usage-unavailable') {
+        return wslBackendResult
+      }
+      return await resolveManagedCodexAuthFallback(
+        rejection,
+        Boolean(wslHome),
+        options?.codexHomePath,
+        options?.signal,
+        () => fetchBackendUsage(options)
+      )
     }
     rpcFailure = rpcResult
   } catch (error) {
@@ -317,7 +310,7 @@ async function readCodexRateLimits(
   }
 
   // Interactive Codex keystrokes can accept startup dialogs, including updates; read HTTP usage instead (#17415).
-  const backendResult = isWslHome ? wslBackendResult : await fetchBackendUsage(options)
+  const backendResult = wslHome ? wslBackendResult : await fetchBackendUsage(options)
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
   }

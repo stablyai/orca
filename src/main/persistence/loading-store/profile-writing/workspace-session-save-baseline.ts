@@ -105,6 +105,7 @@ function diff(
       return
     }
     if (
+      import.meta.env.MODE === 'test' &&
       previous.json !== undefined &&
       Object.is(current.value, previous.value) &&
       JSON.stringify(current.value) !== previous.json
@@ -197,7 +198,7 @@ export class WorkspaceSessionSaveBaseline {
       : content
         ? (contentSnapshot(value, serializeEntry) ?? undefined)
         : snapshot(value, depth)
-    if (node && !content && process.env.VITEST) {
+    if (import.meta.env.MODE === 'test' && node && !content && process.env.VITEST) {
       recordEntryJson(node)
     }
     const candidate = { domain, epoch: this.epoch, node }

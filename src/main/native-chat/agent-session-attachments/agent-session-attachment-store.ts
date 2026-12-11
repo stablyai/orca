@@ -1,28 +1,27 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
+import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
+import {
+  createInFlightUpload,
+  type InFlightUpload
+} from './agent-session-attachment-in-flight-upload'
+import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
 import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
-import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import {
   createUploadFolder,
   removeOwnedUpload,
   writeContent
 } from './agent-session-attachment-folder-ownership'
-import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
-import {
-  LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
-  assertPreviewWithinTransportBudget,
-  previewableBinaryByteLimit
-} from '../../runtime/files/file-preview-budget'
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
@@ -30,28 +29,15 @@ import {
 } from './agent-session-attachment-references'
 
 const UPLOAD_MAX_CONCURRENT = 8
+const MAX_QUEUED_APPEND_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
-const NOT_AN_IMAGE = 'Not an attachment image'
-const PREVIEW_TOO_LARGE = 'file_too_large'
-
-function isTooLarge(error: unknown): boolean {
-  return error instanceof Error && error.message === PREVIEW_TOO_LARGE
-}
-
-type InFlightUpload = {
-  callerKey: string
-  uploadDir: string
-  name: string
-  expectedLength: number
-  receivedLength: number
-  /** Set once this upload created its folder or part file, so teardown undoes only those. */
-  owned: boolean
-  part: boolean
-}
+type OwnedUpload = { callerKey: string; uploadId: string }
 
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
+  /** The chats whose messages claim an upload; absent where no journal holds claims. */
+  claimingSessions?: (uploadId: string) => Promise<readonly string[]>
 }
 
 export class AgentSessionAttachmentStore {
@@ -66,6 +52,9 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  // The chat each upload this launch was made for: it reads its file back before any message claims it
+  // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
+  private readonly uploadedFor = new AttachmentUploaderChats()
 
   constructor(
     readonly rootDir: string,
@@ -91,19 +80,14 @@ export class AgentSessionAttachmentStore {
   /** Only after the caller has verified the destination on this host. */
   async stageUpload(args: {
     callerKey: string
+    sessionId?: string
     name: string
     byteLength: number
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create((id) => ({
-      callerKey: args.callerKey,
-      uploadDir: join(this.rootDir, id),
-      name,
-      expectedLength: args.byteLength,
-      receivedLength: 0,
-      owned: false,
-      part: false
-    }))
+    const uploadId = this.uploads.create((id) =>
+      createInFlightUpload({ ...args, name, uploadDir: join(this.rootDir, id) })
+    )
     const upload = this.uploads.peek(uploadId)!
     this.uploads.begin(uploadId)
     try {
@@ -119,40 +103,81 @@ export class AgentSessionAttachmentStore {
     return { uploadId }
   }
 
-  async appendChunk(args: {
-    callerKey: string
-    uploadId: string
-    offset: number
-    contentBase64: string
-  }): Promise<{ receivedBytes: number }> {
-    const upload = this.requireOwned(args.uploadId, args.callerKey)
-    if (this.uploads.isWorking(args.uploadId)) {
-      throw new Error('Attachment chunk is already being written')
-    }
-    const bytes = Buffer.from(args.contentBase64, 'base64')
-    const nextLength = nextChunkedUploadLength(upload, args.offset, bytes.byteLength, {
-      outOfOrder: 'Attachment chunk offset is out of order',
-      exceeded: 'Attachment upload exceeded its declared size'
-    })
-    this.uploads.begin(args.uploadId)
-    let failure: { error: unknown } | undefined
-    try {
-      await appendFile(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), bytes)
-      upload.receivedLength = nextLength
-    } catch (error) {
-      failure = { error }
-    }
-    await this.settle(args.uploadId, upload, 'idle')
-    if (failure) {
-      throw failure.error
-    }
-    return { receivedBytes: upload.receivedLength }
+  appendChunk(args: OwnedUpload & { offset: number; contentBase64: string }) {
+    return this.appendBytes(args, args.offset, args.contentBase64)
   }
 
-  async commitUpload(args: {
-    callerKey: string
-    uploadId: string
-  }): Promise<AgentSessionAttachmentUploadCommitResult> {
+  uploadStreamLength(args: OwnedUpload): number {
+    const upload = this.requireOwned(args.uploadId, args.callerKey)
+    if (this.uploads.isWorking(args.uploadId) || upload.receivedLength !== 0) {
+      throw new Error('Attachment upload has already started')
+    }
+    return upload.expectedLength
+  }
+
+  async appendBytes(args: OwnedUpload, offset: number, content: Uint8Array | string) {
+    const upload = this.requireOwned(args.uploadId, args.callerKey)
+    if (this.uploads.isWorking(args.uploadId) && upload.queuedChunks === 0) {
+      throw new Error('Attachment chunk is already being written')
+    }
+    if (upload.queuedChunks >= MAX_QUEUED_APPEND_CHUNKS) {
+      throw new Error('Too many attachment chunks are queued')
+    }
+    const bytes = typeof content === 'string' ? Buffer.from(content, 'base64') : content
+    const nextQueuedLength = nextChunkedUploadLength(
+      { expectedLength: upload.expectedLength, receivedLength: upload.queuedLength },
+      offset,
+      bytes.byteLength,
+      {
+        outOfOrder: 'Attachment chunk offset is out of order',
+        exceeded: 'Attachment upload exceeded its declared size'
+      }
+    )
+    const first = upload.queuedChunks === 0
+    if (first) {
+      this.uploads.begin(args.uploadId)
+    }
+    upload.queuedChunks += 1
+    upload.queuedLength = nextQueuedLength
+    let settledBytes = 0
+    let writeFailure: { error: unknown } | undefined
+    const write = async (): Promise<void> => {
+      if (!this.uploads.peek(args.uploadId)) {
+        return
+      }
+      if (upload.receivedLength !== offset) {
+        writeFailure = { error: new Error('Attachment chunk offset is out of order') }
+        return
+      }
+      try {
+        await appendFile(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), bytes)
+        upload.receivedLength += bytes.byteLength
+        settledBytes = upload.receivedLength
+      } catch (error) {
+        writeFailure = { error }
+      }
+    }
+    // Start the first chunk synchronously so mid-append aborts see active I/O immediately.
+    const finalized = (first ? write() : upload.appendChain.then(write)).then(async () => {
+      upload.queuedChunks -= 1
+      if (upload.queuedChunks === 0) {
+        upload.queuedLength = upload.receivedLength
+        await this.settle(args.uploadId, upload, 'idle')
+      }
+    })
+    upload.appendChain = finalized.catch(() => {})
+    await finalized
+    if (!this.uploads.peek(args.uploadId)) {
+      await upload.appendChain
+      throw new Error(NOT_FOUND)
+    }
+    if (writeFailure) {
+      throw writeFailure.error
+    }
+    return { receivedBytes: settledBytes }
+  }
+
+  async commitUpload(args: OwnedUpload): Promise<AgentSessionAttachmentUploadCommitResult> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is still being written')
@@ -169,6 +194,9 @@ export class AgentSessionAttachmentStore {
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
+      if (upload.sessionId !== null) {
+        this.uploadedFor.remember(args.uploadId, upload.sessionId)
+      }
     } catch (error) {
       await this.settleFailed(args.uploadId, upload, error)
     }
@@ -243,7 +271,7 @@ export class AgentSessionAttachmentStore {
     await (uploadId ? this.contentWrites.get(uploadId) : undefined)
   }
 
-  async abortUpload(args: { callerKey: string; uploadId: string }): Promise<{ aborted: true }> {
+  async abortUpload(args: OwnedUpload): Promise<{ aborted: true }> {
     const upload = this.uploads.peek(args.uploadId)
     if (upload) {
       if (upload.callerKey !== args.callerKey) {
@@ -262,37 +290,23 @@ export class AgentSessionAttachmentStore {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
   }
 
-  async readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
-    if (
-      !IMAGE_FILE_MIME_TYPES[extname(filePath).toLowerCase()] ||
-      !parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
-    ) {
-      throw new Error(NOT_AN_IMAGE)
+  /** The chats whose messages claim the stored file at `filePath`, and the one it was uploaded for this
+   *  launch; none for a path outside the store. */
+  async claimingSessions(filePath: string): Promise<readonly string[]> {
+    const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
+    if (!stored) {
+      return []
     }
-    await this.whenWritten(filePath)
-    let read: Awaited<ReturnType<typeof readAuthorizedDocPreviewFile>>
-    try {
-      read = await readAuthorizedDocPreviewFile({
-        boundaryPath: this.rootDir,
-        entryPath: filePath,
-        implicitRootPath: null,
-        authorizedRootPaths: [],
-        targetPath: filePath,
-        maxTextBytes: 0,
-        maxBinaryBytes:
-          maxContentBytes === undefined
-            ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
-            : previewableBinaryByteLimit(maxContentBytes)
-      })
-    } catch (error) {
-      // Uniform failures reveal nothing about unrelated server files.
-      throw new Error(isTooLarge(error) ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
-    }
-    if (!read.isBinary || !read.mimeType?.startsWith('image/')) {
-      throw new Error(NOT_AN_IMAGE)
-    }
-    return assertPreviewWithinTransportBudget(
-      { content: read.content, isBinary: true, isImage: true, mimeType: read.mimeType },
+    const claimed = (await this.options.claimingSessions?.(stored.uploadId)) ?? []
+    const uploader = this.uploadedFor.chatOf(stored.uploadId)
+    return uploader && !claimed.includes(uploader) ? [...claimed, uploader] : claimed
+  }
+
+  readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
+    return readAttachmentPreview(
+      this.rootDir,
+      filePath,
+      (p) => this.whenWritten(p),
       maxContentBytes
     )
   }

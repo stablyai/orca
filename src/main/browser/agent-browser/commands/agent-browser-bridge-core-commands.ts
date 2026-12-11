@@ -24,6 +24,7 @@ import { AgentBrowserBridgeQueue } from '../command-queue/agent-browser-bridge-q
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
+import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -36,23 +37,53 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     options: BrowserSnapshotOptions = {}
   ): Promise<BrowserSnapshotResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        agentBrowserSnapshotArgs(options)
-      )) as BrowserSnapshotResult
-      // The agent now holds this tree, so its next action diffs against a fresh baseline.
-      this.forgetDeltaBaseline(sessionName)
-      // agent-browser's snapshot carries neither, so read them off the page it captured.
       const wc = this.requireTargetWebContents(target)
-      // The page may have navigated somewhere an SSH host must not see while the snapshot ran.
-      assertRemoteCliPageAccess(wc.id)
-      return {
-        ...result,
-        browserPageId: target.browserPageId,
-        url: redactKagiSessionToken(wc.getURL()),
-        title: redactKagiSessionToken(wc.getTitle()),
-        passkeyRequest: getBrowserPasskeyRequest(wc.id)
+      // Track cross-document loads (including same-URL reloads) from before agent-browser reads the AX tree through DOM enrichment.
+      let docNavigated = false
+      const onDocNavigate = (): void => {
+        docNavigated = true
+      }
+      const beforeUrl = wc.getURL()
+      wc.on('did-navigate', onDocNavigate)
+      try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
+        const result = (await this.execAgentBrowser(
+          sessionName,
+          agentBrowserSnapshotArgs(options)
+        )) as BrowserSnapshotResult
+        // The agent now holds this tree, so its next action diffs against a fresh baseline.
+        this.forgetDeltaBaseline(sessionName)
+        // Re-check liveness and admission: the page may have closed or navigated to an unpermitted document while the snapshot ran.
+        const liveWc = this.requireTargetWebContents(target)
+        assertRemoteCliPageAccess(liveWc.id)
+        const currentUrl = liveWc.getURL()
+        const currentTitle = liveWc.getTitle()
+        const { snapshot, domFallback } = await enrichSnapshotWithDomInteractiveFallback(
+          liveWc,
+          result.snapshot,
+          options,
+          {
+            skip:
+              this.isSessionScopedToChildFrame(sessionName) ||
+              docNavigated ||
+              liveWc !== wc ||
+              currentUrl !== beforeUrl,
+            isStale: () => docNavigated || liveWc.isDestroyed() || liveWc.getURL() !== currentUrl
+          }
+        )
+        return {
+          ...result,
+          snapshot,
+          ...(domFallback ? { domFallback } : {}),
+          browserPageId: target.browserPageId,
+          url: redactKagiSessionToken(currentUrl),
+          title: redactKagiSessionToken(currentTitle),
+          passkeyRequest: getBrowserPasskeyRequest(liveWc.id)
+        }
+      } finally {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', onDocNavigate)
+        }
       }
     })
   }

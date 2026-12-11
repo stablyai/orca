@@ -11,7 +11,11 @@ import { getSystemAwakeClock } from '../../power/awake-clock'
 import { onHostMemorySample } from '../../memory/host-memory-sample-tick'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
 import { createBrowserPageUrgentDiscard, URGENT_HIDDEN_MS } from './browser-page-urgent-discard'
-import { isWaitingHiddenEpisode, type IdleDiscardEpisode } from './browser-page-idle-episode'
+import {
+  isWaitingHiddenEpisode,
+  nextIdleDiscardEpisode,
+  type IdleDiscardEpisode
+} from './browser-page-idle-episode'
 import {
   getSystemPowerState,
   subscribeSystemPowerLifecycle
@@ -151,31 +155,10 @@ export function createBrowserPageIdleDiscard(sources: {
       ) {
         return false
       }
-      const visible = report.visible ?? previous?.visible ?? null
-      const sameVisibility = previous?.visible === visible
       if (previous) {
         removeRequest(previous)
       }
-      const episode: IdleDiscardEpisode = {
-        rendererId,
-        guestId: report.webContentsId,
-        generation: report.generation,
-        visible,
-        visibilityKnown: report.visible !== null,
-        revisits:
-          (previous?.revisits ?? 0) +
-          (previous && previous.visible === false && visible === true ? 1 : 0),
-        hiddenAt: sameVisibility
-          ? (previous?.hiddenAt ?? null)
-          : visible === false
-            ? sources.now()
-            : null,
-        consumed: sameVisibility && previous?.consumed === true,
-        urgent: false,
-        urgentRefused: sameVisibility && previous?.urgentRefused === true,
-        attempt: previous?.attempt ?? 0,
-        send
-      }
+      const episode = nextIdleDiscardEpisode(previous, report, rendererId, sources.now, send)
       pages.set(report.browserPageId, episode)
       index(report.browserPageId, episode)
       schedule()
@@ -202,6 +185,10 @@ export function createBrowserPageIdleDiscard(sources: {
         removeRequest(episode)
         episode.consumed = false
         episode.urgent = false
+        if (episode.rearmOnRefusal) {
+          episode.urgentRefused = false
+          episode.rearmOnRefusal = false
+        }
         index(pageId, episode)
         schedule()
         return false
@@ -212,21 +199,44 @@ export function createBrowserPageIdleDiscard(sources: {
       const episode = matches(pageId, guestId, token)
       if (episode) {
         removeRequest(episode)
-        // A protection that refuses an urgent free may lift; the page keeps its Memory Saver deadline.
-        if (episode.urgent) {
+        // An urgent refusal's protection may lift, and a hold released in flight already has.
+        if (episode.urgent || episode.rearmOnRefusal) {
+          episode.urgentRefused = episode.urgent && !episode.rearmOnRefusal
+          episode.rearmOnRefusal = false
           episode.consumed = false
           episode.urgent = false
-          episode.urgentRefused = true
           index(pageId, episode)
         }
         schedule()
       }
+    },
+    /** A protection that refused this episode's free has lifted; the page waits for its deadline again. */
+    rearm(pageId: string): void {
+      const episode = pages.get(pageId)
+      const request = episode && pending.get(episode.guestId)
+      if (!(episode?.consumed || episode?.urgentRefused) || request?.retired) {
+        return
+      }
+      if (request?.episode === episode) {
+        // Its refusal re-arms the page once the in-flight request settles.
+        episode.rearmOnRefusal = true
+        return
+      }
+      Object.assign(episode, {
+        rearmOnRefusal: false,
+        consumed: false,
+        urgent: false,
+        urgentRefused: false
+      })
+      index(pageId, episode)
+      schedule()
     },
     retired(pageId: string, guestId: number): void {
       const episode = pages.get(pageId)
       if (episode) {
         unindex(pageId)
         episode.consumed = true
+        episode.rearmOnRefusal = false
       }
       pending.set(guestId, { episode, retired: true })
       schedule()

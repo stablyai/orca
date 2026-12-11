@@ -22,17 +22,21 @@ import { structuredAgentRuntimeMetadata } from '../../agent-session/installation
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
+import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  isLocalBotHomeDirectory,
+  lookupFolderWorkspace
+} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
-import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
-type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
-type CreateSupport = StructuredAgentCreateSupportReply & {
-  installation?: AgentCliInstallationProblem
-}
+type CreateSupportOptions = Pick<
+  Parameters<typeof structuredAgentCreateSupportAt>[0],
+  'requireInstalledChatProgram' | 'requireChatToolIdentity'
+>
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
@@ -43,14 +47,14 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']
   >
 
-  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does.
-   *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install. */
+  /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
     agent: StructuredAgentId,
     options?: CreateSupportOptions
-  ): Promise<CreateSupport> {
-    const at = { ...options, agent, runtime: this }
+  ): ReturnType<typeof structuredAgentCreateSupportAt> {
+    const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
+    const at = { ...options, agent, runtime: this, accountHome }
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
@@ -110,9 +114,16 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
+    const botFolderId = folderIdOfSelector(input.worktree)
+    const botFolder = botFolderId
+      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
+      : undefined
+    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : undefined
+      : isLocalBotHomeDirectory(botHomeFolder)
+        ? botHomeFolder
+        : undefined
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -126,11 +137,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
           this.structuredAgentAccountHomeResolver(
             input.agent,
             input.worktree,
-            input.deferAccountPreparation
-              ? input.agent === 'claude'
-                ? 'identity'
-                : 'catalog'
-              : 'launch',
+            'launch',
             hostLaunchDirectory
           )
         )
@@ -156,10 +163,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
       | null
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const { assertActive } = input
-    assertActive?.()
     const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
-    assertActive?.()
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
     // importer adopts.
     const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
@@ -169,8 +173,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ...(support.installation ? { agentInstallation: support.installation } : {})
       })
     }
-    await this.accounts.prepareHostAgentLaunch(input.agent, assertActive)
-    assertActive?.()
+    await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
     const options = structuredLaunchSeedOptions(
@@ -181,7 +184,6 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       input.agent
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
-    assertActive?.()
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
@@ -205,7 +207,6 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
     const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
-    assertActive?.()
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport
@@ -306,7 +307,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
     // This startup's refused open is its answer; a later chat request retries the install.
     await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      Promise.resolve(startup?.opened).then(() => this.ensureStructuredAgentSessionHost())
+      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
+        this.ensureStructuredAgentSessionHost(request)
+      )
     )
     await this.refreshMobileSessionPtyRecords()
     await getStructuredAgentSessionHost()?.reconcileRestartLeases()

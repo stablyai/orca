@@ -12,17 +12,14 @@ type LaunchArgsResolver = (
 
 export async function pinnedAgentSessionLaunchEnv(
   resolver: LaunchEnvResolver | undefined,
-  params: AgentSessionAttachParams,
-  assertActive?: () => void
+  params: AgentSessionAttachParams
 ): Promise<{ launchEnv: Record<string, string> } | Record<string, never>> {
   if (!resolver) {
     return {}
   }
-  const launchEnv = await resolver(params.provider)
-  assertActive?.()
   return {
     launchEnv: {
-      ...launchEnv,
+      ...(await resolver(params.provider)),
       ...(isLegacyAgentSessionAccountHome(params.accountHome)
         ? { [params.accountHome.variable]: params.accountHome.path }
         : {})
@@ -32,10 +29,8 @@ export async function pinnedAgentSessionLaunchEnv(
 
 export async function pinnedAgentSessionLaunchArgs(
   resolver: LaunchArgsResolver | undefined,
-  params: AgentSessionAttachParams,
-  assertActive?: () => void
+  params: AgentSessionAttachParams
 ): Promise<{ launchArgs: string[] } | Record<string, never>> {
   const launchArgs = params.launchArgs ?? (await resolver?.(params.provider))
-  assertActive?.()
   return launchArgs ? { launchArgs: [...launchArgs] } : {}
 }

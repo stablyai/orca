@@ -7,6 +7,11 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
+import { AppState } from 'react-native'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import {
   botItemStaleDays,
   botItemsClosedInTimeOrder,
@@ -125,18 +130,22 @@ function MemberItemsReader({
 
 export function useMobileBotGroupItems({
   visible,
+  online = true,
   client,
   hostKey,
+  executionHost,
   groupId,
   bots,
-  reads,
+  reads: incomingReads,
   memberIds,
   now
 }: {
   visible: boolean
+  online?: boolean
   client: RpcClient | null
   /** The phone's key for the group's host (`hostBotsKey`). */
   hostKey: string
+  executionHost?: ExecutionHostId
   groupId: string
   bots: readonly PhoneBot[]
   reads: BotGroupItemReads
@@ -144,6 +153,8 @@ export function useMobileBotGroupItems({
   memberIds: RefObject<readonly string[]>
   now: number
 }) {
+  const settledRef = useRef(true)
+  const reads = useRelayedGroupItemReads(incomingReads, visible, online, executionHost, settledRef)
   // The whole group, with its original room's members: a thread's room read lists the thread's.
   const [group, setGroup] = useState<BotGroup | null>(null)
   const [groupError, setGroupError] = useState<string | null>(null)
@@ -296,6 +307,9 @@ export function useMobileBotGroupItems({
     shownBots.every(
       (bot) => memberTrees.current.get(bot.id)?.currentReads === memberAskReads(reads, bot.id)
     )
+  useEffect(() => {
+    settledRef.current = allRead && fresh
+  }, [allRead, fresh])
   const filterOn = botIds !== null || needsYouOnly
   const clearFilter = () => {
     setBotIds(null)
@@ -333,6 +347,7 @@ export function useMobileBotGroupItems({
   ))
   return {
     group,
+    reads,
     members,
     botIds,
     setBotIds,
@@ -355,6 +370,36 @@ export function useMobileBotGroupItems({
     openCount,
     readers
   }
+}
+
+/** Adds a bounded foreground poll to group item reads only while a relayed server's drawer is open and settled. */
+export function useRelayedGroupItemReads(
+  reads: BotGroupItemReads,
+  visible: boolean,
+  online: boolean,
+  executionHost: ExecutionHostId | undefined,
+  settledRef: RefObject<boolean>
+): BotGroupItemReads {
+  const [tick, setTick] = useState(0)
+  const relayed = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
+  useEffect(() => {
+    if (!visible || !online || !relayed) {
+      return
+    }
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && settledRef.current) {
+        setTick((count) => count + 1)
+      }
+    }, 10_000)
+    return () => clearInterval(timer)
+  }, [visible, online, relayed, settledRef])
+  return useMemo(
+    () =>
+      tick === 0
+        ? reads
+        : { ...reads, all: reads.all + tick, asks: { ...reads.asks, all: reads.asks.all + tick } },
+    [reads, tick]
+  )
 }
 
 export type MobileBotGroupItemsRead = ReturnType<typeof useMobileBotGroupItems>

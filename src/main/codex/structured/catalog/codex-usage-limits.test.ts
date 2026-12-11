@@ -49,6 +49,37 @@ it("keeps the report's reset over the text's", () => {
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', limits)).toBe(reported)
 })
 
+it('skips a spent window that already reset', () => {
+  const weekly = new Date(2026, 10, 25, 9, 0).getTime()
+  const limitAfter = (sessionResetsAt: number, weeklyPercent: number) => {
+    const limits = new CodexUsageLimits(() => NOW, false)
+    limits.observe('notification:account/rateLimits/updated', {
+      rateLimits: {
+        limitId: 'codex',
+        primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: sessionResetsAt / 1000 },
+        secondary: {
+          usedPercent: weeklyPercent,
+          windowDurationMins: 10080,
+          resetsAt: weekly / 1000
+        }
+      }
+    })
+    const fact = readAgentSessionFailureFact(
+      limits.failure({
+        error: { message: 'You’ve hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' }
+      })
+    )
+    return fact?.kind === 'usageLimitReached' ? fact.usageLimit : 'not a usage limit'
+  }
+  const earlierToday = new Date(2026, 10, 22, 12, 0).getTime()
+  const laterToday = new Date(2026, 10, 22, 16, 0).getTime()
+  const momentsAgo = NOW - 2 * 60_000
+  expect(limitAfter(earlierToday, 95)).toEqual({ window: 'weekly', resetsAt: weekly })
+  expect(limitAfter(earlierToday, 40)).toBeUndefined()
+  expect(limitAfter(laterToday, 95)).toEqual({ window: 'session', resetsAt: laterToday })
+  expect(limitAfter(momentsAgo, 95)).toEqual({ window: 'weekly', resetsAt: weekly })
+})
+
 it("ignores the text's time when Codex runs elsewhere (WSL, SSH, a remote host)", () => {
   const elsewhere = new CodexUsageLimits(() => NOW, false)
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', elsewhere)).toBeUndefined()

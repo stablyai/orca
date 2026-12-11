@@ -3,6 +3,7 @@ import { loadElectronAutoUpdater, type ElectronAutoUpdater } from '../electron-u
 import { statusesEqual } from '../releases/updater-fallback'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
@@ -42,9 +43,47 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       clearTimeout(this.autoUpdateCheckTimer)
       this.autoUpdateCheckTimer = null
     }
-    if (this.nudgeCheckTimer) {
-      clearTimeout(this.nudgeCheckTimer)
-      this.nudgeCheckTimer = null
+  }
+
+  protected cancelInFlightBackgroundUpdateCheck(options?: {
+    includeUserInitiated?: boolean
+  }): void {
+    // Local and pinned jumps settle through their own handlers, which also restore the release feed.
+    if (
+      this.activeUpdateSource !== 'release' ||
+      this.isPinnedBuildActive ||
+      this.localBuildSelectionInProgress ||
+      this.pinnedBuildSelectionInProgress
+    ) {
+      return
+    }
+    const includeUserInitiated = options?.includeUserInitiated === true
+    // The checking status keeps a manual check's ownership after its result event clears userInitiatedCheck.
+    const isUserInitiated =
+      this.userInitiatedCheck ||
+      this.backgroundCheckPromotedToUserInitiated ||
+      (this.currentStatus.state === 'checking' && this.currentStatus.userInitiated === true)
+    if (isUserInitiated && !includeUserInitiated) {
+      return
+    }
+    if (
+      this.activeUpdateCheckAttemptId === null &&
+      !this.backgroundCheckLaunchPending &&
+      this.currentStatus.state !== 'checking'
+    ) {
+      return
+    }
+    this.finishActiveUpdateCheckAttempt()
+    this.backgroundCheckLaunchPending = false
+    this.backgroundCheckPromotedToUserInitiated = false
+    if (this.awaitingNudgeCheckOutcome) {
+      this.deferPendingUpdateNudgeUntilRetry()
+    }
+    if (includeUserInitiated) {
+      this.userInitiatedCheck = false
+    }
+    if (this.currentStatus.state === 'checking') {
+      this.sendStatus({ state: 'idle' })
     }
   }
   protected getAutoUpdater(): ElectronAutoUpdater {
@@ -81,15 +120,19 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     }
   }
 
-  protected sendLocalBuildErrorAndRestore(message: string, userInitiated?: boolean): void {
+  protected sendLocalBuildErrorAndRestore(
+    failure: string | UpdaterCodedMessage,
+    userInitiated?: boolean
+  ): void {
+    const coded = typeof failure === 'string' ? { message: failure } : failure
     this.clearAvailableUpdateContext()
     if (
       this.currentStatus.state !== 'error' ||
-      this.currentStatus.message !== message ||
+      this.currentStatus.message !== coded.message ||
       this.currentStatus.userInitiated !== userInitiated ||
       this.currentStatus.source !== 'local'
     ) {
-      this.sendStatus({ state: 'error', message, userInitiated, source: 'local' })
+      this.sendStatus({ state: 'error', ...coded, userInitiated, source: 'local' })
     }
     this.restoreReleaseUpdateSource()
   }

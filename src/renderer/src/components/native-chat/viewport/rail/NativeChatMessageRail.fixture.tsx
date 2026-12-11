@@ -75,7 +75,15 @@ async function filterFor(frame: HTMLElement, query: string): Promise<void> {
   await pause(150)
 }
 
-function Chat({ count, height = 640 }: { count: number; height?: number }): React.JSX.Element {
+function Chat({
+  count,
+  height = 640,
+  composer = false
+}: {
+  count: number
+  height?: number
+  composer?: boolean
+}): React.JSX.Element {
   return (
     <div className="flex flex-col" style={{ height }}>
       <NativeChatMessageList
@@ -83,6 +91,11 @@ function Chat({ count, height = 640 }: { count: number; height?: number }): Reac
         isWorking={false}
         expandSignal={false}
       />
+      {composer ? (
+        <div className="relative h-24 shrink-0 border-t border-border bg-background p-3 text-sm text-muted-foreground">
+          Ask anything
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -135,5 +148,21 @@ export const shortChatPreview = defineFixture({
 export const narrowPaneListOpen = defineFixture({
   width: 580,
   render: () => <Chat count={180} height={420} />,
+  interact: hoverRail
+})
+
+// A 140px list above the composer: the rail must stay inside the list.
+export const shortPaneLongChat = defineFixture({
+  width: 760,
+  render: () => <Chat count={64} height={236} composer />,
+  interact: async () => {
+    await pause(300)
+  }
+})
+
+// More prompts than the short pane has ticks for: hovering lists them all.
+export const shortPaneListOpen = defineFixture({
+  width: 760,
+  render: () => <Chat count={12} height={236} composer />,
   interact: hoverRail
 })

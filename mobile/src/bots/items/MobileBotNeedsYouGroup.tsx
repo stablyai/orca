@@ -29,6 +29,7 @@ import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
 
 export type { PhoneAskOwner }
@@ -82,7 +83,7 @@ function AccessAskRow({
   )
 }
 
-/** A paired server's agent waiting to message the bot: a tap opens the Home chat, where its card
+/** A paired server's agents waiting on the owner: a tap opens the Home chat, where its prompt
  *  waits, as the desktop's Open does. */
 function PairedAskRow({
   ask,
@@ -101,16 +102,12 @@ function PairedAskRow({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const name = card.botName ?? botName
-  const title = t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
-    from: ask.title,
-    name
-  })
+  const { title, subtitle } = pairedServerAskRowText(card, ask.title, botName, t)
   return (
     <ListRow
       title={title}
       emphasis="content"
-      subtitle={[card.serverName, card.subject].filter(Boolean).join(' · ')}
+      subtitle={subtitle}
       subtitleLines={1}
       leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
       accessory={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}

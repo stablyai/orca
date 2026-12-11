@@ -114,7 +114,7 @@ function BotItemCommentField({
   const ime = useImeEnterGestureOwnership()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
-  const { notices, setNotice } = useNativeChatComposerNotice()
+  const { notices, setNotice } = useNativeChatComposerNotice(undefined, null, scopeKey, draft)
   const box = useRef<HTMLDivElement | null>(null)
   const input = useRef<NativeChatComposerInput | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)

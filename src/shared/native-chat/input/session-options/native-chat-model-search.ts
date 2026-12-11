@@ -9,7 +9,7 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(BETWEEN_DIGITS, '$1\u0001').replace(SEPARATORS, '')
 }
 
-/** A model's id and the fields its row shows, as one searchable string. */
+/** A model's id, label and description as one searchable string. */
 export function nativeChatModelSearchText(fields: readonly string[]): string {
   // Why: NUL between fields, so a term never matches across two of them.
   return normalize(fields.join('\u0000'))
@@ -27,18 +27,17 @@ export function nativeChatModelSearchMatcher(query: string): ((text: string) => 
 
 const indexes = new WeakMap<readonly SessionOptionSelectChoice[], ReadonlyMap<string, string>>()
 
-/** Each choice's search text by value: built on the first search of a list, then reused until the list changes.
- *  `shown` is the text the row displays, so a search never matches words the row hides. */
+/** Each choice's search text by value: built on the first search of a list, then reused until the list changes. */
 export function nativeChatModelSearchIndex(
   choices: readonly SessionOptionSelectChoice[],
-  shown: (choice: SessionOptionSelectChoice) => readonly string[]
+  label: (choice: SessionOptionSelectChoice) => string
 ): ReadonlyMap<string, string> {
   let index = indexes.get(choices)
   if (!index) {
     index = new Map(
       choices.map((choice) => [
         choice.value,
-        nativeChatModelSearchText([choice.value, ...shown(choice)])
+        nativeChatModelSearchText([choice.value, label(choice), choice.description ?? ''])
       ])
     )
     indexes.set(choices, index)

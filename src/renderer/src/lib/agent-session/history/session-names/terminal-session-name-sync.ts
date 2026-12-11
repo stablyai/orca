@@ -2,6 +2,7 @@ import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-v
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { createAgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
   ownerInputsChanged,
@@ -9,6 +10,7 @@ import {
 } from '../title-sync/ai-vault-tab-title-sync-inputs'
 import { reconcileTerminalSessionNames } from './terminal-session-name-pass'
 import { terminalTabNameUnsettled } from './terminal-session-name-recording'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type SyncDependencies = {
   getState: () => AppState
@@ -66,7 +68,8 @@ export function unsettledTerminalTabsClosed(current: AppState, previous: AppStat
   if (changes?.kind === 'addressed') {
     for (const worktreeId of changes.workspaceIds) {
       const prevTabs = previous.tabsByWorktree[worktreeId]
-      if (!prevTabs) {
+      // A viewed teammate's tabs are theirs: this window settles none of their names.
+      if (!prevTabs || isPersonWorkspaceKey(worktreeId)) {
         continue
       }
       for (const tab of prevTabs) {
@@ -81,7 +84,7 @@ export function unsettledTerminalTabsClosed(current: AppState, previous: AppStat
     }
     return unsettled
   }
-  for (const [worktreeId, tabs] of Object.entries(previous.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(previous.tabsByWorktree)) {
     for (const tab of tabs) {
       if (
         getTerminalTabOwnerWorktreeId(current.tabsByWorktree, tab.id) === null &&

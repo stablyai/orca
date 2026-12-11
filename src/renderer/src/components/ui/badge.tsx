@@ -16,6 +16,13 @@ const badgeVariants = cva(
           'bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90',
         outline:
           'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Compact outlined metadata tag (11px), e.g. Modified status in shortcut rows. */
+        compactOutline:
+          'border-border text-2xs text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Compact muted outlined tag (11px), e.g. Disabled status in shortcut rows. */
+        compactMuted: 'border-border text-2xs text-muted-foreground',
+        /** Compact subtle-bordered muted tag (11px), e.g. terminal routing hints in shortcut rows. */
+        compactSubtle: 'border-border/70 text-2xs text-muted-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */
@@ -38,6 +45,8 @@ const badgeVariants = cva(
         /** A caution next to a name, such as a community plugin asking for trust. */
         warning:
           'border-status-warning-border bg-status-warning-background text-status-warning-text',
+        /** An approved or ready status next to a name, pairing with `warning`. */
+        success: 'border-status-success-border bg-status-success-background text-status-success',
         /** A skill, file or bot sitting inline in the chat message box, ringed while selected. */
         promptPill:
           'max-w-full border-border bg-secondary px-1.5 py-0 align-baseline text-muted-foreground data-[selected=true]:ring-1 data-[selected=true]:ring-ring data-[muted=true]:border-dashed data-[muted=true]:opacity-70',

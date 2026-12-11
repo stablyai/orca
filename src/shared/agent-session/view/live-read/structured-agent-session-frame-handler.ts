@@ -31,7 +31,6 @@ export function createStructuredAgentSessionFrameHandler(
     sessionId: string
     applyEvent: (event: AgentSessionSubscribeEvent, options?: { opensSubscription: true }) => void
     onHistoryReadInvalidated: () => void
-    onProviderReceived?: (clientMessageId: string) => void
     credit?: StructuredAgentSessionLiveReadCredit
   },
   frame: StructuredAgentSessionFrameState,
@@ -66,11 +65,6 @@ export function createStructuredAgentSessionFrameHandler(
       !isCurrentOpenGeneration(eventOpenGeneration) ||
       eventOpenGeneration === frame.replacedOpenGeneration
     ) {
-      return
-    }
-    // A receipt frame carries nothing else, so it never reaches appends, coalescing or state.
-    if (received.type === 'batch' && received.providerReceived !== undefined) {
-      args.onProviderReceived?.(received.providerReceived)
       return
     }
     const { readTextAppends } = frame

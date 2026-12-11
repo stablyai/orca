@@ -7,13 +7,16 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
-/** CSP fences fetch/XHR; document-start script blocks unobservable WebSocket handshakes and
+/** CSP fences fetch/XHR; document-start script blocks unobservable WebSocket, WebRTC and
  * service workers whose native switch is process-global. Keep iOS in sync; both non-configurable
  * and non-writable are needed to prevent page replacement. */
 internal val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER = """
   (function(){
   var deny=function(){throw new TypeError('Network access is disabled')};
   try{Object.defineProperty(globalThis,'WebSocket',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'RTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'webkitRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'mozRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
   try{Object.defineProperty(Navigator.prototype,'serviceWorker',{get:function(){return undefined},configurable:false})}catch(_){}
   try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:false,writable:false})}catch(_){}
   })();
@@ -67,17 +70,16 @@ internal fun withMobileWebShellNetworkApiBlockerScript(document: ByteArray): Byt
   return (html.substring(0, insertAt) + tag + html.substring(insertAt)).toByteArray(Charsets.UTF_8)
 }
 
-/** Requires DOCUMENT_START_SCRIPT; stable WebView has it from Chromium 101. */
-internal fun installMobileWebShellNetworkApiBlocker(
-  webView: WebView,
-  allowedOrigin: String
-): ScriptHandler? {
+/** Requires DOCUMENT_START_SCRIPT; stable WebView has it from Chromium 101.
+ * Use "*" so opaque-origin sandboxed visual iframes and nested srcdoc/javascript: frames also get the blocker;
+ * this script only removes network APIs and exposes no bridge. */
+internal fun installMobileWebShellNetworkApiBlocker(webView: WebView): ScriptHandler? {
   if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return null
   return runCatching {
     WebViewCompat.addDocumentStartJavaScript(
       webView,
       MOBILE_WEB_SHELL_NETWORK_API_BLOCKER,
-      setOf(allowedOrigin)
+      setOf("*")
     )
   }.getOrNull()
 }

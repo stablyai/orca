@@ -38,4 +38,59 @@ describe('a launch bound to this run of Orca', () => {
     expect(botShadowed.relayed).toBe(false)
     expect(SessionMcpTools.none.appBound).toBe(false)
   })
+
+  it('routes all Antigravity HTTP and shared servers through the relay with array-items normalization only', async () => {
+    const publicHttp: BotToolServer = {
+      name: 'docs',
+      url: 'https://docs.example/mcp',
+      transport: 'http'
+    }
+    const sharedCmd: BotToolServer = {
+      name: 'git',
+      command: 'git-mcp',
+      args: []
+    }
+    const host = {
+      folder: '/tmp/host-list',
+      servers: [calendar, publicHttp, sharedCmd],
+      sharedProcesses: new Map([['git', 'shared-git-id']])
+    }
+
+    const agy = await SessionMcpTools.for(relay, { bot: null, agent: 'antigravity' }, { host })
+    expect(agy.relayed).toBe(true)
+    expect(agy.servers).toEqual([
+      {
+        name: 'calendar',
+        url: 'http://127.0.0.1:1/mcp-servers/calendar-credential/mcp?normalize=array-items',
+        transport: 'http',
+        headers: { authorization: 'Bearer token' }
+      },
+      // Remote HTTP servers without an Orca credential stay direct so agent-managed sign-in works.
+      publicHttp,
+      {
+        name: 'git',
+        url: 'http://127.0.0.1:1/mcp-processes/shared-git-id/mcp?normalize=array-items',
+        transport: 'http',
+        headers: { authorization: 'Bearer token' }
+      }
+    ])
+
+    // Other agents keep direct public HTTP URLs and omit ?normalize=array-items.
+    const claude = await SessionMcpTools.for(relay, { bot: null, agent: 'claude' }, { host })
+    expect(claude.servers).toEqual([
+      {
+        name: 'calendar',
+        url: 'http://127.0.0.1:1/mcp-servers/calendar-credential/mcp',
+        transport: 'http',
+        headers: { authorization: 'Bearer ${ORCA_MCP_TOKEN}' }
+      },
+      publicHttp,
+      {
+        name: 'git',
+        url: 'http://127.0.0.1:1/mcp-processes/shared-git-id/mcp',
+        transport: 'http',
+        headers: { authorization: 'Bearer ${ORCA_MCP_TOKEN}' }
+      }
+    ])
+  })
 })

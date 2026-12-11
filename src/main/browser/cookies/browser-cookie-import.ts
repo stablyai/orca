@@ -10,6 +10,9 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (options.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   if (browser.family === 'firefox') {
     return importCookiesFromFirefox(browser, targetPartition, options)
   }

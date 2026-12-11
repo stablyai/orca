@@ -25,7 +25,7 @@ const choiceSchema = lazyZodSchema(() =>
 )
 const propertySchema = lazyZodSchema(() =>
   z.looseObject({
-    type: z.enum(['string', 'boolean', 'array']),
+    type: z.enum(['string', 'boolean', 'array', 'number', 'integer']),
     title: z.string().optional(),
     description: z.string().optional(),
     format: z.string().optional(),
@@ -91,6 +91,40 @@ function fieldChoices(
   return choices
 }
 
+function isNumberField(property: Property): boolean {
+  return property.type === 'number' || property.type === 'integer'
+}
+
+function fitsNumberField(property: Property, value: number): boolean {
+  return property.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value)
+}
+
+// A number field sends its text as a number when it reads as one, otherwise as typed.
+function textFieldValue(property: Property, text: string): number | string {
+  if (!isNumberField(property)) {
+    return text
+  }
+  const value = Number(text)
+  return fitsNumberField(property, value) ? value : text
+}
+
+// A boolean default names its Yes/No choice and an array default every choice it lists.
+function defaultChoiceValues(property: Property): Set<unknown> {
+  return new Set(
+    [property.default].flat().map((value) => (typeof value === 'boolean' ? String(value) : value))
+  )
+}
+
+function defaultText(property: Property): { multiline?: true; initialValue?: string } {
+  const value = property.default
+  if (typeof value === 'string') {
+    return { multiline: true, initialValue: value }
+  }
+  return isNumberField(property) && typeof value === 'number' && fitsNumberField(property, value)
+    ? { initialValue: String(value) }
+    : {}
+}
+
 function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefined {
   if (property.type === 'boolean') {
     return undefined
@@ -99,7 +133,8 @@ function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefi
 }
 
 /** Keeps form field identity while presenting choices and text on the existing question card.
- *  With `writeIns`, a choice field also takes typed text as its value (added to an array's). */
+ *  With `writeIns`, a choice field without a text companion also takes typed text as its value
+ *  (added to an array's). */
 export function acpFormElicitationPresentation(
   params: unknown,
   { writeIns = false }: { writeIns?: boolean } = {}
@@ -154,8 +189,10 @@ export function acpFormElicitationPresentation(
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
-    const writeIn = writeIns && property.type !== 'boolean'
+    // A text companion already carries typed text, which the choice field's schema would reject.
+    const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
+    const defaults = defaultChoiceValues(property)
     const ownText = [property.title, property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
     const shared = message && (index === 0 || ownText.length === 0) ? [message] : []
@@ -166,7 +203,7 @@ export function acpFormElicitationPresentation(
       multiSelect: property.type === 'array',
       options: (choices ?? []).map((choice, choiceIndex) => ({
         id: `o${choiceIndex + 1}`,
-        label: choice.value === property.default ? `${choice.label} (Recommended)` : choice.label,
+        label: defaults.has(choice.value) ? `${choice.label} (Recommended)` : choice.label,
         ...(choice.description ? { description: choice.description } : {})
       })),
       ...(!choices || otherKey || writeIn ? { freeTextQuestionId: id } : {}),
@@ -175,11 +212,14 @@ export function acpFormElicitationPresentation(
       ...(!choices
         ? {
             freeTextInput: {
-              ...(required.has(key) && (property.minLength ?? 0) >= 1 ? {} : { allowEmpty: true }),
-              ...(typeof property.default === 'string'
-                ? { multiline: true, initialValue: property.default }
-                : {}),
-              ...(property.description ? { placeholder: property.description } : {})
+              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
+                ? {}
+                : { allowEmpty: true }),
+              ...defaultText(property),
+              ...(property.description ? { placeholder: property.description } : {}),
+              ...(isNumberField(property) || property.format !== undefined
+                ? { typedValue: true as const }
+                : {})
             }
           }
         : {})
@@ -211,7 +251,7 @@ export function acpFormElicitationPresentation(
       if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
         throw new AcpRpcError(-32602, 'Question answer does not match the offered questions')
       }
-      const content: Record<string, string | boolean | string[]> = {}
+      const content: Record<string, string | number | boolean | string[]> = {}
       for (const { key, otherKey, choices, writeIn, question } of fields) {
         const answer = answers.find((entry) => entry.questionId === question.id)!
         // Validation admits a skip only for an optional field, which the form content leaves out.
@@ -219,7 +259,7 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          content[key] = answer.other ?? ''
+          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
           continue
         }
         const values = answer.optionIds.map(

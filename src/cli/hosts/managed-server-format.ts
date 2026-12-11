@@ -1,4 +1,5 @@
 import type { OrcadManagedRuntimeStatus } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { countOrcadTerminals } from '../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 function count(value: number | null): string {
   return value === null ? 'unverifiable' : String(value)
@@ -8,7 +9,7 @@ export function formatManagedServerStatus(status: OrcadManagedRuntimeStatus): st
   const lines = [
     `Active version: ${status.activeVersion ?? 'none'}${status.activeAppVersion ? ` (Orca ${status.activeAppVersion})` : ''}`,
     `Previous version: ${status.previousVersion ?? 'none'}${status.rollbackAvailable ? ' (rollback available)' : ''}`,
-    `Live terminals: ${count(status.terminals.liveSessions)}`
+    `Live terminals: ${count(countOrcadTerminals(status.terminals))}`
   ]
   if (status.recovery) {
     lines.push(

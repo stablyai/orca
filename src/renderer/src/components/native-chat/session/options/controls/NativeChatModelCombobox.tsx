@@ -1,11 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,16 +12,19 @@ import type {
   SessionOptionSelectChoice
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
-import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
+import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
+import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
 
 type NativeChatModelComboboxProps = {
@@ -56,6 +57,7 @@ export function NativeChatModelCombobox({
   const searchLabel =
     placeholder ?? t('components.native-chat.composer.searchModels', 'Search models…')
   const search = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
     choices.some((choice) => choice.value === currentValue && choice.legacy)
@@ -64,14 +66,8 @@ export function NativeChatModelCombobox({
   // A query of only "/" or "-" filters nothing, so it browses rather than revealing search-only rows.
   const searching = matcher !== null
   // Built on a list's first search and reused after; cmdk asks for every row on every keystroke.
-  const nameOf = (choice: SessionOptionSelectChoice) => nativeChatSessionChoiceLabel(choice, say)
-  // A search can list every choice, so rows that share a name are told apart across the whole list.
-  const searchDetails = searching ? nativeChatModelDuplicateNameDetails(choices, nameOf) : null
-  const searchTexts = searchDetails
-    ? nativeChatModelSearchIndex(choices, (choice) => [
-        nameOf(choice),
-        searchDetails.get(choice.value) ?? ''
-      ])
+  const searchTexts = searching
+    ? nativeChatModelSearchIndex(choices, (choice) => nativeChatSessionChoiceLabel(choice, say))
     : null
   // Why not cmdk's scorer: it matches scattered letters and reorders the host's list.
   const modelChoiceFilter = (value: string, search: string, keywords?: string[]): number => {
@@ -82,114 +78,110 @@ export function NativeChatModelCombobox({
     const text = searchTexts?.get(value) ?? nativeChatModelSearchText([value, ...(keywords ?? [])])
     return matches(text) ? 1 : 0
   }
-  // Membership ignores the selection, so picking a model never moves rows in the open list.
-  const folded = (choice: SessionOptionSelectChoice) => !searching && Boolean(choice.legacy)
-  // The current value stays listed even while a pending pick still carries its hidden flag.
-  const listed = choices.filter(
-    (choice) => searching || !choice.hidden || choice.value === currentValue
-  )
-  const legacyChoices = listed.filter(folded)
-  // Why: identical names (one model from two OMP providers) would hide which provider a pick uses.
-  const details =
-    searchDetails ??
-    nativeChatModelDuplicateNameDetails(
-      listed.filter((choice) => !folded(choice) || legacyExpanded),
-      nameOf
-    )
+  const sections = modelPickerSections({
+    models: choices,
+    current: currentValue,
+    query: searching ? query : '',
+    expanded: legacyExpanded
+  })
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
+  const duplicateDetails = nativeChatModelDuplicateNameDetails(
+    [...sections.rows, ...(sections.legacy?.rows ?? [])],
+    (choice) => nativeChatSessionChoiceLabel(choice, say)
+  )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
-    const label = nameOf(choice)
-    const detail = details.get(choice.value)
+    const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
-        keywords={detail ? [label, detail] : [label]}
-        selection="palette"
+        label={label}
+        detail={duplicateDetails.get(choice.value)}
+        legacy={Boolean(searching && choice.legacy)}
+        current={current}
         disabled={readOnly}
-        aria-current={current || undefined}
         onSelect={() => {
           if (!current) {
             onSelect(choice.value)
           }
         }}
-      >
-        <span
-          className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5"
-          title={detail ? `${label} ${detail}` : undefined}
-        >
-          <span className="min-w-0 truncate">{label}</span>
-          {/* The name gives way first, so long shared names keep their providers apart. */}
-          {detail ? (
-            <span className="min-w-0 shrink-[0.2] truncate text-xs text-muted-foreground">
-              {' '}
-              {detail}
-            </span>
-          ) : null}
-        </span>
-        {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
-        <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
+  const start =
+    currentValue !== undefined &&
+    (sections.rows.some((choice) => choice.value === currentValue) ||
+      sections.legacy?.rows.some((choice) => choice.value === currentValue))
+      ? currentValue
+      : undefined
+  const highlight = useSetupModelHighlight(list, start, searching ? query : '', choices.length)
   return (
-    <Command
-      surface="inline"
-      density="menu"
-      label={searchLabel}
-      filter={modelChoiceFilter}
-      defaultValue={currentValue}
-    >
-      <CommandInput ref={search} placeholder={searchLabel} value={query} onValueChange={setQuery} />
-      {readOnly && readOnlyReason ? (
-        <div className="px-3 py-1.5 text-xs text-muted-foreground">{readOnlyReason}</div>
-      ) : null}
-      <CommandList
-        animateHeight
-        className="max-h-[min(233px,60vh)] h-[min(var(--cmdk-list-height),233px,60vh)]"
-        // cmdk rows override inherited aria-disabled, so announce pending writes on the list too.
-        aria-busy={busy}
-        // Keep focus in search; model changes can remove or disable the clicked option.
-        onMouseDown={(event) => {
-          event.preventDefault()
-          search.current?.focus()
-        }}
+    <div className="contents" onKeyDown={highlight.endKey}>
+      <Command
+        ref={list}
+        surface="inline"
+        density="model"
+        // The agent picker's flat surface, so this list matches every other agent's.
+        data-agent-launch-setup=""
+        label={searchLabel}
+        filter={modelChoiceFilter}
+        {...highlight.command}
+        onKeyDown={highlight.onKeyDown}
       >
-        <CommandEmpty>
-          {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
-        </CommandEmpty>
-        <NativeChatSessionOptionWriteGroup busy={busy}>
-          <CommandGroup>
-            {/* One keyed array, so a row moving between sections keeps its highlight. */}
-            {[
-              ...(cliUpdate
-                ? needsUpdate.map((model) => (
-                    <NativeChatModelNeedsCliUpdateRow
-                      key={`cli-update:${model.id}`}
-                      model={model}
-                      update={cliUpdate}
-                    />
-                  ))
-                : []),
-              ...listed.filter((choice) => !folded(choice)).map(renderChoice),
-              ...(legacyExpanded ? legacyChoices.map(renderChoice) : []),
-              <AgentPickerLegacyModelsToggle
-                key="legacy-toggle"
-                total={legacyChoices.length}
-                expanded={legacyExpanded}
-                selection="palette"
-                onToggle={toggleLegacy}
-              />
-            ]}
-          </CommandGroup>
-        </NativeChatSessionOptionWriteGroup>
-      </CommandList>
-    </Command>
+        <CommandInput
+          ref={search}
+          placeholder={searchLabel}
+          value={query}
+          onValueChange={setQuery}
+        />
+        {readOnly && readOnlyReason ? (
+          <div className="px-3 py-1.5 text-xs text-muted-foreground">{readOnlyReason}</div>
+        ) : null}
+        <CommandList
+          animateHeight
+          className="max-h-[min(233px,60vh)] h-[min(var(--cmdk-list-height),233px,60vh)]"
+          // cmdk rows override inherited aria-disabled, so announce pending writes on the list too.
+          aria-busy={busy}
+          // Keep focus in search; model changes can remove or disable the clicked option.
+          onMouseDown={(event) => {
+            event.preventDefault()
+            search.current?.focus()
+          }}
+        >
+          <CommandEmpty>
+            {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
+          </CommandEmpty>
+          <NativeChatSessionOptionWriteGroup busy={busy}>
+            <CommandGroup>
+              {/* One keyed array, so a row moving between sections keeps its highlight. */}
+              {[
+                ...(cliUpdate
+                  ? needsUpdate.map((model) => (
+                      <NativeChatModelNeedsCliUpdateRow
+                        key={`cli-update:${model.id}`}
+                        model={model}
+                        update={cliUpdate}
+                      />
+                    ))
+                  : []),
+                ...sections.rows.map(renderChoice),
+                ...(sections.legacy?.rows ?? []).map(renderChoice),
+                <AgentPickerLegacyModelsToggle
+                  key="legacy-toggle"
+                  total={sections.legacy?.count ?? 0}
+                  expanded={legacyExpanded}
+                  selection="palette"
+                  onToggle={toggleLegacy}
+                />
+              ]}
+            </CommandGroup>
+          </NativeChatSessionOptionWriteGroup>
+        </CommandList>
+      </Command>
+    </div>
   )
 }

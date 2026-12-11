@@ -2,12 +2,12 @@
 // "Sign <server> in to Orca" per host: the host starts an approve-in-browser sign-in, this window
 // opens its page where that host's own pages open, and the host finishes on its own.
 import { useEffect, useSyncExternalStore } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  isOrcaAccountApprovalPrompt,
-  type OrcaAccountApprovalPrompt,
-  type OrcaAccountServerStatus,
-  type OrcaAccountSignInStatus
+import type {
+  OrcaAccountApprovalPrompt,
+  OrcaAccountServerStatus,
+  OrcaAccountSignInStatus
 } from '../../../shared/orca-account-server-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -16,7 +16,11 @@ import {
 import { useAppStore } from '@/store'
 import { botHostTarget, type BotRef } from './bot-hosts'
 import { recomputeOn } from './recompute-on'
-import { openBotHostPageOrSay } from './bot-host-page'
+import {
+  MAX_SIGN_IN_FOLLOW_MS,
+  resolveWaitingSignInPrompt,
+  waitBotHostSignInStep
+} from './bot-host-orca-account-browser'
 import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
@@ -32,15 +36,14 @@ type HostEntry = {
   status: OrcaAccountServerStatus | null
   // A read has finished, so a null status means unknown rather than not read yet.
   settled: boolean
-  reading: Promise<void> | null
+  reading: Promise<boolean> | null
   signIn: BotHostSignInView
   // The flow this window started; a newer start or a cancel replaces it.
   flowId: string | null
+  // Bumped on start/cancel so a start reply arriving after cancel is cancelled instead of followed.
+  startAttempt: number
 }
 
-// The wait answers when the flow changes; past this a paired call ends and the wait asks again.
-const WAIT_TIMEOUT_MS = 60_000
-const RETRY_MS = 2_000
 const IDLE: BotHostSignInView = { phase: 'idle' }
 
 const hosts = new Map<ExecutionHostId, HostEntry>()
@@ -51,7 +54,14 @@ let version = 0
 function entryOf(hostId: ExecutionHostId): HostEntry {
   let entry = hosts.get(hostId)
   if (!entry) {
-    entry = { status: null, settled: false, reading: null, signIn: IDLE, flowId: null }
+    entry = {
+      status: null,
+      settled: false,
+      reading: null,
+      signIn: IDLE,
+      flowId: null,
+      startAttempt: 0
+    }
     hosts.set(hostId, entry)
   }
   return entry
@@ -68,28 +78,45 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Reads the host's sign-in again; an older Orca without `orcaAccount.status` reads as unknown. */
-export function refreshBotHostOrcaAccount(hostId: ExecutionHostId): Promise<void> {
+export function refreshBotHostOrcaAccount(
+  hostId: ExecutionHostId,
+  { fresh = false, signal }: { fresh?: boolean; signal?: AbortSignal } = {}
+): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve()
+  }
   const entry = entryOf(hostId)
   if (entry.reading) {
-    return entry.reading
+    return entry.reading.then((completed) =>
+      fresh || !completed ? refreshBotHostOrcaAccount(hostId, { signal }) : undefined
+    )
   }
   // A read sent before the host came back answers for a host that may have changed: dropped.
   const generation = botHostGeneration(hostId)
   const current = (): boolean => botHostGeneration(hostId) === generation
-  const reading: Promise<void> = callRuntimeRpc<OrcaAccountServerStatus>(
+  const reading = callRuntimeRpc<OrcaAccountServerStatus>(
     botHostTarget(hostId),
-    'orcaAccount.status'
+    'orcaAccount.status',
+    undefined,
+    { admissionSignal: signal }
   )
     .then(
       (status) => {
         if (current()) {
           entry.status = status
+          entry.settled = true
         }
+        return true
       },
       () => {
+        if (signal?.aborted) {
+          return false
+        }
         if (current()) {
           entry.status = null
+          entry.settled = true
         }
+        return true
       }
     )
     .finally(() => {
@@ -97,13 +124,12 @@ export function refreshBotHostOrcaAccount(hostId: ExecutionHostId): Promise<void
         return
       }
       entry.reading = null
-      entry.settled = true
       notify()
     })
   entry.reading = reading
   // A view that must not act on the last read waits for this one.
   notify()
-  return entry.reading
+  return reading.then(() => undefined)
 }
 
 // Back from away: its last read is unproven until one sent since lands, and one still out is dropped.
@@ -117,15 +143,26 @@ onBotHostCameBack((hostId) => {
   notify()
 })
 
-/** The host's Orca sign-in, read when shown and again when its bots change (a sign-in change re-lists them). */
-export function useBotHostOrcaAccount(hostId: ExecutionHostId): OrcaAccountServerStatus | null {
-  const status = useSyncExternalStore(subscribe, () => hosts.get(hostId)?.status ?? null)
+const noSubscribe = (): (() => void) => () => {}
+
+/** The host's Orca sign-in, read when shown and again when its bots change (a sign-in change re-lists them).
+ *  `read` false: none is read or followed, and it is null. */
+export function useBotHostOrcaAccount(
+  hostId: ExecutionHostId,
+  read = true
+): OrcaAccountServerStatus | null {
+  const status = useSyncExternalStore(read ? subscribe : noSubscribe, () =>
+    read ? (hosts.get(hostId)?.status ?? null) : null
+  )
   useEffect(() => {
+    if (!read) {
+      return
+    }
     void refreshBotHostOrcaAccount(hostId)
     return onBotsChanged(() => void refreshBotHostOrcaAccount(hostId), hostId, {
       kinds: ['settings', 'bot']
     })
-  }, [hostId])
+  }, [hostId, read])
   return status
 }
 
@@ -143,10 +180,41 @@ export function useBotHostOrcaAccountSettled(hostId: ExecutionHostId): boolean {
 export function useBotHostOnOwnAccount(hostId: ExecutionHostId): boolean {
   const account = useBotHostOrcaAccount(hostId)
   const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
-  return (
-    hostId === LOCAL_EXECUTION_HOST_ID ||
-    (account?.state === 'signed-in' && !!account.email && account.email === ownEmail)
-  )
+  return hostId === LOCAL_EXECUTION_HOST_ID || isSameAccount(account, ownEmail)
+}
+
+function isSameAccount(account: OrcaAccountServerStatus | null, ownEmail: string | null): boolean {
+  return account?.state === 'signed-in' && !!account.email && account.email === ownEmail
+}
+
+/** The account both computers just reported. Older hosts do not report a user ID. */
+export async function readSharedBotHostAccount(
+  hostId: ExecutionHostId,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (signal?.aborted || hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()) {
+    return null
+  }
+  const generation = botHostGeneration(hostId)
+  const before = useAppStore.getState().orcaProfileAuthStatus
+  const own = await window.api.orcaProfiles?.authStatus().catch(() => null)
+  if (own?.state !== 'connected' || !own.cloud?.userId) {
+    return null
+  }
+  const userId = own.cloud.userId
+  await refreshBotHostOrcaAccount(hostId, { fresh: true, signal })
+  const after = useAppStore.getState().orcaProfileAuthStatus
+  const host = hosts.get(hostId)?.status
+  return !signal?.aborted &&
+    generation === botHostGeneration(hostId) &&
+    host?.state === 'signed-in' &&
+    host.userId === userId &&
+    (before === after ||
+      (after?.state === 'connected' &&
+        own.activeProfileId === after.activeProfileId &&
+        after.cloud?.userId === userId))
+    ? userId
+    : null
 }
 
 /** The last read of several hosts' sign-ins, in order; each host's own `useBotHostOrcaAccount` reads it. */
@@ -174,6 +242,7 @@ function setSignIn(hostId: ExecutionHostId, view: BotHostSignInView): void {
  */
 export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef): Promise<void> {
   const entry = entryOf(hostId)
+  const attempt = ++entry.startAttempt
   const switchAccount = entry.status?.state === 'signed-in'
   setSignIn(hostId, { phase: 'starting' })
   let flow: OrcaAccountSignInStatus
@@ -184,7 +253,17 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef):
       { approveInBrowser: true, switchAccount }
     )
   } catch (error) {
-    setSignIn(hostId, { phase: 'failed', error: messageOf(error) })
+    if (entry.startAttempt === attempt) {
+      setSignIn(hostId, { phase: 'failed', error: messageOf(error) })
+    }
+    return
+  }
+  if (entry.startAttempt !== attempt) {
+    if (entry.signIn.phase !== 'starting' && flow.flowId !== entry.flowId) {
+      void callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.signIn.cancel', {
+        flowId: flow.flowId
+      }).catch(() => undefined)
+    }
     return
   }
   entry.flowId = flow.flowId
@@ -198,9 +277,12 @@ async function follow(
   bot: BotRef | undefined
 ): Promise<void> {
   const entry = entryOf(hostId)
+  const deadlineMs = Date.now() + MAX_SIGN_IN_FOLLOW_MS
   let flow = from
   let opened = false
-  while (entry.flowId === flow.flowId) {
+  let lastPrompt: OrcaAccountApprovalPrompt | null = null
+  const isCurrent = (): boolean => entry.flowId === flow.flowId
+  while (isCurrent()) {
     if (flow.phase === 'signedIn') {
       entry.flowId = null
       setSignIn(hostId, IDLE)
@@ -216,37 +298,36 @@ async function follow(
       void refreshBotHostOrcaAccount(hostId)
       return
     }
-    if (flow.phase === 'waiting' && isOrcaAccountApprovalPrompt(flow.prompt)) {
-      if (!opened) {
-        opened = true
-        // Only the server's own session: this computer's browser has this computer's logins.
-        if (
-          openBotHostPageOrSay(hostId, flow.prompt.verificationUrl, { bot, local: 'system' }) ===
-          'unrouted'
-        ) {
-          cancelBotHostSignIn(hostId)
-          return
-        }
+    const action = resolveWaitingSignInPrompt(hostId, flow, bot, opened, lastPrompt)
+    if (action.kind === 'fail') {
+      cancelBotHostSignIn(hostId)
+      if (action.error) {
+        setSignIn(hostId, { phase: 'failed', error: action.error })
       }
-      setSignIn(hostId, { phase: 'waiting', prompt: flow.prompt })
+      return
     }
-    const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
-      botHostTarget(hostId),
-      'orcaAccount.signIn.wait',
-      { flowId: flow.flowId, afterRevision: flow.revision },
-      { timeoutMs: WAIT_TIMEOUT_MS }
-    ).catch(() => null)
-    if (next) {
-      flow = next
-    } else {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    if (action.kind === 'show') {
+      opened = true
+      lastPrompt = action.prompt
+      setSignIn(hostId, { phase: 'waiting', prompt: action.prompt })
     }
+    const step = await waitBotHostSignInStep(hostId, flow, isCurrent, deadlineMs)
+    if (step.ok === 'stopped') {
+      return
+    }
+    if (step.ok === 'expired' || !step.ok) {
+      entry.flowId = null
+      setSignIn(hostId, step.ok === 'expired' ? IDLE : { phase: 'failed', error: step.error })
+      return
+    }
+    flow = step.flow
   }
 }
 
 /** Stops waiting here and ends the host's flow; the browser page is left as is. */
 export function cancelBotHostSignIn(hostId: ExecutionHostId): void {
   const entry = entryOf(hostId)
+  entry.startAttempt += 1
   const { flowId } = entry
   entry.flowId = null
   setSignIn(hostId, IDLE)

@@ -4,8 +4,10 @@ import { spawnManagedProviderProcess } from '../../provider-process/managed-prov
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import { buildCodexAppServerExitError } from './codex-app-server-exit-error'
-import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import {
+  buildCodexAppServerExitError,
+  codexAppServerExitFacts
+} from './codex-app-server-exit-error'
 import { afterProviderOutputDrains } from '../../provider-process/provider-exit-output-drain'
 import { initializeCodexAppServerConnection } from './codex-app-server-handshake'
 import { CodexAppServerHandshakeExitUnprovenError } from './codex-app-server-handshake-exit-proof'
@@ -17,9 +19,14 @@ import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import {
+  directProviderSpawnAdmission,
+  spawnWithProviderAdmission
+} from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
-  CodexAppServerConnectionHandlers
+  CodexAppServerConnectionHandlers,
+  CodexAppServerExit
 } from './codex-app-server-connection-types'
 import {
   keptInitializeResult,
@@ -45,12 +52,14 @@ async function connectCodexAppServer(
   const relayed = relayAs
     ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
-  const managed =
-    relayed?.managed ??
+  const direct = () =>
     spawnManagedProviderProcess(launch, {
       spawnImpl,
       site: 'codex-app-server-teardown'
     })
+  const admit = directProviderSpawnAdmission()
+  const managed =
+    relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
   const { child } = managed
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed
@@ -60,8 +69,7 @@ async function connectCodexAppServer(
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised
       })
-  const reattached = relayed?.reattached === true
-  const keptInitialize = reattached ? keptInitializeResult(relayed.child) : null
+  const keptInitialize = relayed?.reattached === true ? keptInitializeResult(relayed.child) : null
   requestFloor = relayed?.child.attachResult?.maxClientRequestId ?? 0
 
   // A reattached agent already saw the last app's requests; new ids start above them.
@@ -69,32 +77,34 @@ async function connectCodexAppServer(
   let closing = false
   let closesInFlight = 0
   let exitReported = false
+  let endedBy: CodexAppServerExit['endedBy']
   // Several listeners can report one failure; preserve its first, specific cause.
   let terminalError: Error | null = null
 
-  function buildExitError(cause?: Error, protocolFailure = false): Error {
-    const error = buildCodexAppServerExitError(managed.stderrTail(), cause, protocolFailure)
-    return withLostProviderOutcome(withProviderSpawnAbsence(error, managed.spawnAbsence), child)
-  }
+  const buildExitError = (cause?: Error, protocolFailure?: boolean): Error =>
+    buildCodexAppServerExitError(managed, cause, protocolFailure)
 
   const dispatcher = createCodexAppServerRecordDispatcher({
     handlers,
     writeResponse,
     previousAppRequestsThrough: requestFloor,
-    onProtocolFailure: (error) => {
-      handleUnexpectedEnd(error, true)
-      void managed.close()
-    }
+    onProtocolFailure: (error) => failTransport(error, 'protocol')
   })
+
+  function failTransport(error: Error, trigger: NonNullable<CodexAppServerExit['endedBy']>): void {
+    handleUnexpectedEnd(error, trigger)
+    void managed.close()
+  }
 
   // Pending calls fail once output drained, so an answer written just before exit still settles
   // its call; the owner is notified only once root exit is proven.
-  function handleUnexpectedEnd(cause?: Error, protocolFailure = false): void {
+  function handleUnexpectedEnd(cause?: Error, trigger?: CodexAppServerExit['endedBy']): void {
     if (!terminalError) {
-      const error = buildExitError(cause, protocolFailure)
+      endedBy = closing || managed.rootVerdict === 'exited' ? undefined : trigger
+      const error = buildExitError(cause, trigger === 'protocol')
       terminalError = error
       handlers.onClose?.(error)
-      if (protocolFailure) {
+      if (trigger === 'protocol') {
         dispatcher.failPending(error)
       } else {
         afterProviderOutputDrains(child.stdout, () => dispatcher.failPending(error), child)
@@ -103,13 +113,11 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, { expected: closing })
+      handlers.onExit?.(terminalError, codexAppServerExitFacts(child, closing, endedBy))
     }
   }
 
-  child.on('error', (error) => {
-    handleUnexpectedEnd(error)
-  })
+  child.on('error', (error) => handleUnexpectedEnd(error))
   managed.onExit(() => handleUnexpectedEnd())
   child.stdin.on('error', (error) => {
     // Broken pipes invalidate the transport; during close, fail calls without claiming root exit.
@@ -117,8 +125,7 @@ async function connectCodexAppServer(
       dispatcher.failPending(error)
       return
     }
-    handleUnexpectedEnd(error)
-    void managed.close()
+    failTransport(error, 'stdin')
   })
 
   const recordReader = createCodexRecordReader({
@@ -137,10 +144,7 @@ async function connectCodexAppServer(
         dispatcher.rejectOversized(rejected)
       }
     },
-    onFatal: (error) => {
-      handleUnexpectedEnd(error, true)
-      void managed.close()
-    }
+    onFatal: (error) => failTransport(error, 'protocol')
   })
 
   function sendLine(payload: Record<string, unknown>): void {
@@ -236,7 +240,8 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          handlers.onExit?.(terminalError ?? buildExitError(), { expected: closing })
+          const exit = codexAppServerExitFacts(child, closing, endedBy)
+          handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
         return result.root === 'exited' || result.killDelivered === true
@@ -281,10 +286,12 @@ async function connectCodexAppServer(
 
   let handshaking = false
   try {
-    // A spawn that failed has no pid; the handshake below reports why.
+    // A spawn that failed has no pid; its error is already recorded.
     await awaitProviderChildSpawn(child)
     if (child.pid !== undefined) {
       await handlers.onSpawned?.(child.pid)
+    } else if (terminalError) {
+      throw terminalError
     }
     if (initialize) {
       handshaking = true

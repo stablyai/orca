@@ -173,9 +173,11 @@ export function useNativeChatViewportAlign({
         virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
         return
       }
-      const start =
-        (nativeChatScrollOffsetWithin(element, container) ?? rectOffsetWithin(element, container)) -
-        drawnAbove
+      // A folded member sits inside a second virtualizer. Its drawn rect includes the gaps both windows applied.
+      const offset = element.hasAttribute('data-native-chat-bot-fold-member')
+        ? rectOffsetWithin(element, container)
+        : (nativeChatScrollOffsetWithin(element, container) ?? rectOffsetWithin(element, container))
+      const start = offset - drawnAbove
       const top =
         edge === 'end' ? Math.max(0, start + element.offsetHeight - container.clientHeight) : start
       alignRef.current = { offset: top, arrived: false }

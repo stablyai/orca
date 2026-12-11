@@ -27,6 +27,7 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-stablyai/orca}"
 BUCKET="${BUCKET:-orca-downloads}"
 PUBLIC_BASE="${PUBLIC_BASE:-https://downloads.orca.dev}"
@@ -147,8 +148,9 @@ upload() {
   log "uploaded $PUBLIC_BASE/$key"
 }
 
-MIRRORED=()
-for name in "${REQUESTED_ASSETS[@]}"; do
+ensure_downloaded_asset() {
+  local name="$1"
+  local asset size digest url out
   asset="$(jq -c --arg n "$name" '.assets[] | select(.name == $n)' <<<"$RELEASE_JSON")"
   if [[ -z "$asset" ]]; then log "asset not in $TAG: $name"; exit 1; fi
   size="$(jq -r .size <<<"$asset")"
@@ -166,6 +168,29 @@ for name in "${REQUESTED_ASSETS[@]}"; do
   else
     log "downloading $name ($size bytes)"
     retry 10 download "$url" "$out" "$size" "$digest"
+  fi
+}
+
+ARM64_TRIPLE_VERIFIED=0
+verify_windows_arm64_triple() {
+  if [[ "$ARM64_TRIPLE_VERIFIED" == "1" || "$TAG" != v* ]]; then
+    return 0
+  fi
+  ensure_downloaded_asset "latest-arm64.yml"
+  ensure_downloaded_asset "orca-windows-setup-arm64.exe.blockmap"
+  # Accept carried-forward Windows ARM64 sets whose manifest version is older than $TAG,
+  # while proving latest-arm64.yml, installer exe, and blockmap belong together.
+  node "$SCRIPT_DIR/windows-arm64-carry-forward.mjs" verify-local "$TAG" "$WORK_DIR" >&2
+  ARM64_TRIPLE_VERIFIED=1
+}
+
+MIRRORED=()
+for name in "${REQUESTED_ASSETS[@]}"; do
+  ensure_downloaded_asset "$name"
+  out="$WORK_DIR/$name"
+
+  if [[ "$name" == "orca-windows-setup-arm64.exe" ]]; then
+    verify_windows_arm64_triple
   fi
 
   type="$(content_type_for "$name")"
