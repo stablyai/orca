@@ -159,12 +159,12 @@ export function PooledUsageRing({
                 ]
               : singleStrokeClass
             const baseOpacity = segment.stale ? 0.35 : 1
-            const opacity =
-              highlightedAccountId === null
-                ? baseOpacity
-                : highlightedAccountId === segment.id
-                  ? baseOpacity
-                  : 0.25
+            const emphasized = highlightedAccountId === segment.id
+            const opacity = highlightedAccountId === null || emphasized ? baseOpacity : 0.2
+            // Why: the ring keeps 2px of slack outside the stroke, so +4 widens it without clipping.
+            const segmentStyle = emphasized
+              ? { opacity, strokeWidth: strokeWidth + 4 }
+              : { opacity }
             const handleSegmentKeyDown = (event: React.KeyboardEvent<SVGElement>): void => {
               if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
                 return
@@ -203,10 +203,10 @@ export function PooledUsageRing({
                 fill="none"
                 className={cn(
                   segStroke,
-                  'transition-opacity duration-200',
+                  'transition-[opacity,stroke-width] duration-200 motion-reduce:transition-none',
                   onHoverAccount && 'cursor-pointer outline-none focus-visible:stroke-[12]'
                 )}
-                style={{ opacity }}
+                style={segmentStyle}
                 {...interactiveProps}
               />
             ) : (
@@ -218,10 +218,10 @@ export function PooledUsageRing({
                 fill="none"
                 className={cn(
                   segStroke,
-                  'transition-opacity duration-200',
+                  'transition-[opacity,stroke-width] duration-200 motion-reduce:transition-none',
                   onHoverAccount && 'cursor-pointer outline-none focus-visible:stroke-[12]'
                 )}
-                style={{ opacity }}
+                style={segmentStyle}
                 {...interactiveProps}
               />
             )

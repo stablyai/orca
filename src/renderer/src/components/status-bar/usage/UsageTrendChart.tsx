@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type {
   UsageTrendSample,
@@ -74,6 +75,33 @@ export function UsageChartGrid({
         )
       })}
     </>
+  )
+}
+
+/** Chart frame with axes and no data, so an agent without a reading keeps the selected chart view. */
+export function UsageEmptyChart({
+  wide = false,
+  pulse = false,
+  ariaLabel
+}: {
+  wide?: boolean
+  pulse?: boolean
+  ariaLabel: string
+}): React.JSX.Element {
+  const vbW = wide ? 430 : 220
+  const yOf = (pct: number): number => PAD_T + (1 - pct / 100) * PLOT_H
+  return (
+    <svg
+      viewBox={`0 0 ${vbW} ${VB_H}`}
+      role="img"
+      aria-label={ariaLabel}
+      className={cn(
+        'block h-[120px] w-full select-none overflow-visible',
+        pulse && 'animate-pulse motion-reduce:animate-none'
+      )}
+    >
+      <UsageChartGrid ticks={[0, 50, 100]} yOf={yOf} vbW={vbW} />
+    </svg>
   )
 }
 
