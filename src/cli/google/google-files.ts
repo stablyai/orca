@@ -43,8 +43,12 @@ type Flags = HandlerContext['flags']
 function optional(flags: Flags, names: Record<string, string>) {
   return Object.fromEntries(
     Object.entries(names).flatMap(([flag, param]) => {
-      const value = getOptionalStringFlag(flags, flag)
-      return value ? [[param, value]] : []
+      // Reject a present but blank selector (e.g. `--tab "$UNSET"`) instead of using the default.
+      const value = getPresentStringFlag(flags, flag)
+      if (value !== undefined && !value.trim()) {
+        invalid(`Missing value for --${flag}`)
+      }
+      return value !== undefined ? [[param, value]] : []
     })
   )
 }
