@@ -53,14 +53,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
-    path: ['bot', 'group', 'reparent'],
-    summary: 'Move a group message in the display tree without changing the request it serves',
-    usage:
-      'orca bot group reparent --group <id> --message <id> [--thread <id>] (--root | --parent <id> [--operation <id>]) [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'group', 'message', 'thread', 'root', 'parent', 'operation'],
-    notes: ['Use --root to start a topic, or --parent to attach to a message in the same room.']
-  },
-  {
     path: ['bot', 'set'],
     summary: 'Set the model or reasoning effort an existing bot uses',
     usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',

@@ -31,6 +31,7 @@ import {
   LOCAL_CLI_RPC_CALLER
 } from '../runtime/rpc/callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE } from '../runtime/rpc/callers/rpc-caller-scope'
+import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatch/dispatcher-stream-options'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { runtimeBotGroups } from './bot-group-runtime'
@@ -74,10 +75,21 @@ function openRoom(path: string) {
   const runtime = ports as unknown as OrcaRuntimeService
   const groups = runtimeBotGroups(runtime)
   const dispatcher = new RpcDispatcher({ runtime, methods: BOT_GROUP_METHODS })
-  const call = (method: string, params: Record<string, unknown>, caller = DESKTOP_RPC_CALLER) =>
+  const call = (
+    method: string,
+    params: Record<string, unknown>,
+    options: RpcDispatchStreamingOptions = {},
+    agentSessionId?: string
+  ) =>
     dispatcher.dispatch(
-      { id: randomUUID(), authToken: '', method: `bots.groups.${method}`, params },
-      { caller, callerScope: OWNER_RPC_CALLER_SCOPE }
+      {
+        id: randomUUID(),
+        authToken: '',
+        method: `bots.groups.${method}`,
+        params,
+        ...(agentSessionId ? { orchestrationCompatibilityEvidence: { agentSessionId } } : {})
+      },
+      { caller: DESKTOP_RPC_CALLER, callerScope: OWNER_RPC_CALLER_SCOPE, ...options }
     )
   const ok = async (...args: Parameters<typeof call>) => {
     const response = await call(...args)
@@ -101,7 +113,7 @@ function openRoom(path: string) {
       .object({ messages: z.array(BotGroupMessageSchema), hasEarlier: z.boolean() })
       .parse(await ok('read', { groupId: ROOM, ...overrides }))
   const move = (messageId: string, displayPlacement: BotGroupDisplayPlacement) =>
-    ok('reparent', { groupId: ROOM, messageId, displayPlacement }, LOCAL_CLI_RPC_CALLER)
+    ok('reparent', { groupId: ROOM, messageId, displayPlacement })
   return { db, groups, call, ok, send, read, move }
 }
 
@@ -456,18 +468,99 @@ it('rejects invalid send and reparent targets, serializes competing moves, and r
       [b.id, undefined]
     ]
   )
-  expect(
-    await call(
-      'reparent',
-      {
-        groupId: ROOM,
-        messageId: b.id,
-        displayPlacement: { kind: 'root' }
-      },
-      { kind: 'paired-device', deviceId: 'agent', agent: true }
-    )
-  ).toMatchObject({
-    ok: false,
-    error: { message: expect.stringMatching(/room owner/) }
+})
+
+const FOREIGN_AGENT = 'bot-group-member-foreign'
+const FOREIGN_ROOM = 'foreign-room'
+
+async function setupOwnerMove() {
+  const { db, groups, call, send } = openRoom(':memory:')
+  onTestFinished(() => db.close())
+  groups.store.put(room)
+  groups.store.put({
+    ...room,
+    id: FOREIGN_ROOM,
+    members: [{ botId: 'foreign', sessionId: FOREIGN_AGENT }]
   })
+  const causalRoot = await send('Original request')
+  const target = await send('Display topic')
+  const source = groups.store.append({
+    groupId: ROOM,
+    id: 'continuation',
+    text: 'Follow-up to the original request',
+    createdAt: 0,
+    author: { kind: 'bot', id: 'scout', name: 'Scout' },
+    turns: [],
+    rootRequestId: causalRoot.id,
+    rootSequence: causalRoot.sequence
+  })
+  const displayPlacement: BotGroupDisplayPlacement = { kind: 'attach', messageId: target.id }
+  const params = { groupId: ROOM, messageId: source.id, displayPlacement }
+  return { groups, call, causalRoot, target, source, displayPlacement, params }
+}
+
+it.each<{
+  name: string
+  options: RpcDispatchStreamingOptions
+  agentSessionId?: string
+  error: RegExp
+}>([
+  {
+    name: 'local CLI agent from another room',
+    options: { caller: LOCAL_CLI_RPC_CALLER },
+    agentSessionId: FOREIGN_AGENT,
+    error: /Only the room owner/
+  },
+  {
+    name: 'local CLI agent in the same room',
+    options: { caller: LOCAL_CLI_RPC_CALLER },
+    agentSessionId: SCOUT,
+    error: /Only the room owner/
+  },
+  {
+    name: 'paired-device agent',
+    options: { caller: { kind: 'paired-device', deviceId: 'phone', agent: true } },
+    error: /Only the room owner/
+  },
+  {
+    name: 'bot-share caller',
+    options: {
+      caller: { kind: 'paired-device', deviceId: 'teammate' },
+      callerScope: { kind: 'bot-share', botId: 'scout', accountId: 'teammate', workspaceTier: true }
+    },
+    error: /not available to a shared agent's teammates/
+  }
+])(
+  'refuses a $name and leaves the stored messages intact',
+  async ({ options, agentSessionId, error }) => {
+    const { groups, call, causalRoot, target, source, params } = await setupOwnerMove()
+    expect(await call('reparent', params, options, agentSessionId)).toMatchObject({
+      ok: false,
+      error: { message: expect.stringMatching(error) }
+    })
+    expect(groups.store.roomMessages(ROOM, undefined)).toEqual([causalRoot, target, source])
+  }
+)
+
+it.each<{ name: string; options: RpcDispatchStreamingOptions }>([
+  { name: 'desktop owner', options: { caller: DESKTOP_RPC_CALLER } },
+  {
+    name: 'human on a paired device',
+    options: {
+      caller: { kind: 'paired-device', deviceId: 'phone' },
+      callerScope: { kind: 'mobile' }
+    }
+  }
+])('persists only the display placement for the $name', async ({ options }) => {
+  const { groups, call, causalRoot, target, source, displayPlacement, params } =
+    await setupOwnerMove()
+  expect(await call('reparent', params, options)).toMatchObject({
+    ok: true,
+    result: { ok: true }
+  })
+  expect(groups.store.roomMessages(ROOM, undefined)).toEqual([
+    causalRoot,
+    target,
+    { ...source, displayPlacement }
+  ])
 })

@@ -126,13 +126,11 @@ export const BOT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotGroupReparent,
-    handler: async (params, context) => {
-      const { caller, callerScope, runtime } = context
-      if (callerScope?.kind === 'bot-share' || (caller?.kind === 'paired-device' && caller.agent)) {
+    handler: async (params, { caller, callerScope, runtime }) => {
+      const isHumanOwner =
+        caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && !caller.agent)
+      if (!isHumanOwner || callerScope?.kind === 'bot-share') {
         throw new Error('Only the room owner can move group messages.')
-      }
-      if (caller?.kind !== 'local-cli' || callerScope?.kind !== 'owner') {
-        assertBotGroupOwner(context)
       }
       runtime.bots.assertEnabled()
       await runtimeBotGroups(runtime).reparent(params)
