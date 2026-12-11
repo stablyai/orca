@@ -217,11 +217,12 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     now: () => deps.now?.() ?? Date.now(),
     acquireAborts,
     resolveWorkspacePath: deps.resolveWorkspacePath,
-    recordRanOptions: (sessionId, fence) =>
+    recordRanOptions: (sessionId, fence, submission) =>
       createStructuredAgentSessionRanRecorder(
         { deps, sessions, now: () => deps.now?.() ?? Date.now() },
         sessionId,
-        fence
+        fence,
+        submission
       )
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({

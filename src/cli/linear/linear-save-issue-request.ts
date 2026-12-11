@@ -1,5 +1,10 @@
 import type { LinearSaveIssueRequest } from '../../shared/linear/agent-access'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import {
   buildLinearCurrentContext,
   getDueDateFlag,
@@ -7,7 +12,7 @@ import {
   getPriorityFlag,
   getRequiredNonNegativeIntegerFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -16,21 +21,22 @@ export async function buildSaveIssueRequest(
   cwd: string,
   remote: boolean
 ): Promise<LinearSaveIssueRequest> {
-  rejectAllWorkspaceForWrite(flags)
-  const input = getOptionalStringFlag(flags, 'id')
+  const workspaceId = getWriteWorkspaceId(flags)
+  // An empty --id must fail: save-issue reads a missing target as "create a new issue".
+  const input = getPresentStringFlag(flags, 'id')
   const current = flags.get('current') === true
   if (input && current) {
     throw new RuntimeClientError('invalid_argument', 'Pass either <id> or --current, not both')
   }
   const body = await readLinearBody(flags, cwd, { required: false })
-  const description = getOptionalStringFlag(flags, 'description')
+  const description = getOptionalStringFlagAllowingEmpty(flags, 'description')
   if (body !== undefined && description !== undefined) {
     throw new RuntimeClientError('invalid_argument', 'Use either --description or --body, not both')
   }
   return {
     input,
     current,
-    workspaceId: getOptionalStringFlag(flags, 'workspace'),
+    workspaceId,
     context: buildLinearCurrentContext(cwd, remote),
     team: getOptionalStringFlag(flags, 'team'),
     title: getOptionalStringFlag(flags, 'title'),

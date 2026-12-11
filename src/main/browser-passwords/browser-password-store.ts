@@ -266,18 +266,21 @@ export class BrowserPasswordStore {
   }
 
   removeNever(origin: string): BrowserPasswordStoreResult<true> {
-    return this.changeNever(origin, (origins, normalized) =>
-      origins.includes(normalized) ? origins.filter((o) => o !== normalized) : null
+    return this.changeNever(
+      origin,
+      (origins, target) => (origins.includes(target) ? origins.filter((o) => o !== target) : null),
+      true
     )
   }
 
   /** `change` returns null when there is nothing to write. */
   private changeNever(
     origin: string,
-    change: (origins: string[], normalized: string) => string[] | null
+    change: (origins: string[], target: string) => string[] | null,
+    allowStored = false
   ): BrowserPasswordStoreResult<true> {
     const normalized = toBrowserPasswordOrigin(origin)
-    if (!normalized) {
+    if (!normalized && !allowStored) {
       return { ok: false, reason: 'invalid-origin' }
     }
     const loaded = this.load()
@@ -285,7 +288,11 @@ export class BrowserPasswordStore {
       return loaded
     }
     const state = loaded.value
-    const neverOrigins = change(state.index.neverOrigins, normalized)
+    const target = normalized ?? origin
+    if (!normalized && !state.index.neverOrigins.includes(target)) {
+      return { ok: false, reason: 'invalid-origin' }
+    }
+    const neverOrigins = change(state.index.neverOrigins, target)
     return neverOrigins
       ? this.save({ ...state, index: { ...state.index, neverOrigins } })
       : { ok: true, value: true }

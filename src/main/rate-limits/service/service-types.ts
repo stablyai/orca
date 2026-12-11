@@ -98,7 +98,7 @@ export type DeepSeekResolvedConfig = {
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type GatedUsageProvider = ProviderRateLimits['provider']
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
@@ -131,6 +131,7 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
+  'kimi',
   'grok',
   'antigravity'
 ])

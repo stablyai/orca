@@ -162,3 +162,38 @@ it('keeps existing recognised sign-in failures unchanged', () => {
     ANTIGRAVITY_SUBSCRIPTION_REQUIRED
   )
 })
+
+it('surfaces the redacted reason agy gives for a failed sign-in after the link', () => {
+  const link =
+    'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=stateVal99'
+  // agy 1.5.x output when the host cannot resolve Google's token endpoint.
+  const dnsFailure = [
+    'Open this link in a browser to log in with Google:',
+    link,
+    'E1209 17:53:47.122694      70 browser.go:131] consumerOAuth: token exchange failed due to network error: Post "https://oauth2.googleapis.com/token": dial tcp: lookup oauth2.googleapis.com on [fd7a:115c:a1e0::53]:53: server misbehaving',
+    'Error: couldn\'t log in: token exchange failed: Post "https://oauth2.googleapis.com/token": dial tcp: lookup oauth2.googleapis.com on [fd7a:115c:a1e0::53]:53: server misbehaving',
+    ''
+  ].join('\n')
+  const shown = agyLoginFailure(dnsFailure, { beforeLink: false })
+  expect(shown).toBe(
+    'Google sign-in for Antigravity failed: token exchange failed: dial tcp: lookup oauth2.googleapis.com on [fd7a:115c:a1e0::53]:53: server misbehaving. Start sign-in again.'
+  )
+  const summary = agyLoginLogSummary(dnsFailure)
+  for (const output of [shown, summary]) {
+    expect(output).not.toContain('stateVal99')
+  }
+  expect(summary).toContain('server misbehaving')
+
+  const leaky = `${link}\nError: couldn't log in: rejected alice@example.com code 4/0AeanS0secretCode12345 at https://antigravity.google/oauth-callback?code=x&state=stateVal99\n`
+  expect(agyLoginFailure(leaky, { beforeLink: false })).toBe(
+    'Google sign-in for Antigravity failed: rejected [redacted] code [redacted] at [redacted]. Start sign-in again.'
+  )
+  expect(agyLoginFailure(`${link}\nError: couldn't log in:\n`, { beforeLink: false })).toBe(
+    SIGN_IN_FAILED
+  )
+  expect(agyLoginFailure(dnsFailure, { beforeLink: false, truncated: true })).toBe(SIGN_IN_FAILED)
+  expect(agyLoginFailure(`${link}\n${MISE_SHIM_ERROR}`, { beforeLink: false })).toBe(SIGN_IN_FAILED)
+  // An `Error:` printed before the link is not why the later step failed.
+  const staleError = `Error: could not open a browser: no display\n${link}\npanic: runtime error\n`
+  expect(agyLoginFailure(staleError, { beforeLink: false })).toBe(SIGN_IN_FAILED)
+})

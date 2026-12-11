@@ -54,6 +54,8 @@ export const BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY = 'browser.page-zoom.v1' as co
 
 // Older hosts have no browser.siteDisplay or browser.setSiteColorScheme, so streamed panes hide the zoom row, zoom chip and Appearance.
 export const BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY = 'browser.site-display.v1' as const
+// Older hosts have no browser.setSiteFitWidth, so streamed panes hide Fit to Width.
+export const BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY = 'browser.site-fit-width.v1' as const
 
 // Older hosts have no browser.stop and drop browser.reload's ignoreCache, so streamed panes offer only plain reload.
 export const BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY = 'browser.stop-hard-reload.v1' as const

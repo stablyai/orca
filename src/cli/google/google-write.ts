@@ -10,11 +10,13 @@ import type {
 import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
 import { splitAddresses } from '../../shared/google/email-address-list'
+import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -32,9 +34,9 @@ import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
 
-/** A repeatable flag whose values may also be comma-separated, split by `split`. */
-function splitFlag(flags: Flags, name: string, split: (value: string) => string[]): string[] {
-  return getRepeatedStringFlag(flags, name).flatMap((value) => {
+/** Each value of a repeatable flag may also be comma-separated, split by `split`. */
+function splitValues(name: string, values: string[], split: (value: string) => string[]): string[] {
+  return values.flatMap((value) => {
     const entries = split(value)
     // An empty list reads as "flag not given", so a draft revision would keep the old recipients.
     if (entries.length === 0) {
@@ -50,12 +52,14 @@ function splitFlag(flags: Flags, name: string, split: (value: string) => string[
 /** Address flags only: --to a@x.com,b@x.com --to c@x.com. Commas inside a quoted name
  *  ("Lee, Sam" <s@x.com>) stay, and a group (`Team: a@x.com, b@x.com;`) gives its mailboxes. */
 function addressList(flags: Flags, name: string): string[] {
-  return splitFlag(flags, name, splitAddresses)
+  return splitValues(name, getRepeatedStringFlag(flags, name), splitAddresses)
 }
 
 /** Label names aren't addresses, so a colon (`Work: Urgent`) stays part of the name. */
 function labelList(flags: Flags, name: string): string[] {
-  return splitFlag(flags, name, (value) =>
+  // Keep empty values (an unset variable) so they fail instead of silently labelling less.
+  const values = getOptionalStringFlagAllowingEmpty(flags, name)?.split(REPEATED_FLAG_SEPARATOR)
+  return splitValues(name, values ?? [], (value) =>
     value
       .split(',')
       .map((label) => label.trim())
@@ -104,8 +108,11 @@ async function modify(
 export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'gmail draft': async ({ flags, client, json, cwd }) => {
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
-    const draft = getOptionalStringFlag(flags, 'draft')
-    if (body === undefined && !draft) {
+    // An empty ref (an unset shell variable) must fail, not fall through to a brand-new draft.
+    const draft = getPresentStringFlag(flags, 'draft')
+    const forward = getPresentStringFlag(flags, 'forward')
+    const replyTo = getPresentStringFlag(flags, 'reply-to')
+    if (body === undefined && draft === undefined) {
       throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
     }
     const attachments: { name: string; data: string }[] = []
@@ -124,10 +131,10 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       to: addressList(flags, 'to'),
       cc: addressList(flags, 'cc'),
       bcc: addressList(flags, 'bcc'),
-      ...optional(flags, ['subject', 'forward', 'draft']),
-      ...(getOptionalStringFlag(flags, 'reply-to')
-        ? { replyTo: getOptionalStringFlag(flags, 'reply-to') }
-        : {}),
+      ...optional(flags, ['subject']),
+      ...(draft === undefined ? {} : { draft }),
+      ...(forward === undefined ? {} : { forward }),
+      ...(replyTo === undefined ? {} : { replyTo }),
       ...(on(flags, 'reply-all') ? { replyAll: true } : {}),
       ...(body === undefined ? {} : { body }),
       attachments
@@ -151,7 +158,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   },
   'gmail archive': (context) => modify(context, { add: [], remove: ['inbox'] }, 'archived'),
   'gmail mark-read': (context) => modify(context, { add: [], remove: ['unread'] }, 'marked read'),
-  'gmail label': (context) =>
+  'gmail label': async (context) =>
     modify(
       context,
       { add: labelList(context.flags, 'add'), remove: labelList(context.flags, 'remove') },

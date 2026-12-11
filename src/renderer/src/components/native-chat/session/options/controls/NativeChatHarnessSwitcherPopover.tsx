@@ -10,6 +10,7 @@ import {
   type AgentLaunchPickerDropdownPick
 } from '../../../../agent/AgentLaunchPickerDropdown'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
+import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
@@ -119,36 +120,38 @@ function HarnessSwitcherBody({
   const clientAppVersion = useClientAppVersion(needHostVersion && hostAppVersion !== null)
   const hostOutdated =
     needHostVersion && isRemoteServerOlderThanClientVersion(hostAppVersion, clientAppVersion)
-  const agentDisabledReason = useMemo(() => {
+  const lockReason = useMemo(() => {
     if (!unavailable) {
-      return undefined
+      return null
     }
     const host = hostName || t('components.native-chat.harnessSwitch.thisServer', 'this server')
-    return (entry: AgentPickerEntry) => {
-      if (entry.agent === activeAgent) {
-        return null
-      }
-      if (unavailable.reason === 'host-unreachable') {
-        return t(
-          'components.native-chat.harnessSwitch.hostUnreachable',
-          "Can't reach {{host}}, so agents can't be switched right now",
-          { host }
-        )
-      }
-      if (hostOutdated) {
-        return t(
-          'components.native-chat.harnessSwitch.updateHostToSwitch',
-          'Update Orca on {{host}} to switch to {{agent}}',
-          { host, agent: entry.label }
-        )
-      }
-      return hostName
-        ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
-            host: hostName
-          })
-        : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+    if (unavailable.reason === 'host-unreachable') {
+      return t(
+        'components.native-chat.harnessSwitch.hostUnreachable',
+        "Can't reach {{host}}, so agents can't be switched right now",
+        { host }
+      )
     }
-  }, [activeAgent, hostName, hostOutdated, unavailable, t])
+    if (hostOutdated) {
+      return t(
+        'components.native-chat.harnessSwitch.updateHostToSwitchAgents',
+        'Switching needs a newer version on {{host}}',
+        { host }
+      )
+    }
+    return hostName
+      ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
+          host: hostName
+        })
+      : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+  }, [hostName, hostOutdated, unavailable, t])
+  const agentDisabledReason = useMemo(
+    () =>
+      lockReason
+        ? (entry: AgentPickerEntry) => (entry.agent === activeAgent ? null : lockReason)
+        : undefined,
+    [activeAgent, lockReason]
+  )
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
@@ -189,13 +192,15 @@ function HarnessSwitcherBody({
     }
     onNotePick()
     const chat = draft && { ...draft, surface: 'chat' as const }
-    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
-    const picked = choices ? switchOptionsFromChoices(choices) : undefined
     if (agent !== activeAgent) {
+      const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
+      const picked = choices ? switchOptionsFromChoices(choices) : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
       lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
+    const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
+    const picked = choices ? switchOptionsFromChoices(choices) : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
     const writes = liveHarnessPick(picked, live)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
@@ -213,7 +218,9 @@ function HarnessSwitcherBody({
       draftScope={draftScope}
       disabled={harnessSwitch.switching || writing}
       selectAgentOnTab
+      browseOnTab
       variant="switcher"
+      effortDefault={false}
       agentDisabledReason={agentDisabledReason}
       onPaneChange={onPaneChange}
       onPick={pick}
@@ -232,6 +239,14 @@ function HarnessSwitcherBody({
             </div>
           ) : null}
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
+          {lockReason ? (
+            <div
+              role="status"
+              className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
+            >
+              {lockReason}
+            </div>
+          ) : null}
         </>
       }
     />

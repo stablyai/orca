@@ -8,7 +8,6 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalNumberFlag,
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -93,7 +92,7 @@ export function getComputerClickActionFlags(flags: Map<string, string | boolean>
     x: getOptionalNumberFlag(flags, 'x'),
     y: getOptionalNumberFlag(flags, 'y'),
     clickCount: getOptionalPositiveIntegerFlag(flags, 'click-count'),
-    mouseButton: getOptionalStringFlag(flags, 'mouse-button'),
+    mouseButton: getOptionalStringFlagAllowingEmpty(flags, 'mouse-button'),
     modifiers
   }
   validateElementOrCoordinates('Click', result.elementIndex, result.x, result.y)

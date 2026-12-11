@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { dispatch } from '../dispatch/dispatch'
+import { RuntimeClient } from '../runtime/client'
+
+// An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
+// wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
+// --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
+// item to the wrong bot or chat, and jira --site / --reference-site used the selected Jira site.
+function clientWithSpy() {
+  const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+  const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
+    id: 'req-1',
+    ok: true,
+    _meta: { runtimeId: 'rt' },
+    result: {}
+  }))
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  return { client, call }
+}
+
+describe('empty selector flags', () => {
+  beforeEach(() => vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
+    [
+      'linear status set',
+      'workspace',
+      ['linear', 'status', 'set'],
+      [
+        ['id', 'ENG-1'],
+        ['to', 'Done']
+      ]
+    ],
+    ['linear save-issue', 'workspace', ['linear', 'save-issue'], [['id', 'ENG-1']]],
+    [
+      'linear comment edit',
+      'workspace',
+      ['linear', 'comment', 'edit'],
+      [
+        ['id', 'c1'],
+        ['body', 'x']
+      ]
+    ],
+    ['linear comment delete', 'workspace', ['linear', 'comment', 'delete'], [['id', 'c1']]],
+    ['orchestration task-create', 'parent', ['orchestration', 'task-create'], [['spec', 'x']]],
+    ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['bot new-chat', 'bot', ['bot', 'new-chat'], []],
+    ['bot memory forget', 'bot', ['bot', 'memory', 'forget'], [['fact', 'x']]],
+    ['bot chats', 'bot', ['bot', 'chats'], []],
+    ['bot chats open', 'bot', ['bot', 'chats', 'open'], [['chat', 'c1']]],
+    ['bot look-around set', 'bot', ['bot', 'look-around', 'set'], [['off', true]]],
+    ['bot tools', 'bot', ['bot', 'tools'], []],
+    ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
+    ['bot work list', 'bot', ['bot', 'work', 'list'], []],
+    ['bot item list', 'bot', ['bot', 'item', 'list'], []],
+    ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 't']]],
+    ['bot item add', 'chat', ['bot', 'item', 'add'], [['title', 't']]],
+    [
+      'bot item reassign',
+      'chat',
+      ['bot', 'item', 'reassign'],
+      [
+        ['id', '1'],
+        ['to', 'bot:other']
+      ]
+    ],
+    ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
+    ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
+    [
+      'cookie set',
+      'domain',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    ['set offline', 'state', ['set', 'offline'], []],
+    [
+      'emulator tap',
+      'device',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    [
+      'emulator tap',
+      'emulator',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    ['emulator kill', 'device', ['emulator', 'kill'], []],
+    ['emulator list', 'worktree', ['emulator', 'list'], []],
+    ['emulator attach', 'device', ['emulator', 'attach'], []],
+    ['jira issue', 'site', ['jira', 'issue'], [['key', 'PROJ-1']]],
+    ['jira list', 'site', ['jira', 'list'], []],
+    [
+      'jira comment add',
+      'site',
+      ['jira', 'comment', 'add'],
+      [
+        ['key', 'PROJ-1'],
+        ['body', 'x']
+      ]
+    ],
+    [
+      'reference add',
+      'reference-site',
+      ['reference', 'add'],
+      [
+        ['url', 'PROJ-1'],
+        ['worktree', 'name:api']
+      ]
+    ],
+    ['terminal create', 'command', ['terminal', 'create'], []],
+    ['terminal create', 'shell', ['terminal', 'create'], []],
+    ['terminal split', 'command', ['terminal', 'split'], []]
+  ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([...base, [flag, '']])
+    await expect(dispatch([...path], { flags, client, cwd: '/tmp', json: true })).rejects.toThrow(
+      `Missing value for --${flag}`
+    )
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it("bot new-chat without --bot still resets the caller's own chat", async () => {
+    const { client, call } = clientWithSpy()
+    await dispatch(['bot', 'new-chat'], { flags: new Map(), client, cwd: '/tmp', json: true })
+    expect(call.mock.calls).toEqual([['bots.chat.reset', {}]])
+  })
+
+  it('set offline without --state still toggles', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([['page', 'page-1']])
+    await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
+    expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
+  })
+})

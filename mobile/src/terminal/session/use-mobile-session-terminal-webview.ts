@@ -56,18 +56,18 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   const orderedInputSupported = useRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
   const inputSender = useRef(new MobileTerminalInputSender()).current
   useEffect(() => {
-    const unsubscribe = client?.onStateChange((state) => {
-      if (state !== 'connected') {
-        inputSender.cancelAll()
-      }
-    })
-    const unpath = client?.onConnectionPathChange?.(() => inputSender.cancelAll())
+    const cancelAll = () => {
+      inputSender.cancelAll()
+      terminalRefs.current.forEach((ref) => ref.resetPredictiveEcho?.())
+    }
+    const unsubscribe = client?.onStateChange((state) => state !== 'connected' && cancelAll())
+    const unpath = client?.onConnectionPathChange?.(cancelAll)
     return () => {
       unsubscribe?.()
       unpath?.()
-      inputSender.cancelAll()
+      cancelAll()
     }
-  }, [client, hostId, worktreeId, inputSender])
+  }, [client, hostId, worktreeId, inputSender, terminalRefs])
   const sendTerminalOrderedInput = useCallback(
     (
       rpc: Parameters<typeof terminalInputSend.request>[0],
@@ -184,11 +184,15 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!previous || previous.width !== frame.width || previous.height !== frame.height) {
         state.viewportMeasuredRef.current = false
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          if (!terminalUnsubsRef.current.has(handle)) {
-            subscribeToTerminal(handle)
-          }
+          const alreadySubscribed = terminalUnsubsRef.current.has(handle)
           notifyTerminalFrameHeight(Math.round(frame.height))
           if (previous && previous.width !== frame.width) {
+            notifyTerminalFrameWidth()
+          }
+          if (!alreadySubscribed) {
+            subscribeToTerminal(handle)
+          } else if (!previous) {
+            // Handle was already subscribed before its first layout; refit in-place now that we have its frame.
             notifyTerminalFrameWidth()
           }
         }
@@ -244,7 +248,12 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      const alreadyActive = activeHandleRef.current === handle
       handleTerminalInteraction(handle)
+      if (alreadyActive) {
+        focusTerminalTap(handle)
+        return
+      }
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null
         if (activeHandleRef.current === handle) {

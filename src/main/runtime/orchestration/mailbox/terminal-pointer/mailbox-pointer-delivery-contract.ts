@@ -56,6 +56,8 @@ export type OrchestrationPointerPty = {
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   /** Whether a deferred Enter may retry now (no open prompt, caught-up screen, no live typing). */
   canResumeDeferredEnter?: (ptyId: string) => boolean
+  /** Monotonic typed-input count so Enter defers even if typing finished during a long Windows delay. */
+  readTypedInputRevision?: (ptyId: string) => number
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
   armDeliveryRecheck?: (ptyId: string) => void
 } & OrchestrationPointerSubmitCheck

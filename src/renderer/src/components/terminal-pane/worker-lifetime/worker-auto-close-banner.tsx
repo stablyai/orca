@@ -48,6 +48,10 @@ export function workerAutoCloseBannerProps(
             'Worker finished · closes soon'
           ),
     tone: 'quiet',
+    // Why only unbound: a bound terminal is not a worker; its title already names the worker it closes with.
+    badge: state.boundTo
+      ? undefined
+      : t('components.orchestration.workerAutoClose.badge', 'Worker'),
     title,
     progress:
       state.closesAt === null

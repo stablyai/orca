@@ -4,6 +4,7 @@ import type { SessionFileChoice, SessionFileDiscovery } from '../../session-scan
 import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from './antigravity-history-prompt'
 import {
   createAntigravityWorkspaceResolver,
+  EMPTY_ALREADY_RESOLVED,
   readLocalAntigravityHistory,
   type AntigravityWorkspaceIndexCache,
   type AntigravityWorkspaceResolver
@@ -13,15 +14,26 @@ import {
   antigravityHistoryPathForBrainDir
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
+import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
 import {
   createAntigravitySummaryWorkspaceLookup,
   createAntigravitySummaryWorkspaceSession
 } from './session-scanner-antigravity-summaries-db'
 
-const activeWorkspaceResolver = new AsyncLocalStorage<AntigravityWorkspaceResolver>()
+type ActiveAntigravityScan = {
+  resolver: AntigravityWorkspaceResolver
+  title: (sessionId: string, historyPath: string) => Promise<string | null>
+}
+
+const activeWorkspaceResolver = new AsyncLocalStorage<ActiveAntigravityScan>()
 
 export function activeAntigravityWorkspaceResolver(): AntigravityWorkspaceResolver | undefined {
-  return activeWorkspaceResolver.getStore()
+  return activeWorkspaceResolver.getStore()?.resolver
+}
+
+/** A `/resume` rename rewrites only the summaries DB, so each scanned row re-reads its name. */
+export function activeAntigravityScanTitle(): ActiveAntigravityScan['title'] | undefined {
+  return activeWorkspaceResolver.getStore()?.title
 }
 
 /** Group interleaved Antigravity candidates contiguously by root in their original slots. */
@@ -109,6 +121,7 @@ export async function withAntigravityWorkspaceScan<T>(
   args: {
     discoveries: readonly SessionFileDiscovery[]
     candidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
+    titleCandidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
     signal?: AbortSignal
     onIssue?: (issue: AiVaultScanIssue) => void
     fingerprintMetadata?: (historyPath: string) => Promise<string | null>
@@ -127,6 +140,12 @@ export async function withAntigravityWorkspaceScan<T>(
     args.candidateIds ??
     ((): ReadonlyMap<string, ReadonlySet<string>> =>
       (lazyCandidateIds ??= collectAntigravityCandidateIds(args.discoveries)))
+  const getTitleCandidateIds = args.titleCandidateIds ?? getCandidateIds
+  // Scan-scoped: a rename can land between passes, so each pass reuses one read per database.
+  const lookupSummaryTitle = createAntigravitySummaryWorkspaceLookup(
+    summarySession.readTitles,
+    getTitleCandidateIds
+  )
   try {
     const buildResolver = (
       overrideIds?:
@@ -158,7 +177,27 @@ export async function withAntigravityWorkspaceScan<T>(
         }
       )
     const resolver = buildResolver()
-    return await activeWorkspaceResolver.run(resolver, () =>
+    // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks the stale JSON cache.
+    const title = async (sessionId: string, historyPath: string): Promise<string | null> => {
+      try {
+        const fromSummary = await lookupSummaryTitle(
+          antigravitySummariesDbPath(historyPath),
+          sessionId,
+          EMPTY_ALREADY_RESOLVED,
+          historyPath
+        )
+        if (fromSummary) {
+          return fromSummary
+        }
+        return (await resolver.metadataTitle?.(historyPath, sessionId)) ?? null
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        return null
+      }
+    }
+    return await activeWorkspaceResolver.run({ resolver, title }, () =>
       fn({
         resolver,
         createFreshResolver: (overrideIds) => buildResolver(overrideIds, true),

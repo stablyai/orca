@@ -22,6 +22,7 @@ import {
   findAntigravityTranscriptSource,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
+import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
 import {
   findAntigravityReconcileMatchedPrefix,
   withoutUnrecordedAntigravitySteers
@@ -217,7 +218,31 @@ async function runReconcile(
         }
         const journalTurns = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
         const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
-        if (matchedPrefix === journalTurns.length && matchedPrefix === read.turns.length) {
+        let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
+        try {
+          normalizePlans = await planNormalizedAntigravityUserSteps({
+            providerSessionId,
+            epoch: baseline.physicalCursor.epoch,
+            sequence: baseline.physicalCursor.sequence,
+            journalTurns,
+            transcriptTurns: read.turns,
+            matchedPrefix,
+            keptStepRevisions: baseline.keptStepRevisions,
+            check
+          })
+        } catch (error) {
+          if (error instanceof Error && error.message === 'too-large') {
+            cacheOutcome = 'cooldown'
+            warn('plan-too-large')
+            return null
+          }
+          throw error
+        }
+        if (
+          matchedPrefix === journalTurns.length &&
+          matchedPrefix === read.turns.length &&
+          normalizePlans.length === 0
+        ) {
           cacheOutcome = 'ok'
           return null
         }
@@ -237,7 +262,8 @@ async function runReconcile(
           warn(planned.reason)
           return null
         }
-        if (planned.plans.length === 0) {
+        const allPlans = [...normalizePlans, ...planned.plans]
+        if (allPlans.length === 0) {
           cacheOutcome = 'ok'
           return null
         }
@@ -245,7 +271,7 @@ async function runReconcile(
           warn('file-changed')
           return null
         }
-        return planned.plans
+        return allPlans
       }
     })
 

@@ -1,10 +1,10 @@
 // Per-chat `--app-data-dir` slots for `agy acp`: isolated conversation stores with shared auth,
-// settings, plugin data and MCP credentials, plus recoverable lazy migration from canonical stores.
+// settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
+// from canonical stores.
 
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
@@ -12,6 +12,7 @@ import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { linkAntigravityFolder } from './antigravity-chat-user-skills'
+import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   removeStagedMigrationFiles,
   stageAntigravitySessionMigration
@@ -32,7 +33,10 @@ const ignore =
 const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
   p.catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
 
-async function linkMcpTokens(
+/** Links a slot's copy of shared agy state to the canonical file. `seed` creates a missing canonical
+ *  MCP token file; `linkMissing` links even without a canonical file, so the first writer creates
+ *  it through the link and every slot keeps sharing it. */
+async function linkSharedFile(
   src: string,
   dst: string,
   plat: NodeJS.Platform,
@@ -111,8 +115,22 @@ async function syncCopy(
   }
 }
 
+export function withAntigravitySlotTurn<T>(slotDir: string, run: () => Promise<T>): Promise<T> {
+  const key = resolve(slotDir)
+  const next = (slotTurns.get(key) ?? Promise.resolve()).then(run, run)
+  slotTurns.set(key, next)
+  return next.finally(() => {
+    if (slotTurns.get(key) === next) {
+      slotTurns.delete(key)
+    }
+  })
+}
+
+export const antigravitySessionSlotsRoot = (dataDirectory: string) =>
+  join(dataDirectory, 'agy-sessions')
+
 export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: string) =>
-  join(dataDirectory, 'agy-sessions', nativeChatScratchFolderName(sessionId))
+  join(antigravitySessionSlotsRoot(dataDirectory), nativeChatScratchFolderName(sessionId))
 
 /** Resolves `--app-data-dir` for `agy` (joined beneath `--gemini-dir` even when absolute). */
 export function resolveAntigravitySessionSlot(dataDir: string, sessionId: string, gemini: string) {
@@ -197,16 +215,29 @@ export function prepareAntigravitySessionStore(input: {
     if (input.isOrcaOwnedHome) {
       await fs.mkdir(join(canon, 'plugin_data'), { recursive: true, mode: 0o700 })
     }
-    for (const d of ['plugin_data', 'mcp', 'skills'] as const) {
-      await linkAntigravityFolder(join(slotDir, d), join(canon, d), plat).catch(() => undefined)
+    for (const d of ['plugin_data', 'skills'] as const) {
+      await linkAntigravityFolder(join(slotDir, d), join(canon, d), plat).catch((e: unknown) => {
+        console.warn(`[antigravity] ${d} not linked into the session slot:`, slotDir, e)
+      })
     }
+    // agy rewrites its per-session MCP tool cache here; through an untraversable link it falls back
+    // to strict schema validation, so unlink links older builds made.
+    const mcpCache = join(slotDir, 'mcp')
+    await statSafe(fs.lstat(mcpCache))
+      .then((st) => (st?.isSymbolicLink() ? fs.unlink(mcpCache) : undefined))
+      .catch((e: unknown) => {
+        console.warn('[antigravity] shared mcp not unlinked from the session slot:', slotDir, e)
+      })
     const mcp = 'mcp_oauth_tokens.json'
-    await linkMcpTokens(
+    await linkSharedFile(
       join(canon, mcp),
       join(slotDir, mcp),
       plat,
       input.isOrcaOwnedHome,
       canonExists
+    )
+    await shareAntigravityInstallationId(canon, slotDir, (source, target) =>
+      linkSharedFile(source, target, plat, false, false)
     )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
     const login = await copyAgyLoginIntoAppDataDir(slotDir, input.userHome, input.isGoogleLogin)
@@ -242,27 +273,5 @@ export function prepareAntigravitySessionStore(input: {
       ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
       : { slotDir }
   }
-  const next = (slotTurns.get(slotDir) ?? Promise.resolve()).then(run, run)
-  slotTurns.set(slotDir, next)
-  return next.finally(() => {
-    if (slotTurns.get(slotDir) === next) {
-      slotTurns.delete(slotDir)
-    }
-  })
-}
-
-export async function deleteAntigravitySessionSlot(
-  dataDir: string,
-  sessionId: string,
-  options?: { userHome?: string; platform?: NodeJS.Platform }
-): Promise<void> {
-  const primary = antigravitySessionSlotDir(dataDir, sessionId)
-  await fs.rm(primary, { recursive: true, force: true }).catch(() => undefined)
-  const userHome = options?.userHome ?? homedir()
-  if ((options?.platform ?? process.platform) === 'win32' && userHome) {
-    const fb = resolveAntigravitySessionSlot(dataDir, sessionId, join(userHome, '.gemini')).slotDir
-    if (resolve(fb) !== resolve(primary)) {
-      await fs.rm(fb, { recursive: true, force: true }).catch(() => undefined)
-    }
-  }
+  return withAntigravitySlotTurn(slotDir, run)
 }

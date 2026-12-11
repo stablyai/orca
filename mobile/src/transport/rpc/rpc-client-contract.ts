@@ -33,6 +33,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   onConnectionPathChange?: (listener: () => void) => () => void
   // A page's client: the status its shell's gate already proved, so the page need not ask again.
   getShellHostStatus?: () => unknown
+  // True only when getShellHostStatus() is a full fresh desktop reply from this host mount (not an N-1 partial or stale seed).
+  isShellHostStatusComplete?: () => boolean
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
   /** Current E2EE v2 session transcript hash when authenticated over v2; null on legacy or before ready. */

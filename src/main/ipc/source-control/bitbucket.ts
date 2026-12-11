@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   connectBitbucket,
@@ -35,7 +34,7 @@ function normalizeConnectInput(value: unknown): BitbucketConnectArgs | null {
   }
 }
 
-export function registerBitbucketHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerBitbucketHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'bitbucket:connect',
     async (_event, args: unknown): Promise<BitbucketConnectResult> => {

@@ -37,15 +37,9 @@ export function useMonacoTheme(isDarkOverride?: boolean): string {
     if (forcedColors || !pluginTheme || definedThemes.has(pluginTheme.name)) {
       return
     }
-    let current = true
-    void definePluginMonacoTheme(pluginTheme).then(() => {
-      if (current) {
-        setDefined(new Set(definedThemes))
-      }
-    })
-    return () => {
-      current = false
-    }
+    // Why no cancel: themes are only ever added, so a late define is still true. Dropping it when forced
+    // colors turned on mid-load left this editor on the built-in after they turned off again.
+    void definePluginMonacoTheme(pluginTheme).then(() => setDefined(new Set(definedThemes)))
   }, [forcedColors, pluginTheme])
 
   // Why: OS forced colors win over every theme; Monaco's high-contrast themes follow the OS canvas.

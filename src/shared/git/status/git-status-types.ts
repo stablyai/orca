@@ -73,6 +73,8 @@ export type GitUncommittedEntry = {
   status: GitFileStatus
   area: GitStagingArea
   oldPath?: string
+  // Porcelain v2 hI: an index rewrite can keep the status letters, so open diffs compare this to reload. Older hosts omit it.
+  indexOid?: string
   conflictKind?: GitConflictKind
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource

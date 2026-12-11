@@ -191,17 +191,37 @@ function resolveWorktreeDisplayFromCandidates(
   return null
 }
 
+/** Precompute workspace candidates once and cache per-session ownership lazily across streaming batches. */
+export function createAiVaultSessionWorktreeResolver(args: {
+  repos: readonly AiVaultSessionOwnerRepo[]
+  worktrees: readonly AiVaultSessionOwnerWorkspace[]
+}): (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null {
+  const candidates = buildWorktreeCandidates(args.worktrees, args.repos)
+  const bySession = new WeakMap<AiVaultSession, AiVaultSessionWorktreeInfo | null>()
+  return (session: AiVaultSession): AiVaultSessionWorktreeInfo | null => {
+    const cached = bySession.get(session)
+    if (cached !== undefined) {
+      return cached
+    }
+    const resolved = resolveWorktreeDisplayFromCandidates(session, candidates)
+    bySession.set(session, resolved)
+    return resolved
+  }
+}
+
 /** Session id to owning workspace, without the active-worktree stamp so workspace switches reuse it. */
 export function buildAiVaultSessionWorktreeMap(args: {
   sessions: readonly AiVaultSession[]
   repos: readonly AiVaultSessionOwnerRepo[]
   worktrees: readonly AiVaultSessionOwnerWorkspace[]
 }): ReadonlyMap<string, AiVaultSessionWorktreeInfo> {
-  // Build session-independent candidates and normalized roots once.
-  const candidates = buildWorktreeCandidates(args.worktrees, args.repos)
+  const resolveWorktree = createAiVaultSessionWorktreeResolver({
+    repos: args.repos,
+    worktrees: args.worktrees
+  })
   return new Map(
     args.sessions.flatMap((session) => {
-      const worktreeInfo = resolveWorktreeDisplayFromCandidates(session, candidates)
+      const worktreeInfo = resolveWorktree(session)
       return worktreeInfo ? [[session.id, worktreeInfo] as const] : []
     })
   )

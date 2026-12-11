@@ -9,7 +9,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { ReaderPauseHolds } from '../../jsonl-rpc/reader-pause-holds'
 import { JsonlRpcAgentConnection } from '../../jsonl-rpc/agent-connection'
-import { piExitFailure } from './rpc-exit-classification'
+import { piExitFailure, piExitOutcomeLost } from './rpc-exit-classification'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
@@ -109,7 +109,8 @@ export class PiRpcSession {
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
       idle: () => this.dialogs.cancelAll(),
-      turnEnded: () => this.history.turnEnded(),
+      claimHistory: () => this.history.claim(),
+      showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
       diagnostic: (error) =>
         deps.logger.warn('Pi context usage could not be read', {
@@ -295,6 +296,7 @@ export class PiRpcSession {
       ...(this.connection.lastCloseResult?.killDelivered && this.connection.rootVerdict !== 'exited'
         ? { deathEvidenceKind: 'kill-delivered' as const }
         : {}),
+      ...(piExitOutcomeLost(this.connection, error, cause) ? { outcomeLost: true as const } : {}),
       sessionId: this.input.identity.sessionId,
       fence: this.input.fence,
       acquisitionGeneration: this.generation,

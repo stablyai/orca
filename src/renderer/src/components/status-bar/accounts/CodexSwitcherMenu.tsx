@@ -179,6 +179,7 @@ function CodexSwitcherForOwner({
         <AccountUsageGauge
           limits={displayedCodex}
           isFetching={displayedCodex.status === 'fetching'}
+          detailed
         />
       )
     }
@@ -186,7 +187,11 @@ function CodexSwitcherForOwner({
       return <InlineUsageSkeleton />
     }
     return inactiveUsage?.rateLimits ? (
-      <AccountUsageGauge limits={inactiveUsage.rateLimits} isFetching={inactiveUsage.isFetching} />
+      <AccountUsageGauge
+        limits={inactiveUsage.rateLimits}
+        isFetching={inactiveUsage.isFetching}
+        detailed
+      />
     ) : null
   }
 

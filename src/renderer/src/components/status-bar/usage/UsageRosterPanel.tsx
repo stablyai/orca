@@ -12,12 +12,12 @@ import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
-  getProviderDisplayName,
   getUsageWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from './usage-roster-formatting'
+import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
@@ -58,7 +58,7 @@ export function UsageRow({
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
-  const name = getProviderDisplayName(p.provider)
+  const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && mode === 'verbose'
@@ -228,11 +228,15 @@ export function UsageRosterPanel({
   const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
-    providers.flatMap((provider) =>
-      getUsageWindowSections(provider).flatMap((section) =>
+    providers.flatMap((provider) => {
+      const resets = getUsageWindowSections(provider).flatMap((section) =>
         section.window ? [section.window.resetsAt] : []
       )
-    )
+      const retryAtMs = provider.status === 'error' ? provider.usageMetadata?.retryAtMs : undefined
+      return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
+        ? [...resets, retryAtMs]
+        : resets
+    })
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(providers)
@@ -306,7 +310,7 @@ export function UsageRosterPanel({
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
         const hasAnyWindow = hasUsageData(p)
-        const state = getUsageRosterRowState(p, hasAnyWindow, t)
+        const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
         const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined

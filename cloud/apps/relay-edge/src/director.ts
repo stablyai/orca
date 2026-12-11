@@ -42,15 +42,15 @@ export type DirectorContext = {
 }
 
 // Shipped desktops send regionCorrection reports; they are accepted whatever their shape and ignored.
-const AssignBodySchema = AssignmentRequestSchema.extend({ regionCorrection: z.unknown().optional() })
-const ASSIGN_BODY_MAX = 4 * 1024
-const RETRY_AFTER_S = 5
-const RESOLVE_LIMITED_RETRY_AFTER_S = 10
+export const AssignBodySchema = AssignmentRequestSchema.extend({ regionCorrection: z.unknown().optional() })
+export const ASSIGN_BODY_MAX = 4 * 1024
+export const RETRY_AFTER_S = 5
+export const RESOLVE_LIMITED_RETRY_AFTER_S = 10
 // Long enough for the legacy director to finish a move away, short enough to notice a backfill.
 const ELSEWHERE_RETRY_AFTER_S = 30
-const TOO_LARGE = Symbol('too_large')
+export const TOO_LARGE = Symbol('too_large')
 
-function fail(status: number, error: string, retryAfter?: number): Response {
+export function fail(status: number, error: string, retryAfter?: number): Response {
   return Response.json({ error }, { status, headers: retryAfter === undefined ? undefined : { 'retry-after': String(retryAfter) } })
 }
 
@@ -84,7 +84,7 @@ async function readBounded(request: Request, max: number): Promise<string | null
   return new TextDecoder().decode(bytes)
 }
 
-async function readJson(request: Request, max: number): Promise<unknown> {
+export async function readJson(request: Request, max: number): Promise<unknown> {
   const raw = await readBounded(request, max)
   if (raw === null) { return TOO_LARGE }
   try {

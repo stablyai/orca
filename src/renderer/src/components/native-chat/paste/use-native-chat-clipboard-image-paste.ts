@@ -120,7 +120,9 @@ export function useNativeChatClipboardImagePaste({
       besideText: boolean,
       ready?: () => void,
       eventImage?: Blob,
-      png?: Uint8Array
+      png?: Uint8Array,
+      /** The name a drawn image is saved under. */
+      fileName?: string
     ): Promise<boolean> => {
       const saved = await saveNativeChatPastedClipboardImage(owner, {
         besideText,
@@ -132,7 +134,7 @@ export function useNativeChatClipboardImagePaste({
           canComplete() &&
           (!pendingId || pendingClipboardImages.get(pendingId) !== 'removed'),
         setNotice,
-        ...(png ? { png } : {})
+        ...(png ? { png, ...(fileName ? { fileName } : {}) } : {})
       })
       if (saved.status !== 'saved') {
         dropImagePaste(pendingId)

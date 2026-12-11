@@ -291,6 +291,9 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       # Refresh write token after build to give long notary/upload work a full hour.
       - name: Re-mint hourly repo token for publish
         id: app_token_publish
@@ -378,6 +381,20 @@ jobs:
           set -euo pipefail
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           gh release upload "$TAG" dist/*-mac.yml --repo "$HOURLY_REPO" --clobber
+
+      - name: Upload optional Bun AOT runtime asset
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "$HOURLY_REPO" --clobber
+          fi
 
       # Verify latest-mac.yml before exposing release; missing manifests cause picker download 404s.
       - name: Verify update manifest published

@@ -55,11 +55,11 @@ import {
   needsCleanupGitEvidence,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 
 const WORKTREE_PS_LIMIT = 100_000
-const LIVE_AGENT_STATES = new Set(['working', 'blocked', 'waiting'])
 
 export type WorkspaceCleanupWorkspace = {
   ref: WorkspaceCleanupWorkspaceRef
@@ -273,8 +273,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
       const freshSummary = freshSummaries[index]!
-      const agentLive = summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state))
-      const paneAgentStates = new Map(summary.agents.map((agent) => [agent.paneKey, agent.state]))
       // A target Git no longer lists carries no evidence, so it can only be kept.
       const baseInput: WorkspaceCleanupEvaluationInput = candidate
         ? candidate
@@ -284,7 +282,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       const hostInput = withCleanupHostBlockers(
         baseInput,
         summary,
-        agentLive,
         dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
       )
       const folderSiblings = membership.siblingsOf(summary)
@@ -312,7 +309,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         repo,
         policy: policies.get(summary.repoId)!,
         input,
-        paneAgentStates,
+        paneAgentStates: workspaceCleanupPaneAgentStates(summary),
         removing: summary.removing === true,
         identity: summaryIdentity(summary),
         folderSiblings,

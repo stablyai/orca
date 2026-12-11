@@ -6,10 +6,6 @@ import {
   withoutCodexMcpConflicts
 } from './bot-tools-codex-conflicts'
 
-const reading = (answer: unknown) => ({
-  request: vi.fn(async () => (answer instanceof Error ? Promise.reject(answer) : answer))
-})
-
 /** What Codex 0.171 answers a thread whose server has both a command and a URL. */
 const refusal = (method: string, name: string) => {
   const text = `failed to load configuration: url is not supported for stdio\nin \`mcp_servers.${name}\``
@@ -22,73 +18,36 @@ const refusal = (method: string, name: string) => {
 }
 
 describe('withoutCodexMcpConflicts', () => {
-  it('asks Codex nothing when the thread adds no server', async () => {
-    const rpc = reading({ config: {} })
-    const config = { 'mcp_servers.notion.enabled': false, web_search: 'disabled' }
-    expect(await withoutCodexMcpConflicts(rpc, '/work', config)).toEqual({
-      threadConfig: config,
-      leftOut: []
-    })
-    expect(rpc.request).not.toHaveBeenCalled()
-  })
-
-  it('reads the config Codex loads at the thread’s folder', async () => {
-    const rpc = reading({ config: { mcp_servers: {} } })
-    await withoutCodexMcpConflicts(rpc, '/work', { 'mcp_servers.notion.url': 'https://n/mcp' })
-    expect(rpc.request).toHaveBeenCalledWith(
-      'config/read',
-      { cwd: '/work' },
-      { timeoutMs: expect.any(Number) }
-    )
-  })
-
-  it('drops every key of a server whose kind differs from the loaded one', async () => {
-    const rpc = reading({
-      config: { mcp_servers: { notion: { command: 'npx', args: [] }, linear: { url: 'u' } } }
-    })
-    const result = await withoutCodexMcpConflicts(rpc, '/work', {
-      'mcp_servers.notion.url': 'https://n/mcp',
-      'mcp_servers.notion.http_headers': { authorization: 'Bearer t' },
-      'mcp_servers.notionx.url': 'https://x/mcp',
-      'mcp_servers.linear.url': 'https://l/mcp',
-      web_search: 'disabled'
-    })
-    expect(result).toEqual({
-      threadConfig: {
-        'mcp_servers.notionx.url': 'https://x/mcp',
-        'mcp_servers.linear.url': 'https://l/mcp',
-        web_search: 'disabled'
-      },
-      leftOut: ['notion']
-    })
-  })
-
-  it('keeps the config when the read fails or shows no known conflict', async () => {
-    const config = { 'mcp_servers.notion.url': 'https://n/mcp' }
-    for (const answer of [
-      new Error('refused'),
-      null,
-      {},
-      { config: {} },
-      { config: { mcp_servers: 'odd' } },
-      { config: { mcp_servers: { notion: {} } } }
-    ]) {
-      expect(await withoutCodexMcpConflicts(reading(answer), '/work', config)).toEqual({
-        threadConfig: config,
-        leftOut: []
-      })
+  it('drops every key of a server whose kind differs from the one the read shows', () => {
+    const read = {
+      config: { mcp_servers: { notion: { command: 'npx', args: [] }, docs: { url: 'https://o' } } }
     }
-  })
-
-  it('leaves out a bot command server when Codex already has its URL name', async () => {
-    const rpc = reading({ config: { mcp_servers: { docs: { url: 'https://owner/mcp' } } } })
     expect(
-      await withoutCodexMcpConflicts(rpc, '/work', {
+      withoutCodexMcpConflicts(read, {
+        'mcp_servers.notion.url': 'https://n/mcp',
+        'mcp_servers.notion.http_headers': { authorization: 'Bearer t' },
+        'mcp_servers.notionx.url': 'https://x/mcp',
         'mcp_servers.docs.command': 'node',
         'mcp_servers.docs.args': ['server.js'],
-        web_search: 'live'
+        web_search: 'disabled'
       })
-    ).toEqual({ threadConfig: { web_search: 'live' }, leftOut: ['docs'] })
+    ).toEqual({
+      threadConfig: { 'mcp_servers.notionx.url': 'https://x/mcp', web_search: 'disabled' },
+      leftOut: ['notion', 'docs']
+    })
+  })
+
+  it('keeps the config when the read shows no conflict or can’t be read', () => {
+    const config = { 'mcp_servers.notion.url': 'https://n/mcp' }
+    for (const read of [
+      undefined,
+      {},
+      { config: { mcp_servers: 'odd' } },
+      { config: { mcp_servers: { notion: {} } } },
+      { config: { mcp_servers: { notion: { url: 'https://o/mcp' } } } }
+    ]) {
+      expect(withoutCodexMcpConflicts(read, config)).toEqual({ threadConfig: config, leftOut: [] })
+    }
   })
 })
 
@@ -114,6 +73,7 @@ describe('openWithoutRefusedCodexServers', () => {
     const config = {
       'mcp_servers.notion.url': 'https://n/mcp',
       'mcp_servers.notion.http_headers': { a: 'b' },
+      'mcp_servers.notionx.url': 'https://x/mcp',
       'mcp_servers.docs.command': 'npx',
       'mcp_servers.linear.url': 'https://l/mcp'
     }
@@ -131,7 +91,10 @@ describe('openWithoutRefusedCodexServers', () => {
       leftOut: ['notion', 'docs']
     })
     expect(open).toHaveBeenCalledTimes(3)
-    expect(open).toHaveBeenLastCalledWith({ 'mcp_servers.linear.url': 'https://l/mcp' })
+    expect(open).toHaveBeenLastCalledWith({
+      'mcp_servers.notionx.url': 'https://x/mcp',
+      'mcp_servers.linear.url': 'https://l/mcp'
+    })
   })
 
   it('keeps a key turning the refused name off', async () => {

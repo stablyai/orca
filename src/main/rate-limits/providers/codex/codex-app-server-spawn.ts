@@ -6,12 +6,11 @@ import {
   buildWslLoginShellCommand
 } from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import {
-  resolveCodexHomeProcessLockKey,
-  withCodexHomeProcessLock
-} from '../../../codex-cli/codex-home-process-lock'
 import { readCodexStateDbBackfillPendingStateOffMain } from '../../../codex/history/index/codex-state-db-off-main'
-import { startCodexStateDbBackfillRecoveryInBackground } from '../../../codex/history/index/codex-state-db-backfill-recovery'
+import {
+  hasCodexStateDbBackfillRecoveryGivenUp,
+  startCodexStateDbBackfillRecoveryInBackground
+} from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { getHiddenProbeWslCwdSetupCommands } from '../../../lib/hidden-probe-cwd'
 import { getMainHttpClient } from '../../../network/http-client'
 import { isCodexAuthFreshForAppServer } from './codex-backend-auth'
@@ -21,6 +20,7 @@ import {
 } from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
+import { codexUnavailable } from './codex-rate-limit-unavailable'
 import { supplementCodexRateLimitResetCredits } from './codex-reset-credit-client'
 
 export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
@@ -88,13 +88,37 @@ export function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   return env
 }
 
+export async function readCodexUsageDuringStateDbBackfill(
+  home: string,
+  wslHome: string | null,
+  wslBackendResult: ProviderRateLimits | null,
+  options?: CodexRateLimitFetchOptions
+): Promise<ProviderRateLimits> {
+  void startCodexStateDbBackfillRecoveryInBackground(home)
+  // HTTP usage never opens the state DB, so it cannot contend with the backfill (#15741).
+  const backendResult = wslHome ? wslBackendResult : await fetchBackendUsage(options)
+  const result = options?.signal?.aborted ? abortedCodexRateLimitResult() : backendResult
+  if (result) {
+    return result
+  }
+  return codexUnavailable(
+    hasCodexStateDbBackfillRecoveryGivenUp(home)
+      ? `Codex could not rebuild its session index in ${home}; restart Orca to retry (a codex wrapper that sets CODEX_HOME can cause this)`
+      : 'Codex is rebuilding its session index; usage will refresh when recovery finishes',
+    'error'
+  )
+}
+
 /**
  * Unselected System default: use app-server first when no refresh or backfill is due;
  * return null to fall back to HTTP so an unselected login is never rotated (#48856, #15741).
  */
 export async function tryReadSystemDefaultCodexViaRpc(
   options: CodexRateLimitFetchOptions,
-  fetchViaRpc: (opts: CodexRateLimitFetchOptions) => Promise<ProviderRateLimits>,
+  fetchViaRpc: (
+    opts: CodexRateLimitFetchOptions,
+    canRunLockedAttempt?: () => Promise<boolean>
+  ) => Promise<ProviderRateLimits | null>,
   supplement: (
     limits: ProviderRateLimits,
     opts: CodexRateLimitFetchOptions
@@ -116,18 +140,9 @@ export async function tryReadSystemDefaultCodexViaRpc(
     return abortedCodexRateLimitResult()
   }
   try {
-    const rpcResult = await withCodexHomeProcessLock(
-      resolveCodexHomeProcessLockKey(home),
-      async () => {
-        if (options.signal?.aborted) {
-          return abortedCodexRateLimitResult()
-        }
-        // Re-check after lock wait so a token that entered Codex's refresh window never spawns app-server.
-        if (!(await isCodexAuthFreshForAppServer(options, options.signal))) {
-          return null
-        }
-        return fetchViaRpc(options)
-      }
+    // Re-check inside each locked attempt so a token that entered Codex's refresh window never spawns app-server.
+    const rpcResult = await fetchViaRpc(options, () =>
+      isCodexAuthFreshForAppServer(options, options.signal)
     )
     if (options.signal?.aborted) {
       return abortedCodexRateLimitResult()

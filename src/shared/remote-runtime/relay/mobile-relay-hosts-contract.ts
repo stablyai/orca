@@ -21,6 +21,9 @@ export type MobileRelayHost = {
   unavailableOnDesktop?: true
   /** The server's store identity as the desktop verified it; cross-store records name it. */
   installationId?: string
+  /** The server process the desktop last verified, new on every start. Only Home's `pickHomeWslHosts` reads it,
+   *  to keep copies of one store apart; it never goes into params or fences. */
+  runtimeId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
@@ -41,7 +44,9 @@ export const MobileRelayHostWorktreesParamsSchema = lazyZodSchema(() =>
     .object({
       hostId: z.string().min(1).max(1024),
       afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
-      acceptRowDelta: z.literal(true).optional()
+      acceptRowDelta: z.literal(true).optional(),
+      // Sent only to desktops advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY.
+      retryTooLarge: z.literal(true).optional()
     })
     .strict()
 )
@@ -56,4 +61,11 @@ export type MobileRelayServerWorktreeRow = Record<string, unknown> & {
 }
 
 /** The server's own `worktree.ps` rows as the desktop last fetched them, refreshed when the server answers. */
-export type MobileRelayHostWorktreesResult = { worktrees: MobileRelayServerWorktreeRow[] | null }
+/** coarseActivity: a snapshot poll. retryTooLarge: read a server marked too large once more. */
+export type RelayHostWorktreesOptions = { coarseActivity?: true; retryTooLarge?: true }
+
+export type MobileRelayHostWorktreesResult = {
+  worktrees: MobileRelayServerWorktreeRow[] | null
+  /** The server's rows no longer fit one reply; the desktop stops reading them until its epoch changes. */
+  tooLarge?: true
+}

@@ -26,6 +26,7 @@ const state = vi.hoisted(
     homes: unknown[]
     accounts: GoogleAccountView[]
     cards: string[]
+    rewritten: string[]
     duringCheck: (() => void) | null
   } => ({
     runs: null,
@@ -35,6 +36,7 @@ const state = vi.hoisted(
     homes: [],
     accounts: [],
     cards: [],
+    rewritten: [],
     duringCheck: null
   })
 )
@@ -82,7 +84,12 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
       state.cards.push(...due.map((ref) => ref.card))
       return due
     },
-    rewriteGoogleSetupWaitingCard: () => {}
+    rewriteGoogleSetupWaitingCard: (
+      ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
+    ) => {
+      const card = real.googleSetupWaitingCard(run)
+      state.rewritten.push(card?.card ?? 'none')
+    }
   }
 })
 vi.mock('../../../bots/bot-chat-session', () => ({
@@ -136,6 +143,7 @@ beforeEach(() => {
   state.duringCheck = null
   state.accounts = []
   state.cards = []
+  state.rewritten = []
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -460,6 +468,26 @@ describe('a step handed to the owner that they finished outside its card', () =>
       state: 'running',
       steps: { publish: { status: 'needs-user' } }
     })
+  })
+
+  it("puts the missed key's recovery at the bottom when the bot marks the owner's key step done", async () => {
+    // Guide me in my browser: the key step is the owner's, and this new app's key never reached Orca.
+    saveStuckRun(
+      {
+        publish: { status: 'done', by: 'user', at: 3 },
+        client: { status: 'active', at: 4 },
+        connect: undefined
+      },
+      { newApp: true, startedAt: 2 }
+    )
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'step', step: 'client', status: 'done' } },
+        context
+      )
+    ).rejects.toThrow('Import a key file')
+    expect(runs.get(BOT.id)?.keyMissed).toBeDefined()
+    expect(state.rewritten).toEqual(['progress'])
   })
 
   it('never lets the bot record it', () => {

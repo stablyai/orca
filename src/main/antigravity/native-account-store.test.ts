@@ -373,7 +373,9 @@ describe('protected Antigravity account snapshots', () => {
           `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
         )
       )
-      expect(readFileSync(path)).toEqual(before)
+      // Buffer#equals compares bytes natively; toEqual walks the 4 MiB oversize case one element
+      // at a time, which took seconds under Bun and timed the test out on loaded CI runners.
+      expect(readFileSync(path).equals(before)).toBe(true)
     }
   })
 

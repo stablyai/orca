@@ -331,6 +331,8 @@ export function MobileNativeChatAsk({
               strokeWidth={2}
             />
           }
+          onFold={collapse}
+          foldDisabled={sending}
         >
           <MobileNativeChatQuestionText title content={q.question} />
         </MobileNativeChatPromptCardTitle>

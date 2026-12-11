@@ -3,7 +3,7 @@ import {
   type TerminalFitMetrics
 } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
 import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
-import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
+import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { DEFAULT_TERMINAL_PADDING_Y } from '../../../../shared/terminal/appearance/terminal-padding'
 

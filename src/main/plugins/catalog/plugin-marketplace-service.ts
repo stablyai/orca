@@ -219,12 +219,14 @@ export class PluginMarketplaceService {
     )
   }
 
+  /** The cached catalogs of the sources the team allows, without waiting on any fetch. */
+  async listCachedSnapshots(): ReturnType<typeof readMarketplaceSnapshots> {
+    return readMarketplaceSnapshots(await this.teamPolicy.list(this.store), this.store)
+  }
+
   /** Listings from the cached catalogs in catalog order, without waiting on any fetch. */
   async listCachedPlugins(pluginKeys?: ReadonlySet<string>): Promise<PluginMarketplaceListing[]> {
-    const states = await readMarketplaceSnapshots(
-      await this.teamPolicy.list(this.store),
-      this.store
-    )
+    const states = await this.listCachedSnapshots()
     return states.flatMap(({ source, snapshot }) =>
       snapshot.marketplace.plugins
         // Why: hide packs whose contribution kind this build no longer

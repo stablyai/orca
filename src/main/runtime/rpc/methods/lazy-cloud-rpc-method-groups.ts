@@ -34,6 +34,9 @@ export const LAZY_CLOUD_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       'secrets.resolveRequest'
     ]
   }),
+  group([], async () => (await import('./secrets/secret-list')).SECRET_LIST_METHODS, {
+    exactNames: ['secrets.list']
+  }),
   group(
     ['localCommands.'],
     async () => (await import('./local-commands/local-command-methods')).LOCAL_COMMAND_METHODS,

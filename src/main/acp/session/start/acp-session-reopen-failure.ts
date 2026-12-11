@@ -84,6 +84,11 @@ export async function reopenAcpSession<Opened>(input: {
     }
     if (error instanceof AcpConversationBackendChanged) {
       assertStarting()
+      input.warn({
+        scope: 'acp-session-replaced',
+        reason: 'backend-changed',
+        detail: 'backend-changed-after-resume'
+      })
       return { takeover: acpReplacement(resume.key, 'backend-changed', input.now()) }
     }
     withAcpStartupDiagnostic(error, connection, dialect)
@@ -107,7 +112,7 @@ export async function acpReopenTakeover(
   start: {
     over: boolean
     now: number
-    warn: (fields: { scope: string; error: unknown }) => void
+    warn: (fields: { scope: string; error?: unknown; reason?: string; detail?: string }) => void
     catchUp?: boolean
   }
 ): Promise<Pick<AgentSessionProviderHandleLink, 'supersedesKey' | 'replaces'>> {
@@ -246,6 +251,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
+    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&

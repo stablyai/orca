@@ -1,5 +1,8 @@
 import { app, BrowserWindow, shell } from 'electron'
-import { AI_VAULT_SCAN_PROGRESS_CHANNEL } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import {
+  AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
+  AI_VAULT_SCAN_PROGRESS_CHANNEL
+} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
@@ -88,6 +91,13 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
           for (const window of BrowserWindow.getAllWindows()) {
             if (!window.isDestroyed()) {
               window.webContents.send(AI_VAULT_SCAN_PROGRESS_CHANNEL, update)
+            }
+          }
+        },
+        broadcastScanPartialSessions: (update) => {
+          for (const window of BrowserWindow.getAllWindows()) {
+            if (!window.isDestroyed()) {
+              window.webContents.send(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, update)
             }
           }
         },

@@ -37,6 +37,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
 import {
   BrowserToolbarAppearanceSub,
+  BrowserToolbarFitWidthItem,
   BrowserToolbarZoomRow
 } from './browser-toolbar-page-display-items'
 import {
@@ -80,6 +81,8 @@ type BrowserToolbarMenuDropdownProps = {
   /** Null hides Zoom and Appearance where the page's host can't report its site settings. */
   onZoomPage: ((direction: BrowserPageZoomDirection) => void) | null
   onSetSiteColorScheme: ((colorScheme: BrowserSiteColorScheme | null) => void) | null
+  /** Null where the page's host can't fit pages to width. */
+  onSetSiteFitWidth: ((fitWidth: boolean) => void) | null
   overflow: BrowserChromeOverflowMenuProps
 }
 
@@ -97,6 +100,7 @@ export function BrowserToolbarMenuDropdown({
   siteDisplay,
   onZoomPage,
   onSetSiteColorScheme,
+  onSetSiteFitWidth,
   overflow
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const t = useTranslate()
@@ -107,7 +111,7 @@ export function BrowserToolbarMenuDropdown({
   const menuLabel = t('auto.components.browser.pane.BrowserToolbarMenu.7b838540c7', 'Browser menu')
   const { onFind } = pageActions
   const hasPageDisplayItems = Boolean(
-    onFind || onZoomPage || onApplyViewportPreset || onSetSiteColorScheme
+    onFind || onZoomPage || onSetSiteFitWidth || onApplyViewportPreset || onSetSiteColorScheme
   )
   return (
     <>
@@ -156,6 +160,9 @@ export function BrowserToolbarMenuDropdown({
             </DropdownMenuItem>
           ) : null}
           {onZoomPage ? <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} /> : null}
+          {onSetSiteFitWidth ? (
+            <BrowserToolbarFitWidthItem display={siteDisplay} onSetFitWidth={onSetSiteFitWidth} />
+          ) : null}
           {onApplyViewportPreset ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>

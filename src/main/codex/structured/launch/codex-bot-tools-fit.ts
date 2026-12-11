@@ -9,10 +9,6 @@ import { prepareCodexThreadSkills } from './codex-structured-skill-roots'
 
 type Connection = Pick<CodexAppServerConnection, 'request'>
 type Log = { logger?: StructuredAgentSessionLogger; sessionId: string }
-type ThreadLaunch = {
-  cwd: string
-  threadConfig?: Record<string, unknown>
-}
 
 function warnLeftOut(log: Log, names: readonly string[]): void {
   if (names.length > 0) {
@@ -28,45 +24,35 @@ function warnLeftOut(log: Log, names: readonly string[]): void {
 }
 
 /**
- * The launch without the bot servers Codex can't add over its own same-named ones, so the chat
- * still starts; the owner's server keeps the name.
+ * The launch with its skill setup, without the bot servers that setup's own `config/read` shows Codex
+ * can't add over its same-named ones (the owner's server keeps the name). It asks Codex nothing for
+ * this: with no such read, the open finds a clash instead (`openCodexThreadFitted`).
  */
-export async function withCodexBotToolsFitted<T extends ThreadLaunch>(
-  connection: Connection,
-  launch: T,
-  log: Log
-): Promise<T> {
-  if (!launch.threadConfig) {
-    return launch
-  }
-  const { threadConfig, leftOut } = await withoutCodexMcpConflicts(
-    connection,
-    launch.cwd,
-    launch.threadConfig
-  )
-  warnLeftOut(log, leftOut)
-  return leftOut.length === 0 ? launch : { ...launch, threadConfig }
-}
-
 export async function withCodexBotToolsAndSkills<
-  T extends ThreadLaunch &
-    Parameters<typeof prepareCodexThreadSkills>[1] & { linkedSkillsRefused?: () => void }
+  T extends {
+    cwd: string
+    threadConfig?: Record<string, unknown>
+    linkedSkillsRefused?: () => void
+  } & Parameters<typeof prepareCodexThreadSkills>[1]
 >(connection: Connection, launch: T, log: Log): Promise<T> {
-  const [fitted, skills] = await Promise.all([
-    withCodexBotToolsFitted(connection, launch, log),
-    prepareCodexThreadSkills(connection, launch, log)
-  ])
+  const skills = await prepareCodexThreadSkills(connection, launch, log)
   if (!skills.rootsTaken) {
     launch.linkedSkillsRefused?.()
   }
-  return skills.threadConfig
-    ? { ...fitted, threadConfig: { ...fitted.threadConfig, ...skills.threadConfig } }
-    : fitted
+  let threadConfig = launch.threadConfig
+  if (threadConfig && 'configRead' in skills) {
+    const fitted = withoutCodexMcpConflicts(skills.configRead, threadConfig)
+    warnLeftOut(log, fitted.leftOut)
+    threadConfig = fitted.threadConfig
+  }
+  return threadConfig === launch.threadConfig && !skills.threadConfig
+    ? launch
+    : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
 }
 
 /**
- * Opens the thread, leaving out a bot server Codex still refuses at open: a config it loads only
- * then (a project trusted as the thread starts) slips past the read before it.
+ * Opens the thread, leaving out a bot server Codex refuses at open because its own config has that
+ * name as the other kind; the owner's server keeps the name and a resume keeps its conversation.
  */
 export async function openCodexThreadFitted(
   connection: Connection,

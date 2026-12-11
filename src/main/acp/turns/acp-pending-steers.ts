@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   AcpSteerMode,
@@ -70,43 +71,72 @@ export class AcpPendingSteers {
   }
 
   advance(): void {
-    const next = this.queue[0]
-    if (!next || this.inFlight || this.ended) {
-      return
-    }
-    if (!this.turns.busy()) {
-      this.clearPromptRequiredTimer()
-      this.queue.shift()
-      this.turns.start(next.send)
-    } else if (this.turns.canPromptSteer?.()) {
-      this.clearPromptRequiredTimer()
-      // Every waiting message goes out, in order, while the agent takes them.
-      let steer: Steer | undefined = next
-      do {
+    while (this.queue.length > 0 && !this.inFlight && !this.ended) {
+      const next = this.queue[0]!
+      if (!this.turns.busy()) {
+        this.clearPromptRequiredTimer()
         this.queue.shift()
-        this.turns.launchPromptSteer?.(steer.send)
-        steer = this.queue[0]
-      } while (steer && this.turns.canPromptSteer?.())
-    } else if (next.mode === 'cancel') {
-      this.clearPromptRequiredTimer()
-      this.turns.cancel()
-    } else if (next.mode !== 'wait') {
-      const turn = this.turns.joinableTurn()
-      const sessionId = this.deps.steeringSessionId
-      if (turn && sessionId !== undefined) {
-        this.queue.shift()
-        this.inFlight = next.send
-        void this.inject(next.send, next.mode, sessionId, turn)
+        if (this.rejectIfBlocked(next.send)) {
+          continue
+        }
+        this.turns.start(next.send)
+        return
       }
+      if (this.turns.canPromptSteer?.()) {
+        this.clearPromptRequiredTimer()
+        // Every waiting message goes out, in order, while the agent takes them.
+        let steer: Steer | undefined = next
+        do {
+          this.queue.shift()
+          if (!this.rejectIfBlocked(steer.send)) {
+            this.turns.launchPromptSteer?.(steer.send)
+          }
+          steer = this.queue[0]
+        } while (steer && this.turns.canPromptSteer?.())
+        return
+      }
+      if (next.mode === 'cancel') {
+        this.clearPromptRequiredTimer()
+        this.turns.cancel()
+        return
+      }
+      if (next.mode !== 'wait') {
+        const turn = this.turns.joinableTurn()
+        const sessionId = this.deps.steeringSessionId
+        if (turn && sessionId !== undefined) {
+          this.queue.shift()
+          if (this.rejectIfBlocked(next.send)) {
+            continue
+          }
+          this.inFlight = next.send
+          void this.inject(next.send, next.mode, sessionId, turn)
+        }
+      }
+      return
     }
   }
 
-  accept(clientMessageId: string, turn?: AgentJournalItemIdentity): void {
+  private rejectIfBlocked(send: AcpTurnSend): boolean {
+    const refusal = send.rejectBeforeStart?.()
+    if (!refusal) {
+      return false
+    }
+    this.reject(send.clientMessageId, refusal)
+    this.turns.onSettled()
+    return true
+  }
+
+  accept(
+    clientMessageId: string,
+    turn?: AgentJournalItemIdentity,
+    notAnswered?: AgentJournalNotAnswered
+  ): void {
     if (this.unsettled.delete(clientMessageId)) {
       this.deps.settle({
         clientMessageId,
         providerIdentity: { provider: 'orca', clientMessageId },
-        ...(turn ? { answeredInTurn: { turn, via: 'steer' } } : {})
+        ...(turn ? { answeredInTurn: { turn, via: 'steer' } } : {}),
+        ...(notAnswered ? { notAnswered } : {})
       })
     }
   }

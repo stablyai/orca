@@ -5,7 +5,7 @@ export type CodexRateLimitFetchOptions = {
   codexHomePath?: string | null
   /** The saved account that owns `codexHomePath`; named on a successful reading. */
   readingAccount?: UsageReadingAccount
-  /** Read HTTP usage only: app-server may refresh tokens of a login Orca has not selected. */
+  /** An unselected System default avoids app-server unless its configuration needs guarded RPC. */
   backendUsageOnly?: boolean
   networkProxySettings?: NetworkProxySettings
   signal?: AbortSignal

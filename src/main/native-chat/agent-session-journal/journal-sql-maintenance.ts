@@ -55,7 +55,9 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
+import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
 import type {
+  JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyRetryRows,
@@ -116,6 +118,7 @@ export type JournalSqlMaintenance =
     }
   | { kind: 'connector-replies-release'; claimMessageId: string }
   | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
+  | { kind: 'connector-replies-acknowledge'; acknowledgement: JournalConnectorAcknowledgement }
 
 export type JournalSqlProjectionState = JournalDomainImportState
 
@@ -128,6 +131,7 @@ export type JournalSqlMaintenanceResult =
   | JournalSqlEventTailResult
   | JournalDomainMaintenanceResult
   | JournalDomainImportDiscard
+  | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
   | ReturnType<typeof discardForgottenJournalChatPage>
   | boolean
   | string
@@ -241,6 +245,11 @@ export function applyJournalSqlMaintenance(
       return releaseJournalConnectorClaim(db, operation.claimMessageId) > 0
     case 'connector-replies-retry-hold':
       return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
+    case 'connector-replies-acknowledge':
+      return {
+        kind: 'connector-reply-acknowledgements',
+        keys: updateJournalConnectorAcknowledgement(db, operation.acknowledgement)
+      }
     case 'import-page':
       return insertJournalDomainImportPage(db, operation.target, operation.page)
     case 'import-finish':

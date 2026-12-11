@@ -14,6 +14,7 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
@@ -97,10 +98,17 @@ export type WslHostsResolvedGate = {
   state: WslHostsGateState
   policy: WslHostsPolicyState | null
   movedProjects: WslHostsMovedProjects
+  /** The bridge's end state for the run; absent from older mains, so off. */
+  bridgeOffline?: boolean
 }
 
 export function resolvedWslHostsGate(): WslHostsResolvedGate {
-  return { state: wslHostsGateState(), policy: policyState, movedProjects }
+  return {
+    state: wslHostsGateState(),
+    policy: policyState,
+    movedProjects,
+    bridgeOffline: wslBridgeOffline()
+  }
 }
 
 /**
@@ -109,6 +117,7 @@ export function resolvedWslHostsGate(): WslHostsResolvedGate {
  */
 export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
   notePolicy(gate.policy, () => gate.movedProjects)
+  noteWslBridgeOffline(gate.bridgeOffline === true)
   // Serve-only is all that a promoted fact decides, so one stands for both.
   promoted =
     gate.state === 'open'

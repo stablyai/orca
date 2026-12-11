@@ -19,6 +19,7 @@ import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/cap
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { isActiveTeamAdmin } from '@/lib/orca-cloud/active-team-role'
 import { useAppStore } from '@/store/index'
+import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
@@ -89,6 +90,7 @@ export function buildSettingsNavigationMetadata(
     isOrcaTeamAdmin = false,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
+    defaultWorktreeHostAvailable = false,
     repos,
     bots = [],
     projectGroups,
@@ -137,6 +139,7 @@ export function buildSettingsNavigationMetadata(
     isOrcaTeamAdmin,
     accountSelfDeleteAvailable,
     mcpServersAvailable,
+    defaultWorktreeHostAvailable,
     repos,
     bots,
     projectGroups,
@@ -205,6 +208,13 @@ export function useSettingsNavigationMetadata(
   const accountSelfDeleteAvailable = useAppStore(
     (state) => !isWebClient && isOrcaAccountSelfDeleteAvailable(state.orcaProfileAuthStatus)
   )
+  const defaultWorktreeHostAvailable = useAppStore((state) =>
+    hasDefaultWorktreeHostChoice({
+      runtimeEnvironments: state.runtimeEnvironments,
+      sshTargetLabels: state.sshTargetLabels,
+      defaultWorktreeHostId: state.settings?.defaultWorktreeHostId
+    })
+  )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
   const mcpServersAvailable = useMcpServersAvailable(
@@ -247,6 +257,7 @@ export function useSettingsNavigationMetadata(
               isOrcaTeamAdmin,
               accountSelfDeleteAvailable,
               mcpServersAvailable,
+              defaultWorktreeHostAvailable,
               repos,
               bots,
               projectGroups,
@@ -282,6 +293,7 @@ export function useSettingsNavigationMetadata(
       isOrcaTeamAdmin,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
+      defaultWorktreeHostAvailable,
       repos,
       bots,
       projectGroups,

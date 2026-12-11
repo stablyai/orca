@@ -1,9 +1,8 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { pickTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import {
-  buildNewTabAgentMenuRows,
-  type NewTabAgentMenuSettings
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { NewTabAgentMenuSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+// oxlint-disable-next-line no-restricted-imports -- a row producer, like use-new-tab-agent-menu-rows: builds the Orca Cloud image's picker model, which consumers read through the listing helpers
+import { buildNewTabAgentMenuRows } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   ORCA_CLOUD_DEFAULT_AGENT,
   ORCA_CLOUD_IMAGE_AGENTS,

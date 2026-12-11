@@ -8,6 +8,7 @@ import { createAppMenuSelectionItem, resolveNativeEditTarget } from './app-menu-
 import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-quit-item'
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
+import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
 import { createAppWindowMenu } from './app-menu-window'
 
 export type AppearanceMenuState = {
@@ -179,7 +180,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
             if (nativeTarget) {
               return nativeTarget.paste()
             }
-            focusedWindow.webContents.send('ui:appMenuPaste')
+            sendAppMenuPasteRequest(focusedWindow.webContents)
             return
           }
 

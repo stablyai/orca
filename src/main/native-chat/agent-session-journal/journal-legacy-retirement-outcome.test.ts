@@ -24,6 +24,15 @@ import { legacyProofFailureOutcome } from './journal-legacy-retention-error'
 const companions = (filename: string) =>
   [filename, `${filename}-wal`, `${filename}-shm`].filter((name) => existsSync(name))
 
+// Buffer#equals is one memcmp per file; toEqual walks the ~700 KB store files one element at a
+// time, which costs tens of milliseconds per call on Node and hundreds under Bun.
+function expectSameFiles(actual: Buffer[], expected: Buffer[]): void {
+  expect(actual.map((bytes) => bytes.length)).toEqual(expected.map((bytes) => bytes.length))
+  expect(actual.map((bytes, index) => bytes.equals(expected[index]!))).toEqual(
+    expected.map(() => true)
+  )
+}
+
 function recordEvents(): LegacyJournalRetirementEvent[] {
   const events: LegacyJournalRetirementEvent[] = []
   setLegacyJournalRetirementHost({ report: async (event) => events.push(event) > 0 })
@@ -112,14 +121,14 @@ it.each([
     expect(log.mock.calls).toEqual([
       [expect.stringContaining(`old chat journal: deferred (reason none, defer ${defer},`)]
     ])
-    expect(snapshot()).toEqual(before)
+    expectSameFiles(snapshot(), before)
     await launch.run()
     accepts = true
     await launch.run()
     await launch.run()
     expect(events).toHaveLength(1)
     expect(log.mock.calls).toHaveLength(1)
-    expect(snapshot()).toEqual(before)
+    expectSameFiles(snapshot(), before)
     await held.launch(version, owns, undefined, undefined, false).run()
     expect(events).toHaveLength(2)
     expect(log.mock.calls).toHaveLength(2)
@@ -130,7 +139,7 @@ it.each([
         deletes: false
       })
     }
-    expect(snapshot()).toEqual(before)
+    expectSameFiles(snapshot(), before)
     expect(held.errors).toEqual([])
   }
 )

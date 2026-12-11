@@ -1,6 +1,13 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
+import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
-import { botMemoryKnown, botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
+import {
+  botMemoryKnown,
+  botMemoryTopicsUpdateText,
+  botMemoryUpdateText,
+  botSoulUpdateText,
+  botTurnFingerprint as fingerprint
+} from './bot-turn-memory-update'
 import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
@@ -72,5 +79,43 @@ export function launchedBotTurnGiven(launch: {
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
+  }
+}
+
+/** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
+ *  agent is known to hold (an unknown copy goes whole), the row naming only a file that differs from
+ *  what the chat last had, and what the agent holds once the turn is taken. `memoryRecord` is the
+ *  record's version from before the files were read, so a write landing during the read stays
+ *  another writer's. */
+export function botTurnHomeUpdate(
+  entry: BotTurnGiven,
+  files: BotHomeFiles,
+  topics: BotMemoryTopics,
+  memoryRecord: number,
+  personTurn: boolean
+) {
+  const soul = fingerprint(files.soul)
+  const memory = fingerprint(files.memory)
+  const memoryNow =
+    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
+  const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
+  const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
+  // The row names only a file that differs from what the chat last had, not a resume's resend.
+  const hadSoul = entry.soul ?? entry.lastHad.soul
+  const hadMemory = entry.memory ?? entry.lastHad.memory
+  const changed: BotContextChange[] = [
+    ...(soul !== hadSoul ? ['soul' as const] : []),
+    ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
+  ]
+  return {
+    updates: [soulNow, memoryNow, topicsNow],
+    note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
+    given: () => ({
+      soul,
+      memory,
+      memoryText: botMemoryKnown(entry.memoryText, files.memory),
+      memoryRecord,
+      topics
+    })
   }
 }

@@ -278,9 +278,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
     this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))
 
-  forceCloseSession = (sessionId: string): Promise<boolean> =>
-    this.stopSession(sessionId, (adapter) =>
-      (adapter.forceCloseSession ?? adapter.closeSession)?.call(adapter, sessionId)
+  forceCloseSession: NonNullable<Adapter['forceCloseSession']> = (...args) =>
+    this.stopSession(args[0], (adapter) =>
+      (adapter.forceCloseSession ?? adapter.closeSession)?.call(adapter, ...args)
     )
 
   disposeSession: NonNullable<Adapter['disposeSession']> = (...args) =>

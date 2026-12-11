@@ -9,7 +9,7 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -84,7 +84,7 @@ export async function findBot(
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
       ...callerChat(),
@@ -97,7 +97,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!fact) {
       throw new RuntimeClientError('invalid_argument', 'Missing --fact')
     }
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<{ forgot: boolean }>(client, 'bots.memory.forget', {
       ...callerChat(),
@@ -113,7 +113,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Forgot it.')
   },
   'bot chats': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
       ...callerChat(),
@@ -128,7 +128,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
     }
     // The host resolves the name, so no bot's waits and items are built just to find one.
-    const bot = getOptionalStringFlag(flags, 'bot')
+    const bot = getPresentStringFlag(flags, 'bot')
     const result = await callBots<{
       bot: string
       chatId: string

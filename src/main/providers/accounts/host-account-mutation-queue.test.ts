@@ -59,7 +59,9 @@ it('a person moving the Claude host account (pick, remove) dismisses earlier quo
         userConfigDir: () => '/unused/personal',
         systemDefaultHome: () => '/unused/personal',
         copiedLoginIntoSystemDefault: () => false,
-        coveredBySystemDefault: () => true
+        coveredBySystemDefault: () => true,
+        userHome: '/unused',
+        systemDefaultLoginAsync: async () => null
       },
       syncForCurrentSelection,
       publishAll: async () => {},

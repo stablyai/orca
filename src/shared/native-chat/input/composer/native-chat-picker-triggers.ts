@@ -1,4 +1,8 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import {
+  matchComposedSearchText,
+  toComposedSearchQuery
+} from '../../../quick-open/quick-open-path-search'
 
 // `/` is the composer's trigger for every agent. A draft-leading slash is the one
 // that can dispatch; elsewhere the token starts after whitespace and its query
@@ -42,8 +46,11 @@ export function applyPickerSuggestion(
   // Absorb the rest of a typed name the picked name or alias contains, plus one space.
   const names = [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])]
   const rest = draft.slice(caret).match(/^[\w:-]*/)?.[0] ?? ''
-  const typedName = `${query}${rest}`.toLowerCase()
-  const completesName = query !== '' && names.some((name) => name.toLowerCase().includes(typedName))
+  const typedName = toComposedSearchQuery(`${query}${rest}`)
+  // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
+  const completesName =
+    query !== '' &&
+    names.some((name) => matchComposedSearchText(name.toLowerCase(), typedName, includesOrNull))
   const nameEnd = caret + (completesName ? rest.length : 0)
   const replacedEnd = nameEnd + (draft[nameEnd] === ' ' ? 1 : 0)
   const nextBefore = `${before.slice(0, tokenStart)}${item.token} `
@@ -53,4 +60,8 @@ export function applyPickerSuggestion(
     insertedToken: item.token,
     replacedEnd
   }
+}
+
+function includesOrNull(text: string, query: string): true | null {
+  return text.includes(query) ? true : null
 }

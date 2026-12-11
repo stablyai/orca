@@ -4,7 +4,10 @@ import {
   type AiVaultProjectionDependency
 } from './ai-vault-projection-dependency'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { AiVaultScanProgressUpdate } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type {
+  AiVaultScanPartialSessionsUpdate,
+  AiVaultScanProgressUpdate
+} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import type { AiVaultSessionPathRemover } from '../../ai-vault/deletion/session-delete'
 import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { resetAiVaultSessionListCacheForTests } from '../../ai-vault/listing/cached-session-list'
@@ -71,6 +74,7 @@ type AiVaultHandlerOptions = AiVaultSessionSources &
     getUserDataPath?: () => string
     removePath?: AiVaultSessionPathRemover
     broadcastScanProgress?: (update: AiVaultScanProgressUpdate) => void
+    broadcastScanPartialSessions?: (update: AiVaultScanPartialSessionsUpdate) => void
     getActiveRuntimeAiVaultHostInfos?: () =>
       | readonly RuntimeAiVaultHostInfo[]
       | Promise<readonly RuntimeAiVaultHostInfo[]>
@@ -282,7 +286,11 @@ export function registerAiVaultHandlers(
     handleAiVaultGetFirstUserPrompt(args)
   )
   registerAiVaultDeleteHandler({ ...aiVaultDeleteDeps, removePath: options.removePath }, ipc)
-  registerAiVaultScanProgressBroadcast(ipc, options.broadcastScanProgress ?? (() => {}))
+  registerAiVaultScanProgressBroadcast(
+    ipc,
+    options.broadcastScanProgress ?? (() => {}),
+    options.broadcastScanPartialSessions
+  )
 }
 
 function resetAiVaultCacheForTests(): void {

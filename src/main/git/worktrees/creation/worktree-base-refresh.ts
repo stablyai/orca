@@ -126,6 +126,21 @@ export async function getLocalBaseRefUpdateSuggestionForWorktreeCreate(
     : undefined
 }
 
+/** `git rev-parse --git-common-dir` output as a path this process can open; WSL-routed Git prints Linux paths. */
+export function gitCommonDirPath(
+  raw: string,
+  repoPath: string,
+  options: Pick<GitWorktreeExecOptions, 'wslDistro'>
+): string {
+  return isAbsolute(raw)
+    ? translateWslOutputPath(
+        raw,
+        repoPath,
+        routeLocalGitOptions({ cwd: repoPath, wslDistro: options.wslDistro })
+      )
+    : join(repoPath, raw)
+}
+
 export function localBaseBranchGit(
   options: GitWorktreeExecOptions,
   admission: Pick<GitExecOptions, 'admissionExempt'> = {},
@@ -159,10 +174,7 @@ export function localBaseBranchGit(
     const { stdout } = await runGit(['rev-parse', '--git-common-dir'], execOptions(repoPath))
     // Only strip the line ending: a path may end in spaces.
     const raw = stdout.replace(/\r?\n$/, '')
-    const path = isAbsolute(raw)
-      ? translateWslOutputPath(raw, repoPath, routed(repoPath))
-      : join(repoPath, raw)
-    return { raw, path }
+    return { raw, path: gitCommonDirPath(raw, repoPath, options) }
   }
   // core.bare as the common dir reads it (a linked checkout's config could claim bare and hide the primary); unset, Git infers bare only for the git dir itself.
   const bareRepos = new Map<string, Promise<boolean>>()

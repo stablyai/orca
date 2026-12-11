@@ -42,7 +42,7 @@ type ReadContext = {
   seal: (id: string) => void
   clientDelivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'readCommandsSettled' | 'subscribers' | 'readChildWork'
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
   >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
@@ -281,6 +281,11 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
     onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
     subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
-    readChildWork: (id: string) => context().clientDelivery.readChildWork(id)
+    readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
+    readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
+    subscribeBackgroundWork: (
+      fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
+      id?: string
+    ) => context().clientDelivery.backgroundWork.subscribe(fn, id)
   }
 }

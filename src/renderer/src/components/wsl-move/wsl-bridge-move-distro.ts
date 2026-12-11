@@ -48,7 +48,10 @@ function toastMoveFailed(distro: string, reason: string | null): void {
  * Opens the existing move for the distro; a distro with no host yet is added first, as the add
  * offer does. Every failure ends in one toast, so a click never does nothing visible.
  */
-export async function moveWslBridgeDistro(distro: string): Promise<void> {
+export async function moveWslBridgeDistro(
+  distro: string,
+  only?: Parameters<typeof openWslMoveDialogFor>[1]
+): Promise<void> {
   try {
     if (!findWslHostForDistro(useAppStore.getState().runtimeEnvironments, distro)) {
       // The user's click is what may start it, as with the add-project offer's "Run as host".
@@ -62,7 +65,7 @@ export async function moveWslBridgeDistro(distro: string): Promise<void> {
         return
       }
     }
-    openWslMoveDialogFor(distro)
+    openWslMoveDialogFor(distro, only)
   } catch (error) {
     toastMoveFailed(
       distro,

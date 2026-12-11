@@ -3,6 +3,18 @@ import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 export const SECRET_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['secret', 'list'],
+    summary: 'List the secrets this workspace can use: names and whether each has a value',
+    usage: 'orca secret list [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
+    notes: [
+      'Shows names only, never values. A name with a value is an environment variable in new shells here.',
+      'Declared names come from the project (Project Settings or orca.yaml); a declared name with no value can be asked for with orca secret request NAME.',
+      'Agent keys and Orca’s own variables are not listed: they come from the sign-in.'
+    ],
+    examples: ['orca secret list', 'orca secret list --json']
+  },
+  {
     path: ['secret', 'request'],
     summary: 'Ask the person to provide a secret for this workspace',
     usage:

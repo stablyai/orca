@@ -166,12 +166,22 @@ export const GitLocalBaseBranchSyncOperation = lazyZodSchema(() =>
   })
 )
 
+// Keeps the ref one `update-ref --stdin` token (no controls, space or ~^:?*[\); the host runs check-ref-format.
+function isRemoteTrackingRefName(ref: string): boolean {
+  return (
+    ref.length > 'refs/remotes/'.length &&
+    ref.startsWith('refs/remotes/') &&
+    ![...ref].some((ch) => ch <= ' ' || ch === '\u007f' || '~^:?*[\\'.includes(ch))
+  )
+}
+
 export const GitLocalBaseBranchSync = lazyZodSchema(() =>
   GitLocalBaseBranchSyncOperation.extend({
     localBranch: z.string().min(1).max(1024),
     // Lowercase only: the host compares these to `rev-parse` output, and refuses all-zero ids.
     localOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
-    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteTrackingRef: z.string().max(2048).refine(isRemoteTrackingRefName).optional()
   })
 )
 

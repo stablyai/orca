@@ -62,7 +62,6 @@ export const homeFolderOrcaCloud = defineFixture({
         onCreate={noop}
         advancedOpen={false}
         onToggleAdvanced={noop}
-        visibleQuickAgents={[]}
         defaultTuiAgent="claude"
         handleSetDefaultAgent={noop}
       />

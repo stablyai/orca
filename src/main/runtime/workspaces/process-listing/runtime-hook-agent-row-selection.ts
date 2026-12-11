@@ -57,7 +57,10 @@ function isPermissionState(state: AgentStatusEntry['state']): boolean {
 }
 
 // No input reaches a pane while its runtime is down, so a dialog open at shutdown is still open (#35962).
-function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin): boolean {
+export function isHeldRestoredPermission(
+  row: Pick<AgentStatusIpcPayload, 'restoredUnconfirmed' | 'providerSessionOnly' | 'state'>,
+  join: Pick<HookRowJoin, 'screenMayHoldDialog'>
+): boolean {
   return (
     row.restoredUnconfirmed === true &&
     row.providerSessionOnly !== true &&

@@ -326,6 +326,9 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - name: Build Bun AOT runtime asset (Linux)
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
       # Mint the one-hour write token after read-only setup/build.
       - name: Mint dev channel repo token
         if: ${{ !inputs.stage_only }}
@@ -390,6 +393,20 @@ jobs:
           done
           echo "Linux ($LINUX_ARCH) artifacts verified on $TAG."
 
+      - name: Upload optional Bun AOT runtime asset
+        if: ${{ !inputs.stage_only }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "stablyai/orca-$CHANNEL" --clobber
+          fi
+
       - name: Package Linux artifacts without publishing
         if: inputs.stage_only
         uses: nick-fields/retry@v4
@@ -419,6 +436,17 @@ jobs:
             fi
           done
 
+      - name: Copy optional Bun AOT runtime asset into staged dist
+        if: inputs.stage_only
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(.build/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            cp "${assets[@]}" dist/
+          fi
+
       - name: Stage Linux artifacts for gated publishing
         if: inputs.stage_only
         uses: actions/upload-artifact@v7
@@ -429,6 +457,7 @@ jobs:
             dist/${{ matrix.appimage_name }}
             dist/orca-ide_${{ inputs.version }}_${{ matrix.deb_arch }}.deb
             dist/orca-ide-${{ inputs.version }}.${{ matrix.rpm_arch }}.rpm
+            dist/orca-runtime-*
           if-no-files-found: error
           retention-days: 3
           compression-level: 0

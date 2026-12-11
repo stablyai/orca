@@ -130,6 +130,7 @@ function ClaudeAccountCardSignedOut({
         disabled={disabled}
         onSignIn={onSignIn}
         showBusyLabel
+        filled
       />
     </div>
   )

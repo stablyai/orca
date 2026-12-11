@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type {
   JournalSqlQueueFacts,
   JournalSqlQueueRead,
@@ -16,7 +17,6 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import type { JournalMailCustody } from './journal-writer-host-facts'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -65,6 +65,8 @@ export type JournalSqlQueueWrite =
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
+  /** A Stop took these waiting cards back: they return, read as stopped before they were sent. */
+  | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[]; systemMail?: true }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** Sends the card into the running turn once the agent can take it. */
@@ -83,7 +85,7 @@ export class SqlJournalQueuedMessages {
 
   constructor(
     private readonly port: JournalSqlQueuePort,
-    private readonly reopenFloor: () => AgentJournalCursor | null,
+    private readonly reopenFloor: () => JournalReopenFloor | null,
     private readonly now: () => number,
     revision: string,
     waitingCount?: number
@@ -243,6 +245,10 @@ export class SqlJournalQueuedMessages {
     reason: QueuedMessageHoldReason
   }): Promise<void> {
     await this.port.write({ kind: 'queue-hold', ...input })
+  }
+
+  async returnStopped(messageIds: readonly string[]): Promise<void> {
+    await this.port.write({ kind: 'queue-return', messageIds })
   }
 
   async withdraw(

@@ -393,12 +393,10 @@ export function MobileNativeChatView({
                           layoutKey
                         }}
                         {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                        rows={turns.listMessages}
-                        runs={turns.presentation.workRuns.heads}
-                        roots={disclosures.roots}
-                        contentContainerStyle={styles.listContent}
-                        {...{ itemJump, pinchGesture }}
-                        promptCardState={promptCardState}
+                        {...{ rows: turns.listMessages, runs: turns.presentation.workRuns.heads }}
+                        {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
+                        {...{ itemJump, pinchGesture, promptCardState }}
+                        resolveRow={turns.resolveRow}
                       />
                     </MobileWorkerApprovalReceiptsContext>
                   </MobileNativeChatScrollRootsBoundary>

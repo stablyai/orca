@@ -31,7 +31,8 @@ import {
 import {
   AudioMuted,
   PageZoom,
-  SiteColorScheme
+  SiteColorScheme,
+  SiteFitWidth
 } from '../../../../../shared/rpc-contract/browser/browser-core-params'
 
 export const BROWSER_EXTRA_METHODS = [
@@ -146,6 +147,13 @@ export const BROWSER_EXTRA_METHODS = [
     share: 'not-shared',
     params: SiteColorScheme,
     handler: async (params, { runtime }) => runtime.browserSetSiteColorScheme(params)
+  }),
+  defineMethod({
+    name: 'browser.setSiteFitWidth',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SiteFitWidth,
+    handler: async (params, { runtime }) => runtime.browserSetSiteFitWidth(params)
   }),
   defineMethod({
     name: 'browser.setAudioMuted',

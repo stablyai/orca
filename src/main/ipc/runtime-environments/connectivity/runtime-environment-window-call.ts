@@ -42,6 +42,7 @@ export type WindowCallArgs = {
   method: string
   params?: unknown
   timeoutMs?: number
+  responseTimeoutMs?: number
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
   background?: boolean
@@ -162,6 +163,7 @@ export async function callFromWindow(
             )
           : undefined,
         expectedEnvironmentRuntimeId: expectedRuntimeId,
+        responseTimeoutMs: args.responseTimeoutMs,
         background: args.background === true,
         wake: args.wake === true
       }

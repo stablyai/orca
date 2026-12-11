@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
+import { feedback, pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatAskStylesSheet, PROMPT_CARD_MARK_SLOT } from './MobileNativeChatAsk.styles'
@@ -22,18 +22,42 @@ export const MobileNativeChatPromptCardHeaderContext =
 /** The card's glyph and title, under its asker line when a room passes one. */
 export function MobileNativeChatPromptCardTitle({
   icon,
-  children
+  children,
+  onFold,
+  foldDisabled = false
 }: {
   icon: ReactNode
   children: ReactNode
+  /** Folds the card into its strip; absent on cards that cannot fold. */
+  onFold?: () => void
+  foldDisabled?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
   return (
     <>
       <PromptCardAskerLine />
       <View style={styles.titleRow}>
         <View style={styles.titleMark}>{icon}</View>
         <View style={styles.titleText}>{children}</View>
+        {onFold ? (
+          <Pressable
+            testID="prompt-card-fold"
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.promptCard.collapse', 'Collapse')}
+            accessibilityState={{ expanded: true, disabled: foldDisabled }}
+            disabled={foldDisabled}
+            onPress={onFold}
+            style={({ pressed }) => [
+              styles.foldButton,
+              foldDisabled && { opacity: feedback.disabledOpacity },
+              pressed && pressedStyle
+            ]}
+          >
+            <ChevronDown size={16} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
     </>
   )
