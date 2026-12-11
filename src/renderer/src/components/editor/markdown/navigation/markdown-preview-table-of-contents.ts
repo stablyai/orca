@@ -31,15 +31,12 @@ export function buildMarkdownPreviewTableOfContents(markdown: string): MarkdownT
 
   const visit = (node: Nodes): void => {
     if (node.type === 'element') {
-      const level = /^h([1-5])$/.exec(node.tagName)?.[1]
+      const level = Number(/^h(\d)$/.exec(node.tagName)?.[1])
       const id = node.properties.id
       const title = titles.get(node.position?.start.offset ?? -1)
       // Why: an image-only heading renders id="", which no click can scroll to.
-      if (level && typeof id === 'string' && id && title) {
-        const depth = Number(level)
-        if (isMarkdownTocLevel(depth)) {
-          appendTocItem(stack, { children: [], id, level: depth, title })
-        }
+      if (isMarkdownTocLevel(level) && typeof id === 'string' && id && title) {
+        appendTocItem(stack, { children: [], id, level, title })
       }
     }
     if ('children' in node) {

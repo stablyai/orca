@@ -38,7 +38,7 @@ export function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): 
   stack.length = item.level + 1
 }
 
-export type MarkdownAstNode = {
+type MarkdownAstNode = {
   alt?: string | null
   children?: MarkdownAstNode[]
   depth?: number
@@ -56,7 +56,7 @@ function markdownAstNodeToText(node: MarkdownAstNode): string {
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map((child) => markdownAstNodeToText(child)).join('')
+  return (node.children ?? []).map(markdownAstNodeToText).join('')
 }
 
 // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
@@ -93,7 +93,6 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
 
-  // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
   const tree = parseMarkdownOutlineTree(markdown)
 
   function visit(node: MarkdownAstNode): void {
