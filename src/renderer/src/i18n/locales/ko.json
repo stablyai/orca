@@ -7261,7 +7261,8 @@
           "optionsActiveFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
           "optionsActiveFilters_other": "워크스페이스 옵션(필터 {{count}}개 활성)",
           "optionsFilterCount_one": "워크스페이스 옵션 (필터 {{count}}개)",
-          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)"
+          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)",
+          "clearProjectFilter": "프로젝트 필터 해제"
         },
         "SshTargetRow": {
           "4677394048": "연결 중…",
