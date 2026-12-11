@@ -1,6 +1,6 @@
 // New bot → Orca Cloud's own fields: repository, base branch, environment, the creator's consent to
 // run on their Claude login, and the publish policy. Loaded when Orca Cloud is picked.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CloudBotsFailure } from '../../../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
 import type { RepoOption, RepoOptionEnvironment } from './cloud-bot-repo-options'
 import type { PolicyInput } from '../../../../shared/cloud-bots/cloud-bots-policy-wire'
@@ -12,6 +12,7 @@ import {
 } from './cloud-bot-publish-policy'
 import { useCloudBotClaudeLoginLink, type CloudBotLoginLink } from './cloud-bot-agent-login'
 import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
+import { useLinkedCloudProjects } from './use-linked-cloud-projects'
 
 export type CloudBotRepoOptionsLoad =
   | { state: 'loading' }
@@ -48,9 +49,18 @@ const EMPTY: CloudBotNewBotValues = {
   publish: DEFAULT_PUBLISH_DRAFT
 }
 
-/** The environment a repo starts on: the first built one without secrets. */
-export function defaultEnvironment(repo: RepoOption): RepoOptionEnvironment | null {
+/**
+ * The environment a repo starts on: the Cloud project of a desktop project linked to Orca Cloud (a
+ * Cloud project is an environment with the same id), else the first built one without secrets.
+ */
+export function defaultEnvironment(
+  repo: Pick<RepoOption, 'environments'>,
+  linkedCloudProjectIds: ReadonlySet<string> = new Set()
+): RepoOptionEnvironment | null {
   return (
+    repo.environments.find(
+      (env) => !env.hasSecrets && linkedCloudProjectIds.has(env.environmentId)
+    ) ??
     repo.environments.find((env) => !env.hasSecrets && env.activeBuildId) ??
     repo.environments.find((env) => !env.hasSecrets) ??
     null
@@ -62,6 +72,12 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
   const [values, setValuesState] = useState<CloudBotNewBotValues>(EMPTY)
   const [attempt, setAttempt] = useState(0)
   const link = useCloudBotClaudeLoginLink(active)
+  const linkedIds = useLinkedCloudProjects().ids
+  // Read when repo options load: linked projects only pick the default, they don't reload options.
+  const linkedRef = useRef(linkedIds)
+  useEffect(() => {
+    linkedRef.current = linkedIds
+  }, [linkedIds])
   useEffect(() => {
     if (!active) {
       return
@@ -86,7 +102,7 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
                 ...previous,
                 repoId: only.githubRepoId,
                 baseBranch: only.defaultBranch,
-                environmentId: defaultEnvironment(only)?.environmentId ?? null
+                environmentId: defaultEnvironment(only, linkedRef.current)?.environmentId ?? null
               }
             : previous
         )
@@ -105,14 +121,17 @@ export function useCloudBotNewBotForm(active: boolean): CloudBotNewBotForm {
       setValuesState((previous) => ({ ...previous, ...patch })),
     []
   )
-  const pickRepo = useCallback((next: RepoOption) => {
-    setValuesState((previous) => ({
-      ...previous,
-      repoId: next.githubRepoId,
-      baseBranch: next.defaultBranch,
-      environmentId: defaultEnvironment(next)?.environmentId ?? null
-    }))
-  }, [])
+  const pickRepo = useCallback(
+    (next: RepoOption) => {
+      setValuesState((previous) => ({
+        ...previous,
+        repoId: next.githubRepoId,
+        baseBranch: next.defaultBranch,
+        environmentId: defaultEnvironment(next, linkedIds)?.environmentId ?? null
+      }))
+    },
+    [linkedIds]
+  )
   const ready =
     repo !== null &&
     environment !== null &&

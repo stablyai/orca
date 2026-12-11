@@ -86,6 +86,16 @@ export function useCloudBotNeedsYou(reload: () => void): {
               }))
             })
           return
+        case 'dismiss':
+          if (item.kind === 'handback_saved' && item.workspaceId) {
+            const workspaceId = item.workspaceId
+            const sandboxId = item.saved?.sandboxId ?? undefined
+            void runner.run(key, 'dismissHandbackSaved', (requestId) => ({
+              workspaceId,
+              body: { v, requestId, ...(sandboxId ? { sandboxId } : {}) }
+            }))
+          }
+          return
         case 'continue_in_own_workspace':
           openCloudBotPage({ botId: item.botId, view: 'runs', ...(runId ? { runId } : {}) })
           return
