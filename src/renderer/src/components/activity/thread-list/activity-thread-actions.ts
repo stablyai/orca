@@ -3,6 +3,7 @@ import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/wor
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
@@ -91,13 +92,16 @@ export function createActivityThreadActions({
       thread,
       getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
     )
+    const chatSessionId = chatPaneKeySessionId(thread.paneKey)
     // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).
     if (
       !isFloatingTerminal &&
       activateAndRevealWorkspace(thread.worktree.id, {
         executionHostId,
         revealInSidebar: false,
-        clearSidebarFilters: false
+        clearSidebarFilters: false,
+        // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
+        ...(chatSessionId ? { providesInitialSurface: true } : {})
       }) === false
     ) {
       return
@@ -119,10 +123,9 @@ export function createActivityThreadActions({
     const liveTabs = activated.tabsByWorktree[thread.worktree.id] ?? []
     if (!liveTabs.some((tab) => tab.id === thread.tab.id)) {
       // A chat with no tab here (a bot's background run, a closed chat) opens as its history row does.
-      const sessionId = chatPaneKeySessionId(thread.paneKey)
-      if (sessionId && !isFloatingTerminal) {
+      if (chatSessionId && !isFloatingTerminal) {
         void activateAiVaultStructuredSession({
-          structuredSession: { workspaceId: thread.worktree.id, sessionId },
+          structuredSession: { workspaceId: thread.worktree.id, sessionId: chatSessionId },
           executionHostId
         })
       }
@@ -145,6 +148,7 @@ export function createActivityThreadActions({
   const selectThread = (thread: AgentPaneThread): void => {
     // A chat still opening from an earlier row must not take focus from this one, even one already shown.
     cancelPendingChatOpen()
+    cancelPendingBotThreadOpen()
     setSelectedPaneKey?.(thread.paneKey)
     activateThreadTarget(thread)
   }
