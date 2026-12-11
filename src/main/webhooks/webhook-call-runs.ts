@@ -64,6 +64,7 @@ export class WebhookCallRuns {
   private readonly timers = new Map<string, () => void>()
   private readonly attempts = new Map<string, number>()
   private readonly slots = new WebhookStartSlots()
+  private stopped = false
 
   constructor(private readonly deps: WebhookCallRunsDeps) {
     this.now = deps.now ?? Date.now
@@ -116,6 +117,7 @@ export class WebhookCallRuns {
 
   /** Offers every call not yet run again, as after a restart. */
   resume(): void {
+    this.stopped = false
     for (const call of this.deps.ledger.calls()) {
       if (isUnoffered(call)) {
         this.later(call.callId, Math.max(0, (call.retryAt ?? 0) - this.now()))
@@ -125,6 +127,7 @@ export class WebhookCallRuns {
   }
 
   stop(): void {
+    this.stopped = true
     for (const cancel of this.timers.values()) {
       cancel()
     }
@@ -132,6 +135,9 @@ export class WebhookCallRuns {
   }
 
   private later(callId: string, delayMs: number): void {
+    if (this.stopped) {
+      return
+    }
     this.timers.get(callId)?.()
     this.timers.set(
       callId,
@@ -143,6 +149,9 @@ export class WebhookCallRuns {
   }
 
   private retry(callId: string, failure: ConnectorFailure | null = null): void {
+    if (this.stopped) {
+      return
+    }
     const attempt = this.attempts.get(callId) ?? 0
     this.attempts.set(callId, attempt + 1)
     this.later(callId, webhookRetryDelayMs(attempt, failure))
@@ -154,6 +163,9 @@ export class WebhookCallRuns {
   }
 
   private async process(callId: string): Promise<void> {
+    if (this.stopped) {
+      return
+    }
     const call = this.deps.ledger.call(callId)
     if (!call || this.processing.has(callId) || !isUnoffered(call)) {
       return
@@ -173,6 +185,9 @@ export class WebhookCallRuns {
 
   private async offer(taken: LedgerCall): Promise<void> {
     const envelope = await this.deps.cloud.envelope(taken.callId)
+    if (this.stopped) {
+      return
+    }
     if (!envelope) {
       // Signed out: the call waits here and is missed once its grace ends, as any event's would.
       this.retry(taken.callId)
@@ -189,13 +204,16 @@ export class WebhookCallRuns {
       return
     }
     const call = await this.routed(taken, envelope.value)
-    if (!call) {
+    if (!call || this.stopped) {
       return
     }
     const target = this.deps.automations().find((entry) => entry.id === call.automationId)
     // Counted against the bot the call runs for, which a routed call names only now.
     const release = target?.bot ? await this.slots.take(target.bot.botId) : () => {}
     try {
+      if (this.stopped) {
+        return
+      }
       await this.start(call, target, envelope.value)
     } finally {
       release()
