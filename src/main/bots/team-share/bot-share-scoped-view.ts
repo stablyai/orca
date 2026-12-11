@@ -11,7 +11,12 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots-agent-choices'
 import { botShareListedBots } from './bot-share-access'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
-import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
+import type {
+  BotOwnTool,
+  BotToolDetails,
+  BotToolProblem,
+  BotTools
+} from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
 import { readBotShareActivity } from './bot-share-activity'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
@@ -28,6 +33,8 @@ import {
   botShareGitHubState,
   botShareGoogleStatus,
   botShareLinearState,
+  botShareOwnTool,
+  botShareToolDetails,
   botShareToolProblems,
   botShareTools
 } from './bot-share-connector-views'
@@ -61,6 +68,9 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.composio.status': (status: ComposioStatus) => ComposioStatus
   /** By bot: the shared bot's tools by name, never their URL or command line. */
   'bots.tools.list': (tools: BotTools) => BotTools
+  'bots.tools.add': (tool: BotOwnTool) => BotOwnTool
+  'bots.tools.details': (details: BotToolDetails) => BotToolDetails
+  'bots.tools.update': (tool: BotOwnTool) => BotOwnTool
   'bots.tools.problems': (
     problems: Readonly<Record<string, BotToolProblem>>
   ) => Record<string, BotToolProblem>
@@ -107,6 +117,9 @@ export function botShareScopedView(
     'bots.slack.state': botShareSlackState,
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
+    'bots.tools.add': botShareOwnTool,
+    'bots.tools.details': botShareToolDetails,
+    'bots.tools.update': botShareOwnTool,
     'bots.tools.problems': botShareToolProblems,
     'bots.composio.connections': botShareComposioConnections
   }

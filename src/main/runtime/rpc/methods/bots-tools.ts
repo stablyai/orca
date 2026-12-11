@@ -2,7 +2,11 @@ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-vi
 import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
+import {
+  isBotToolIconName,
+  type BotOwnTool,
+  type BotToolServer
+} from '../../../../shared/bot-tools'
 import type { Bot, BotAgent } from '../../../../shared/bot-types'
 import {
   BotToolAdd,
@@ -147,9 +151,9 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */
-export function botToolServerOf(source: string, name?: string): BotToolServer {
+export function botToolServerOf(source: string, name?: string, icon?: string): BotToolServer {
   const parsed = parseBotToolPaste(source, process.platform)
-  return { ...parsed, name: name ?? parsed.name }
+  return { ...parsed, name: name ?? parsed.name, ...(icon ? { icon } : {}) }
 }
 
 export const BOT_TOOLS_METHODS = [
@@ -212,25 +216,22 @@ export const BOT_TOOLS_METHODS = [
       const given =
         'config' in params
           ? resolveBotToolInput(params.config)
-          : botToolServerOf(params.source, params.name)
+          : botToolServerOf(params.source, params.name, params.icon)
       const cli = await botToolsHome(context.runtime, bot)
       const tool = await addSortedBotTool(cli, given, context.signal)
       // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
-        const { name, detail, remote } = tool
+        const { name, detail, remote, icon } = tool
+        const cardIcon = icon && isBotToolIconName(icon) ? { icon } : undefined
+        const cardTool = { name, detail, remote, ...cardIcon }
         appendOrcaChatCard(
           caller,
-          {
-            kind: 'tool-added',
-            botId: bot.id,
-            tool: { name, detail, remote },
-            addedAt: Date.now()
-          },
+          { kind: 'tool-added', botId: bot.id, tool: cardTool, addedAt: Date.now() },
           'showing an added tool in its chat'
         )
       }
-      return { tool }
+      return { tool: botShareScopedView(context)?.['bots.tools.add'](tool) ?? tool }
     }
   }),
   defineMethod({
@@ -246,11 +247,11 @@ export const BOT_TOOLS_METHODS = [
     name: 'bots.tools.details',
     ...sharedByBot('workspace'),
     params: BotToolTarget,
-    handler: async (params, context) =>
-      readBotToolDetails(
-        (await botToolsHome(context.runtime, targetBot(params, context))).folder,
-        params.name
-      )
+    handler: async (params, context) => {
+      const cli = await botToolsHome(context.runtime, targetBot(params, context))
+      const details = await readBotToolDetails(cli.folder, params.name)
+      return botShareScopedView(context)?.['bots.tools.details'](details) ?? details
+    }
   }),
   defineMethod({
     name: 'bots.tools.update',
@@ -262,7 +263,8 @@ export const BOT_TOOLS_METHODS = [
       const cli = await botToolsHome(context.runtime, bot)
       const server = await updateBotTool(cli, params.name, params.version, params.config)
       forgetBotToolSignIns(bot.id, params.name)
-      return { tool: botOwnTool(server, cli.folder) }
+      const tool = botOwnTool(server, cli.folder)
+      return { tool: botShareScopedView(context)?.['bots.tools.update'](tool) ?? tool }
     }
   }),
   defineMethod({

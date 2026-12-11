@@ -14,8 +14,10 @@ import {
   readBotToolOAuth,
   useBotToolCredentialsRoot
 } from './bot-tool-credentials'
-import { readBotToolDetails } from './bot-tool-details'
-import { addBotTool, updateBotTool, type BotToolsHome } from './bot-tools-host'
+import { botToolEntryExtras } from './bot-tool-entry-extras'
+import { readBotToolDetails, resolveBotToolInput } from './bot-tool-details'
+import { addBotTool, listBotTools, updateBotTool, type BotToolsHome } from './bot-tools-host'
+import { botToolServerOf } from '../runtime/rpc/methods/bots-tools'
 import { sessionMcpLaunchTools } from '../mcp-servers/session-mcp-launch'
 import {
   botOwnTools,
@@ -149,6 +151,83 @@ describe("a bot's tools file", () => {
     const id = server && 'credential' in server ? server.credential! : ''
     await changeBotToolServers(folder, () => [])
     expect(readBotToolCredential(folder, id)).toBeNull()
+  })
+
+  it('round-trips custom icons through bot-tools.json, list, details, edits, and removal', async () => {
+    const folder = tempDir('bot-tools-file-')
+    const home: BotToolsHome = {
+      botId: 'bot',
+      folder,
+      signInFolder: folder,
+      otherBotFolders: [],
+      agent: 'gemini'
+    }
+    const urlServer = botToolServerOf(
+      'https://mcp.example.com/calendar',
+      'my-cal',
+      'https://cdn.example.com/cal.png'
+    )
+    const cmdServer = botToolServerOf('npx -y local-mcp', 'my-cmd', 'terminal')
+
+    await writeBotToolServers(folder, [urlServer, cmdServer])
+
+    const listed = await listBotTools(home)
+    expect(listed.own).toEqual([
+      {
+        name: 'my-cal',
+        detail: 'https://mcp.example.com/calendar',
+        remote: true,
+        icon: 'https://cdn.example.com/cal.png'
+      },
+      {
+        name: 'my-cmd',
+        detail: 'npx -y local-mcp',
+        remote: false,
+        icon: 'terminal'
+      }
+    ])
+
+    const details = await readBotToolDetails(folder, 'my-cal')
+    expect(details.server.icon).toBe('https://cdn.example.com/cal.png')
+
+    // Editing through the existing draft (which omits icon) preserves the configured icon.
+    await updateBotTool(
+      home,
+      'my-cal',
+      details.version,
+      botToolDraftInput({ ...draftFromServer(details.server), url: 'https://mcp.example.com/v2' })
+    )
+    const [afterEdit] = await readBotToolServers(folder)
+    expect(afterEdit?.icon).toBe('https://cdn.example.com/cal.png')
+
+    // Supplying a new icon on input updates it.
+    const updated = resolveBotToolInput(
+      {
+        name: 'my-cal',
+        url: 'https://mcp.example.com/v2',
+        transport: 'http',
+        headers: [],
+        icon: 'calendar'
+      },
+      afterEdit
+    )
+    expect(updated.icon).toBe('calendar')
+
+    // Clearing icon is never resurrected from entry extras.
+    expect(botToolEntryExtras({ name: 'my-cal', icon: 'calendar', customMeta: 1 })).toEqual({
+      customMeta: 1
+    })
+    await changeBotToolServers(folder, (servers) =>
+      servers.map((entry) => {
+        if (entry.name !== 'my-cal') {
+          return entry
+        }
+        const { icon: _removed, ...rest } = entry
+        return rest
+      })
+    )
+    const [afterClear] = await readBotToolServers(folder)
+    expect(afterClear?.icon).toBeUndefined()
   })
 })
 

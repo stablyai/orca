@@ -34,7 +34,7 @@ type ComposioSignIn = Pick<ComposioConnection, 'app' | 'label'> & {
 }
 
 /** A tool as each side reads it; the phone's sign-in carries only its state. */
-type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'keyMissing'> & {
+type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'keyMissing' | 'icon'> & {
   signIn?: { state: NonNullable<BotOwnTool['signIn']>['state'] }
 }
 

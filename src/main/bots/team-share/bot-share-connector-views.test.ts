@@ -3,7 +3,7 @@ import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-b
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
-import type { BotTools } from '../../../shared/bot-tools'
+import type { BotOwnTool, BotToolDetails, BotTools } from '../../../shared/bot-tools'
 import type { ComposioStatus } from '../../../shared/composio/composio-apps'
 import { makeTestBot } from '../bot.test-fixture'
 import {
@@ -11,7 +11,9 @@ import {
   botShareGitHubState,
   botShareGoogleStatus,
   botShareLinearState,
+  botShareOwnTool,
   botShareSlackState,
+  botShareToolDetails,
   botShareTools
 } from './bot-share-connector-views'
 
@@ -145,17 +147,120 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
           remote: false,
           signIn: { state: 'signed-in', limited: false, ...FUTURE },
           ...FUTURE
+        },
+        {
+          name: 'cal',
+          detail: 'https://mcp.example.com/cal',
+          remote: true,
+          icon: 'calendar'
+        },
+        {
+          name: 'private-app',
+          detail: 'https://mcp.example.com/private',
+          remote: true,
+          icon: 'https://private.example.com/icon.png?token=SECRET'
         }
       ],
       inherited: [{ name: 'fs', ...FUTURE }]
     } as BotTools
     expect(leaks(botShareTools(tools))).toBe(false)
     expect(botShareTools(tools).own).toEqual([
-      { name: 'db', detail: '', remote: false, signIn: { state: 'signed-in', limited: false } }
+      { name: 'db', detail: '', remote: false, signIn: { state: 'signed-in', limited: false } },
+      { name: 'cal', detail: '', remote: true, icon: 'calendar', signIn: undefined },
+      { name: 'private-app', detail: '', remote: true, signIn: undefined }
     ])
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries an unknown field on purpose.
     const composio = { key: 'ok', limit: null, added: true, ...FUTURE } as ComposioStatus
     expect(botShareComposioStatus(composio)).toEqual({ key: 'ok', limit: null, added: true })
+  })
+
+  it('redacts URL icons from single tool and tool details views while keeping safe icon names', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
+    const urlIconTool = {
+      name: 'private-app',
+      detail: 'https://mcp.example.com/private?key=SECRET',
+      remote: true,
+      icon: 'https://private.example.com/icon.png?token=SECRET',
+      signIn: { state: 'signed-in', limited: false, ...FUTURE },
+      ...FUTURE
+    } as BotOwnTool
+    const sharedUrlTool = botShareOwnTool(urlIconTool)
+    expect(leaks(sharedUrlTool)).toBe(false)
+    expect(sharedUrlTool).toEqual({
+      name: 'private-app',
+      detail: '',
+      remote: true,
+      signIn: { state: 'signed-in', limited: false }
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
+    const namedIconTool = {
+      name: 'cal',
+      detail: 'https://mcp.example.com/cal?key=SECRET',
+      remote: true,
+      icon: 'calendar',
+      ...FUTURE
+    } as BotOwnTool
+    const sharedNamedTool = botShareOwnTool(namedIconTool)
+    expect(leaks(sharedNamedTool)).toBe(false)
+    expect(sharedNamedTool).toEqual({
+      name: 'cal',
+      detail: '',
+      remote: true,
+      icon: 'calendar',
+      signIn: undefined
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
+    const remoteDetails = {
+      version: 'v1',
+      server: {
+        name: 'private-app',
+        icon: 'https://private.example.com/icon.png?token=SECRET',
+        url: 'https://mcp.example.com/private',
+        transport: 'http',
+        headers: [{ key: 'Authorization', configured: true, ...FUTURE }],
+        ...FUTURE
+      },
+      ...FUTURE
+    } as BotToolDetails
+    const sharedRemoteDetails = botShareToolDetails(remoteDetails)
+    expect(leaks(sharedRemoteDetails)).toBe(false)
+    expect(sharedRemoteDetails).toEqual({
+      version: 'v1',
+      server: {
+        name: 'private-app',
+        url: 'https://mcp.example.com/private',
+        transport: 'http',
+        headers: [{ key: 'Authorization', configured: true }]
+      }
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
+    const commandDetails = {
+      version: 'v2',
+      server: {
+        name: 'local-cal',
+        icon: 'calendar',
+        command: 'npx',
+        args: ['-y', 'cal-mcp'],
+        env: [{ key: 'CAL_TOKEN', configured: true, ...FUTURE }],
+        ...FUTURE
+      },
+      ...FUTURE
+    } as BotToolDetails
+    const sharedCommandDetails = botShareToolDetails(commandDetails)
+    expect(leaks(sharedCommandDetails)).toBe(false)
+    expect(sharedCommandDetails).toEqual({
+      version: 'v2',
+      server: {
+        name: 'local-cal',
+        icon: 'calendar',
+        command: 'npx',
+        args: ['-y', 'cal-mcp'],
+        env: [{ key: 'CAL_TOKEN', configured: true }]
+      }
+    })
   })
 })

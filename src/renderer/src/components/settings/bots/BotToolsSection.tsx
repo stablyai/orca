@@ -90,7 +90,7 @@ function OwnToolRow(props: {
   return (
     <BotConnectorRowFrame
       icon={null}
-      logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
+      logo={<BotToolLogo name={tool.name} detail={tool.detail} icon={tool.icon} />}
       name={botToolTitle(tool.name)}
       description={botToolSubtitle(tool)}
       status={

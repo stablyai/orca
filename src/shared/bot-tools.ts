@@ -8,6 +8,57 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
+export const BOT_TOOL_ICON_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i
+
+export function isBotToolIconName(value: string): boolean {
+  return BOT_TOOL_ICON_NAME_PATTERN.test(value)
+}
+
+function hasAsciiControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
+export function isBotToolIconUrl(value: string): boolean {
+  if (!value || value.length > 2048 || hasAsciiControlChar(value)) {
+    return false
+  }
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:') {
+      return false
+    }
+    const authority = botToolUrlAuthority(value)
+    return authority !== null && authority.userinfo === '' && authority.hostPort !== ''
+  } catch {
+    return false
+  }
+}
+
+export const BotToolIcon = lazyZodSchema(() =>
+  z
+    .string()
+    .refine(
+      (value) => !hasAsciiControlChar(value),
+      'Use an icon name or an HTTPS URL without embedded credentials'
+    )
+    .transform((value) => value.trim())
+    .pipe(
+      z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine(
+          (value) => isBotToolIconName(value) || isBotToolIconUrl(value),
+          'Use an icon name or an HTTPS URL without embedded credentials'
+        )
+    )
+)
 
 /** One of the bot's own servers, as its agent's config holds it. */
 export const BOT_TOOL_HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
@@ -72,13 +123,15 @@ export const BotToolServerSchema = lazyZodSchema(() =>
       credential: z
         .string()
         .regex(/^[A-Za-z0-9_-]{8,64}$/)
-        .optional()
+        .optional(),
+      icon: BotToolIcon.optional()
     }),
     z.object({
       name: BotToolName,
       command: Executable,
       args: z.array(Text).max(64),
-      env: z.record(z.string().regex(BOT_TOOL_ENV_NAME_PATTERN), Text).optional()
+      env: z.record(z.string().regex(BOT_TOOL_ENV_NAME_PATTERN), Text).optional(),
+      icon: BotToolIcon.optional()
     })
   ])
 )
@@ -103,13 +156,15 @@ export const BotToolInputSchema = lazyZodSchema(() =>
       name: BotToolName,
       url: BotToolUrl,
       transport: z.literal('http'),
-      headers: Secrets
+      headers: Secrets,
+      icon: BotToolIcon.optional()
     }),
     z.strictObject({
       name: BotToolName,
       command: Executable,
       args: z.array(Text).max(64),
-      env: Secrets
+      env: Secrets,
+      icon: BotToolIcon.optional()
     })
   ])
 )
@@ -151,7 +206,7 @@ export type BotToolSecretInput = z.infer<typeof SecretRow>
 export type BotToolMaskedSecret = { key: string; configured: boolean }
 export type BotToolDetails = {
   version: string
-  server: { name: string } & (
+  server: { name: string; icon?: string } & (
     | { url: string; transport: 'http'; headers: BotToolMaskedSecret[] }
     | { command: string; args: string[]; env: BotToolMaskedSecret[] }
   )
@@ -191,6 +246,8 @@ export type BotOwnTool = {
   detail: string
   /** Signs in in a browser through its agent's CLI (a remote server); a command never does. */
   remote: boolean
+  /** Custom icon name (brand/glyph) or HTTPS URL. */
+  icon?: string
   /** Present only on a tool Orca signs in to itself, whichever agent the bot runs. */
   signIn?: BotToolSignInStatus
   /** Its saved key is missing or doesn't open on this computer, and its server offers no sign-in. */

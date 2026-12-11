@@ -2,7 +2,17 @@
 // host MCP list keeps its own per-server fields there.
 import type { BotToolServer } from '../../shared/bot-tools'
 
-const KNOWN_KEYS = ['name', 'url', 'transport', 'headers', 'credential', 'command', 'args', 'env']
+const KNOWN_KEYS = [
+  'name',
+  'url',
+  'transport',
+  'headers',
+  'credential',
+  'command',
+  'args',
+  'env',
+  'icon'
+]
 
 /** A server with the keys its entry carries beyond the tools schema. */
 export type BotToolEntry = { server: BotToolServer; extras: Record<string, unknown> }
