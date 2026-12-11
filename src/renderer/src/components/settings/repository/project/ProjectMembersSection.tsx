@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type {
@@ -14,7 +13,6 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -25,6 +23,7 @@ import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
 import { ConvertFolderProjectToGitButton } from './ConvertFolderProjectToGitButton'
+import { useOpenFolderProjectAsGit } from './use-open-folder-project-as-git'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -55,7 +54,6 @@ export function ProjectMembersSection({
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
-  const updateRepo = appStoreActions.updateRepo
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
@@ -98,9 +96,7 @@ export function ProjectMembersSection({
     [hostRepos, linkedRepoIds, members, repoHostId]
   )
 
-  // Why paired hosts only: local Folder projects upgrade on their own, and SSH projects are not proven before the switch.
-  const canOpenAsGit =
-    isFolderRepo(repo) && !repo.connectionId && parseExecutionHostId(repoHostId)?.kind === 'runtime'
+  const { canOpenAsGit, openAsGit } = useOpenFolderProjectAsGit(repo)
 
   const availableRepos = useMemo(
     () =>
@@ -309,12 +305,7 @@ export function ProjectMembersSection({
                 onRemove={() => handleRemoveMember(member.id)}
                 action={
                   isAnchor && canOpenAsGit ? (
-                    <ConvertFolderProjectToGitButton
-                      repoId={repo.id}
-                      updateRepo={(repoId, updates) =>
-                        updateRepo(repoId, updates, { hostId: repoHostId })
-                      }
-                    />
+                    <ConvertFolderProjectToGitButton onOpen={openAsGit} />
                   ) : undefined
                 }
                 onUpdateDefaults={(updates) => {

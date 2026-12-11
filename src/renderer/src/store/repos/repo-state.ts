@@ -320,7 +320,11 @@ export type RepoSlice = {
   updateRepo: (
     projectId: string,
     updates: RepoUpdate,
-    options?: { hostId?: ExecutionHostId; expectedRepo?: Repo }
+    options?: {
+      hostId?: ExecutionHostId
+      expectedRepo?: Repo
+      onError?: (error: unknown) => void
+    }
   ) => Promise<boolean>
   setActiveRepo: (projectId: string | null) => void
   reorderRepos: (orderedIds: string[]) => Promise<void>

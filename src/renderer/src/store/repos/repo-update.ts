@@ -291,6 +291,7 @@ export function createRepoUpdateActions(
           return true
         } catch (err) {
           console.error('Failed to update repo:', err)
+          options?.onError?.(err)
           return false
         }
       }
