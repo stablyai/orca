@@ -77,7 +77,6 @@ export function acpModelMenuModels(input: {
     return {
       ...model,
       isDefault: false,
-      ...(variantEfforts ? { levelVariants: true as const } : {}),
       // Fall back to the running session's menu when the advertised menu is empty.
       ...(advertised && (advertised.efforts.length > 0 || model.id !== currentModel)
         ? advertised

@@ -47,9 +47,11 @@ export type AcpAdvertisedEfforts = {
   efforts: AgentSessionOptionChoice[]
   defaultEffort?: string
   declaredDefaultEffort?: string | null
+  levelVariants?: true
 }
 
-export type AcpListedModelChoice = { id: string; label: string; description?: string }
+type AcpListedModel = { id: string; label: string; description?: string }
+export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
 
 export type AcpModelVariantFamilies = {
   collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
@@ -318,7 +320,6 @@ export type AcpDialect = {
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
-  /** The level a chat runs once it leaves the recorded model for another listed row. */
   switchedEffort?: StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true

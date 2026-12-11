@@ -234,6 +234,7 @@ it('shows the level an idle Antigravity chat resumes on after its model was swit
       ...levels('gateway/custom', ':', 'high', 'medium', 'low')
     ].join('\n')
   )
+  expect(models.map((model) => model.levelVariants)).toEqual([undefined, undefined, true])
   const resting = async (options: Record<string, string>, cursorModel: string, listed = models) => {
     const host = antigravityHost(options)
     host.models = listed

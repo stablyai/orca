@@ -12,7 +12,7 @@ export type StructuredAgentListedSelection = (
 
 export type StructuredAgentSwitchedEffort = (
   recorded: string,
-  row: Pick<AgentSessionModelOption, 'efforts' | 'levelVariants'>
+  row: Pick<AgentSessionModelOption, 'efforts' | 'effortsKnown' | 'levelVariants'>
 ) => string | undefined
 
 export type StructuredAgentDefinition = AgentSessionStoredAgent & {

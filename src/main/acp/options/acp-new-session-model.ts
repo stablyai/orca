@@ -100,16 +100,17 @@ export async function restoreReplacementModel(
     }
   }
   // A saved model with no level of its own resumes at the level it last ran, or the one a switch
-  // from that model carries, as a plain resume does.
+  // from that model carries, as a plain resume does. The switched model's live row decides.
   const ran =
     recorded && !targetEffort
       ? launch.spec.dialect.listedSelection?.({ model: recorded }, listed)
       : null
+  const switched = options.read().models.find((model) => model.id === targetModel)
   const level =
     ran?.model === targetModel
       ? ran.effort
-      : recorded && ran
-        ? launch.spec.dialect.switchedEffort?.(recorded, entry)
+      : recorded && ran && switched
+        ? launch.spec.dialect.switchedEffort?.(recorded, switched)
         : undefined
   if (level && options.offersEffort(level) && options.read().current.effort !== level) {
     await write('effort', level).catch((error: unknown) => {
