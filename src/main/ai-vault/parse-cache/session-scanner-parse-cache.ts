@@ -54,6 +54,24 @@ export function createSessionParseStats(): SessionParseStats {
   }
 }
 
+/** History owns this stat-keyed cursor; returns the lane-selected cache key alongside the row. */
+export async function parseAgentSessionFileCachedWithKey(
+  candidate: SessionFileCandidate,
+  platform: NodeJS.Platform,
+  stats?: SessionParseStats,
+  requireRead?: SessionParseReadRequirement,
+  signal?: AbortSignal,
+  indexing = false,
+  listed = false
+): Promise<{ key: string; session: AiVaultSession | null }> {
+  // Serialize lookup/read/store because overlapping parses share a resume point and message channel.
+  return inSessionParseFileLane(
+    candidate.file.path,
+    () => parseCachedInLane(candidate, platform, stats, requireRead, signal, indexing, listed),
+    signal
+  )
+}
+
 /** History owns this stat-keyed cursor; transcript consumers track their own read coverage. */
 export async function parseAgentSessionFileCached(
   candidate: SessionFileCandidate,
@@ -63,23 +81,16 @@ export async function parseAgentSessionFileCached(
   signal?: AbortSignal,
   indexing = false
 ): Promise<AiVaultSession | null> {
-  // Serialize lookup/read/store because overlapping parses share a resume point and message channel.
-  return inSessionParseFileLane(
-    candidate.file.path,
-    () => parseCachedInLane(candidate, platform, stats, requireRead, signal, indexing),
-    signal
-  )
-}
-
-/** Mark listed rows before parsing to exempt them from the unlisted cache bound. */
-export function parseListedSessionFile(
-  candidate: SessionFileCandidate,
-  platform: NodeJS.Platform,
-  stats: SessionParseStats,
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  noteSessionParseCacheListed(sessionParseCacheKey(candidate.agent, candidate.file.path))
-  return parseAgentSessionFileCached(candidate, platform, stats, undefined, signal)
+  return (
+    await parseAgentSessionFileCachedWithKey(
+      candidate,
+      platform,
+      stats,
+      requireRead,
+      signal,
+      indexing
+    )
+  ).session
 }
 
 /** Enforce in the path lane: any forbids unchanged reuse; whole requires reading from zero. */
@@ -107,10 +118,14 @@ async function parseCachedInLane(
   stats?: SessionParseStats,
   requireRead?: SessionParseReadRequirement,
   signal?: AbortSignal,
-  indexing = false
-): Promise<AiVaultSession | null> {
+  indexing = false,
+  listed = false
+): Promise<{ key: string; session: AiVaultSession | null }> {
   const { file } = candidate
   const key = sessionParseCacheKey(candidate.agent, file.path)
+  if (listed) {
+    noteSessionParseCacheListed(key)
+  }
   const forceWholeRead =
     requireRead === 'whole' ||
     (requireRead === 'any' && sessionParseCacheCoversTranscript(candidate, key, platform))
@@ -122,7 +137,7 @@ async function parseCachedInLane(
 
   if (entry !== undefined && sessionParseCacheCoversTranscript(candidate, key, platform)) {
     if (sidecarUnchanged(entry.sidecar, file.sidecar)) {
-      return reuseCachedSession(candidate, key, entry, stats, signal)
+      return { key, session: await reuseCachedSession(candidate, key, entry, stats, signal) }
     }
     // Metadata-only sidecar changes can merge onto the saved fold without rereading the transcript.
     if (sidecarEnrichesWithoutReparse(candidate) && entry.foldSession !== undefined) {
@@ -142,7 +157,7 @@ async function parseCachedInLane(
       if (stats) {
         stats.reused++
       }
-      return session
+      return { key, session }
     }
   }
 
@@ -205,7 +220,7 @@ async function parseCachedInLane(
       resume: read.resume
     })
     await persistResumePoint(candidate, key, read.resume, signal)
-    return enriched.session
+    return { key, session: enriched.session }
   }
 
   let skippedRecords: SkippedTranscriptRecord[] = []
@@ -231,7 +246,7 @@ async function parseCachedInLane(
     resume: null,
     skippedRecords
   })
-  return enriched.session
+  return { key, session: enriched.session }
 }
 
 async function reuseCachedSession(

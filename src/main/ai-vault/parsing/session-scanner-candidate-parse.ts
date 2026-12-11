@@ -21,8 +21,7 @@ import { ScannedSessionCollection } from './session-root-dedup'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { activeAntigravityScanTitle } from '../scanners/antigravity/antigravity-workspace-scan'
 import {
-  parseAgentSessionFileCached,
-  parseListedSessionFile,
+  parseAgentSessionFileCachedWithKey,
   type SessionParseStats
 } from '../parse-cache/session-scanner-parse-cache'
 import { recordSessionScanIssue, scanIssueTextFromError } from './session-scan-issues'
@@ -207,14 +206,16 @@ export async function parseSessionCandidate(
   }
 ): Promise<SessionParseResult> {
   const { platform, executionHostId, parseStats, antigravityWorkspaceResolver, signal } = context
-  // Taken before the parse, as the parse lane does: a Pi parse of an OMP file changes the row's owner.
-  const key = context.keepCacheRow
-    ? sessionParseCacheKey(candidate.agent, candidate.file.path)
-    : null
   try {
-    const cached = context.listed
-      ? await parseListedSessionFile(candidate, platform, parseStats, signal)
-      : await parseAgentSessionFileCached(candidate, platform, parseStats, undefined, signal)
+    const { key, session: cached } = await parseAgentSessionFileCachedWithKey(
+      candidate,
+      platform,
+      parseStats,
+      undefined,
+      signal,
+      false,
+      context.listed
+    )
     let session = cached
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
@@ -238,7 +239,7 @@ export async function parseSessionCandidate(
       }
     }
     const listed = session ? withSessionExecutionHost(session, executionHostId) : null
-    if (listed && cached && key !== null) {
+    if (listed && cached && context.keepCacheRow) {
       parsedSessionCacheRows.set(listed, { key, cached })
     }
     return {
