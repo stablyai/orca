@@ -606,7 +606,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(awaiting(sent.message.id)).toBeNull()
   })
 
-  it('declines a waiting ask on removal even with no pull loop running', async () => {
+  it('settles a waiting ask as unpaired on removal even with no pull loop running', async () => {
     await listening()
     const sent = await ask()
     await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
@@ -617,7 +617,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
     await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
 
-    expect(askerMail()).toEqual(["Declined on Alice's Mac."])
+    expect(askerMail()).toEqual(["Alice's Mac was unpaired from this computer."])
     expect(awaiting(sent.message.id)).toBeNull()
   })
 

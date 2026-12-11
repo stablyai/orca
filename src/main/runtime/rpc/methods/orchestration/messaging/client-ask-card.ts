@@ -111,6 +111,10 @@ export function readClientAskOutcome(
   if (declined) {
     return reading('dropped', declined.body)
   }
+  const unpaired = replies.find((reply) => reply.id === `${messageId}_unpaired`)
+  if (unpaired) {
+    return reading('unanswered', unpaired.body)
+  }
   // The newest answer: a result can follow the acceptance.
   const answer = question
     ? replies.findLast((reply) => isBotAnswer(reply, messageId))

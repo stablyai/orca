@@ -45,39 +45,45 @@ export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
   'client_ask_withdraw'
 ])
 
-function isDeclined(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
+function isSettled(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
   return (
     db.db
       .prepare(
         `SELECT 1 FROM federation_relay_items
-         WHERE dispatch_id = ? AND direction = 'to_home' AND message_id = ?`
+         WHERE dispatch_id = ? AND direction = 'to_home' AND message_id IN (?, ?)`
       )
-      .get(conversationId, `${messageId}_declined`) !== undefined
+      .get(conversationId, `${messageId}_declined`, `${messageId}_unpaired`) !== undefined
   )
 }
 
-/** Why an ask was declined, as its asker reads it; plain "Declined" when no reason helps it. */
-export type PairedServerDeclineReason = { kind: 'declined' } | { kind: 'no_active_bot' }
+/** Why an ask was settled without delivery, as its asker reads it; plain "Declined" when no reason helps it. */
+export type PairedServerDeclineReason =
+  | { kind: 'declined' }
+  | { kind: 'no_active_bot' }
+  | { kind: 'unpaired' }
 
 function declineBody(machine: string, to: string, reason: PairedServerDeclineReason): string {
   switch (reason.kind) {
     case 'no_active_bot':
       return `No active bot named ${parseBotAddress(to) ?? to} on ${machine}.`
+    case 'unpaired':
+      return `${machine} was unpaired from this computer.`
     case 'declined':
       return `Declined on ${machine}.`
   }
 }
 
-/** Its asker hears it was declined by the reply route, so a question settles by its id. The
- *  notice's id follows the ask's, so a replayed import queues no second one. */
+/** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.
+ *  The notice's id follows the ask's, so a replayed import queues no second one. */
 export function declinePairedServerAsk(
   runtime: Pick<OrcaRuntimeService, 'readMachineName'>,
   db: OrchestrationDb,
   ask: { conversationId: string; messageId: string; to: string; subject: string },
   reason: PairedServerDeclineReason = { kind: 'declined' }
 ): void {
-  const noticeId = `${ask.messageId}_declined`
-  if (isDeclined(db, ask.conversationId, ask.messageId)) {
+  const noticeId =
+    reason.kind === 'unpaired' ? `${ask.messageId}_unpaired` : `${ask.messageId}_declined`
+  if (isSettled(db, ask.conversationId, ask.messageId)) {
     return
   }
   const machine = runtime.readMachineName()
@@ -293,11 +299,11 @@ export async function importPairedServerItem(
     console.warn(`[orchestration] Dropped an unreadable ask ${item.messageId} from a paired server`)
     return { card: false }
   }
-  // Already decided: held, admitted, or declined (its notice is queued under its id).
+  // Already decided: held, admitted, or settled (its notice is queued under its id).
   if (
     db.getPeerMailMessage(item.messageId) ||
     isHeld(db, item.messageId) ||
-    isDeclined(db, item.conversationId, item.messageId)
+    isSettled(db, item.conversationId, item.messageId)
   ) {
     return { card: false }
   }
