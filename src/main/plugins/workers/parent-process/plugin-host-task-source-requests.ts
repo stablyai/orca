@@ -28,14 +28,15 @@ export function pluginWorkerTaskSourceRequests(
   }
 }
 
-/** The handle's ready half: the commands and task sources the worker announced when it started. */
-export function readyWorkerHandle(
+/** Completes the worker handle with the commands and task sources the worker announced when it started. */
+export function withReadyWorkerHandle(
   requests: PluginWorkerRequestChannel,
   ready: PluginWorkerReady,
-  taskSourceTimeoutMs?: number
-): Pick<PluginWorkerHandle, 'commands' | 'taskSources' | 'invokeTaskSource'> {
-  return {
+  taskSourceTimeoutMs: number | undefined,
+  handle: Omit<PluginWorkerHandle, 'commands' | 'taskSources' | 'invokeTaskSource'>
+): PluginWorkerHandle {
+  return Object.assign(handle, {
     commands: ready.commands,
     ...pluginWorkerTaskSourceRequests(requests, ready.taskSources, taskSourceTimeoutMs)
-  }
+  })
 }

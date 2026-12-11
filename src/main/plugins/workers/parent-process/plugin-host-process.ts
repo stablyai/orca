@@ -27,7 +27,7 @@ import {
 import { pluginWorkerEnv, resolvePluginHostAotLaunch } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
-import { readyWorkerHandle, type PluginWorkerReady } from './plugin-host-task-source-requests'
+import { withReadyWorkerHandle, type PluginWorkerReady } from './plugin-host-task-source-requests'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -235,8 +235,7 @@ export async function startPluginWorker(
     tag
   }
 
-  return {
-    ...readyWorkerHandle(requests, ready, options.taskSourceTimeoutMs),
+  return withReadyWorkerHandle(requests, ready, options.taskSourceTimeoutMs, {
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,
@@ -314,5 +313,5 @@ export async function startPluginWorker(
         exitCallbacks.push(callback)
       }
     }
-  }
+  })
 }
