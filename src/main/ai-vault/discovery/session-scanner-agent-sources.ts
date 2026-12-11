@@ -20,6 +20,7 @@ import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanne
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
+import { TRAE_AGENT_SOURCE } from '../../trae/trae-ai-vault-source'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
 import { DSH_AGENT_SOURCE } from '../scanners/dsh/session-scanner-dsh-source'
@@ -85,6 +86,7 @@ type AiVaultAgentSourceTable = Record<
 
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
 export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
+  trae: TRAE_AGENT_SOURCE,
   claude: {
     rootDirs: (options, wslHomeDirs) =>
       claudeProjectsRootDirs({

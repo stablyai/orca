@@ -42,6 +42,8 @@ export type AcpTimelineTranslatorOptions = {
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
    *  replay rewrites the rows it saved. */
   numbersMessages?: boolean
+  /** Namespaces message ids that can repeat in a new process reopening the same session. */
+  messageIdNamespace?: string
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -212,7 +214,8 @@ export class AcpTimelineTranslator {
       return []
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-    const read = method === 'session/update' ? readAcpSessionEvent(params) : null
+    const ns = this.dialect.processScopedMessageIds ? this.options.messageIdNamespace : undefined
+    const read = method === 'session/update' ? readAcpSessionEvent(params, ns) : null
     const standard = read?.kind === 'known' ? read.notification : undefined
     const update = standard?.update
     const markedReplay =

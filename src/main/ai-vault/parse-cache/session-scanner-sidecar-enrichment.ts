@@ -1,5 +1,8 @@
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
+import {
+  buildAiVaultResumeCommand,
+  traeHomeFromAccountHome
+} from '../../../shared/ai-vault/resume/ai-vault-resume-command'
 import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 import {
   readCursorChatMeta,
@@ -138,7 +141,8 @@ export function mergeCursorChatMeta(
       sessionId: merged.sessionId,
       resumeFilePath: merged.filePath,
       cwd,
-      platform
+      platform,
+      traeHome: traeHomeFromAccountHome(merged.accountHome)
     })
   }
 }

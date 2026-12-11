@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: every dialect hook documents one agent behaviour beside the rest. */
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -19,6 +20,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpModelVariant } from './acp-model-variant'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
@@ -222,6 +224,8 @@ export type AcpListedChatModel = {
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
+  /** Message ids can repeat in a new process reopening the same provider session. */
+  processScopedMessageIds?: true
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
@@ -324,6 +328,11 @@ export type AcpDialect = {
   ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
+  modelVariant?: AcpModelVariant
+  /** A provider's bounded historical projection; live tool results remain unchanged. */
+  historyProjection?(method: string, params: unknown): unknown
+  /** Legacy replay can place the first reply before its opening user message. */
+  historyStartsWithAssistant?: true
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   switchedEffort?: StructuredAgentSwitchedEffort

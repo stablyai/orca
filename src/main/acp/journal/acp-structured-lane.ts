@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: admission, backpressure, child work and history stay one stateful surface. */
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -86,6 +87,7 @@ export class AcpStructuredLane {
     this.translator = new AcpTimelineTranslator({
       sessionId: deps.providerSessionId,
       dialect: deps.dialect,
+      messageIdNamespace: deps.requestGeneration ?? deps.generation,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
       numbersMessages: deps.requestGeneration !== undefined

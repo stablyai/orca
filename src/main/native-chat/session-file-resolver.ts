@@ -6,6 +6,7 @@ import {
   type NativeChatTranscriptAgent
 } from '../../shared/native-chat/native-chat-agent-support'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { traeSessionDirs } from '../trae/trae-session-file'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
@@ -147,7 +148,8 @@ export async function resolveSessionFilePath(
     sessionId,
     options,
     wslTier,
-    signal
+    signal,
+    agent
   )
   if (!resolved && unavailable) {
     throw unavailable
@@ -160,7 +162,8 @@ async function resolveSessionFileById(
   sessionId: string,
   options: ResolveSessionFileOptions,
   wslTier: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  agent?: AgentType
 ): Promise<string | null> {
   if (transcriptAgent === 'opencode') {
     return null
@@ -168,6 +171,14 @@ async function resolveSessionFileById(
   const trimmedId = sessionId.trim()
   if (!trimmedId) {
     return null
+  }
+  // TRAE decodes Codex rollouts but stores them under its own CLI home.
+  if (agent === 'trae') {
+    return resolveTiered('trae', trimmedId, traeSessionDirs(), {
+      wslTier,
+      signal,
+      strictErrors: options.strictErrors
+    })
   }
 
   // Explicit roots pin an account; fallback could silently read another account’s transcript.
@@ -255,7 +266,7 @@ async function resolveTiered(
 }
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
-async function findFirstInDirs(
+export async function findFirstInDirs(
   agent: SessionIdLookupAgent,
   sessionId: string,
   dirs: readonly string[],

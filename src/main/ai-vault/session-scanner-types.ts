@@ -48,6 +48,9 @@ export type AiVaultScanOptions = {
   opencodeAccountDataDirs?: readonly string[]
   zcodeDbPath?: string
   grokSessionsDir?: string
+  traeSessionsDir?: string
+  /** Guest Trae roots honoring TRAECLI_HOME/TRAE_HOME, resolved by the host process. */
+  wslTraeSessionsDirs?: readonly string[]
   devinTranscriptsDir?: string
   devinAccountCliDirs?: readonly string[]
   /** Hermes home whose state.db and profiles/<name>/state.db are scanned. */

@@ -10,6 +10,12 @@ export {
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+import {
+  acpConcreteModelId as acpConcreteModelIdBase,
+  resolveAcpOptionWrite as resolveAcpOptionWriteBase,
+  type AcpOptionWrite
+} from './acp-option-write-resolution'
+import { acpVariantOptionsFor } from './acp-model-variant-menu'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -123,10 +129,18 @@ function idSelect(
 }
 
 export function acpCurrentModelAndEffort(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'>,
+  dialect: Pick<
+    AcpDialect,
+    'invalidOptionValue' | 'modelVariant' | 'modelVariantFamilies' | 'wireEffortValue'
+  >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ): { model: string | undefined; effort: string | undefined } {
+  const variant = acpVariantOptionsFor(dialect, configOptions, state)
+  if (variant) {
+    const current = variant.current()
+    return { model: current.model, effort: current.effort }
+  }
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const raw = (modelOption?.currentValue ?? state?.currentModelId) || undefined
@@ -144,7 +158,7 @@ export function acpCurrentModelAndEffort(
 }
 
 export function acpVariantModelEfforts(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies'>,
+  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariant' | 'modelVariantFamilies'>,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ) {
@@ -161,12 +175,21 @@ export function acpVariantModelEfforts(
 export function acpEffortAvailability(
   dialect: Pick<
     AcpDialect,
-    'clampsUnlistedEffort' | 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'
+    | 'clampsUnlistedEffort'
+    | 'invalidOptionValue'
+    | 'modelVariant'
+    | 'modelVariantFamilies'
+    | 'wireEffortValue'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
   value: string
 ): { offers: boolean; refuses: boolean } {
+  const variantMenu = acpVariantOptionsFor(dialect, configOptions, state)
+  if (variantMenu) {
+    const offers = variantMenu.offersEffort(value)
+    return { offers, refuses: Boolean(acpEffortOption(configOptions)) && !offers }
+  }
   const effortOption = acpEffortOption(configOptions)
   if (effortOption) {
     const offers = Boolean(
@@ -188,6 +211,7 @@ export function buildAcpOptionsMenu(
     AcpDialect,
     | 'modelEfforts'
     | 'familyEfforts'
+    | 'modelVariant'
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
     | 'fastConfigId'
@@ -197,6 +221,10 @@ export function buildAcpOptionsMenu(
   state: SessionModelState | null,
   forkSupport: AgentSessionOptionsResult['forkSupport']
 ): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
+  const variant = acpVariantOptionsFor(dialect, configOptions, state)
+  if (variant) {
+    return variant.read(forkSupport)
+  }
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
@@ -223,4 +251,37 @@ export function buildAcpOptionsMenu(
     },
     idSelect(configOptions, dialect.fastConfigId)
   )
+}
+
+/** A model/effort pick goes through the variant menu when the session reports one. */
+export function acpVariantOptionWrite(
+  dialect: AcpDialect,
+  configOptions: readonly SessionConfigOption[],
+  models: SessionModelState | null,
+  key: string,
+  value: string
+): AcpOptionWrite | null {
+  const variant = acpVariantOptionsFor(dialect, configOptions, models)
+  if (variant) {
+    const resolved = variant.write(key, value)
+    if (resolved.handled) {
+      return resolved.write
+    }
+  }
+  return resolveAcpOptionWriteBase(dialect, configOptions, models, key, value)
+}
+
+/** The concrete id this session runs, using a variant row and effort where one is reported. */
+export function acpVariantConcreteId(
+  model: string | undefined,
+  effort: string | undefined,
+  state: SessionModelState | null,
+  dialect?: Pick<AcpDialect, 'modelVariant' | 'modelVariantFamilies'>,
+  configOptions?: readonly SessionConfigOption[]
+): string | undefined {
+  const variant = acpVariantOptionsFor(dialect ?? {}, configOptions ?? [], state)
+  if (variant) {
+    return variant.concreteModelId(state)
+  }
+  return acpConcreteModelIdBase(model, effort, state, dialect, configOptions)
 }

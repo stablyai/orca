@@ -19,6 +19,7 @@ import {
 } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../agent-launch/startup/powershell-call-operator'
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+export { traeHomeFromAccountHome } from './trae-resume-home'
 
 export function buildAiVaultResumeCommand(args: {
   agent: AiVaultAgent
@@ -27,12 +28,22 @@ export function buildAiVaultResumeCommand(args: {
   platform: NodeJS.Platform
   commandOverride?: string | null
   codexHome?: string | null
+  traeHome?: string | null
   resumeFilePath?: string | null
   shell?: AgentStartupShell
   clearEnvNames?: readonly string[]
 }): string {
-  const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath, shell } =
-    args
+  const {
+    agent,
+    sessionId,
+    cwd,
+    platform,
+    commandOverride,
+    codexHome,
+    traeHome,
+    resumeFilePath,
+    shell
+  } = args
   const baseCommand = withPowerShellCallOperator(
     commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent),
     shell
@@ -68,6 +79,7 @@ export function buildAiVaultResumeCommand(args: {
     cwd,
     platform,
     codexHome,
+    traeHome,
     kiroHome,
     dshHome,
     shell,
@@ -75,16 +87,24 @@ export function buildAiVaultResumeCommand(args: {
   })
 }
 
-type HomeEnvPin = { name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME'; value: string }
+type HomeEnvPin = {
+  name: 'CODEX_HOME' | 'TRAECLI_HOME' | 'KIRO_HOME' | 'DSH_HOME'
+  value: string
+}
 
 function resolveHomeEnvPin(
   codexHome: string | null | undefined,
+  traeHome: string | null | undefined,
   kiroHome: string | null | undefined,
   dshHome: string | null | undefined
 ): HomeEnvPin | null {
   const codex = codexHome?.trim()
   if (codex) {
     return { name: 'CODEX_HOME', value: codex }
+  }
+  const trae = traeHome?.trim()
+  if (trae) {
+    return { name: 'TRAECLI_HOME', value: trae }
   }
   const kiro = kiroHome?.trim()
   if (kiro) {
@@ -99,6 +119,7 @@ export function buildAiVaultResumeShellCommand(args: {
   cwd: string | null
   platform: NodeJS.Platform
   codexHome?: string | null
+  traeHome?: string | null
   kiroHome?: string | null
   dshHome?: string | null
   /** Remove env on the agent itself: env cannot run builtin cd and a child cd would not move the agent. */
@@ -106,8 +127,8 @@ export function buildAiVaultResumeShellCommand(args: {
   // Queued lines run in the live shell; persisted shell-less commands retain the self-contained cmd /d /s /c wrapper.
   shell?: AgentStartupShell
 }): string {
-  const { cwd, platform, codexHome, kiroHome, dshHome, shell, clearEnvNames } = args
-  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome)
+  const { cwd, platform, codexHome, traeHome, kiroHome, dshHome, shell, clearEnvNames } = args
+  const homeEnv = resolveHomeEnvPin(codexHome, traeHome, kiroHome, dshHome)
 
   // Choose grammar by live shell, including PowerShell on POSIX; shell-less persisted lines retain the legacy cmd wrapper.
   if (shell === 'powershell' || (platform === 'win32' && shell && shell !== 'cmd')) {
@@ -220,6 +241,7 @@ function buildAgentResumeInvocation(
 ): string {
   switch (agent) {
     case 'codex':
+    case 'trae':
       return `${baseCommand} resume ${sessionArg}`
     case 'rovo':
       // Why: the base is the full launch command, as a settings override is.

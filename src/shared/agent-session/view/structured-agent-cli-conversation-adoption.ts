@@ -11,6 +11,7 @@ export const CLI_CONVERSATION_ADOPTING_AGENTS = {
   claude: ['claude'],
   codex: ['codex'],
   copilot: ['copilot'],
+  trae: ['trae'],
   droid: ['droid'],
   dsh: ['dsh'],
   grok: ['grok'],

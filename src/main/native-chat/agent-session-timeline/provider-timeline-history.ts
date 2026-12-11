@@ -2,6 +2,7 @@ import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { providerTimelineKeyPart } from './provider-timeline-identity'
+import { isTraeRootlessHistoricalTurn } from '../../trae/trae-historical-turn'
 
 type ItemReader = (itemId: string) => AgentJournalRenderItem | null
 
@@ -39,12 +40,24 @@ export function isHistoricalProviderTimelineItem(
     !turnItem ||
     !turn?.userItemId ||
     identity?.provider !== 'legacy' ||
-    !['grok', 'opencode', 'opencode2'].includes(identity.agent) ||
+    !['grok', 'opencode', 'opencode2', 'trae'].includes(identity.agent) ||
     identity.recordId !== `turn-lifecycle:${turn.turnId}`
   ) {
     return false
   }
   const namespace = /^p:([^:]+):[^:]+$/.exec(turn.turnId)?.[1]
+  if (
+    namespace === undefined &&
+    identity.agent === 'trae' &&
+    isTraeRootlessHistoricalTurn({
+      userItemId: turn.userItemId,
+      turnItemId: turnItem.itemId,
+      identity,
+      read
+    })
+  ) {
+    return true
+  }
   if (namespace === undefined) {
     return false
   }

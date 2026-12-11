@@ -14,7 +14,7 @@ import type { AcpHistoryItem } from './acp-history-journal-overlay'
 import type { AcpHistoryScope } from './acp-history-translation'
 import { acpHistoryHasOutput } from './acp-history-turn-content'
 import {
-  acpAdoptedRecordIds,
+  acpScopedAdoptedRecordIds,
   type AcpHistoryCandidate,
   type AcpHistoryReadJournal
 } from './acp-history-turn-matching'
@@ -36,7 +36,12 @@ export function acpNativeFollowupItems(
 ): AcpHistoryItem[] {
   if (
     scope.identity !== 'user-message-id' ||
-    acpAdoptedRecordIds(candidate.source.messageIds).some((id) => journal.adopted.has(id))
+    acpScopedAdoptedRecordIds(
+      candidate.source.messageIds,
+      scope.agent,
+      scope.providerSessionId,
+      candidate.source.turn
+    ).some((id) => journal.adopted.has(id))
   ) {
     return []
   }
