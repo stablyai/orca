@@ -28504,7 +28504,9 @@
       "botItemBack": "항목으로 돌아가기",
       "botItemPrevious": "이전 항목",
       "botItemNext": "다음 항목",
-      "pageSearch": "이 페이지 검색"
+      "pageSearch": "이 페이지 검색",
+      "editorNavigateBack": "뒤로 이동",
+      "editorNavigateForward": "앞으로 이동"
     },
     "group": {
       "global": "글로벌",

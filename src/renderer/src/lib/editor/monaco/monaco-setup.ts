@@ -70,13 +70,23 @@ monacoTS.typescriptDefaults.setModeConfiguration({
   ...monacoTS.typescriptDefaults.modeConfiguration,
   diagnostics: false,
   definitions: false,
-  hovers: false
+  references: false,
+  documentSymbols: false,
+  hovers: false,
+  inlayHints: false,
+  documentHighlights: false,
+  codeActions: false
 })
 monacoTS.javascriptDefaults.setModeConfiguration({
   ...monacoTS.javascriptDefaults.modeConfiguration,
   diagnostics: false,
   definitions: false,
-  hovers: false
+  references: false,
+  documentSymbols: false,
+  hovers: false,
+  inlayHints: false,
+  documentHighlights: false,
+  codeActions: false
 })
 
 // TSX/JSX share TypeScript/JavaScript defaults; preserve JSX parsing without emission to avoid TS17004 on tags.
@@ -114,7 +124,6 @@ runMonacoSetupSteps([
   // Sandboxed navigator.clipboard blocks Monaco Paste; use trusted IPC as native Cmd+V does.
   ['context-menu paste', () => installMonacoContextMenuPaste(monaco)],
   ['TS worker idle stop', () => installMonacoTsWorkerIdleStop(monaco)],
-  ['code navigation', () => installMonacoCodeNavigation(monaco)],
   // Monaco caches glyph widths, so a plugin font that loads after first paint must re-measure.
   ['plugin font remeasure', () => onPluginFontLoadsChanged(() => monaco.editor.remeasureFonts())]
 ])
@@ -122,7 +131,11 @@ runMonacoSetupSteps([
 loader.config({ monaco })
 
 const unregisterEditorModelRegistry = editorModelRegistry.register(monaco)
+const disposeCodeNavigation = installMonacoCodeNavigation(monaco)
 if (import.meta.hot) {
-  import.meta.hot.dispose(unregisterEditorModelRegistry)
+  import.meta.hot.dispose(() => {
+    unregisterEditorModelRegistry()
+    disposeCodeNavigation()
+  })
 }
 export { monaco }

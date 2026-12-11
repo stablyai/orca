@@ -28946,7 +28946,9 @@
       "botItemBack": "返回項目",
       "botItemPrevious": "上一個項目",
       "botItemNext": "下一個項目",
-      "pageSearch": "搜尋此頁面"
+      "pageSearch": "搜尋此頁面",
+      "editorNavigateBack": "往回導覽",
+      "editorNavigateForward": "往前導覽"
     },
     "group": {
       "global": "全域",

@@ -29032,7 +29032,9 @@
       "botItemBack": "Volver a los elementos",
       "botItemPrevious": "Elemento anterior",
       "botItemNext": "Elemento siguiente",
-      "pageSearch": "Buscar en esta página"
+      "pageSearch": "Buscar en esta página",
+      "editorNavigateBack": "Navegar hacia atrás",
+      "editorNavigateForward": "Navegar hacia adelante"
     },
     "group": {
       "global": "Global",

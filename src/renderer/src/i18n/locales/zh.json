@@ -28591,7 +28591,9 @@
       "5468defe61": "折叠/展开所有项目",
       "botItemPrevious": "上一个事项",
       "botItemNext": "下一个事项",
-      "pageSearch": "在此页面中搜索"
+      "pageSearch": "在此页面中搜索",
+      "editorNavigateBack": "后退导航",
+      "editorNavigateForward": "前进导航"
     },
     "group": {
       "global": "全局",

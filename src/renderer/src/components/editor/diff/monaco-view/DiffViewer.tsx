@@ -17,7 +17,9 @@ import { applyDiffEditorLineNumberOptions } from './diff-editor-line-number-opti
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   installEditorSaveShortcut,
-  installMonacoEditorFindShortcut
+  installMonacoDiffHistoryBindings,
+  installMonacoEditorFindShortcut,
+  registerDiffNavigationContexts
 } from '../../commands/editor-shortcuts'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
@@ -33,7 +35,6 @@ import { MONACO_CARD_INSET_CLASS } from '../../monaco/monaco-surface-insets'
 import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
-import { registerNavigationModelContext } from '@/lib/editor/navigation/monaco-code-navigation'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
 import {
@@ -90,6 +91,7 @@ export default function DiffViewer({
   const { registerDiffEditor, unregisterDiffEditor } = useDiffEditorRegistration()
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
+  const diffHistoryCleanupRef = useRef<(() => void) | null>(null)
   const wordWrapMountFrameRef = useRef(0)
   const diffWordWrapRef = useRef(diffWordWrap)
   useLayoutEffect(() => {
@@ -109,33 +111,8 @@ export default function DiffViewer({
     if (!diffEditor || !modifiedEditor || !worktreeId) {
       return
     }
-    const models = diffEditor.getModel()
-    const cleanups: (() => void)[] = []
-    for (const model of [models?.original, models?.modified]) {
-      if (model) {
-        cleanups.push(
-          registerNavigationModelContext(model.uri.toString(), {
-            worktreeId,
-            filePath,
-            relativePath
-          })
-        )
-      }
-    }
-    return () => {
-      for (const cleanup of cleanups) {
-        cleanup()
-      }
-    }
-  }, [
-    modifiedEditor,
-    worktreeId,
-    filePath,
-    relativePath,
-    modelKey,
-    originalModelKey,
-    modifiedModelKey
-  ])
+    return registerDiffNavigationContexts(diffEditor, { worktreeId, filePath, relativePath })
+  }, [modifiedEditor, worktreeId, filePath, relativePath, modelKey, modelOwnerKey])
 
   const renderLimit = useMemo(
     () => largeDiffRenderLimit ?? getLargeDiffRenderLimit({ originalContent, modifiedContent }),
@@ -249,6 +226,8 @@ export default function DiffViewer({
     cancelAnimationFrame(wordWrapMountFrameRef.current)
     wordWrapOptionsSubRef.current?.dispose()
     wordWrapOptionsSubRef.current = null
+    diffHistoryCleanupRef.current?.()
+    diffHistoryCleanupRef.current = null
     viewStateRestoreRef.current = null
     // Capture the exact instance before clearing; unregister ignores stale identities.
     const fallenBackEditor = diffEditorRef.current
@@ -307,6 +286,8 @@ export default function DiffViewer({
         lineNumberOptionsSubRef.current = null
         wordWrapOptionsSubRef.current?.dispose()
         wordWrapOptionsSubRef.current = null
+        diffHistoryCleanupRef.current?.()
+        diffHistoryCleanupRef.current = null
         viewStateRestoreRef.current = null
         unregisterDiffEditor(diffEditor)
         diffEditorRef.current = null
@@ -318,6 +299,8 @@ export default function DiffViewer({
 
       setupCopy(originalEditor, monaco, filePath, propsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
+      diffHistoryCleanupRef.current?.()
+      diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
       setModifiedEditor(modifiedEditor)
 
       // Restore cursor and selection across both panes alongside scroll.
