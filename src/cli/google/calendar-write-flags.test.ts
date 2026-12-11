@@ -56,3 +56,70 @@ it('rejects a blank --calendar before calling Google, and sends a named one', as
     expect.objectContaining({ calendar: 'team@x.com' })
   )
 })
+
+// A blank when-flag (an unset shell variable) must fail instead of keeping the old time or host default.
+it('rejects blank when-flags on calendar update and create before calling Google', async () => {
+  for (const [flag, value] of [
+    ['start', ''],
+    ['end', '   '],
+    ['duration', ''],
+    ['tz', '   ']
+  ] as const) {
+    const update = runCalendarWrite('update', [
+      'e1',
+      '--title',
+      'Standup moved',
+      `--${flag}`,
+      value
+    ])
+    await expect(update.done).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: `Missing value for --${flag}`
+    })
+    expect(update.call).not.toHaveBeenCalled()
+  }
+
+  const create = runCalendarWrite('create', [
+    '--title',
+    'T',
+    '--start',
+    '2026-11-05T10:00',
+    '--duration',
+    ' '
+  ])
+  await expect(create.done).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: 'Missing value for --duration'
+  })
+  expect(create.call).not.toHaveBeenCalled()
+})
+
+it('omits absent when-flags and sends trimmed non-blank ones', async () => {
+  const titleOnly = runCalendarWrite('update', ['e1', '--title', 'Standup moved'])
+  await titleOnly.done
+  const params = CalendarUpdateParams.parse(titleOnly.call.mock.calls[0]?.[1])
+  expect(params.start).toBeUndefined()
+  expect(params.end).toBeUndefined()
+  expect(params.duration).toBeUndefined()
+  expect(params.tz).toBeUndefined()
+
+  const created = runCalendarWrite('create', [
+    '--title',
+    'T',
+    '--start',
+    ' 2026-11-05T10:00 ',
+    '--duration',
+    ' 45m ',
+    '--tz',
+    ' America/New_York '
+  ])
+  await created.done
+  expect(created.call).toHaveBeenCalledWith(
+    'google.calendar.create',
+    expect.objectContaining({
+      start: '2026-11-05T10:00',
+      duration: '45m',
+      tz: 'America/New_York'
+    })
+  )
+})
