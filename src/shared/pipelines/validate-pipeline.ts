@@ -29,6 +29,27 @@ function diagnosticPath(path: readonly PropertyKey[]): string {
   )
 }
 
+function scanPromptTemplates(prompt: string): { tokens: string[]; unmatchedDelimiter: boolean } {
+  const tokens: string[] = []
+  let tokenStart: number | null = null
+  let unmatchedDelimiter = false
+  for (let offset = 0; offset < prompt.length; offset++) {
+    if (tokenStart === null && prompt[offset] === '{' && prompt[offset + 1] === '{') {
+      tokenStart = offset + 2
+      offset++
+    } else if (prompt[offset] === '}' && prompt[offset + 1] === '}') {
+      if (tokenStart === null) {
+        unmatchedDelimiter = true
+      } else {
+        tokens.push(prompt.slice(tokenStart, offset).trim())
+        tokenStart = null
+      }
+      offset++
+    }
+  }
+  return { tokens, unmatchedDelimiter: unmatchedDelimiter || tokenStart !== null }
+}
+
 function validateReferences(pipeline: PipelineDefinition): PipelineDiagnostic[] {
   const diagnostics: PipelineDiagnostic[] = []
   const add = (path: string, message: string) => diagnostics.push({ path, message })
@@ -118,12 +139,11 @@ function validateReferences(pipeline: PipelineDefinition): PipelineDiagnostic[] 
           )
         }
       }
-      const remainingPrompt = stage.prompt.replace(/\{\{([\s\S]*?)\}\}/g, '')
-      if (remainingPrompt.includes('{{') || remainingPrompt.includes('}}')) {
+      const { tokens, unmatchedDelimiter } = scanPromptTemplates(stage.prompt)
+      if (unmatchedDelimiter) {
         add(`${path}.prompt`, 'Unmatched template delimiter')
       }
-      for (const match of stage.prompt.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
-        const token = match[1].trim()
+      for (const token of tokens) {
         const input = /^inputs\.([a-zA-Z][a-zA-Z0-9_-]*)$/.exec(token)
         const result = /^stages\.([a-zA-Z][a-zA-Z0-9_-]*)\.result$/.exec(token)
         if (

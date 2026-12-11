@@ -12,7 +12,9 @@ describe('pipeline validation', () => {
       [example.replace('needs: [dev]', 'needs: [missing]'), 'stages[1].needs[0]'],
       [example.replace('needs: [review]', 'needs: [dev]'), 'stages[3].auto[0]'],
       [example.replace('version: 1', 'version: 2'), 'version'],
-      [example.replace('effort: high', 'effort: high\n    typo: true'), 'stages[0].typo']
+      [example.replace('effort: high', 'effort: high\n    typo: true'), 'stages[0].typo'],
+      [example.replace('Implement {{inputs.task}}', '{{inputs.task'), 'stages[0].prompt'],
+      [example.replace('Implement {{inputs.task}}', '}} {{inputs.task}}'), 'stages[0].prompt']
     ]) {
       const result = validatePipeline(content)
       expect(result.valid).toBe(false)
@@ -20,8 +22,13 @@ describe('pipeline validation', () => {
     }
   })
 
-  it('parses and validates the complete reference pipeline through a YAML round trip', () => {
-    const parsed = validatePipeline(example)
+  it('round-trips the reference stages and preserves literal text around adjacent templates', () => {
+    const parsed = validatePipeline(
+      example.replace(
+        'Implement {{inputs.task}}',
+        'Implement {{inputs.task}} then }{{ inputs.task }}{{inputs.task}}}'
+      )
+    )
     expect(parsed.valid).toBe(true)
     if (!parsed.valid) {
       throw new Error(JSON.stringify(parsed.diagnostics))
@@ -43,6 +50,9 @@ describe('pipeline validation', () => {
       fixWith: 'dev',
       rerun: ['tests'],
       maxAttempts: 2
+    })
+    expect(roundTrip.pipeline.stages[0]).toMatchObject({
+      prompt: 'Implement {{inputs.task}} then }{{ inputs.task }}{{inputs.task}}}'
     })
     expect(roundTrip.pipeline.stages[2]).toEqual({
       id: 'review',
