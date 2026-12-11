@@ -27625,7 +27625,7 @@
       "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
       "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
       "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
-      "waits": "Devam eden işi olan projeler, iş bitene kadar taşınamaz. Orca bunu sizin yerinize durdurmaz.",
+      "waits": "Bir projede devam eden bir iş varsa, o iş bitene kadar projeyi taşıyamazsınız. Orca bu işi sizin yerinize durdurmaz.",
       "move": "Taşı…",
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",

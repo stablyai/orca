@@ -28124,7 +28124,7 @@
       "titleOne": "Mover 1 projeto para o host {{distro}}",
       "titleMany": "Mover {{n}} projetos para o host {{distro}}",
       "why": "O Git e os terminais ficam mais rápidos e confiáveis.",
-      "waits": "Projetos com trabalho em andamento não podem ser movidos até que ele termine. O Orca não o interromperá por você.",
+      "waits": "Não é possível mover um projeto enquanto houver trabalho em andamento. O Orca não interrompe esse trabalho por você.",
       "move": "Mover…",
       "notNow": "Agora não",
       "dontAskAgain": "Não perguntar novamente",

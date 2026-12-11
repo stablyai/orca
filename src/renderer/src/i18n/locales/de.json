@@ -26994,7 +26994,7 @@
       "titleOne": "1 Projekt auf den Host {{distro}} verschieben",
       "titleMany": "{{n}} Projekte auf den Host {{distro}} verschieben",
       "why": "Git und Terminals werden schneller und zuverlässiger.",
-      "waits": "Projekte mit laufender Arbeit können erst verschoben werden, wenn sie beendet ist. Orca beendet sie nicht für dich.",
+      "waits": "Solange in einem Projekt noch etwas läuft, lässt es sich nicht verschieben. Orca beendet laufende Vorgänge nicht für dich.",
       "move": "Verschieben…",
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
