@@ -1881,6 +1881,35 @@
       "importedCount_other": "{{countLabel}} cookies de {{site}} importados do {{browser}}",
       "settingLabel": "Sugerir importar logins em páginas de login",
       "settingDescription": "Quando uma página de login abre e outro navegador deste computador tem cookies mais recentes desse site, oferece importar apenas esse site."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Atualize o Orca neste servidor para atualizar os cookies importados."
+      },
+      "actionShort": "Atualizar",
+      "menuItem": "Atualizar de {{source}}",
+      "rowAllSites": "todos os sites",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_many": "{{count}} sites",
+      "rowSiteCount_other": "{{count}} sites",
+      "justNow": "agora mesmo",
+      "rowRefreshed": "atualizado {{time}}",
+      "rowImported": "importado {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{count}} site atualizado de {{source}}",
+        "refreshed_many": "{{count}} sites atualizados de {{source}}",
+        "refreshed_other": "{{count}} sites atualizados de {{source}}",
+        "keptChanged_one": "{{count}} site alterado no Orca foi mantido: {{sites}}",
+        "keptChanged_many": "{{count}} sites alterados no Orca foram mantidos: {{sites}}",
+        "keptChanged_other": "{{count}} sites alterados no Orca foram mantidos: {{sites}}",
+        "moreSites": "{{sites}} e mais {{count}}",
+        "refreshTheseToo": "Atualizar estes também",
+        "upToDate": "Já está atualizado",
+        "sourceMissingTitle": "{{source}} não foi encontrado",
+        "sourceMissingDescription": "Escolha de onde atualizar.",
+        "chooseSource": "Escolher fonte…"
+      }
     }
   },
   "settings": {

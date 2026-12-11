@@ -926,6 +926,38 @@
       "importedCount_other": "Импортировано файлов cookie {{site}} из {{browser}}: {{countLabel}}",
       "settingLabel": "Предлагать импорт входа на страницах входа",
       "settingDescription": "Когда открывается страница входа, а у другого браузера на этом компьютере есть более новые файлы cookie этого сайта, предлагать импортировать только этот сайт."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Обновите Orca на этом сервере, чтобы обновлять импортированные файлы cookie."
+      },
+      "actionShort": "Обновить",
+      "menuItem": "Обновить из {{source}}",
+      "rowAllSites": "все сайты",
+      "rowSiteCount_one": "{{count}} сайт",
+      "rowSiteCount_few": "{{count}} сайта",
+      "rowSiteCount_many": "{{count}} сайтов",
+      "rowSiteCount_other": "{{count}} сайта",
+      "justNow": "только что",
+      "rowRefreshed": "обновлено {{time}}",
+      "rowImported": "импортировано {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "Обновлён {{count}} сайт из {{source}}",
+        "refreshed_few": "Обновлены {{count}} сайта из {{source}}",
+        "refreshed_many": "Обновлено {{count}} сайтов из {{source}}",
+        "refreshed_other": "Обновлены {{count}} сайта из {{source}}",
+        "keptChanged_one": "Сохранён {{count}} сайт, изменённый в Orca: {{sites}}",
+        "keptChanged_few": "Сохранены {{count}} сайта, изменённые в Orca: {{sites}}",
+        "keptChanged_many": "Сохранено {{count}} сайтов, изменённых в Orca: {{sites}}",
+        "keptChanged_other": "Сохранены {{count}} сайта, изменённые в Orca: {{sites}}",
+        "moreSites": "{{sites}} и ещё {{count}}",
+        "refreshTheseToo": "Обновить и их",
+        "upToDate": "Уже актуально",
+        "sourceMissingTitle": "Источник {{source}} не найден",
+        "sourceMissingDescription": "Выберите источник для обновления.",
+        "chooseSource": "Выбрать источник…"
+      }
     }
   },
   "editor": {

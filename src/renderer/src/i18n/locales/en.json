@@ -916,6 +916,32 @@
       "importedCount_other": "Imported {{countLabel}} {{site}} cookies from {{browser}}",
       "settingLabel": "Suggest importing logins on sign-in pages",
       "settingDescription": "When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Update Orca on this server to refresh imported cookies."
+      },
+      "actionShort": "Refresh",
+      "menuItem": "Refresh from {{source}}",
+      "rowAllSites": "all sites",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} sites",
+      "justNow": "just now",
+      "rowRefreshed": "refreshed {{time}}",
+      "rowImported": "imported {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "Refreshed {{count}} site from {{source}}",
+        "refreshed_other": "Refreshed {{count}} sites from {{source}}",
+        "keptChanged_one": "Kept {{count}} site that changed in Orca: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Orca: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} more",
+        "refreshTheseToo": "Refresh these too",
+        "upToDate": "Already up to date",
+        "sourceMissingTitle": "{{source}} wasn't found",
+        "sourceMissingDescription": "Choose where to refresh from.",
+        "chooseSource": "Choose source…"
+      }
     }
   },
   "editor": {
