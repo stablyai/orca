@@ -86,6 +86,49 @@ export function TabGroupHeaderStrip({
     holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
   }, [])
 
+  const handleCloseTab = useCallback(
+    (terminalId: string) => {
+      const item = resolveGroupTabFromVisibleId(model.groupTabs, terminalId)
+      if (
+        item?.contentType === 'terminal' ||
+        item?.contentType === 'agent-session' ||
+        item?.contentType === 'room'
+      ) {
+        commands.closeItem(item.id)
+        return
+      }
+      closeTerminalTab(terminalId, { reason: 'user' })
+    },
+    [commands, model.groupTabs]
+  )
+  const handleCloseOthers = useCallback(
+    (visibleId: string) => {
+      const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
+      if (item) {
+        commands.closeOthers(item.id)
+      }
+    },
+    [commands, model.groupTabs]
+  )
+  const handleCloseToRight = useCallback(
+    (visibleId: string) => {
+      const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
+      if (item) {
+        commands.closeToRight(item.id)
+      }
+    },
+    [commands, model.groupTabs]
+  )
+  const handleCloseToLeft = useCallback(
+    (visibleId: string) => {
+      const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
+      if (item) {
+        commands.closeToLeft(item.id)
+      }
+    },
+    [commands, model.groupTabs]
+  )
+
   return (
     <div
       className={`flex shrink-0 items-stretch border-b border-sidebar-border ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
@@ -126,36 +169,10 @@ export function TabGroupHeaderStrip({
               worktreeId={worktreeId}
               expandedPaneByTabId={model.expandedPaneByTabId}
               onActivate={commands.activateTerminal}
-              onClose={(terminalId) => {
-                const item = resolveGroupTabFromVisibleId(model.groupTabs, terminalId)
-                if (
-                  item?.contentType === 'terminal' ||
-                  item?.contentType === 'agent-session' ||
-                  item?.contentType === 'room'
-                ) {
-                  commands.closeItem(item.id)
-                  return
-                }
-                closeTerminalTab(terminalId, { reason: 'user' })
-              }}
-              onCloseOthers={(visibleId) => {
-                const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
-                if (item) {
-                  commands.closeOthers(item.id)
-                }
-              }}
-              onCloseToRight={(visibleId) => {
-                const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
-                if (item) {
-                  commands.closeToRight(item.id)
-                }
-              }}
-              onCloseToLeft={(visibleId) => {
-                const item = resolveGroupTabFromVisibleId(model.groupTabs, visibleId)
-                if (item) {
-                  commands.closeToLeft(item.id)
-                }
-              }}
+              onClose={handleCloseTab}
+              onCloseOthers={handleCloseOthers}
+              onCloseToRight={handleCloseToRight}
+              onCloseToLeft={handleCloseToLeft}
               onNewTerminalTab={commands.newTerminalTab}
               onNewTerminalWithShell={commands.newTerminalWithShell}
               onNewBrowserTab={commands.newBrowserTab}
