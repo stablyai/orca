@@ -18,6 +18,7 @@ import { PickerModal, type PickerOption } from '../components/sheets/PickerModal
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import { useAutomationServer } from './use-automation-server'
+import { useOpenMobileAutomations } from './use-open-mobile-automations'
 import { AutomationManager } from './AutomationManager'
 import { leaveThrough, type AutomationLeaveGuard } from './AutomationEditorNavigation'
 import { automationStylesSheet } from './automation-styles'
@@ -30,12 +31,18 @@ export function MobileAutomationsScreen() {
     hostId?: string | string[]
     new?: string | string[]
     automation?: string | string[]
+    run?: string | string[]
+    runs?: string | string[]
     server?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   // Spent once the user picks another host, so switching back doesn't reopen the editor.
   const [creating, setCreating] = useState(firstParam(params.new) === '1')
   const [opening, setOpening] = useState(firstParam(params.automation) || undefined)
+  const runs = firstParam(params.runs) === '1'
+  // Opened on a target, as Home's rows, Runs and + do: Back returns where it came from.
+  const [rooted] = useState(creating || runs || opening !== undefined)
+  const openMobileAutomations = useOpenMobileAutomations()
   const { client } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
   const { servers, serverClients } = useReachableServerClients(client, hostCapabilities)
@@ -104,7 +111,22 @@ export function MobileAutomationsScreen() {
           client={selectedClient}
           startInEditor={creating}
           startOnAutomation={opening}
+          startOnRun={firstParam(params.run) || undefined}
           leaveGuard={leaveGuard}
+          startOnRuns={runs}
+          rooted={
+            rooted && hostId
+              ? {
+                  leave: () => router.back(),
+                  openRuns: (automation) =>
+                    openMobileAutomations(hostId, {
+                      runs: true,
+                      automation,
+                      ...(authority === 'paired' ? {} : { server: authority })
+                    })
+                }
+              : undefined
+          }
           executionHost={
             authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)
           }

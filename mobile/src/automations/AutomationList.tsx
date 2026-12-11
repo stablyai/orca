@@ -12,6 +12,9 @@ import { automationScheduleText } from './automation-schedule-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
+  /** Opened on one automation: no rows, just whether it's gone. Offline, the notes above say why
+   *  it can't load, so no spinner waits on it. */
+  focused?: { missing: boolean; offline: boolean }
   rows: MobileAutomationRow[]
   loaded: boolean
   disabled: boolean
@@ -24,12 +27,20 @@ export function AutomationList(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   if (!props.loaded) {
-    return (
+    return props.focused?.offline ? null : (
       <MobileStateView
         loading
         title={t('automations.mobile.loadingAutomations', 'Loading automations…')}
       />
     )
+  }
+  if (props.focused) {
+    return props.focused.missing ? (
+      <MobileStateView
+        icon={CalendarClock}
+        title={t('automations.mobile.automationGone', 'This automation no longer exists')}
+      />
+    ) : null
   }
   if (props.rows.length === 0) {
     return (

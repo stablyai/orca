@@ -8,8 +8,9 @@ import type { AutomationRunScope } from './use-automation-runs'
 export type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope }
 type StackView = 'list' | 'detail' | 'run-over-list' | 'run-over-detail'
 
-/** Automations' pages pushed like MCP's: list → automation → run, each keeping its own scroll. */
-export function useAutomationPageStack(onDetailOpen: () => void) {
+/** Automations' pages pushed like MCP's: list → automation → run, each keeping its own scroll.
+ *  With `onLeave`, Back from the automation leaves the screen instead of showing the list. */
+export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () => void) {
   const pager = useOptionPager<'detail' | 'run'>()
   const runPager = useOptionPager<'run'>()
   // Kept while a page slides away, so it leaves with what it showed.
@@ -18,6 +19,8 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
   // Uncovered the moment Back starts, not when the slide ends, so a page shows what Back changed as it slides in.
   const [listCovered, setListCovered] = useState(false)
   const [detailCovered, setDetailCovered] = useState(false)
+  // Opened straight on a run, the run is the screen's own page and Back from it leaves.
+  const [runRooted, setRunRooted] = useState(false)
   // Live view and version, updated on navigation start so late replies cannot mutate a left page.
   const view = useRef<StackView>('list')
   const version = useRef(0)
@@ -58,7 +61,7 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
       runPager.forget()
     })
   }
-  function openRun(run: MobileAutomationRun, scope: AutomationRunScope) {
+  function openRun(run: MobileAutomationRun, scope: AutomationRunScope, rooted = false) {
     if (view.current !== 'list') {
       return
     }
@@ -66,7 +69,12 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     view.current = 'run-over-list'
     setOpenedRun({ run, scope })
     setListCovered(true)
-    pager.open('run')
+    setRunRooted(rooted)
+    if (rooted) {
+      pager.show('run')
+    } else {
+      pager.open('run')
+    }
   }
   function detailVisit(): number | null {
     return view.current === 'detail' ? version.current : null
@@ -111,11 +119,18 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
   useBackClaim(
     pager.page
       ? () => {
+          if (runOverList && runRooted && onLeave) {
+            return false
+          }
           if (runOverList || runPager.page) {
             closeRun()
-          } else {
-            closeDetail()
+            return true
           }
+          // The screen's own Back leaves.
+          if (onLeave) {
+            return false
+          }
+          closeDetail()
           return true
         }
       : null
@@ -131,8 +146,9 @@ export function useAutomationPageStack(onDetailOpen: () => void) {
     detailVisit,
     openDetail,
     closeDetail,
+    leaveDetail: onLeave ?? closeDetail,
     openRun,
     openDetailRun,
-    closeRun
+    leaveRun: runRooted && onLeave ? onLeave : closeRun
   }
 }

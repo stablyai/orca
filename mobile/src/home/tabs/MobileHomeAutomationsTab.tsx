@@ -41,14 +41,14 @@ const RECENT_RUN_LIMIT = 5
 const UPDATE_OPTIONS = { failWhenDisconnected: true }
 type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
-/** One desktop's automations and recent runs; managing them happens on the Automations page. */
+/** One desktop's automations and recent runs; each opens on its own page. */
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostStates: Record<string, ConnectionState>
   bottomInset: number
-  onOpenAutomations: (hostId: string) => void
+  onOpenAutomation: (hostId: string, automationId: string, runId?: string) => void
   /** Reports the desktop the tab is showing, so the floating + can create on it. */
   onHostChange: (hostId: string | null) => void
 }) {
@@ -57,13 +57,14 @@ export function MobileHomeAutomationsTab(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
   const hostId = host?.id ?? null
-  const { onHostChange, onOpenAutomations } = props
+  const { onHostChange, onOpenAutomation } = props
   useEffect(() => {
     onHostChange(hostId)
   }, [hostId, onHostChange])
-  const openAutomations = useCallback(
-    () => (hostId ? onOpenAutomations(hostId) : undefined),
-    [hostId, onOpenAutomations]
+  const openAutomation = useCallback(
+    (automationId: string, runId?: string) =>
+      hostId ? onOpenAutomation(hostId, automationId, runId) : undefined,
+    [hostId, onOpenAutomation]
   )
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.automations', 'Automations')
@@ -99,7 +100,7 @@ export function MobileHomeAutomationsTab(props: {
               active={props.active !== false}
               host={host}
               state={props.hostStates[host.id]}
-              onOpen={openAutomations}
+              onOpen={openAutomation}
             />
           ) : (
             <AutomationsEmpty
@@ -121,7 +122,7 @@ function HostAutomations(props: {
   active: boolean
   host: HostProfile
   state: ConnectionState | undefined
-  onOpen: () => void
+  onOpen: (automationId: string, runId?: string) => void
 }) {
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()

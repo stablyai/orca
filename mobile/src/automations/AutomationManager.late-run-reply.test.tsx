@@ -159,7 +159,13 @@ describe('AutomationManager late Run now reply', () => {
     queryClient = null
   })
 
-  async function mountManager() {
+  async function mountManager(
+    focus: {
+      startOnAutomation?: string
+      startOnRun?: string
+      rooted?: { leave: () => void; openRuns: (automationId: string) => void }
+    } = {}
+  ) {
     const client = createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
     const runsScopes: (string | undefined)[] = []
     let pendingRunNow: { resolve: (run: MobileAutomationRun) => void } | null = null
@@ -219,6 +225,7 @@ describe('AutomationManager late Run now reply', () => {
           createElement(AutomationManager, {
             client,
             hostId: 'host-1',
+            ...focus,
             renderHeader: (tabs, bar) =>
               createElement(
                 'Header',
@@ -276,7 +283,11 @@ describe('AutomationManager late Run now reply', () => {
         .findAll((node) => node.props.testID === 'automation-header')
         .flatMap((node) => (typeof node.props.pageTitle === 'string' ? [node.props.pageTitle] : []))
 
+    const hasText = (text: string) =>
+      renderer!.root.findAll((node) => node.children.includes(text)).length > 0
+
     return {
+      hasText,
       runsScopes,
       getPendingRunNow: () => pendingRunNow,
       pressByLabel,
@@ -387,5 +398,56 @@ describe('AutomationManager late Run now reply', () => {
     })
 
     expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('leaves the screen on Back from an automation it was opened on, never showing the list', async () => {
+    const onLeave = vi.fn()
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      rooted: { leave: onLeave, openRuns: vi.fn() }
+    })
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+
+    await harness.pressByLabel('back:Alpha')
+
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+    expect(harness.hasText('Beta')).toBe(false)
+  })
+
+  it('opens on a run it was opened on and leaves the screen on Back from it', async () => {
+    const onLeave = vi.fn()
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      startOnRun: 'run-a-new',
+      rooted: { leave: onLeave, openRuns: vi.fn() }
+    })
+    expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+
+    await harness.pressByLabel(`back:${RUN_A_NEW.title}`)
+
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('opens the automation when the run it was opened on is gone', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      startOnRun: 'run-gone',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() }
+    })
+
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+    expect(harness.visiblePageTitles()).not.toContain(RUN_A_NEW.title)
+  })
+
+  it('says an automation it was opened on is gone instead of listing the others', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-gone',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() }
+    })
+
+    expect(harness.hasText('This automation no longer exists')).toBe(true)
+    expect(harness.hasText('Alpha')).toBe(false)
   })
 })

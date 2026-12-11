@@ -19,8 +19,11 @@ import { useNow } from '../hooks/use-now'
 import { mobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
 import { spacing } from '../theme/mobile-theme'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
-import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import {
+  automationRunScope,
+  type AutomationRunObservation,
+  type AutomationRunScope
+} from './use-automation-runs'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
@@ -196,10 +199,7 @@ export function useAutomationRunFilters(rows: readonly MobileAutomationRow[]) {
     if (!id) {
       setScope(null)
     } else if (selected) {
-      setScope({
-        automationId: id,
-        expectedOwner: toAutomationOwnerPrecondition(selected.item.selector)
-      })
+      setScope(automationRunScope(selected))
     }
   }
   return { scope, selectAutomation, outcome, setOutcome, query, setQuery, barHeight, setBarHeight }

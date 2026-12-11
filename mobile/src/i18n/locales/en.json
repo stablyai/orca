@@ -8599,6 +8599,7 @@
       "installAndEnableAnAgentOnThisHostThenRetry": "Install and enable an agent on this host, then retry.",
       "back": "Back",
       "loadingAutomations": "Loading automations…",
+      "automationGone": "This automation no longer exists",
       "automations": "Automations",
       "runs": "Runs",
       "refresh": "Refresh",

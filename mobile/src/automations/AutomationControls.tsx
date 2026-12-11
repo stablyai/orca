@@ -13,7 +13,7 @@ import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export type AutomationHeaderBar = {
   /** On an automation's page: its name, next run and the way back to the list, in place of the tabs. */
-  page?: { title: string; subtitle: string; onBack: () => void }
+  page?: { title: string; subtitle?: string; onBack: () => void }
   trailing?: ReactNode
 }
 
