@@ -380,7 +380,14 @@
       "openLinkAnonymous": "瀏覽器中的網頁想在此裝置上開啟另一個應用程式。",
       "openLink": "開啟連結",
       "username": "使用者名稱",
-      "password": "密碼"
+      "password": "密碼",
+      "cookieImportTitleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+      "cookieImportTitleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+      "cookieImportDescription": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+      "cookieRefreshDescription": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+      "dontAllow": "不允許",
+      "import": "匯入",
+      "refresh": "重新整理"
     },
     "interactions": {
       "rightClick": "右鍵點一下"
@@ -1428,12 +1435,12 @@
     "pairedServerAsk": {
       "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
       "once": "允許一次",
+      "alwaysAllow": "一律允許",
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
       "thisServer": "此伺服器",
       "onThisServer": "此伺服器",
       "serverAccess": "允許 {{server}} 上的代理程式傳送訊息給這裡的機器人嗎？",
-      "allow": "允許",
       "notNow": "稍後再說"
     },
     "tidyUpOff": {

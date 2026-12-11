@@ -384,7 +384,14 @@
       "password": "Пароль",
       "downloadStarted": "Загрузка в {{path}} на сервере",
       "downloadSaved": "Сохранено в {{path}} на сервере",
-      "openFailed": "Не удалось открыть приложение для этой ссылки {{scheme}}."
+      "openFailed": "Не удалось открыть приложение для этой ссылки {{scheme}}.",
+      "cookieImportTitleSingle": "Агент запрашивает ваш вход на {{site}}",
+      "cookieImportTitleMany": "Агент запрашивает вход (сайтов: {{count}})",
+      "cookieImportDescription": "Импортировать файлы cookie для {{sites}} из {{source}} в этот профиль. Другие сайты не затрагиваются.",
+      "cookieRefreshDescription": "Обновить файлы cookie для {{sites}} из {{source}} в этом профиле. Другие сайты не затрагиваются.",
+      "dontAllow": "Не разрешать",
+      "import": "Импортировать",
+      "refresh": "Обновить"
     },
     "clientHost": {
       "openOnNamed": "Отображается на {{device}}",
@@ -1551,9 +1558,9 @@
       "onThisServer": "этом сервере",
       "title": "{{from}} хочет написать {{to}} на этом компьютере",
       "once": "Разрешить один раз",
+      "alwaysAllow": "Всегда разрешать",
       "always": "Всегда разрешать {{server}}",
       "serverAccess": "Разрешить агентам на {{server}} отправлять сообщения ботам здесь?",
-      "allow": "Разрешить",
       "notNow": "Не сейчас"
     },
     "tidyUpOff": {

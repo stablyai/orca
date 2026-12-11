@@ -7,6 +7,7 @@ import { importCookiesFromFirefox } from './sources/browser-cookie-firefox-impor
 import { importCookiesFromSafari } from './sources/browser-cookie-safari-import'
 import { saveSessionCookiesAfterImport } from './session-restore/browser-session-cookie-save-now'
 
+/** Every import from a browser lands here: it records what it wrote, or runs a refresh. */
 export async function importCookiesFromBrowser(
   browser: DetectedBrowser,
   targetPartition: string,
@@ -21,13 +22,36 @@ export async function importCookiesFromBrowser(
     () => null
   )
   const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
-  const result =
-    browser.family === 'firefox'
-      ? await importCookiesFromFirefox(browser, targetPartition, options)
-      : browser.family === 'safari'
-        ? await importCookiesFromSafari(browser, targetPartition, options)
-        : await importChromiumCookies(browser, targetPartition, options)
-  if (result.ok && result.summary.importedCookies > 0) {
+  const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
+    await import('./refresh/browser-cookie-refresh')
+  const refreshPlan = options.refresh
+    ? await prepareCookieRefresh(browser, targetPartition, options.refresh.includeChanged)
+    : null
+  if (refreshPlan && 'result' in refreshPlan) {
+    return refreshPlan.result
+  }
+  const { readCookieImportPartitionGeneration } =
+    await import('./refresh/browser-cookie-import-record')
+  const generation = refreshPlan
+    ? refreshPlan.generation
+    : readCookieImportPartitionGeneration(targetPartition)
+  const effectiveOptions: CookieImportOptions = refreshPlan
+    ? {
+        ...options,
+        refresh: undefined,
+        sites: refreshPlan.targets,
+        shouldWrite: () => readCookieImportPartitionGeneration(targetPartition) === generation
+      }
+    : options
+  const result: BrowserCookieImportResult | null =
+    refreshPlan && refreshPlan.targets.length === 0
+      ? null
+      : browser.family === 'firefox'
+        ? await importCookiesFromFirefox(browser, targetPartition, effectiveOptions)
+        : browser.family === 'safari'
+          ? await importCookiesFromSafari(browser, targetPartition, effectiveOptions)
+          : await importChromiumCookies(browser, targetPartition, effectiveOptions)
+  if (result?.ok && result.summary.importedCookies > 0) {
     if (options.saveSessionCookies !== false) {
       await saveSessionCookiesAfterImport(targetPartition)
     }
@@ -46,5 +70,21 @@ export async function importCookiesFromBrowser(
       }
     }
   }
-  return result
+  if (refreshPlan) {
+    return finishCookieRefresh(targetPartition, refreshPlan, result)
+  }
+  if (result?.ok && result.summary.importedCookies > 0) {
+    try {
+      await recordBrowserCookieImport(
+        browser,
+        targetPartition,
+        options,
+        result.summary.domains,
+        generation
+      )
+    } catch {
+      // The import landed; losing its record only loses Refresh for it.
+    }
+  }
+  return result ?? { ok: false, reason: 'Import did not produce a result.' }
 }

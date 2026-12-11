@@ -383,7 +383,14 @@
       "openLinkAnonymous": "Uma página do navegador quer abrir outro aplicativo neste dispositivo.",
       "openLink": "Abrir link",
       "username": "Nome de usuário",
-      "password": "Senha"
+      "password": "Senha",
+      "cookieImportTitleSingle": "Um agente quer seu login do {{site}}",
+      "cookieImportTitleMany": "Um agente quer logins de {{count}} sites",
+      "cookieImportDescription": "Importe os cookies de {{sites}} de {{source}} para este perfil. Outros sites não são alterados.",
+      "cookieRefreshDescription": "Atualize os cookies de {{sites}} de {{source}} neste perfil. Outros sites não são alterados.",
+      "dontAllow": "Não permitir",
+      "import": "Importar",
+      "refresh": "Atualizar"
     }
   },
   "chat": {
@@ -1455,12 +1462,12 @@
     "pairedServerAsk": {
       "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
       "once": "Permitir uma vez",
+      "alwaysAllow": "Sempre permitir",
       "always": "Sempre permitir {{server}}",
       "deny": "Negar",
       "thisServer": "este servidor",
       "onThisServer": "este servidor",
       "serverAccess": "Permitir que agentes em {{server}} enviem mensagens para os bots daqui?",
-      "allow": "Permitir",
       "notNow": "Agora não"
     },
     "tidyUpOff": {

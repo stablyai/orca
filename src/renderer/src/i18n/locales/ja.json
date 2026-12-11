@@ -1730,8 +1730,8 @@
     "pairedServerAccess": {
       "thisServer": "このサーバー",
       "sectionTitle": "他のコンピューターからのメッセージ",
-      "tooltip": "許可したコンピューターの Agent は、ここのボットにメッセージやリクエストを送れます。",
-      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを許可",
+      "tooltip": "オンにすると、確認なしでそのコンピューターの Agent からここのボットへのメッセージを常に許可します。オフの場合、Orca は毎回確認します。",
+      "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを常に許可",
       "updateServer": "{{server}} の Orca を更新してください",
       "sharedAgent": "{{agent}}（共有）"
     },
@@ -9207,7 +9207,7 @@
             "df205a675e": "色合いの強さ",
             "ba1d9a0607": "サイドバーの色合い"
           },
-          "b707773a0d": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。",
+          "b707773a0d": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
           "interfaceTitle": "インターフェース",
           "terminalTitle": "ターミナル",
           "windowSidebarSummary": "サイドバー、ステータスバー、ファイルエクスプローラー",
@@ -11346,7 +11346,7 @@
               "detailed": "詳細",
               "fc7c945fd9": "ワークスペースカードのレイアウト"
             },
-            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。",
+            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Orca は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
             "showPinnedWorktreesInGroups": {
               "title": "ピン留めしたワークツリーを元のリストにも表示",
               "description": "ピン留めしたワークツリーを Pinned に残したまま、すべて、プロジェクト、ステータス、PR にも表示します。",
@@ -11368,9 +11368,9 @@
               "tray": "トレイ",
               "system": "システムトレイ",
               "minimize": "最小化する",
-              "close": "近い",
+              "close": "閉じる",
               "notification": "通知領域",
-              "background": "背景"
+              "background": "バックグラウンド"
             },
             "cursor": {
               "description": "このコンピュータの Cursor サインインから Cursor プラン使用状況を表示します。",
@@ -23384,15 +23384,17 @@
         "always": "{{server}} を常に許可",
         "deny": "拒否",
         "once": "1 回だけ許可",
+        "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "allow": "許可",
         "notNow": "今はしない",
         "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
         "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
+        "delivered": "配信済み",
+        "notAnswered": "未回答",
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",
@@ -25620,7 +25622,8 @@
         "pageChanged": "インポート中にこのページが閉じられたか、プロファイルが変更されました。もう一度お試しください。",
         "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
         "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
-        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。"
+        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。",
+        "noRefreshSource": "このプロファイルには更新できるブラウザーのインポートがありません。"
       },
       "notice": {
         "failed": "Cookie をインポートできませんでした: {{reason}}",
@@ -25631,6 +25634,15 @@
       "sshPage": {
         "stored": "{{host}} 用のブラウザに保存しました。",
         "googleCookiesSkipped": "Google の Cookie はインポートされませんでした。{{host}} 経由で閲覧するページを開き、Google にサインインしてください。"
+      },
+      "agentPrompt": {
+        "titleSingle": "Agent が {{site}} のログイン情報を求めています",
+        "titleMany": "Agent が {{count}} 件のサイトのログイン情報を求めています",
+        "importSingle": "{{source}} から {{site}} の Cookie をこのプロファイルにインポートします。他のサイトは変更されません。",
+        "importMany": "{{source}} から {{sites}} の Cookie をこのプロファイルにインポートします。他のサイトは変更されません。",
+        "refreshSingle": "{{source}} からこのプロファイルの {{site}} の Cookie を更新します。他のサイトは変更されません。",
+        "refreshMany": "{{source}} からこのプロファイルの {{sites}} の Cookie を更新します。他のサイトは変更されません。",
+        "deny": "許可しない"
       }
     },
     "passwords": {
@@ -25882,6 +25894,29 @@
       "importedCount_other": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
       "settingLabel": "サインインページでログインのインポートを提案",
       "settingDescription": "サインインページが開き、このコンピュータの別のブラウザにそのサイトの新しい Cookie がある場合、そのサイトだけをインポートするよう提案します。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "インポートした Cookie を更新するには、このサーバーの Orca を更新してください。"
+      },
+      "actionShort": "更新",
+      "menuItem": "{{source}} から更新",
+      "rowAllSites": "すべてのサイト",
+      "rowSiteCount_other": "{{count}} 件のサイト",
+      "justNow": "たった今",
+      "rowRefreshed": "更新: {{time}}",
+      "rowImported": "インポート: {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "{{source}} から {{count}} 件のサイトを更新しました",
+        "keptChanged_other": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}",
+        "moreSites": "{{sites}} ほか {{count}} 件",
+        "refreshTheseToo": "これらも更新",
+        "upToDate": "すでに最新です",
+        "sourceMissingTitle": "{{source}} が見つかりませんでした",
+        "sourceMissingDescription": "更新元を選択してください。",
+        "chooseSource": "ソースを選択…"
+      }
     }
   },
   "runtimeRpc": {
@@ -27189,8 +27224,6 @@
       },
       "openSwitcherAria": "Antigravity の詳細とアカウント切り替えを開く",
       "lastReadAgo": "最終取得 {{time}}",
-      "notReadYet": "未取得",
-      "notReadYetHint": "このアカウントがアクティブなときに更新されます",
       "gateway": "設定済みゲートウェイ",
       "gatewayOption": "設定済みの Antigravity ゲートウェイ",
       "selectedAccount": "選択したアカウント",
@@ -27359,6 +27392,14 @@
       "moreActions": "その他の操作",
       "moreActionsFor": "{{label}} のその他の操作",
       "remove": "削除…"
+    },
+    "usageRead": {
+      "reading": "使用量を読み取り中…",
+      "failed": "このアカウントの使用量を読み取れませんでした",
+      "signInHold": "使用量を読み取るには、このアカウントに再度サインインしてください",
+      "unsupportedSignIn": "使用量は Google サインインの場合のみ表示されます",
+      "oldAgy": "このアカウントの使用量を読み取るには agy を更新してください",
+      "notReadInactive": "このアカウントがアクティブなときに更新されます"
     }
   },
   "osDocumentOpen": {
@@ -28469,7 +28510,9 @@
       "botItemBack": "アイテムに戻る",
       "botItemPrevious": "前の項目",
       "botItemNext": "次の項目",
-      "pageSearch": "このページを検索"
+      "pageSearch": "このページを検索",
+      "editorNavigateBack": "戻る",
+      "editorNavigateForward": "進む"
     },
     "group": {
       "global": "グローバル",

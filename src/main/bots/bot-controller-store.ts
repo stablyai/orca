@@ -58,24 +58,6 @@ export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
 }
 
-export async function saveBotChatSession(
-  store: BotStore,
-  botId: string,
-  chatSessionId: string
-): Promise<Bot> {
-  const bot = requireStoredBot(store, botId)
-  const next = { ...bot, chatSessionId, updatedAt: Date.now() }
-  store.saveBot(next)
-  // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
-  if (bot.remoteOfferKickoff && bot.firstRun) {
-    await persistBotStore(store).catch((error: unknown) => {
-      store.saveBot(bot)
-      throw error
-    })
-  }
-  return next
-}
-
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
   return Boolean(
     store?.getBots &&
@@ -111,7 +93,8 @@ export async function saveBotHomeChange(
   const updatedBot = agentChanged
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
     : base
-  const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer) }
+  const now = Date.now()
+  const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
     ...placed,
     homePermissionFollowed: homesFollowed(
@@ -120,7 +103,7 @@ export async function saveBotHomeChange(
         ? undefined
         : { entries: { [pointer.sessionId]: followedMode ?? null } }
     ),
-    updatedAt: Date.now()
+    updatedAt: now
   }
   if (home?.known) {
     await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)

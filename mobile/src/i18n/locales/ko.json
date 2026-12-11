@@ -376,7 +376,14 @@
       "openLinkAnonymous": "브라우저 페이지가 이 기기에서 다른 앱을 열려고 합니다.",
       "openLink": "링크 열기",
       "username": "사용자 이름",
-      "password": "비밀번호"
+      "password": "비밀번호",
+      "cookieImportTitleSingle": "에이전트가 {{site}} 로그인을 요청합니다",
+      "cookieImportTitleMany": "에이전트가 사이트 {{count}}개의 로그인을 요청합니다",
+      "cookieImportDescription": "{{source}}에서 {{sites}} 쿠키를 이 프로필로 가져옵니다. 다른 사이트는 변경되지 않습니다.",
+      "cookieRefreshDescription": "{{source}}에서 이 프로필의 {{sites}} 쿠키를 새로고침합니다. 다른 사이트는 변경되지 않습니다.",
+      "dontAllow": "허용 안 함",
+      "import": "가져오기",
+      "refresh": "새로고침"
     }
   },
   "chat": {
@@ -721,12 +728,12 @@
     "pairedServerAsk": {
       "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
       "once": "한 번 허용",
+      "alwaysAllow": "항상 허용",
       "always": "{{server}}에서 오는 메시지 항상 허용",
       "deny": "거부",
       "thisServer": "이 서버",
       "onThisServer": "이 서버",
       "serverAccess": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
-      "allow": "허용",
       "notNow": "나중에"
     },
     "tidyUpOff": {

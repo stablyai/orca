@@ -4,7 +4,7 @@ import '@xterm/xterm/css/xterm.css'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DashboardCardTerminalInput } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import { translate } from '@/i18n/i18n'
+import { subscribeTranslationScope, translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import type { MacOptionAsAlt } from '@/components/terminal-pane/input/keyboard/terminal-option-shortcut-policy'
@@ -45,12 +45,18 @@ export type StandaloneTerminal = {
   dispose: () => void
 }
 
+function syncStandaloneTerminalPromptLabel(terminal?: Terminal): void {
+  const promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
+  if (Terminal.strings) {
+    Terminal.strings.promptLabel = promptLabel
+  }
+  terminal?.textarea?.setAttribute('aria-label', promptLabel)
+}
+
 /** Null when xterm can't open in the container. */
 export function openStandaloneTerminal(args: StandaloneTerminalArgs): StandaloneTerminal | null {
   const { container, kittyKeyboardModes } = args
-  if (Terminal.strings) {
-    Terminal.strings.promptLabel = translate('terminal.inputAriaLabel', 'Terminal input')
-  }
+  syncStandaloneTerminalPromptLabel()
   const terminal = new Terminal(args.options)
   try {
     terminal.open(container)
@@ -126,6 +132,11 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
       args.getSettings()?.terminalRightClickToPaste ?? isWindowsUserAgent(),
     pasteClipboardText: (activeElement, source) => void pasteClipboardText(activeElement, source)
   })
+  const disposePromptLabelSync = subscribeTranslationScope(() => {
+    if (!disposed) {
+      syncStandaloneTerminalPromptLabel(terminal)
+    }
+  })
 
   return {
     terminal,
@@ -147,6 +158,7 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
         return
       }
       disposed = true
+      disposePromptLabelSync()
       userInputDisposable?.dispose()
       imeBridge?.dispose()
       disposeCompatibility()

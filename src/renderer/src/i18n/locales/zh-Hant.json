@@ -589,7 +589,8 @@
         "pageChanged": "匯入期間此頁面已關閉或變更了設定檔。請再試一次。",
         "fileNoValidCookies_one": "找不到有效的 Cookie。因欄位缺漏或無效，已略過 {{count}} 筆資料。",
         "noCookiesForSites": "找不到 {{sites}} 的 Cookie。",
-        "serverCantImportSites": "請更新此伺服器上的 Orca 以匯入所選網站。"
+        "serverCantImportSites": "請更新此伺服器上的 Orca 以匯入所選網站。",
+        "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。"
       },
       "notice": {
         "failed": "Cookie 匯入失敗：{{reason}}",
@@ -600,6 +601,15 @@
       "sshPage": {
         "stored": "已儲存到 {{host}} 的瀏覽器。",
         "googleCookiesSkipped": "未匯入 Google Cookie。請開啟一個透過 {{host}} 瀏覽的頁面，然後登入 Google。"
+      },
+      "agentPrompt": {
+        "titleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+        "titleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+        "importSingle": "從 {{source}} 匯入 {{site}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "importMany": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "refreshSingle": "從 {{source}} 重新整理此設定檔中 {{site}} 的 Cookie。不會影響其他網站。",
+        "refreshMany": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+        "deny": "不允許"
       }
     },
     "passwords": {
@@ -897,6 +907,29 @@
       "importedCount_other": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie",
       "settingLabel": "在登入頁面上建議匯入登入資訊",
       "settingDescription": "開啟登入頁面時,如果這台電腦上的其他瀏覽器有該網站較新的 Cookie,則建議只匯入該網站。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "更新此伺服器上的 Orca 以重新整理匯入的 Cookie。"
+      },
+      "actionShort": "重新整理",
+      "menuItem": "從 {{source}} 重新整理",
+      "rowAllSites": "所有網站",
+      "rowSiteCount_other": "{{count}} 個網站",
+      "justNow": "剛剛",
+      "rowRefreshed": "重新整理於 {{time}}",
+      "rowImported": "匯入於 {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "已從 {{source}} 重新整理 {{count}} 個網站",
+        "keptChanged_other": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}",
+        "moreSites": "{{sites}} 等另外 {{count}} 個",
+        "refreshTheseToo": "一併重新整理",
+        "upToDate": "已是最新",
+        "sourceMissingTitle": "找不到 {{source}}",
+        "sourceMissingDescription": "選擇要從中重新整理的來源。",
+        "chooseSource": "選擇來源…"
+      }
     }
   },
   "editor": {
@@ -2707,8 +2740,8 @@
     "pairedServerAccess": {
       "thisServer": "此伺服器",
       "sectionTitle": "來自其他電腦的訊息",
-      "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
-      "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
+      "tooltip": "開啟時一律允許該電腦上的代理程式直接傳訊息給這裡的機器人，不再詢問。關閉時，Orca 每次都會詢問。",
+      "switchLabel": "一律允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
       "updateServer": "請更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共用）"
     },
@@ -10332,7 +10365,7 @@
           "5f5142a62a": "上一個圖示"
         },
         "AppearancePane": {
-          "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
+          "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
           "0cd9b8228f": "選擇 Dock 和視窗切換器中顯示的應用程式圖示。",
           "61d842eca0": "在側邊欄中顯示 Orca Mobile 捷徑。仍可從工具箱開啟。",
           "dc29f3cc0d": "側邊欄",
@@ -12419,7 +12452,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
+            "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
             "468448bba4": "水彩",
             "f586abfa35": "藍色",
             "651f35b2c6": "切換器",
@@ -24476,15 +24509,17 @@
         "always": "一律允許 {{server}}",
         "deny": "拒絕",
         "once": "允許一次",
+        "alwaysAllow": "一律允許",
         "thisServer": "此伺服器",
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
-        "allow": "允許",
         "notNow": "暫不",
         "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？",
         "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這裡的機器人？"
       },
       "clientAsk": {
         "declined": "已拒絕",
+        "delivered": "已送達",
+        "notAnswered": "未回覆",
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",
@@ -27744,8 +27779,6 @@
       },
       "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳戶切換器",
       "lastReadAgo": "上次讀取 {{time}}",
-      "notReadYet": "尚未讀取",
-      "notReadYetHint": "此帳戶處於使用中狀態時更新",
       "gateway": "已設定的閘道",
       "gatewayOption": "已設定的 Antigravity 閘道",
       "selectedAccount": "所選帳戶",
@@ -27931,6 +27964,14 @@
       "moreActions": "更多操作",
       "moreActionsFor": "{{label}} 的更多操作",
       "remove": "移除…"
+    },
+    "usageRead": {
+      "reading": "正在讀取用量…",
+      "failed": "Orca 無法讀取此帳號的用量",
+      "signInHold": "請重新登入此帳號以讀取其用量",
+      "unsupportedSignIn": "僅 Google 登入會顯示用量",
+      "oldAgy": "請更新 agy 以讀取此帳號的用量",
+      "notReadInactive": "此帳號處於使用中狀態時更新"
     }
   },
   "fileSearch": {
@@ -28911,7 +28952,9 @@
       "botItemBack": "返回項目",
       "botItemPrevious": "上一個項目",
       "botItemNext": "下一個項目",
-      "pageSearch": "搜尋此頁面"
+      "pageSearch": "搜尋此頁面",
+      "editorNavigateBack": "往回導覽",
+      "editorNavigateForward": "往前導覽"
     },
     "group": {
       "global": "全域",
