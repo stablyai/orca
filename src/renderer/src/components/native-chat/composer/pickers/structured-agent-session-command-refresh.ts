@@ -42,7 +42,6 @@ export function useStructuredAgentSessionCommandMenu(
     }
     let shown: ReturnType<typeof setTimeout> | undefined
     let hidden: ReturnType<typeof setTimeout> | undefined
-    let disposed = false
     let visible = false
     const show = (next: boolean): void => {
       visible = next
@@ -63,7 +62,7 @@ export function useStructuredAgentSessionCommandMenu(
           () => {
             clearTimeout(shown)
             // The new list is pushed separately and lands just after this answer.
-            if (visible && !disposed) {
+            if (visible) {
               hidden = setTimeout(() => show(false), CHECKING_HELD_AFTER_MS)
             }
           }
@@ -75,7 +74,6 @@ export function useStructuredAgentSessionCommandMenu(
       owned.invalidate
     )
     return () => {
-      disposed = true
       stop()
       query.current = null
       owned.dispose()

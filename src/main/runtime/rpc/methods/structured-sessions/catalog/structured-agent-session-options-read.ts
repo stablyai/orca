@@ -28,7 +28,8 @@ import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/rec
 import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
-  clientReadsOptionsWithoutModel
+  clientReadsOptionsWithoutModel,
+  clientReadsStructuredSessionAgent
 } from '../structured-agent-session-policy'
 import type {
   AgentSessionCommandsResult,
@@ -97,8 +98,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: 'not-shared',
     params: CommandsParams,
     handler: async ({ sessionId, pickedAgent }, ctx) => {
-      if (pickedAgent) {
-        requireStructuredAgentAudience(ctx, pickedAgent.agent)
+      // A pick this client can't run gets no list; a refusal would only be retried.
+      if (pickedAgent && !clientReadsStructuredSessionAgent(ctx, pickedAgent.agent)) {
+        return {}
       }
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const reply =

@@ -66,10 +66,18 @@ export function structuredSessionSlashCommands(
   agent: AgentType,
   conversationCommands: readonly AgentSessionConversationCommand[] | undefined,
   reported: readonly AgentSessionSlashCommand[] | undefined,
-  compactInstructions?: boolean,
-  interactionModeSupported = false,
-  mcpPanel = false,
-  menuAgent = agent
+  {
+    compactInstructions,
+    interactionModeSupported = false,
+    mcpPanel = false,
+    menuAgent = agent
+  }: {
+    compactInstructions?: boolean
+    interactionModeSupported?: boolean
+    mcpPanel?: boolean
+    /** The agent the next send runs on; differs from `agent` while a switch is pending. */
+    menuAgent?: AgentType
+  } = {}
 ): readonly SlashCommandSuggestion[] {
   const modeCommands: SlashCommandSuggestion[] = interactionModeSupported
     ? [

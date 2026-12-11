@@ -38,15 +38,12 @@ export function useNativeChatComposerCatalog(
       return getVerifiedNativeChatCommands(agent)
     }
     const commands = withNativeChatResumeCommand(
-      structuredSessionSlashCommands(
-        agent,
-        conversationCommands,
-        reported,
+      structuredSessionSlashCommands(agent, conversationCommands, reported, {
         compactInstructions,
         interactionModeSupported,
         mcpPanel,
         menuAgent
-      ),
+      }),
       accountUsage,
       fork
     )
