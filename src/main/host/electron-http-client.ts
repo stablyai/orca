@@ -39,14 +39,14 @@ async function fetchFromSession(
     isHttpUrl(url) &&
     (await hasConfiguredProxyCredentials(proxySession, init?.signal ?? undefined))
   ) {
-    return fetchWithProxyLogin(new Request(url, init), proxySession)
+    return fetchWithProxyLogin(new Request(url, init), proxySession, init?.credentials)
   }
   return proxySession.fetch(url, init)
 }
 
 async function fetchFromDefaultSession(url: string, init?: RequestInit): Promise<Response> {
-  // Not ready falls through too: the default-session request guard cancels it.
-  return fetchFromSession(session.defaultSession, url, init)
+  // Not ready falls through (default-session guard cancels it); omit cookies so main fetch stays stateless like headless Node.
+  return fetchFromSession(session.defaultSession, url, { ...init, credentials: 'omit' })
 }
 
 /** One in-memory partition per proxy so concurrent requests through different proxies never share a session. */
@@ -65,13 +65,68 @@ async function fetchThroughProxy(
   if (applied.source !== 'settings') {
     throw new Error('Proxy settings are invalid')
   }
-  return fetchFromSession(proxySession, url, init)
+  return fetchFromSession(proxySession, url, { ...init, credentials: 'omit' })
 }
 
-/** Chromium honors session/proxy state; read defaultSession per call because it throws before app readiness. */
+type PartitionProxyApplyResult = Awaited<ReturnType<typeof applyProxySettingsToSession>>
+
+const pendingPartitionProxy = new WeakMap<
+  Session,
+  { key: string; promise: Promise<PartitionProxyApplyResult> }
+>()
+
+function applyPartitionProxyCoalesced(
+  targetSession: Session,
+  proxy: NetworkProxySettings | undefined,
+  probeUrl: string
+): Promise<PartitionProxyApplyResult> {
+  const key = `${proxy?.httpProxyUrl ?? ''}\0${proxy?.httpProxyBypassRules ?? ''}`
+  const existing = pendingPartitionProxy.get(targetSession)
+  if (existing?.key === key) {
+    return existing.promise
+  }
+  const promise = applyProxySettingsToSession(targetSession, proxy ?? {}, { probeUrl })
+  const entry = { key, promise }
+  pendingPartitionProxy.set(targetSession, entry)
+  const cleanup = (): void => {
+    if (pendingPartitionProxy.get(targetSession) === entry) {
+      pendingPartitionProxy.delete(targetSession)
+    }
+  }
+  void promise.then(cleanup, cleanup)
+  return promise
+}
+
+async function fetchFromPartition(
+  partition: string,
+  url: string,
+  init?: RequestInit,
+  proxy?: NetworkProxySettings
+): Promise<Response> {
+  const signal = init?.signal ?? undefined
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+  const targetSession = session.fromPartition(partition)
+  const applied = await waitForPromiseWithSignal(
+    applyPartitionProxyCoalesced(targetSession, proxy, url),
+    signal
+  )
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+  if (proxy?.httpProxyUrl?.trim() && applied.source !== 'settings') {
+    throw new Error('Proxy settings are invalid')
+  }
+  return fetchFromSession(targetSession, url, init)
+}
+
+/** Chromium honors proxy/TLS state without ambient cookies; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
   fetch: fetchFromDefaultSession,
+  appliesConfiguredProxy: true,
   fetchThroughProxy,
+  fetchFromPartition,
   proxySession: () => session.defaultSession,
   partitionSession: (partition) => session.fromPartition(partition)
 }

@@ -302,7 +302,7 @@ export async function getCopilotAccountStatus(): Promise<CopilotAccountStatus> {
     signedIn: true,
     login,
     host,
-    planType: formatCopilotPlanType(cliCache?.response.copilot_plan),
+    planType: formatCopilotPlanType(cliCache?.response),
     source: cliCache ? 'cli-cache' : 'config',
     mismatchLogin: lastObservedGhMismatch.get(copilotProvenanceKey(host, login)) ?? null,
     error: null

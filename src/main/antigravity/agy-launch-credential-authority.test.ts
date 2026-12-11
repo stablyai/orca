@@ -117,6 +117,37 @@ it('reads a home by what it is, not how it is spelled', async () => {
   expect(await agyLaunchIsForeign({ ...HOST, HOME: '/home/other' }, linux)).toBe(true)
   expect(await agyLaunchIsForeign({ ...HOST, HOME: '/home/U' }, linux)).toBe(true)
   expect(await agyLaunchIsForeign({ ...HOST }, { ...linux, envToDelete: ['HOME'] })).toBe(true)
+  expect(
+    await agyLaunchIsForeign(
+      { UserProfile: 'C:\\Users\\Other' },
+      {
+        platform: 'win32',
+        hostEnv: { USERPROFILE: 'C:\\Users\\U' },
+        hostHome: () => 'C:\\Users\\U'
+      }
+    )
+  ).toBe(true)
+  expect(
+    await agyLaunchIsForeign(
+      { USERPROFILE: 'C:\\Users\\U', ssh_connection: '1 2 3' },
+      {
+        platform: 'win32',
+        hostEnv: { USERPROFILE: 'C:\\Users\\U' },
+        hostHome: () => 'C:\\Users\\U'
+      }
+    )
+  ).toBe(true)
+  expect(
+    await agyLaunchIsForeign(
+      { USERPROFILE: 'C:\\Users\\U' },
+      {
+        platform: 'win32',
+        hostEnv: { USERPROFILE: 'C:\\Users\\U' },
+        hostHome: () => 'C:\\Users\\U',
+        envToDelete: ['UserProfile']
+      }
+    )
+  ).toBe(true)
 })
 
 it('decides a launch is foreign before anything about saved accounts, even with none selected', async () => {

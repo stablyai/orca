@@ -5,6 +5,7 @@ import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-opti
 import type { useTabAgentMenuLaunch } from '../../agent/launch-menu/AgentMenuItems'
 import type { TabCreateMenuOption } from './tab-create-menu-options'
 import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
+import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 
 export type TabBarCreateMenuController = {
   agentMenu: NewTabAgentMenuModel
@@ -15,6 +16,8 @@ export type TabBarCreateMenuController = {
   setCreateMenuQuery: (query: string) => void
   createMenuOptions: TabCreateMenuOption[]
   windowsShellEntries: WindowsShellMenuEntry[] | undefined
+  /** What a shell entry's pick sends to the terminal create. */
+  shellLaunchTarget: (shell: BuiltInWindowsTerminalShell) => string
   handleSelectCreateMenuOption: (option: TabCreateMenuOption) => void
   launchAgentFromNewTabEntry: (option: TabAgentLaunchOption) => boolean | Promise<boolean>
   showStaticCreateMenuItems: boolean

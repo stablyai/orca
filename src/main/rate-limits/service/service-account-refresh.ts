@@ -18,6 +18,15 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
+  /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
+  protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
+    const active = this.state.claude
+    const home = this.usageReadingAccounts.claude?.home
+    // Why idle only: a running refresh keeps the old reading in state until it lands.
+    const settled = active?.status === 'ok' || active?.status === 'error'
+    return new Map(!this.isFetching && home && settled ? [[home, Promise.resolve(active)]] : [])
+  }
+
   async refresh(
     displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
   ): Promise<RateLimitState> {
@@ -36,8 +45,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
 
   async refreshIfStale(): Promise<RateLimitState> {
     // Reconnecting mobile needs fresh data, but subscription replay must not force redundant fetches.
-    const plan = this.getActiveWindowRefreshPlan(Date.now())
-    await this.runActiveWindowRefreshPlan(plan)
+    await this.refreshChangedCredentialProviders()
+    if (!this.publicationStopped) {
+      await this.runActiveWindowRefreshPlan(this.getActiveWindowRefreshPlan(Date.now()))
+    }
     return this.getState()
   }
 
@@ -55,8 +66,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   /** Account recovery uses only attributed data already in memory. */
-  cachedAccountUsage(provider: 'claude' | 'codex') {
-    if (!this.isProviderUsageEnabled(provider)) {
+  cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
+    if (!forSwitch && !this.isProviderUsageEnabled(provider)) {
       return indexAccountUsageObservations<ProviderRateLimits>(null, [])
     }
     const inactive = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
@@ -126,6 +137,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
 
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchGrokOnly({ force: true }))
+  refreshKimi = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchKimiOnly({ force: true, allowDisabled: true }))
   refreshCursor = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchCursorOnly({ force: true }))
   refreshCopilot = (): Promise<RateLimitState> =>
@@ -134,8 +147,18 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
-  refreshAntigravity = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchAntigravityOnly({ force: true, allowDisabled: true }))
+  refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
+    this.refreshAndRead(
+      this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
+    )
+
+  private pendingOrDisabledSnapshot(
+    provider: 'opencode-go' | 'minimax' | 'zcode'
+  ): ProviderRateLimits {
+    return this.isProviderUsageEnabled(provider)
+      ? this.withFetchingStatus(null, provider)
+      : providerDisabledUsageSnapshot(provider)
+  }
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
@@ -146,24 +169,14 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       this.openCodeGoApiKeyConfigured = false
     }
     // Invalidate visible and in-flight usage when credentials change.
-    this.updateState({
-      ...this.state,
-      opencodeGo: this.isProviderUsageEnabled('opencode-go')
-        ? this.withFetchingStatus(null, 'opencode-go')
-        : providerDisabledUsageSnapshot('opencode-go')
-    })
+    this.updateState({ ...this.state, opencodeGo: this.pendingOrDisabledSnapshot('opencode-go') })
   }
 
   invalidateMiniMaxCredentialState(): void {
     this.providerUsageGate.clearSuspendedReading('minimax')
     this.minimaxFetchGeneration += 1
     // Clear before an old-cookie fetch can return.
-    this.updateState({
-      ...this.state,
-      minimax: this.isProviderUsageEnabled('minimax')
-        ? this.withFetchingStatus(null, 'minimax')
-        : providerDisabledUsageSnapshot('minimax')
-    })
+    this.updateState({ ...this.state, minimax: this.pendingOrDisabledSnapshot('minimax') })
   }
 
   invalidateZcodeCredentialState(): void {
@@ -171,12 +184,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.providerUsageGate.clearSuspendedReading('zcode')
     this.zcodeFetchGeneration += 1
     // Clear before an old-key fetch can return.
-    this.updateState({
-      ...this.state,
-      zcode: this.isProviderUsageEnabled('zcode')
-        ? this.withFetchingStatus(null, 'zcode')
-        : providerDisabledUsageSnapshot('zcode')
-    })
+    this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
   }
 
   async refreshForCodexAccountChange(
@@ -196,7 +204,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
-    this.usageReadingAccounts.codex = undefined
+    this.clearAccountObservationState('codex')
     this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
@@ -221,7 +229,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
     if (targetChanged) {
-      this.usageReadingAccounts.codex = undefined
+      this.clearAccountObservationState('codex')
     }
     this.providerUsageGate.clearSuspendedReading('codex')
     if (!explicit && !this.isProviderUsageEnabled('codex')) {
@@ -257,7 +265,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
-        idempotencyKey: options.idempotencyKey
+        idempotencyKey: options.idempotencyKey,
+        networkProxySettings: this.networkProxySettingsResolver?.()
       })
       const state = await this.fetchCodexResetResultState(
         codexTarget,
@@ -296,9 +305,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.activeFailureStreakByProvider.claude = 0
     this.providerUsageGate.clearSuspendedReading('claude')
     // Outgoing statusline posts must not land on the incoming account during the switch.
-    this.lastClaudeAuthSnapshot = null
-    this.liveClaudeUsage = null
-    this.usageReadingAccounts.claude = undefined
+    this.clearAccountObservationState('claude')
     this.lastInactiveClaudeFetchAt = 0
     if (!this.isProviderUsageEnabled('claude')) {
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
@@ -322,9 +329,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
       // Outgoing target posts must not land on the incoming target during the switch.
-      this.lastClaudeAuthSnapshot = null
-      this.liveClaudeUsage = null
-      this.usageReadingAccounts.claude = undefined
+      this.clearAccountObservationState('claude')
     }
     if (!explicit && !this.isProviderUsageEnabled('claude')) {
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })

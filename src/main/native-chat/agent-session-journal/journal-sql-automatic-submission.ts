@@ -17,6 +17,8 @@ import type { JournalOperationReceipt } from './writing/journal-row-writer'
 export type JournalAutomaticAnswers = {
   custody?: (source: AgentMessageSource) => QueuedMessageOwed
   admission?: JournalAutomaticAdmit
+  /** Whether the chat owes work, asked only once a card picked for another agent comes next. */
+  owedWork?: () => Promise<boolean>
 }
 
 /** The journal lane spans the live capture, finite custody answers and the writer acknowledgement. */
@@ -26,7 +28,8 @@ export async function claimJournalAutomaticSubmission(
   capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
   owed: (source: AgentMessageSource) => QueuedMessageOwed,
   receipt?: JournalOperationReceipt,
-  admit?: JournalAutomaticAdmit
+  admit?: JournalAutomaticAdmit,
+  owedWork?: () => Promise<boolean>
 ): Promise<JournalAutomaticSubmissionResult> {
   const commit = await journal.write(
     { kind: 'automatic-submission', ...input },
@@ -39,6 +42,7 @@ export async function claimJournalAutomaticSubmission(
       return {
         custody: owed,
         ...(admit ? { admission: admit } : {}),
+        ...(owedWork ? { owedWork } : {}),
         facts: {
           automatic: {
             selectionNow: context.savedAt,
@@ -59,7 +63,7 @@ export async function claimJournalAutomaticSubmission(
 export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
-  { custody: owed, admission: admit }: JournalAutomaticAnswers
+  { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers
 ) {
   for (;;) {
     const commit = await writer.write(command)
@@ -73,6 +77,23 @@ export async function writeJournalAutomaticSubmission(
         facts: {
           ...command.facts!,
           automatic: { ...automatic, admitted: { messageId, fingerprint } }
+        }
+      }
+      continue
+    }
+    if (result.kind === 'needs-owed-work' && automatic?.selection.picks) {
+      const owes = (await owedWork?.()) ?? false
+      command = {
+        ...command,
+        facts: {
+          ...command.facts!,
+          automatic: {
+            ...automatic,
+            selection: {
+              ...automatic.selection,
+              picks: { ...automatic.selection.picks, owes }
+            }
+          }
         }
       }
       continue

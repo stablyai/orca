@@ -59,10 +59,14 @@ export type AgentSessionAttachParams = {
     prepared: JournalSqlForkCopy
     withAdmission: <T>(run: () => Promise<T>) => Promise<T>
     historyOrigin?: NativeCopyOrigin
+    /** A portable fork's name; a native one names the chat through `adopt`. */
+    conversationName?: string
   }
   options?: Readonly<Record<string, string>>
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
+  /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
+  hostTab?: false
   launchArgs?: string[]
   /** Omit only for create intent; fingerprint the client wire form before adapter proof. */
   providerHandle?: AgentSessionWireProviderHandle
@@ -216,6 +220,7 @@ export function reserveRequestFor(input: {
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }
       : {}),
+    ...(params.hostTab === false ? { hostTab: false as const } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchEnv ? { launchEnv: authority.launchEnv } : {}),
     ...(authority.launchDirectory ? { launchDirectory: authority.launchDirectory } : {}),
@@ -226,7 +231,7 @@ export function reserveRequestFor(input: {
         }
       : {}),
     ...(input.userConversationName === undefined
-      ? { conversationName: params.adopt?.conversationName }
+      ? { conversationName: params.adopt?.conversationName ?? params.fork?.conversationName }
       : { conversationName: input.userConversationName, conversationNameSource: 'user' }),
     expectedFence: params.envelope.expectedRuntimeFence,
     spawnToken: authority.spawnToken,

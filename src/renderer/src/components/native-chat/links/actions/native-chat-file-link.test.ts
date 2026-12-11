@@ -25,4 +25,32 @@ describe('resolveNativeChatFileLink', () => {
       ])
     }
   )
+
+  it.each([
+    ['C:reports/a.txt', 'C:\\workspace', undefined, 'C:/workspace/reports/a.txt'],
+    ['c:..\\notes.md', 'C:\\workspace\\app', undefined, 'C:/workspace/notes.md'],
+    ['D:reports/a.txt', 'C:\\workspace', undefined, undefined],
+    ['C:reports/a.txt', '\\\\nas\\share\\repo', undefined, undefined],
+    [
+      'a:b.txt',
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo',
+      undefined,
+      '//wsl.localhost/Ubuntu/home/u/repo/a:b.txt'
+    ],
+    ['C:reports/a.txt', 'C:\\workspace', '/c/workspace', 'C:/workspace/reports/a.txt'],
+    ['D:reports/a.txt', 'C:\\workspace', '/c/workspace', undefined],
+    ['a:b.txt', '/home/u/workspace', undefined, '/home/u/workspace/a:b.txt'],
+    ['D:/reports/a.txt', 'C:\\workspace', undefined, 'D:/reports/a.txt']
+  ])(
+    'resolves literal path %s in %s (base %s) without misreading Windows drive-relative paths',
+    (path, worktreePath, pathBase, expected) => {
+      const clicked = resolveNativeChatFileLink(createNativeChatFileHref(path, 'literal'), {
+        worktreeId: 'w',
+        worktreePath,
+        ...(pathBase ? { pathBase } : {}),
+        runtimeEnvironmentId: null
+      })
+      expect(clicked?.absolutePath).toBe(expected)
+    }
+  )
 })

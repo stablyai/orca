@@ -1,6 +1,7 @@
 import type { ProfileSaveDomains } from '../profile-save-domains'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -22,9 +23,13 @@ import {
   createRepoRowExecutionHostLookup,
   type RepoRowExecutionHostLookup
 } from '../../../shared/execution-host/worktree-execution-host-resolution'
-import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
 import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
 import { makeProjectHostSetupId } from './project-host-compatibility'
+import {
+  applyProjectRecordUpdates,
+  buildStandaloneProjectRecord,
+  removeStandaloneProjectRecord
+} from './project-record-mutations'
 import { repoGitUsernameCacheKey } from './repo-hydration'
 
 export type ProjectHostMutationOperations = {
@@ -137,24 +142,30 @@ export class ProjectHostPersistenceOperations {
     return [...this.state.projects]
   }
 
+  createProject(args: ProjectCreateArgs): Project {
+    const project = buildStandaloneProjectRecord(this.state.projects, args)
+    this.state.projects.push(project)
+    this.scheduleSave(['projects'])
+    return { ...project }
+  }
+
+  deleteStandaloneProject(target: { projectId: string }): Project | null {
+    const removed = removeStandaloneProjectRecord(this.state, target.projectId)
+    if (!removed) {
+      return null
+    }
+    this.scheduleSave(removed.removedSetups ? ['projects', 'projectHostSetups'] : ['projects'])
+    return removed.project
+  }
+
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
     const project = this.state.projects.find((entry) => entry.id === id)
     if (!project) {
       return null
     }
-    if ('localWindowsRuntimePreference' in updates) {
-      for (const repoId of project.sourceRepoIds) {
-        this.operations.bumpLocalWorktreeScanGeneration(repoId)
-      }
-      if (updates.localWindowsRuntimePreference === undefined) {
-        delete project.localWindowsRuntimePreference
-      } else {
-        project.localWindowsRuntimePreference = normalizeProjectRuntimePreference(
-          updates.localWindowsRuntimePreference
-        )
-      }
-    }
-    project.updatedAt = Date.now()
+    applyProjectRecordUpdates(project, updates, (repoId) =>
+      this.operations.bumpLocalWorktreeScanGeneration(repoId)
+    )
     this.scheduleSave(['projects'])
     return { ...project }
   }
@@ -172,8 +183,12 @@ export class ProjectHostPersistenceOperations {
     if (!hostId) {
       throw new Error(`Invalid host ID: ${args.hostId}`)
     }
+    const memberId = args.memberId?.trim() || undefined
     const duplicateSetup = this.state.projectHostSetups.find(
-      (entry) => entry.projectId === project.id && entry.hostId === hostId
+      (entry) =>
+        entry.projectId === project.id &&
+        entry.hostId === hostId &&
+        (entry.memberId ?? undefined) === memberId
     )
     if (duplicateSetup) {
       throw new Error(`Project host setup already exists: ${duplicateSetup.id}`)
@@ -183,6 +198,7 @@ export class ProjectHostPersistenceOperations {
     const setup: ProjectHostSetup = {
       id: makeProjectHostSetupId(project.id, hostId, existingIds, args.setupId),
       projectId: project.id,
+      ...(memberId ? { memberId } : {}),
       hostId,
       repoId: '',
       path: args.path?.trim() ?? '',

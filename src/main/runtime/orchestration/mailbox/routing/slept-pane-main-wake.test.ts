@@ -107,7 +107,10 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
     slept.runtime.markGraphUnavailable(1)
 
     await expect(
-      slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, { clientKind: 'mobile' })
+      slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, {
+        clientKind: 'mobile',
+        reader: undefined
+      })
     ).resolves.toMatchObject({ sleepingAgentWake: 'requested' })
     slept.db.close()
   })

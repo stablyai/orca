@@ -167,8 +167,7 @@ export function SourceControlPanelContent({
           className={cn(
             // Sticky in the selected panel so its tools stay in reach while the list scrolls;
             // -top-1 cancels the scroller's pt-1 so rows cannot show above it.
-            !embedded && 'sticky -top-1 z-10 bg-sidebar',
-            commitSurfaceShown && 'border-t border-border'
+            !embedded && 'sticky -top-1 z-10 bg-sidebar'
           )}
         >
           {fileListHeader}
@@ -270,7 +269,7 @@ export function SourceControlPanelContent({
 
       {scopeKind === 'all' && branchSummary?.status === 'ready' && hasFilteredBranchEntries && (
         <SourceControlBranchSection
-          label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed on Branch')}
+          label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed')}
           countTitle={branchSectionCountTitle(
             t,
             branchSummary,

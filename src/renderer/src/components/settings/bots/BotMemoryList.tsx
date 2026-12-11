@@ -142,7 +142,7 @@ export function BotMemoryList({
   )
 
   const editor = (
-    <div className="space-y-2 bg-background/80 p-2.5 dark:bg-input/40">
+    <div data-inset-row="" className="space-y-2 bg-background/80 p-2.5 dark:bg-input/40">
       <Textarea
         autoFocus
         aria-label={t('settings.bots.memoryFact', 'Memory')}
@@ -262,10 +262,13 @@ export function BotMemoryList({
         ) : null}
         {facts.map((fact) =>
           edited?.line === fact.line ? (
-            <div key={fact.line}>{editor}</div>
+            <div key={fact.line} data-inset-row="">
+              {editor}
+            </div>
           ) : (
             <div
               key={fact.line}
+              data-inset-row=""
               className="group relative px-3 py-2 transition-colors hover:bg-accent/50"
             >
               <button

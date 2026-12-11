@@ -359,4 +359,129 @@ describe('host PR cache backfill', () => {
     expect(readPR).toHaveBeenCalledTimes(3)
     expect(started).toEqual(['refs/heads/a', 'refs/heads/b', 'refs/heads/c'])
   })
+
+  it('refreshes stale unlinked cached open/draft PRs with pinned repository URL while skipping merged, closed, suppressed, and unpinned entries', async () => {
+    const readPR = vi.fn(() => Promise.resolve())
+    const prCache: PersistedState['githubCache']['pr'] = {
+      'repo-1::open-cli': {
+        data: {
+          ...pr('open'),
+          number: 11,
+          url: 'https://github.com/upstream/app/pull/11/files'
+        },
+        fetchedAt: 0
+      },
+      'repo-1::draft-cli': {
+        data: {
+          ...pr('draft'),
+          number: 12,
+          url: 'https://ghe.example.com/org/app/pull/12'
+        },
+        fetchedAt: 0
+      },
+      'repo-1::unpinned-cli': {
+        data: { ...pr('open'), number: 16, url: '' },
+        fetchedAt: 0
+      },
+      'repo-1::merged-cli': {
+        data: { ...pr('merged'), number: 13, url: 'https://github.com/upstream/app/pull/13' },
+        fetchedAt: 0
+      },
+      'repo-1::closed-cli': {
+        data: { ...pr('closed'), number: 14, url: 'https://github.com/upstream/app/pull/14' },
+        fetchedAt: 0
+      },
+      'repo-1::suppressed-cli': {
+        data: { ...pr('open'), number: 15, url: 'https://github.com/upstream/app/pull/15' },
+        fetchedAt: 0
+      }
+    }
+    const hostCache = createHostPRCache({
+      store: { getGitHubCache: () => ({ pr: prCache, issue: {} }), setGitHubCache: vi.fn() },
+      listWorktrees: () =>
+        Promise.resolve({
+          worktrees: [
+            worktree('open-cli', null),
+            worktree('draft-cli', null),
+            worktree('unpinned-cli', null),
+            worktree('merged-cli', null),
+            worktree('closed-cli', null),
+            worktree('suppressed-cli', null, { suppressedGitHubPR: 15 }),
+            worktree('no-cache', null)
+          ],
+          repos: [repo]
+        }),
+      readPR,
+      now: () => 1_000_000
+    })
+    await hostCache.backfill({ wait: true })
+    expect(readPR).toHaveBeenCalledTimes(2)
+    expect(readPR).toHaveBeenCalledWith(
+      repo,
+      'refs/heads/open-cli',
+      11,
+      'open-cli-head',
+      undefined,
+      'https://github.com/upstream/app/pull/11'
+    )
+    expect(readPR).toHaveBeenCalledWith(
+      repo,
+      'refs/heads/draft-cli',
+      12,
+      'draft-cli-head',
+      undefined,
+      'https://ghe.example.com/org/app/pull/12'
+    )
+  })
+
+  it('rotates backfill targets oldest-first across passes when more than 16 open PRs exist', async () => {
+    let time = 1_000_000
+    const branches = Array.from({ length: 20 }, (_, i) => `b${i}`)
+    const prCache: PersistedState['githubCache']['pr'] = Object.fromEntries(
+      branches.map((branch, i) => [
+        `repo-1::${branch}`,
+        // Give b19 the oldest fetchedAt so pass 1 prioritizes it over b0..b18.
+        {
+          data: {
+            ...pr('open'),
+            number: 100 + i,
+            url: `https://github.com/upstream/app/pull/${100 + i}`
+          },
+          fetchedAt: i === 19 ? 10 : 1_000
+        }
+      ])
+    )
+    const callsByPass: string[][] = []
+    let currentPass: string[] = []
+    const readPR = vi.fn((_target: Repo, branch: string) => {
+      currentPass.push(branch.replace(/^refs\/heads\//, ''))
+      return Promise.resolve()
+    })
+    const hostCache = createHostPRCache({
+      store: { getGitHubCache: () => ({ pr: prCache, issue: {} }), setGitHubCache: vi.fn() },
+      listWorktrees: () =>
+        Promise.resolve({
+          worktrees: branches.map((branch) => worktree(branch, null)),
+          repos: [repo]
+        }),
+      readPR,
+      now: () => time
+    })
+
+    currentPass = []
+    await hostCache.backfill({ wait: true })
+    callsByPass.push(currentPass)
+    expect(callsByPass[0]).toHaveLength(16)
+    expect(callsByPass[0]![0]).toBe('b19')
+    const missedOnPass1 = branches.filter((b) => !callsByPass[0]!.includes(b))
+    expect(missedOnPass1).toEqual(['b15', 'b16', 'b17', 'b18'])
+
+    // Past TTL (e.g. next hourly pass): untouched entries must lead the batch instead of starving.
+    time += HOST_PR_BACKFILL_TTL_MS * 12
+    currentPass = []
+    await hostCache.backfill({ wait: true })
+    callsByPass.push(currentPass)
+    expect(callsByPass[1]).toHaveLength(16)
+    expect(callsByPass[1]!.slice(0, 4)).toEqual(['b15', 'b16', 'b17', 'b18'])
+  })
 })

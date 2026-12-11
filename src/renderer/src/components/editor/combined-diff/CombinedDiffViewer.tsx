@@ -196,6 +196,7 @@ export default function CombinedDiffViewer({
   const combinedGitStatusSignature = useCombinedDiffSectionRevalidation({
     file,
     gitStatusEntries,
+    hasUncommittedEntriesSnapshot: entrySet.hasUncommittedEntriesSnapshot,
     registry,
     requestSectionReload,
     sectionIndexByKeyRef: treeNavigation.sectionIndexByKeyRef,
@@ -222,7 +223,6 @@ export default function CombinedDiffViewer({
     isCommitMode: entrySet.isCommitMode,
     sections,
     sectionsRef: registry.sectionsRef,
-    setSectionHeights,
     setSections
   })
 

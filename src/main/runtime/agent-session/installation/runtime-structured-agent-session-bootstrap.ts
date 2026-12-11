@@ -20,10 +20,13 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
+  isStructuredWorkerChat,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
+import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -34,6 +37,7 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
+import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 
 type StructuredHostDeps = Exclude<
@@ -50,6 +54,7 @@ type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 
 export type RuntimePullRequestWatchBootstrapContext = PrWatchSourcesRuntime & {
   legacySessionTabIds: readonly string[]
+  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
 }
 
 export function startRuntimePullRequestWatches(
@@ -60,6 +65,7 @@ export function startRuntimePullRequestWatches(
     {
       stateDirectory: getProfileUserDataPath(),
       legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
       ...prWatchWorkspaceSources({
@@ -73,6 +79,7 @@ export function startRuntimePullRequestWatches(
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
+  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
   claimKeyId: StructuredHostDeps['claimKeyId']
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
   resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
@@ -98,6 +105,9 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   prepareStructuredAgentLaunchAccountHome: NonNullable<
     StructuredHostDeps['prepareLaunchAccountHome']
   >
+  prepareSelectedCodexHomeForChat: NonNullable<
+    StructuredHostDeps['prepareSelectedCodexHomeForChat']
+  >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
@@ -120,6 +130,11 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
+  /** One bounded pass at host start to close finished task and quiet side chats, then the
+   *  detached wake of bot chats a restart held. */
+  closeFinishedBotChatsOnStart?: () => void
+  /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
+  onIdleSweepTick?: (now: number) => Promise<void> | void
   /** Mail restored before chats could be resolved; run once per install. */
   redriveRestoredStructuredMail: () => void
 }
@@ -149,6 +164,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
             ),
           workerTaskTitle: (record) =>
             structuredWorkerOpenTaskTitle(context.getOrchestrationDbIfAvailable(), record),
+          isWorkerChat: (record) =>
+            isStructuredWorkerChat(context.getOrchestrationDbIfAvailable(), record),
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -157,6 +174,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     )
     return {
       legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
@@ -164,15 +182,26 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
-      idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },
+      idleSweep: {
+        idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
+        onTick: context.onIdleSweepTick
+      },
+      idleCompaction: {
+        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
+      },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
+      workspaceTrust: {
+        workspaceTrustSettings: () => context.requireStore().getSettings(),
+        workspaceTrustRepoDecision: (location) =>
+          structuredChatWorkspaceTrustDecision(location, context.requireStore())
+      },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      resolveSwitchAccountHome: (agent, record) =>
-        context.resolveStructuredAgentSwitchAccountHome(agent, record),
+      resolveSwitchAccountHome: (agent, record, permissionMode) =>
+        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,
@@ -180,6 +209,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ),
       prepareLaunchAccountHome: (record, launchDirectory) =>
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
@@ -222,12 +252,20 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record)
+        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
+      // The worker itself, not a /clear successor; the DB may be unopened right after a restart.
+      autoFallsBackToAsk: (sessionId) =>
+        resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
+        null,
+      autoVersionFallback: acpAutoVersionFallbackAllowed
     }
-  }, request).then(() => {
+  }, request).then(async () => {
     if (installs) {
       context.redriveRestoredStructuredMail()
     }
-    return context.backfillBotBackgroundChats()
+    await context.backfillBotBackgroundChats()
+    if (installs) {
+      context.closeFinishedBotChatsOnStart?.()
+    }
   })
 }

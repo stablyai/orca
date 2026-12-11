@@ -20,7 +20,7 @@ import {
   capPaneKeyTimestampRecord
 } from '../../../../shared/agent-session/view/pane-key-timestamp-record'
 
-type MarkStore = {
+export type MarkStore = {
   getUI: () => PersistedUIState
   updateUI: (updates: Partial<PersistedUIState>) => void
   onUIChanged?: (listener: (ui: Readonly<PersistedUIState>) => void) => () => void
