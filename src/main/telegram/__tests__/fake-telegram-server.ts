@@ -54,9 +54,7 @@ export class FakeTelegramServer {
     this.server = createServer((req, res) => {
       const chunks: Buffer[] = []
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
-      req.on('end', () => {
-        void this.handleRequest(req, Buffer.concat(chunks), res)
-      })
+      req.on('end', () => void this.handleRequest(req, Buffer.concat(chunks), res))
     })
   }
 
@@ -80,9 +78,7 @@ export class FakeTelegramServer {
 
   async close(): Promise<void> {
     for (const bot of this.bots.values()) {
-      for (const wake of bot.waiters.splice(0)) {
-        wake()
-      }
+      bot.waiters.splice(0).forEach((wake) => wake())
     }
     this.server.closeAllConnections?.()
     await new Promise<void>((resolve, reject) =>
@@ -222,6 +218,12 @@ export class FakeTelegramServer {
   ): Promise<void> {
     if (method === 'getMe') {
       return sendJsonResponse(res, 200, { ok: true, result: bot.info })
+    }
+    if (method === 'setMySettings') {
+      const next = body.can_read_all_group_messages
+      bot.info =
+        typeof next === 'boolean' ? { ...bot.info, can_read_all_group_messages: next } : bot.info
+      return sendJsonResponse(res, 200, { ok: true, result: true })
     }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })

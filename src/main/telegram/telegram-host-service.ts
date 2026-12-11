@@ -16,6 +16,7 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
+import { TelegramDiagnosticApiErrors, TelegramStartupPrivacyRunner } from './telegram-group-privacy'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import { telegramOwnerEdit } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -52,6 +53,8 @@ export class TelegramHostService {
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
+  private readonly apiErrors = new TelegramDiagnosticApiErrors()
+  private readonly startupPrivacy = new TelegramStartupPrivacyRunner()
   private started = false
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
@@ -141,10 +144,12 @@ export class TelegramHostService {
       return
     }
     const known = new Set(this.deps.getBots().map((b) => b.id))
+    const activated: TelegramBotCredential[] = []
     for (const cred of saved) {
       // Token file is machine-wide: an unknown record may be another profile's, so skip it.
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
+        activated.push(cred)
       }
     }
     if (!this.started) {
@@ -152,10 +157,24 @@ export class TelegramHostService {
     }
     this.bridge.startWatching()
     void this.bridge.drainReplies()
+    this.startupPrivacy.runForBots(
+      activated.map((c) => c.telegramBotId),
+      {
+        getClient: (id) => this.clients.get(id),
+        isActive: (id) => this.started && this.botsCache.has(id),
+        onDisabled: async (id) => {
+          if (this.botsCache.get(id)?.canReadAllGroupMessages !== true) {
+            await this.updateBotMetadata(id, { canReadAllGroupMessages: true })
+          }
+        },
+        onError: (id, err) => this.recordApiError(id, 'setMySettings', err)
+      }
+    )
   }
 
   stop(): void {
     this.started = false
+    this.startupPrivacy.abortAll()
     this.bridge.stopWatching()
     this.poller.stopAll()
     this.clients.clear()
@@ -238,6 +257,8 @@ export class TelegramHostService {
   }
 
   async detachBot(telegramBotId: string): Promise<void> {
+    this.startupPrivacy.abort(telegramBotId)
+    this.apiErrors.delete(telegramBotId)
     this.claimCodes.clear(telegramBotId)
     this.bridge.clearBot(telegramBotId)
     this.clients.delete(telegramBotId)
@@ -265,10 +286,14 @@ export class TelegramHostService {
     return this.startPoller(cred)
   }
 
+  recordApiError(telegramBotId: string, method: string, error: unknown): void {
+    this.apiErrors.record(telegramBotId, method, error, this.deps.now?.() ?? Date.now())
+  }
+
   getClient = (id: string): TelegramBotApiClient | null => this.clients.get(id) ?? null
   getCredential = (id: string): TelegramBotCredential | null => this.botsCache.get(id) ?? null
   getPollerDiagnostics = (id: string): TelegramPollerDiagnosticsSnapshot | null =>
-    this.poller.getDiagnostics(id)
+    this.apiErrors.merge(id, this.poller.getDiagnostics(id))
   listBotStatuses = (): ConnectorTelegramBotStatus[] =>
     [...this.botsCache.values()].map((c) => this.toStatus(c))
   repliesFilled = (): void => {
