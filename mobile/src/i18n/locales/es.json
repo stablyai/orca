@@ -6478,6 +6478,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "Pausar cuando quede menos del 1 % de la cuota",
     "link": {
       "updateOrca": "Actualiza Orca",
       "openRequestFailed": "No se pudo abrir la solicitud",
