@@ -1,3 +1,4 @@
+import { gitExecutableBitChange } from '../../../../shared/git/status/git-executable-bit-change'
 import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
 import { GIT_RAW_CHANGE_HEADER } from '../../../../shared/git/diff/git-change-list'
 import {
@@ -9,7 +10,10 @@ import {
   parseStatusChar,
   parseSubmoduleStatus
 } from '../../../../shared/git/status/git-status-porcelain-parser'
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
+import type {
+  GitExecutableBitChange,
+  GitStatusEntry
+} from '../../../../shared/git/status/git-status-types'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
@@ -150,7 +154,9 @@ class UnmergedStageReader {
 
 class CachedDiffReader {
   private carry = ''
-  private header: { code: string; indexOid: string; gitlink: boolean } | null = null
+  private header:
+    | ({ code: string; indexOid: string; gitlink: boolean } & GitExecutableBitChange)
+    | null = null
   private readonly listedStaged: Set<string>
   readonly staged: GitStatusEntry[] = []
 
@@ -183,11 +189,12 @@ class CachedDiffReader {
       this.header = {
         code: match.groups.code,
         indexOid: match.groups.newOid,
+        ...gitExecutableBitChange(match.groups.oldMode, match.groups.newMode),
         gitlink: match.groups.oldMode === GITLINK_MODE || match.groups.newMode === GITLINK_MODE
       }
       return false
     }
-    const { code, indexOid, gitlink } = this.header
+    const { code, gitlink, ...stagedFields } = this.header
     this.header = null
     if (this.listedStaged.has(field)) {
       return false
@@ -196,7 +203,7 @@ class CachedDiffReader {
       path: field,
       status: parseStatusChar(code),
       area: 'staged',
-      indexOid,
+      ...stagedFields,
       // Porcelain v2 gives a staged gitlink with a clean checkout `S...`.
       ...(gitlink ? { submodule: parseSubmoduleStatus('S...', code) } : {})
     })

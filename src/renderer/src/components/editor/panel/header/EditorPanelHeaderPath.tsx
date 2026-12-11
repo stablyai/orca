@@ -1,3 +1,4 @@
+import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState } from 'react'
 import { Eye, Pencil } from 'lucide-react'
@@ -20,7 +21,7 @@ import { getEditorHeaderCopyState } from './editor-header'
 import { splitPathForDisplay } from './editor-path-display'
 import { EditorFileLocationMenuItems } from './EditorFileLocationMenuItems'
 
-type EditorPanelHeaderPathProps = {
+type EditorPanelHeaderPathProps = GitExecutableBitChange & {
   activeFile: OpenFile
   copiedPathVisible: boolean
   canShowMarkdownPreview: boolean
@@ -33,7 +34,8 @@ export function EditorPanelHeaderPath({
   copiedPathVisible,
   canShowMarkdownPreview,
   onCopyPath,
-  onOpenMarkdownPreview
+  onOpenMarkdownPreview,
+  executableBitChange
 }: EditorPanelHeaderPathProps): React.JSX.Element {
   const t = useTranslate()
   const [pathMenuOpen, setPathMenuOpen] = useState(false)
@@ -117,6 +119,19 @@ export function EditorPanelHeaderPath({
             <span className="editor-header-path-prefix">{displayPath.prefix}</span>
             <span className="editor-header-path-file">{displayPath.fileName}</span>
           </button>
+        )}
+        {executableBitChange && (
+          <span className="shrink-0 text-2xs text-muted-foreground">
+            {executableBitChange === 'added'
+              ? t(
+                  'auto.components.editor.EditorPanelHeader.executableAdded',
+                  'Executable bit added'
+                )
+              : t(
+                  'auto.components.editor.EditorPanelHeader.executableRemoved',
+                  'Executable bit removed'
+                )}
+          </span>
         )}
         {/* Unmount opacity-hidden toast while renaming or it reserves ~100px for an impossible message. */}
         {!isRenaming && (
