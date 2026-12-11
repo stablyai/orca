@@ -718,13 +718,27 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
+      # Overlap WebKit apt/browser install (~45s) with mobile deps and bundle build (~55s).
+      - name: Install WebKit
+        id: webkit-install
+        background: true
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 5
+          max_attempts: 3
+          command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+
       # The entry lives in mobile/ so one React resolves; without this every RN import is nothing.
       - uses: ./.github/actions/install-mobile-dependencies
 
       - name: Build and verify the app bundle
         run: pnpm run build:mobile-web
 
+      - wait: webkit-install
+
       - uses: ./.github/actions/check-mobile-web-session
+        with:
+          skip-install: 'true'
 
   cross-version-wire:
     name: cross-version wire compatibility

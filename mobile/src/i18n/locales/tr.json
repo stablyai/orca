@@ -365,6 +365,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Hafıza bu sohbetin dışında değiştirildi",
+      "soul": "Botun güncellenen kişilik tanımı uygulandı"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Hafıza toparlandı",
+      "changes_one": "{{count}} değişiklik",
+      "changes_other": "{{count}} değişiklik"
+    },
     "ask": {
       "send": "Gönder",
       "notNow": "Şimdi değil",
@@ -1409,6 +1418,10 @@
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
       "allow": "İzin ver",
       "notNow": "Şimdi değil"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Hafıza toparlama kapatıldı: son {{count}} toparlama başarısız oldu. {{error}}",
+      "turnedOff_other": "Hafıza toparlama kapatıldı: son {{count}} toparlama başarısız oldu. {{error}}"
     }
   },
   "common": {
@@ -1653,7 +1666,8 @@
       "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
       "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
-      "tapToPairAgain": "Yeniden eşleştirmek için dokunun"
+      "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
+      "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "Sunucu uyumluluğu kontrol ediliyor"
@@ -2698,6 +2712,7 @@
       "failedGeneric": "Güncelleme tamamlanmadan durdu.",
       "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
+      "failedServerPolicy": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
       "failedVersionMismatch": "İndirilen güncelleme, yüklenmeden önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
       "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
       "failedDownload": "İndirme kesintiye uğradı.",
@@ -3112,8 +3127,7 @@
       "branchRequired": "Pull request oluşturmadan önce bir branch'e geçin."
     },
     "prViewPanel": {
-      "branchUnavailable": "Geçerli branch kullanılamıyor.",
-      "githubRemoteRequired": "Bu sekmede çekme isteği ayrıntılarını görmek için bir GitHub uzak deposu gerekir. Desteklenen diğer platformlarda Değişiklikler bölümünden bir inceleme oluşturup tarayıcınızda açın."
+      "branchUnavailable": "Geçerli branch kullanılamıyor."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Kişiler yüklenemedi",
@@ -3456,6 +3470,8 @@
       "agentCommandFailed": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı {{agent}} uygulamasını başlatmadı: {{detail}}. Değiştirin veya sıfırlayın.",
       "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
       "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
+      "antigravityApiKeyUnreadable": "Antigravity için kaydedilen Gemini API anahtarı bu bilgisayarda okunamıyor. Ayarlar → Hesaplar → Antigravity bölümünde anahtarı yeniden kaydedin.",
+      "antigravityApiKeyMissing": "Antigravity için kaydedilmiş bir Gemini API anahtarı yok ve GEMINI_API_KEY ayarlanmamış. Ayarlar → Hesaplar → Antigravity bölümünde bir anahtar ekleyin.",
       "agentCommandNotSignedIn": "Bu sohbetin çalıştığı bilgisayarda `{{loginCommand}}` komutuyla {{agent}} oturumu açın.",
       "agentNotSignedIn": "{{agent}} oturumu açın.",
       "agentStarting": "Ajan hâlâ başlatılıyor.",
@@ -5701,6 +5717,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "bilgisayarınız",
+      "distroHost": "WSL dağıtımı {{distro}}",
+      "stopped": "Dağıtım durdurulduğu için {{host}} üzerindeki projeler kullanılamıyor. Dağıtımı başlatmak için {{computer}} üzerinde Orca’yı açın.",
+      "updateNeeded": "Orca sunucusunun güncellenmesi gerektiği için {{host}} üzerindeki projeler kullanılamıyor. Sunucuyu güncellemek için {{computer}} üzerinde Orca’yı açın.",
+      "notConnected": "{{computer}} bu ana makineye bağlı olmadığı için {{host}} üzerindeki projeler kullanılamıyor. Bağlanmak için {{computer}} üzerinde Orca’yı açın."
+    },
     "agentRowDisplay": {
       "blocked": "Engellendi",
       "days_one": "{{count}}g",
@@ -5955,6 +5978,7 @@
         "unsupported": "Seçili otomasyon sunucusu bu projeyi desteklemiyor."
       },
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
+      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "botsOff": "Botlar Ayarlar’da kapalı olduğu için Orca bu çalıştırmayı atladı.",
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
@@ -6368,19 +6392,19 @@
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
-      "prReviewChecklist": "pr-review-checklist",
-      "bugReproduction": "bug-reproduction",
-      "ciFailureTriage": "ci-failure-triage",
-      "releaseReadiness": "release-readiness",
-      "releaseNotesStyle": "release-notes-style",
-      "dependencyUpgrade": "dependency-upgrade",
-      "securityChecklist": "security-checklist",
-      "issueTriage": "issue-triage",
-      "feedbackThemes": "feedback-themes",
-      "statusBrief": "status-brief",
-      "specFormat": "spec-format",
-      "incidentTimeline": "incident-timeline",
-      "workspaceHygiene": "workspace-hygiene",
+      "prReviewChecklist": "Pull request inceleme kontrol listesi",
+      "bugReproduction": "Hatayı yeniden üretme",
+      "ciFailureTriage": "CI hatalarını sınıflandırma",
+      "releaseReadiness": "Sürüm hazırlığı",
+      "releaseNotesStyle": "Sürüm notları biçimi",
+      "dependencyUpgrade": "Bağımlılık yükseltme",
+      "securityChecklist": "Güvenlik kontrol listesi",
+      "issueTriage": "Sorunları sınıflandırma",
+      "feedbackThemes": "Geri bildirim konuları",
+      "statusBrief": "Kısa durum özeti",
+      "specFormat": "Teknik tanım biçimi",
+      "incidentTimeline": "Olay zaman çizelgesi",
+      "workspaceHygiene": "Çalışma alanı bakımı",
       "lines": {
         "pr-review-checklist": "Davranış değişikliklerini, eksik testleri ve riskli düzenlemeleri bulmak için diff'i inceleyin; her bulgunun kaynağını belirtin.",
         "bug-reproduction": "Nedenini araştırmadan önce hatayı ortaya çıkaran adımları eksiksiz yazın.",
@@ -7155,9 +7179,9 @@
       "unreviewed-work": {
         "name": "İncelenmemiş ajan çalışmaları",
         "line": "Ajanların tamamladığı ve henüz kimsenin incelemediği işlerin günlük listesi.",
-        "firstChat": "Ajanın çalışmasını tamamladığı, ancak değişiklikleri henüz incelemediğiniz veya pull request'e dönüştürmediğiniz çalışma alanlarını listeler. Orca, bir ajan sizi beklediğinde zaten haber verir; burada tamamlanan işleri görürsünüz.",
+        "firstChat": "Ajanın çalışmasını tamamladığı, ancak değişiklikleri henüz ne incelediğiniz ne de pull request'e dönüştürdüğünüz çalışma alanlarını listeler. Orca, bir ajan sizi beklediğinde zaten haber verir; burada tamamlanan işleri görürsünüz.",
         "watches": "Orca çalışma alanlarınız",
-        "does": "Ajanın değişiklikleri tamamladığı ancak henüz kimsenin incelemediği veya pull request açmadığı çalışma alanlarını listeler.",
+        "does": "Ajanın işini bitirdiği ancak değişikliklerin henüz ne incelendiği ne de pull request olarak açıldığı çalışma alanlarını listeler.",
         "reports": "Hafta içi saat 09.00'da, burada",
         "example1": "mobile-pairing dün tamamlandı. 340 satırlık bir diff var; pull request açılmadı.",
         "example2": "Bu hafta iki çalışma daha tamamlandı.",
@@ -7784,7 +7808,8 @@
         "skipped": "Atlandı",
         "heldImagesLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} fotoğraf alır. Birkaçını kaldırıp yeniden dene.",
         "heldSkillsLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} beceri alır. Birkaçını kaldırıp yeniden dene.",
-        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene."
+        "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
+        "sending": "Gönderiliyor…"
       }
     },
     "needs": {
@@ -8150,7 +8175,7 @@
       "hide": "Gizle",
       "nameTaken": "{{name}} adlı bir araç zaten var. Başka bir ad seçin.",
       "useName": "{{name}} öğesini kullan",
-      "checkUnfinished": "Yerel denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
+      "checkUnfinished": "Denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
       "trust": "Yalnızca güvendiğiniz yazılımları ekleyin.",
       "argument": "Argüman",
       "removeArgument": "Argümanı kaldır",

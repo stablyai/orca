@@ -365,6 +365,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "이 채팅 밖에서 편집된 메모리",
+      "soul": "업데이트된 소울 적용됨"
+    },
+    "tidyUp": {
+      "tidiedMemory": "메모리 정리됨",
+      "changes_one": "변경 {{count}}개",
+      "changes_other": "변경 {{count}}개"
+    },
     "botCards": {
       "request": {
         "notSentTo": "전달되지 않은 대상",
@@ -702,6 +711,10 @@
       "serverAccess": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
       "allow": "허용",
       "notNow": "나중에"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
+      "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}"
     },
     "ask": {
       "answerPlaceholder": "답변을 입력하세요",
@@ -1644,7 +1657,8 @@
       "pairingTemporarilyUnavailable": "페어링 일시 사용 불가",
       "unlockHint": "휴대폰 잠금을 해제한 후 탭하여 다시 시도하세요.",
       "worktreeAccessibilitySummary": "{{summary}}, 활성 {{activeCount}}개",
-      "tapToPairAgain": "탭하여 다시 페어링"
+      "tapToPairAgain": "탭하여 다시 페어링",
+      "serverTooLarge": "{{name}}: 작업 공간이 너무 많아 표시할 수 없음"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "호스트 호환성 확인 중"
@@ -2690,6 +2704,7 @@
       "failedGeneric": "업데이트가 완료되기 전에 중단되었습니다.",
       "failedManual": "이 컴퓨터는 직접 업데이트해야 합니다.",
       "failedPolicy": "업데이트 정책에서 이 업데이트를 허용하지 않습니다.",
+      "failedServerPolicy": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다.",
       "failedVersionMismatch": "다운로드한 업데이트가 설치 전에 변경되었습니다. 재시도하기 전에 다시 확인하세요.",
       "failedGone": "컴퓨터에서 더 이상 이 업데이트를 제공하지 않습니다.",
       "failedDownload": "다운로드가 중단되었습니다.",
@@ -3110,8 +3125,7 @@
       "refreshOrCreate": "새로고침하여 다시 확인하거나 이 브랜치의 새 PR을 작성하세요."
     },
     "prViewPanel": {
-      "branchUnavailable": "현재 브랜치를 확인할 수 없습니다.",
-      "githubRemoteRequired": "이 탭에서 풀 리퀘스트 세부 정보를 보려면 GitHub 원격 저장소가 필요합니다. 지원되는 다른 서비스에서는 변경 사항에서 리뷰를 만들고 브라우저에서 여세요."
+      "branchUnavailable": "현재 브랜치를 확인할 수 없습니다."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "사용자 목록을 불러오지 못했습니다.",
@@ -3460,6 +3474,8 @@
       "agentCommandFailed": "설정 → 에이전트에서 {{agent}}의 명령이 {{agent}}을(를) 시작하지 못했습니다: {{detail}}. 명령을 변경하거나 초기화하세요.",
       "antigravityAccountTypeUnsupported": "Antigravity는 선택한 계정 유형을 지원하지 않습니다. Antigravity를 업데이트하거나 설정에서 계정 유형을 변경하세요.",
       "antigravityCloudProjectMissing": "Google Agent Platform에는 Google Cloud 프로젝트가 필요합니다. `gcloud config set project <id>`를 실행하거나 설정에서 프로젝트를 입력하세요.",
+      "antigravityApiKeyUnreadable": "Antigravity용으로 저장된 Gemini API 키를 이 컴퓨터에서 읽을 수 없습니다. 설정 → 계정 → Antigravity에서 다시 저장하세요.",
+      "antigravityApiKeyMissing": "Antigravity용으로 저장된 Gemini API 키가 없고 GEMINI_API_KEY도 설정되어 있지 않습니다. 설정 → 계정 → Antigravity에서 키를 추가하세요.",
       "agentCommandNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}`으로 {{agent}}에 로그인하세요.",
       "agentNotSignedIn": "{{agent}}에 로그인하세요.",
       "agentStarting": "에이전트가 아직 시작 중입니다.",
@@ -5699,6 +5715,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "내 컴퓨터",
+      "distroHost": "WSL 배포판 {{distro}}",
+      "stopped": "배포판이 중지되어 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 배포판을 시작하세요.",
+      "updateNeeded": "Orca 서버를 업데이트해야 하므로 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 서버를 업데이트하세요.",
+      "notConnected": "{{computer}}에서 호스트에 연결되어 있지 않아 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 연결하세요."
+    },
     "agentRowDisplay": {
       "blocked": "차단됨",
       "days_one": "{{count}}일",
@@ -5954,6 +5977,7 @@
         "unsupported": "선택한 자동화 호스트가 이 프로젝트를 지원하지 않습니다."
       },
       "wslDistroStopped": "WSL 배포판 {{distro}}이(가) 중지되어 있어 이 예약 실행에서 시작하지 않았습니다. 배포판을 시작하거나 지금 실행을 사용하세요. 실행 중인 동안에는 이후 실행이 진행됩니다.",
+      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
       "botsOff": "설정에서 봇이 꺼져 있어 Orca가 이 실행을 건너뛰었습니다.",
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
@@ -7738,7 +7762,8 @@
         "skipped": "건너뜀",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
-        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요."
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
+        "sending": "보내는 중…"
       }
     },
     "needs": {

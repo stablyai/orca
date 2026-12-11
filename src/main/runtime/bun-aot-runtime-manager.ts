@@ -1,5 +1,4 @@
 import { access, rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import process from 'node:process'
 import {
   getInstalledBunAotRuntimePath,
@@ -9,47 +8,18 @@ import {
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 import { track } from '../telemetry/client'
-import { downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
+import {
+  bunAotRuntimeDownloadUrl,
+  bunAotRuntimeInstallPath,
+  downloadAndVerifyBunAotBinary,
+  resolveBunAotTarget,
+  sanitizeBunAotTelemetryErrorCode
+} from './bun-aot-runtime-download'
+
+export { bunAotRuntimeDownloadUrl, bunAotRuntimeInstallPath }
 
 export const BUN_AOT_STALL_TIMEOUT_MS = 15_000
-
-type SupportedPlatform = 'darwin' | 'linux' | 'win32'
-type SupportedArch = 'arm64' | 'x64'
-
-function resolveTarget(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
-): { platform: SupportedPlatform; arch: SupportedArch } | null {
-  if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') {
-    return null
-  }
-  if (arch !== 'arm64' && arch !== 'x64') {
-    return null
-  }
-  return { platform, arch }
-}
-
-export function bunAotRuntimeInstallPath(
-  userDataPath: string,
-  appVersion: string,
-  platform: NodeJS.Platform = process.platform
-): string {
-  const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return join(userDataPath, 'runtime', 'bun-aot', appVersion, `orca-runtime${exeSuffix}`)
-}
-
-export function bunAotRuntimeDownloadUrl(
-  appVersion: string,
-  platform: SupportedPlatform,
-  arch: SupportedArch
-): string {
-  const override = process.env.ORCA_BUN_AOT_RUNTIME_URL?.trim()
-  if (override) {
-    return override
-  }
-  const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return `https://github.com/stablyai/orca/releases/download/v${appVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
-}
+const PROGRESS_BROADCAST_INTERVAL_MS = 100
 
 async function fileExists(path: string): Promise<boolean> {
   try {
@@ -72,7 +42,7 @@ function trackLifecycle(
     | 'boot_fallback',
   extra: { duration_ms?: number; bytes?: number; error_code?: string } = {}
 ): void {
-  const target = resolveTarget()
+  const target = resolveBunAotTarget()
   if (!target) {
     return
   }
@@ -88,23 +58,24 @@ export async function initializeInstalledBunAotRuntime(options: {
   enabled: boolean
   userDataPath: string
   appVersion: string
-}): Promise<void> {
+}): Promise<boolean> {
   if (!options.enabled || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     setInstalledBunAotRuntimePath(null)
-    return
+    return false
   }
-  if (!resolveTarget()) {
+  if (!resolveBunAotTarget()) {
     setInstalledBunAotRuntimePath(null)
-    return
+    return false
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion)
   if (await fileExists(installPath)) {
     setInstalledBunAotRuntimePath(installPath)
     trackLifecycle('boot_active')
-  } else {
-    setInstalledBunAotRuntimePath(null)
-    trackLifecycle('boot_fallback', { error_code: 'binary_missing' })
+    return true
   }
+  setInstalledBunAotRuntimePath(null)
+  trackLifecycle('boot_fallback', { error_code: 'binary_missing' })
+  return false
 }
 
 export class BunAotRuntimeManager {
@@ -117,7 +88,7 @@ export class BunAotRuntimeManager {
   constructor(userDataPath: string, appVersion: string) {
     this.userDataPath = userDataPath
     this.appVersion = appVersion
-    const supported = resolveTarget() !== null
+    const supported = resolveBunAotTarget() !== null
     this.current = {
       state: supported ? 'not-installed' : 'unsupported',
       activeInSession: resolveDesktopBunAotRuntimePath() !== null,
@@ -171,16 +142,17 @@ export class BunAotRuntimeManager {
   }
 
   async install(): Promise<BunAotRuntimeStatus> {
-    const target = resolveTarget()
+    const target = resolveBunAotTarget()
     if (!target) {
       return this.publish({ state: 'unsupported', error: 'Unsupported platform or architecture.' })
     }
-    if (
-      this.current.state === 'downloading' ||
-      this.current.state === 'stalled' ||
-      this.current.state === 'verifying'
-    ) {
+    if (this.current.state === 'downloading' || this.current.state === 'verifying') {
       return this.current
+    }
+    if (this.current.state === 'stalled') {
+      const stalledController = this.abortController
+      this.abortController = null
+      stalledController?.abort()
     }
     const installPath = bunAotRuntimeInstallPath(this.userDataPath, this.appVersion)
     if (await fileExists(installPath)) {
@@ -190,7 +162,9 @@ export class BunAotRuntimeManager {
     const url = bunAotRuntimeDownloadUrl(this.appVersion, target.platform, target.arch)
     const controller = new AbortController()
     this.abortController = controller
+    const isCurrentAttempt = (): boolean => this.abortController === controller
     const startedAt = Date.now()
+    let lastProgressBroadcastAt = 0
     let stallTimer: ReturnType<typeof setTimeout> | null = null
     let stallTracked = false
 
@@ -203,6 +177,9 @@ export class BunAotRuntimeManager {
     const armStallTimer = (): void => {
       clearStallTimer()
       stallTimer = setTimeout(() => {
+        if (!isCurrentAttempt()) {
+          return
+        }
         if (!stallTracked) {
           stallTracked = true
           trackLifecycle('download_stalled', {
@@ -234,19 +211,36 @@ export class BunAotRuntimeManager {
         installPath,
         signal: controller.signal,
         onProgress: (bytes, total) => {
+          if (!isCurrentAttempt()) {
+            return
+          }
           armStallTimer()
-          this.publish({
-            state: 'downloading',
-            downloadedBytes: bytes,
-            totalBytes: total,
-            stalledSeconds: 0
-          })
+          const now = Date.now()
+          if (
+            bytes === 0 ||
+            (total !== null && bytes >= total) ||
+            now - lastProgressBroadcastAt >= PROGRESS_BROADCAST_INTERVAL_MS
+          ) {
+            lastProgressBroadcastAt = now
+            this.publish({
+              state: 'downloading',
+              downloadedBytes: bytes,
+              totalBytes: total,
+              stalledSeconds: 0
+            })
+          }
         },
         onVerifying: (bytes, total) => {
+          if (!isCurrentAttempt()) {
+            return
+          }
           clearStallTimer()
           this.publish({ state: 'verifying', downloadedBytes: bytes, totalBytes: total })
         }
       })
+      if (!isCurrentAttempt()) {
+        return this.current
+      }
       trackLifecycle('download_succeeded', {
         duration_ms: Date.now() - startedAt,
         bytes: downloadedBytes
@@ -260,6 +254,9 @@ export class BunAotRuntimeManager {
         stalledSeconds: 0
       })
     } catch (error: unknown) {
+      if (!isCurrentAttempt()) {
+        return this.current
+      }
       if (controller.signal.aborted) {
         trackLifecycle('download_cancelled', {
           duration_ms: Date.now() - startedAt,
@@ -278,7 +275,7 @@ export class BunAotRuntimeManager {
       trackLifecycle('download_failed', {
         duration_ms: Date.now() - startedAt,
         bytes: this.current.downloadedBytes,
-        error_code: message.slice(0, 120)
+        error_code: sanitizeBunAotTelemetryErrorCode(error)
       })
       return this.publish({ state: 'error', error: message, stalledSeconds: 0 })
     } finally {

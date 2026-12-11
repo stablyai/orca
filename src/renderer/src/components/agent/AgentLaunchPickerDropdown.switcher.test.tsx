@@ -45,6 +45,7 @@ const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
 function renderDropdown(props: {
   variant?: 'launch' | 'switcher'
+  browseOnTab?: boolean
   entries?: AgentPickerEntry[]
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   onPaneChange?: (agent: AgentPickerEntry['agent']) => void
@@ -58,6 +59,7 @@ function renderDropdown(props: {
         draftScope={{}}
         variant={props.variant}
         selectAgentOnTab={props.variant === 'switcher'}
+        browseOnTab={props.browseOnTab}
         agentDisabledReason={props.agentDisabledReason}
         onPaneChange={props.onPaneChange ?? vi.fn()}
         onPick={props.onPick ?? vi.fn()}
@@ -197,7 +199,7 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   const onPaneChange = vi.fn()
   const onPick = vi.fn()
   const reason = (item: AgentPickerEntry) =>
-    item.agent === 'claude' ? null : `Update Orca on Prod Box to switch to ${item.label}`
+    item.agent === 'claude' ? null : 'Switching needs a newer version on Prod Box'
   renderDropdown({
     variant: 'switcher',
     agentDisabledReason: reason,
@@ -206,15 +208,25 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   })
 
   const activeTab = screen.getByRole('tab', { name: 'Claude' })
-  const lockedTab = screen.getByRole('tab', { name: 'Update Orca on Prod Box to switch to Codex' })
+  const lockedTab = screen.getByRole('tab', { name: 'Codex' })
   expect(activeTab.getAttribute('aria-disabled')).toBeNull()
+  expect(activeTab.getAttribute('aria-description')).toBeNull()
   expect(lockedTab.getAttribute('aria-disabled')).toBe('true')
+  expect(lockedTab.getAttribute('aria-description')).toBe(
+    'Switching needs a newer version on Prod Box'
+  )
   expect(lockedTab.hasAttribute('disabled')).toBe(false)
 
-  await act(async () => fireEvent.click(lockedTab))
+  await act(async () => {
+    fireEvent.pointerDown(lockedTab, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(lockedTab)
+  })
   expect(onPaneChange).not.toHaveBeenCalled()
   expect(onPick).not.toHaveBeenCalled()
   expect(activeTab.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tooltip').textContent).toBe(
+    'Switching needs a newer version on Prod Box'
+  )
 
   const input = search()
   expect(input.getAttribute('placeholder')).toBe('Search models…')
@@ -222,4 +234,41 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   expect(screen.queryByRole('option', { name: /GPT-6\.2-Sol/ })).toBeNull()
   await act(async () => fireEvent.change(input, { target: { value: 'Opus' } }))
   expect(screen.getByRole('option', { name: /Opus 5\.5/ })).toBeTruthy()
+})
+
+it('commits on rail click for switcher variant without browseOnTab, and only browses when browseOnTab is set', async () => {
+  const onPick = vi.fn()
+  renderDropdown({ variant: 'switcher', onPick })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onPick).toHaveBeenCalledWith('codex')
+
+  cleanup()
+  const onBrowsePick = vi.fn()
+  renderDropdown({
+    variant: 'switcher',
+    browseOnTab: true,
+    entries: [...ENTRIES, entry('opencode', 'OpenCode', { surfaces: [] })],
+    onPick: onBrowsePick
+  })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'OpenCode' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  const uninstalledFooter = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(uninstalledFooter?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-disabled')).toBe('true')
+
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  const footer = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(footer?.childElementCount).toBeGreaterThan(0)
+  expect(screen.getByRole('slider', { name: 'Effort' })).toBeTruthy()
+
+  await act(async () => fireEvent.change(search(), { target: { value: 'Codex' } }))
+  await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  expect(search().value).toBe('')
 })

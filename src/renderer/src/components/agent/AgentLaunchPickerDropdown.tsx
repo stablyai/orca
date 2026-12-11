@@ -58,6 +58,8 @@ type AgentLaunchPickerDropdownProps = {
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
+  /** Rail tabs and search agent rows only browse; picking a model commits. */
+  browseOnTab?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -175,7 +177,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       }
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && next !== agent) {
+      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
         props.onPick(next)
       }
     },
@@ -280,6 +282,8 @@ function AgentLaunchPickerPane(
   const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
+  const current = agent === entry.agent
+  const browsing = Boolean(props.browseOnTab) && !current
   const setup = useAgentPickerSetup({
     entry,
     // Without a form source, the form's own value is what a kept setup must still derive from.
@@ -288,20 +292,17 @@ function AgentLaunchPickerPane(
     surface: selected?.surface ?? source?.surface ?? props.searchPick?.surface,
     draftScope: props.draftScope,
     mode: 'select',
-    open: true
+    open: true,
+    discardOnUnmount: browsing
   })
-  const current = agent === entry.agent
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
   /** Takes the pane's setup into the form; `surface` when the user named where it opens. */
   const commit = (close: boolean, surface?: AgentPickerSurface) => {
     const draft = setup.getDraft()
-    if (!draft) {
-      return
-    }
-    const accepted = acceptAgentPickerArguments(entry, draft)
-    const picked = surface ? { ...accepted, surface } : accepted
-    if (!setup.accept(picked, !close)) {
+    const accepted = draft && acceptAgentPickerArguments(entry, draft)
+    const picked = accepted && (surface ? { ...accepted, surface } : accepted)
+    if (!picked || !setup.accept(picked, !close)) {
       return
     }
     onPick(entry.agent, picked, entry, surface, permissionPicked.current)
@@ -342,6 +343,9 @@ function AgentLaunchPickerPane(
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
+    if (props.browseOnTab) {
+      return onShowAgent(picked.agent)
+    }
     const held = value?.agent === picked.agent ? value : undefined
     if (held) {
       onPick(picked.agent, held, picked)
@@ -372,7 +376,7 @@ function AgentLaunchPickerPane(
     : undefined
   return (
     <AgentLaunchSetupPanel
-      entry={entry}
+      {...{ entry, browseOnTab: props.browseOnTab, browsing }}
       mode="select"
       draft={setup.draft}
       getDraft={setup.getDraft}
