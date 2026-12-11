@@ -44,7 +44,12 @@ export function DoubaoSpeechSettings({
           setCredentialStatusLoaded(true)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        // A failed status read must not wedge the row: let Set up open the dialog anyway.
+        if (!cancelled) {
+          setCredentialStatusLoaded(true)
+        }
+      })
     return () => {
       cancelled = true
     }
