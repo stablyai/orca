@@ -19,7 +19,7 @@ export function structuredAgentSessionModePickDraft(
   if (!inserted.insertedToken) {
     return null
   }
-  const tokenStart = inserted.caret - item.token.length - 1
+  const tokenStart = inserted.caret - inserted.insertedToken.length - 1
   return {
     draft: inserted.draft.slice(0, tokenStart) + inserted.draft.slice(inserted.caret),
     caret: tokenStart

@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Package, RotateCcw } from 'lucide-react'
+import { ChevronRight, RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -14,20 +14,18 @@ import { PickerGroupHeading } from '../../NativeChatPickerGroupHeading'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { localizeSkillUnavailableReason } from '../../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import type { NativeChatMentionFiles } from './use-native-chat-mention-files'
 import { nativeChatMentionValue } from '../native-chat-composer-types'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   getPickerAnnotation,
-  scopeLabel,
   PickerListbox,
   PickerOptionButton,
   PickerStatus
 } from './NativeChatPickerParts'
 import { NativeChatMentionChatList } from './NativeChatMentionChatList'
 import { cn } from '@/lib/class-names'
-import { localizeSlashCommandDescription } from './native-chat-slash-command-descriptions'
+import { NativeChatPickerOption as PickerOption } from './NativeChatPickerOption'
 import { nativeChatPickerEmptyText } from './native-chat-picker-empty-text'
 
 export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
@@ -49,6 +47,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
   const commands = autocomplete.items.filter(
     (item): item is Extract<NativeChatPickerItem, { kind: 'command' }> => item.kind === 'command'
   )
+  const prompts = autocomplete.items.filter((item) => item.kind === 'prompt')
   const skills = autocomplete.items.filter(
     (item): item is Extract<NativeChatPickerItem, { kind: 'skill' }> => item.kind === 'skill'
   )
@@ -61,8 +60,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
     autocomplete.skillStatus === 'loading' || autocomplete.skillStatus === 'error'
   const showCommandsHeading = autocomplete.grouped && commands.length > 0
   const showSkillsHeading = autocomplete.grouped && (skills.length > 0 || hasSkillStatus)
-  const noMatches =
-    autocomplete.skillStatus === 'ready' && commands.length === 0 && skills.length === 0
+  const noMatches = autocomplete.skillStatus === 'ready' && autocomplete.items.length === 0
   const checkingSkills = noMatches && autocomplete.skillsChecking && autocomplete.skillsEnabled
   const emptyText = noMatches ? nativeChatPickerEmptyText(autocomplete, t, checkingSkills) : null
   const collision = commands.find((item) => item.skillCollision)
@@ -76,24 +74,23 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
         )
       : t('components.native-chat.composer.skillsLoadFailed', "Couldn't load skills")
 
-  let optionIndex = 0
+  const option = (item: NativeChatPickerItem, index: number) => (
+    <PickerOption
+      key={item.id}
+      item={item}
+      index={index}
+      activeIndex={activeIndex}
+      listboxId={listboxId}
+      activeItemRef={activeItemRef}
+      onChoose={onChoose}
+    />
+  )
   return (
     <PickerListbox id={listboxId}>
       {showCommandsHeading ? <PickerGroupHeading kind="commands" /> : null}
-      {commands.map((item) => {
-        const index = optionIndex++
-        return (
-          <PickerOption
-            key={item.id}
-            item={item}
-            index={index}
-            activeIndex={activeIndex}
-            listboxId={listboxId}
-            activeItemRef={activeItemRef}
-            onChoose={onChoose}
-          />
-        )
-      })}
+      {commands.map(option)}
+      {prompts.length > 0 ? <PickerGroupHeading kind="prompts" /> : null}
+      {prompts.map((item, index) => option(item, commands.length + index))}
       {showSkillsHeading ? <PickerGroupHeading kind="skills" /> : null}
       {autocomplete.skillStatus === 'loading' ? (
         <PickerStatus busy>
@@ -116,20 +113,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
           ) : null}
         </PickerStatus>
       ) : null}
-      {skills.map((item) => {
-        const index = optionIndex++
-        return (
-          <PickerOption
-            key={item.id}
-            item={item}
-            index={index}
-            activeIndex={activeIndex}
-            listboxId={listboxId}
-            activeItemRef={activeItemRef}
-            onChoose={onChoose}
-          />
-        )
-      })}
+      {skills.map((item, index) => option(item, commands.length + prompts.length + index))}
       {noMatches ? <PickerStatus busy={checkingSkills}>{emptyText}</PickerStatus> : null}
       <div aria-live="polite" className="sr-only">
         {autocomplete.skillStatus === 'loading'
@@ -154,69 +138,6 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
     </PickerListbox>
   )
 })
-
-function PickerOption({
-  item,
-  index,
-  activeIndex,
-  listboxId,
-  activeItemRef,
-  onChoose
-}: {
-  item: NativeChatPickerItem
-  index: number
-  activeIndex: number
-  listboxId: string
-  activeItemRef: React.MutableRefObject<HTMLButtonElement | null>
-  onChoose: (item: NativeChatPickerItem) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const annotation = getPickerAnnotation(item, t)
-  const description =
-    item.kind === 'command'
-      ? localizeSlashCommandDescription(item.name, item.description)
-      : item.unavailableReason
-        ? localizeSkillUnavailableReason(item.unavailableReason, t)
-        : item.description
-  const unavailable = item.kind === 'skill' && Boolean(item.unavailableReason)
-  return (
-    <PickerOptionButton
-      id={`${listboxId}-option-${index}`}
-      selected={index === activeIndex}
-      activeItemRef={activeItemRef}
-      onChoose={() => onChoose(item)}
-      unavailable={unavailable}
-      className={unavailable ? 'opacity-50' : undefined}
-    >
-      {item.kind === 'skill' ? (
-        <Package className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      ) : null}
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="min-w-0 truncate font-mono text-chat-code font-medium">
-            {item.token}
-          </span>
-          {item.argumentHint ? (
-            <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
-              {item.argumentHint}
-            </span>
-          ) : null}
-        </span>
-        {description ? (
-          <span className="block truncate text-xs text-muted-foreground">{description}</span>
-        ) : null}
-        {annotation ? (
-          <span className="block break-all text-xs text-muted-foreground">{annotation}</span>
-        ) : null}
-      </span>
-      {item.kind === 'skill' ? (
-        <span className="shrink-0 pt-0.5 text-2xs text-muted-foreground">
-          {scopeLabel(item.sources[0]?.sourceKind, t)}
-        </span>
-      ) : null}
-    </PickerOptionButton>
-  )
-}
 
 export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   mention,
