@@ -7,17 +7,24 @@ import { buildConnectConfig } from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import {
   isAgentFallbackError,
+  isAuthError,
+  isGssapiOnlyPermissionDenied,
   isGssapiSystemSshFallbackCandidate,
   isPassphraseError,
   isSsh2AlgorithmNegotiationError,
-  isSystemSshFallbackError
+  isSystemSshFallbackError,
+  isTransientReconnectError,
+  tagGssapiAuthError
 } from '../connection/reconnect/ssh-reconnect-error-classification'
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   didDeferKeyboardInteractive,
   didOfferKeyboardInteractive,
-  getPassphrasePrivateKeyPath
+  getAdvertisedAuthMethods,
+  getPassphrasePrivateKeyPath,
+  serverAdvertisesAuthMethod,
+  serverAdvertisesOnlyGssapi
 } from './ssh-private-key-authentication'
 
 type EffectiveProxy = ReturnType<typeof resolveEffectiveProxy>
@@ -28,6 +35,15 @@ type FailedSsh2Attempt = {
   resolved: SshResolvedConfig | null
   effectiveProxy: EffectiveProxy
   skippedIdentityFiles?: SkippedIdentityFiles
+  proactiveGssapiAttempted?: boolean
+  proactiveGssapiError?: Error | null
+}
+
+function effectiveAdvertisedConfig(
+  retryConfig: ConnectConfig,
+  initialConfig: ConnectConfig
+): ConnectConfig {
+  return getAdvertisedAuthMethods(retryConfig) !== undefined ? retryConfig : initialConfig
 }
 
 /** What the fallback ladder reads from and drives on its connection attempt; getters read live state. */
@@ -132,7 +148,12 @@ export async function recoverFailedSsh2Attempt(
   let credentialRetryConfig = config
 
   // ssh2 parses encrypted keys before agent auth; try agent first, then direct key fallback.
-  if (isAgentFallbackError(authError) && config.agent && !config.privateKey) {
+  if (
+    isAgentFallbackError(authError) &&
+    config.agent &&
+    !config.privateKey &&
+    serverAdvertisesAuthMethod(config, 'publickey')
+  ) {
     const keyConfig = buildConnectConfig(host.target, resolved, {
       includeAgent: false,
       includePrivateKey: true,
@@ -166,11 +187,16 @@ export async function recoverFailedSsh2Attempt(
         }
         authError = keyErr
         const passphraseKeyPath = getPassphrasePrivateKeyPath(keyConfig)
+        const keyEffectiveConfig = effectiveAdvertisedConfig(keyConfig, config)
         // Try Kerberos before encrypted-key prompts; prompt only if the reactive probe fails.
         if (
           (isPassphraseError(authError) || passphraseKeyPath) &&
+          (isPassphraseError(authError) ||
+            serverAdvertisesAuthMethod(keyEffectiveConfig, 'publickey')) &&
           !host.cachedPassphrase() &&
-          !isGssapiSystemSshFallbackCandidate(authError, host.target, resolved)
+          !isGssapiSystemSshFallbackCandidate(authError, host.target, resolved, {
+            alreadyTriedProactiveGssapi: attempt.proactiveGssapiAttempted
+          })
         ) {
           passphrasePromptHandled = true
           if (
@@ -214,19 +240,52 @@ export async function recoverFailedSsh2Attempt(
     }
   }
 
+  const effectiveConfig = effectiveAdvertisedConfig(credentialRetryConfig, config)
+  const gssapiOnlyServer =
+    serverAdvertisesOnlyGssapi(config) || serverAdvertisesOnlyGssapi(credentialRetryConfig)
+
   // Try Kerberos system SSH before interactive credential fallback.
-  if (isGssapiSystemSshFallbackCandidate(authError, host.target, resolved)) {
+  let reactiveProbeErr: Error | null = null
+  const shouldRetryTransientProactiveGssapi =
+    gssapiOnlyServer &&
+    attempt.proactiveGssapiError != null &&
+    isTransientReconnectError(attempt.proactiveGssapiError)
+  if (
+    isGssapiSystemSshFallbackCandidate(authError, host.target, resolved, {
+      alreadyTriedProactiveGssapi: attempt.proactiveGssapiAttempted
+    }) ||
+    shouldRetryTransientProactiveGssapi
+  ) {
     host.killProxyIfCurrent()
     try {
       await host.probeSystemSsh(resolved, true)
       return
-    } catch {
+    } catch (probeErr) {
+      reactiveProbeErr = probeErr instanceof Error ? probeErr : new Error(String(probeErr))
       host.resetSystemTransportIfCurrent()
     }
     // Publish cancellation, not stale auth failure, when another attempt supersedes the probe.
     if (!host.isCurrentAttempt()) {
       throw createCancelledConnectAttemptError()
     }
+  }
+
+  if (gssapiOnlyServer || isGssapiOnlyPermissionDenied(reactiveProbeErr)) {
+    host.killProxyIfCurrent()
+    const gssapiError = reactiveProbeErr ?? attempt.proactiveGssapiError
+    if (gssapiError) {
+      if (isTransientReconnectError(gssapiError)) {
+        throw gssapiError
+      }
+      throw isAuthError(gssapiError) ? tagGssapiAuthError(gssapiError) : gssapiError
+    }
+    const advertised = getAdvertisedAuthMethods(effectiveConfig) ?? []
+    const suffix = advertised.length > 0 ? ` (${advertised.join(', ')})` : ''
+    throw tagGssapiAuthError(
+      new Error(
+        `Kerberos (GSSAPI) authentication failed for ${config.host || host.target.label}${suffix}`
+      )
+    )
   }
 
   if (!host.hasCredentialPrompter()) {
@@ -238,6 +297,7 @@ export async function recoverFailedSsh2Attempt(
   const passphraseKeyPath = getPassphrasePrivateKeyPath(credentialRetryConfig)
   if (
     (isPassphraseError(authError) || passphraseKeyPath) &&
+    (isPassphraseError(authError) || serverAdvertisesAuthMethod(effectiveConfig, 'publickey')) &&
     !host.cachedPassphrase() &&
     !passphrasePromptHandled
   ) {
@@ -254,7 +314,11 @@ export async function recoverFailedSsh2Attempt(
     }
   }
   // Agent failures can fall back to password only on the selected no-agent config.
-  if (isAgentFallbackError(authError) && !host.cachedPassword()) {
+  if (
+    isAgentFallbackError(authError) &&
+    !host.cachedPassword() &&
+    serverAdvertisesAuthMethod(effectiveConfig, 'password')
+  ) {
     const val = await host.requestCredential('password', config.host || host.target.label)
     if (val) {
       host.setCachedPassword(val)

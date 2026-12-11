@@ -38,8 +38,10 @@ import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS, sleep } from './ssh-con
 import {
   isTransientError,
   isAuthError,
+  isGssapiOnlyPermissionDenied,
   isPassphraseError,
-  isDefiniteSystemSshHostFailure
+  isDefiniteSystemSshHostFailure,
+  tagGssapiAuthError
 } from './reconnect/ssh-reconnect-error-classification'
 import { buildConnectConfig } from './ssh-connect-config'
 import {
@@ -456,12 +458,15 @@ export class SshConnection {
       await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
       return
     }
+    let proactiveGssapiAttempted = false
+    let proactiveGssapiError: Error | null = null
     // ssh2 lacks GSSAPI; config-backed Kerberos hosts try OpenSSH SSO before credential fallback.
     if (
       isOpenSshConfigBackedTarget(this.target) && resolved
         ? resolved.gssapiAuthentication === true
         : this.target.gssapiAuthentication === true
     ) {
+      proactiveGssapiAttempted = true
       try {
         await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved, true)
         return
@@ -469,6 +474,11 @@ export class SshConnection {
         if (!this.isCurrentConnectAttempt(connectGeneration)) {
           throw probeErr
         }
+        if (probeErr instanceof Error && isGssapiOnlyPermissionDenied(probeErr)) {
+          this.resetSystemTransport()
+          throw tagGssapiAuthError(probeErr)
+        }
+        proactiveGssapiError = probeErr instanceof Error ? probeErr : new Error(String(probeErr))
       }
     }
     // Clear failed system transport after synchronous spawn throws so exec/SFTP cannot keep routing through it.
@@ -497,7 +507,14 @@ export class SshConnection {
     } catch (err) {
       await recoverFailedSsh2Attempt(
         err,
-        { config, resolved, effectiveProxy, skippedIdentityFiles },
+        {
+          config,
+          resolved,
+          effectiveProxy,
+          skippedIdentityFiles,
+          proactiveGssapiAttempted,
+          proactiveGssapiError
+        },
         this.credentialFallbackHost(connectGeneration)
       ).catch((finalErr: unknown) => {
         throw withSkippedIdentityFileDetail(finalErr, skippedIdentityFiles)
