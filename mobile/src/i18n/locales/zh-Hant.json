@@ -2078,8 +2078,8 @@
         "sentAsGoal": "作為目標傳送"
       },
       "connectorAsker": {
-        "directMessage": "{{source}} DM",
-        "groupMessage": "{{source}} 群組 DM",
+        "directMessage": "{{source}} 私訊",
+        "groupMessage": "{{source}} 群組私訊",
         "you": "你",
         "someone": "某人",
         "anApp": "某個應用程式",
