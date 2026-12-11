@@ -64,14 +64,18 @@ export const room: BotGroup = {
   replyMode: { kind: 'mentions' }
 }
 
-export async function setup(overrides: Partial<BotGroup> = {}, remotePorts?: object) {
+export async function setup(
+  overrides: Partial<BotGroup> = {},
+  remotePorts?: object,
+  writerName = 'Writer'
+) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-group-routing-'))
   const path = join(dir, 'groups.db')
   const paused = new Set<string>()
   const bots = () =>
     MEMBERS.map(({ id, name }) => ({
       id,
-      name,
+      name: id === 'writer' ? writerName : name,
       avatar: null,
       agent: 'codex',
       hostId: 'local',

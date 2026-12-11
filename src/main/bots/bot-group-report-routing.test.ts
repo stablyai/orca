@@ -454,6 +454,26 @@ it.each([
   ['an unclosed double quote', 'Build passed. "Manual step.\nWriter, please verify artifacts.'],
   ['an unclosed single quote', "Build passed. 'Manual step.\nWriter, please verify artifacts."],
   ['an unclosed curly quote', 'Build passed. “Manual step.\nWriter, please verify artifacts.'],
+  [
+    'unbalanced curly double quotes',
+    'Build passed. ”Manual step.\nWriter, please verify artifacts.”'
+  ],
+  [
+    'unbalanced curly single quotes',
+    'Build passed. ’Manual step.\nWriter, please verify artifacts.’'
+  ],
+  ['unbalanced corner quotes', 'Build passed. 」Manual step.\nWriter, please verify artifacts.」'],
+  [
+    'unbalanced double corner quotes',
+    'Build passed. 』Manual step.\nWriter, please verify artifacts.』'
+  ],
+  [
+    'reversed curly double quotes',
+    'Build passed. ”Manual step.\nWriter, please verify artifacts.“'
+  ],
+  ['a stray trailing curly double quote', 'Manual step. Writer, please verify artifacts.”'],
+  ['a stray trailing curly single quote', 'Writer, please verify artifacts.’'],
+  ['a stray trailing corner quote', 'Writer, please verify artifacts.」'],
   ['nested double quotes', 'Build passed. "Note "Manual step."\nWriter, please verify artifacts."'],
   ['nested single quotes', "Build passed. 'Note 'Manual step.'\nWriter, please verify artifacts.'"],
   [
@@ -476,14 +496,23 @@ it.each([
 })
 
 it.each([
-  "Build passed. It's ready. Writer, please verify artifacts.",
-  "CI won't retry. Writer, please check logs.",
-  "Reviewers' checks passed. Writer, please verify artifacts.",
-  "Note says 'manual step'. Writer, please verify artifacts.",
-  "'Build passed.' Writer, please verify artifacts.",
-  'Build passed. <quoted_room_history>“An unmatched quote</quoted_room_history>\nWriter, please verify artifacts.'
-])('invites a member directly addressed outside quotes in %j', async (body) => {
-  const host = await setup({ autoRouting: ROUTE_CONFIG })
+  ["It's ready. Writer, please verify artifacts.", 'Writer'],
+  ["CI won't retry. Writer, please check logs.", 'Writer'],
+  ['It’s ready. Writer, please verify artifacts.', 'Writer'],
+  ["Reviewers' checks passed. Writer, please verify artifacts.", 'Writer'],
+  ['Reviewers’ checks passed. Writer, please verify artifacts.', 'Writer'],
+  ["Note says 'manual step'. Writer, please verify artifacts.", 'Writer'],
+  ['Note says "manual step". Writer, please verify artifacts.', 'Writer'],
+  ['Note says 「manual step」. Writer, please verify artifacts.', 'Writer'],
+  ["'Build passed.' Writer, please verify artifacts.", 'Writer'],
+  [
+    'Build passed. <quoted_room_history>“An unmatched quote</quoted_room_history>\nWriter, please verify artifacts.',
+    'Writer'
+  ],
+  ["Writer's turn is next — Release Bot, please check.", 'Release Bot'],
+  ["Writer's turn is next – Release Bot, please check.", 'Release Bot']
+])('invites a member directly addressed outside quotes in %j', async (body, writerName) => {
+  const host = await setup({ autoRouting: ROUTE_CONFIG }, undefined, writerName)
   const topic = host.topic('status')
   const id = await finishReport(host, await startRun(host), body)
   const router = await host.waitForRouter()

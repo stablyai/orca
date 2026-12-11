@@ -30,14 +30,22 @@ const QUOTE_CLOSERS = new Map([
   ['「', '」'],
   ['『', '』']
 ])
+const QUOTE_ENDS = new Set(QUOTE_CLOSERS.values())
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u
 
 function blankReportQuotes(text: string): string {
   const characters = [...text]
   for (let start = 0; start < characters.length; start++) {
     const opener = characters[start]
+    if ((opener === "'" || opener === '’') && WORD_CHARACTER.test(characters[start - 1] ?? '')) {
+      continue
+    }
     const closer = QUOTE_CLOSERS.get(opener)
-    if (!closer || (opener === "'" && WORD_CHARACTER.test(characters[start - 1] ?? ''))) {
+    if (!closer) {
+      // Without an opening delimiter the excerpt could include earlier text.
+      if (QUOTE_ENDS.has(opener)) {
+        return ''
+      }
       continue
     }
     const end = reportQuoteEnd(characters, start, opener, closer)
@@ -85,9 +93,10 @@ function explicitlyAsked(text: string, name: string): boolean {
   const imperative =
     '(?:check|confirm|fix|inspect|investigate|reproduce|rerun|review|test|verify)\\b'
   const addressedRequest = `(?:[,，:：]?\\s*${request}|[,，:：]\\s*(?:${imperative}|[^.!?\\n]*[?？]))`
+  const clauseStart = '(?:^|[.!?;。！？；—–\\n])'
   return new RegExp(
-    `(?:^|[.!?;。！？；\\n])\\s*${address}\\s*${addressedRequest}|` +
-      `(?:^|[.!?;。！？；\\n])\\s*(?:please|can|could|would|will)\\s+${address}(?:\\s|[,，:：])`,
+    `${clauseStart}\\s*${address}\\s*${addressedRequest}|` +
+      `${clauseStart}\\s*(?:please|can|could|would|will)\\s+${address}(?:\\s|[,，:：])`,
     'iu'
   ).test(text)
 }
