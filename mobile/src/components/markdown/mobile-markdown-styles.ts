@@ -206,8 +206,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: colors.borderSubtle,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    // Widened so the chat ramp can pad its cells more and still share this sheet's type.
+    paddingHorizontal: spacing.sm as number,
+    paddingVertical: spacing.xs as number,
     fontSize: 12,
     lineHeight: 17,
     color: colors.textPrimary,

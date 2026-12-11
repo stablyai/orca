@@ -6,9 +6,9 @@ import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobi
 
 /** The collapsible box every live-work strip above the composer shares. */
 export const trayStripStylesSheet = themedStyleSheet((colors) => ({
-  // On the edges of the surface below: the composer's 12pt, or a prompt card's 8pt in its place.
+  // On the edges of the surface below: the composer's 16pt, or a prompt card's 8pt in its place.
   list: {
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.lg,
     marginVertical: spacing.xs
   },
   listAbovePrompt: {
