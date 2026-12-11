@@ -873,6 +873,7 @@
     "browser.profileDelete",
     "browser.profileDetectBrowsers",
     "browser.profileImportFromBrowser",
+    "browser.profileImportSitesFromBrowser",
     "browser.profileList",
     "browser.screencast.reclaimForDesktop",
     "computer.capabilities",

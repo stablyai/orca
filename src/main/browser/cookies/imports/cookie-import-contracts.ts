@@ -20,4 +20,6 @@ export type CookieImportOptions = {
   signal?: AbortSignal
   /** Set false when the caller saves session cookies itself after checking route continuity. */
   saveSessionCookies?: boolean
+  /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
+  sites?: readonly string[]
 }

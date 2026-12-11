@@ -1,3 +1,5 @@
+import { translate } from '@/i18n/i18n'
+import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -18,19 +20,55 @@ import {
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { clearPairedServerProfileCookies } from './browser-paired-server-cookie-clear'
 
+/** Chosen sites use their own method, so a server too old to scope refuses instead of importing all. */
+async function importOnServer(
+  environmentId: string,
+  params: Record<string, unknown>,
+  sites: readonly string[] | undefined,
+  pairingRevision: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
+): Promise<BrowserProfileImportFromBrowserResult> {
+  try {
+    return await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
+      { kind: 'environment', environmentId },
+      sites ? 'browser.profileImportSitesFromBrowser' : 'browser.profileImportFromBrowser',
+      sites ? { ...params, sites: [...sites] } : params,
+      { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
+    )
+  } catch (error) {
+    if (sites && hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      return {
+        ok: false,
+        reason: translate(
+          'browser.cookieImport.errors.serverCantImportSites',
+          'Update Orca on this server to import chosen sites.'
+        )
+      }
+    }
+    throw error
+  }
+}
+
 export function createBrowserCookieImportActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
 ): Pick<BrowserSlice, 'importCookiesFromBrowser' | 'clearBrowserProfileCookies'> {
   return {
-    importCookiesFromBrowser: async (profileId, browserFamily, browserProfile?, pageRoute?) => {
+    importCookiesFromBrowser: async (
+      profileId,
+      browserFamily,
+      browserProfile?,
+      pageRoute?,
+      sites?
+    ) => {
+      const siteScope = sites ? { sites: [...sites] } : {}
       if (pageRoute?.kind === 'ssh') {
         return importSshPageCookies(get, pageRoute, () =>
           window.api.browser.sessionImportFromBrowser({
             profileId,
             browserFamily,
             browserProfile,
-            sshTargetId: pageRoute.sshTargetId
+            sshTargetId: pageRoute.sshTargetId,
+            ...siteScope
           })
         )
       }
@@ -62,17 +100,18 @@ export function createBrowserCookieImportActions(
               pageRoute
             ),
             browserFamily,
-            browserProfile
+            browserProfile,
+            ...siteScope
           })
           ranOnClient = clientHostResult != null
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
           const result: BrowserProfileImportFromBrowserResult =
             clientHostResult ??
-            (await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
-              { kind: 'environment', environmentId: runtimeEnvironmentId },
-              'browser.profileImportFromBrowser',
+            (await importOnServer(
+              runtimeEnvironmentId,
               { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
-              { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
+              siteScope.sites,
+              pairingRevision
             ))
           if (result.ok) {
             set((state) =>
@@ -135,7 +174,8 @@ export function createBrowserCookieImportActions(
             profileId,
             browserFamily,
             browserProfile,
-            ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {})
+            ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {}),
+            ...siteScope
           }
         )
         if (result.ok) {

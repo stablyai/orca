@@ -26052,7 +26052,9 @@
         "serverRepaired": "Este servidor se volvió a emparejar durante la importación. Inténtalo de nuevo.",
         "macFullDiskAccess": "macOS denegó el acceso a las cookies de {{browser}}. Concede a Orca acceso total al disco en Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco y reinicia Orca.",
         "sshHostDisconnected": "Esta página ya no está conectada a través de su host SSH. Vuelve a conectarte e inténtalo de nuevo.",
-        "pageChanged": "Esta página se cerró o cambió de perfil durante la importación. Inténtalo de nuevo."
+        "pageChanged": "Esta página se cerró o cambió de perfil durante la importación. Inténtalo de nuevo.",
+        "noCookiesForSites": "No se encontraron cookies para {{sites}}.",
+        "serverCantImportSites": "Actualiza Orca en este servidor para importar los sitios elegidos."
       },
       "notice": {
         "failed": "No se pudieron importar las cookies: {{reason}}",
