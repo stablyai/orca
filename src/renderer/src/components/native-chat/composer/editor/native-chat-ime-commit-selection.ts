@@ -8,36 +8,44 @@ export const NativeChatImeCommitSelection = Extension.create({
   addProseMirrorPlugins() {
     // True only between an IME's Enter keydown and the commit that same key press makes.
     let enterCommits = false
+    // The text that Enter committed, until the next key press: the Enter the IME passes on.
+    let enterCommittedText: string | null = null
     const reset = (): boolean => {
       enterCommits = false
+      enterCommittedText = null
       return false
     }
     return [
       new Plugin({
         props: {
+          // Runs after ProseMirror reads the DOM for this key, so this is the selection the Enter would replace.
+          handleKeyDown: (view, event) => {
+            const committedText = enterCommittedText
+            enterCommittedText = null
+            const { doc, selection } = view.state
+            if (
+              event.key === 'Enter' &&
+              committedText &&
+              !selection.empty &&
+              doc.textBetween(selection.from, selection.to) === committedText
+            ) {
+              view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, selection.to)))
+            }
+            return false
+          },
           handleDOMEvents: {
             keydown: (_view, event) => {
+              if (event.key !== 'Enter') {
+                enterCommittedText = null
+              }
               enterCommits = event.key === 'Enter' && isImeOwnedKeyboardEvent(event)
               return false
             },
             pointerdown: reset,
             blur: reset,
-            compositionend: (view, event) => {
-              if (!enterCommits) {
-                return false
-              }
+            compositionend: (_view, event) => {
+              enterCommittedText = enterCommits ? event.data : null
               enterCommits = false
-              // After ProseMirror ends the composition, before the passed-on Enter's own keydown task.
-              queueMicrotask(() => {
-                const { doc, selection } = view.state
-                if (
-                  !view.isDestroyed &&
-                  !selection.empty &&
-                  doc.textBetween(selection.from, selection.to) === event.data
-                ) {
-                  view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, selection.to)))
-                }
-              })
               return false
             }
           }
