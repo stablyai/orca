@@ -149,10 +149,8 @@ export function BotGroupMessageList({
         return
       }
       const scrollTop = element.scrollTop
-      const items = latestVirtualizerRef.current.getVirtualItems()
-      const currentMessages = latestMessagesRef.current
-      const anchor = items.find((entry) => entry.end > scrollTop)
-      const message = anchor ? currentMessages[anchor.index] : undefined
+      const anchor = latestVirtualizerRef.current.getVirtualItemForOffset(scrollTop)
+      const message = anchor ? latestMessagesRef.current[anchor.index] : undefined
       latestAnchorRef.current =
         anchor && message
           ? {
@@ -168,14 +166,15 @@ export function BotGroupMessageList({
     }
   }, [isVisible, readerAtEnd, scrollRef])
 
-  // Restore in useEffect (after ancestor scrollRef is attached) using getOffsetForIndex so there is
-  // no in-flight scrollToIndex reconciliation fighting the row offset.
+  // Restore only once the virtualizer itself has attached its scrollElement (after commit 2's
+  // layout effect); before attachment getOffsetForIndex returns [0, 'start'].
+  const attachedScrollElement = virtualizer.scrollElement
   useEffect(() => {
     if (restoredAnchorRef.current || !isVisible || messages.length === 0) {
       return
     }
     const element = scrollRef.current
-    if (!element) {
+    if (!attachedScrollElement || !element) {
       return
     }
     restoredAnchorRef.current = true
@@ -197,11 +196,13 @@ export function BotGroupMessageList({
     programmaticScrollMarks.mark(element.scrollTop)
     latestAnchorRef.current = saved
   }, [
+    attachedScrollElement,
     isVisible,
     leaveEnd,
     messages,
     programmaticScrollMarks,
     readingAnchorMemory.saved,
+    scrollMargin,
     scrollRef,
     virtualizer
   ])
