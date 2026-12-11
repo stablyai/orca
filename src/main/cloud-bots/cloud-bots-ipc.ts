@@ -14,7 +14,11 @@ import { z } from 'zod'
 import { RunId, WorkspaceId } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
 import { getCloudWorkspacesService } from '../ipc/cloud-workspaces'
 import { createCloudBotsClient, isCloudBotsOp, type CloudBotsClient } from './cloud-bots-client'
-import { createBotWorkspaceOpener, recoveryGrantOf } from './bot-workspace-open'
+import {
+  createBotWorkspaceOpener,
+  recoveryGrantOf,
+  type BotWorkspaceTarget
+} from './bot-workspace-open'
 import { createBotWorkspaceSessions, setBotWorkspaceSessions } from './bot-workspace-sessions'
 import { createBotWorkspaceStore } from './bot-workspace-store'
 import {
@@ -24,7 +28,22 @@ import {
   desktopBotsTokenMint
 } from './cloud-bots-token-mint'
 
-const BotWorkspaceTargetArgs = z.object({ runId: RunId, workspaceId: WorkspaceId })
+const BotWorkspaceTargetArgs = z.object({
+  runId: RunId,
+  workspaceId: WorkspaceId,
+  /** A kept old disk (`open_saved_work`); absent for the takeover's current workspace. */
+  sandboxId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,100}$/)
+    .optional()
+})
+
+/** The access request for a target: a kept old disk names its sandbox. */
+export const accessBody = (target: BotWorkspaceTarget, action: 'wake' | 'grant' | 'lease') => ({
+  v: 1 as const,
+  action,
+  ...(target.sandboxId ? { sandboxId: target.sandboxId } : {})
+})
 
 const INVALID: CloudBotsResult<never> = {
   ok: false,
@@ -149,8 +168,9 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
     ? createBotWorkspaceOpener({
         access: async (target, action) => {
           const result = await client.call('workspaceAccess', {
-            ...target,
-            body: { v: 1, action }
+            runId: target.runId,
+            workspaceId: target.workspaceId,
+            body: accessBody(target, action)
           })
           return result.ok
             ? {
@@ -167,7 +187,11 @@ export function registerCloudBotsHandlers(userDataPath: string): void {
       ? createBotWorkspaceSessions({
           checkAccess: (target) =>
             client
-              .call('workspaceAccess', { ...target, body: { v: 1, action: 'wake' } })
+              .call('workspaceAccess', {
+                runId: target.runId,
+                workspaceId: target.workspaceId,
+                body: accessBody(target, 'wake')
+              })
               .then((result) =>
                 !result.ok &&
                 result.error.code === 'forbidden' &&

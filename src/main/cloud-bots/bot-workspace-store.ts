@@ -10,7 +10,7 @@ import type { BotWorkspaceTarget } from './bot-workspace-open'
 const FILE = 'cloud-bot-workspaces.json'
 const SandboxId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 const Entry = z.object({
-  target: z.object({ runId: RunId, workspaceId: WorkspaceId }),
+  target: z.object({ runId: RunId, workspaceId: WorkspaceId, sandboxId: SandboxId.optional() }),
   /** "user/org": the account and team that opened it. */
   owner: z.string().min(1).max(300)
 })

@@ -5,7 +5,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
 }))
 
-const { cancelCloudBotsCall, handleCloudBotsCall } = await import('./cloud-bots-ipc')
+const { accessBody, cancelCloudBotsCall, handleCloudBotsCall } = await import('./cloud-bots-ipc')
+const { WorkspaceAccessRequest } = await import('../../shared/cloud-bots/cloud-bots-inspect-wire')
 const { createCloudBotsC1Fake } = await import('./cloud-bots-c1-fake.test-fixture')
 const { createCloudBotsClient } = await import('./cloud-bots-client')
 const { createBotsTokenCache } = await import('./cloud-bots-token-mint')
@@ -46,6 +47,17 @@ describe('cloud bots IPC', () => {
       error: { code: 'invalid_params', status: null }
     })
     expect(fake.calls).toEqual([])
+  })
+
+  it('asks for a kept old disk by its sandbox, and for a takeover without one', () => {
+    const target = {
+      runId: 'cbr_0123456789abcdef01234567',
+      workspaceId: 'cbw_0123456789abcdef01234567'
+    }
+    const saved = accessBody({ ...target, sandboxId: 'sbx_old' }, 'grant')
+    expect(saved).toEqual({ v: 1, action: 'grant', sandboxId: 'sbx_old' })
+    expect(WorkspaceAccessRequest.parse(saved)).toEqual(saved)
+    expect(accessBody(target, 'wake')).toEqual({ v: 1, action: 'wake' })
   })
 
   it('never hands a workspace access assertion to the renderer', async () => {

@@ -7,7 +7,7 @@ const TARGET = {
 }
 
 const OWNER = 'user_1/org_a'
-type Entry = { target: typeof TARGET; owner: string }
+type Entry = { target: typeof TARGET & { sandboxId?: string }; owner: string }
 
 function memoryStore(saved: Record<string, Entry> = {}) {
   const entries = new Map(Object.entries(saved))
@@ -77,6 +77,20 @@ describe('bot workspace sessions on a dropped connection', () => {
     // Forgotten, on disk too: a later failure is an ordinary server's again.
     expect(sessions.noteFailure('env_bot')).toBeNull()
     expect(store.entries.size).toBe(0)
+  })
+
+  it('ends a kept old disk without forgetting the same workspace’s takeover (open_saved_work)', async () => {
+    const { sessions, checkAccess, hooks, store } = setup('ended')
+    const saved = { ...TARGET, sandboxId: 'sbx_1' }
+    // The kept old disk (bound to env_bot) and the person's current takeover of the same workspace.
+    await sessions.remember('sbx_1', saved)
+    await sessions.remember('sbx_2', TARGET)
+    sessions.noteFailure('env_bot')
+    await sessions.idle()
+    // Access is checked for the old disk itself, and only it is forgotten.
+    expect(checkAccess).toHaveBeenCalledWith(saved)
+    expect(hooks.notifyEnded).toHaveBeenCalledWith('env_bot', saved)
+    expect([...store.entries.keys()]).toEqual(['sbx_2'])
   })
 
   it('still checks access for a workspace opened before a restart', async () => {
