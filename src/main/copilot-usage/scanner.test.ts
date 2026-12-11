@@ -6,6 +6,10 @@ import SyncDatabase from '../sqlite/sync-database'
 import { writeCopilotUsageDatabase } from './copilot-usage-sqlite-fixture'
 import { COPILOT_SELECTED_COLUMNS, iterateCopilotUsageRows } from './copilot-usage-row-queries'
 import { scanCopilotUsageDatabases } from './scanner'
+import { normalizeCopilotUsagePersistedDatabases } from './persisted-database-normalization'
+import type { CopilotUsagePersistedDatabase } from './types'
+import { readUsageSourceCache, writeUsageSourceCache } from '../usage/cache/usage-source-cache-file'
+import { getUsageWorktreeFingerprint } from '../usage/worktree-attribution/usage-worktree-refs'
 
 let root: string
 
@@ -96,6 +100,38 @@ describe('scanCopilotUsageDatabases', () => {
     )
 
     expect(result.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 33 })
+  })
+
+  it('reattributes an unchanged store after its worktree is renamed', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    const copilotHome = join(root, 'copilot-home')
+    writeCopilotUsageDatabase(join(copilotHome, 'session-store.db'), [
+      { sessionId: 'session-1', cwd: worktreePath, eventId: 'evt-1', inputTokens: 10 }
+    ])
+    // Round-trips the real source cache so the worktree-change reread marker is applied.
+    const scan = async (displayName: string) => {
+      const rows = [{ worktreeId: 'wt-1', path: worktreePath, displayName }]
+      const ref = {
+        path: join(root, 'sources.json'),
+        schemaVersion: 7,
+        worktreeFingerprint: getUsageWorktreeFingerprint(new Map([['repo-1', rows]]))
+      }
+      const previous = normalizeCopilotUsagePersistedDatabases(
+        await readUsageSourceCache<CopilotUsagePersistedDatabase>(ref)
+      )
+      const result = await scanCopilotUsageDatabases(
+        rows.map((row) => ({ repoId: 'repo-1', ...row })),
+        previous,
+        undefined,
+        { COPILOT_HOME: copilotHome }
+      )
+      await writeUsageSourceCache(ref, result.processedDatabases)
+      return result.dailyAggregates.map((day) => day.projectLabel)
+    }
+
+    expect(await scan('before')).toEqual(['before'])
+    expect(await scan('after')).toEqual(['after'])
   })
 
   it('returns empty when the store is missing', async () => {
