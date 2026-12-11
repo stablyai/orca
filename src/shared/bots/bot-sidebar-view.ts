@@ -55,23 +55,29 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   }
 }
 
-/** Manual order's slots while rows are pinned: a pinned row keeps the slot it holds in the saved order and a
- *  drop orders the rest into the others, so a row unpinned later returns to its own place. */
-export function botSidebarManualSlots(
+/** A Manual drop's saved orders: each pinned row keeps the slot it holds in the saved order and the dropped
+ *  rows fill the others in turn, so a row unpinned later returns to its own place. Null when the rows being
+ *  ordered changed during the drag, so a stale drop saves nothing. */
+export function botSidebarManualDropOrders(
   savedIds: readonly string[],
-  pinnedIds: readonly string[]
-): { free: number[]; pinned: [string, number][] } {
+  pinnedIds: readonly string[],
+  dropped: readonly (string | undefined)[]
+): [string, number][] | null {
   const isPinned = new Set(pinnedIds)
-  const free: number[] = []
-  const pinned: [string, number][] = []
-  savedIds.forEach((id, slot) => {
-    if (isPinned.has(id)) {
-      pinned.push([id, slot])
-    } else {
-      free.push(slot)
+  const free = savedIds.flatMap((id, slot) => (isPinned.has(id) ? [] : [slot]))
+  const unpinned = new Set(savedIds.filter((id) => !isPinned.has(id)))
+  const orders: [string, number][] = []
+  for (let index = 0; index < Math.max(free.length, dropped.length); index++) {
+    const id = dropped[index]
+    if (id === undefined || !unpinned.delete(id) || index >= free.length) {
+      return null
     }
-  })
-  return { free, pinned }
+    orders.push([id, free[index]!])
+  }
+  return [
+    ...savedIds.flatMap((id, slot): [string, number][] => (isPinned.has(id) ? [[id, slot]] : [])),
+    ...orders
+  ]
 }
 
 /** Pinned rows first, in pin order; the rest keep the sort's order. Filters still apply to pinned rows. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   arrangeBotSidebarEntries,
-  botSidebarManualSlots,
+  botSidebarManualDropOrders,
   DEFAULT_BOT_SIDEBAR_VIEW,
   normalizeBotSidebarView,
   withPinnedBotsFirst,
@@ -127,13 +127,16 @@ describe('Bot options saved and relayed values', () => {
   it('a Manual drop while rows are pinned saves them in their own places', () => {
     // Never dragged, so nothing has a saved order yet: newest first.
     const saved = ['e', 'q', 'p', 'n', 'a']
-    const { free, pinned } = botSidebarManualSlots(saved, ['q', 'a'])
     // The unpinned rows as a drop leaves them: n dragged above e.
-    const dropped = ['n', 'e', 'p']
-    const orders = new Map([...pinned, ...dropped.map((id, index) => [id, free[index]!] as const)])
-    const reread = sortBotsBySidebarOrder(saved.map((id) => ({ id, sidebarOrder: orders.get(id) })))
+    const orders = botSidebarManualDropOrders(saved, ['q', 'a'], ['n', 'e', 'p'])
+    const byId = new Map(orders)
+    const reread = sortBotsBySidebarOrder(saved.map((id) => ({ id, sidebarOrder: byId.get(id) })))
     // Unpinned again, q and a list where they were; only n moved.
     expect(reread.map(({ id }) => id)).toEqual(['n', 'q', 'e', 'p', 'a'])
+    // A row that left or joined during the drag makes the drop stale: nothing is saved.
+    expect(botSidebarManualDropOrders(saved, ['q', 'a'], ['n', 'e'])).toBeNull()
+    expect(botSidebarManualDropOrders(saved, ['q', 'a'], ['n', undefined, 'e', 'p'])).toBeNull()
+    expect(botSidebarManualDropOrders(saved, ['q', 'a'], ['n', 'e', 'gone'])).toBeNull()
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {
