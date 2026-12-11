@@ -16,12 +16,8 @@ import type { StateWriteOptions } from '../../../persistence/loading-store/profi
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  projectSessionTabs,
-  type ProjectedSessionTabs
-} from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
+import type { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 
 export type TerminalSurfaceIndexDeps = {
   /** Main's one layout projection, which the layout stream publishes from. */
@@ -217,21 +213,4 @@ export function applyRouteChanges(
     nextRoutes.set(key, home)
   }
   return nextRoutes
-}
-
-/** Saved rows from their owning partition, without constructing main's live surface index. */
-export function savedSessionTabsOf(
-  worktreeId: string,
-  homeHostId: (key: string) => WorkspaceSessionPartitionId | null,
-  savedSession?: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState | null,
-  cacheOwner?: Parameters<typeof loadChatTabLayout>[3]
-): ProjectedSessionTabs | null {
-  const hostId = resolveHomeHost(homeHostId, worktreeId)
-  const session = hostId ? savedSession?.(hostId) : null
-  if (!hostId || !session) {
-    return null
-  }
-  const { loaded } = loadChatTabLayout(hostId, session, worktreeId, cacheOwner)
-  const ws = loaded.layout.workspaces[worktreeId]
-  return ws ? projectSessionTabs(worktreeId, ws, loaded.desktopView, loaded.facts, false) : null
 }

@@ -14,6 +14,8 @@ import {
   type ProjectedSessionTabs
 } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 import {
   projectedPartitionsByWorktree,
   projectedWorkspacesByWorktree,
@@ -44,13 +46,12 @@ import {
 import {
   buildPartitionRoutes,
   resolveHomeHost,
-  savedSessionTabsOf,
   serializeWholeSurfaces,
   startSurfaceWatchers,
   type TerminalSurfaceIndexDeps
 } from './terminal-surface-routing'
 
-export { savedSessionTabsOf, terminalHoldsPane, type BoundTerminal }
+export { terminalHoldsPane, type BoundTerminal }
 
 /** Main's terminal surfaces, in the window graph's shape so the graph's readers take them as is. */
 export type MainTerminalSurfaces = {
@@ -322,4 +323,21 @@ export class TerminalSurfaceIndex {
   private homeOf(key: string): WorkspaceSessionPartitionId | null {
     return resolveHomeHost(this.deps.homeHostId, key)
   }
+}
+
+/** Saved rows from their owning partition, without constructing main's live surface index. */
+export function savedSessionTabsOf(
+  worktreeId: string,
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null,
+  savedSession?: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState | null,
+  cacheOwner?: Parameters<typeof loadChatTabLayout>[3]
+): ProjectedSessionTabs | null {
+  const hostId = resolveHomeHost(homeHostId, worktreeId)
+  const session = hostId ? savedSession?.(hostId) : null
+  if (!hostId || !session) {
+    return null
+  }
+  const { loaded } = loadChatTabLayout(hostId, session, worktreeId, cacheOwner)
+  const ws = loaded.layout.workspaces[worktreeId]
+  return ws ? projectSessionTabs(worktreeId, ws, loaded.desktopView, loaded.facts, false) : null
 }

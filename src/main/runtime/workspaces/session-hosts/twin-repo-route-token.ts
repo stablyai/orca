@@ -1,11 +1,24 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { Worktree } from '../../../../shared/worktree/types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from '../../terminal/surface/layout-cache-oracle-gate'
-import { cachedWorktreeHostId, type CachedWorktreeHost } from './twin-repo-session-host'
+
+export type CachedWorktreeHost = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+
+export function cachedWorktreeHostId(worktree: CachedWorktreeHost): ExecutionHostId | null {
+  const runtimeOwner = worktree.runtimeOwnerEnvironmentId?.trim()
+  return runtimeOwner
+    ? toRuntimeExecutionHostId(runtimeOwner)
+    : (parseExecutionHostId(worktree.hostId)?.id ?? null)
+}
 
 const NO_TWIN_LISTINGS_ROUTE_TOKEN = 'no-twin-listings'
 const EMPTY_TWIN_REPOS: ReadonlySet<string> = new Set()

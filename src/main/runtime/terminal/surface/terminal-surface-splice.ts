@@ -225,10 +225,3 @@ export function insertWorkspaceSurfaces(
   })
   return next
 }
-
-export {
-  addedMatchingPty,
-  buildNextAssembledShares,
-  removedMatchingHeldTabOrPty,
-  shareMatchesHeldTabOrPty
-} from './terminal-surface-splice-plan'

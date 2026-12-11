@@ -10,7 +10,7 @@ import {
   addedMatchingPty,
   removedMatchingHeldTabOrPty,
   shareMatchesHeldTabOrPty
-} from './terminal-surface-splice'
+} from './terminal-surface-splice-plan'
 import type { IncrementalSurfaceState } from './terminal-surface-incremental'
 import type {
   RuntimeProjectedUpdate,

@@ -4,11 +4,8 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
-import {
-  buildNextAssembledShares,
-  shareMatchesHeldTabOrPty,
-  type AssembledSurfaces
-} from './terminal-surface-splice'
+import type { AssembledSurfaces } from './terminal-surface-splice'
+import { buildNextAssembledShares, shareMatchesHeldTabOrPty } from './terminal-surface-splice-plan'
 import {
   applyRouteChanges,
   applyRuntimeSpillChanges,
