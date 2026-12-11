@@ -156,12 +156,11 @@ function protectionCause(
   reason: WorkspaceCleanupRuleReason
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    if (reason === 'bot-workspace') {
-      // Bot qualification already decided branch-backed commit safety and allows ignored files.
-      if (blocker === 'ignored-files' || blocker === 'unpushed-commits') {
-        continue
-      }
-    } else if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
+    // Bot qualification already decided branch-backed commit safety.
+    if (reason === 'bot-workspace' && blocker === 'unpushed-commits') {
+      continue
+    }
+    if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
       continue
     }
     if (input.blockers.includes(blocker)) {
