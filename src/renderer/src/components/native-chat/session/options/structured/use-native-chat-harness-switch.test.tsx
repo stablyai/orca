@@ -296,4 +296,9 @@ it('shows the agent a bot Home owes; picking the running agent sends it as a pic
   })
   expect(hook.result.current).toMatchObject({ selectedAgent: 'claude', owedAgent: null })
   expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude', options: {} })
+  // A pick always carries options: the host reads a bare stamp as the composer's default.
+  await act(async () => {
+    await hook.result.current?.switchTo('codex')
+  })
+  expect(hook.result.current?.targetSelection).toMatchObject({ agent: 'codex', options: {} })
 })

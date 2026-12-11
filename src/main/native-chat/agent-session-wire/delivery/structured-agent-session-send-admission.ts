@@ -114,8 +114,19 @@ export async function admitStructuredAgentSessionSend(
     })
     targetSelection = undefined
   }
-  // Decided now, while the chat still runs the agent it names: a stamp queued past an owed switch never undoes it.
-  const named = targetSelection?.agent === record?.provider ? targetSelection : undefined
+  const staleSwitchFence = Boolean(
+    record?.providerSwitchedAtFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== null &&
+    params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
+  )
+  // Decided now, while the chat still runs the agent it names: a stamp queued past an owed switch
+  // never undoes it. A bare stamp composed before the last switch names the agent the window last saw.
+  const named =
+    targetSelection?.agent === record?.provider ||
+    (staleSwitchFence && targetSelection?.options === undefined)
+      ? targetSelection
+      : undefined
   if (named && context.deps.owedSwitch?.named(ctx.sessionId, named.options !== undefined)) {
     targetSelection = undefined
   }
@@ -167,12 +178,6 @@ export async function admitStructuredAgentSessionSend(
   }
   const staleOptionsAgent = Boolean(
     params.optionsAgent && record && params.optionsAgent !== record.provider
-  )
-  const staleSwitchFence = Boolean(
-    record?.providerSwitchedAtFence !== undefined &&
-    params.envelope.expectedRuntimeFence !== undefined &&
-    params.envelope.expectedRuntimeFence !== null &&
-    params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
   )
   // The card keeps the options it was composed with, as before picks, so turning switching off
   // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.

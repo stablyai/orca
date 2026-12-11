@@ -228,7 +228,8 @@ function sendableTargetSelection(
 ): StructuredAgentSessionTargetSelection {
   return {
     agent: picked.agent,
-    ...(picked.options ? { options: picked.options } : {}),
+    // Options always present: the host reads a bare `{ agent }` as the composer's default stamp.
+    options: picked.options ?? {},
     ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {})
   }
 }

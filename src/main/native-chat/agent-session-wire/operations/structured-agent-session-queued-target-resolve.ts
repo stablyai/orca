@@ -158,7 +158,12 @@ export async function keepOwedSwitchOff(
     { kind: 'status', tone: 'notice', presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION, text },
     { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  owedSwitchKeptOff.set(session, toAgent)
+  // The chip works out approvals from the permission mode itself, so Full access shows the switch.
+  if (cause === 'approvals') {
+    owedSwitchKeptOff.delete(session)
+  } else {
+    owedSwitchKeptOff.set(session, toAgent)
+  }
   ctx.publish(sessionId, session.journal)
   return 'ready'
 }

@@ -42,8 +42,8 @@ async function home(
   hooks: {
     account?: (agent: string) => Promise<{ variable: string; path: string }>
     installed?: (agent: string) => Promise<boolean>
-    /** How long the bots store takes to save a Home's agent. */
-    saveMs?: number
+    /** Holds each save of a Home's agent until it settles. */
+    saving?: Promise<void>
   } = {}
 ) {
   let bot = makeTestBot({ id: 'bot-1', agent: 'claude', chatSessionId: SESSION, ...saved })
@@ -51,7 +51,7 @@ async function home(
   const codex = base.definition('codex')!
   const setHome = vi.fn(
     async (_id: string, of: BotHomeOf, pointer: { sessionId: string; agent: Bot['agent'] }) => {
-      await new Promise((resolve) => setTimeout(resolve, hooks.saveMs ?? 0))
+      await hooks.saving
       bot =
         of === 'owner'
           ? { ...bot, chatSessionId: pointer.sessionId, chatAgent: pointer.agent }
@@ -274,6 +274,21 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
     expect(await chat.dividers()).toHaveLength(1)
   })
 
+  it('1. a desktop message composed before a switch committed never switches the Home back', async () => {
+    const chat = await home({ chatAgent: 'claude' })
+    const fence = chat.rig.store.getConversation(SESSION)!.currentFence
+    chat.settings('codex')
+    await chat.settle((await chat.deliver('Harbor check', { internal: true })).id)
+    // Its window had not heard of the switch yet, so it still stamps Claude.
+    const typed = await chat.deliver('Typed meanwhile', {
+      targetSelection: { agent: 'claude' },
+      fence
+    })
+    await chat.settle(typed.id)
+    expect(chat.provider()).toBe('codex')
+    expect(await chat.dividers()).toHaveLength(1)
+  })
+
   it('2. a message during a running turn steers it at once; the switch waits for the next new turn', async () => {
     const chat = await home({ chatAgent: 'claude' })
     const running = await chat.rig.workingSend()
@@ -302,8 +317,12 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
     const chat = await home({ chatAgent: 'claude' })
     const run = async (text: string, pick?: Bot['agent']) =>
       chat.settle(
-        (await chat.deliver(text, pick ? { targetSelection: { agent: pick } } : { internal: true }))
-          .id
+        (
+          await chat.deliver(
+            text,
+            pick ? { targetSelection: { agent: pick, options: {} } } : { internal: true }
+          )
+        ).id
       )
     await run('On Codex please', 'codex')
     await run('Harbor check')
@@ -331,10 +350,12 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
   })
 
   it('3. a pick made while a switch is owed stays while the bots store is still saving it', async () => {
-    const chat = await home({ chatAgent: 'claude' }, { saveMs: 2000 })
+    let saved!: () => void
+    const chat = await home({ chatAgent: 'claude' }, { saving: new Promise((r) => (saved = r)) })
     chat.settings('gemini')
-    await chat.deliver('On Codex please', { targetSelection: { agent: 'codex' } })
+    await chat.deliver('On Codex please', { targetSelection: { agent: 'codex', options: {} } })
     expect(chat.provider()).toBe('codex')
+    saved()
     await eventually(() => expect(chat.bot().chatAgent).toBe('gemini'))
     expect(await chat.dividers()).toHaveLength(1)
   })
@@ -368,6 +389,8 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
     expect(await chat.notices()).toEqual([
       "This chat stays on Claude: Pi can't ask before it acts and this chat asks for approval. Set this chat to Full access, or change the agent in the bot's Settings."
     ])
+    // The chip reads approvals from the permission mode, so Full access shows Pi at once.
+    expect(chat.rig.host.readStatusSummary(SESSION)?.owedSwitchKeptOff).toBeUndefined()
     chat.settings('gemini')
     await chat.settle((await chat.deliver('Run 3', { internal: true })).id)
     chat.settings('codex')
@@ -456,7 +479,8 @@ describe('a bot Home Chat switches to its bot’s new agent in place', () => {
   it('6. a Home saved before its agent was recorded keeps an agent picked in it', async () => {
     const chat = await home({ chatAgent: 'claude' })
     await chat.settle(
-      (await chat.deliver('On Codex please', { targetSelection: { agent: 'codex' } })).id
+      (await chat.deliver('On Codex please', { targetSelection: { agent: 'codex', options: {} } }))
+        .id
     )
     await eventually(() => expect(chat.bot().chatAgent).toBe('claude'))
     await eventually(() =>
