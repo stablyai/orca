@@ -331,6 +331,10 @@ Want to contribute or run locally? See our [CONTRIBUTING.md](.github/CONTRIBUTIN
   <img src="docs/assets/star-history.png" alt="GitHub star history chart for stablyai/orca" width="880" />
 </p>
 
+## Companion governance
+
+Orca schedules work, keeps worktrees, delivers messages, and runs agents. An optional companion, [orca-governor](https://github.com/jhrlovexh-del/orca-governor), adds budgeted role selection, evidence thresholds, independent PASS/WARNING/BLOCK review, single-commit proposal gating, and frozen briefs. It does not change this repository's runtime. [How the two fit together](docs/orca-governor.md).
+
 ## Signed Builds
 
 Windows code signing sponsored/provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
