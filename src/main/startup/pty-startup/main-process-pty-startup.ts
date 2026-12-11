@@ -24,7 +24,7 @@ import {
   listLiveDaemonPtyIds
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
-import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { awaitPrestartedOrInitDaemonPtyProvider } from './daemon-pty-provider-prestart'
 import { newerDaemonUnreachable } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import {
@@ -137,7 +137,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     startDaemonPtyProvider: async (signal) => {
       logStartupMilestone('startup-service-start', { service: 'daemon-pty-provider' })
       // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
-      await initDaemonPtyProvider(signal, {
+      await awaitPrestartedOrInitDaemonPtyProvider(signal, {
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
         // Desktop and serve share one per-machine restore budget (D1 Q1).
         spawnAdmission: resolveTerminalSpawnAdmissionMode()

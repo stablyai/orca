@@ -52,13 +52,17 @@ export async function initializeBrowserSessionsForApp(
     configurePairedRuntimeBrowserClientHostsForOrcaProfile({
       orcaProfileId: activeProfile.orcaProfileId
     })
-    void import('../routing/partitions/browser-route-partition-storage-runtime')
-      .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
-        collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
-      )
-      .catch((error) => {
-        console.warn('[browser-route-partition] orphan collection failed:', error)
-      })
+    // Defer orphan partition disk sweep past cold startup so it does not contend with boot I/O.
+    const orphanSweepTimer = setTimeout(() => {
+      void import('../routing/partitions/browser-route-partition-storage-runtime')
+        .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
+          collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
+        )
+        .catch((error) => {
+          console.warn('[browser-route-partition] orphan collection failed:', error)
+        })
+    }, 10_000)
+    orphanSweepTimer.unref()
   }
 
   // Replay cookies before Chromium opens the live DB via session.fromPartition.
@@ -84,7 +88,41 @@ export function browserSessionProfilesReadAtStartup(): boolean {
 }
 
 /** Restored tabs must load through their proxy and signed in. Extensions start with each profile's first page. */
-export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
+export async function whenBrowserSessionsReadyForRestoredTabs(savedTabs?: {
+  getWorkspaceSessionHostIds(): string[]
+  getWorkspaceSession(hostId?: string | null): {
+    browserTabsByWorktree?: Record<string, unknown[]>
+    browserPagesByWorkspace?: Record<string, unknown[]>
+    clientHostedBrowserPagesByWorktree?: Record<string, unknown[]>
+  }
+}): Promise<void> {
+  const ready = runBrowserSessionRestoreForRestoredTabs()
+  if (savedTabs && !hasSavedBrowserTabs(savedTabs)) {
+    void ready.catch(() => {})
+    return
+  }
+  await ready
+}
+
+function hasSavedBrowserTabs(savedTabs: {
+  getWorkspaceSessionHostIds(): string[]
+  getWorkspaceSession(hostId?: string | null): {
+    browserTabsByWorktree?: Record<string, unknown[]>
+    browserPagesByWorkspace?: Record<string, unknown[]>
+    clientHostedBrowserPagesByWorktree?: Record<string, unknown[]>
+  }
+}): boolean {
+  return savedTabs.getWorkspaceSessionHostIds().some((hostId) => {
+    const ws = savedTabs.getWorkspaceSession(hostId)
+    return (
+      Object.values(ws.browserTabsByWorktree ?? {}).some((tabs) => tabs.length > 0) ||
+      Object.values(ws.browserPagesByWorkspace ?? {}).some((pages) => pages.length > 0) ||
+      Object.values(ws.clientHostedBrowserPagesByWorktree ?? {}).some((pages) => pages.length > 0)
+    )
+  })
+}
+
+async function runBrowserSessionRestoreForRestoredTabs(): Promise<void> {
   const profiles = browserSessionRegistry.listProfiles()
   const [{ restoreBrowserSessionCookies }, { awaitBrowserSessionProxies }] = await Promise.all([
     import('../cookies/session-restore/browser-session-cookie-restore'),

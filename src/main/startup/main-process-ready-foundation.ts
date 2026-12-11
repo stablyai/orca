@@ -43,6 +43,7 @@ import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-com
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { followNativeSettingChanges } from './native-setting-subscriptions'
+import { prestartDaemonPtyProvider } from './pty-startup/daemon-pty-provider-prestart'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -142,6 +143,10 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
+  // Neutralize legacy shims before PTY daemon startup, including headless serve which never opens a main window.
+  neutralizeLegacyTerminalShimDir(app.getPath('userData'))
+  // Overlap daemon adoption with store, browser-session, and runtime-service initialization on macOS/Linux desktop.
+  prestartDaemonPtyProvider(state.isServeMode)
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
@@ -232,18 +237,11 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Bind the profile host-key sidecar before connects or accepted trust records silently vanish each launch.
   initSshHostKeyStoreFile(profile.dataFile)
   initOrcadHeldFenceTokenFile(profile.dataFile)
-  // Neutralize legacy shims before PTY handlers, including headless serve which never opens a main window.
-  neutralizeLegacyTerminalShimDir(app.getPath('userData'))
   const applyWindowsShellPath = (settings: ReturnType<typeof store.getSettings>): void => {
     const hydration = state.windowsShellPathHydration
-    if (!hydration) {
-      return
-    }
-    const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
-    if (app.isPackaged) {
-      void hydration.hydrate(shell, ps)
-    } else {
-      hydration.configure(shell, ps)
+    if (hydration) {
+      const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
+      void (app.isPackaged ? hydration.hydrate(shell, ps) : hydration.configure(shell, ps))
     }
   }
   if (process.platform === 'win32') {
@@ -324,5 +322,5 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
-  await whenBrowserSessionsReadyForRestoredTabs()
+  await whenBrowserSessionsReadyForRestoredTabs(store)
 }
