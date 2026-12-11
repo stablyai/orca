@@ -169,7 +169,11 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
         // Opening Settings must not start a stopped distro (E9); its refresh button wakes it.
         const blocked = await blockedWslDistroForExec(distro)
         if (blocked) {
-          return notRunningWslCliStatus(blocked.distro, blocked.state)
+          // A distro-wide exec is never a bridge project's path; offline reads as stopped.
+          return notRunningWslCliStatus(
+            blocked.distro,
+            blocked.state === 'offline' ? 'stopped' : blocked.state
+          )
         }
         try {
           return await new WslCliInstaller({ distro }).getStatus()
