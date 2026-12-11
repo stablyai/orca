@@ -17,6 +17,18 @@ export function MobileNativeChatMessageDelivery({ message }: { message: NativeCh
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const held = useContext(MobileNativeChatDeliveryContext)?.notices.get(message.id)
+  if (message.notAnswered && !message.from) {
+    // A quiet word, never the red Not sent state: the agent has this message.
+    return (
+      <View style={styles.under}>
+        <Text style={styles.text}>
+          {message.notAnswered === 'stop'
+            ? t('components.native-chat.steer.notAnsweredStop', 'Not answered before Stop')
+            : t('components.native-chat.steer.notAnswered', 'Not answered')}
+        </Text>
+      </View>
+    )
+  }
   const notice = message.unreadSteer
     ? {
         text: t('components.native-chat.steer.unread', 'Steer · waiting to be read'),

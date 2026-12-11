@@ -265,7 +265,6 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     onToggleExpandedTurn: toggleExpanded,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
-    readerAtEnd: () => true,
     onRevealDiff: () => {},
     actionablePromptIds: session?.hostWork?.actionablePromptIds
   }
