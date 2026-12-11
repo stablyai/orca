@@ -1,10 +1,19 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { getWorkspaceAttachments } from '../../shared/workspace-attachments/workspace-attachments'
 import { parseJiraIssueUrl } from '../../shared/jira/jira-issue-url'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import type { WorktreeMetaWriteListener } from '../persistence/loading-store/profile-writing/write-scheduling'
+
+type ProjectWorktreeChange = {
+  hostId: ExecutionHostId
+  worktreeId: string
+  previous: WorktreeMeta | undefined
+  next?: WorktreeMeta
+}
 
 function jiraIssues(meta: WorktreeMeta | undefined): string[] {
   return getWorkspaceAttachments(meta)
@@ -17,7 +26,7 @@ function jiraIssues(meta: WorktreeMeta | undefined): string[] {
 
 export function botsAffectedByJiraWrite(
   projects: ReadonlyMap<string, string>,
-  { hostId, worktreeId, previous, next }: Parameters<WorktreeMetaWriteListener>[0]
+  { hostId, worktreeId, previous, next }: ProjectWorktreeChange
 ): string[] {
   if (projects.size === 0 || hostId !== LOCAL_EXECUTION_HOST_ID) {
     return []
@@ -26,6 +35,9 @@ export function botsAffectedByJiraWrite(
   const botIds = [...projects].flatMap(([bot, project]) => (project === repoId ? [bot] : []))
   if (!botIds.length) {
     return []
+  }
+  if (!next) {
+    return jiraIssues(previous).length ? botIds : []
   }
   const eligibilityChanged =
     previous?.instanceId !== next.instanceId ||
@@ -53,10 +65,16 @@ export function watchBotJiraProjects(
   publish: (botIds: string[]) => void
 ): Map<string, string> {
   const projects = new Map<string, string>()
-  store?.onWorktreeMetaWritten?.((write) => {
+  const changed = (write: ProjectWorktreeChange) => {
     const affected = botsAffectedByJiraWrite(projects, write)
     if (affected.length) {
       publish(affected)
+    }
+  }
+  store?.onWorktreeMetaWritten?.(changed)
+  store?.onStateWritten?.((_domains, options) => {
+    if (options?.removedWorktreeMeta) {
+      changed(options.removedWorktreeMeta)
     }
   })
   return projects
