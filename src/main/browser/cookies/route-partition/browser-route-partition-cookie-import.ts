@@ -19,7 +19,10 @@ import {
 } from '../../routing/partitions/browser-route-partition-retirement-gate'
 
 export type RouteCookieImportSource = {
-  importInto: (partition: string) => Promise<BrowserCookieImportResult>
+  importInto: (
+    partition: string,
+    options?: { saveSessionCookies?: boolean }
+  ) => Promise<BrowserCookieImportResult>
   badge: Omit<BrowserSessionProfileSource, 'importedAt'>
 }
 
@@ -70,12 +73,31 @@ export async function importIntoRoutePartition(
   const { restoreBrowserRoutePartitionSessionCookies } =
     await import('../session-restore/browser-session-cookie-route-restore')
   await restoreBrowserRoutePartitionSessionCookies(partition)
-  const result = await source.importInto(partition)
+  const result = await source.importInto(partition, { saveSessionCookies: false })
+  // Check the route before saving the snapshot so a disconnect during that save does not
+  // misreport cookies that already imported into this jar.
   let settled: string | null
   try {
     settled = destination.currentPartition()
   } catch {
     settled = null
+  }
+  if (result.ok && result.summary.importedCookies > 0) {
+    const { saveSessionCookiesAfterImport } =
+      await import('../session-restore/browser-session-cookie-save-now')
+    await saveSessionCookiesAfterImport(partition)
+    if (settled === partition) {
+      // A disconnect during the post-import save keeps success, but a re-pair/switch must not badge the new jar.
+      let settledAfterSave: string | null
+      try {
+        settledAfterSave = destination.currentPartition()
+      } catch {
+        settledAfterSave = null
+      }
+      if (settledAfterSave !== null && settledAfterSave !== partition) {
+        return destination.routeChanged(settledAfterSave)
+      }
+    }
   }
   if (settled !== partition) {
     return destination.routeChanged(settled)
@@ -119,12 +141,13 @@ export async function browserCookieImportSource(request: {
     }
   }
   return {
-    importInto: async (partition) =>
-      (await import('../browser-cookie-import')).importCookiesFromBrowser(
-        browser,
-        partition,
-        request.cookieImportOptions
-      ),
+    importInto: async (partition, options) =>
+      (await import('../browser-cookie-import')).importCookiesFromBrowser(browser, partition, {
+        ...request.cookieImportOptions,
+        ...(options?.saveSessionCookies !== undefined
+          ? { saveSessionCookies: options.saveSessionCookies }
+          : {})
+      }),
     badge: {
       browserFamily: browser.family,
       profileName:
@@ -142,8 +165,12 @@ export async function cookieFileImportSource(
     return { ok: false, reason: 'canceled' }
   }
   return {
-    importInto: async (partition) =>
-      (await import('../imports/import-cookie-file')).importCookiesFromFile(filePath, partition),
+    importInto: async (partition, options) =>
+      (await import('../imports/import-cookie-file')).importCookiesFromFile(
+        filePath,
+        partition,
+        options
+      ),
     badge: { browserFamily: 'manual' }
   }
 }

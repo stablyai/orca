@@ -148,7 +148,6 @@
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/import/browser-data-import-categories.ts # user-initiated import orchestrates existing cookie importer and off-main-thread history worker
 1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
-1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
@@ -222,7 +221,6 @@
 2 src/main/codex-accounts/account-management/codex-account-registration.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 5 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
-1 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-script-harness.ts
 4 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain.ts
 10 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
@@ -1024,7 +1022,6 @@
 10 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/powershell-profile-env.ts
 10 src/main/pty/shell-startup/shell-startup-env.ts
-3 src/main/pty/shell-startup/zsh-startup-hook-pty-harness.ts
 3 src/main/pty/shell-startup/zsh-wrapper-dir-ownership.ts
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
@@ -1463,7 +1460,6 @@
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 10 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
-2 src/shared/file-content/node-source-copy-content-equality.ts
 4 src/shared/plugins/declarative/testing/orca-testing.ts
 7 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts
@@ -1486,7 +1482,6 @@
 1 src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts
 3 src/shared/remote-runtime/host-store/runtime-environment-wsl-host-operations.ts
 2 src/shared/remote-runtime/host-store/wsl-host-deployment-store.ts
-1 src/shared/remote-runtime/relay/relay-version-marker.ts
 6 src/shared/remote-runtime/remote-runtime-client-framing.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-own-socket.ts # moved unchanged from remote-runtime-request-socket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-websocket.ts

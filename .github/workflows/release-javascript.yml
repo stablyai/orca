@@ -67,7 +67,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         if: steps.source.outputs.supported == 'true'
         with:
-          native-runtime: node
+          native-runtime: ${{ inputs.dev_build && 'none' || 'node' }}
 
       # Overlap WebKit apt/browser install with mobile deps and the JS release build.
       - name: Install WebKit
@@ -113,14 +113,6 @@ jobs:
           fi
           node "$RELEASE_JAVASCRIPT_ARTIFACT" pack
 
-      - wait: webkit-install
-
-      # Every release package waits for this job; older release refs lack the check.
-      - uses: ./.github/actions/check-mobile-web-session
-        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-mobile-web-session/action.yml') != ''
-        env:
-          ORCA_SKIP_WEBKIT_INSTALL: '1'
-
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.supported == 'true'
         with:
@@ -129,3 +121,11 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+
+      - wait: webkit-install
+
+      # Every release package waits for this job; older release refs lack the check.
+      - uses: ./.github/actions/check-mobile-web-session
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-mobile-web-session/action.yml') != ''
+        env:
+          ORCA_SKIP_WEBKIT_INSTALL: '1'
