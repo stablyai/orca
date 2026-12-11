@@ -19,12 +19,13 @@ export type CloudBotNeedsYouHandlers = {
 }
 
 export function needsYouItemKey(item: NeedsYouItem): string {
-  const target =
+  const subject =
     item.approval?.approvalId ??
     item.publication?.publicationId ??
     item.runId ??
     (item.slackTeamId ? `${item.botId}:${item.slackTeamId}` : item.botId)
-  return `${item.kind}:${target}`
+  // One run can hold several kept disks or ended takeovers: their workspace and disk tell them apart.
+  return [item.kind, subject, item.workspaceId, item.saved?.sandboxId].filter(Boolean).join(':')
 }
 
 function actionLabel(action: string, t: Translate, kind?: NeedsYouItem['kind']): string | null {
@@ -41,6 +42,8 @@ function actionLabel(action: string, t: Translate, kind?: NeedsYouItem['kind']):
       return t('cloudBots.needs.askMember', 'Ask a member')
     case 'publish':
       return t('cloudBots.needs.publish', 'Open PR')
+    case 'dismiss':
+      return t('cloudBots.needs.dismiss', 'Dismiss')
     case 'continue_in_own_workspace':
       return t('cloudBots.run.continue', 'Continue in my own workspace')
     case 'reverify':
@@ -157,7 +160,7 @@ function Item({
                 <Button
                   key={action}
                   type="button"
-                  variant="outline"
+                  variant={action === 'dismiss' ? 'ghost' : 'outline'}
                   size="xs"
                   disabled={pending.has(`${key}:${action}`)}
                   onClick={() => handlers.act(item, action)}
@@ -178,7 +181,7 @@ function Item({
   )
 }
 
-const GROUP_ORDER: CloudBotNeedsYouGroup[] = ['questions', 'reviews', 'fixes']
+const GROUP_ORDER: CloudBotNeedsYouGroup[] = ['questions', 'reviews', 'fixes', 'info']
 
 export function CloudBotNeedsYouList({
   items,
@@ -193,7 +196,8 @@ export function CloudBotNeedsYouList({
   const heading: Record<CloudBotNeedsYouGroup, string> = {
     questions: t('cloudBots.needs.questions', 'Questions'),
     reviews: t('cloudBots.needs.reviews', 'Approvals'),
-    fixes: t('cloudBots.needs.fixes', 'Needs a fix')
+    fixes: t('cloudBots.needs.fixes', 'Needs a fix'),
+    info: t('cloudBots.needs.info', 'Updates')
   }
   if (items.length === 0) {
     return (

@@ -37757,7 +37757,9 @@
       "questions": "Questions",
       "reviews": "Approvals",
       "fixes": "Needs a fix",
-      "empty": "Nothing needs you right now."
+      "empty": "Nothing needs you right now.",
+      "dismiss": "Dismiss",
+      "info": "Updates"
     },
     "approval": {
       "title": "Approve this pull request?",
@@ -38096,7 +38098,34 @@
     },
     "handback": {
       "title": "Hand “{{task}}” back to the bot?",
-      "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed."
+      "description": "Push your changes to {{branch}} first. The bot continues from that branch, without anything you haven’t pushed.",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "commits_one": "{{count}} commit",
+      "commits_other": "{{count}} commits",
+      "savedCounts2": "Your unpushed changes ({{files}}, {{commits}}) were saved on the old workspace.",
+      "saved2": "Your unpushed changes were saved on the old workspace."
+    },
+    "workspace": {
+      "rebuilt": "Rebuilt from commit {{sha}}. Uncommitted files and running processes from the original are gone.",
+      "reconstruct": "Will be rebuilt from commit {{sha}} on the next follow-up.",
+      "original": "Original workspace, kept until {{date}}."
+    },
+    "review": {
+      "ended": "Orca stopped watching this PR; it’s still open.",
+      "waitingUntil": "Follow-ups update this PR. Orca watches it until {{date}}.",
+      "waiting": "Follow-ups update this PR."
+    },
+    "artifacts": {
+      "transcript": "Transcript",
+      "reviewDiff": "Review diff",
+      "testLog": "Test log",
+      "summary": "Summary",
+      "other": "Artifact",
+      "title": "Artifacts",
+      "expired": "Expired on {{date}}",
+      "keptUntil": "Kept until {{date}}",
+      "deleted": "Deleted"
     },
     "slack": {
       "waitingInstall": "Waiting for you to install it in Slack",
