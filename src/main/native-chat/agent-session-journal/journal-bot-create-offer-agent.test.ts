@@ -29,6 +29,28 @@ const proposer = { name: 'Builder', agent: 'codex' }
 const label = (agent: string) => agent.toUpperCase()
 
 describe('a card that names its agent', () => {
+  it('preserves the Squad and launch settings from the journal through to creation', () => {
+    const card = offer('claude')
+    const body = botCreateOfferBody(
+      {
+        ...card,
+        proposal: {
+          ...card.proposal,
+          squadId: 'squad-design',
+          launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } }
+        }
+      },
+      'Builder'
+    )
+    const read = botCreateOfferOf(stored(body))
+    expect(
+      read && proposalCreateParams(read.proposal, 'claude', { templatePackages: true })
+    ).toMatchObject({
+      squadId: 'squad-design',
+      launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } }
+    })
+  })
+
   it('reaches Create as that agent, and builds that read only the old key show the line instead', () => {
     const body = botCreateOfferBody(offer('claude'), 'Builder')
     // A released build reads `botCreateOffer` only; it would drop the agent and make a Codex bot.
@@ -42,6 +64,42 @@ describe('a card that names its agent', () => {
     expect(
       proposalCreateParams(read!.proposal, runs!.agent, { templatePackages: true }).agent
     ).toBe('claude')
+  })
+
+  it('formats model and effort like the in-chat pill without repeating the agent name', () => {
+    const withModelAndEffort = botCreateOfferAgent(
+      { agent: 'claude', launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } } },
+      proposer,
+      { kind: 'ready' },
+      label,
+      say
+    )
+    expect(withModelAndEffort).toMatchObject({
+      text: 'Opus 4.8 Med',
+      label: 'Runs on CLAUDE · Opus 4.8 Med'
+    })
+    const withCatalogModel = botCreateOfferAgent(
+      { agent: 'codex', launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } } },
+      proposer,
+      { kind: 'ready' },
+      label,
+      say
+    )
+    expect(withCatalogModel).toMatchObject({
+      text: 'GPT-5.6 Sol High',
+      label: 'Runs on CODEX · GPT-5.6 Sol High'
+    })
+    const withEffortOnly = botCreateOfferAgent(
+      { agent: 'claude', launch: { options: { effort: 'medium' } } },
+      proposer,
+      { kind: 'ready' },
+      label,
+      say
+    )
+    expect(withEffortOnly).toMatchObject({
+      text: 'CLAUDE · Med',
+      label: 'Runs on CLAUDE · Med'
+    })
   })
 
   it('is never swapped for another agent when the computer can’t run it', () => {
@@ -90,6 +148,7 @@ describe('a card that names no agent', () => {
         requested: false,
         create: 'ready',
         label: 'Runs on CODEX, like Builder',
+        text: 'CODEX',
         warning: null
       }
     )

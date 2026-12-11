@@ -35,14 +35,19 @@ export function buildMobileBotEntryRows(
   pairedHostId: string,
   squadFolds: Readonly<Record<string, BotSquadFold>>,
   now: number = Date.now(),
-  revealSquads: readonly BotSquad[] = []
+  revealSquads: readonly BotSquad[] = [],
+  section: 'active' | 'paused' = 'active'
 ): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
   if (squads.length === 0) {
     return arranged.map((entry, index) => {
       const revealSquadId =
         revealSquads.length > 0 ? squadIdForEntryKey(revealSquads, entry.hostKey) : null
       const botSquadReveal = revealSquadId
-        ? { hostKey: pairedHostId, squadId: revealSquadId }
+        ? {
+            hostKey: pairedHostId,
+            squadId: revealSquadId,
+            paused: entry.entry.kind === 'bot' && entry.entry.bot.paused
+          }
         : undefined
       return {
         entry,
@@ -104,7 +109,7 @@ export function buildMobileBotEntryRows(
       const squadHeaderItem: WorkspaceListItem = {
         row: anchor,
         view: {
-          sectionListKey: `bot-squad:${pairedHostId}:${row.squad.id}`,
+          sectionListKey: `bot-squad:${pairedHostId}:${row.squad.id}${section === 'paused' ? ':paused' : ''}`,
           ...(index > 0 ? { botDivider: true as const } : {}),
           botSquad: {
             squadId: row.squad.id,

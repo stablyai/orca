@@ -159,7 +159,9 @@ describe('paired bot offer acceptance', () => {
     vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(
       new Error('checkpoint failed')
     )
-    await expect(bots.setHome(bot.id, 'owner', 'unsaved-home')).rejects.toThrow('checkpoint failed')
+    await expect(
+      bots.setHome(bot.id, 'owner', { sessionId: 'unsaved-home', agent: bot.agent })
+    ).rejects.toThrow('checkpoint failed')
     expect(bots.list()[0]?.chatSessionId).toBe('saved-home')
   })
 
@@ -197,7 +199,10 @@ describe('paired bot offer acceptance', () => {
     const submit = { reservation, create: template }
     const persistedHome = Promise.withResolvers<string | null | undefined>()
     sendToChat.mockImplementationOnce(async (id) => {
-      await destination.bots.setHome(id, 'owner', 'first-run-home')
+      await destination.bots.setHome(id, 'owner', {
+        sessionId: 'first-run-home',
+        agent: 'claude'
+      })
       const saved = readPersistedState(join(dirname(destination.home), 'orca-data.json'))
       persistedHome.resolve(saved.bots?.find((bot) => bot.id === id)?.chatSessionId)
       return admitted

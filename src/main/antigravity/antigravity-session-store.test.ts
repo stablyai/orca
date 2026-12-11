@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  readlink,
   rm,
   stat,
   symlink,
@@ -21,10 +22,10 @@ import { findAntigravitySessionTranscript } from './antigravity-transcript-impor
 import {
   antigravityCanonicalAppDataDir,
   antigravitySessionSlotDir,
-  deleteAntigravitySessionSlot,
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
+import { deleteAntigravitySessionSlot } from './antigravity-session-slot-cleanup'
 
 const dirs: string[] = []
 const makeRoot = async (prefix: string) => {
@@ -44,6 +45,10 @@ const makeRoot = async (prefix: string) => {
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
+
+// Creating symlinks on Windows needs a privilege test hosts may lack.
+const installationIdPlatforms =
+  process.platform === 'win32' ? (['win32'] as const) : (['darwin', 'win32'] as const)
 
 describe('antigravity per-chat session store', () => {
   it('isolates slots, dereferences symlinked settings, preserves keyring mtime and slot MCP tokens, and deletes safely', async () => {
@@ -123,6 +128,89 @@ describe('antigravity per-chat session store', () => {
     await expect(lstat(slotDir)).rejects.toThrow()
     expect(await readFile(join(canonical, 'plugin_data', 'state.json'), 'utf8')).toBe('{"ok":true}')
   })
+
+  it.each(installationIdPlatforms)(
+    'links every slot to the home installation_id, seeding one only in an existing home (%s)',
+    async (platform) => {
+      const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-id-')
+      const prepare = (sessionId: string) =>
+        prepareAntigravitySessionStore({
+          dataDirectory: dataDir,
+          sessionId,
+          geminiDir,
+          canonicalAppDataDir: canonical,
+          isOrcaOwnedHome: false,
+          userHome,
+          isGoogleLogin: true,
+          clearOverrideAuthState: false,
+          platform
+        })
+      const homeId = join(canonical, 'installation_id')
+      const expectLinked = async (sessionId: string) => {
+        const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
+        const [slot, home] = await Promise.all([lstat(slotId), stat(homeId)])
+        if (platform === 'win32') {
+          expect(slot.isFile()).toBe(true)
+          expect(slot.ino).toBe(home.ino)
+        } else {
+          expect(slot.isSymbolicLink()).toBe(true)
+          expect(await readlink(slotId)).toBe(homeId)
+        }
+      }
+
+      // Creating agy's own folder would later make every slot share MCP tokens through it.
+      await prepare('chat-first')
+      await expect(stat(canonical)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      await mkdir(canonical, { recursive: true })
+      await prepare('chat-a')
+      // The seed matches the format agy writes: 36 bytes, no newline.
+      const seeded = await readFile(homeId, 'utf8')
+      expect(seeded).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+      )
+      await expectLinked('chat-a')
+
+      // A slot that generated its own id under an earlier build joins the home's id.
+      const legacySlot = antigravitySessionSlotDir(dataDir, 'chat-legacy')
+      await mkdir(legacySlot, { recursive: true })
+      await writeFile(join(legacySlot, 'installation_id'), '11111111-2222-4333-8444-555555555555')
+      await prepare('chat-legacy')
+      await expectLinked('chat-legacy')
+      expect(await readFile(homeId, 'utf8')).toBe(seeded)
+    }
+  )
+
+  it.each(installationIdPlatforms)(
+    'links concurrent first slots in a fresh home to one seeded installation_id (%s)',
+    async (platform) => {
+      const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-race-')
+      await mkdir(canonical, { recursive: true })
+      const sessionIds = Array.from({ length: 10 }, (_, i) => `chat-${i}`)
+      await Promise.all(
+        sessionIds.map((sessionId) =>
+          prepareAntigravitySessionStore({
+            dataDirectory: dataDir,
+            sessionId,
+            geminiDir,
+            canonicalAppDataDir: canonical,
+            isOrcaOwnedHome: false,
+            userHome,
+            isGoogleLogin: true,
+            clearOverrideAuthState: false,
+            platform
+          })
+        )
+      )
+      const homeId = join(canonical, 'installation_id')
+      const home = await stat(homeId)
+      for (const sessionId of sessionIds) {
+        const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
+        expect((await stat(slotId)).ino).toBe(home.ino)
+      }
+      expect(await readdir(canonical)).toEqual(['installation_id'])
+    }
+  )
 
   it('re-stages uncommitted migration on retry, copies swarm/subagent brains, guards concurrent DB/brain writes, and respects cancel', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mig-')

@@ -18,6 +18,7 @@ import type {
 } from './opencode-prompt-failure-result'
 import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
+import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 
 function defaultWorkerFactory(): Worker {
   const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
@@ -136,12 +137,28 @@ export function readCodexStateThreadInfoFromWorker(
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
+export function readCodexThreadGoalStatusFromWorker(
+  codexHomePath: string,
+  sqliteHomeEnv: string | null,
+  threadId: string
+): Promise<string | null> {
+  return sharedClient.readCodexThreadGoalStatus(codexHomePath, sqliteHomeEnv, threadId)
+}
+
 /** Never falls back to a main-thread read: a worker that does not answer resolves null. */
 export function readCodexStateDbBackfillFromWorker(
   request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
   generation: number
 ): Promise<CodexStateDbBackfillRead | null> {
   return sharedClient.readCodexStateDbBackfill(request, generation)
+}
+
+export function readCodexStateDbIndexedThreadsFromWorker(request: {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadIds: readonly string[]
+}): Promise<CodexStateDbIndexedThreadsResult | null> {
+  return sharedClient.readCodexStateDbIndexedThreads(request)
 }
 
 export function readForeignBrowserHistory(

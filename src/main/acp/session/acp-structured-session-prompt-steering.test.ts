@@ -16,6 +16,7 @@ import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/pr
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { projectStructuredAgentSessionMessages } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { botGroupCompletedText, indexBotGroupJournal } from '../../../shared/bots/bot-group'
 import { nativeChatRowsInDrawOrder } from '../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { nativeChatTurnMembership } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
@@ -239,6 +240,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     agent,
     adapter,
     first,
+    firstSend: send.id,
     request,
     say,
     endReply,
@@ -259,38 +261,48 @@ describe('ACP concurrent session/prompt steering', () => {
     await chat.rig.send('Second.').result
     const second = await chat.request(PROMPT, 1)
     chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    // Sent at once; the agent answers the earlier one and reads both at its next step.
     await chat.rig.send('Third.').result
-    chat.say('First reply.')
-    chat.endReply()
-    await vi.waitFor(async () =>
-      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)', 'First reply.'])
-    )
-
-    chat.say('Second reply.')
     const third = await chat.request(PROMPT, 2)
     chat.agent.reply(second, { stopReason: 'end_turn' })
+    chat.say('First reply.')
+    chat.endReply()
+    const waiting = ['Keep working.', 'Second. (unread)', 'Third. (unread)', 'First reply.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(waiting))
+
+    chat.say('One reply to both.')
+    const read = ['Keep working.', 'First reply.', 'Second.', 'Third.', 'One reply to both.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+
+    chat.endReply()
+    chat.agent.reply(third, { stopReason: 'end_turn' })
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+  })
+
+  it('keeps every waiting message where sent when stopped', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    await chat.rig.send('Third.').result
+    const third = await chat.request(PROMPT, 2)
+    chat.agent.reply(second, { stopReason: 'end_turn' })
+    chat.say('First reply.')
     await vi.waitFor(async () =>
       expect(await chat.drawn()).toEqual([
         'Keep working.',
-        'First reply.',
-        'Second.',
-        'Second reply.',
-        'Third. (unread)'
+        'Second. (unread)',
+        'Third. (unread)',
+        'First reply.'
       ])
     )
 
-    chat.endReply()
-    chat.say('Third reply.')
-    chat.agent.reply(third, { stopReason: 'end_turn' })
+    const stop = chat.rig.stop()
+    await chat.request(CANCEL)
+    chat.agent.reply(third, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
     await vi.waitFor(async () =>
-      expect(await chat.drawn()).toEqual([
-        'Keep working.',
-        'First reply.',
-        'Second.',
-        'Second reply.',
-        'Third.',
-        'Third reply.'
-      ])
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second.', 'Third.', 'First reply.'])
     )
   })
 
@@ -322,7 +334,7 @@ describe('ACP concurrent session/prompt steering', () => {
     expect(await chat.drawn()).toEqual(unmarked)
   })
 
-  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel and gates a second mail until promotion', async () => {
+  it('injects Antigravity orchestration mail via concurrent session/prompt without cancel, a second mail at once', async () => {
     const chat = await openAntigravityChat()
     const firstMail = await chat.mail()
     const steer1 = await chat.request(PROMPT, 1)
@@ -330,16 +342,10 @@ describe('ACP concurrent session/prompt steering', () => {
       sessionId: SESSION,
       prompt: [{ type: 'text', text: MAIL_TEXT }]
     })
-    expect(chat.methods()).toEqual([PROMPT, PROMPT])
 
-    // A second mail waits in the host queue while the first concurrent steer is still in flight.
+    // The agent reads every waiting message together, so a second mail goes out at once.
     const secondMailText = 'Follow-up coordinator instructions.'
     const secondMail = await chat.mail(secondMailText)
-    expect(await chat.submissions(secondMail)).toEqual([])
-    expect(chat.methods()).toEqual([PROMPT, PROMPT])
-
-    // When the first turn yields, steer 1 promotes and the host immediately injects steer 2.
-    await chat.finish()
     const steer2 = await chat.request(PROMPT, 2)
     expect(steer2.params).toEqual({
       sessionId: SESSION,
@@ -347,6 +353,7 @@ describe('ACP concurrent session/prompt steering', () => {
     })
     expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
 
+    await chat.finish()
     chat.agent.reply(steer1, { stopReason: 'end_turn' })
     chat.agent.reply(steer2, { stopReason: 'end_turn' })
     await eventually(async () => {
@@ -400,4 +407,56 @@ describe('ACP concurrent session/prompt steering', () => {
       expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
     })
   })
+
+  /** The owner's prompt hands off to a peer and agy gets the peer's mail mid-tool; answersAtOnce
+   *  decides whether the answer lands in the mail's turn or the owner's. */
+  async function answerMidTurnMail(answersAtOnce: boolean) {
+    const chat = await openAntigravityChat()
+    const tool = (sessionUpdate: string, status: string) =>
+      chat.agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate, toolCallId: 'call-1', title: 'orca orchestration send', status }
+      })
+    chat.say('Handing off.')
+    chat.endReply()
+    tool('tool_call', 'pending')
+    const mail = await chat.mail("The peer's reply.")
+    const steer = await chat.request(PROMPT, 1)
+    if (answersAtOnce) {
+      chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    }
+    tool('tool_call_update', 'completed')
+    chat.say('The answer.')
+    chat.endReply()
+    if (!answersAtOnce) {
+      chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    }
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    return {
+      operations: [chat.firstSend, mail],
+      reads: await chat.rig.host.journalReads(HOST_TEST_SESSION)
+    }
+  }
+
+  it.each([
+    ['answers the running prompt as the mail arrives', true, [null, 'The answer.']],
+    ['answers the running prompt after its reply', false, ['The answer.', null]]
+  ] as const)(
+    'gives a bot group the reply once, under the message whose turn holds it, when agy %s',
+    async (_, answersAtOnce, replies) => {
+      const { operations, reads } = await answerMidTurnMail(answersAtOnce)
+      await eventually(async () => {
+        const { snapshot } = await reads.operationWindow({
+          operationIds: operations,
+          throughAnchoredTurns: true,
+          anchorsOnly: true,
+          withoutToolOutput: true
+        })
+        const read = indexBotGroupJournal(snapshot)
+        expect(operations.map((operation) => botGroupCompletedText(read(operation)))).toEqual(
+          replies
+        )
+      })
+    }
+  )
 })

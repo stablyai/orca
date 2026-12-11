@@ -5,21 +5,18 @@ import { z } from 'zod'
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { piModelOptionIdRefusal } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { BotAgent } from '../../../../shared/bot-types'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   botCreateOfferBody,
+  botCreateOfferRunText,
   botCreateOfferText,
   type BotCreateOfferRecord,
   type BotOfferDestination
 } from '../../../../shared/bots/bot-proposal'
-import { BOT_SQUAD_MAX_MEMBERS, normalizeBotSquads } from '../../../../shared/bots/bot-squads'
-import {
-  formatBotSquadSelectorError,
-  resolveBotSquadSelector
-} from '../../../../shared/bots/bot-squad-selector'
 import { RuntimeHostDescriptorSchema } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -41,6 +38,7 @@ import {
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationWorkerServer } from '../../orchestration/federation/environment-transport'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { requireBotOfferSquad } from './bots-squads'
 
 const OfferDestinationStatus = lazyZodSchema(() =>
   z.object({
@@ -242,25 +240,13 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (!host || !chat) {
       throw new InvalidArgumentError('Run this from your chat in Orca.')
     }
-    let targetSquad: { id: string; name: string } | null = null
-    if (proposal.squadId) {
-      // Let UI-store unavailability propagate instead of masking it as a missing squad.
-      if (typeof runtime.getUIState !== 'function') {
-        throw new Error('runtime_unavailable')
-      }
-      const squads = normalizeBotSquads(runtime.getUIState().botSquads)
-      const resolved = resolveBotSquadSelector(squads, proposal.squadId)
-      if (!resolved.ok) {
-        throw new InvalidArgumentError(formatBotSquadSelectorError(proposal.squadId, resolved))
-      }
-      if (resolved.squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
-        throw new InvalidArgumentError(
-          `Squad "${resolved.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
-        )
-      }
-      targetSquad = { id: resolved.squad.id, name: resolved.squad.name }
-    }
+    const targetSquad = proposal.squadId ? requireBotOfferSquad(runtime, proposal.squadId) : null
     const agent = proposal.agent ?? bot.agent
+    const model = proposal.launch?.model
+    const refusal = agent === 'pi' && model ? piModelOptionIdRefusal(model) : undefined
+    if (refusal) {
+      throw new InvalidArgumentError(refusal)
+    }
     const remote =
       on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
     if (remote?.nameTaken) {
@@ -278,6 +264,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       proposal: {
         ...proposal,
         ...(targetSquad ? { squadId: targetSquad.id } : {}),
+        ...(proposal.launch ? { agent } : {}),
         ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
       },
       offeredAt
@@ -301,12 +288,14 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       }
       return {
         offered: true,
-        message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}. Accepting it requires remote bot creation support.`
+        message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}${proposal.launch ? ` (${botCreateOfferRunText(offer.proposal)})` : ''}. Accepting it requires remote bot creation support.`
       }
     }
+    const setup = botCreateOfferRunText(offer.proposal)
+    const agentLabel = setup ? ` on ${setup}` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${proposal.agent ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}` : ''}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}${targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}${targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''}.`
     }
   }
 })

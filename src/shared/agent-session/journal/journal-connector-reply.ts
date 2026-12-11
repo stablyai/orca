@@ -25,9 +25,21 @@ export const JOURNAL_CONNECTOR_REPLY_PROSE_BYTES = 32 * 1024
 
 export type JournalConnectorReplyKey = { account: string; deliveryId: string }
 
-/** Slack and Discord conversations are answered through the outbox; others keep their turn's end. */
+export type JournalConnectorReplyReadOptions = {
+  keys?: readonly JournalConnectorReplyKey[]
+  unfilledOnly?: true
+}
+
+export type JournalConnectorReplyReader = {
+  read(
+    sessionId?: string,
+    options?: JournalConnectorReplyReadOptions
+  ): Promise<JournalConnectorReplyRow[]>
+}
+
+/** Slack, Discord, Telegram, and Feishu/Lark conversations are answered through the outbox; others keep their turn's end. */
 export const answersThroughOutbox = (source: string): boolean =>
-  source === 'slack' || source === 'discord'
+  source === 'slack' || source === 'discord' || source === 'telegram' || source === 'lark'
 
 /** Who may still settle a row (Phase 1): a cut a continuation is owed, and the committed
  *  continuation message that claimed it. A restart cut names a turn or a send; a usage-limit cut
@@ -54,6 +66,8 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   turnStartedAt?: number
   /** A turn done without an answer ran a tool call that may have acted, so its line asks to check. */
   toolsRan?: true
+  /** Quiet only because of a saved acknowledgement: one refused since the read owes the notice. */
+  acknowledged?: true
 }
 
 /** An outbox row not yet accepted by the cloud. */
@@ -70,6 +84,11 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   cutFailure?: ConnectorFailure
   /** Its turn ended with no answer and was asked once more; never asked again. */
   emptyRetried?: true
+  directedSlack?: true
+  /** A reply or leave already handled this delivery, or a reply may already have reached Slack. */
+  acknowledged?: true
+  /** An earlier turn in this request's retry may have acted. */
+  retryToolsRan?: true
   fill?: Omit<JournalConnectorReplyFill, keyof JournalConnectorReplyKey> & { filledAt: number }
   /** The quiet-marker rule in effect when it was admitted: 'trailing' drops only the trailing
    *  marker. Absent (admitted by an older build): the marker silences the whole reply, except an
@@ -83,7 +102,23 @@ export type JournalConnectorReplyRetryRows = {
   keys: readonly JournalConnectorReplyKey[]
   claims: readonly string[]
   cut: JournalConnectorReplyCut
+  toolsRan?: true
 }
+
+/** Update reply evidence for the requests a running turn already took. */
+export type JournalConnectorAcknowledgement = {
+  sessionId: string
+  epoch: string
+} & (
+  | {
+      externalId: string
+      turnItemId: string
+      openerKeys: readonly JournalConnectorReplyKey[]
+      /** A reaction only covers the message it was sent to. */
+      messageRef?: string
+    }
+  | { refused: readonly JournalConnectorReplyKey[] }
+)
 
 /** Open rows a cut now owes; a failure (a usage-limit cut's, with its reset) is kept for its close. */
 export type JournalConnectorReplyCutRows = {

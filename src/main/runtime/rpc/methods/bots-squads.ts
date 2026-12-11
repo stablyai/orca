@@ -94,6 +94,24 @@ function requireSquadBySelector(squads: readonly BotSquad[], selector: string): 
   return resolved.squad
 }
 
+function requireSquadCapacity(squad: BotSquad): void {
+  if (squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+    throw new InvalidArgumentError(
+      `Squad "${squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
+    )
+  }
+}
+
+export function requireBotOfferSquad(runtime: RpcContext['runtime'], selector: string): BotSquad {
+  // Let UI-store unavailability propagate instead of masking it as a missing squad.
+  if (typeof runtime.getUIState !== 'function') {
+    throw new Error('runtime_unavailable')
+  }
+  const squad = requireSquadBySelector(normalizeBotSquads(runtime.getUIState().botSquads), selector)
+  requireSquadCapacity(squad)
+  return squad
+}
+
 function resolveBotKey(rawKey: string): string {
   const trimmed = rawKey.trim()
   return trimmed.includes('/') ? trimmed : `${LOCAL_EXECUTION_HOST_ID}/${trimmed}`
@@ -178,14 +196,8 @@ export const BOT_SQUAD_METHODS = [
       const existing = normalizeBotSquads(runtime.getUIState().botSquads)
       const target = params.squad === null ? null : requireSquadBySelector(existing, params.squad)
       const botKey = resolveBotKey(params.botKey)
-      if (
-        target !== null &&
-        !target.memberKeys.includes(botKey) &&
-        target.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS
-      ) {
-        throw new InvalidArgumentError(
-          `Squad "${target.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
-        )
+      if (target !== null && !target.memberKeys.includes(botKey)) {
+        requireSquadCapacity(target)
       }
       const squads = normalizeBotSquads(assignBotToSquad(existing, botKey, target?.id ?? null))
       runtime.updateUIState({ botSquads: squads })

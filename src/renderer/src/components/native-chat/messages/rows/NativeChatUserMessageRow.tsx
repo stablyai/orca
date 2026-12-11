@@ -33,6 +33,7 @@ import {
 } from '../../slack-mirror/NativeChatSlackMirrorPost'
 import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
 import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAccessNote'
+import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-text'
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -67,6 +68,8 @@ function UserMessageMeta({
     <div
       // Hover-only, so find skips it.
       data-native-chat-find-skip
+      // A "New" line under it leaves it room (`NativeChatTranscriptRow`).
+      data-native-chat-hover-strip={endsRow ? 'prompt' : undefined}
       className={cn(
         'flex select-none items-center gap-1',
         USER_META_REVEAL,
@@ -140,6 +143,8 @@ export function NativeChatUserMessageRow({
       data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
+      // A "New" line right after it leaves room for its hover actions (`NativeChatTranscriptRow`).
+      data-native-chat-prompt-row
       className={cn(
         'group relative flex flex-col gap-0.5',
         NATIVE_CHAT_ROW_LANDING_RING,
@@ -264,7 +269,7 @@ export function NativeChatUserMessageRow({
           <NativeChatDetailsDisclosure
             summary={t('components.native-chat.notices.details', 'Details')}
           >
-            {deliveryNotice.detail}
+            {nativeChatHostDetailText(deliveryNotice.detail, t)}
           </NativeChatDetailsDisclosure>
         </div>
       ) : null}

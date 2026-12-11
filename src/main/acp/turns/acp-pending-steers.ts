@@ -70,30 +70,59 @@ export class AcpPendingSteers {
   }
 
   advance(): void {
-    const next = this.queue[0]
-    if (!next || this.inFlight || this.ended) {
+    while (this.queue.length > 0 && !this.inFlight && !this.ended) {
+      const next = this.queue[0]!
+      if (!this.turns.busy()) {
+        this.clearPromptRequiredTimer()
+        this.queue.shift()
+        if (this.rejectIfBlocked(next.send)) {
+          continue
+        }
+        this.turns.start(next.send)
+        return
+      }
+      if (this.turns.canPromptSteer?.()) {
+        this.clearPromptRequiredTimer()
+        // Every waiting message goes out, in order, while the agent takes them.
+        let steer: Steer | undefined = next
+        do {
+          this.queue.shift()
+          if (!this.rejectIfBlocked(steer.send)) {
+            this.turns.launchPromptSteer?.(steer.send)
+          }
+          steer = this.queue[0]
+        } while (steer && this.turns.canPromptSteer?.())
+        return
+      }
+      if (next.mode === 'cancel') {
+        this.clearPromptRequiredTimer()
+        this.turns.cancel()
+        return
+      }
+      if (next.mode !== 'wait') {
+        const turn = this.turns.joinableTurn()
+        const sessionId = this.deps.steeringSessionId
+        if (turn && sessionId !== undefined) {
+          this.queue.shift()
+          if (this.rejectIfBlocked(next.send)) {
+            continue
+          }
+          this.inFlight = next.send
+          void this.inject(next.send, next.mode, sessionId, turn)
+        }
+      }
       return
     }
-    if (!this.turns.busy()) {
-      this.clearPromptRequiredTimer()
-      this.queue.shift()
-      this.turns.start(next.send)
-    } else if (this.turns.canPromptSteer?.()) {
-      this.clearPromptRequiredTimer()
-      this.queue.shift()
-      this.turns.launchPromptSteer?.(next.send)
-    } else if (next.mode === 'cancel') {
-      this.clearPromptRequiredTimer()
-      this.turns.cancel()
-    } else if (next.mode !== 'wait') {
-      const turn = this.turns.joinableTurn()
-      const sessionId = this.deps.steeringSessionId
-      if (turn && sessionId !== undefined) {
-        this.queue.shift()
-        this.inFlight = next.send
-        void this.inject(next.send, next.mode, sessionId, turn)
-      }
+  }
+
+  private rejectIfBlocked(send: AcpTurnSend): boolean {
+    const refusal = send.rejectBeforeStart?.()
+    if (!refusal) {
+      return false
     }
+    this.reject(send.clientMessageId, refusal)
+    this.turns.onSettled()
+    return true
   }
 
   accept(clientMessageId: string, turn?: AgentJournalItemIdentity): void {

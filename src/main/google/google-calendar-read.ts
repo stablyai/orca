@@ -3,6 +3,7 @@
 // come back as single occurrences.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   CalendarAttendee,
   CalendarEventSummary,
@@ -113,7 +114,7 @@ function parseCalendarEventRef(
     return { calendarId: calendar, eventId: trimmed }
   }
   throw new GoogleToolError(
-    `"${trimmed.slice(0, 80)}" isn't an event id. Use the calendar:…:event:… ref \`orca calendar list\` prints.`
+    `"${sliceAtCodeUnitLimit(trimmed, 80)}" isn't an event id. Use the calendar:…:event:… ref \`orca calendar list\` prints.`
   )
 }
 
@@ -218,7 +219,7 @@ export function eventSummary(calendarId: string, event: CalendarEvent): Calendar
       ...(attendee.organizer ? { organizer: true } : {}),
       ...(attendee.self ? { self: true } : {})
     })),
-    recurring: event.recurringEventId !== undefined,
+    recurring: event.recurringEventId !== undefined || event.recurrence !== undefined,
     ...(event.status ? { status: event.status } : {})
   }
 }

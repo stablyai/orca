@@ -4,6 +4,7 @@ import {
   DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY
 } from '../pairing/delegated-mobile-device-contract'
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../pairing/delegated-phone-server-offer-contract'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../sidebar-list/feed/sidebar-inputs-switch'
 
 // Send executionHost only after capability negotiation: older desktops ignore it and would execute locally.
 export const MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY = 'mobile.desktop-relay.v1' as const
@@ -20,6 +21,15 @@ export const MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY =
 export const MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'mobile.relay-host-rows-changed-event.v1' as const
 
+// Relayed snapshot reads of row-change servers come from the server's own row deltas, so a phone may read them per notice.
+export const MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY =
+  'mobile.relay-host-rows-server-delta.v1' as const
+
+// A server whose rows no longer fit one reply answers tooLarge, unread until its epoch changes or a phone
+// sends retryTooLarge; a phone may read such a desktop's paired servers per notice.
+export const MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY =
+  'mobile.relay-host-rows-too-large.v1' as const
+
 // Stamped per connection on status.get, never in RUNTIME_CAPABILITIES: only an encrypted runtime-scope
 // socket on a desktop that relays may send executionHost; older clients never see or send it.
 export const RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY = 'runtime.client-relay.v1' as const
@@ -33,5 +43,10 @@ export const MOBILE_RELAY_RUNTIME_CAPABILITIES = [
   MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY,
-  MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY
+  MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
+  // Why: the main-owned paired-server rows producer still reads full lists, so those builds don't claim it.
+  ...(ORCA_SIDEBAR_INPUTS_IS_MAIN
+    ? []
+    : ([MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY] as const))
 ] as const

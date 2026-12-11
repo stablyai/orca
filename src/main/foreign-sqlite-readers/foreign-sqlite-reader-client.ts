@@ -6,9 +6,12 @@ import {
 } from './foreign-sqlite-reader-lane'
 import {
   codexStateDbBackfillReadFailure,
+  codexStateDbIndexedThreadsReadFailure,
   parseCodexStateDbBackfillRead,
+  parseCodexStateDbIndexedThreadsRead,
   type CodexStateDbBackfillRead
 } from './codex-state-db-backfill-result'
+import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 import {
   browserHistoryReadFailure,
   parseBrowserHistoryReadResult,
@@ -28,7 +31,9 @@ import {
 } from './opencode-binder-sessions-result'
 import {
   parseCodexStateThreadInfo,
+  parseCodexThreadGoalStatus,
   type CodexStateThreadInfo,
+  type CodexThreadGoalStatusRead,
   type ForeignSqliteReaderKind
 } from './foreign-sqlite-reader-protocol'
 import {
@@ -53,8 +58,10 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
   openCodeGoCredential: 10_000,
   codexStateThreadInfo: 10_000,
+  codexThreadGoalStatus: 2_000,
   // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
   codexStateDbBackfill: 20_000,
+  codexStateDbIndexedThreads: 20_000,
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000
 }
@@ -66,7 +73,9 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodePromptFailure: 30_000,
   openCodeGoCredential: 30_000,
   codexStateThreadInfo: 30_000,
+  codexThreadGoalStatus: 30_000,
   codexStateDbBackfill: 30_000,
+  codexStateDbIndexedThreads: 30_000,
   browserHistory: 30_000
 }
 export class ForeignSqliteReaderClient {
@@ -75,10 +84,14 @@ export class ForeignSqliteReaderClient {
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
   private readonly codexStateThreadInfo: ForeignSqliteReaderLane<CodexStateThreadInfo>
+  private readonly codexThreadGoalStatus: ForeignSqliteReaderLane<CodexThreadGoalStatusRead>
   // Separate lanes (and workers): one hung 9P read must not queue host-home reads behind it.
   private readonly codexStateDbBackfillWsl: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly codexStateDbBackfillHost: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
+  private readonly codexStateDbIndexedThreadsWsl: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
+  private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
+  private indexedThreadsSeq = 0
 
   constructor(options: {
     workerFactory: WorkerThreadFactory
@@ -123,6 +136,12 @@ export class ForeignSqliteReaderClient {
       () => ({ ok: false, error: 'Could not read Codex state database.' }),
       settings('codexStateThreadInfo')
     )
+    this.codexThreadGoalStatus = new ForeignSqliteReaderLane(
+      'codexThreadGoalStatus',
+      parseCodexThreadGoalStatus,
+      () => ({ status: null }),
+      { ...settings('codexThreadGoalStatus'), deadlineIncludesQueue: true }
+    )
     const backfillLane = () =>
       new ForeignSqliteReaderLane(
         'codexStateDbBackfill',
@@ -132,6 +151,15 @@ export class ForeignSqliteReaderClient {
       )
     this.codexStateDbBackfillWsl = backfillLane()
     this.codexStateDbBackfillHost = backfillLane()
+    const indexedThreadsLane = () =>
+      new ForeignSqliteReaderLane(
+        'codexStateDbIndexedThreads',
+        parseCodexStateDbIndexedThreadsRead,
+        codexStateDbIndexedThreadsReadFailure,
+        settings('codexStateDbIndexedThreads')
+      )
+    this.codexStateDbIndexedThreadsWsl = indexedThreadsLane()
+    this.codexStateDbIndexedThreadsHost = indexedThreadsLane()
     this.browserHistory = new ForeignSqliteReaderLane(
       'browserHistory',
       parseBrowserHistoryReadResult,
@@ -176,8 +204,11 @@ export class ForeignSqliteReaderClient {
     this.openCodePromptFailure.dispose()
     this.openCodeGoCredential.dispose()
     this.codexStateThreadInfo.dispose()
+    this.codexThreadGoalStatus.dispose()
     this.codexStateDbBackfillWsl.dispose()
     this.codexStateDbBackfillHost.dispose()
+    this.codexStateDbIndexedThreadsWsl.dispose()
+    this.codexStateDbIndexedThreadsHost.dispose()
     this.browserHistory.dispose()
   }
 
@@ -188,6 +219,23 @@ export class ForeignSqliteReaderClient {
       dbPath,
       threadId
     }))
+  }
+
+  readCodexThreadGoalStatus(
+    codexHomePath: string,
+    sqliteHomeEnv: string | null,
+    threadId: string
+  ): Promise<string | null> {
+    const key = JSON.stringify([codexHomePath, sqliteHomeEnv, threadId])
+    return this.codexThreadGoalStatus
+      .read(key, (id) => ({
+        id,
+        kind: 'codexThreadGoalStatus',
+        codexHomePath,
+        sqliteHomeEnv,
+        threadId
+      }))
+      .then((result) => result.status)
   }
 
   /** Null when the worker did not answer (timeout, crash); a read error is an 'unreadable' status. */
@@ -202,6 +250,22 @@ export class ForeignSqliteReaderClient {
       : this.codexStateDbBackfillHost
     return lane
       .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
+      .then((result) => (result.ok ? result.value : null))
+  }
+
+  /** Null when the worker did not answer (timeout, crash). */
+  readCodexStateDbIndexedThreads(request: {
+    codexHomePath: string
+    sqliteHomeEnv: string | null
+    threadIds: readonly string[]
+  }): Promise<CodexStateDbIndexedThreadsResult | null> {
+    // Unique key avoids stringifying large threadId arrays or coalescing distinct heal passes.
+    const key = `${request.codexHomePath}\0${++this.indexedThreadsSeq}`
+    const lane = parseWslUncPath(request.codexHomePath)
+      ? this.codexStateDbIndexedThreadsWsl
+      : this.codexStateDbIndexedThreadsHost
+    return lane
+      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }))
       .then((result) => (result.ok ? result.value : null))
   }
 
