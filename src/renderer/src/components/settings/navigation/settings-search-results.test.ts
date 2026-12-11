@@ -6,7 +6,8 @@ import {
   getSettingsSearchTitleMatchRanges,
   rankSettingsSearchResults
 } from './settings-search-results'
-import { SETTINGS_SEARCH_QUERY_MAX_BYTES } from '../search/settings-search'
+import { matchesSettingsSearch, SETTINGS_SEARCH_QUERY_MAX_BYTES } from '../search/settings-search'
+import { getAccountsDeepSeekBalanceRowSearchEntry } from '../accounts/accounts-deepseek-search'
 
 // zh ships translated provider titles, so English queries only match through English keywords.
 describe('Settings search with the shipped Chinese catalog', () => {
@@ -30,11 +31,27 @@ describe('Settings search with the shipped Chinese catalog', () => {
       rankSettingsSearchResults(query, results).map((result) => result.targetId)
 
     expect(targetIds('GitHub Copilot usage')).toContain('accounts-copilot')
-    for (const query of ['DeepSeek balance', 'Account balance']) {
+    for (const query of ['DeepSeek balance', 'Account balance', 'prepaid', 'prepaid balance']) {
       expect(targetIds(query).filter((id) => id === 'accounts-deepseek')).toHaveLength(1)
     }
     const noisy = rankSettingsSearchResults('on us', results)
     expect(noisy.filter((result) => result.section.id === 'accounts')).toEqual([])
+  })
+
+  it('keeps the localized DeepSeek balance row visible for English balance queries', () => {
+    const balanceRow = getAccountsDeepSeekBalanceRowSearchEntry()
+
+    for (const query of [
+      'prepaid',
+      'prepaid balance',
+      'account balance',
+      'DeepSeek balance',
+      '账户余额',
+      '预付余额'
+    ]) {
+      expect(matchesSettingsSearch(query, balanceRow), query).toBe(true)
+    }
+    expect(matchesSettingsSearch('on us', balanceRow)).toBe(false)
   })
 })
 
