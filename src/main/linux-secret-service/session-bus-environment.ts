@@ -16,6 +16,29 @@ function unescapeAddressValue(value: string): string {
   return Buffer.concat(parts).toString('utf8')
 }
 
+export async function isSocketBefore(
+  path: string,
+  deadline: number
+): Promise<'ok' | 'missing' | 'expired'> {
+  const remainingMs = deadline - Date.now()
+  if (remainingMs <= 0) {
+    return 'expired'
+  }
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const check = stat(path).then(
+      (info) => (info.isSocket() ? ('ok' as const) : ('missing' as const)),
+      () => 'missing' as const
+    )
+    const timeout = new Promise<'expired'>((resolve) => {
+      timer = setTimeout(() => resolve('expired'), remainingMs)
+    })
+    return await Promise.race([check, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Candidate unix sockets for the session bus, in address order; abstract sockets get Node's leading NUL. */
 export function sessionBusSocketPaths(env: NodeJS.ProcessEnv = process.env): string[] {
   const address = env.DBUS_SESSION_BUS_ADDRESS ?? ''

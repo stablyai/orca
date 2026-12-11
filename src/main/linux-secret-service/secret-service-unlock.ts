@@ -42,7 +42,7 @@ export async function unlockSecretItems(
   if (owner.includes("'") || prompt.includes("'")) {
     throw new Error('Invalid D-Bus sender or prompt path')
   }
-  remaining()
+  const addTimeout = remaining()
   const rule = `type='signal',sender='${owner}',interface='org.freedesktop.Secret.Prompt',member='Completed',path='${prompt}'`
   let timer: NodeJS.Timeout | undefined
   let stopSignal = (): void => {}
@@ -57,11 +57,7 @@ export async function unlockSecretItems(
       cleanup()
       reject(error)
     }
-    timer = setTimeout(
-      () => fail(new Error('Keyring unlock prompt timed out')),
-      Math.max(0, deadline - Date.now())
-    )
-    stopClose = connection.onClose(fail)
+    timer = setTimeout(() => fail(new Error('Keyring unlock prompt timed out')), addTimeout)
     stopSignal = connection.onSignal((m) => {
       if (
         m.sender === owner &&
@@ -73,18 +69,13 @@ export async function unlockSecretItems(
         resolve([m.body[0] === true, m.body[1]])
       }
     })
+    stopClose = connection.onClose(fail)
   })
   completed.catch(() => {})
-  let matchStarted = false
+  const match = (member: 'AddMatch' | 'RemoveMatch', timeoutMs: number): Promise<unknown[]> =>
+    connection.call({ ...DBUS_DAEMON, member, signature: 's', body: [rule], timeoutMs })
   try {
-    matchStarted = true
-    await connection.call({
-      ...DBUS_DAEMON,
-      member: 'AddMatch',
-      signature: 's',
-      body: [rule],
-      timeoutMs: remaining()
-    })
+    await match('AddMatch', addTimeout)
     await connection.call({
       destination: owner,
       path: prompt,
@@ -101,17 +92,7 @@ export async function unlockSecretItems(
       : { items: [...unlocked, ...dbusStringArray(result)], dismissed: false }
   } finally {
     cleanup()
-    if (matchStarted) {
-      // Not awaited: the unlocked items shouldn't wait on cleanup; closing the connection drops the rule anyway.
-      connection
-        .call({
-          ...DBUS_DAEMON,
-          member: 'RemoveMatch',
-          signature: 's',
-          body: [rule],
-          timeoutMs: 1_000
-        })
-        .catch(() => {})
-    }
+    // Not awaited: the unlocked items shouldn't wait on cleanup; closing the connection drops the rule anyway.
+    match('RemoveMatch', 1_000).catch(() => {})
   }
 }

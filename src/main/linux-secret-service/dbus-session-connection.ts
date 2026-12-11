@@ -2,7 +2,7 @@ import { connect, type Socket } from 'node:net'
 import { encodeDbusMessage } from './dbus-wire'
 import { dbusMessageLength, decodeDbusMessage } from './dbus-wire-reader'
 import { DBUS_NO_AUTO_START, dbusString, type DbusMessage } from './dbus-wire-types'
-import { sessionBusSocketPaths } from './session-bus-environment'
+import { isSocketBefore, sessionBusSocketPaths } from './session-bus-environment'
 
 export class DbusError extends Error {
   constructor(
@@ -45,9 +45,16 @@ export async function openSessionBus(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<DbusSessionConnection | null> {
   for (const path of sessionBusSocketPaths(env)) {
-    const remainingMs = deadline - Date.now()
-    if (remainingMs <= 0) {
+    const status = path.startsWith('\0') ? 'ok' : await isSocketBefore(path, deadline)
+    if (status === 'expired') {
       return null
+    }
+    const remainingMs = deadline - Date.now()
+    if (status === 'missing' || remainingMs <= 0) {
+      if (remainingMs <= 0) {
+        return null
+      }
+      continue
     }
     const connection = await DbusSessionConnection.open(path, remainingMs).catch(() => null)
     if (connection) {

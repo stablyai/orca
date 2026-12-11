@@ -34,13 +34,7 @@ export const HEADER_FIELDS = [
 
 export function alignmentOf(type: string): number {
   const first = type[0] ?? ''
-  if ('ygv'.includes(first)) {
-    return 1
-  }
-  if ('nq'.includes(first)) {
-    return 2
-  }
-  return 'xtd({'.includes(first) ? 8 : 4
+  return 'ygv'.includes(first) ? 1 : 'nq'.includes(first) ? 2 : 'xtd({'.includes(first) ? 8 : 4
 }
 
 /** Length of the single complete type that starts at `start`. */

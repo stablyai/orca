@@ -25,15 +25,7 @@ it('decodes a real Secret Service reply and round-trips the same body', () => {
     ]
   ])
 
-  const reencoded = encodeDbusMessage({
-    type: 2,
-    flags: reply.flags,
-    serial: reply.serial,
-    replySerial: reply.replySerial,
-    destination: reply.destination,
-    signature: reply.signature,
-    body: reply.body
-  })
+  const reencoded = encodeDbusMessage({ ...reply, type: 2 })
   expect(decodeDbusMessage(reencoded).body).toEqual(reply.body)
 })
 
