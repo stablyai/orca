@@ -175,9 +175,10 @@ export function EditorConflictReviewSurface({
       )
     }
 
+    const selectedLanguage = detectLanguage(contentFile.relativePath)
     const selectedContent = editBuffers[contentFile.id] ?? fileContent.content
     // Why: notebooks show here as raw JSON, so they keep the text file limit.
-    if (selectedContent.length > NOTEBOOK_RAW_TEXT_MAX_CHARS) {
+    if (selectedLanguage === 'notebook' && selectedContent.length > NOTEBOOK_RAW_TEXT_MAX_CHARS) {
       return (
         <div className={className}>
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -186,7 +187,6 @@ export function EditorConflictReviewSurface({
         </div>
       )
     }
-    const selectedLanguage = detectLanguage(contentFile.relativePath)
     const monacoLanguage = selectedLanguage === 'notebook' ? 'json' : selectedLanguage
     const selectedViewStateKey = `${contentFile.filePath}::${viewStateScopeId}:${viewStateKeySuffix}`
     const editorViewStateId = readOnly
