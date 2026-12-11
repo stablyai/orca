@@ -11,6 +11,7 @@ import {
   codexHomeSessionsDir,
   copilotSessionsHostDirs,
   ompSessionsRootDirs,
+  qoderProjectsHostDirs,
   uniqueDirs
 } from '../ai-vault/discovery/session-scanner-roots'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
@@ -75,6 +76,8 @@ export type ResolveSessionFileOptions = {
   copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
+  /** Qoder only: pins one projects root; Qoder ids never fall back to Claude's roots. */
+  qoderProjectsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
   transcriptPath?: string
   /** Restrict exact-path resolution to this attested guest. */
@@ -220,6 +223,16 @@ async function resolveSessionFileById(
     return resolveTiered('omp', trimmedId, ompSessionsRootDirs({ ompSessionsDir: override }), {
       wslTier: wslTier && override === undefined,
       signal,
+      strictErrors: options.strictErrors
+    })
+  }
+  if (transcriptAgent === 'qoder') {
+    const override = options.qoderProjectsDir
+    return resolveTiered('qoder', trimmedId, override ? [override] : qoderProjectsHostDirs(), {
+      wslTier: wslTier && !override,
+      cwd: options.cwd,
+      signal,
+      assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
     })
   }
