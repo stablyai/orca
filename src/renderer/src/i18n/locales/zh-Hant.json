@@ -12848,6 +12848,26 @@
               "6efd8b2174": "PowerShell 版本",
               "94792c10ac": "預設 Shell"
             }
+          },
+          "history": {
+            "scopeTitle": "依工作區隔離 bash、zsh 和 fish 歷史記錄",
+            "scopeDescription": "讓 bash、zsh 和 fish 的命令歷史記錄在各工作區之間保持獨立。PowerShell 和命令提示字元不受影響。變更會套用至新的終端機工作階段。",
+            "search": {
+              "shell": "shell",
+              "history": "歷史記錄",
+              "workspace": "工作區",
+              "worktree": "工作樹",
+              "reverseSearch": "反向搜尋",
+              "autosuggestions": "自動建議",
+              "shared": "共用",
+              "isolated": "隔離",
+              "arrowUp": "上方向鍵",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {

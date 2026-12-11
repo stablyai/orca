@@ -5750,6 +5750,26 @@
               "6efd8b2174": "Versão do PowerShell",
               "94792c10ac": "Shell Padrão"
             }
+          },
+          "history": {
+            "scopeTitle": "Separar o histórico do bash, zsh e fish por espaço de trabalho",
+            "scopeDescription": "Mantém um histórico de comandos separado para cada espaço de trabalho no bash, zsh e fish. O PowerShell e o Prompt de Comando não são afetados. As alterações valem para novas sessões de terminal.",
+            "search": {
+              "shell": "shell",
+              "history": "histórico",
+              "workspace": "espaço de trabalho",
+              "worktree": "worktree",
+              "reverseSearch": "busca reversa",
+              "autosuggestions": "sugestões automáticas",
+              "shared": "compartilhado",
+              "isolated": "isolado",
+              "arrowUp": "seta para cima",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "general": {

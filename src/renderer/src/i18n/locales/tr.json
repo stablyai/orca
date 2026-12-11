@@ -12971,6 +12971,26 @@
               "6efd8b2174": "PowerShell Sürümü",
               "94792c10ac": "Varsayılan Kabuk"
             }
+          },
+          "history": {
+            "scopeTitle": "Çalışma alanına göre bash, zsh ve fish geçmişini ayır",
+            "scopeDescription": "Komut geçmişini bash, zsh ve fish için her çalışma alanında ayrı tutar. PowerShell ve Komut İstemi bundan etkilenmez. Değişiklikler yeni terminal oturumlarında geçerli olur.",
+            "search": {
+              "shell": "kabuk",
+              "history": "geçmiş",
+              "workspace": "çalışma alanı",
+              "worktree": "worktree",
+              "reverseSearch": "ters arama",
+              "autosuggestions": "otomatik öneriler",
+              "shared": "paylaşılan",
+              "isolated": "yalıtılmış",
+              "arrowUp": "yukarı ok tuşu",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {

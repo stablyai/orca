@@ -13737,6 +13737,26 @@
               "6efd8b2174": "Версия PowerShell",
               "94792c10ac": "Оболочка по умолчанию"
             }
+          },
+          "history": {
+            "scopeTitle": "Разделять историю bash, zsh и fish по рабочим пространствам",
+            "scopeDescription": "Хранит историю команд bash, zsh и fish отдельно для каждого рабочего пространства. На PowerShell и командную строку это не влияет. Изменения применяются к новым сессиям терминала.",
+            "search": {
+              "shell": "оболочка",
+              "history": "история",
+              "workspace": "рабочее пространство",
+              "worktree": "рабочее дерево",
+              "reverseSearch": "обратный поиск",
+              "autosuggestions": "автоподсказки",
+              "shared": "общая",
+              "isolated": "изолированная",
+              "arrowUp": "стрелка вверх",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {

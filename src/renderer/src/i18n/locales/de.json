@@ -12959,6 +12959,26 @@
               "6efd8b2174": "PowerShell-Version",
               "94792c10ac": "Standard-Shell"
             }
+          },
+          "history": {
+            "scopeTitle": "Befehlsverlauf von bash, zsh und fish pro Arbeitsbereich trennen",
+            "scopeDescription": "Hält den Befehlsverlauf von bash, zsh und fish für jeden Arbeitsbereich getrennt. PowerShell und die Eingabeaufforderung sind nicht betroffen. Änderungen gelten für neue Terminal-Sitzungen.",
+            "search": {
+              "shell": "Shell",
+              "history": "Verlauf",
+              "workspace": "Arbeitsbereich",
+              "worktree": "Worktree",
+              "reverseSearch": "Rückwärtssuche",
+              "autosuggestions": "automatische Vorschläge",
+              "shared": "gemeinsam",
+              "isolated": "isoliert",
+              "arrowUp": "Pfeiltaste nach oben",
+              "ctrlR": "Ctrl+R",
+              "histfile": "HISTFILE",
+              "zsh": "zsh",
+              "bash": "bash",
+              "fish": "fish"
+            }
           }
         },
         "voice": {
