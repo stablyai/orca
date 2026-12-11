@@ -24,7 +24,8 @@ export const DIRECTOR_URL_KEY = 'directorCellUrl'
 // next assignment of the host. While set, the front door confirms nothing (front-door-director.ts):
 // a desktop or phone that cannot reach the director must not undo a move by coming straight back.
 export const FRONT_DOOR_HOLD_KEY = 'frontDoorHold'
-// Left alone by an erasure of the host held here (adminErase): its credentials lived only in this
+// Left alone by an erasure of the host held here, not mid-move (adminErase), and kept by a repeat
+// erase and the sweep's wipe of the emptied object: its credentials lived only in this
 // object, so every resume token for it is dead and /v1/resolve can refuse it (401, as the legacy
 // director answers an erased host) instead of a retry phones poll forever. Inert once the host is
 // pushed again (directorVerify reads it only on an object holding no assignment).
@@ -91,7 +92,7 @@ export abstract class HostRelayDirector extends HostRelayPhones {
   async directorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer> {
     const cellId = this.config.cellId
     if (this.config.backend !== 'object') { return { outcome: 'not_here' } }
-    if (!this.pushed()) { return (await this.ctx.storage.get<boolean>(ERASED_KEY)) === true ? { outcome: 'none' } : { outcome: 'not_here' } }
+    if (!this.pushed()) { return (await this.erasedMarker()) ? { outcome: 'none' } : { outcome: 'not_here' } }
     if (!verifiesHere(this.store, cellId, body.relayHostId)) { return { outcome: 'not_here' } }
     const result = await verifyCredential(this.store, cellId, body)
     if (result.outcome !== 'verified') { return result }
@@ -115,6 +116,10 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const answers = await this.frontDoorAnswers(body.relayHostId)
     if (answers !== 'yes') { return { outcome: answers } }
     return this.directorVerify(body, fallbackCellUrl)
+  }
+
+  protected async erasedMarker(): Promise<boolean> {
+    return (await this.ctx.storage.get<boolean>(ERASED_KEY)) === true
   }
 
   // The director's drain or export of the host: hold the front door until its next assignment.

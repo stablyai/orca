@@ -75,7 +75,8 @@ export class HostRelay extends HostRelayDirector {
   }
 
   // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes
-  // but the bare erased marker (no user data; see ERASED_KEY) when the host was held here.
+  // but the bare erased marker (no user data; see ERASED_KEY): set when the host was held here and
+  // not mid-move, kept by a repeat erase of the emptied object.
   // An erasure wipes the recorded jti with everything else: a copy of the token then finds an
   // empty object, and erasing it again changes nothing.
   async adminErase(userId: string, replay?: AdminReplayGuard | null): Promise<{ outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }> {
@@ -86,11 +87,11 @@ export class HostRelay extends HostRelayDirector {
     if (assignment && assignment.userId !== userId) { return { outcome: 'mismatch' } }
     await this.closeSilentControls()
     if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
-    const heldHere = assignment !== null && assignment.cellId === this.config.cellId
+    const erased = assignment ? assignment.cellId === this.config.cellId && !this.store.frozen() : await this.erasedMarker()
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
     this.resetMemoryCaches()
-    if (heldHere) { await this.ctx.storage.put(ERASED_KEY, true) }
+    if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
     return { outcome: 'erased' }
   }
 
@@ -278,9 +279,11 @@ export class HostRelay extends HostRelayDirector {
       assignment === null ||
       (assignment.cellId !== this.config.cellId && now - (this.store.assignmentUpdatedAt() ?? now) >= this.config.leftRetentionMs)
     if (left && this.ctx.getWebSockets().length === 0) {
+      const erased = assignment === null && (await this.erasedMarker())
       await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
       this.resetMemoryCaches()
+      if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
       metric(this.env, 'sweep', 1, 'wiped')
       return 'wiped'
     }
