@@ -69,14 +69,40 @@ export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
   return err.message.startsWith('Handshake failed: no matching ')
 }
 
+const PERMISSION_DENIED_METHODS = /permission denied \(([^)]+)\)/i
+
+export function isGssapiOnlyPermissionDenied(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false
+  }
+  const match = PERMISSION_DENIED_METHODS.exec(err.message)
+  if (!match) {
+    return false
+  }
+  const methods = match[1].split(',').map((method) => method.trim().toLowerCase())
+  return methods.length > 0 && methods.every((method) => method.startsWith('gssapi'))
+}
+
+export function isGssapiAuthError(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false
+  }
+  return isGssapiOnlyPermissionDenied(err) || ('gssapiOnly' in err && err.gssapiOnly === true)
+}
+
+export function tagGssapiAuthError(err: Error): Error {
+  return Object.assign(err, { level: 'client-authentication', gssapiOnly: true })
+}
+
 // ssh2 lacks GSSAPI; use system SSH for config-enabled Kerberos only after auth-shaped failures, preserving network retry semantics.
 export function isGssapiSystemSshFallbackCandidate(
   err: Error,
   target: Pick<SshTarget, 'gssapiAuthentication'>,
-  resolved: Pick<SshResolvedConfig, 'gssapiAuthentication'> | null
+  resolved: Pick<SshResolvedConfig, 'gssapiAuthentication'> | null,
+  options?: { alreadyTriedProactiveGssapi?: boolean }
 ): boolean {
-  // Explicit per-host GSSAPI already tried system SSH; repeating cannot help.
-  if (target.gssapiAuthentication === true) {
+  // Explicit per-host GSSAPI or an earlier proactive probe already tried system SSH; repeating cannot help.
+  if (target.gssapiAuthentication === true || options?.alreadyTriedProactiveGssapi === true) {
     return false
   }
   return (isAuthError(err) || isPassphraseError(err)) && resolved?.gssapiAuthentication === true
