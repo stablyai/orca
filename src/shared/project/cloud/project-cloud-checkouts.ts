@@ -17,6 +17,8 @@ export type OrcaCloudProjectCheckout = {
   ref?: string
   /** Folder under ORCA_CLOUD_PROJECT_ROOT: a plain name, unique without regard to case. */
   dir: string
+  /** The project member it clones (this computer's member id): the composer keys per-member choices by it. */
+  memberId: string
 }
 
 type RepoLookup = readonly Pick<Repo, 'id' | 'gitRemoteIdentity'>[]
@@ -80,7 +82,13 @@ export function orcaCloudProjectCheckouts(
     }
     usedDirs.add(dir.toLowerCase())
     const ref = branchRef(repo.defaultBranch)
-    checkouts.push({ url: repo.url, fullName: repo.fullName, dir, ...(ref ? { ref } : {}) })
+    checkouts.push({
+      url: repo.url,
+      fullName: repo.fullName,
+      dir,
+      memberId: member.id,
+      ...(ref ? { ref } : {})
+    })
   }
   return checkouts.length > 1 && checkouts.length <= ORCA_CLOUD_MAX_PROJECT_REPOS ? checkouts : null
 }

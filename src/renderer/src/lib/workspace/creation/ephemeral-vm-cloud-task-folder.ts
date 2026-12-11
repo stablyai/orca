@@ -58,7 +58,7 @@ export function cloudTaskFolderMembers(
 ): ProjectMember[] {
   const root = rootPath.replace(/\/+$/, '')
   return plan.checkouts.map((checkout) => ({
-    id: `member_${checkout.dir}`,
+    id: cloudTaskFolderMemberId(checkout),
     displayName: checkout.dir,
     kind: 'git',
     sourcePath: `${root}/${checkout.dir}`,
@@ -66,6 +66,29 @@ export function cloudTaskFolderMembers(
     relativePath: checkout.dir,
     ...(checkout.ref ? { defaultBaseBranch: checkout.ref } : {})
   }))
+}
+
+/** A clone's member id on the sandbox (not this computer's: there it is the clone's folder). */
+function cloudTaskFolderMemberId(checkout: Pick<OrcaCloudProjectCheckout, 'dir'>): string {
+  return `member_${checkout.dir}`
+}
+
+/**
+ * The composer's per-repo base branches (keyed by this computer's member ids), keyed by the sandbox's
+ * member ids instead, so the VM's task folder starts each repo's worktree where the person chose.
+ */
+export function cloudTaskFolderMemberBaseBranches(
+  plan: CloudTaskFolderPlan,
+  chosen: Readonly<Record<string, string>> | undefined
+): Record<string, string> | undefined {
+  const remapped: Record<string, string> = {}
+  for (const checkout of plan.checkouts) {
+    const base = chosen?.[checkout.memberId]?.trim()
+    if (base) {
+      remapped[cloudTaskFolderMemberId(checkout)] = base
+    }
+  }
+  return Object.keys(remapped).length > 0 ? remapped : undefined
 }
 
 export async function registerCloudTaskFolderMembers(
