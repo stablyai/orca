@@ -106,10 +106,58 @@ export function findThreadNodeElement(scroller: HTMLElement, nodeId: string): HT
   )
 }
 
+function visibleCollapsedAnchor(branchEl: HTMLElement): HTMLElement {
+  return branchEl.querySelector<HTMLElement>(':scope > [data-thread-collapsed-pill]') ?? branchEl
+}
+
+function resolveVisibleViewportAnchor(
+  scroller: HTMLElement,
+  targetEl: HTMLElement,
+  rootId: string,
+  outermostCollapsedId?: string
+): HTMLElement {
+  let anchor = targetEl
+
+  if (outermostCollapsedId) {
+    const collapsedBranch = findThreadNodeElement(scroller, outermostCollapsedId)
+    if (collapsedBranch) {
+      anchor = visibleCollapsedAnchor(collapsedBranch)
+    }
+  }
+
+  // `hidden="until-found"` (`content-visibility: hidden`) can still report non-zero rects inside
+  // Chromium, so always walk out of hidden subtrees to the nearest visible collapsed ancestor row.
+  while (anchor !== scroller) {
+    const hiddenAncestor = anchor.closest<HTMLElement>(
+      '[hidden], [data-thread-until-found="hidden"]'
+    )
+    if (!hiddenAncestor || !scroller.contains(hiddenAncestor)) {
+      break
+    }
+    const parentNode = hiddenAncestor.parentElement?.closest<HTMLElement>(
+      '[data-thread-node-id], [data-thread-root]'
+    )
+    const nextAnchor =
+      parentNode && scroller.contains(parentNode)
+        ? visibleCollapsedAnchor(parentNode)
+        : scroller.querySelector<HTMLElement>(`[data-thread-root="${CSS.escape(rootId)}"]`)
+    if (!nextAnchor || nextAnchor === anchor) {
+      break
+    }
+    anchor = nextAnchor
+  }
+
+  return anchor
+}
+
 export function offViewportDirection(
   scroller: HTMLElement | null,
   nodeId: string,
-  rootId: string
+  rootId: string,
+  options?: {
+    collapsedIds?: ReadonlySet<string>
+    ancestorIds?: readonly string[]
+  }
 ): 'up' | 'down' | null {
   if (!scroller) {
     return null
@@ -125,7 +173,14 @@ export function offViewportDirection(
   if (!targetEl) {
     return null
   }
-  const rect = targetEl.getBoundingClientRect()
+  const collapsedIds = options?.collapsedIds
+  const outermostCollapsedId =
+    collapsedIds && collapsedIds.size > 0
+      ? (options.ancestorIds?.find((id) => collapsedIds.has(id)) ??
+        (collapsedIds.has(nodeId) ? nodeId : undefined))
+      : undefined
+  const anchorEl = resolveVisibleViewportAnchor(scroller, targetEl, rootId, outermostCollapsedId)
+  const rect = anchorEl.getBoundingClientRect()
   const effectiveRect =
     rect.height === 0 && rect.width === 0
       ? (scroller

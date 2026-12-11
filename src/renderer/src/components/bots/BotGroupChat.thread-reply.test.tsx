@@ -1,24 +1,34 @@
 // @vitest-environment happy-dom
-import { forwardRef, useImperativeHandle } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Editor } from '@tiptap/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as BotCatalogModule from '@/lib/bot-catalog'
+import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../shared/agent-session/agent-session-attachments'
 import type { Bot } from '../../../../shared/bot-types'
-import type {
-  BotGroup,
-  BotGroupDisplayPlacement,
-  BotGroupMessage
-} from '../../../../shared/bots/bot-group'
-import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
-import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
+import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import { NativeChatComposerEditorOwner } from '../native-chat/composer/editor/native-chat-composer-editor-owner'
+import { clearNativeChatComposerDraftsForTests } from '../native-chat/drafts/native-chat-draft-reset'
+import { hydrateNativeChatComposerDrafts } from '../native-chat/drafts/native-chat-composer-draft-load'
 import {
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '../native-chat/drafts/native-chat-composer-draft-store'
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '../native-chat/drafts/native-chat-composer-draft-storage'
 
 const GROUP_ID = 'group-e2e'
 const SCOPE_KEY = `bot-group:${GROUP_ID}`
+const RELEASE_SESSION = 'bot-group-member-release'
+const REVIEWER_SESSION = 'bot-group-member-reviewer'
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZE8AAAAASUVORK5CYII=',
+  'base64'
+)
 
 const testGroup: BotGroup = {
   id: GROUP_ID,
@@ -26,12 +36,12 @@ const testGroup: BotGroup = {
   hostId: 'local',
   revision: 1,
   createdAt: 1,
-  folder: 'release-engineering',
+  folder: '/work/release-engineering',
   folderWorkspaceId: 'workspace-e2e',
   replyMode: { kind: 'mentions' },
   members: [
-    { botId: 'bot-release', sessionId: 'bot-group-member-release' },
-    { botId: 'bot-reviewer', sessionId: 'bot-group-member-reviewer' }
+    { botId: 'bot-release', sessionId: RELEASE_SESSION },
+    { botId: 'bot-reviewer', sessionId: REVIEWER_SESSION }
   ]
 }
 
@@ -76,21 +86,14 @@ const testBots: readonly Bot[] = [
   }
 ]
 
-const harness = vi.hoisted(
-  (): {
-    messages: BotGroupMessage[]
-    sentPayloads: {
-      text: string
-      displayPlacement?: BotGroupDisplayPlacement
-      images?: string[]
-    }[]
-    composerFocused: number
-  } => ({
-    messages: [],
-    sentPayloads: [],
-    composerFocused: 0
-  })
-)
+type SqliteBackend = {
+  dispatch: (method: string, params: Record<string, unknown>) => Promise<unknown>
+  roomMessages: () => BotGroupMessage[]
+  waitForDeliveries: () => Promise<void>
+  close: () => void
+}
+
+const rpcBridge = vi.hoisted((): { current: SqliteBackend | null } => ({ current: null }))
 
 vi.mock('@/lib/bot-group-list', () => ({ useBotGroups: () => [testGroup] }))
 vi.mock('@/lib/bot-catalog', async (importOriginal) => {
@@ -98,64 +101,22 @@ vi.mock('@/lib/bot-catalog', async (importOriginal) => {
   return { ...actual, useBots: () => testBots }
 })
 vi.mock('@/lib/bot-group-rpc', () => ({
-  callBotGroupRpc: vi.fn(async (_ref, method: string) => {
-    if (method === 'bots.groups.read') {
-      return {
-        group: testGroup,
-        messages: harness.messages.map((message) => ({ ...message })),
-        replies: [],
-        hasEarlier: false
-      }
+  callBotGroupRpc: vi.fn(async (_ref: unknown, method: string, params: Record<string, unknown>) => {
+    if (!rpcBridge.current) {
+      throw new Error(`SQLite RPC backend not initialized for ${method}`)
     }
-    throw new Error(`Unexpected group rpc: ${method}`)
+    return rpcBridge.current.dispatch(method, params)
   })
 }))
 vi.mock('@/lib/bot-hosts', () => ({
   botRefKey: (bot: { hostId: string; id: string }) => `${bot.hostId}:${bot.id}`,
   botTarget: () => ({ kind: 'local' }),
-  callBotRpc: vi.fn(
-    async (
-      _group: BotGroup,
-      method: string,
-      params: {
-        messageId: string
-        text: string
-        displayPlacement?: BotGroupDisplayPlacement
-        images?: string[]
-      }
-    ) => {
-      if (method === 'bots.groups.send') {
-        harness.sentPayloads.push({
-          text: params.text,
-          displayPlacement: params.displayPlacement,
-          images: params.images
-        })
-        const nextSequence = (harness.messages.at(-1)?.sequence ?? 0) + 1
-        const persisted: BotGroupMessage = {
-          id: params.messageId,
-          sequence: nextSequence,
-          groupId: GROUP_ID,
-          createdAt: 1_700_000_000_000 + nextSequence * 60_000,
-          text: params.text,
-          author: { kind: 'owner' },
-          turns: [],
-          ...(params.displayPlacement ? { displayPlacement: params.displayPlacement } : {}),
-          ...(params.images?.length
-            ? {
-                images: params.images.map((path, index) => ({
-                  path,
-                  name: `attachment-${index + 1}.png`,
-                  bytes: 128
-                }))
-              }
-            : {})
-        }
-        harness.messages = [...harness.messages, persisted]
-        return { message: persisted }
-      }
-      throw new Error(`Unexpected rpc: ${method}`)
+  callBotRpc: vi.fn(async (_group: unknown, method: string, params: Record<string, unknown>) => {
+    if (!rpcBridge.current) {
+      throw new Error(`SQLite RPC backend not initialized for ${method}`)
     }
-  )
+    return rpcBridge.current.dispatch(method, params)
+  })
 }))
 vi.mock('@/lib/bots-changed-window-event', () => ({
   onBotsChanged: () => () => {}
@@ -194,11 +155,6 @@ vi.mock('../native-chat/NativeChatSurface', () => ({
   NativeChatSurface: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   NativeChatSurfaceFindBar: () => null
 }))
-vi.mock('../native-chat/attachments/intake/NativeChatPaneFileDropSurface', () => ({
-  NativeChatPaneFileDropSurface: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  )
-}))
 vi.mock('../native-chat/NativeChatTranscriptViewport', () => ({
   NativeChatTranscriptViewport: ({
     children,
@@ -216,56 +172,198 @@ vi.mock('../native-chat/NativeChatTranscriptViewport', () => ({
 vi.mock('../native-chat/NativeChatTranscriptColumn', () => ({
   NativeChatTranscriptColumn: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
 }))
-vi.mock('../native-chat/composer/NativeChatComposer', () => ({
-  NativeChatComposer: forwardRef<
-    NativeChatComposerHandle,
-    {
-      draftScopeKey: string
-      structuredTransport: NativeChatStructuredComposerTransport
-    }
-  >(function MockUnifiedBottomComposer({ draftScopeKey, structuredTransport }, ref) {
-    useImperativeHandle(ref, () => ({
-      insertAgentReferences: () => false,
-      focus: () => {
-        harness.composerFocused += 1
-        return true
-      },
-      insertTypedText: () => false,
-      acceptsText: () => true,
-      appendText: () => {},
-      handlePasteEvent: () => {},
-      pasteFromClipboard: () => {},
-      contains: () => false
-    }))
-    return (
-      <div data-unified-bottom-composer="">
-        <button
-          type="button"
-          onClick={() => {
-            const draft = readNativeChatComposerDraft(draftScopeKey)
-            void structuredTransport.send(
-              draft.text,
-              draft.images.map((image) => ({
-                id: image.id,
-                path: image.path
-              }))
-            )
-          }}
-        >
-          Send message
-        </button>
-      </div>
-    )
-  })
-}))
 
 import { BotGroupChat } from './BotGroupChat'
 
-function seedInitialMessages(): BotGroupMessage[] {
-  return [
-    {
+type MainSqliteBackendModules = {
+  OrchestrationDb: new (path: string) => { close: () => void }
+  runtimeBotGroups: (runtime: unknown) => {
+    store: {
+      put: (group: BotGroup) => void
+      append: (message: Omit<BotGroupMessage, 'sequence'>) => BotGroupMessage
+      roomMessages: (groupId: string, threadId: string | undefined) => BotGroupMessage[]
+    }
+    deliveries: { size: number }
+  }
+  RpcDispatcher: new (input: { runtime: unknown; methods: readonly unknown[] }) => {
+    dispatch: (
+      request: { id: string; authToken: string; method: string; params: unknown },
+      options: { caller: unknown; callerScope: unknown }
+    ) => Promise<{ ok: true; result: unknown } | { ok: false; error: { message: string } }>
+  }
+  BOT_GROUP_METHODS: readonly unknown[]
+  DESKTOP_RPC_CALLER: unknown
+  OWNER_RPC_CALLER_SCOPE: unknown
+  setStructuredAgentSessionHost: (host: unknown) => void
+  AgentSessionAttachmentStore: new (
+    rootDir: string,
+    options: { hasSession: (sessionId: string) => boolean }
+  ) => { rootDir: string }
+  setAgentSessionAttachmentStore: (
+    store: unknown,
+    claimer?: ((sessionId: string, body: unknown) => Promise<void>) | null
+  ) => void
+}
+
+let sqliteModules: MainSqliteBackendModules | null = null
+
+beforeAll(async () => {
+  const [
+    { OrchestrationDb },
+    { runtimeBotGroups },
+    { RpcDispatcher },
+    { BOT_GROUP_METHODS },
+    { DESKTOP_RPC_CALLER },
+    { OWNER_RPC_CALLER_SCOPE },
+    { setStructuredAgentSessionHost },
+    { AgentSessionAttachmentStore },
+    { setAgentSessionAttachmentStore }
+  ] = await Promise.all([
+    vi.importActual<{
+      OrchestrationDb: MainSqliteBackendModules['OrchestrationDb']
+    }>('../../../../main/runtime/orchestration/db/orchestration-db'),
+    vi.importActual<{
+      runtimeBotGroups: MainSqliteBackendModules['runtimeBotGroups']
+    }>('../../../../main/bots/bot-group-runtime'),
+    vi.importActual<{
+      RpcDispatcher: MainSqliteBackendModules['RpcDispatcher']
+    }>('../../../../main/runtime/rpc/dispatcher'),
+    vi.importActual<{ BOT_GROUP_METHODS: MainSqliteBackendModules['BOT_GROUP_METHODS'] }>(
+      '../../../../main/runtime/rpc/methods/bot-groups'
+    ),
+    vi.importActual<{ DESKTOP_RPC_CALLER: unknown }>(
+      '../../../../main/runtime/rpc/callers/rpc-caller-identity'
+    ),
+    vi.importActual<{ OWNER_RPC_CALLER_SCOPE: unknown }>(
+      '../../../../main/runtime/rpc/callers/rpc-caller-scope'
+    ),
+    vi.importActual<{ setStructuredAgentSessionHost: (host: unknown) => void }>(
+      '../../../../main/native-chat/agent-session-wire/host/structured-agent-session-registry'
+    ),
+    vi.importActual<{
+      AgentSessionAttachmentStore: MainSqliteBackendModules['AgentSessionAttachmentStore']
+    }>('../../../../main/native-chat/agent-session-attachments/agent-session-attachment-store'),
+    vi.importActual<{
+      setAgentSessionAttachmentStore: MainSqliteBackendModules['setAgentSessionAttachmentStore']
+    }>(
+      '../../../../main/native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+    )
+  ])
+
+  sqliteModules = {
+    OrchestrationDb,
+    runtimeBotGroups,
+    RpcDispatcher,
+    BOT_GROUP_METHODS,
+    DESKTOP_RPC_CALLER,
+    OWNER_RPC_CALLER_SCOPE,
+    setStructuredAgentSessionHost,
+    AgentSessionAttachmentStore,
+    setAgentSessionAttachmentStore
+  }
+})
+
+async function openSqliteBotGroupBackend(
+  dbPath: string,
+  modules: MainSqliteBackendModules
+): Promise<SqliteBackend & { groups: ReturnType<MainSqliteBackendModules['runtimeBotGroups']> }> {
+  const db = new modules.OrchestrationDb(dbPath)
+  const runtime = {
+    getRuntimeId: () => 'bot-group-thread-reply-e2e',
+    getOrchestrationDb: () => db,
+    bots: { list: () => testBots, assertEnabled() {}, enabled: () => true },
+    notifyBotGroupsChanged() {},
+    notifyMessageArrived() {},
+    ensureStructuredAgentSessionHost: async () => {}
+  }
+  const groups = modules.runtimeBotGroups(runtime)
+  const dispatcher = new modules.RpcDispatcher({ runtime, methods: modules.BOT_GROUP_METHODS })
+  let closed = false
+
+  return {
+    groups,
+    dispatch: async (method, params) => {
+      const response = await dispatcher.dispatch(
+        { id: randomUUID(), authToken: '', method, params },
+        { caller: modules.DESKTOP_RPC_CALLER, callerScope: modules.OWNER_RPC_CALLER_SCOPE }
+      )
+      if (!response.ok) {
+        throw new Error(response.error.message)
+      }
+      return response.result
+    },
+    roomMessages: () => groups.store.roomMessages(GROUP_ID, undefined),
+    waitForDeliveries: async () => {
+      await waitFor(() => {
+        expect(groups.deliveries.size).toBe(0)
+      })
+    },
+    close: () => {
+      if (!closed) {
+        closed = true
+        db.close()
+      }
+    }
+  }
+}
+
+function mountedPromptEditor(container: HTMLElement): { textbox: HTMLElement; editor: Editor } {
+  const textbox = within(container).getByRole('textbox')
+  if (!('editor' in textbox) || !(textbox.editor instanceof Editor)) {
+    throw new Error('Real NativeChatPromptEditor is not mounted')
+  }
+  return { textbox, editor: textbox.editor }
+}
+
+const originalWindowApi = window.api
+const originalFolderWorkspaces = useAppStore.getState().folderWorkspaces
+let tempDir: string | null = null
+let resetAttachments: (() => void) | null = null
+let resetHost: (() => void) | null = null
+
+beforeEach(async () => {
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+  await hydrateNativeChatComposerDrafts()
+})
+
+afterEach(async () => {
+  cleanup()
+  if (rpcBridge.current) {
+    await rpcBridge.current.waitForDeliveries().catch(() => undefined)
+    rpcBridge.current.close()
+    rpcBridge.current = null
+  }
+  resetAttachments?.()
+  resetAttachments = null
+  resetHost?.()
+  resetHost = null
+  if (tempDir) {
+    rmSync(tempDir, { recursive: true, force: true })
+    tempDir = null
+  }
+  window.api = originalWindowApi
+  useAppStore.setState({ folderWorkspaces: originalFolderWorkspaces })
+  clearNativeChatComposerDraftsForTests()
+  vi.clearAllMocks()
+})
+
+describe('BotGroupChat real NativeChatComposer + real SQLite turn-level reply flow', () => {
+  it('focuses the real bottom composer, preserves real draft/attachment/mentions, submits via real composer, and persists under the 2nd bot turn across SQLite reopen', async () => {
+    const modules = sqliteModules
+    if (!modules) {
+      throw new Error('SQLite backend modules failed to initialize in beforeAll')
+    }
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-bot-group-thread-reply-'))
+    const dbPath = join(tempDir, 'orca.db')
+    const attachmentPath = join(tempDir, 'lock-trace.png')
+    writeFileSync(attachmentPath, ONE_PIXEL_PNG)
+
+    const initialBackend = await openSqliteBotGroupBackend(dbPath, modules)
+    rpcBridge.current = initialBackend
+    initialBackend.groups.store.put(testGroup)
+    initialBackend.groups.store.append({
       id: 'msg-shared',
-      sequence: 1,
       groupId: GROUP_ID,
       createdAt: 1_700_000_000_000,
       text: '@Release Bot @Code Reviewer Can we cut the v2.4 release candidate today?',
@@ -277,7 +375,7 @@ function seedInitialMessages(): BotGroupMessage[] {
           botName: 'Release Bot',
           avatar: null,
           agent: 'claude',
-          sessionId: 'bot-group-member-release',
+          sessionId: RELEASE_SESSION,
           reply: 'CI is green and builds are staged.',
           outcome: 'success',
           durationMs: 2100
@@ -288,132 +386,240 @@ function seedInitialMessages(): BotGroupMessage[] {
           botName: 'Code Reviewer',
           avatar: null,
           agent: 'codex',
-          sessionId: 'bot-group-member-reviewer',
+          sessionId: REVIEWER_SESSION,
           reply: 'One blocker left: index backfill write lock needs chunking.',
           outcome: 'success',
           durationMs: 3200
         }
       ]
+    })
+
+    const attachmentStore = new modules.AgentSessionAttachmentStore(
+      join(tempDir, AGENT_SESSION_ATTACHMENTS_DIR_NAME),
+      {
+        hasSession: (sessionId) => sessionId === RELEASE_SESSION || sessionId === REVIEWER_SESSION
+      }
+    )
+    const claimedSessions: string[] = []
+    modules.setAgentSessionAttachmentStore(attachmentStore, async (sessionId) => {
+      claimedSessions.push(sessionId)
+    })
+    resetAttachments = () => modules.setAgentSessionAttachmentStore(null, null)
+
+    const deliveredSessions: string[] = []
+    modules.setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          requireWritableRecord: () => ({ lease: { runtimeFence: 1 } })
+        }
+      },
+      journalReads: async () => ({
+        operationSent: async () => false
+      }),
+      send: async (
+        _caller: unknown,
+        request: { envelope: { sessionId: string; clientOperationId: string } }
+      ) => {
+        deliveredSessions.push(request.envelope.sessionId)
+        return {
+          ok: true,
+          value: {
+            clientMessageId: request.envelope.clientOperationId,
+            revision: 1,
+            submission: {
+              clientMessageId: request.envelope.clientOperationId,
+              dispatchState: 'accepted'
+            }
+          }
+        }
+      },
+      waitForSendSettlement: async (_sessionId: string, clientMessageId: string) => ({
+        ok: true,
+        value: {
+          clientMessageId,
+          revision: 1,
+          submission: { clientMessageId, dispatchState: 'accepted' }
+        }
+      })
+    })
+    resetHost = () => modules.setStructuredAgentSessionHost(null)
+
+    useAppStore.setState({
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: testGroup.folderWorkspaceId,
+          folderPath: testGroup.folder,
+          name: testGroup.name
+        })
+      ]
+    })
+
+    const apiStub = {
+      ...originalWindowApi,
+      shell: {
+        ...originalWindowApi?.shell,
+        pickAttachments: vi.fn(async () => [attachmentPath])
+      },
+      fs: {
+        ...originalWindowApi?.fs,
+        stat: vi.fn(async ({ filePath }: { filePath: string }) => {
+          const stats = statSync(filePath)
+          return {
+            size: stats.size,
+            isFile: stats.isFile(),
+            isDirectory: stats.isDirectory(),
+            mtimeMs: stats.mtimeMs
+          }
+        }),
+        readFile: vi.fn(async () => ({
+          content: ONE_PIXEL_PNG.toString('base64'),
+          encoding: 'base64',
+          isBinary: true,
+          isImage: true,
+          mimeType: 'image/png',
+          size: ONE_PIXEL_PNG.length
+        }))
+      }
     }
-  ]
-}
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test only exercises shell.pickAttachments and fs.stat/readFile through the real NativeChatComposer attachment intake.
+    window.api = apiStub as unknown as typeof window.api
 
-beforeEach(() => {
-  harness.messages = seedInitialMessages()
-  harness.sentPayloads = []
-  harness.composerFocused = 0
-  updateNativeChatComposerDraft(SCOPE_KEY, { text: '', images: [] }, 'immediate')
-})
-
-afterEach(() => {
-  cleanup()
-  updateNativeChatComposerDraft(SCOPE_KEY, { text: '', images: [] }, 'immediate')
-  vi.clearAllMocks()
-})
-
-describe('BotGroupChat single bottom composer turn-level reply flow', () => {
-  it('targets the second bot answer through the bottom composer, preserves drafts/attachments/mentions, and persists under that turn across reload', async () => {
     const view = render(
       <TooltipProvider>
-        <BotGroupChat roomId={GROUP_ID} tabId="tab-e2e" isVisible isFocusedGroup />
+        <NativeChatComposerEditorOwner>
+          <BotGroupChat roomId={GROUP_ID} tabId="tab-e2e" isVisible isFocusedGroup />
+        </NativeChatComposerEditorOwner>
       </TooltipProvider>
     )
 
-    // Wait for transcript to load from bots.groups.read.
     await waitFor(() => {
       expect(view.container.querySelector('[data-thread-node-id="turn:op-2"]')).not.toBeNull()
     })
 
-    // Single unified bottom composer only — zero inline reply composers or UI correction buttons.
-    expect(view.container.querySelectorAll('[data-unified-bottom-composer]')).toHaveLength(1)
+    // Single real unified bottom composer only — zero inline per-message composers or UI move/split buttons.
+    const composers = view.container.querySelectorAll<HTMLElement>(
+      `[data-native-chat-composer-scope="${SCOPE_KEY}"]`
+    )
+    expect(composers).toHaveLength(1)
+    const composerRoot = composers[0]!
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
     expect(view.container.querySelectorAll('textarea')).toHaveLength(0)
     expect(screen.queryByRole('button', { name: /move|split|detach/i })).toBeNull()
 
-    // Seed an existing draft with user text and an attached image before clicking Reply.
-    updateNativeChatComposerDraft(
-      SCOPE_KEY,
-      {
-        text: 'please confirm the rollback lock behavior',
-        images: [
-          {
-            id: 'img-1',
-            path: '/tmp/lock-trace.png'
-          }
-        ]
-      },
-      'immediate'
-    )
+    // Type real draft text in the real Tiptap/ProseMirror composer and attach a real PNG via the real Attach button.
+    const { textbox, editor } = mountedPromptEditor(view.container)
+    act(() => {
+      editor.view.dispatch(
+        editor.state.tr.insertText('please confirm the rollback lock behavior', 1)
+      )
+    })
+    fireEvent.click(within(composerRoot).getByRole('button', { name: 'Attach file' }))
+    await waitFor(() => {
+      expect(composerRoot.textContent).toContain('Image #1')
+      expect(
+        composerRoot.querySelector(
+          'img[alt="lock-trace.png"], [aria-label*="lock-trace.png"], [title*="lock-trace.png"]'
+        )
+      ).not.toBeNull()
+    })
 
     // Click Reply on the 2nd bot answer (Code Reviewer / op-2).
     const secondTurnEl = view.container.querySelector<HTMLElement>(
       '[data-thread-node-id="turn:op-2"]'
     )!
-    fireEvent.click(
-      within(secondTurnEl).getByRole('button', {
-        name: /Reply to Code Reviewer/i
-      })
-    )
+    const replyToSecondBot = within(secondTurnEl).getByRole('button', {
+      name: /Reply to Code Reviewer/i
+    })
+    replyToSecondBot.focus()
+    expect(document.activeElement).toBe(replyToSecondBot)
 
-    // Bottom composer focuses, reply banner shows exact turn target, draft text & image survive.
-    expect(harness.composerFocused).toBe(1)
+    fireEvent.click(replyToSecondBot)
+
+    // Real DOM focus moves into the real bottom composer's editable input.
+    await waitFor(() => {
+      expect(composerRoot.contains(document.activeElement)).toBe(true)
+      expect(document.activeElement).toBe(textbox)
+    })
+
+    // Dismissible reply banner shows exact turn target (Code Reviewer / op-2).
     const banner = view.container.querySelector('[data-bot-group-reply-banner]')
     expect(banner).not.toBeNull()
     expect(banner?.getAttribute('data-reply-message-id')).toBe('msg-shared')
     expect(banner?.getAttribute('data-reply-operation-id')).toBe('op-2')
-    expect(banner?.textContent).toContain('Replying to Code Reviewer')
+    expect(banner?.textContent).toContain('Replying to Code Reviewer:')
 
-    const draftAfterFirstClick = readNativeChatComposerDraft(SCOPE_KEY)
-    expect(draftAfterFirstClick.text).toBe(
-      '@Code Reviewer please confirm the rollback lock behavior'
-    )
-    expect(draftAfterFirstClick.images.map((image) => image.path)).toEqual(['/tmp/lock-trace.png'])
-
-    // Explicit multi-bot mentions in the draft are preserved without clobbering when clicking Reply again.
-    updateNativeChatComposerDraft(
-      SCOPE_KEY,
-      { text: '@Release Bot @Code Reviewer confirm rollback lock and tag timing' },
-      'immediate'
-    )
-    fireEvent.click(
-      within(secondTurnEl).getByRole('button', {
-        name: /Reply to Code Reviewer/i
-      })
-    )
-    expect(readNativeChatComposerDraft(SCOPE_KEY).text).toBe(
-      '@Release Bot @Code Reviewer confirm rollback lock and tag timing'
-    )
-
-    // Submit through the single bottom composer.
-    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
-
+    // Existing draft text and image attachment survive in the real composer, with @Code Reviewer prefixed.
     await waitFor(() => {
-      expect(harness.sentPayloads).toHaveLength(1)
+      expect(editor.state.doc.textContent).toContain('@Code Reviewer')
+      expect(editor.state.doc.textContent).toContain('please confirm the rollback lock behavior')
     })
+    expect(composerRoot.textContent).toContain('Image #1')
 
-    expect(harness.sentPayloads[0]).toEqual({
-      text: '@Release Bot @Code Reviewer confirm rollback lock and tag timing',
+    // Explicit multi-bot mentions in the real composer survive clicking Reply again without clobbering.
+    act(() => {
+      editor.view.dispatch(editor.state.tr.insertText('@Release Bot ', 1))
+    })
+    fireEvent.click(replyToSecondBot)
+    await waitFor(() => {
+      expect(editor.state.doc.textContent).toContain(
+        '@Release Bot @Code Reviewer please confirm the rollback lock behavior'
+      )
+    })
+    expect(composerRoot.textContent).toContain('Image #1')
+
+    // Submit through the real NativeChatComposer Send button.
+    const sendButton = within(composerRoot).getByRole('button', {
+      name: /^Send/i
+    })
+    fireEvent.click(sendButton)
+
+    // Message persists in real SQLite with exact turn-level displayPlacement and immutable causal root fields.
+    await waitFor(() => {
+      const persisted = initialBackend.roomMessages()
+      expect(persisted).toHaveLength(2)
+    })
+    const [, sentMessage] = initialBackend.roomMessages()
+    expect(sentMessage).toMatchObject({
       displayPlacement: {
         kind: 'attach',
         messageId: 'msg-shared',
         operationId: 'op-2'
-      },
-      images: ['/tmp/lock-trace.png']
+      }
     })
+    expect(sentMessage.text).toContain(
+      '@Release Bot @Code Reviewer please confirm the rollback lock behavior'
+    )
+    expect(sentMessage.rootRequestId).toBeUndefined()
+    expect(sentMessage.rootSequence).toBeUndefined()
+    expect(sentMessage.images).toHaveLength(1)
+    expect(sentMessage.images?.[0]?.name).toBe('lock-trace.png')
+    expect(statSync(sentMessage.images![0]!.path).isFile()).toBe(true)
+    expect(claimedSessions).toEqual(expect.arrayContaining([RELEASE_SESSION, REVIEWER_SESSION]))
 
-    // Banner clears and the new reply renders directly beneath the 2nd bot turn (not the 1st turn).
+    // Reply banner clears and new reply renders directly under the 2nd bot turn, not the 1st.
     await waitFor(() => {
       expect(view.container.querySelector('[data-bot-group-reply-banner]')).toBeNull()
       const updatedSecondTurn = view.container.querySelector('[data-thread-node-id="turn:op-2"]')!
-      expect(updatedSecondTurn.textContent).toContain('confirm rollback lock and tag timing')
+      expect(updatedSecondTurn.textContent).toContain('please confirm the rollback lock behavior')
     })
-    const firstTurnEl = view.container.querySelector('[data-thread-node-id="turn:op-1"]')!
-    expect(firstTurnEl.textContent).not.toContain('confirm rollback lock and tag timing')
+    expect(
+      view.container.querySelector('[data-thread-node-id="turn:op-1"]')!.textContent
+    ).not.toContain('please confirm the rollback lock behavior')
 
-    // Simulate reload: unmount and mount a fresh BotGroupChat reading persisted room state.
+    // Real reload: unmount, wait for deliveries, close SQLite, reopen fresh OrchestrationDb + BotGroupRuntime on same file, remount.
     view.unmount()
+    await initialBackend.waitForDeliveries()
+    expect(deliveredSessions).toEqual(expect.arrayContaining([RELEASE_SESSION, REVIEWER_SESSION]))
+    initialBackend.close()
+
+    const reopenedBackend = await openSqliteBotGroupBackend(dbPath, modules)
+    rpcBridge.current = reopenedBackend
+
     const reloaded = render(
       <TooltipProvider>
-        <BotGroupChat roomId={GROUP_ID} tabId="tab-e2e" isVisible isFocusedGroup />
+        <NativeChatComposerEditorOwner>
+          <BotGroupChat roomId={GROUP_ID} tabId="tab-e2e" isVisible isFocusedGroup />
+        </NativeChatComposerEditorOwner>
       </TooltipProvider>
     )
 
@@ -422,11 +628,12 @@ describe('BotGroupChat single bottom composer turn-level reply flow', () => {
         '[data-thread-node-id="turn:op-2"]'
       )
       expect(reloadedSecondTurn).not.toBeNull()
-      expect(reloadedSecondTurn?.textContent).toContain('confirm rollback lock and tag timing')
+      expect(reloadedSecondTurn?.textContent).toContain('please confirm the rollback lock behavior')
     })
 
-    const reloadedFirstTurn = reloaded.container.querySelector('[data-thread-node-id="turn:op-1"]')!
-    expect(reloadedFirstTurn.textContent).not.toContain('confirm rollback lock and tag timing')
+    expect(
+      reloaded.container.querySelector('[data-thread-node-id="turn:op-1"]')!.textContent
+    ).not.toContain('please confirm the rollback lock behavior')
     expect(reloaded.container.querySelectorAll('[data-thread-root]')).toHaveLength(1)
   })
 })

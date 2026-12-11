@@ -60,19 +60,16 @@ export function BotGroupReplyBanner({
       )}
     >
       <CornerUpLeft aria-hidden className="size-3.5 shrink-0 text-chat-foreground-faint" />
-      <span className="shrink-0 font-medium text-chat-foreground">{replyingTo}</span>
+      <span className="shrink-0 font-medium text-chat-foreground">
+        {target.previewText ? `${replyingTo}:` : replyingTo}
+      </span>
       {target.previewText ? (
-        <>
-          <span aria-hidden className="shrink-0 opacity-60">
-            :
-          </span>
-          <span
-            className="min-w-0 flex-1 truncate text-chat-foreground-faint"
-            title={target.previewText}
-          >
-            “{target.previewText}”
-          </span>
-        </>
+        <span
+          className="min-w-0 flex-1 truncate text-chat-foreground-faint"
+          title={target.previewText}
+        >
+          “{target.previewText}”
+        </span>
       ) : (
         <span className="flex-1" />
       )}

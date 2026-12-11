@@ -60,6 +60,7 @@ export function useBotGroupReplyTarget({
 
   const replyToBot = useCallback(
     (botId: string) => {
+      setReplyState(null)
       prefillBotMention(botId)
       composerRef.current?.focus()
     },

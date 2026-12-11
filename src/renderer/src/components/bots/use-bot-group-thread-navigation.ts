@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import {
   findBotGroupThreadAncestorIds,
@@ -55,6 +55,11 @@ export function useBotGroupThreadNavigation({
   const scrollTokenRef = useRef(0)
 
   const current = navState.roomId === roomId ? navState : emptyNavState(roomId)
+  const collapsedIdsRef = useRef<ReadonlySet<string>>(current.collapsedIds)
+
+  useLayoutEffect(() => {
+    collapsedIdsRef.current = current.collapsedIds
+  }, [current.collapsedIds])
 
   useEffect(
     () => () => {
@@ -110,7 +115,10 @@ export function useBotGroupThreadNavigation({
 
     const moved = reparented.at(-1)
     if (moved) {
-      const direction = offViewportDirection(scrollRef.current, moved.nodeId, moved.rootId)
+      const direction = offViewportDirection(scrollRef.current, moved.nodeId, moved.rootId, {
+        collapsedIds: collapsedIdsRef.current,
+        ancestorIds: findBotGroupThreadAncestorIds(forest, moved.nodeId)
+      })
       if (direction) {
         setNavState((prev) => {
           const base = prev.roomId === roomId ? prev : emptyNavState(roomId)
@@ -134,7 +142,10 @@ export function useBotGroupThreadNavigation({
     if (!latest) {
       return
     }
-    const direction = offViewportDirection(scrollRef.current, latest.nodeId, latest.rootId)
+    const direction = offViewportDirection(scrollRef.current, latest.nodeId, latest.rootId, {
+      collapsedIds: collapsedIdsRef.current,
+      ancestorIds: findBotGroupThreadAncestorIds(forest, latest.nodeId)
+    })
     if (!direction) {
       return
     }
@@ -217,13 +228,14 @@ export function useBotGroupThreadNavigation({
         for (const id of ancestors) {
           nextCollapsed.delete(id)
         }
+        nextCollapsed.delete(nodeId)
         return {
           ...base,
           collapsedIds: nextCollapsed,
           newReplyNotice: null
         }
       })
-      requestAnimationFrame(() => {
+      const runScroll = (retriesLeft: number): void => {
         if (scrollToken !== scrollTokenRef.current) {
           return
         }
@@ -231,6 +243,10 @@ export function useBotGroupThreadNavigation({
         const target = scroller ? findThreadNodeElement(scroller, nodeId) : null
         if (!scroller || !target) {
           flashHighlight(nodeId)
+          return
+        }
+        if (retriesLeft > 0 && target.closest('[hidden], [data-thread-until-found="hidden"]')) {
+          requestAnimationFrame(() => runScroll(retriesLeft - 1))
           return
         }
         void scrollIntoViewAsync(
@@ -243,7 +259,8 @@ export function useBotGroupThreadNavigation({
           }
           flashHighlight(nodeId)
         })
-      })
+      }
+      requestAnimationFrame(() => runScroll(2))
     },
     [flashHighlight, forest, roomId, scrollRef]
   )

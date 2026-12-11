@@ -1,21 +1,35 @@
 // @vitest-environment happy-dom
-import { createRef, useState } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createRef, useRef, useState } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { Bot } from '../../../../shared/bot-types'
 import {
   botGroupOwnerMessageBlocks,
   buildBotGroupThreadForest,
+  type BotGroup,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '../native-chat/drafts/native-chat-draft-views'
+import { clearNativeChatComposerDraftsForTests } from '../native-chat/drafts/native-chat-draft-reset'
 import { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupThreadTree } from './BotGroupThreadTree'
 import { BotGroupReplyBanner, type BotGroupReplyTarget } from './BotGroupReplyBanner'
 import { BotGroupNewReplyPill } from './BotGroupNewReplyPill'
+import { useBotGroupReplyTarget } from './use-bot-group-reply-target'
+import { useBotGroupThreadNavigation } from './use-bot-group-thread-navigation'
+import { offViewportDirection } from './bot-group-thread-viewport'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  clearNativeChatComposerDraftsForTests()
+})
 
 function makeTurn(
   operationId: string,
@@ -284,7 +298,10 @@ describe('BotGroupReplyBanner and BotGroupNewReplyPill', () => {
       />
     )
 
-    expect(screen.getByText(/Replying to Code Reviewer/i)).toBeTruthy()
+    expect(screen.getByText(/Replying to Code Reviewer:/i)).toBeTruthy()
+    expect(
+      screen.getByRole('group', { name: /Replying to Code Reviewer/i }).textContent
+    ).not.toContain('Replying to Code Reviewer :')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onCancel).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: /Cancel reply/i }))
@@ -314,5 +331,284 @@ describe('BotGroupReplyBanner and BotGroupNewReplyPill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(onView).toHaveBeenCalledTimes(1)
     expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('BotGroupThreadTree regressions (R85-001, R85-002, R85-004)', () => {
+  const orphanGroup: BotGroup = {
+    id: 'orphan-room',
+    name: 'Orphan Regression Room',
+    hostId: 'local',
+    folder: '/work/orphan',
+    folderWorkspaceId: 'w-orphan',
+    revision: 1,
+    createdAt: 1,
+    replyMode: { kind: 'mentions' },
+    members: [{ botId: 'old-bot', sessionId: 'bot-group-member-old' }]
+  }
+  const orphanBots: readonly Bot[] = [
+    {
+      id: 'old-bot',
+      name: 'Archived Bot',
+      hostId: 'local',
+      folder: 'archived-bot',
+      folderWorkspaceId: 'w-old',
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      permissionMode: 'ask',
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      chatSessionId: null,
+      linear: null,
+      github: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
+  ]
+
+  it('clears stale replyTarget/displayPlacement when replying to an orphaned off-page turn without messageId, while keeping exact placement when messageId is known', () => {
+    const scope = `bot-group:${orphanGroup.id}`
+    const orphanTurn = makeTurn('orphan-op', 'old-bot', 'Archived Bot', 'Older finished report')
+
+    function renderOrphanHarness(knownParent: boolean) {
+      const visible = ownerMessage('current-topic', 40, 'Current visible topic')
+      const linked = ownerMessage('linked-followup', 41, 'Known link to earlier reply', {
+        displayPlacement: {
+          kind: 'attach',
+          messageId: 'archived-root',
+          operationId: orphanTurn.operationId
+        }
+      })
+      const messages = knownParent ? [visible, linked] : [visible]
+      const forest = buildBotGroupThreadForest(messages, [
+        { order: { after: 40, reply: 1 }, turn: orphanTurn }
+      ])
+      let latestState: ReturnType<typeof useBotGroupReplyTarget> | null = null
+
+      function Harness(): React.JSX.Element {
+        const inputRef = useRef<HTMLTextAreaElement>(null)
+        const composerRef = useRef<NativeChatComposerHandle>({
+          insertAgentReferences: () => false,
+          focus: () => {
+            inputRef.current?.focus()
+            return true
+          },
+          insertTypedText: () => false,
+          acceptsText: () => true,
+          appendText: () => {},
+          handlePasteEvent: () => {},
+          pasteFromClipboard: () => {},
+          contains: () => false
+        })
+        const state = useBotGroupReplyTarget({
+          roomId: orphanGroup.id,
+          group: orphanGroup,
+          bots: orphanBots,
+          composerRef
+        })
+        latestState = state
+        return (
+          <TooltipProvider>
+            <BotGroupThreadTree
+              forest={forest}
+              hostId="local"
+              groupId={orphanGroup.id}
+              tabId="tab-orphan"
+              isVisible
+              sessions={new Map()}
+              fileContexts={new Map()}
+              roomContext={null}
+              roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
+              roomRows={new BotGroupTranscriptRows()}
+              ownerRows={new Map()}
+              collapsedIds={new Set()}
+              onToggleCollapse={() => {}}
+              onStop={() => {}}
+              onReplyToMessage={state.replyToMessage}
+              onReplyToBot={state.replyToBot}
+              scrollMessageToTop={() => {}}
+            />
+            <BotGroupReplyBanner target={state.replyTarget} onCancel={state.clearReplyTarget} />
+            <textarea ref={inputRef} aria-label="Probe composer" />
+          </TooltipProvider>
+        )
+      }
+
+      const view = render(<Harness />)
+      return { view, getState: () => latestState! }
+    }
+
+    // Case 1: Active reply target is open -> clicking Reply on orphaned off-page turn clears stale replyState and preserves user draft.
+    writeNativeChatDraftCache(scope, 'check archived report')
+    const activeCase = renderOrphanHarness(false)
+    const currentNode = activeCase.view.container.querySelector<HTMLElement>(
+      '[data-thread-node-id="current-topic"]'
+    )!
+    fireEvent.click(within(currentNode).getByRole('button', { name: 'Reply to message' }))
+    expect(activeCase.getState().displayPlacement).toEqual({
+      kind: 'attach',
+      messageId: 'current-topic'
+    })
+    expect(activeCase.view.container.querySelector('[data-bot-group-reply-banner]')).not.toBeNull()
+
+    const orphanTurnEl = activeCase.view.container.querySelector<HTMLElement>(
+      '[data-thread-node-id="turn:orphan-op"]'
+    )!
+    fireEvent.click(within(orphanTurnEl).getByRole('button', { name: 'Reply to Archived Bot' }))
+    expect(activeCase.getState().replyTarget).toBeNull()
+    expect(activeCase.getState().displayPlacement).toBeUndefined()
+    expect(activeCase.view.container.querySelector('[data-bot-group-reply-banner]')).toBeNull()
+    expect(readNativeChatDraftCache(scope)).toBe('@Archived Bot check archived report')
+    expect(document.activeElement).toBe(screen.getByLabelText('Probe composer'))
+    activeCase.view.unmount()
+
+    // Case 2: No reply target is open -> clicking Reply on orphaned off-page turn prefills @Archived Bot and keeps displayPlacement undefined.
+    clearNativeChatComposerDraftsForTests()
+    const freshCase = renderOrphanHarness(false)
+    const freshOrphanEl = freshCase.view.container.querySelector<HTMLElement>(
+      '[data-thread-node-id="turn:orphan-op"]'
+    )!
+    fireEvent.click(within(freshOrphanEl).getByRole('button', { name: 'Reply to Archived Bot' }))
+    expect(freshCase.getState().replyTarget).toBeNull()
+    expect(freshCase.getState().displayPlacement).toBeUndefined()
+    expect(readNativeChatDraftCache(scope)).toBe('@Archived Bot ')
+    expect(document.activeElement).toBe(screen.getByLabelText('Probe composer'))
+    freshCase.view.unmount()
+
+    // Case 3 (contrast): Missing-parent placeholder WITH messageId still sets exact { messageId, operationId } displayPlacement.
+    clearNativeChatComposerDraftsForTests()
+    const knownCase = renderOrphanHarness(true)
+    const knownOrphanEl = knownCase.view.container.querySelector<HTMLElement>(
+      '[data-thread-node-id="turn:orphan-op"]'
+    )!
+    fireEvent.click(within(knownOrphanEl).getByRole('button', { name: 'Reply to Archived Bot' }))
+    expect(knownCase.getState().displayPlacement).toEqual({
+      kind: 'attach',
+      messageId: 'archived-root',
+      operationId: 'orphan-op'
+    })
+    expect(
+      knownCase.view.container
+        .querySelector('[data-bot-group-reply-banner]')
+        ?.getAttribute('data-reply-message-id')
+    ).toBe('archived-root')
+  })
+
+  it('emits an upward off-viewport jump pill when a reply arrives inside a collapsed older topic whose hidden descendant reports a non-zero viewport rect, and expands+highlights on View', async () => {
+    const scrollIntoViewMock = vi.fn()
+    let injectReply: (() => void) | null = null
+
+    function NavHarness(): React.JSX.Element {
+      const [hasReply, setHasReply] = useState(false)
+      const scrollRef = useRef<HTMLDivElement>(null)
+      injectReply = () => setHasReply(true)
+      const forest = buildBotGroupThreadForest([
+        ownerMessage('older', 1, 'Older topic', {
+          turns: [
+            {
+              ...makeTurn('new-op', 'bot-a', 'Archived Bot', ''),
+              reply: hasReply ? 'Fresh asynchronous reply' : undefined
+            }
+          ]
+        }),
+        ownerMessage('latest', 2, 'Latest topic')
+      ])
+      const nav = useBotGroupThreadNavigation({ roomId: 'nav-room', forest, scrollRef })
+      return (
+        <TooltipProvider>
+          <div ref={scrollRef} data-testid="probe-scroller">
+            <BotGroupThreadTree
+              forest={forest}
+              hostId="local"
+              groupId="nav-room"
+              tabId="tab-nav"
+              isVisible
+              sessions={new Map()}
+              fileContexts={new Map()}
+              roomContext={null}
+              roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
+              roomRows={new BotGroupTranscriptRows()}
+              ownerRows={new Map()}
+              collapsedIds={nav.collapsedIds}
+              onToggleCollapse={nav.toggleCollapse}
+              onExpandBranch={nav.expandBranch}
+              highlightedNodeId={nav.highlightedNodeId}
+              onStop={() => {}}
+              onReplyToMessage={() => {}}
+              onReplyToBot={() => {}}
+              scrollMessageToTop={() => {}}
+            />
+          </div>
+          <BotGroupNewReplyPill
+            notice={nav.newReplyNotice}
+            onView={nav.viewNewReply}
+            onDismiss={nav.dismissNewReply}
+          />
+        </TooltipProvider>
+      )
+    }
+
+    const { container } = render(<NavHarness />)
+    const scroller = screen.getByTestId('probe-scroller')
+    const olderNode = container.querySelector<HTMLElement>('[data-thread-node-id="older"]')!
+    fireEvent.click(within(olderNode).getByRole('button', { name: 'Collapse You thread' }))
+
+    const collapsedPill = olderNode.querySelector<HTMLElement>('[data-thread-collapsed-pill]')!
+    const hiddenTurn = container.querySelector<HTMLElement>('[data-thread-node-id="turn:new-op"]')!
+
+    // Reproduce Chromium's exact hidden="until-found" geometry: collapsed summary row is above viewport
+    // (top: -69, bottom: -39), while hidden descendant still reports a non-zero rect inside viewport.
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 760, 260))
+    vi.spyOn(collapsedPill, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -69, 760, 30))
+    vi.spyOn(hiddenTurn, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 47, 728, 72))
+    hiddenTurn.scrollIntoView = scrollIntoViewMock
+
+    expect(offViewportDirection(scroller, 'turn:new-op', 'older')).toBe('up')
+
+    act(() => {
+      injectReply?.()
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'View' })).toBeTruthy()
+    })
+    expect(container.querySelector('[data-bot-group-new-reply-pill]')?.textContent).toContain(
+      'Archived Bot replied in "Older topic"'
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+
+    await waitFor(() => {
+      expect(olderNode.querySelector('[data-thread-collapsed-pill]')).toBeNull()
+      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1)
+      expect(hiddenTurn.getAttribute('data-thread-highlighted')).toBe('true')
+    })
+  })
+
+  it('preserves keyboard focus across collapse and expand disclosure transitions without dropping focus to document.body', () => {
+    const { container } = renderTree([
+      ownerMessage('root-focus', 1, 'Focus preservation root', {
+        turns: [makeTurn('op-focus', 'bot-a', 'Release Bot', 'Child reply')]
+      })
+    ])
+
+    const root = container.querySelector<HTMLElement>('[data-thread-node-id="root-focus"]')!
+    const collapseButton = within(root).getByRole('button', { name: 'Collapse You thread' })
+    collapseButton.focus()
+    expect(document.activeElement).toBe(collapseButton)
+
+    fireEvent.click(collapseButton)
+
+    const expandButton = within(root).getByRole('button', { name: 'Expand You thread' })
+    expect(document.activeElement).toBe(expandButton)
+    expect(document.activeElement).not.toBe(document.body)
+
+    fireEvent.click(expandButton)
+
+    const restoredCollapseButton = within(root).getByRole('button', { name: 'Collapse You thread' })
+    expect(document.activeElement).toBe(restoredCollapseButton)
+    expect(document.activeElement).not.toBe(document.body)
   })
 })

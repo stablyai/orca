@@ -25,10 +25,10 @@ import type { BotGroupReplyTarget } from './BotGroupReplyBanner'
 import {
   ChildBranchSlot,
   CollapsedBranchPill,
-  MissingParentNodeView,
   ThreadlineRailButton,
   UntilFoundRegion
 } from './BotGroupThreadTreeParts'
+import { MissingParentNodeView } from './BotGroupMissingParentNode'
 import {
   BotMessageNodeView,
   HIGHLIGHT_RING_CLASS,
@@ -36,6 +36,7 @@ import {
   type BotGroupFileContext,
   type TreeRenderContext
 } from './BotGroupThreadTreeNodes'
+import { useBranchDisclosureFocus } from './use-branch-disclosure-focus'
 
 export type BotGroupThreadTreeProps = {
   forest: readonly BotGroupThreadRoot[]
@@ -90,6 +91,7 @@ function OwnerMessageNodeView({
   const [hovered, setHovered] = useState(false)
   const branchId = node.id
   const collapsed = ctx.collapsedIds.has(branchId)
+  const disclosureFocus = useBranchDisclosureFocus(collapsed)
   const railActive = hovered || ctx.hoveredRailId === branchId
   const isHighlighted = ctx.highlightedNodeId === node.id
   const youLabel = t('bots.groups.you', 'You')
@@ -98,6 +100,15 @@ function OwnerMessageNodeView({
     author: youLabel
   })
   const replyLabel = t('bots.groups.thread.replyToMessage', 'Reply to message')
+  const handleCollapse = (): void => {
+    disclosureFocus.focusOnCollapse()
+    setHovered(false)
+    ctx.onToggleCollapse(branchId)
+  }
+  const handleExpand = (): void => {
+    disclosureFocus.focusOnExpand()
+    ctx.expand(branchId)
+  }
 
   const subBranches: OwnerSubBranch[] = [
     ...node.children.map((child) => ({ kind: 'node' as const, key: child.id, node: child })),
@@ -128,7 +139,8 @@ function OwnerMessageNodeView({
           isOwner
           previewText={previewText}
           replyCount={replyCount}
-          onExpand={() => ctx.expand(branchId)}
+          buttonRef={disclosureFocus.expandButtonRef}
+          onExpand={handleExpand}
         />
       ) : null}
       <UntilFoundRegion hidden={collapsed} onBeforeMatch={() => ctx.expand(branchId)}>
@@ -168,7 +180,8 @@ function OwnerMessageNodeView({
                 <ThreadlineRailButton
                   active={railActive}
                   label={collapseLabel}
-                  onCollapse={() => ctx.onToggleCollapse(branchId)}
+                  buttonRef={disclosureFocus.collapseButtonRef}
+                  onCollapse={handleCollapse}
                   onActiveChange={setHovered}
                 />
               ) : null}
@@ -218,7 +231,7 @@ function OwnerMessageNodeView({
                 parentRailActive={railActive}
                 cappedParentAuthor={youLabel}
                 cappedDepth={item.kind === 'node' ? item.node.depth : node.depth + 1}
-                onCollapseParent={() => ctx.onToggleCollapse(branchId)}
+                onCollapseParent={handleCollapse}
                 onParentRailActiveChange={setHovered}
               >
                 {item.kind === 'remote-ask' ? (

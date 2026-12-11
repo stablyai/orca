@@ -27,6 +27,7 @@ import {
   ThreadlineRailButton,
   UntilFoundRegion
 } from './BotGroupThreadTreeParts'
+import { useBranchDisclosureFocus } from './use-branch-disclosure-focus'
 
 export type BotGroupFileContext =
   ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context> ? Context : never
@@ -107,6 +108,7 @@ export function TurnNodeView({
   const { turn } = node
   const branchId = node.id
   const collapsed = ctx.collapsedIds.has(branchId)
+  const disclosureFocus = useBranchDisclosureFocus(collapsed)
   const hasChildren = node.children.length > 0
   const railActive = hovered || ctx.hoveredRailId === branchId
   const isHighlighted =
@@ -115,6 +117,15 @@ export function TurnNodeView({
   const collapseLabel = t('bots.groups.thread.collapseBranch', 'Collapse {{author}} thread', {
     author: turn.botName
   })
+  const handleCollapse = (): void => {
+    disclosureFocus.focusOnCollapse()
+    setHovered(false)
+    ctx.onToggleCollapse(branchId)
+  }
+  const handleExpand = (): void => {
+    disclosureFocus.focusOnExpand()
+    ctx.expand(branchId)
+  }
 
   return (
     <div
@@ -131,7 +142,8 @@ export function TurnNodeView({
           avatar={turn.avatar}
           previewText={preview}
           replyCount={node.descendantCount}
-          onExpand={() => ctx.expand(branchId)}
+          buttonRef={disclosureFocus.expandButtonRef}
+          onExpand={handleExpand}
         />
       ) : null}
       <UntilFoundRegion hidden={collapsed} onBeforeMatch={() => ctx.expand(branchId)}>
@@ -166,7 +178,8 @@ export function TurnNodeView({
               <ThreadlineRailButton
                 active={railActive}
                 label={collapseLabel}
-                onCollapse={() => ctx.onToggleCollapse(branchId)}
+                buttonRef={disclosureFocus.collapseButtonRef}
+                onCollapse={handleCollapse}
                 onActiveChange={setHovered}
               />
             ) : null
@@ -182,7 +195,7 @@ export function TurnNodeView({
                 parentRailActive={railActive}
                 cappedParentAuthor={turn.botName}
                 cappedDepth={child.depth}
-                onCollapseParent={() => ctx.onToggleCollapse(branchId)}
+                onCollapseParent={handleCollapse}
                 onParentRailActiveChange={setHovered}
               >
                 {ctx.renderNode(
@@ -213,7 +226,17 @@ export function BotMessageNodeView({
   const [hovered, setHovered] = useState(false)
   const branchId = node.id
   const collapsed = ctx.collapsedIds.has(branchId)
+  const disclosureFocus = useBranchDisclosureFocus(collapsed)
   const railActive = hovered || ctx.hoveredRailId === branchId
+  const handleCollapse = (): void => {
+    disclosureFocus.focusOnCollapse()
+    setHovered(false)
+    ctx.onToggleCollapse(branchId)
+  }
+  const handleExpand = (): void => {
+    disclosureFocus.focusOnExpand()
+    ctx.expand(branchId)
+  }
   const firstChild = node.children[0]
   const primaryTurnNode =
     firstChild?.kind === 'turn' &&
@@ -277,7 +300,8 @@ export function BotMessageNodeView({
           avatar={primaryTurn?.avatar}
           previewText={previewText}
           replyCount={replyCount}
-          onExpand={() => ctx.expand(branchId)}
+          buttonRef={disclosureFocus.expandButtonRef}
+          onExpand={handleExpand}
         />
       ) : null}
       <UntilFoundRegion hidden={collapsed} onBeforeMatch={() => ctx.expand(branchId)}>
@@ -310,7 +334,8 @@ export function BotMessageNodeView({
                 <ThreadlineRailButton
                   active={railActive}
                   label={collapseLabel}
-                  onCollapse={() => ctx.onToggleCollapse(branchId)}
+                  buttonRef={disclosureFocus.collapseButtonRef}
+                  onCollapse={handleCollapse}
                   onActiveChange={setHovered}
                 />
               ) : null
@@ -329,7 +354,7 @@ export function BotMessageNodeView({
                 parentRailActive={railActive}
                 cappedParentAuthor={authorName}
                 cappedDepth={item.kind === 'child' ? item.node.depth : node.depth + 1}
-                onCollapseParent={() => ctx.onToggleCollapse(branchId)}
+                onCollapseParent={handleCollapse}
                 onParentRailActiveChange={setHovered}
               >
                 {item.kind === 'remote-ask' ? (
