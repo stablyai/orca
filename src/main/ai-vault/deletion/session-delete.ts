@@ -192,26 +192,18 @@ async function inspectLocalRemoval(
           normalizeRuntimePathForComparison(realResolvedPath) !==
             normalizeRuntimePathForComparison(root))
     )
-    if (
-      !withinAllowedRoot &&
-      !(linkedSessionFolders && (await isInLinkedSessionFolder(removal.roots, removal.path)))
-    ) {
-      return 'path-outside-known-roots'
+    if (!withinAllowedRoot) {
+      if (!linkedSessionFolders) {
+        return 'path-outside-known-roots'
+      }
+      const { isInsideLinkedSessionFolder } = await import('../discovery/session-root-child-links')
+      if (!(await isInsideLinkedSessionFolder(removal.roots, removal.path))) {
+        return 'path-outside-known-roots'
+      }
     }
   }
 
   return 'ready'
-}
-
-async function isInLinkedSessionFolder(roots: readonly string[], path: string): Promise<boolean> {
-  // Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
-  const { isInsideLinkedSessionFolder } = await import('../discovery/session-root-child-links')
-  for (const root of roots) {
-    if (await isInsideLinkedSessionFolder(root, path)) {
-      return true
-    }
-  }
-  return false
 }
 
 function isENOTDIR(error: unknown): boolean {

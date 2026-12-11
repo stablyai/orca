@@ -74,13 +74,18 @@ export function directoryTranscriptImport(directories: {
             directories.conversationStore({ accountHomePath: accountHome.path, launchEnv })
           )
         : null,
-    admitTranscriptPath: async ({ store, transcriptPath }) =>
-      (await admitTranscriptPath(store, transcriptPath))?.path ??
+    admitTranscriptPath: async ({ store, transcriptPath }) => {
+      const admitted = (await admitTranscriptPath(store, transcriptPath))?.path
+      if (admitted !== undefined || !directories.admitLinkedSessionFolders) {
+        return admitted ?? null
+      }
+      const { isInsideLinkedSessionFolder } =
+        await import('../../ai-vault/discovery/session-root-child-links')
       // The spelled path keeps naming the store, so admitting it again later still passes.
-      (directories.admitLinkedSessionFolders &&
-      (await isInLinkedSessionFolder(store, transcriptPath))
+      return (await isInsideLinkedSessionFolder([store], transcriptPath))
         ? resolve(transcriptPath)
-        : null),
+        : null
+    },
     ...(directories.handleNamesTranscript ? { handleNamesTranscript: true } : {}),
     accountHomeCandidates: ({ settings, selectedAccountHome }) =>
       isLegacyAgentSessionAccountHome(selectedAccountHome)
@@ -172,11 +177,4 @@ export function resumeInvocationFromOptions(
 export function sessionFileResumeTargetMatches(target: string, rowSessionId: string): boolean {
   const id = rowSessionId.toLowerCase()
   return id.startsWith(target.toLowerCase()) || sessionIdFromFileName(target).toLowerCase() === id
-}
-
-// Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
-async function isInLinkedSessionFolder(store: string, transcriptPath: string): Promise<boolean> {
-  const { isInsideLinkedSessionFolder } =
-    await import('../../ai-vault/discovery/session-root-child-links')
-  return isInsideLinkedSessionFolder(store, transcriptPath)
 }

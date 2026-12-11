@@ -80,7 +80,6 @@ export async function inventoryCwdBucketFiles(
   // Claude only, with the same rules as the full scan.
   let rootChildLinks: SessionRootChildLinks | undefined
   if (layout.agent === 'claude') {
-    // Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
     const { SessionRootChildLinks } = await import('../discovery/session-root-child-links')
     rootChildLinks = new SessionRootChildLinks(rootDirs, args.signal)
   }

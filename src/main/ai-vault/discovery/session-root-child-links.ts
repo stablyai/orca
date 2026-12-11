@@ -8,6 +8,8 @@ import { isMissingTranscriptPathError } from './session-path-absence'
 
 // Claude project folders can be directory links directly under a session root (a NAS share, a
 // synced folder). Links deeper in the tree are not followed, and a link to a file lists nothing.
+// Callers import this module on use so workers that share the scanner's startup chunk stay within
+// their size budgets.
 
 // Keeps an unreachable network mount from stalling a scan. The filesystem call itself cannot be
 // cancelled and may keep running after callers stop waiting.
@@ -74,7 +76,7 @@ async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder>
 function waitBounded<T>(
   promise: Promise<T>,
   timeoutMs: number,
-  signal: AbortSignal | undefined,
+  signal?: AbortSignal,
   createTimeoutError?: () => Error
 ): Promise<T> {
   return sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs, createTimeoutError })
@@ -242,15 +244,23 @@ export class SessionRootChildLinks {
 }
 
 /**
- * True when `candidate` is below a directory link directly under `root` and its real path is
- * inside that link's target. Admission and delete use it where a realpath check against the
+ * True when `candidate` is below a directory link directly under one of `roots` and its real path
+ * is inside that link's target. Admission and delete use it where a realpath check against the
  * root would reject a transcript the scan lists.
  */
 export async function isInsideLinkedSessionFolder(
-  root: string,
-  candidate: string,
-  signal?: AbortSignal
+  roots: readonly string[],
+  candidate: string
 ): Promise<boolean> {
+  for (const root of roots) {
+    if (await isInsideRootLinkedFolder(root, candidate)) {
+      return true
+    }
+  }
+  return false
+}
+
+async function isInsideRootLinkedFolder(root: string, candidate: string): Promise<boolean> {
   if (
     !isAbsolute(root) ||
     !isAbsolute(candidate) ||
@@ -273,16 +283,12 @@ export async function isInsideLinkedSessionFolder(
     if (!(await lstat(linkPath)).isSymbolicLink()) {
       return false
     }
-    const linked = await resolveLinkedSessionFolder(linkPath, signal)
+    const linked = await resolveLinkedSessionFolder(linkPath)
     if (linked.kind !== 'folder') {
       return false
     }
     // A deeper link inside the target could point anywhere, so the real path must agree.
-    const real = await waitBounded(
-      realpath(resolvedCandidate),
-      LINKED_SESSION_FOLDER_TIMEOUT_MS,
-      signal
-    )
+    const real = await waitBounded(realpath(resolvedCandidate), LINKED_SESSION_FOLDER_TIMEOUT_MS)
     // Case-sensitive, since both come from realpath: Windows path comparison ignores case, which
     // would admit a case-variant sibling of the target in a case-sensitive folder.
     return real.startsWith(linked.target.endsWith(sep) ? linked.target : linked.target + sep)

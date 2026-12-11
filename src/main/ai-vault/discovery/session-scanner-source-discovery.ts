@@ -81,7 +81,6 @@ async function agentDiscoveries(
   }
   let rootChildLinks: SessionRootChildLinks | undefined
   if (source.followRootChildLinks) {
-    // Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
     const { SessionRootChildLinks } = await import('./session-root-child-links')
     rootChildLinks = new SessionRootChildLinks(rootDirs, options.signal)
   }

@@ -53,7 +53,6 @@ async function entryKind(
 // linked folder it can't read, so a dead link never stops the lookup in other folders or accounts.
 async function isLinkedBucket(path: string, options: ProbeOptions): Promise<boolean> {
   options.assertCurrent?.()
-  // Loaded on use so workers that share the scanner's startup chunk stay within their size budgets.
   const { resolveLinkedSessionFolder } =
     await import('../../ai-vault/discovery/session-root-child-links')
   const linked = await resolveLinkedSessionFolder(path, options.signal)
