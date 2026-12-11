@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH } from '../../../../src/shared/__fixtures__/layout-owner-written-session-golden-paths'
-import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { loadWorkspaceLayout } from '../../../../src/shared/workspace-layout/persistence/workspace-layout-load'
 import { stableJson } from '../../../../src/shared/workspace-layout/persistence/workspace-layout-load-report'
@@ -21,73 +22,86 @@ type ReleaseSalvageResult =
   | { ok: true; value: WorkspaceSessionState; droppedPaths: string[]; droppedCount: number }
   | { ok: false; error: string }
 
+type ReleaseTopologyStore = {
+  getWorkspaceSession(): WorkspaceSessionState
+  freezeWritesAsync(): Promise<void>
+}
+
 type ParseWorkspaceSessionSalvaging = (raw: unknown) => ReleaseSalvageResult
-type NormalizeLoadedLocalSession = (
-  parsed: { workspaceSession?: WorkspaceSessionState },
-  defaults: { workspaceSession: WorkspaceSessionState },
-  markNeedsSave: () => void
-) => WorkspaceSessionState
+type EmptyTerminalSessionProfile = () => string
+type OpenTopologyStore = (directory: string, seed?: string) => Promise<ReleaseTopologyStore>
 
 let releaseParseSalvaging: ParseWorkspaceSessionSalvaging
-let releaseNormalizeLocalSession: NormalizeLoadedLocalSession
+let releaseEmptyProfile: EmptyTerminalSessionProfile
+let releaseOpenTopologyStore: OpenTopologyStore
+
+const directories: string[] = []
 
 beforeAll(async () => {
   const checkout = await materializeReleaseCheckout(RELEASE_REF)
-  const [salvageModule, collectionsModule] = await Promise.all([
+  const [salvageModule, fixtureModule] = await Promise.all([
     importReleaseCheckoutModule(
       checkout,
       'src/shared/workspace-session/workspace-session-salvage.ts'
     ),
     importReleaseCheckoutModule(
       checkout,
-      'src/main/persistence/loading-store/profile-loading/normalize-loaded-state-collections.ts'
+      'src/main/persistence/terminal-topology/testing/terminal-topology-profile-fixture.ts'
     )
   ])
   releaseParseSalvaging = releaseModuleExport<ParseWorkspaceSessionSalvaging>(
     salvageModule,
     'parseWorkspaceSessionSalvaging'
   )
-  releaseNormalizeLocalSession = releaseModuleExport<NormalizeLoadedLocalSession>(
-    collectionsModule,
-    'normalizeLoadedLocalSession'
+  releaseEmptyProfile = releaseModuleExport<EmptyTerminalSessionProfile>(
+    fixtureModule,
+    'emptyTerminalSessionProfile'
+  )
+  releaseOpenTopologyStore = releaseModuleExport<OpenTopologyStore>(
+    fixtureModule,
+    'openTopologyStore'
   )
 }, SUITE_TIMEOUT_MS)
 
-function loadWithRelease(session: WorkspaceSessionState): {
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+async function loadWithReleaseStore(session: WorkspaceSessionState): Promise<{
   salvaged: ReleaseSalvageResult
   loaded: WorkspaceSessionState
-  needsSave: boolean
-} {
+}> {
   const copy: WorkspaceSessionState = JSON.parse(JSON.stringify(session))
   const salvaged = releaseParseSalvaging(copy)
-  let needsSave = false
-  const loaded = releaseNormalizeLocalSession(
-    { workspaceSession: copy },
-    { workspaceSession: getDefaultWorkspaceSession() },
-    () => {
-      needsSave = true
-    }
-  )
-  return { salvaged, loaded, needsSave }
+  const directory = mkdtempSync(join(tmpdir(), 'orca-release-layout-load-'))
+  directories.push(directory)
+  const profile = { ...JSON.parse(releaseEmptyProfile()), workspaceSession: copy }
+  const store = await releaseOpenTopologyStore(directory, JSON.stringify(profile))
+  try {
+    return { salvaged, loaded: store.getWorkspaceSession() }
+  } finally {
+    await store.freezeWritesAsync()
+  }
 }
 
 describe(`release ${RELEASE_REF} loading sessions written by today's main-owned layout path`, () => {
-  it('loads the golden layout-owner-written session fixture with zero salvage drops', () => {
+  it('loads the golden layout-owner-written session fixture through the release Store with zero salvage drops', async () => {
     const golden: WorkspaceSessionState = JSON.parse(
       readFileSync(LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH, 'utf8')
     )
-    const { salvaged, loaded, needsSave } = loadWithRelease(golden)
+    const { salvaged, loaded } = await loadWithReleaseStore(golden)
 
     expect(salvaged.ok).toBe(true)
     if (salvaged.ok) {
       expect(salvaged.droppedPaths).toEqual([])
       expect(salvaged.droppedCount).toBe(0)
     }
-    expect(needsSave).toBe(false)
     expect(stableJson(loaded)).toBe(stableJson(golden))
   })
 
-  it("loads a live session round-tripped through today's layout loader and saver without drops", () => {
+  it("loads a live session round-tripped through today's layout loader and saver through the release Store without drops", async () => {
     const golden: WorkspaceSessionState = JSON.parse(
       readFileSync(LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH, 'utf8')
     )
@@ -98,14 +112,13 @@ describe(`release ${RELEASE_REF} loading sessions written by today's main-owned 
     })
     const saved = saveWorkspaceLayout(loadedLayout)
 
-    const { salvaged, loaded, needsSave } = loadWithRelease(saved)
+    const { salvaged, loaded } = await loadWithReleaseStore(saved)
 
     expect(salvaged.ok).toBe(true)
     if (salvaged.ok) {
       expect(salvaged.droppedPaths).toEqual([])
       expect(salvaged.droppedCount).toBe(0)
     }
-    expect(needsSave).toBe(false)
     expect(stableJson(loaded)).toBe(stableJson(saved))
   })
 })
