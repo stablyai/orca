@@ -10,7 +10,8 @@ export const NewWorkspaceComposerModal = lazyWithPreload(
   }
 )
 
-/** Loads the Create modal after startup settles so Cmd+N renders without suspending or stranding on stale chunks. */
+/** Loads the Create modal after startup settles once the profile has git repos so Cmd+N renders without suspending. */
 export function usePreloadNewWorkspaceComposerModal(): void {
-  usePreloadAfterInputQuiet(NewWorkspaceComposerModal.preload)
+  const enabled = useAppStore((s) => s.repos.some((repo) => repo.kind !== 'folder'))
+  usePreloadAfterInputQuiet(NewWorkspaceComposerModal.preload, enabled)
 }

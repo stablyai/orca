@@ -19,6 +19,7 @@ import {
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
 
 import { translate } from '@/i18n/i18n'
+import { registerActiveWebEnvironmentIdReader } from '@/app-shell/storage/active-web-environment-slot'
 
 export const webRuntimeState: {
   activeEnvironment: StoredWebRuntimeEnvironment | null
@@ -43,6 +44,8 @@ export const webRuntimeState: {
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null
 }
+
+registerActiveWebEnvironmentIdReader(() => webRuntimeState.activeEnvironment?.id ?? null)
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 export function subscribeWebRuntimeStatus(
