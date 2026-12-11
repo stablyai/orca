@@ -2,8 +2,8 @@ import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { join } from 'node:path'
 import { getJiraSiteIdentity, parseJiraIssueUrl } from '../../shared/jira/jira-issue-url'
 import type { Bot } from '../../shared/bot-types'
-import type { BotChatTreeChat, BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
-import type { BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
+import type { BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
+import type { BotChatHostChat, BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { isWorktreeRetiredByRemoval } from '../../shared/worktree/removal/removal-visibility'
@@ -45,14 +45,14 @@ export async function withBotJiraWorkspaceLinks(
 }
 
 export function linkJiraWorkspaces(
-  chats: readonly BotChatTreeChat[],
+  chats: readonly BotChatHostChat[],
   worktrees: readonly RuntimeWorktreeRecord[],
   site: { origin: string; sitePath: string }
 ): BotChatWorkspaceLink[] {
-  const chatsByIssue = new Map<string, BotChatTreeChat | null>()
+  const chatsByIssue = new Map<string, BotChatHostChat | null>()
   for (const chat of chats) {
     const issue = chat.title.match(/^([A-Z][A-Z0-9_]*-\d+): /)?.[1]
-    if (issue && chat.origin === 'side' && !chat.closed) {
+    if (issue && chat.origin === 'side' && !chat.whoseHome && !chat.closed) {
       chatsByIssue.set(issue, chatsByIssue.has(issue) ? null : chat)
     }
   }

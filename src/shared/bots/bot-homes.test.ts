@@ -94,6 +94,25 @@ function collectListedIdentities(tree: ReturnType<typeof getBotWorkerWorktrees>)
 }
 
 describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
+  it('lists a released project root only when explicitly linked to the chat', () => {
+    const home = makeFolder('home')
+    const formerOwner: WorkspaceBotOwner = {
+      installationId: INST,
+      botId: ORION_ID,
+      how: 'created',
+      released: true
+    }
+    const project = makeWorktree('project', { botOwner: formerOwner })
+    const formerChild = makeWorktree('former-child', { botOwner: formerOwner })
+    const children = new Map([[getFolderWorkspaceHostIdentity(home), [formerChild]]])
+    const tree = getBotWorkerWorktrees(home, children, {
+      rows: [project, formerChild],
+      owner: { installationId: INST, botId: NOVA_ID, hostId: 'local' },
+      linkedRoots: [project]
+    })
+    expect(tree.childWorktrees.map((row) => row.id)).toEqual(['project'])
+  })
+
   it('lists every stamped case once in Bots, hides it from Projects, and resolves Reveal with exact ancestors', () => {
     const homeNova = makeFolder('fw-nova-home')
     const novaCreated: WorkspaceBotOwner = {
