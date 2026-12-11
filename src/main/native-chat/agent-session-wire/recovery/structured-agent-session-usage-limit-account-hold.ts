@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/agent-accounts/next-account-in-order'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
+import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -105,7 +106,8 @@ export class UsageLimitAccountHolds {
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
       launchFence: record?.launchedAccount?.fence,
-      runtimeFence: record?.lease?.runtimeFence
+      runtimeFence: record?.lease?.runtimeFence,
+      pin: claudeChatPin(record)
     }
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
@@ -126,8 +128,8 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // Off WSL a launch home follows the provider's selection, or a bot's pinned account.
+        const target = JSON.stringify([binding.witness, record.provider, binding.pin])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
@@ -174,6 +176,10 @@ export class UsageLimitAccountHolds {
     if (record && !this.bindingHolds(id, host, binding)) {
       return
     }
+    if (this.bindings.has(id) && this.bindings.get(id)?.pin !== binding.pin) {
+      // Pinned to another bot account since the last pass: the old move and hold go too.
+      this.bindingHolds(id, host, this.bindings.get(id))
+    }
     this.scopes.set(id, scope)
     this.bindings.set(id, binding)
     const demand = record ? recordQuotaDemand(record, group) : undefined
@@ -211,6 +217,11 @@ export class UsageLimitAccountHolds {
       this.scopes.delete(id)
       this.bindings.delete(id)
       this.relaunched.forget(id)
+      // A new pin reads another account: the old account's move and hold no longer apply.
+      if (binding && claudeChatPin(host.store.getRecord(id)) !== binding.pin) {
+        this.movedSince.delete(id)
+        this.holds.delete(id)
+      }
     }
     return holds
   }
