@@ -37,6 +37,8 @@ export type StructuredAgentSessionLaunchContinuation = {
   automatic: boolean
   /** Kept chats whose agent ended before its reattach, cut once every reattach settled. */
   goneCut?: Promise<ReadonlySet<string>>
+  /** No continuation ran (no host, or it failed), so the sets above do not say what the last run cut. */
+  cutUnknown?: true
 }
 
 export type StructuredAgentSessionLaunchContinuationDeps = {
@@ -281,7 +283,8 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     const nothing = {
       continued: new Set<string>(),
       automatic: false,
-      cutByLastRun: new Set<string>()
+      cutByLastRun: new Set<string>(),
+      cutUnknown: true as const
     }
     if (!deps) {
       this.resolvedEmpty = !this.started
