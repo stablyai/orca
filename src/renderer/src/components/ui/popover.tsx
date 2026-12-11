@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
@@ -187,6 +188,10 @@ function PopoverContent({
   )
 
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(setContentRef)
+  const initialFocusRing = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
 
   return (
     <PortalContainerContext value={container}>
@@ -215,6 +220,7 @@ function PopoverContent({
               onWheel={handleConsumerWheel}
               onWheelCapture={handleConsumerWheelCapture}
               {...props}
+              {...initialFocusRing}
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }

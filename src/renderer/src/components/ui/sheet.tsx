@@ -10,6 +10,7 @@ import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -86,6 +87,10 @@ function SheetContent({
   const t = useTranslate()
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
+  const initialFocusRing = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
   return (
     <SheetPortal>
       <SheetOverlay className={overlayClassName} style={overlayStyle} />
@@ -96,6 +101,7 @@ function SheetContent({
           // Disable native dragging where portaled sheet headers overlap the titlebar.
           style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           {...props}
+          {...initialFocusRing}
           ref={focusScopeRef}
           onCloseAutoFocus={(event) => handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)}
           onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}

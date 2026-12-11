@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from './dialog'
+import { DialogCancel } from './dialog-parts'
 
 afterEach(cleanup)
 
@@ -98,5 +106,72 @@ describe('DialogHeader close-button spacing', () => {
       .getByRole('heading', { name: 'Busy dialog' })
       .closest('[data-slot="dialog-header"]')
     expect(header?.className).toContain(TITLE_CLOSE_SPACE_CLASS)
+  })
+})
+
+describe('DialogContent initial focus-ring suppression', () => {
+  it('suppresses the initial focus ring on open and clears it on Tab, arrow keys, or internal focus change', () => {
+    const onKeyDownCapture = vi.fn()
+    const onBlurCapture = vi.fn()
+
+    const { unmount } = render(
+      <Dialog open>
+        <DialogContent
+          size="confirm"
+          initialFocus="cancel"
+          onKeyDownCapture={onKeyDownCapture}
+          onBlurCapture={onBlurCapture}
+        >
+          <DialogHeader>
+            <DialogTitle>Update Orca first?</DialogTitle>
+            <DialogDescription>New version is out.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogCancel>Cancel</DialogCancel>
+            <button type="button">Update</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+
+    const content = screen.getByRole('dialog')
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    const update = screen.getByRole('button', { name: 'Update' })
+
+    expect(content.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
+
+    fireEvent.keyDown(cancel, { key: 'Enter' })
+    expect(content.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
+
+    fireEvent.blur(cancel, { relatedTarget: null })
+    expect(content.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
+
+    fireEvent.keyDown(cancel, { key: 'ArrowRight' })
+    expect(content.hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
+    expect(onKeyDownCapture).toHaveBeenCalledTimes(2)
+    unmount()
+
+    render(
+      <Dialog open>
+        <DialogContent size="confirm" initialFocus="cancel" onBlurCapture={onBlurCapture}>
+          <DialogHeader>
+            <DialogTitle>Second open</DialogTitle>
+            <DialogDescription>Focus move clears suppression.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogCancel>Cancel</DialogCancel>
+            <button type="button">Update</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+
+    const secondContent = screen.getByRole('dialog')
+    const secondCancel = screen.getByRole('button', { name: 'Cancel' })
+    expect(secondContent.hasAttribute('data-suppress-initial-focus-ring')).toBe(true)
+
+    fireEvent.blur(secondCancel, { relatedTarget: update })
+    expect(secondContent.hasAttribute('data-suppress-initial-focus-ring')).toBe(false)
+    expect(onBlurCapture).toHaveBeenCalledTimes(2)
   })
 })

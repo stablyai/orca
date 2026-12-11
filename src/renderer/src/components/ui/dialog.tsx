@@ -11,6 +11,7 @@ import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -171,6 +172,10 @@ function DialogContent({
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
+  const initialFocusRing = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
   const unified = isUnifiedDialogSize(size)
   const hasCloseButton = showCloseButton ?? !unified
   const layout = React.useMemo<DialogLayout>(
@@ -205,6 +210,7 @@ function DialogContent({
           className
         )}
         {...props}
+        {...initialFocusRing}
         ref={focusScopeRef}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
