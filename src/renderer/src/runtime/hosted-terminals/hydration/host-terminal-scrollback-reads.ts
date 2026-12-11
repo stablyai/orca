@@ -96,7 +96,19 @@ export const defaultDeps: HostTerminalScrollbackHydrationDeps = {
 }
 
 // Why: a pane snapshot with a definite answer is never asked for again, so it never holds a mount twice.
+const MAX_SETTLED_KEYS = 512
 const settledKeys = new Set<string>()
+
+function rememberSettledKey(key: string): void {
+  settledKeys.delete(key)
+  settledKeys.add(key)
+  for (const oldest of settledKeys) {
+    if (settledKeys.size <= MAX_SETTLED_KEYS) {
+      break
+    }
+    settledKeys.delete(oldest)
+  }
+}
 export type LocalScrollbackSnapshots = Record<string, { ref: string; buffer: string }>
 
 const warmingByEnvironmentId = new Map<string, Promise<void>>()
@@ -174,7 +186,7 @@ async function readLeaf(
     return { ...leaf, buffer }
   } catch (error) {
     if (DEFINITE_READ_FAILURE_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))) {
-      settledKeys.add(attemptKey(environmentId, tabId, leaf.ref))
+      rememberSettledKey(attemptKey(environmentId, tabId, leaf.ref))
     }
     return { ...leaf, buffer: null }
   }
@@ -244,7 +256,7 @@ export async function fetchHostScrollback(
     if (stored.length > 0) {
       deps.storeLocalOnly(tabId, next)
       for (const { ref } of stored) {
-        settledKeys.add(attemptKey(plan.environmentId, tabId, ref))
+        rememberSettledKey(attemptKey(plan.environmentId, tabId, ref))
       }
     }
   }

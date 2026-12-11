@@ -19,6 +19,24 @@ const latches = new Map<string, Latch>()
 /** Tabs main wrote unstarted for this window: main starts each when its pane first connects. */
 const startsAtFirstConnect = new Set<string>()
 
+function trimLatches(): void {
+  for (const oldest of latches.keys()) {
+    if (latches.size <= MAX_PANES) {
+      break
+    }
+    latches.delete(oldest)
+  }
+}
+
+function trimStartsAtFirstConnect(): void {
+  for (const oldest of startsAtFirstConnect) {
+    if (startsAtFirstConnect.size <= MAX_PANES) {
+      break
+    }
+    startsAtFirstConnect.delete(oldest)
+  }
+}
+
 /** The window asked main to start this pane; its connect waits for the answer. */
 export function askMainToStartPane(paneKey: string): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -26,12 +44,7 @@ export function askMainToStartPane(paneKey: string): void {
   }
   latches.delete(paneKey)
   latches.set(paneKey, { owner: 'asking', waiters: new Set() })
-  for (const oldest of latches.keys()) {
-    if (latches.size <= MAX_PANES) {
-      break
-    }
-    latches.delete(oldest)
-  }
+  trimLatches()
 }
 
 /** Main's answer: one-way, from `asking` only. A pane no tab create asked about gets `window`. */
@@ -47,6 +60,7 @@ export function settlePaneStartOwner(
   if (!latch) {
     if (owner === 'window') {
       latches.set(paneKey, { owner, waiters: new Set() })
+      trimLatches()
     }
     return
   }
@@ -78,6 +92,7 @@ export function startPaneAtFirstConnect(paneKey: string): void {
   }
   latches.delete(paneKey)
   startsAtFirstConnect.add(paneKey)
+  trimStartsAtFirstConnect()
   for (const waiter of latch.waiters) {
     waiter()
   }
@@ -98,6 +113,7 @@ export function notePaneStartedByMainForWindow(paneKey: string): void {
   }
   if (!latches.has(paneKey)) {
     latches.set(paneKey, { owner: 'main', waiters: new Set() })
+    trimLatches()
   }
 }
 
