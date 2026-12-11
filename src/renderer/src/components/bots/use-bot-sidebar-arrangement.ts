@@ -42,6 +42,7 @@ import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
   withoutPoppedOutBots,
+  withPinnedBotsFirst,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
 import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
@@ -244,7 +245,12 @@ export function useBotSidebarArrangement(
       }
     }
   ).map(({ id }) => id)
-  const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
+  const heldIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
+  // After the hold, so a pin or unpin moves its row at once.
+  const shownIds = useMemo(
+    () => withPinnedBotsFirst(heldIds, view.pinnedIds),
+    [heldIds, view.pinnedIds]
+  )
   return useMemo(() => {
     const byId = new Map(entries.map((entry) => [entry.id, entry]))
     return shownIds.flatMap((id) => byId.get(id) ?? [])

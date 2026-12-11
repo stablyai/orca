@@ -9,6 +9,8 @@ import {
   LogIn,
   Pause,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Settings,
   SquareArrowOutUpRight,
@@ -48,6 +50,7 @@ import type { BotWindowClaim } from '../../../../shared/window-ownership/window-
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { botErrorMessage } from './bot-presentation'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
@@ -214,6 +217,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
+      <BotPinMenuItem bot={bot} />
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
@@ -370,6 +374,24 @@ export function BotRowContextMenuContent({
     <ContextMenuContent className={windowKey ? 'w-56' : 'w-52'}>
       <BotRowContextMenuBody bot={bot} home={home} windowKey={windowKey} onRename={onRename} />
     </ContextMenuContent>
+  )
+}
+
+/** A pin is this device's view of the list, like its sort, so an offline or shared bot pins too. */
+export function BotPinMenuItem({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const key = botSidebarEntryKey(bot)
+  const pinned = useAppStore((s) => s.botSidebarView.pinnedIds.includes(key))
+  const togglePin = (): void => {
+    const { botSidebarView, setBotSidebarView } = useAppStore.getState()
+    const others = botSidebarView.pinnedIds.filter((id) => id !== key)
+    setBotSidebarView({ pinnedIds: pinned ? others : [...others, key] })
+  }
+  return (
+    <ContextMenuItem onSelect={togglePin}>
+      {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+      {pinned ? t('bots.row.unpin', 'Unpin') : t('bots.row.pin', 'Pin to Top')}
+    </ContextMenuItem>
   )
 }
 
