@@ -21,7 +21,10 @@ import {
   structuredAgentSessionIdOfTab
 } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalInitiatedTab } from './terminal-command-state'
-import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
+import {
+  handleRuntimePaneTitleRequest,
+  handleRuntimeTerminalRenameRequest
+} from './terminal-pane-title-ipc-bridge'
 import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
 import { endSidebarListKeyboardNavigation } from '@/lib/text-input/focus/editable-focus-preservation'
@@ -162,17 +165,11 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
 export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(window.api.ui.onSplitTerminal(routeRuntimeTerminalSplitRequest))
 
-  unsubs.push(
-    window.api.ui.onRenameTerminal(({ tabId, title, recordInteraction }) => {
-      useAppStore
-        .getState()
-        .setTabCustomTitle(tabId, title, recordInteraction === false ? { recordInteraction } : {})
-    })
-  )
+  unsubs.push(window.api.ui.onRenameTerminal(handleRuntimeTerminalRenameRequest))
 
   // Why: during an in-place renderer reload an older preload can linger; keep this listener additive at that seam.
   if (window.api.ui.onSetPaneTitle) {
-    unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
+    unsubs.push(window.api.ui.onSetPaneTitle(handleRuntimePaneTitleRequest))
   }
 
   unsubs.push(

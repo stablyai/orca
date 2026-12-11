@@ -229,9 +229,10 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
         const { titlesByLeafId, root } = args
         const forwarded = paneTitlesForDesktopWindow({ root, titlesByLeafId, tab })
         for (const { leafId, title } of forwarded.filter(({ leafId }) => renamed.has(leafId))) {
-          // A failed send must fail the call, so the client retries rather than dropping it.
-          if (!this.notifier.setPaneTitle(hostTabId, leafId, title, worktreeId)) {
-            throw new Error('runtime_unavailable')
+          // A failed apply must fail the call, so the client retries rather than dropping it.
+          const result = await this.notifier.setPaneTitle(hostTabId, leafId, title, worktreeId)
+          if (!result.applied) {
+            throw new Error('renderer_unavailable')
           }
         }
       }

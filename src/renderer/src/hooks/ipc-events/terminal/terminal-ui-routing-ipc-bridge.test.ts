@@ -14,6 +14,7 @@ import { registerTerminalUiRoutingIpcBridge } from './terminal-ui-routing-ipc-br
 const HOME = 'repo-1::/bots/home'
 type Listener = (payload: unknown) => void
 const listeners = new Map<string, Listener>()
+const replies = new Map<string, unknown[]>()
 let unsubs: (() => void)[] = []
 
 beforeEach(() => {
@@ -29,7 +30,12 @@ beforeEach(() => {
               listeners.set(name, listener)
               return () => listeners.delete(name)
             }
-          : () => undefined
+          : (payload: unknown) => {
+              const bucket = replies.get(name) ?? []
+              bucket.push(payload)
+              replies.set(name, bucket)
+              return undefined
+            }
     }
   )
   vi.stubGlobal('api', { ...window.api, ui })
@@ -42,6 +48,7 @@ afterEach(() => {
   }
   unsubs = []
   listeners.clear()
+  replies.clear()
   vi.unstubAllGlobals()
 })
 
@@ -146,4 +153,64 @@ it('leaves a chat the user picked before the new Home was listed', () => {
   pick('other')
   hostLists(['side', 'other', 'new-home'], 2, 'new-home')
   expect(shown()).toBe('other')
+})
+
+it('acknowledges setPaneTitle with the stored title after updating layout, or applied: false when missing', () => {
+  const tabId = 'tab-pane-title'
+  const leafId = '11111111-1111-4111-8111-111111111111'
+  useAppStore.setState({
+    terminalLayoutsByTabId: {
+      [tabId]: {
+        root: { type: 'leaf', leafId },
+        activeLeafId: leafId,
+        expandedLeafId: null
+      }
+    }
+  })
+
+  listeners.get('onSetPaneTitle')!({ requestId: 'req-1', tabId, leafId, title: ' Build ' })
+  expect(useAppStore.getState().terminalLayoutsByTabId[tabId]?.titlesByLeafId?.[leafId]).toBe(
+    'Build'
+  )
+  expect(replies.get('replySetPaneTitle')).toEqual([
+    { requestId: 'req-1', applied: true, title: 'Build' }
+  ])
+
+  listeners.get('onSetPaneTitle')!({ requestId: 'req-2', tabId: 'missing', leafId, title: 'Nope' })
+  expect(replies.get('replySetPaneTitle')).toEqual([
+    { requestId: 'req-1', applied: true, title: 'Build' },
+    { requestId: 'req-2', applied: false, title: null }
+  ])
+})
+
+it('acknowledges renameTerminal with the stored customTitle, or applied: false when the tab is absent', () => {
+  const tabId = 'tab-rename-1'
+  useAppStore.setState({
+    tabsByWorktree: {
+      [HOME]: [
+        {
+          id: tabId,
+          ptyId: 'pty-1',
+          worktreeId: HOME,
+          title: 'Terminal 1',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    }
+  })
+
+  listeners.get('onRenameTerminal')!({ requestId: 'req-tab-1', tabId, title: ' Server ' })
+  expect(useAppStore.getState().tabsByWorktree[HOME]?.[0]?.customTitle).toBe('Server')
+  expect(replies.get('replyRenameTerminal')).toEqual([
+    { requestId: 'req-tab-1', applied: true, title: 'Server' }
+  ])
+
+  listeners.get('onRenameTerminal')!({ requestId: 'req-tab-2', tabId: 'missing', title: 'Lost' })
+  expect(replies.get('replyRenameTerminal')).toEqual([
+    { requestId: 'req-tab-1', applied: true, title: 'Server' },
+    { requestId: 'req-tab-2', applied: false, title: null }
+  ])
 })
