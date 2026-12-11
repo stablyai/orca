@@ -101,6 +101,7 @@ export type KeybindingActionId =
   | 'editor.markdownPreview'
   | 'editor.toggleWordWrap'
   | 'editor.toggleChangesView'
+  | 'editor.revealInFileManager'
   | 'editor.copyContext'
   | 'editor.previousChange'
   | 'editor.nextChange'

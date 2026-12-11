@@ -7,6 +7,11 @@ import {
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '../../editor/save/flush/editor-pending-flush'
 import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import { isVirtualEditorFile } from '../../../store/slices/editor/tabs/editor-tab-content-type'
+import {
+  getOpenFileRevealOwner,
+  revealInFileManager
+} from '../../../lib/files/os-open/reveal-in-file-manager'
 
 type EditorShortcutContext = {
   event: KeyboardEvent
@@ -77,6 +82,23 @@ export function handleTerminalWorkspaceEditorShortcut({
         runAfterEditorFramesFlush(state, [file.id], () =>
           state.setEditorViewMode(file.id, nextMode)
         )
+      }
+      return true
+    }
+  }
+  // Why: keyboard path for the editor's Reveal in Finder/File Explorer menu item.
+  if (matchShortcut('editor.revealInFileManager')) {
+    const state = useAppStore.getState()
+    const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
+    const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
+    // Why: virtual editor tabs use synthetic ids instead of on-disk paths.
+    if (file && !isVirtualEditorFile(file)) {
+      // Why: Monaco ignores defaultPrevented, so a held chord would also run its own command.
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) {
+        notifyTerminalCapture('editor.revealInFileManager')
+        void revealInFileManager(file.filePath, getOpenFileRevealOwner(state, file))
       }
       return true
     }
