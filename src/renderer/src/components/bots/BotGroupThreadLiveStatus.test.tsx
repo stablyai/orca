@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createRef, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -16,8 +16,16 @@ import { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupThreadTree } from './BotGroupThreadTree'
 import type { BotGroupTurnSession } from './bot-group-turn-live-status'
 
+const FIXED_NOW = Date.parse('2026-12-11T16:00:00Z')
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(FIXED_NOW)
+})
+
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
 })
 
 function ownerMessage(
@@ -211,7 +219,7 @@ function renderTree({
 
 describe('BotGroupThreadTree live running spinner and worker waiting status', () => {
   it('shows the bottom-right cutout spinner and live duration while a resident bot turn is actively running, then clears when finished', () => {
-    const startedAt = Date.now() - 12_000
+    const startedAt = FIXED_NOW - 12_000
     const runningMessages = [
       ownerMessage('root-1', 1, 'Verify the migration lock window', {
         turns: [makeTurn('op-running', 'bot-reviewer', 'Code Reviewer')]
@@ -255,7 +263,7 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
   })
 
   it('keeps the avatar spinner and renders Waiting for worker… with tooltip details after turn finish, then clears automatically when settled', async () => {
-    const startedAt = Date.now() - 45_000
+    const startedAt = FIXED_NOW - 45_000
     const messages = [
       ownerMessage('root-worker', 1, 'Run notarization audit', {
         turns: [
@@ -314,7 +322,6 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
   })
 
   it('shows Waiting for N workers… for multiple active dispatches while excluding already settled dispatches', async () => {
-    const now = Date.now()
     const messages = [
       ownerMessage('root-multi', 1, 'Run cross-platform verification', {
         turns: [
@@ -330,15 +337,21 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
     const workers = new Map<string, OrchestrationSessionWorker>([
       [
         'disp-a',
-        makeWorker('disp-a', 'Electron desktop smoke suite', 'working', now - 75_000, 'codex')
+        makeWorker('disp-a', 'Electron desktop smoke suite', 'working', FIXED_NOW - 75_000, 'codex')
       ],
       [
         'disp-b',
-        makeWorker('disp-b', 'SQLite migration replay', 'unverifiable', now - 28_000, 'claude')
+        makeWorker(
+          'disp-b',
+          'SQLite migration replay',
+          'unverifiable',
+          FIXED_NOW - 28_000,
+          'claude'
+        )
       ],
       [
         'disp-settled',
-        makeWorker('disp-settled', 'Localization check', 'completed', now - 90_000, 'codex')
+        makeWorker('disp-settled', 'Localization check', 'completed', FIXED_NOW - 90_000, 'codex')
       ]
     ])
 
@@ -365,7 +378,6 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
   })
 
   it('synchronizes the bottom-right spinner and accessible label on collapsed ⊕ summary rows for active resident turns and active workers, and clears when settled', () => {
-    const now = Date.now()
     const messages = [
       ownerMessage('root-running', 1, 'Audit focus restoration', {
         turns: [makeTurn('op-desc-running', 'bot-reviewer', 'Code Reviewer')]
@@ -390,11 +402,11 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
     ]
 
     const sessions = new Map<string, BotGroupTurnSession>([
-      ['bot-group-member-bot-reviewer', makeRunningSession('op-desc-running', now - 15_000)]
+      ['bot-group-member-bot-reviewer', makeRunningSession('op-desc-running', FIXED_NOW - 15_000)]
     ])
     const workers = new Map<string, OrchestrationSessionWorker>([
-      ['disp-c1', makeWorker('disp-c1', 'Linux suite', 'working', now - 40_000)],
-      ['disp-c2', makeWorker('disp-c2', 'macOS suite', 'working', now - 25_000)]
+      ['disp-c1', makeWorker('disp-c1', 'Linux suite', 'working', FIXED_NOW - 40_000)],
+      ['disp-c2', makeWorker('disp-c2', 'macOS suite', 'working', FIXED_NOW - 25_000)]
     ])
 
     const view = renderTree({
@@ -439,8 +451,8 @@ describe('BotGroupThreadTree live running spinner and worker waiting status', ()
       messages[2]!
     ]
     const settledWorkers = new Map<string, OrchestrationSessionWorker>([
-      ['disp-c1', makeWorker('disp-c1', 'Linux suite', 'completed', now - 40_000)],
-      ['disp-c2', makeWorker('disp-c2', 'macOS suite', 'failed', now - 25_000)]
+      ['disp-c1', makeWorker('disp-c1', 'Linux suite', 'completed', FIXED_NOW - 40_000)],
+      ['disp-c2', makeWorker('disp-c2', 'macOS suite', 'failed', FIXED_NOW - 25_000)]
     ])
 
     view.updateState({
