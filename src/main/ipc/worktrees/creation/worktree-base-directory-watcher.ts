@@ -40,8 +40,26 @@ import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged
 } from '../listing/watched-worktree-catalog-notification'
+import { setWorktreeAdminWatchCoveragePredicate } from '../../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 const activeWatches = new Map<string, ActiveWatch>()
+
+function hasLiveNativeGitCommonWatchForRepo(repoId: string): boolean {
+  for (const watch of activeWatches.values()) {
+    if (
+      watch.kind === 'git-common' &&
+      !watch.disposed &&
+      !watch.mainWindow.isDestroyed() &&
+      watch.repos.has(repoId) &&
+      watch.subscription.isNativeLive?.() === true
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+setWorktreeAdminWatchCoveragePredicate(hasLiveNativeGitCommonWatchForRepo)
 let syncGeneration = 0
 let scheduledSync: ReturnType<typeof setTimeout> | null = null
 let latestSyncContext: {
