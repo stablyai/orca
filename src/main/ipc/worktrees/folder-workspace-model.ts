@@ -83,6 +83,7 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...(meta.workspaceUrl ? { workspaceUrl: meta.workspaceUrl } : {}),
     diffComments: meta.diffComments,
     mobileDiffReview: meta.mobileDiffReview,
     ...(creatorProvenance ? { creatorProvenance } : {})
