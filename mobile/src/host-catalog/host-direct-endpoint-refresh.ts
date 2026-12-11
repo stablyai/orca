@@ -19,9 +19,9 @@ export function directEndpointListedByHost(
  * another. Candidates are dialed, never saved, until the phone authenticates at one: an address that
  * left for a moment (Wi-Fi reconnect, Tailscale restart) must not strand the row elsewhere.
  *
- * `crossPaths` is for a phone on Relay, where the saved endpoint is not answering: the desktop's
- * addresses on the other path (Tailscale for a LAN row, LAN for a Tailscale row) are tried too, LAN
- * first. A still-listed LAN row leads its own list, so a home network that answers keeps it.
+ * `crossPaths` is for a phone on Relay, where the saved endpoint may or may not answer: the desktop's
+ * addresses on the other path (Tailscale for a LAN row, LAN for a Tailscale row) are tried too. A
+ * still-listed row is re-dialed first, so a saved address that still answers is kept.
  */
 export function directEndpointCandidates(
   row: HostDirectEndpointFields,
@@ -49,11 +49,8 @@ export function directEndpointCandidates(
     return sameKind
   }
   const otherKind = unique.filter((candidate) => isTailscaleEndpoint(candidate) !== tailscale)
-  if (!tailscale) {
-    return [...sameKind, ...otherKind]
-  }
-  // Relay's return probes already dial a listed Tailscale row; LAN is preferred where it answers.
-  return listed ? otherKind : [...otherKind, ...sameKind]
+  // An unlisted Tailscale row's replacements trail LAN: the phone's Tailscale may be off too.
+  return listed || !tailscale ? [...sameKind, ...otherKind] : [...otherKind, ...sameKind]
 }
 
 // On a multi-homed desktop, the address nearest the old one (a DHCP move stays in its subnet) is

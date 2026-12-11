@@ -58,7 +58,7 @@ export function createHostDirectEndpointFollower(args: {
   openDirect: (endpoint: string) => RpcClient
   /** Background work can wait: the resume nudge asks again. */
   isForeground: () => boolean
-  /** On Relay the saved endpoint is not answering, so the desktop's other path is worth a dial. */
+  /** On Relay the saved endpoint may be down, so the desktop's other path is worth a dial. */
   onRelay: () => boolean
   now: () => number
 }): HostDirectEndpointFollower {
@@ -74,6 +74,8 @@ export function createHostDirectEndpointFollower(args: {
   // repeating the same misses; both reset on each connection, where earlier misses may now answer.
   let nextReplacement = 0
   let missedAt: number | null = null
+  // A throttle outlives reconnects (a flapping Relay must not redial) but not a change of saved endpoint.
+  let missedFor: string | null = null
   let connection = 0
   // Whether the read in flight is trying the other path, which only makes sense while on Relay.
   let crossing = false
@@ -114,6 +116,7 @@ export function createHostDirectEndpointFollower(args: {
     if (replacement === saved.endpoint) {
       // The saved endpoint answers after all: nothing to move, and no reason to dial again at once.
       missedAt = args.now()
+      missedFor = saved.endpoint
       return 'reached'
     }
     missedAt = null
@@ -138,6 +141,7 @@ export function createHostDirectEndpointFollower(args: {
       nextReplacement = index + 1
     }
     missedAt = args.now()
+    missedFor = saved.endpoint
   }
   const read = async (): Promise<void> => {
     const reply = await pairingDirectEndpointsRead.request(client, {})
@@ -152,7 +156,11 @@ export function createHostDirectEndpointFollower(args: {
       syncedWithStorage = true
     }
     answered = true
-    if (missedAt !== null && args.now() - missedAt < FAILED_REPLACEMENT_RETRY_MS) {
+    if (
+      missedAt !== null &&
+      missedFor === saved.endpoint &&
+      args.now() - missedAt < FAILED_REPLACEMENT_RETRY_MS
+    ) {
       return
     }
     crossing = args.onRelay()
@@ -191,11 +199,10 @@ export function createHostDirectEndpointFollower(args: {
   return {
     directEndpoint: () => saved.endpoint,
     onConnected() {
-      // A new connection may be on a new network, where an earlier miss can now answer.
+      // A new connection may be on a new network: restart the list once the throttle allows.
       connection += 1
       unsupported = false
       nextReplacement = 0
-      missedAt = null
       refresh()
     },
     refresh,

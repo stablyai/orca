@@ -47,9 +47,9 @@ describe('following a desktop direct endpoint', () => {
     const crossPaths = { crossPaths: true }
     const lanRow = { endpoint: LAN, directEndpointOrigin: 'host' as const }
     const tailnetRow = { endpoint: TAILNET, directEndpointOrigin: 'host' as const }
-    // A still-listed LAN row is checked first, so a home network that answers keeps it.
+    // A still-listed row is checked first: Relay may be kept only because it is faster.
     expect(directEndpointCandidates(lanRow, [TAILNET, LAN], crossPaths)).toEqual([LAN, TAILNET])
-    expect(directEndpointCandidates(tailnetRow, [TAILNET, LAN], crossPaths)).toEqual([LAN])
+    expect(directEndpointCandidates(tailnetRow, [TAILNET, LAN], crossPaths)).toEqual([TAILNET, LAN])
     expect(
       directEndpointCandidates(tailnetRow, [LAN, 'ws://100.101.1.3:6768'], crossPaths)
     ).toEqual([LAN, 'ws://100.101.1.3:6768'])
@@ -228,7 +228,7 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     follower.stop()
   })
 
-  it('moves a Tailscale row back onto LAN at home', async () => {
+  it('moves a Tailscale row onto LAN at home when Tailscale is off', async () => {
     await savedRow(TAILNET)
     const { follower, dialed, answer, settleDial } = follow({
       saved: TAILNET,
@@ -238,8 +238,72 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
     follower.onConnected()
     await answer(1, [TAILNET, LAN])
     await settleDial(1)
+    await settleDial(2)
     await vi.waitFor(() => expect(follower.directEndpoint()).toBe(LAN))
+    expect(dialed).toEqual([TAILNET, LAN])
+    follower.stop()
+  })
+
+  it('keeps a Tailscale row that still answers, even where LAN answers too', async () => {
+    await savedRow(TAILNET)
+    const { follower, dialed, answer, settleDial } = follow({
+      saved: TAILNET,
+      answering: new Set([TAILNET, LAN]),
+      onRelay: () => true
+    })
+    follower.onConnected()
+    await answer(1, [TAILNET, LAN])
+    await settleDial(1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(dialed).toEqual([TAILNET])
+    expect(follower.directEndpoint()).toBe(TAILNET)
+    expect(await loadStoredHostProfiles()).toEqual([expect.objectContaining({ endpoint: TAILNET })])
+    follower.stop()
+  })
+
+  it('stops dialing the other path once direct carries the session again', async () => {
+    await savedRow(LAN)
+    let onRelay = true
+    const { follower, dialed, answer, settleDial } = follow({
+      saved: LAN,
+      answering: new Set([TAILNET]),
+      onRelay: () => onRelay
+    })
+    follower.onConnected()
+    await answer(1, [TAILNET, LAN])
+    await vi.waitFor(() => expect(dialed).toEqual([LAN]))
+    onRelay = false
+    await settleDial(1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(dialed).toEqual([LAN])
+    follower.stop()
+  })
+
+  it('does not redial on every reconnect of a flapping Relay', async () => {
+    await savedRow(LAN)
+    let now = 1_000
+    const { follower, dialed, answer, settleDial } = follow({
+      saved: LAN,
+      answering: new Set(),
+      onRelay: () => true,
+      now: () => now
+    })
+    follower.onConnected()
+    await answer(1, [TAILNET, LAN])
+    await settleDial(1)
+    await settleDial(2)
+    // Let the round finish and book its throttle before Relay reconnects.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    now += 5_000
+    follower.onConnected()
+    await answer(2, [TAILNET, LAN])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(dialed).toEqual([LAN, TAILNET])
+    // Once the throttle lapses, a new connection tries again.
+    now += 60_000
+    follower.onConnected()
+    await answer(3, [TAILNET, LAN])
+    await vi.waitFor(() => expect(dialed).toEqual([LAN, TAILNET, LAN]))
     follower.stop()
   })
 

@@ -21,7 +21,7 @@ function ipv4(address: string, mac = '3c:22:fb:12:34:56'): NetworkInterfaceInfo 
 }
 
 describe('createPairingDirectEndpointsReader', () => {
-  it('lists the Tailscale address alongside LAN, though the QR pick skips tunnels', async () => {
+  it('lists LAN and other tunnels alongside the Tailscale address the QR picks', async () => {
     // Windows Tailscale and VPN adapters have no hardware address.
     osMock.interfaces = {
       'Wi-Fi': [ipv4('192.168.1.5')],
