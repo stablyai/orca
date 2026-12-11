@@ -8,16 +8,16 @@ import type { BotGroupReparent } from '../../shared/bots/bot-group-command-schem
 import type { BotGroupMessage } from '../../shared/bots/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import type { BotGroupStore } from './bot-group-store'
 import { botGroupReportId } from '../../shared/bots/bot-group-report'
+import type { BotGroupStore } from './bot-group-store'
 
-export function botGroupDisplayTarget(
+export function resolveBotGroupDisplayPlacement(
   store: BotGroupStore,
   source: Pick<BotGroupMessage, 'id' | 'groupId' | 'threadId'>,
   placement: BotGroupDisplayPlacement | undefined
-): BotGroupMessage | undefined {
+) {
   if (placement?.kind !== 'attach') {
-    return undefined
+    return { placement, parent: undefined }
   }
   if (placement.messageId === source.id) {
     throw new Error('A group message cannot be attached to itself.')
@@ -28,13 +28,27 @@ export function botGroupDisplayTarget(
   }
   const { operationId } = placement
   if (
-    operationId !== undefined &&
-    operationId !== parent.reportOperationId &&
-    !parent.turns.some((turn) => turn.operationId === operationId)
+    operationId === undefined ||
+    operationId === parent.reportOperationId ||
+    parent.turns.some((turn) => turn.operationId === operationId)
   ) {
-    throw new Error('The display parent does not have that turn.')
+    return { placement, parent }
   }
-  return parent
+  const [turn] = parent.turns
+  if (
+    parent.turns.length === 1 &&
+    turn.mailbox &&
+    store.operationMessage(operationId)?.id === parent.id
+  ) {
+    return { placement: { ...placement, operationId: turn.operationId }, parent }
+  }
+  throw new Error('The display parent does not have that turn.')
+}
+
+export function botGroupDisplayTarget(
+  ...args: Parameters<typeof resolveBotGroupDisplayPlacement>
+): BotGroupMessage | undefined {
+  return resolveBotGroupDisplayPlacement(...args).parent
 }
 
 function assertNoDisplayCycle(
@@ -75,18 +89,20 @@ export function reparentBotGroupMessage(
     if (!message || !sameBotGroupRoom(room, message)) {
       throw new Error('The message to move must exist in this room.')
     }
-    validateBotGroupDisplayMove(groups.store, message, displayPlacement)
+    const resolved = resolveBotGroupDisplayPlacement(groups.store, message, displayPlacement)
+    const placement = resolved.placement ?? displayPlacement
+    assertNoDisplayCycle(groups.store, message, resolved.parent)
     const current = message.displayPlacement
     if (
-      (current?.kind === 'root' && displayPlacement.kind === 'root') ||
+      (current?.kind === 'root' && placement.kind === 'root') ||
       (current?.kind === 'attach' &&
-        displayPlacement.kind === 'attach' &&
-        current.messageId === displayPlacement.messageId &&
-        current.operationId === displayPlacement.operationId)
+        placement.kind === 'attach' &&
+        current.messageId === placement.messageId &&
+        current.operationId === placement.operationId)
     ) {
       return
     }
-    groups.store.setDisplayPlacement(message, displayPlacement)
+    groups.store.setDisplayPlacement(message, placement)
     groups.changed(groupId)
   })
 }

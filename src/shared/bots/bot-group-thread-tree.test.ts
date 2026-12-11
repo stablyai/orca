@@ -121,11 +121,13 @@ describe('building a group thread forest', () => {
     })
     const replies = [
       {
-        order: { after: 8, reply: 1 },
+        order: { after: 7, reply: 1 },
         turn: { ...turn('opB'), reply: 'Ready' }
       }
     ]
-    const forest = buildBotGroupThreadForest([child], replies)
+    const unrelated = { order: { after: 7, reply: 2 }, turn: { ...turn('other'), reply: 'Older' } }
+    const forest = buildBotGroupThreadForest([child], [...replies, unrelated])
+    expect(forest).toHaveLength(1)
     expect(forest[0]).toMatchObject({
       kind: 'missing-parent',
       messageId: 'earlier',
@@ -136,6 +138,38 @@ describe('building a group thread forest', () => {
         buildBotGroupThreadForest([post('earlier', 1, { turns: [turn('opB')] }), child], replies)
       )
     ).toEqual([['earlier', ['turn:opB', ['follow-up']]]])
+  })
+
+  it('places off-page answers after their visible anchor in reply order', () => {
+    expect(
+      shape(
+        buildBotGroupThreadForest(
+          [post('earlier', 79), post('anchor', 80), post('later', 81)],
+          [
+            { order: { after: 80, reply: 2 }, turn: turn('second') },
+            { order: { after: 80, reply: 1 }, turn: turn('first') }
+          ]
+        )
+      )
+    ).toEqual([
+      ['earlier'],
+      ['anchor'],
+      ['reply:first', ['turn:first']],
+      ['reply:second', ['turn:second']],
+      ['later']
+    ])
+  })
+
+  it('keeps a handoff under its posted turn even when their source and anchor are off-page', () => {
+    const handoff = post('handoff:source-op:scout', 81, {
+      rootRequestId: 'base',
+      rootSequence: 1
+    })
+    const reply = { order: { after: 79, reply: 1 }, turn: turn('source-op') }
+    expect(shape(buildBotGroupThreadForest([post('anchor', 80), handoff], [reply]))).toEqual([
+      ['reply:source-op', ['turn:source-op', [handoff.id]]],
+      ['anchor']
+    ])
   })
 
   it('breaks cycles at the earliest post and caps visual indentation without dropping descendants', () => {

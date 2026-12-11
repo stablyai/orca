@@ -1,4 +1,8 @@
-import { botGroupDisplayParent, sameBotGroupRoom } from './bot-group-display-placement'
+import {
+  botGroupDisplayParent,
+  botGroupHandoffOperationId,
+  sameBotGroupRoom
+} from './bot-group-display-placement'
 import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
 
 type TreePosition = {
@@ -129,8 +133,16 @@ export function buildBotGroupThreadForest(
   }
 
   const parents = new Map<string, ParentLink>()
+  const offPageHandoffs = new Map<string, string>()
   for (const message of ordered) {
     const link = botGroupDisplayParent(message, (id) => byOperation.get(id))
+    const operationId = message.displayPlacement
+      ? undefined
+      : botGroupHandoffOperationId(message.id)
+    if (operationId && !byOperation.has(operationId) && replyByOperation.has(operationId)) {
+      offPageHandoffs.set(message.id, operationId)
+      continue
+    }
     const loaded = link && byId.get(link.messageId)
     if (link && (!loaded || sameBotGroupRoom(message, loaded))) {
       parents.set(message.id, link)
@@ -157,6 +169,7 @@ export function buildBotGroupThreadForest(
     return node
   }
 
+  const handoffOperations = new Set(offPageHandoffs.values())
   const visibleSequences = new Set(ordered.map(({ sequence }) => sequence))
   const offPageTurns = new Map<
     string,
@@ -164,11 +177,20 @@ export function buildBotGroupThreadForest(
   >()
   for (const reply of [...replyByOperation.values()].sort(compareReplies)) {
     const { operationId } = reply.turn
-    if (turns.has(operationId) || !visibleSequences.has(reply.order.after)) {
+    const messageId = missingMessageByOperation.get(operationId)
+    if (
+      turns.has(operationId) ||
+      (!messageId &&
+        !handoffOperations.has(operationId) &&
+        !visibleSequences.has(reply.order.after))
+    ) {
       continue
     }
-    const messageId = missingMessageByOperation.get(operationId)
-    const parent = placeholder(messageId ?? `reply:${operationId}`, messageId)
+    const parent = placeholder(
+      messageId ?? `reply:${operationId}`,
+      messageId,
+      messageId ? undefined : reply.order.after
+    )
     const node = turnNode(reply.turn)
     parent.children.push(node)
     offPageTurns.set(operationId, { parent, node })
@@ -176,6 +198,12 @@ export function buildBotGroupThreadForest(
 
   const roots: BotGroupThreadRoot[] = []
   for (const node of nodes.values()) {
+    const operation = offPageHandoffs.get(node.id)
+    const handoff = operation ? offPageTurns.get(operation) : undefined
+    if (handoff) {
+      handoff.node.children.push(node)
+      continue
+    }
     const link = parents.get(node.id)
     if (!link) {
       roots.push(node)
@@ -198,7 +226,12 @@ export function buildBotGroupThreadForest(
     target.children.push(node)
   }
   roots.unshift(...missing.values())
-  roots.sort((a, b) => rootSequence(a) - rootSequence(b))
+  roots.sort(
+    (a, b) =>
+      rootSequence(a) - rootSequence(b) ||
+      Number(a.kind === 'missing-parent' && a.messageId === undefined) -
+        Number(b.kind === 'missing-parent' && b.messageId === undefined)
+  )
   countDescendants(
     roots,
     Number.isFinite(maxVisualDepth) ? Math.max(0, Math.floor(maxVisualDepth)) : 3

@@ -8,19 +8,15 @@ import type {
   listBotGroupRemoteAnswerMessages
 } from './bot-group-peer-mail-db'
 
-const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
+import {
+  moveBotGroupTurnAttachments,
+  advanceBotGroupPlacementRevision
+} from './bot-group-display-placement-db'
+import { runBotGroupTransaction } from './bot-group-transaction-db'
 
-export function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
-  this.db.exec('SAVEPOINT bot_group_write')
-  try {
-    work()
-    this.db.exec('RELEASE bot_group_write')
-  } catch (error) {
-    this.db.exec('ROLLBACK TO bot_group_write')
-    this.db.exec('RELEASE bot_group_write')
-    throw error
-  }
-}
+export { runBotGroupTransaction } from './bot-group-transaction-db'
+
+const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
 
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }
 export type UnreadBotGroupRoomMailRow = { id: string; thread_id: string | null }
@@ -207,13 +203,15 @@ export function retargetBotGroupMessage(
   operationId: string
 ): void {
   const message = getBotGroupMessage.call(this, messageId)
-  if (!message?.turns[0]) {
+  if (!message?.turns[0] || message.turns[0].operationId === operationId) {
     return
   }
   runBotGroupTransaction.call(this, () => {
     const { error: _error, failure: _failure, ...turn } = message.turns[0]
     updateBotGroupMessage.call(this, { ...message, turns: [{ ...turn, operationId }] })
     linkOperation(this, operationId, messageId)
+    moveBotGroupTurnAttachments(this, message, turn.operationId, operationId)
+    advanceBotGroupPlacementRevision(this, message.groupId)
   })
 }
 
