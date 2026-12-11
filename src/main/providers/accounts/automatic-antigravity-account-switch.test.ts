@@ -285,6 +285,9 @@ async function createAgyHarness(
     settleRateLimits: async () => {
       await rateLimits?.syncAntigravityAccountsSnapshot()
       await vi.waitFor(() => expect(service.automaticSelectionIdle()).toBe(true))
+      // Wait for async login watch debounces to settle to prevent test flakes where the prior
+      // switch's file write triggers a watcher that bumps sign-in revision during the next switch.
+      await new Promise((r) => setTimeout(r, 600))
     },
     settings: () => settings,
     setPaused: (ids: string[]) => {
