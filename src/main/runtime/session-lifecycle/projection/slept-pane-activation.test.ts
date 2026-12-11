@@ -5,6 +5,7 @@ import {
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
+import { sleptPaneAwaitsWake } from './slept-workspace-wake'
 
 /** A headless server with one live shell pane; its provider's stops wait on `releaseStops`. */
 async function headlessServerWithOnePane() {
@@ -137,5 +138,30 @@ describe('opening a pane while its server is putting it to sleep', () => {
     await server.activate()
     expect(server.spawn).toHaveBeenCalledTimes(1)
     expect(await server.paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
+  })
+
+  it('treats a pane with a sleep record and no connected terminal as awaiting wake', async () => {
+    const server = await headlessServerWithOnePane()
+    const { paneKey, tabId } = server.created
+    const leafId = paneKey.slice(tabId.length + 1)
+    const record: SleepingAgentSessionRecord = {
+      paneKey,
+      tabId,
+      worktreeId: WORKTREE_ID,
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'conversation' },
+      prompt: 'resume',
+      state: 'done',
+      origin: 'worktree-sleep',
+      capturedAt: 1,
+      updatedAt: 1
+    }
+    const session = {
+      ...server.sessions.getWorkspaceSession(),
+      sleepingAgentSessionsByPaneKey: { [paneKey]: record }
+    }
+    const pane = { worktreeId: WORKTREE_ID, tabId, leafId }
+
+    expect(sleptPaneAwaitsWake(session, pane, new Map())).toBe(true)
   })
 })

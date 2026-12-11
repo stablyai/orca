@@ -6,12 +6,14 @@ import * as structuralEquality from '../../../../../shared/collections/structura
 import * as launchPersistence from '../../agent-session/launch/structured-agent-session-launch-persistence'
 import * as fileHostOwnership from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+import { forgetWindowLayoutCopies } from './main-owned-session-saves'
 import type { SessionApi } from './workspace-session-host-persistence'
 import { buildHostSessionRouting } from './workspace-session-host-persistence'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
@@ -279,4 +281,79 @@ it('a title change compares and routes only its workspace’s entries at N and 1
   }
   expect(await workForTitleChanges(20)).toEqual(expected)
   expect(await workForTitleChanges(200)).toEqual(expected)
+})
+
+it('strips live local tab scrollback while keeping capped dormant scrollback in the local view record', async () => {
+  const store = createTestStore()
+  const views: WindowViewRecord[] = []
+  const sessionApi: SessionApi = {
+    get: async () => getDefaultWorkspaceSession(),
+    patch: async (_patch, _hostId, view) => {
+      if (view) {
+        views.push(view)
+      }
+    },
+    patchEntries: async (_patch, _hostId, _relays, view) => {
+      if (view) {
+        views.push(view)
+      }
+      return { status: 'applied' }
+    }
+  }
+  const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  const stop = subscribeWorkspaceSessionHostWrites({
+    store,
+    api: sessionApi,
+    acknowledged,
+    debounceMs: DEBOUNCE_MS
+  })
+  try {
+    const worktree = makeWorktree({
+      id: `${TEST_REPO.id}::/wt-local`,
+      repoId: TEST_REPO.id,
+      path: '/wt-local'
+    })
+    seedStore(store, {
+      repos: [TEST_REPO],
+      worktreesByRepo: { [TEST_REPO.id]: [worktree] },
+      activeWorktreeId: worktree.id
+    })
+    store.getState().createTab(worktree.id, undefined, undefined, { id: 'tab-live' })
+    store.getState().createTab(worktree.id, undefined, undefined, { id: 'tab-dormant' })
+    const { tabsByWorktree, terminalLayoutsByTabId } = store.getState()
+    const liveLeafId = terminalLayoutsByTabId['tab-live']!.activeLeafId!
+    const dormantLeafId = terminalLayoutsByTabId['tab-dormant']!.activeLeafId!
+    const overCap = 'x'.repeat(600 * 1024)
+    store.setState({
+      tabsByWorktree: {
+        ...tabsByWorktree,
+        [worktree.id]: tabsByWorktree[worktree.id]!.map((tab) =>
+          tab.id === 'tab-live' ? { ...tab, ptyId: 'pty-live' } : tab
+        )
+      },
+      terminalLayoutsByTabId: {
+        ...terminalLayoutsByTabId,
+        'tab-live': {
+          ...terminalLayoutsByTabId['tab-live']!,
+          buffersByLeafId: { [liveLeafId]: 'live local scrollback' }
+        },
+        'tab-dormant': {
+          ...terminalLayoutsByTabId['tab-dormant']!,
+          buffersByLeafId: { [dormantLeafId]: overCap }
+        }
+      },
+      workspaceSessionReady: true,
+      hydrationSucceeded: true
+    })
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+    const savedScrollback = views.at(-1)?.scrollback
+    expect(savedScrollback?.[liveLeafId]).toBeUndefined()
+    const dormantScrollback = savedScrollback?.[dormantLeafId]?.buffer
+    expect(dormantScrollback).toBeDefined()
+    expect(dormantScrollback!.length).toBeLessThan(overCap.length)
+  } finally {
+    stop()
+    forgetWindowLayoutCopies()
+  }
 })

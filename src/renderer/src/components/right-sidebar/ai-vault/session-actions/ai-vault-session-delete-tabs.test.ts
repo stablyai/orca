@@ -321,7 +321,7 @@ describe('closeAiVaultSessionTabs', () => {
     const clearTabPtyId = vi.fn()
     const clearTabLaunchAgent = vi.fn()
     const updateTabTitle = vi.fn()
-    let currentLayout: TerminalLayoutSnapshot = {
+    const currentLayout: TerminalLayoutSnapshot = {
       root: {
         type: 'split',
         direction: 'horizontal',
@@ -333,9 +333,7 @@ describe('closeAiVaultSessionTabs', () => {
       expandedLeafId: null,
       ptyIdsByLeafId: { [leafKeep]: 'pty-keep', [leafDelete]: 'pty-delete' }
     }
-    const setTabLayout = vi.fn((_tabId: string, next: TerminalLayoutSnapshot) => {
-      currentLayout = next
-    })
+    const setTabLayout = vi.fn()
     const storeState = {
       agentStatusByPaneKey: new Map([
         [
@@ -354,9 +352,7 @@ describe('closeAiVaultSessionTabs', () => {
       tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
       unifiedTabsByWorktree: {},
       ptyIdsByTabId: { 'tab-split': ['pty-keep', 'pty-delete'] },
-      get terminalLayoutsByTabId() {
-        return { 'tab-split': currentLayout }
-      },
+      terminalLayoutsByTabId: { 'tab-split': currentLayout },
       lastKnownRelayPtyIdByTabId: {},
       deferredSshSessionIdsByTabId: {},
       pendingReconnectPtyIdByTabId: {},
@@ -396,6 +392,14 @@ describe('closeAiVaultSessionTabs', () => {
     expect(commitTerminalSurfaceClose).not.toHaveBeenCalled()
     expect(retireAgentPaneAuthority).toHaveBeenCalledWith(paneKeyDelete)
     expect(clearTabPtyId).toHaveBeenCalledWith('tab-split', 'pty-delete')
+    expect(setTabLayout).toHaveBeenCalledWith(
+      'tab-split',
+      expect.objectContaining({
+        root: { type: 'leaf', leafId: leafKeep },
+        activeLeafId: leafKeep,
+        ptyIdsByLeafId: { [leafKeep]: 'pty-keep' }
+      })
+    )
   })
 
   it('closes only the matching leaf and remote runtime terminal of an unmounted remote split tab', () => {
