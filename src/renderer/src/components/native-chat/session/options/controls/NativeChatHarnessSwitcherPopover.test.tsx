@@ -489,6 +489,7 @@ const codexSettledEntry = (extra?: Partial<AgentPickerEntry>): AgentPickerEntry 
           label: 'GPT-6.1-Sol',
           isDefault: true,
           defaultEffort: 'xhigh',
+          serviceTiers: [{ value: 'fast', label: 'Fast' }],
           efforts: [
             { value: 'low', label: 'Low' },
             { value: 'medium', label: 'Medium' },
@@ -511,36 +512,87 @@ const codexSettledEntry = (extra?: Partial<AgentPickerEntry>): AgentPickerEntry 
     ...extra
   })
 
-it('browses on rail click without staging, then stages model and shown effort on model click', async () => {
+it('shows the browsed agent effort and speed footer staged until a model is picked', async () => {
   const onSwitchWithLabel = vi.fn()
+  const onSet = vi.fn()
   render(
     <Harness
       onSwitchWithLabel={onSwitchWithLabel}
+      onSet={onSet}
       entries={[entry('claude', 'Claude'), codexSettledEntry()]}
     />
   )
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(onSet).not.toHaveBeenCalled()
   expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
   const footer = document.querySelector<HTMLElement>(
     '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
   )
   expect(footer?.className).toContain('h-[38px]')
-  expect(footer?.childElementCount).toBe(0)
-  expect(screen.queryByRole('slider')).toBeNull()
+  expect(footer?.childElementCount).toBeGreaterThan(0)
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
   expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
 
+  // Adjusting effort and speed while browsing stages them locally without switching the active chat.
+  await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
+  const fastToggle = screen
+    .getAllByRole('button', { name: 'Fast' })
+    .find((button) => !button.hasAttribute('disabled'))
+  expect(fastToggle).toBeTruthy()
+  await act(async () => fireEvent.click(fastToggle!))
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(onSet).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
+
+  // Clicking a model on the browsed tab commits the switch with the staged effort and speed.
   await act(async () => fireEvent.click(screen.getByRole('option', { name: 'GPT-6.1-Sol' })))
   expect(onSwitchWithLabel).toHaveBeenLastCalledWith(
     'codex',
-    { model: 'gpt-6.1-sol', effort: 'xhigh' },
+    { model: 'gpt-6.1-sol', effort: 'medium', serviceTier: 'fast' },
     'GPT-6.1-Sol'
   )
-  expect(screen.getByRole('button', { name: 'GPT-6.1-Sol XHigh, Codex' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'GPT-6.1-Sol Med, Codex' })).toBeTruthy()
   expect(screen.getByRole('option', { name: 'GPT-6.1-Sol' }).getAttribute('data-current')).toBe(
     'true'
   )
-  expect(footer?.childElementCount).toBeGreaterThan(0)
+})
+
+it('discards staged browsed effort when switching back to the active tab or closing without picking a model', async () => {
+  const onSwitchWithLabel = vi.fn()
+  const onSet = vi.fn()
+  render(
+    <Harness
+      onSwitchWithLabel={onSwitchWithLabel}
+      onSet={onSet}
+      entries={[entry('claude', 'Claude'), codexSettledEntry()]}
+    />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
+  expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
+
+  // Switching back to the active Claude tab leaves the active chat untouched.
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(onSet).not.toHaveBeenCalled()
+
+  // Closing and reopening the popover discards the browsed draft cleanly.
+  await act(async () =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  )
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  const trigger = screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })
+  await act(async () => fireEvent.keyDown(trigger, { key: 'ArrowDown' }))
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
+    'Extra high'
+  )
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  expect(onSet).not.toHaveBeenCalled()
 })
 
 it('commits a browsed agent configured unlisted model on click', async () => {
