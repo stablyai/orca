@@ -2,64 +2,24 @@ import { portableConversation, minimizeReceiptInputs } from './bot-a2a-history'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { writeOwnerOnlyFileDurable } from '../../filesystem/owner-only-durable-file-write'
 import { loadWindowsSecurityAsync } from '../../../shared/secure-storage/windows-security-addon'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
-const Client = lazyZodSchema(() =>
-  z.object({ id: z.string(), name: z.string(), digest: z.string() })
-)
-const Publication = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    botId: z.string(),
-    baseUrl: z.string(),
-    description: z.string(),
-    clients: z.array(Client)
-  })
-)
-const Context = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    publicationId: z.string(),
-    clientId: z.string(),
-    sessionId: z.string(),
-    runtime: z.string().optional(),
-    sessionInterrupted: z.boolean().optional()
-  })
-)
-const Receipt = lazyZodSchema(() =>
-  z.object({
-    key: z.string(),
-    publicationId: z.string(),
-    clientId: z.string(),
-    fingerprint: z.string(),
-    contextId: z.string(),
-    replyId: z.string(),
-    reply: z.string().optional(),
-    input: z.string().optional(),
-    inputPruned: z.boolean().optional(),
-    error: z.string().optional()
-  })
-)
-const State = lazyZodSchema(() =>
-  z.object({
-    version: z.literal(1),
-    publications: z.array(Publication),
-    contexts: z.array(Context),
-    receipts: z.array(Receipt)
-  })
-)
-export type A2aPublication = z.infer<typeof Publication>
-export type A2aContext = z.infer<typeof Context>
-export type A2aReceipt = z.infer<typeof Receipt>
+import {
+  State,
+  interruptedA2aSettlement,
+  type A2aState,
+  type A2aPublication,
+  type A2aContext,
+  type A2aReceipt
+} from './bot-a2a-state'
+export type { A2aPublication, A2aContext, A2aReceipt } from './bot-a2a-state'
 export const a2aDigest = (value: string): string => createHash('sha256').update(value).digest('hex')
 
 export class BotA2aStore {
   private failed = false
-  private state: z.infer<typeof State>
+  private state: A2aState
   private readonly path: string
   private readonly listeners = new Set<() => void>()
 
@@ -70,7 +30,7 @@ export class BotA2aStore {
 
   private tail: Promise<unknown> = Promise.resolve()
 
-  private constructor(directory: string, state: z.infer<typeof State>) {
+  private constructor(directory: string, state: A2aState) {
     this.path = join(directory, 'bot-a2a.json')
     this.state = state
   }
@@ -80,10 +40,13 @@ export class BotA2aStore {
       throw new Error('A2A requires owner-only file permissions')
     }
     try {
-      return new BotA2aStore(
-        directory,
-        State.parse(JSON.parse(await readFile(join(directory, 'bot-a2a.json'), 'utf8')))
-      )
+      const path = join(directory, 'bot-a2a.json')
+      const stored = State.parse(JSON.parse(await readFile(path, 'utf8')))
+      const recovered = interruptedA2aSettlement(stored)
+      if (recovered !== stored) {
+        await writeOwnerOnlyFileDurable(path, JSON.stringify(recovered))
+      }
+      return new BotA2aStore(directory, recovered)
     } catch (error) {
       if (errnoCodeOrUnknown(error) !== 'ENOENT') {
         throw error
@@ -108,8 +71,24 @@ export class BotA2aStore {
     return result
   }
 
-  private async save(next: z.infer<typeof State>): Promise<void> {
+  private async save(
+    next: A2aState,
+    settlement?: { key: string; wanted: () => boolean }
+  ): Promise<boolean> {
+    if (settlement && !settlement.wanted()) {
+      return false
+    }
     try {
+      if (settlement) {
+        await writeOwnerOnlyFileDurable(
+          this.path,
+          JSON.stringify(interruptedA2aSettlement(this.state, settlement.key))
+        )
+        if (!settlement.wanted()) {
+          return false
+        }
+      }
+      // The final authorization check is the commit decision; publish only after durable commit.
       await writeOwnerOnlyFileDurable(this.path, JSON.stringify(next))
     } catch (error) {
       this.failed = true
@@ -122,6 +101,7 @@ export class BotA2aStore {
     for (const listener of this.listeners) {
       listener()
     }
+    return true
   }
 
   publication(botId: string): A2aPublication | undefined {
@@ -280,22 +260,25 @@ export class BotA2aStore {
     wanted?: () => boolean
   ): Promise<void> {
     return this.update(async () => {
-      const previous = this.state
-      await this.save({
-        ...this.state,
-        contexts: failedFreshContext
-          ? this.state.contexts.filter((entry) => entry.id !== failedFreshContext)
-          : this.state.contexts.map((entry) =>
-              committedContext && entry.id === committedContext.id ? committedContext : entry
-            ),
-        receipts: minimizeReceiptInputs(
-          this.state.receipts.map((entry) =>
-            entry.key === key ? { ...entry, reply: undefined, error: undefined, ...result } : entry
+      const committed = await this.save(
+        {
+          ...this.state,
+          contexts: failedFreshContext
+            ? this.state.contexts.filter((entry) => entry.id !== failedFreshContext)
+            : this.state.contexts.map((entry) =>
+                committedContext && entry.id === committedContext.id ? committedContext : entry
+              ),
+          receipts: minimizeReceiptInputs(
+            this.state.receipts.map((entry) =>
+              entry.key === key
+                ? { ...entry, reply: undefined, error: undefined, ...result }
+                : entry
+            )
           )
-        )
-      })
-      if (wanted && !wanted()) {
-        await this.save(previous)
+        },
+        wanted ? { key, wanted } : undefined
+      )
+      if (!committed) {
         throw new Error('Access was revoked during settlement')
       }
     })

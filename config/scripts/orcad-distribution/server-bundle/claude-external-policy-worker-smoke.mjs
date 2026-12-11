@@ -17,8 +17,8 @@ const worker = new Worker(join(root, '${ENTRY}'), {
 const timer = setTimeout(() => process.exit(3), 20000)
 worker.once('error', (error) => { console.error(error); process.exit(4) })
 worker.once('exit', () => process.exit(5))
-worker.once('message', async (settings) => {
-  if (!Array.isArray(settings.sources) || typeof settings.machinePolicy?.didNotLoad !== 'boolean') {
+worker.once('message', async ({ settings }) => {
+  if (!Array.isArray(settings?.sources) || typeof settings.machinePolicy?.didNotLoad !== 'boolean') {
     process.exit(6)
   }
   worker.removeAllListeners('exit')

@@ -313,6 +313,7 @@ await Promise.all([
   buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
 ])
 smokeClaudeExternalPolicyWorker(outDir)
+smokeClaudeExternalPolicyWorker(outDir, { runtimePath: bunExecutable })
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)
 mkdirSync(dirname(cliPackagePath), { recursive: true })

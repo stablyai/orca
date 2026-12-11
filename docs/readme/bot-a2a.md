@@ -82,8 +82,15 @@ the outcome may be unknown, so use a new ID only when a new execution is intende
 Receipt fingerprints are durable before execution; raw request input is saved
 only with a successful reply. Inputs outside the most recent 96,000-character
 portable window are removed, while reply receipts remain for idempotency.
-If authorization changes during final persistence, the serialized settlement
-restores the prior context and inputs before recording the failed request.
+Settlement first checks authorization, then durably prepares an interrupted
+receipt and the prior context/history without publishing that state to listeners.
+A crash at this point leaves a non-replayable receipt and forces a fresh provider
+session on continuation. After preparation, a second authorization check is the
+commit decision. Only then is the reply and bounded history written durably and
+published to listeners. A later pause does not undo a turn committed before it;
+key revocations serialize with settlement and still reject cached-card requests.
+A failed durable write fences the store until restart; restart sees either the
+prepared interruption or the authorized commit, never a provisional success.
 Retention is bounded per key to 25 contexts
 and 100 requests; replace the client key to reset its retained A2A history. At most
 two requests per key run concurrently, with one active request per context.

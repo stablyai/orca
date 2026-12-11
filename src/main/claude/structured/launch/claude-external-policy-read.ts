@@ -6,6 +6,8 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
 
+export type ClaudePolicyWorkerResult = { settings: ResolvedSettings } | { error: string }
+
 export async function readExternalClaudePolicy(
   cwd: string,
   configDir: string,
@@ -27,7 +29,13 @@ export async function readExternalClaudePolicy(
         () => reject(new Error('Claude managed policy verification timed out')),
         15_000
       )
-      worker.once('message', (settings: ResolvedSettings) => resolve(settings))
+      worker.once('message', (result: ClaudePolicyWorkerResult) => {
+        if ('error' in result) {
+          reject(new Error(result.error))
+        } else {
+          resolve(result.settings)
+        }
+      })
       worker.once('error', () => reject(new Error('Claude managed policy could not be verified')))
       worker.once('exit', () => reject(new Error('Claude managed policy reader exited')))
     })

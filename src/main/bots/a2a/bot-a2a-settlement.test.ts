@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -12,11 +13,26 @@ it('rolls back migrated sessions and pruned inputs when paused during durable se
   let store = await BotA2aStore.open(directory)
   let enabled = true
   let runtime = 'claude'
+  let pauseDuringPrepare = false
+  let prepared = ''
   const calls: Parameters<A2aExecution>[0][] = []
   const createService = () =>
     new BotA2aHandler(
       store,
-      () => enabled,
+      () => {
+        if (pauseDuringPrepare) {
+          const disk = readFileSync(join(directory, 'bot-a2a.json'), 'utf8')
+          if (
+            JSON.parse(disk).receipts.some((receipt: { error?: string }) =>
+              receipt.error?.startsWith('Settlement was interrupted')
+            )
+          ) {
+            prepared = disk
+            enabled = false
+          }
+        }
+        return enabled
+      },
       async (input) => {
         calls.push(input)
         return input.text.length === 32_000 ? 'b'.repeat(64_000) : 'New reply'
@@ -42,15 +58,35 @@ it('rolls back migrated sessions and pruned inputs when paused during durable se
     const first = await send('first', 'a'.repeat(32_000))
     const original = store.context(first.contextId, publication.id, client.id)!
     runtime = 'pi'
+    pauseDuringPrepare = true
+    const observed: (string | undefined)[] = []
     const stop = store.onChange(() => {
-      if (store.context(first.contextId, publication.id, client.id)?.runtime === 'pi') {
-        enabled = false
-      }
+      observed.push(store.context(first.contextId, publication.id, client.id)?.runtime)
     })
     await expect(send('paused-switch', 'Migration', first.contextId)).rejects.toThrow(
       'will not be repeated'
     )
     stop()
+    expect(observed).not.toContain('pi')
+    expect(JSON.parse(prepared).contexts[0].runtime).toBe('claude')
+    const crashedDirectory = await mkdtemp(join(tmpdir(), 'a2a-settlement-crash-'))
+    try {
+      await writeFile(join(crashedDirectory, 'bot-a2a.json'), prepared)
+      const crashed = await BotA2aStore.open(crashedDirectory)
+      expect(crashed.context(first.contextId, publication.id, client.id)).toEqual({
+        ...original,
+        sessionInterrupted: true
+      })
+      expect(crashed.conversation(original)).toEqual([
+        { user: 'a'.repeat(32_000), assistant: 'b'.repeat(64_000) }
+      ])
+      expect(crashed.receipt(JSON.parse(prepared).receipts.at(-1).key)?.reply).toBeUndefined()
+      expect(crashed.receipt(JSON.parse(prepared).receipts.at(-1).key)?.error).toContain(
+        'interrupted'
+      )
+    } finally {
+      await rm(crashedDirectory, { recursive: true, force: true })
+    }
     service.stop()
     store = await BotA2aStore.open(directory)
     expect(store.context(first.contextId, publication.id, client.id)).toEqual(original)
@@ -58,6 +94,7 @@ it('rolls back migrated sessions and pruned inputs when paused during durable se
       { user: 'a'.repeat(32_000), assistant: 'b'.repeat(64_000) }
     ])
     enabled = true
+    pauseDuringPrepare = false
     service = createService()
     await expect(send('paused-switch', 'Migration', first.contextId)).rejects.toThrow(
       'will not be repeated'
@@ -74,6 +111,53 @@ it('rolls back migrated sessions and pruned inputs when paused during durable se
     expect(reloaded.conversation(original)).toEqual([{ user: 'Continue', assistant: 'New reply' }])
   } finally {
     service.stop()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('rejects an already-revoked queued settlement without publishing or changing durable state', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'a2a-queued-settlement-'))
+  try {
+    const store = await BotA2aStore.open(directory)
+    const publication = await store.publish('bot', 'https://fixture.invalid', 'Public')
+    const client = await store.createClient('bot', 'Alice')
+    const context = {
+      id: 'context',
+      publicationId: publication.id,
+      clientId: client.id,
+      sessionId: 'session'
+    }
+    await store.admit(context, {
+      key: 'request',
+      publicationId: publication.id,
+      clientId: client.id,
+      fingerprint: 'hash',
+      contextId: context.id,
+      replyId: 'reply'
+    })
+    const before = readFileSync(join(directory, 'bot-a2a.json'), 'utf8')
+    let notifications = 0
+    const stop = store.onChange(() => {
+      notifications += 1
+    })
+    let authorized = true
+    const pending = store.settle(
+      'request',
+      { reply: 'No delivery', input: 'No input' },
+      undefined,
+      context,
+      () => authorized
+    )
+    authorized = false
+    await expect(pending).rejects.toThrow('Access was revoked during settlement')
+    stop()
+    expect(notifications).toBe(0)
+    expect(readFileSync(join(directory, 'bot-a2a.json'), 'utf8')).toBe(before)
+    expect(store.receipt('request')?.reply).toBeUndefined()
+    const reloaded = await BotA2aStore.open(directory)
+    expect(reloaded.context(context.id, publication.id, client.id)?.sessionInterrupted).toBe(true)
+    expect(reloaded.receipt('request')?.error).toContain('interrupted')
+  } finally {
     await rm(directory, { recursive: true, force: true })
   }
 })
