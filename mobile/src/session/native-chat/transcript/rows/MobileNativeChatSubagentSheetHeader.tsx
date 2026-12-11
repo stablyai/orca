@@ -87,6 +87,8 @@ export function MobileNativeChatSubagentSheetHeader({
       return {
         id: item.id,
         label: item.label,
+        // As desktop's switcher, a label wraps to two lines rather than ellipsizing.
+        labelLines: 2,
         status: listedState ? stateWord(listedState) : undefined,
         checked: item.id === agentId,
         renderLeading: () => (
