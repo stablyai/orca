@@ -35,7 +35,7 @@ export async function findHostSessionFile(
     signal?.throwIfAborted()
     return history
   }
-  if (agent === 'claude') {
+  if (agent === 'claude' || agent === 'qoder') {
     return findClaudeSessionFile(root, sessionId, options)
   }
   if (agent === 'copilot') {

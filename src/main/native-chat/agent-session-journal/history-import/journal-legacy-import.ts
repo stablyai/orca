@@ -118,6 +118,10 @@ export async function prepareLegacyTranscriptImport(input: {
   if (transcriptAgent === 'opencode') {
     return prepareOpenCodeImport({ ...input, limits })
   }
+  // Qoder transcripts are readable, but no chat imports them into a journal yet.
+  if (transcriptAgent === 'qoder') {
+    return { ok: false, error: `Unsupported agent for journal import: ${input.agent}` }
+  }
   const filePath =
     options.filePath ?? (await resolveSessionFilePath(input.agent, input.sessionId, options))
   if (!filePath) {

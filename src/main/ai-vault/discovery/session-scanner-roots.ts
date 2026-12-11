@@ -20,7 +20,8 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
   'grok-agent-host': [['.grok', 'agent-host', 'projects']],
   // Grok Build desktop ignores GROK_HOME.
   'grok-agent-host-daemon': [['.grok', 'agent-host-daemon', 'projects']],
-  omp: [['.omp', 'agent', 'sessions']]
+  omp: [['.omp', 'agent', 'sessions']],
+  qoder: [['.qoder', 'projects']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 
 export type SessionHomeAgent = keyof typeof AGENT_SESSION_HOME_SEGMENTS
@@ -44,6 +45,15 @@ export function codexHomeSessionsDir(): string {
 export function copilotSessionsHostDirs(): string[] {
   const defaultHome = join(homedir(), '.copilot')
   return [join(resolveAbsoluteDirOverride(process.env.COPILOT_HOME, defaultHome), 'session-state')]
+}
+
+/** Qoder's live config home first, then the default one a QODER_CONFIG_DIR override left behind. */
+export function qoderProjectsHostDirs(): string[] {
+  const defaultHome = join(homedir(), '.qoder')
+  return uniqueDirs([
+    join(resolveAbsoluteDirOverride(process.env.QODER_CONFIG_DIR, defaultHome), 'projects'),
+    join(defaultHome, 'projects')
+  ])
 }
 
 // Discovery and transcript path validation must agree on local, account and WSL roots.
