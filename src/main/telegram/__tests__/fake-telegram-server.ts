@@ -13,6 +13,11 @@ import {
   type FakeTelegramPairingHandoff,
   type FakeTelegramPairingRecord
 } from './fake-telegram-pairing'
+import {
+  handleFakeGetUpdates,
+  handleFakeGetUserProfilePhotos,
+  handleFakeSetMyProfilePhoto
+} from './fake-telegram-profile-photo'
 
 export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
 
@@ -39,6 +44,7 @@ type FakeBotSlot = {
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>
+  profilePhotos: Uint8Array[]
 }
 
 export class FakeTelegramServer {
@@ -98,8 +104,20 @@ export class FakeTelegramServer {
       waiters: [],
       faults: new Map(),
       files: new Map(),
-      admins: new Map()
+      admins: new Map(),
+      profilePhotos: []
     })
+  }
+
+  setBotProfilePhoto(token: string, photo: Uint8Array): void {
+    const bot = this.bots.get(token)
+    if (bot) {
+      bot.profilePhotos = [Uint8Array.from(photo), ...bot.profilePhotos]
+    }
+  }
+
+  getBotProfilePhotos(token: string): readonly Uint8Array[] {
+    return this.bots.get(token)?.profilePhotos ?? []
   }
 
   pushUpdate(
@@ -210,13 +228,14 @@ export class FakeTelegramServer {
         parameters: { retry_after: fault.retryAfterSec, migrate_to_chat_id: fault.migrateToChatId }
       })
     }
-    await this.dispatchBotMethod(bot, method!, body, req, res)
+    await this.dispatchBotMethod(bot, method!, body, rawBody, req, res)
   }
 
   private async dispatchBotMethod(
     bot: FakeBotSlot,
     method: string,
     body: Record<string, unknown>,
+    rawBody: Buffer,
     req: IncomingMessage,
     res: ServerResponse
   ): Promise<void> {
@@ -231,7 +250,7 @@ export class FakeTelegramServer {
       return sendJsonResponse(res, 200, { ok: true, result: true })
     }
     if (method === 'getUpdates') {
-      return this.handleGetUpdates(bot, body, req, res)
+      return handleFakeGetUpdates(bot, body, res)
     }
     if (method === 'sendMessage' || method === 'sendPhoto' || method === 'sendDocument') {
       const chatId = Number(body.chat_id ?? 0)
@@ -269,46 +288,12 @@ export class FakeTelegramServer {
         result: bot.admins.get(Number(body.chat_id ?? 0)) ?? []
       })
     }
+    if (method === 'getUserProfilePhotos') {
+      return handleFakeGetUserProfilePhotos(bot, body, res)
+    }
+    if (method === 'setMyProfilePhoto') {
+      return handleFakeSetMyProfilePhoto(bot, rawBody, req, res)
+    }
     return sendJsonResponse(res, 200, { ok: true, result: true })
-  }
-
-  private async handleGetUpdates(
-    bot: FakeBotSlot,
-    body: Record<string, unknown>,
-    _req: IncomingMessage,
-    res: ServerResponse
-  ): Promise<void> {
-    if (bot.webhookUrl) {
-      return sendJsonResponse(res, 409, {
-        ok: false,
-        error_code: 409,
-        description: "Conflict: can't use getUpdates method while webhook is active"
-      })
-    }
-    const offset = typeof body.offset === 'number' ? body.offset : 0
-    if (offset > 0) {
-      bot.queue = bot.queue.filter((u) => u.update_id >= offset)
-    }
-    const timeoutMs = Math.min(
-      2000,
-      Math.max(0, (typeof body.timeout === 'number' ? body.timeout : 0) * 1000)
-    )
-    if (bot.queue.length === 0 && timeoutMs > 0) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(done, timeoutMs)
-        function done() {
-          clearTimeout(timer)
-          res.off('close', done)
-          bot.waiters = bot.waiters.filter((waiter) => waiter !== done)
-          resolve()
-        }
-        res.on('close', done)
-        bot.waiters.push(done)
-      })
-    }
-    if (res.writableEnded || res.destroyed) {
-      return
-    }
-    return sendJsonResponse(res, 200, { ok: true, result: bot.queue.slice(0, 100) })
   }
 }

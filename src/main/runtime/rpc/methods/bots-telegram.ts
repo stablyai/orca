@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
+import type { TelegramInitialPhotoSource } from '../../../telegram/telegram-initial-photo'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
 import {
   cancelTelegramPairing,
@@ -81,8 +82,9 @@ export const BOT_TELEGRAM_METHODS = [
     handler: ({ botId, replaceTelegramBotId }, ctx) =>
       withHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
+        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
         return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
+          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, account)
           : fail('bot_not_found')
       })
   }),
@@ -92,16 +94,30 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     params: BotTelegramPairingId,
     handler: ({ pairingId }, ctx) =>
-      withHost(ctx, async (host) =>
-        ok(
+      withHost(ctx, async (host) => {
+        const currentAccount = ctx.runtime.getConnectorCloud()?.knownAccount?.()
+        const photoSource: TelegramInitialPhotoSource = {
+          getBot: (botId) => ctx.runtime.bots.list().find((e) => e.id === botId) ?? null,
+          readAvatarImage: (botId) =>
+            typeof ctx.runtime.bots.readAvatarImage === 'function'
+              ? ctx.runtime.bots.readAvatarImage(botId)
+              : Promise.resolve(null),
+          readMascotIcon: (botId) =>
+            typeof ctx.runtime.bots.slackIcons?.read === 'function'
+              ? ctx.runtime.bots.slackIcons.read(botId)
+              : Promise.resolve(null)
+        }
+        return ok(
           await pollTelegramPairing({
             pairingClient: pairingClient(ctx),
             host,
             updateBot: updateBot(ctx),
-            pairingId
+            pairingId,
+            photoSource,
+            currentAccount
           })
         )
-      )
+      })
   }),
   defineMethod({
     name: 'bots.telegram.cancelPairing',
