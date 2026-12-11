@@ -345,6 +345,7 @@ describe('deliverBotRunResult status table', () => {
       deliver: (result) => deliverBotRunResult(h.deps, result),
       couldNotStart: () => {}
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these automation fields.
     const automation = {
       id: 'auto-1',
       name: 'Morning check',
@@ -353,6 +354,7 @@ describe('deliverBotRunResult status table', () => {
       dtstart: 1,
       bot: { botId: BOT.id, runsIn: 'new', resultsTo: { channel: 'C123' } }
     } as Automation
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these run fields.
     const run = {
       id: 'run-1',
       trigger: 'scheduled',
