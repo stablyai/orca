@@ -26,11 +26,11 @@ const UNKNOWN_MAIL: JournalMailObservation = {
 class ChangedMailReservation extends Error {}
 
 function reservationSet(rows: readonly StructuredMailSendRow[]): string {
-  return JSON.stringify(
-    rows
-      .map((row) => [row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  const keys = rows.map(
+    (row) => `${row.mailbox_handle}\0${row.message_id}\0${row.session_id}\0${row.operation_id}`
   )
+  keys.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return keys.join('\n')
 }
 
 /** One consuming invocation, including its later wake, owns one reconciliation allowance. */
