@@ -4,11 +4,36 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const writeFileMock = vi.hoisted(() => ({ fn: vi.fn<typeof NodeFsPromises.writeFile>() }))
+const fsMock = vi.hoisted(() => {
+  let actual: typeof NodeFsPromises.writeFile | undefined
+  const mock = vi.fn<typeof NodeFsPromises.writeFile>()
+  return {
+    mock,
+    setActual(fn: typeof NodeFsPromises.writeFile): void {
+      actual = fn
+      mock.mockImplementation(fn)
+    },
+    resetToActual(): void {
+      mock.mockReset()
+      if (actual) {
+        mock.mockImplementation(actual)
+      }
+    },
+    callActual(
+      ...args: Parameters<typeof NodeFsPromises.writeFile>
+    ): ReturnType<typeof NodeFsPromises.writeFile> {
+      if (!actual) {
+        throw new Error('node:fs/promises mock not initialized')
+      }
+      return actual(...args)
+    }
+  }
+})
+
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
-  writeFileMock.fn.mockImplementation(actual.writeFile)
-  return { ...actual, writeFile: writeFileMock.fn }
+  fsMock.setActual(actual.writeFile)
+  return { ...actual, writeFile: fsMock.mock }
 })
 
 import { PerServerJsonFile } from './per-server-json-file'
@@ -18,9 +43,13 @@ const FILE_NAME = 'test-overlay.json'
 function parseEntries(raw: unknown): Map<string, { value: number }> {
   const map = new Map<string, { value: number }>()
   if (raw && typeof raw === 'object' && 'servers' in raw) {
-    const servers = (raw as { servers: Record<string, { value: number }> }).servers
-    for (const [k, v] of Object.entries(servers)) {
-      map.set(k, v)
+    const servers = raw.servers
+    if (servers && typeof servers === 'object') {
+      for (const [k, v] of Object.entries(servers)) {
+        if (v && typeof v === 'object' && 'value' in v && typeof v.value === 'number') {
+          map.set(k, { value: v.value })
+        }
+      }
     }
   }
   return map
@@ -28,17 +57,14 @@ function parseEntries(raw: unknown): Map<string, { value: number }> {
 
 describe('PerServerJsonFile write durability', () => {
   let dir: string
-  let actualWriteFile: typeof NodeFsPromises.writeFile
 
-  beforeEach(async () => {
-    const actual = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
-    actualWriteFile = actual.writeFile
-    writeFileMock.fn.mockImplementation(actualWriteFile)
+  beforeEach(() => {
+    fsMock.resetToActual()
     dir = mkdtempSync(join(tmpdir(), 'orca-per-server-json-'))
   })
 
   afterEach(() => {
-    writeFileMock.fn.mockReset()
+    fsMock.resetToActual()
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -47,7 +73,7 @@ describe('PerServerJsonFile write durability', () => {
     file.initialize(dir)
     await file.ready()
 
-    writeFileMock.fn.mockRejectedValueOnce(Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }))
+    fsMock.mock.mockRejectedValueOnce(Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }))
     file.entries.set('env-1', { value: 42 })
     file.scheduleSave()
 
@@ -57,7 +83,7 @@ describe('PerServerJsonFile write durability', () => {
       },
       { timeout: 1_000, interval: 10 }
     )
-    expect(writeFileMock.fn).toHaveBeenCalledTimes(2)
+    expect(fsMock.mock).toHaveBeenCalledTimes(2)
     const persisted = JSON.parse(readFileSync(join(dir, FILE_NAME), 'utf8'))
     expect(persisted).toEqual({ version: 1, servers: { 'env-1': { value: 42 } } })
     file.dispose()
@@ -72,13 +98,15 @@ describe('PerServerJsonFile write durability', () => {
     const writeEntered = new Promise<void>((resolve) => {
       markEntered = resolve
     })
-    let releaseAsyncWrite = (): void => {}
-    writeFileMock.fn.mockImplementationOnce(
+    let releaseAsyncWrite = (): Promise<void> => Promise.resolve()
+    fsMock.mock.mockImplementationOnce(
       (...args) =>
         new Promise<void>((resolve, reject) => {
           markEntered()
           releaseAsyncWrite = () => {
-            void actualWriteFile(...args).then(resolve, reject)
+            const p = fsMock.callActual(...args)
+            void p.then(resolve, reject)
+            return p
           }
         })
     )
@@ -93,8 +121,8 @@ describe('PerServerJsonFile write durability', () => {
     const persisted = JSON.parse(readFileSync(join(dir, FILE_NAME), 'utf8'))
     expect(persisted).toEqual({ version: 1, servers: { 'env-1': { value: 7 } } })
 
-    releaseAsyncWrite()
-    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    await releaseAsyncWrite()
+    await Promise.resolve()
     expect(JSON.parse(readFileSync(join(dir, FILE_NAME), 'utf8'))).toEqual({
       version: 1,
       servers: { 'env-1': { value: 7 } }

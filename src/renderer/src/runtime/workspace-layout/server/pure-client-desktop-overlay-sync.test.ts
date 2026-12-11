@@ -14,6 +14,7 @@ const BROWSER_TAB_ID = 'browser-tab-1'
 const PAGE_ID = 'page-1'
 
 function makeAnnotation(id: string, comment: string): BrowserPageAnnotation {
+  const rect = { x: 0, y: 0, width: 100, height: 24 }
   return {
     id,
     browserPageId: PAGE_ID,
@@ -22,7 +23,6 @@ function makeAnnotation(id: string, comment: string): BrowserPageAnnotation {
     priority: 'important',
     createdAt: '2026-12-11T00:00:00.000Z',
     payload: {
-      kind: 'element',
       page: {
         sanitizedUrl: 'https://example.com',
         title: 'Example',
@@ -32,8 +32,44 @@ function makeAnnotation(id: string, comment: string): BrowserPageAnnotation {
         scrollY: 0,
         devicePixelRatio: 1,
         capturedAt: '2026-12-11T00:00:00.000Z'
-      }
-    } as unknown as BrowserPageAnnotation['payload']
+      },
+      target: {
+        tagName: 'button',
+        selector: 'button.save',
+        textSnippet: 'Save',
+        htmlSnippet: '<button class="save">Save</button>',
+        attributes: {},
+        accessibility: {
+          role: 'button',
+          accessibleName: 'Save',
+          ariaLabel: null,
+          ariaLabelledBy: null
+        },
+        rectViewport: rect,
+        rectPage: rect,
+        computedStyles: {
+          display: 'inline-block',
+          position: 'static',
+          width: '100px',
+          height: '24px',
+          margin: '0px',
+          padding: '0px',
+          color: 'rgb(0, 0, 0)',
+          backgroundColor: 'rgb(255, 255, 255)',
+          border: '0px none',
+          borderRadius: '0px',
+          fontFamily: 'sans-serif',
+          fontSize: '14px',
+          fontWeight: '400',
+          lineHeight: '20px',
+          textAlign: 'left',
+          zIndex: 'auto'
+        }
+      },
+      nearbyText: [],
+      ancestorPath: [],
+      screenshot: null
+    }
   }
 }
 
@@ -52,7 +88,7 @@ function makeBaseState(): AppState {
     createdAt: 1,
     browserRuntimeEnvironmentId: null
   }
-  return {
+  const partial: Partial<AppState> = {
     repos: [
       {
         id: REPO_ID,
@@ -69,7 +105,21 @@ function makeBaseState(): AppState {
           id: WORKTREE_ID,
           repoId: REPO_ID,
           hostId: HOST_ID,
-          path: '/srv/ws-1'
+          path: '/srv/ws-1',
+          head: 'abc123',
+          branch: 'refs/heads/main',
+          isBare: false,
+          isMainWorktree: false,
+          displayName: 'ws-1',
+          comment: '',
+          linkedIssue: null,
+          linkedLinearIssue: null,
+          linkedPR: null,
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 0
         }
       ]
     },
@@ -82,14 +132,14 @@ function makeBaseState(): AppState {
     browserPagesByWorkspace: { [BROWSER_TAB_ID]: [page] },
     remoteBrowserPageHandlesByPageId: {},
     browserAnnotationsByPageId: {}
-  } as unknown as AppState
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies every AppState field read by createPureClientDesktopOverlaySync
+  return partial as AppState
 }
 
-function annotationsOf(patch: PureClientDesktopOverlayPatch): BrowserPageAnnotation[] | undefined {
-  const page = patch.browserPagesSet?.[BROWSER_TAB_ID]?.[0] as
-    | (BrowserPage & { annotations?: BrowserPageAnnotation[] })
-    | undefined
-  return page?.annotations
+function annotationsOf(patch: PureClientDesktopOverlayPatch): unknown {
+  const page = patch.browserPagesSet?.[BROWSER_TAB_ID]?.[0]
+  return page && 'annotations' in page ? page.annotations : undefined
 }
 
 describe('createPureClientDesktopOverlaySync', () => {
@@ -131,9 +181,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     const afterHandleChange: AppState = {
       ...afterFlushEdit,
       remoteBrowserPageHandlesByPageId: {
-        [PAGE_ID]: {
-          remotePageId: 'remote-1'
-        } as AppState['remoteBrowserPageHandlesByPageId'][string]
+        [PAGE_ID]: { environmentId: ENV_ID, remotePageId: 'remote-1' }
       }
     }
     overlaySync.sync(afterHandleChange)

@@ -24,12 +24,14 @@ function makeRepo(id: string, executionHostId: ExecutionHostId): AppState['repos
 }
 
 function makeState(repos: AppState['repos']): AppState {
-  return {
+  const partial: Partial<AppState> = {
     repos,
     folderWorkspaces: [],
     projectGroups: [],
     restoredRuntimeHostIdByWorkspaceSessionKey: {}
-  } as unknown as AppState
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies every AppState field read by isFrozenPureClientOnlyFieldChange
+  return partial as AppState
 }
 
 function checkActiveGroupChange(repos: AppState['repos'], worktreeId: string): boolean {
