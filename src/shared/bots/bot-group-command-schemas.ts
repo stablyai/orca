@@ -6,7 +6,9 @@ import {
   BotGroupThreadName as ThreadName,
   BotGroupReplyMode
 } from './bot-group-schema'
+import { BotGroupAutoRoutingSchema } from './bot-group-record-schema'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BotGroupDisplayPlacementSchema } from './bot-group-display-placement'
 
 const GroupId = lazyZodSchema(() => z.object({ groupId: z.string().min(1) }))
 /** A room in the group: one of its threads, or the original room when absent. */
@@ -17,7 +19,8 @@ export const BotGroupCreate = lazyZodSchema(() =>
   z.object({
     name: BotNameSchema,
     botIds: z.array(z.string().min(1)).min(1).max(32),
-    remoteBots: RemoteBots.optional()
+    remoteBots: RemoteBots.optional(),
+    autoRouting: BotGroupAutoRoutingSchema.optional()
   })
 )
 
@@ -51,7 +54,8 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    autoRouting: BotGroupAutoRoutingSchema.optional()
   })
 )
 
@@ -64,6 +68,7 @@ export const BotGroupSend = lazyZodSchema(() =>
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
     text: z.string().trim().max(100_000),
+    displayPlacement: BotGroupDisplayPlacementSchema.optional(),
     images: z
       .array(z.string().min(1).max(4096))
       .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, 'Group messages take up to 20 images.')
@@ -72,6 +77,10 @@ export const BotGroupSend = lazyZodSchema(() =>
     (value) => value.text.length > 0 || (value.images?.length ?? 0) > 0,
     'Message text or image is required.'
   )
+)
+
+export const BotGroupReparent = lazyZodSchema(() =>
+  Room.extend({ messageId: z.string().min(1), displayPlacement: BotGroupDisplayPlacementSchema })
 )
 
 export const BotGroupStop = lazyZodSchema(() =>

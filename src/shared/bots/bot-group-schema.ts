@@ -10,6 +10,7 @@ import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../bot-qu
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
+import { BotGroupDisplayPlacementSchema } from './bot-group-display-placement'
 
 export {
   cutBotGroupThreadTitle,
@@ -130,6 +131,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
+    displayPlacement: BotGroupDisplayPlacementSchema.optional().catch(undefined),
+    reportOperationId: z.string().min(1).optional(),
+    reportSourceMessageId: z.string().min(1).optional(),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })

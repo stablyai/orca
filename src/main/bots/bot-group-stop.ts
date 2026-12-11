@@ -8,6 +8,7 @@ import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { recordTurnError } from './bot-group-delivery'
 import { stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { stopPendingBotGroupRemoteRoutes } from './bot-group-routing'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
  *  a turn that a late cancel then stops. */
@@ -25,8 +26,20 @@ export function stopBotGroup(
     const members = previous.members.map((member) =>
       stopping(member) ? { ...member, stoppedThroughSequence: sequence } : member
     )
+    for (const router of groups.activeRouterTurns.values()) {
+      if (router.groupId === groupId && router.threadId === threadId && stopping(router)) {
+        router.controller.abort()
+      }
+    }
+    const reserved = stopPendingBotGroupRemoteRoutes(groups, groupId, threadId, botId)
+    const messages = new Map(
+      [...groups.store.roomMessages(groupId, threadId, 40), ...reserved].map((message) => [
+        message.id,
+        message
+      ])
+    )
     // Remote members can't be stopped from here: their unanswered asks only say so.
-    for (const message of groups.store.roomMessages(groupId, threadId, 40)) {
+    for (const message of messages.values()) {
       const stops = (ask: NonNullable<typeof message.remoteAsks>[number]) =>
         !ask.reply && !ask.stopped && stopping({ botId: botGroupRemoteKey(ask) })
       if (message.remoteAsks?.some(stops)) {

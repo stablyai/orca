@@ -3,6 +3,7 @@ import {
   BotGroupRead,
   BotGroupTurnRows,
   BotGroupSend,
+  BotGroupReparent,
   BotGroupUpdate,
   BotGroupStop,
   BotGroupDelete,
@@ -21,6 +22,19 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   throw new Error(
     'Use the group chat as its human owner. Bots use the explicit question or handoff action.'
   )
+}
+
+function isHumanGroupOwner({ caller, callerScope }: Pick<RpcContext, 'caller' | 'callerScope'>) {
+  return (
+    callerScope?.kind !== 'bot-share' &&
+    (caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && !caller.agent))
+  )
+}
+
+function assertAutoRoutingOwner(context: RpcContext, params: { autoRouting?: unknown }): void {
+  if (params.autoRouting !== undefined && !isHumanGroupOwner(context)) {
+    throw new Error('Only the room owner can change automatic routing.')
+  }
 }
 
 /** Bots on other computers join or leave only from this computer's own window. */
@@ -53,6 +67,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
+      assertAutoRoutingOwner(context, params)
       return { group: await runtimeBotGroups(context.runtime).create(params) }
     }
   }),
@@ -64,6 +79,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
+      assertAutoRoutingOwner(context, params)
       return { group: await runtimeBotGroups(context.runtime).update(params) }
     }
   }),
@@ -115,9 +131,25 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       return {
         message: await runtimeBotGroups(context.runtime).send(params, {
-          local: context.caller?.kind === 'desktop'
+          local: context.caller?.kind === 'desktop',
+          autoRoute: isHumanGroupOwner(context)
         })
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.reparent',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupReparent,
+    handler: async (params, context) => {
+      const { runtime } = context
+      if (!isHumanGroupOwner(context)) {
+        throw new Error('Only the room owner can move group messages.')
+      }
+      runtime.bots.assertEnabled()
+      await runtimeBotGroups(runtime).reparent(params)
+      return { ok: true }
     }
   }),
   defineMethod({

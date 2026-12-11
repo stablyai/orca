@@ -15,12 +15,13 @@ import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { isBotGroupReportSource, publishBotGroupReport } from './bot-group-report-routing'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
 
 function current(groups: BotGroupRuntime): boolean {
-  return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
+  return !isHostShuttingDown() && (owners.get(groups)?.() ?? true) && groups.ownsDatabase()
 }
 
 /** A member's turn `turnId` ended: if it finished with a reply, that reply is the room's newest
@@ -44,7 +45,9 @@ export async function noteBotGroupMemberReply(
     reply: groups.store.reserveReplyOrder(),
     endedAt: Date.now()
   }
-  const saved = groups.store.reserveReplyIntent(intent)
+  const routing = owner.group.autoRouting
+  const keepReport = routing?.topicClassification === true || routing?.recipientSelection === true
+  const saved = groups.store.reserveReplyIntent(intent, undefined, keepReport)
   try {
     await settleReply(groups, saved ?? intent, !!saved, false)
     if (saved && current(groups)) {
@@ -183,7 +186,7 @@ async function settleReply(
     !turn ||
     message.groupId !== groupId ||
     message.threadId !== threadId ||
-    (restoring && !message.mailFollowUp)
+    (restoring && !message.mailFollowUp && !isBotGroupReportSource(message))
   ) {
     return
   }
@@ -192,6 +195,7 @@ async function settleReply(
     : null
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
+  const routeReport = finished && isBotGroupReportSource(message)
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
     finished && message.mailFollowUp
@@ -251,7 +255,10 @@ async function settleReply(
   if (changed) {
     groups.changed(groupId)
   }
-  if (finished) {
+  if (finished && current(groups)) {
     await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+    if (current(groups) && routeReport) {
+      await publishBotGroupReport(groups, message, turn, finished, at, () => current(groups))
+    }
   }
 }

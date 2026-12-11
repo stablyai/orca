@@ -35,11 +35,19 @@ const UNADDRESSED_PROSE =
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
 // A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
 // closing quote or backtick.
+const ROOTED_FILE_REFERENCE = /@(?:[\\/~]|[a-zA-Z]:[\\/])\S*/gmu
 const withFileReferences = (unaddressed: RegExp) =>
-  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+  new RegExp(`${ROOTED_FILE_REFERENCE.source}|${unaddressed.source}`, 'gmu')
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const blank = (span: string) => ' '.repeat(span.length)
+
+export function blankBotGroupReplyReferences(text: string): string {
+  return text
+    .replace(QUOTED_ROOM_HISTORY, blank)
+    .replace(QUOTED_FILE_REFERENCES, blank)
+    .replace(ROOTED_FILE_REFERENCE, blank)
+}
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -197,6 +205,14 @@ export function botGroupReplyDraft(
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
 export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
+  return botGroupAudiencePlan(text, group, bots).ids
+}
+
+export function botGroupAudiencePlan(
+  text: string,
+  group: Room,
+  bots: readonly Named[]
+): { ids: string[]; addressed: boolean } {
   const mentions = roomMentions(text, group, bots)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
@@ -206,13 +222,13 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
   }
   const targets = unique(mentions)
   if (targets.length > 0) {
-    return targets
+    return { ids: targets, addressed: true }
   }
   const fallback = replyModeAudience(group)
   if (group.replyMode.kind === 'bot' && fallback.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }
-  return fallback
+  return { ids: fallback, addressed: false }
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the

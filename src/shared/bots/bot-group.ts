@@ -25,6 +25,7 @@ export {
   BotGroupUpdate,
   BotGroupReorder,
   BotGroupSend,
+  BotGroupReparent,
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,
@@ -57,6 +58,9 @@ export type {
   BotGroupThread,
   BotGroupTurn
 } from './bot-group-schema'
+
+export type { BotGroupDisplayPlacement } from './bot-group-display-placement'
+export type { BotGroupAutoRoutingConfig } from './bot-group-record-schema'
 
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(
@@ -169,6 +173,7 @@ export function botGroupContext(
         )
       : remoteMemberAsked(message, remoteKey)
   )
+  const reported = new Map(messages.map(({ reportOperationId, text }) => [reportOperationId, text]))
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
     ...(seen !== -1 && index === 0
       ? []
@@ -182,7 +187,16 @@ export function botGroupContext(
           }
         ]),
     ...message.turns.flatMap((turn) => {
-      const text = completed.get(turn.operationId)
+      if (message.reportOperationId === turn.operationId) {
+        return []
+      }
+      const report = reported.get(turn.operationId)
+      const text =
+        report === undefined
+          ? completed.get(turn.operationId)
+          : turn.answer && !report.includes(turn.answer)
+            ? turn.answer
+            : undefined
       return text && turn.botId !== local?.botId
         ? [{ author: { kind: 'bot' as const, id: turn.botId, name: turn.botName }, text }]
         : []

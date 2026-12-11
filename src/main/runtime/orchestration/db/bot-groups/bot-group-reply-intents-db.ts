@@ -48,7 +48,8 @@ function intentFromRow(row: Record<string, unknown>): BotGroupReplyIntent {
 export function reserveBotGroupReplyIntent(
   this: OrchestrationDbConnection,
   intent: BotGroupReplyIntent,
-  nativeTurnId?: string
+  nativeTurnId?: string,
+  keepReport = false
 ): BotGroupReplyIntent | undefined {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   if (nativeTurnId !== undefined) {
@@ -60,9 +61,19 @@ export function reserveBotGroupReplyIntent(
   }
   const row = this.db
     .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
-    SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
+    SELECT ?, ?, ?, ?, ?, ?, ? WHERE ? OR EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
     ON CONFLICT(session_id, turn_id) DO UPDATE SET turn_id = excluded.turn_id RETURNING ${INTENT_COLUMNS}`)
-    .get(sessionId, turnId, groupId, threadId ?? null, after, reply, endedAt, sessionId)
+    .get(
+      sessionId,
+      turnId,
+      groupId,
+      threadId ?? null,
+      after,
+      reply,
+      endedAt,
+      Number(keepReport),
+      sessionId
+    )
   return row && intentFromRow(row)
 }
 

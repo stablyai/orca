@@ -35,6 +35,10 @@ export async function blankMarkdownCode(reply: string): Promise<string> {
   if (!reply.includes('@')) {
     return reply
   }
+  return blankBotGroupMarkdown(reply)
+}
+
+export async function blankBotGroupMarkdown(reply: string): Promise<string> {
   const markdown = await loadMarkdownParser()
   const ranges: [number, number][] = []
   const pending: Nodes[] = [markdown.parse(reply)]
