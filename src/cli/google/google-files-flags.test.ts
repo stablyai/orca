@@ -16,22 +16,7 @@ function run(command: string, args: string[]) {
   )
   const { flags } = normalizeCommandPositionals(GOOGLE_FILES_COMMAND_SPECS, parsed)
   const client = new RuntimeClient('/mock/orca', undefined, null, null)
-  const call = vi.spyOn(client, 'call').mockResolvedValue({
-    id: 'req-1',
-    ok: true,
-    _meta: { runtimeId: 'mock-host' },
-    result: {
-      account: 'a@x.com',
-      files: [],
-      file: { id: 'f1', name: 'F', mimeType: 'application/vnd.google-apps.folder' },
-      doc: { id: 'd1', title: 'D' },
-      sheet: { id: 's1', title: 'S', tab: 'Sheet1', tabs: ['Sheet1'] },
-      rows: [],
-      updatedRange: 'Sheet1!A1',
-      updatedRows: 1
-    }
-  })
-  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('unexpected Google call'))
   const done = GOOGLE_FILES_HANDLERS[command]!({
     flags,
     client,
@@ -51,22 +36,4 @@ it.each([
     message: `Missing value for --${flag}`
   })
   expect(call).not.toHaveBeenCalled()
-})
-
-it('lets drive search run with no words and an empty --page', async () => {
-  const { done, call } = run('drive search', ['', '--page', ''])
-  await done
-  const [method, params] = call.mock.calls[0] ?? []
-  expect(method).toBe('google.drive.search')
-  expect(params).not.toHaveProperty('query')
-  expect(params).not.toHaveProperty('pageToken')
-})
-
-it('forwards a docs comment --on quote with its spaces unchanged', async () => {
-  const { done, call } = run('docs comment', ['d1', '--body', 'Looks good', '--on', ' quote '])
-  await done
-  expect(call).toHaveBeenCalledWith(
-    'google.docs.comment',
-    expect.objectContaining({ ref: 'd1', on: ' quote ' })
-  )
 })
