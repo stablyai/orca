@@ -1,18 +1,6 @@
-import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
-import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
-import { useTranslate } from '@/i18n/use-translate'
-import { WorkerDockGlyph } from '../tools/tasks/dock/WorkerDockGlyph'
-import type { WorkerDockGlyph as WorkerDockGlyphName } from '../tools/tasks/dock/worker-dock-card-order'
-import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
-
-const DOT_STATE: Record<NativeChatSubagentState, AgentDotState> = {
-  working: 'working',
-  idle: 'idle',
-  completed: 'done',
-  failed: 'failed',
-  stopped: 'interrupted',
-  unverifiable: 'unverifiable'
-}
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import type { NativeChatSubagentState } from '../../../../../shared/native-chat/native-chat-types'
+import { nativeChatSubagentDotState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-dot-state'
 
 const STILL_GLYPH: Partial<Record<NativeChatSubagentState, WorkerDockGlyphName>> = {
   working: 'running',
@@ -52,5 +40,5 @@ export function NativeChatSubagentStatusIcon({
     )
   }
   // The words beside it say the state; the glyph adds no tooltip of its own.
-  return <AgentStateDot state={DOT_STATE[state]} size="sm" title={null} />
+  return <AgentStateDot state={nativeChatSubagentDotState(state)} size="sm" title={null} />
 }

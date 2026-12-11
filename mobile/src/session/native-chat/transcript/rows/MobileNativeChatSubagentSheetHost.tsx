@@ -5,6 +5,9 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { MobileChatPermission } from '../../input/prompts/mobile-native-chat-permission'
+import type { MobileChatQuestion } from '../../input/prompts/mobile-native-chat-question'
+import type { MobileStructuredBackgroundTasks } from '../../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
 import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
@@ -19,6 +22,8 @@ export type MobileNativeChatSubagentsProp = {
   openId: string | null
   onOpen?: (agentId: string) => void
   onClose: () => void
+  /** Gives the open subagent's Stop, as the agents strip's row for it. */
+  backgroundTasks?: MobileStructuredBackgroundTasks | null
 }
 
 /** The chat's receipts and open prompts, which the sheet shows read-only and never answers. */
@@ -62,11 +67,6 @@ export function MobileNativeChatSubagentSheetHost({
   return (
     <MobileNativeChatSubagentSheet
       title={entry?.label ?? t('chat.subagentGroup.unnamed', 'Subagent')}
-      subtitle={
-        entry
-          ? [entry.agentType, entry.model, entry.effort].filter(Boolean).join(' · ') || undefined
-          : undefined
-      }
       messages={sheet.messages}
       fontScale={fontScale}
       entry={entry}
@@ -75,7 +75,8 @@ export function MobileNativeChatSubagentSheetHost({
       available={sheet.available}
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
-      promptCard={prompts.promptCard}
+      waitingPrompt={mobileNativeChatSubagentWaitingPrompt(sheet.agentId, prompts)}
+      backgroundTasks={subagents.backgroundTasks}
       visible={openId !== null}
       onClose={subagents.onClose}
       onAfterClose={() => setShownId(null)}

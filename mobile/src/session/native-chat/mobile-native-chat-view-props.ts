@@ -9,6 +9,7 @@ import type {
 import type { NativeChatTurnJournal } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import type { NativeChatResolvedPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatContextUsageSummary } from '../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { MobileStructuredBackgroundTasks } from './input/tasks/use-mobile-structured-background-tasks'
 import type { NativeChatAwaitingInput } from '../../../../src/shared/native-chat/transcript/turns/native-chat-terminal-turn'
 import type { PendingNativeChatImage } from './composer/attachments/mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './composer/attachments/mobile-native-chat-composer-paste'
@@ -125,5 +126,6 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
       openId: string | null
       onOpen?: (agentId: string) => void
       onClose: () => void
+      backgroundTasks?: MobileStructuredBackgroundTasks | null
     }
   }
