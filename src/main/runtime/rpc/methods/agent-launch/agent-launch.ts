@@ -10,7 +10,11 @@ import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-execut
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
+import {
+  pluginAgentLaunchPolicy,
+  pluginStructuredLaunchResolution,
+  type HostLaunchContext
+} from './agent-launch-host-context'
 import {
   admitAgentLaunchOperation,
   agentLaunchOperationCallerKey,
@@ -101,7 +105,8 @@ function runLegacyAgentLaunch(
   const execute = async () =>
     runAgentLaunch(
       await resolveUnlaunchedIntent(params, context.runtime, null, {
-        callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+        callerRendersStructured: callerRendersLaunchedChat(context, params.agent),
+        operation: pluginStructuredLaunchResolution(params, context)
       }),
       context,
       {

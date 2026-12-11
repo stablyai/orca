@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AGENT_LAUNCH_SURFACES } from '../../agent-launch/contracts/agent-launch-surface'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
@@ -214,14 +215,13 @@ const agentLaunchParams = lazyZodSchema(() =>
     workspaceId,
     agent: pluginAgentSchema,
     /** Sent to the agent as its first message. */
-    prompt: z.string().min(1).max(TEXT_MAX).optional()
+    prompt: z.string().min(1).max(TEXT_MAX).optional(),
+    /** Omit for the legacy terminal launch. `preferred` follows the user's Chat or CLI setting. */
+    surface: z.enum([...AGENT_LAUNCH_SURFACES, 'preferred']).optional()
   })
 )
 const agentLaunchResult = lazyZodSchema(() =>
-  z.object({
-    /** The agent's terminal, as `terminal.read` and `terminal.sendText` take it. */
-    terminalId
-  })
+  z.union([z.object({ terminalId }), z.object({ sessionId: z.string() })])
 )
 
 /** A `/`-separated path inside the workspace: not absolute, no `..`, no drive letter. */
@@ -323,8 +323,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'agent.launch': spec({
     summary:
-      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready.",
+      "Starts an agent in the background. Omit `surface` or pass `terminal` for a terminal and its `terminalId`. Pass `preferred` to use the user's Chat or CLI setting, or `chat` to request Chat. Chat requires a nonblank `prompt` and returns `sessionId`. If Orca cannot confirm Chat support, it can open a terminal instead. A terminal returns as soon as it starts and sends any `prompt` once ready. Check `orca.api.minor >= 11` before passing `surface`; older hosts refuse the field.",
     since: 3,
+    paramsSince: { surface: 11 },
     scope: 'any-workspace',
     capability: 'agent:launch',
     mutation: true,

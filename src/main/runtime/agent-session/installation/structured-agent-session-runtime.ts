@@ -37,6 +37,7 @@ import {
 let installing: Promise<InstalledRuntime> | null = null
 let installingAttempt: { stage: string } | null = null
 let stopping: Promise<void> | null = null
+let stopGeneration = 0
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
   'structured agent-session host requires a Claude auth policy resolver'
@@ -91,16 +92,28 @@ export type StructuredAgentSessionHostRequest = {
   installWaitMs?: number
 }
 
+function structuredSessionsShuttingDown(): Error {
+  return Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
+}
+
+/** A preparation that outlives a stop cannot install a host or commit a chat afterward. */
+export function backgroundChatCreateGuard(): () => void {
+  const admittedGeneration = stopGeneration
+  return () => {
+    if (stopping || isHostShuttingDown() || stopGeneration !== admittedGeneration) {
+      throw structuredSessionsShuttingDown()
+    }
+  }
+}
+
 /** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep). */
 export function ensureStructuredAgentSessionHost(
   deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps),
   request: StructuredAgentSessionHostRequest = {}
 ): Promise<StructuredAgentSessionHost> {
   // Checked here, after every await its caller made and again after a stop it waited out.
-  if (request.refuseDuringShutdown && isHostShuttingDown()) {
-    return Promise.reject(
-      Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
-    )
+  if (request.refuseDuringShutdown && (stopping || isHostShuttingDown())) {
+    return Promise.reject(structuredSessionsShuttingDown())
   }
   if (stopping) {
     return stopping.then(() => ensureStructuredAgentSessionHost(deps, request))
@@ -165,6 +178,7 @@ export function stopStructuredAgentSessionRuntime(options?: {
   trigger?: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!stopping) {
+    stopGeneration++
     const pending = finishStop(options?.trigger ?? structuredAgentSessionTeardownTrigger())
     stopping = pending
     void pending

@@ -1,6 +1,10 @@
 import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import {
+  assertStructuredAgentResolutionCurrent,
+  type StructuredAgentResolutionOperation
+} from '../native-chat/agent-launch/structured-agent-command-resolution'
 
 export type StructuredCreateSupport = Awaited<
   ReturnType<CreateSupportRuntime['getStructuredAgentSessionCreateSupport']>
@@ -11,7 +15,9 @@ export const REGISTERED_STRUCTURED_AGENTS: readonly string[] =
 
 /** Where a launch's chat support is read: its workspace, or the repo a workspace is about to be
  *  created in, which runs where the repo does. */
-export type AgentLaunchSupportPlace = { worktreeId: string } | { repoSelector: string }
+export type AgentLaunchSupportPlace = ({ worktreeId: string } | { repoSelector: string }) & {
+  operation?: StructuredAgentResolutionOperation
+}
 
 export type CreateSupportRuntime = Pick<
   OrcaRuntimeService,
@@ -29,14 +35,22 @@ export async function readStructuredCreateSupport(
     return { supported: false, reason: 'agent' }
   }
   // These launches have no chat tab to offer the install, so they keep the agent's own CLI.
-  const options = { requireInstalledChatProgram: true, requireChatToolIdentity }
+  const { operation } = place
+  const options = {
+    requireInstalledChatProgram: true,
+    requireChatToolIdentity,
+    ...(operation ? { operation } : {})
+  }
+  let support: StructuredCreateSupport | null
   try {
-    return await runtime.getStructuredAgentSessionCreateSupport(
+    support = await runtime.getStructuredAgentSessionCreateSupport(
       'worktreeId' in place ? `id:${place.worktreeId}` : { repo: place.repoSelector },
       agent,
       options
     )
   } catch {
-    return null
+    support = null
   }
+  assertStructuredAgentResolutionCurrent(operation)
+  return support
 }

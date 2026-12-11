@@ -46,16 +46,16 @@ export async function withdrawOpeningMessage(
   failed: () => void
 ): Promise<void> {
   try {
-    if ((await journal.reads.submission(clientMessageId))?.dispatchState !== 'pending') {
-      return
+    if ((await journal.reads.submission(clientMessageId))?.dispatchState === 'pending') {
+      await journal.resolveDispatch({
+        clientMessageId,
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' }),
+        fence,
+        recovered: true
+      })
     }
-    await journal.resolveDispatch({
-      clientMessageId,
-      state: 'rejected',
-      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' }),
-      fence,
-      recovered: true
-    })
+    withheld.delete(clientMessageId)
   } catch (error) {
     failed()
     throw error

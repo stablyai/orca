@@ -1,17 +1,15 @@
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
-import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
-import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { seededPermissionMode } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 // Resolve the host launch identity, then commit an at-rest create or the compatible acquired path.
 
 import { assertAgentPromptRequestActive } from '../../../../terminal/input/agent-prompt-signals'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
-  refuse,
   agentSessionRefusalError,
-  AgentSessionRefusalError
+  AgentSessionRefusalError,
+  refuse
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type {
   AgentSessionAttachResult,
@@ -36,6 +34,8 @@ import {
 } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
@@ -76,7 +76,10 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
+  assertActive?: () => void
+  admittedPluginLaunch?: true
 }): Promise<PreparedStructuredAgentSessionCreate> {
+  args.assertActive?.()
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
@@ -100,6 +103,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
+    ...(args.assertActive ? { assertActive: args.assertActive } : {}),
+    ...(args.admittedPluginLaunch ? { admittedPluginLaunch: true as const } : {}),
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
@@ -108,7 +113,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     sessionId: args.envelope.sessionId,
     fields: attachFingerprintFields({ ...resolved, envelope: args.envelope })
   })
+  args.assertActive?.()
   host ??= await args.ensureHost()
+  args.assertActive?.()
   const priorOperation =
     args.atRest === undefined
       ? null
@@ -160,6 +167,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
             firstMessage: args.firstMessage,
             userConversationName: args.userConversationName,
             beforeFirstMessage: args.beforeFirstMessage,
+            assertActive: args.assertActive,
             beforeDelivery: args.beforeDelivery
           }
         }
@@ -189,47 +197,46 @@ export async function commitStructuredAgentSessionCreate(args: {
   author?: ChatAuthor
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
-  const tab = prepared.tab
+  const { tab, atRest } = prepared
   const tabPlace = {
     ...(args.capture ? { capture: args.capture } : {}),
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  if (prepared.atRest) {
+  if (atRest) {
+    // A chat closed while it was being made gets no tab to show before main closes it.
+    const publishTab =
+      tab &&
+      (() => {
+        const {
+          surfaceTabId,
+          envelope: { sessionId }
+        } = prepared.attachParams
+        args.capture?.({
+          tableId: surfaceTabId ?? structuredAgentSessionTabId(sessionId),
+          presentation: { raw: null, saved: [] }
+        })
+        if (ORCA_LAYOUT_OWNER_IS_MAIN && structuredAgentSessionClosedBeforeCreate(sessionId)) {
+          return Promise.resolve()
+        }
+        return args.runtime.publishStructuredAgentSessionTab({
+          person: tab.person,
+          workspaceId: tab.workspaceId,
+          sessionId,
+          agent: tab.agent,
+          activate: args.activate,
+          ...(atRest.assertActive ? { beforeCommit: atRest.assertActive } : {}),
+          ...tabPlace,
+          ...(surfaceTabId ? { tabId: surfaceTabId } : {})
+        })
+      })
     return prepared.host.create(args.caller, prepared.attachParams, {
-      ...prepared.atRest,
+      ...atRest,
       ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
       ...(prepared.hostLaunchDirectory
         ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
         : {}),
-      ...(tab
-        ? {
-            // A chat closed while it was being made gets no tab to show before main closes it.
-            publishTab: () => {
-              const sessionId = prepared.attachParams.envelope.sessionId
-              const tableId =
-                prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
-              args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
-              if (
-                ORCA_LAYOUT_OWNER_IS_MAIN &&
-                structuredAgentSessionClosedBeforeCreate(sessionId)
-              ) {
-                return Promise.resolve()
-              }
-              return args.runtime.publishStructuredAgentSessionTab({
-                person: tab.person,
-                workspaceId: tab.workspaceId,
-                sessionId,
-                agent: tab.agent,
-                activate: args.activate,
-                ...tabPlace,
-                ...(prepared.attachParams.surfaceTabId
-                  ? { tabId: prepared.attachParams.surfaceTabId }
-                  : {})
-              })
-            }
-          }
-        : {})
+      ...(publishTab ? { publishTab } : {})
     })
   }
   const result = await prepared.host.attach(args.caller, prepared.attachParams, {
@@ -281,29 +288,21 @@ export async function commitStructuredAgentSessionCreate(args: {
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 
-export async function createStructuredAgentSessionForWorktree(args: {
-  runtime: OrcaRuntimeService
-  ensureHost: () => Promise<StructuredAgentSessionHost>
-  caller: StructuredAgentSessionCaller
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
-  activate: boolean
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  tabId?: string
-  /** Create without starting the agent; its first message starts it. */
-  atRest?: true
-  /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
-  person: NewChatTabPerson
-  stampsActsFor?: true
-  author?: ChatAuthor
-  firstMessage?: StructuredAgentSessionFirstMessage
-  signal?: AbortSignal
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-}): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
+export async function createStructuredAgentSessionForWorktree(
+  args: Omit<
+    Parameters<typeof prepareStructuredAgentSessionCreateForWorktree>[0],
+    'atRest' | 'forkFrom' | 'resumeFrom' | 'structuredAgentCliSourceEvidence'
+  > & {
+    activate: boolean
+    /** Create without starting the agent; its first message starts it. */
+    atRest?: true
+    /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
+    person: NewChatTabPerson
+    stampsActsFor?: true
+    author?: ChatAuthor
+    signal?: AbortSignal
+  }
+): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
     ? { ...args.envelope, payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args) }
@@ -322,6 +321,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
       }),
     args.agent
   )
+  // Cancellation is not a capability refusal that can fall back to a terminal.
+  args.assertActive?.()
   if ('refusal' in prepared) {
     return { ok: false, refusal: prepared.refusal }
   }
