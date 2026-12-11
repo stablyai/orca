@@ -1,3 +1,6 @@
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import {
   withGitHubRepoExecution,
   ghRepoExecOptions,
@@ -18,6 +21,34 @@ import { isMaxBufferOverflowError } from '../../../git/command-runner/process-ca
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 
 const GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES = 8 * 1024 * 1024
+const PR_FILE_CACHE_IDLE_EVICT_MS = 10 * 60_000
+const IMMUTABLE_SHA_RE = /^[0-9a-f]{40}$/i
+
+type PRFileRefContent = { content: string; isBinary: boolean; tooLarge?: boolean }
+
+const prFileContentCache = new BoundedMap<string, PRFileRefContent>({
+  maxEntries: 256,
+  maxBytes: 16 * 1024 * 1024,
+  maxEntryBytes: 2 * 1024 * 1024,
+  sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(value.content)
+})
+const prFileContentInFlight = new InFlightPromiseDedupe<PRFileRefContent>(60_000)
+let prFileCacheIdleTimer: NodeJS.Timeout | null = null
+
+function touchPrFileCacheIdleTimer(): void {
+  if (prFileCacheIdleTimer) {
+    clearTimeout(prFileCacheIdleTimer)
+    prFileCacheIdleTimer = null
+  }
+  if (prFileContentCache.size === 0) {
+    return
+  }
+  prFileCacheIdleTimer = setTimeout(() => {
+    prFileCacheIdleTimer = null
+    prFileContentCache.clear()
+  }, PR_FILE_CACHE_IDLE_EVICT_MS)
+  prFileCacheIdleTimer.unref()
+}
 
 function encodeGitHubContentPath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -30,39 +61,66 @@ async function fetchContentAtRef(args: {
   ownerRepo: GitHubApiRepository
   path: string
   ref: string
-}): Promise<{ content: string; isBinary: boolean; tooLarge?: boolean }> {
+}): Promise<PRFileRefContent> {
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(args.repoPath, args.connectionId, args.localGitOptions)),
     ...githubHostExecOptions(args.ownerRepo),
     maxBuffer: GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES
   }
-  if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
-    return { content: '', isBinary: false }
-  }
-  try {
-    noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        '--cache',
-        '300s',
-        '-H',
-        'Accept: application/vnd.github.raw',
-        `repos/${args.ownerRepo.owner}/${args.ownerRepo.repo}/contents/${encodeGitHubContentPath(args.path)}?ref=${encodeURIComponent(args.ref)}`
-      ],
-      ghOptions
-    )
-    const sample = stdout.slice(0, 2048)
-    if (sample.includes('\u0000')) {
-      return { content: '', isBinary: true }
+  const cacheable = IMMUTABLE_SHA_RE.test(args.ref)
+  const cacheKey = JSON.stringify([
+    codeHostReadExecutionScope(ghOptions),
+    args.ownerRepo.host ?? '',
+    args.ownerRepo.owner,
+    args.ownerRepo.repo,
+    args.ref,
+    args.path
+  ])
+  if (cacheable) {
+    const cached = prFileContentCache.get(cacheKey)
+    if (cached !== undefined) {
+      touchPrFileCacheIdleTimer()
+      return cached
     }
-    return { content: stdout, isBinary: false }
-  } catch (error) {
-    if (isMaxBufferOverflowError(error)) {
-      return { content: '', isBinary: false, tooLarge: true }
-    }
-    return { content: '', isBinary: false }
   }
+  return prFileContentInFlight.run(cacheKey, async () => {
+    if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
+      return { content: '', isBinary: false }
+    }
+    try {
+      noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
+      const { stdout } = await ghExecFileAsync(
+        [
+          'api',
+          '--cache',
+          '300s',
+          '-H',
+          'Accept: application/vnd.github.raw',
+          `repos/${args.ownerRepo.owner}/${args.ownerRepo.repo}/contents/${encodeGitHubContentPath(args.path)}?ref=${encodeURIComponent(args.ref)}`
+        ],
+        ghOptions
+      )
+      const sample = stdout.slice(0, 2048)
+      const result: PRFileRefContent = sample.includes('\u0000')
+        ? { content: '', isBinary: true }
+        : { content: stdout, isBinary: false }
+      if (cacheable) {
+        prFileContentCache.set(cacheKey, result)
+        touchPrFileCacheIdleTimer()
+      }
+      return result
+    } catch (error) {
+      if (isMaxBufferOverflowError(error)) {
+        const result: PRFileRefContent = { content: '', isBinary: false, tooLarge: true }
+        if (cacheable) {
+          prFileContentCache.set(cacheKey, result)
+          touchPrFileCacheIdleTimer()
+        }
+        return result
+      }
+      return { content: '', isBinary: false }
+    }
+  })
 }
 
 export async function getPRFileContents(args: {

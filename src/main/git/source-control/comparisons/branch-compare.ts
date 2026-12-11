@@ -1,3 +1,4 @@
+import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import type {
   GitBranchCompareResult,
   GitBranchCompareSummary
@@ -21,6 +22,7 @@ import {
 } from './compare-ref-oids'
 
 const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
+const branchCompareDedupe = new InFlightPromiseDedupe<GitBranchCompareResult>(60_000)
 
 // `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
 // Stderr is ignored because WSL login-shell wrappers can add noise to it.
@@ -32,6 +34,15 @@ export async function getBranchCompare(
   worktreePath: string,
   baseRef: string,
   options: GitRuntimeOptions = {}
+): Promise<GitBranchCompareResult> {
+  const dedupeKey = `${options.wslDistro ?? 'local'}\0${worktreePath}\0${baseRef}`
+  return branchCompareDedupe.run(dedupeKey, () => runBranchCompare(worktreePath, baseRef, options))
+}
+
+async function runBranchCompare(
+  worktreePath: string,
+  baseRef: string,
+  options: GitRuntimeOptions
 ): Promise<GitBranchCompareResult> {
   const summary: GitBranchCompareSummary = {
     baseRef,
