@@ -5,6 +5,7 @@ import { Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAgentLabel } from '../bot-presentation'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
@@ -12,6 +13,7 @@ import { botToolErrorMessage, removeBotTool } from '../bot-tools-client'
 import { useBotToolSignInAction } from '../bot-tool-sign-in-action'
 import { retryBotToolCheck } from '../bot-tools-revision'
 import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '../BotToolKeyEntry'
@@ -105,17 +107,33 @@ export function BotToolAppRow({
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
     problem?.kind === 'failed' && botToolProblemOwnWords(problem) ? problemText : undefined
+  const signInPicker =
+    !keyFix && signInAction.action?.choices ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={name}
+        label={signInAction.action.label}
+        choices={signInAction.action.choices}
+        onChoose={signInAction.action.run}
+        size="xs"
+        className="relative w-auto"
+        disabled={busy || signInAction.action.busy}
+      />
+    ) : null
   const face: { line: string; fix: BotConnectorFix | null } = keyFix
     ? keyFix
     : signInAction.line
       ? {
           line: signInAction.line,
-          fix: signInAction.action && {
-            label: signInAction.action.label,
-            onClick: signInAction.action.run,
-            disabled: busy || signInAction.action.busy,
-            opensRow: true
-          }
+          fix:
+            signInAction.action && !signInPicker
+              ? {
+                  label: signInAction.action.label,
+                  onClick: () => signInAction.action?.run(),
+                  disabled: busy || signInAction.action.busy,
+                  opensRow: true
+                }
+              : null
         }
       : problem?.kind === 'failed'
         ? { line: reasonLine || t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
@@ -137,6 +155,7 @@ export function BotToolAppRow({
       status={null}
       checking={!owned && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail}
       fix={face.fix}
+      trailing={signInPicker}
       wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{
@@ -190,7 +209,14 @@ export function BotToolAppRow({
       ) : null}
       {signInAction.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
       {!owned && !keyFix && problemText && !botToolProblemOwnWords(problem) ? (
-        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{problemText}</p>
+        <p
+          className={cn(
+            'mt-2 text-xs leading-5 text-muted-foreground',
+            problem?.kind !== 'unconfirmed' && 'font-mono'
+          )}
+        >
+          {problemText}
+        </p>
       ) : null}
     </BotConnectorRowFrame>
   )

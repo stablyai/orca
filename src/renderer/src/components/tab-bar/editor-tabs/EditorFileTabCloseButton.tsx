@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 
 export function EditorFileTabCloseButton({
@@ -24,6 +25,7 @@ export function EditorFileTabCloseButton({
       // Share the real close affordance with simulator tabs so E2E exercises their actual button.
       data-tab-close-button="true"
       aria-label={t('auto.components.tab.bar.EditorFileTabCloseButton.4655cf570e', 'Close tab')}
+      {...keepFocusPressProps}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()

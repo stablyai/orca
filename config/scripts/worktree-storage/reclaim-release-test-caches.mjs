@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { lstat, readFile, readdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../src/shared/filesystem/file-lock.ts'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { getDevBundleProcessTable } from '../development/electron-bundle-cache/dev-electron-bundle-cache.mjs'
 import { worktreeActiveSince } from './worktree-recent-activity.mjs'

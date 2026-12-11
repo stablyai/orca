@@ -112,7 +112,17 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
   })
 }
 
+/** RFC 5322 3.6.4: the parent's References, or else its In-Reply-To when that names one message, then its Message-ID. */
+function replyReferences(parent: Message, messageId: string | undefined): string | undefined {
+  const inReplyTo = header(parent, 'In-Reply-To')?.match(/<[^<>]+>/g)
+  const ancestry = header(parent, 'References') || (inReplyTo?.length === 1 ? inReplyTo[0] : '')
+  return [ancestry, messageId].filter(Boolean).join(' ') || undefined
+}
+
 export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
+
+const hasNoRecipients = (args: GmailDraftArgs) =>
+  args.to.length + args.cc.length + args.bcc.length === 0
 
 export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promise<Composed> {
   const original = await originalMessage(api, args.replyTo ?? '')
@@ -139,6 +149,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   }
   const to = people([...replyTo, ...args.to], new Set([me]))
   const messageId = header(original, 'Message-ID')
+  const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
     threadId: original.threadId,
@@ -148,20 +159,16 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
       bcc: args.bcc,
       subject,
       body: [args.body ?? '', '', quoted(original, await gmailBodyText(api, original))].join('\n'),
-      ...(messageId
-        ? {
-            inReplyTo: messageId,
-            references: [header(original, 'References'), messageId].filter(Boolean).join(' ')
-          }
-        : {}),
+      ...(messageId ? { inReplyTo: messageId } : {}),
+      ...(references ? { references } : {}),
       attachments: []
     }
   }
 }
 
 export async function composeForward(api: GoogleApi, args: GmailDraftArgs): Promise<Composed> {
-  if (args.to.length === 0) {
-    throw new GoogleToolError('Say who to forward it to with --to.')
+  if (hasNoRecipients(args)) {
+    throw new GoogleToolError('Say who to forward it to with --to, --cc or --bcc.')
   }
   const original = await originalMessage(api, args.forward ?? '')
   return {
@@ -204,8 +211,8 @@ export async function composeRevision(
 }
 
 export function composeNew(args: GmailDraftArgs): Composed {
-  if (args.to.length === 0) {
-    throw new GoogleToolError('Say who it is to with --to.')
+  if (hasNoRecipients(args)) {
+    throw new GoogleToolError('Say who it is to with --to, --cc or --bcc.')
   }
   if (!args.subject?.trim()) {
     throw new GoogleToolError('Give it a --subject.')
