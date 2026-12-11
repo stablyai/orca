@@ -1,28 +1,19 @@
 // @vitest-environment happy-dom
 
-// A group's open item through the real member readers, merge, item detail and walk memory.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+// A group's open item reopened as the panel remounts, through the real member readers, merge and walk
+// memory. Only each member's item read is faked: a kept list is the read cache's hit, a missing one its
+// eviction, and the host listing says which computers are online.
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import type * as BotCatalogModule from '@/lib/bot-catalog'
-import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { botRefKey } from '@/lib/bot-hosts'
-import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type * as BotHostsModule from '@/lib/bot-hosts'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { useAppStore } from '@/store'
-import { ItemChip } from '@/components/native-chat/bot-items/NativeChatBotItemNoteRow'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
-import { openBotItem, openBotItemNumber } from './items/bot-item-open'
-import type * as BotItemsModule from './items/use-bot-items'
 
 type Read = {
   read: BotItemsListRead | null
@@ -30,62 +21,28 @@ type Read = {
   landed: boolean
 }
 
-const store = vi.hoisted(
-  (): {
-    reads: Map<string, Read>
-    bots: Bot[]
-    item: BotItem | null
-    holdExactRead: Promise<void> | null
-  } => ({ reads: new Map(), bots: [], item: null, holdExactRead: null })
-)
+const store = vi.hoisted(() => {
+  const reads = new Map<string, Read>()
+  const bots: unknown[] = []
+  return { reads, bots }
+})
 
 const NOW = { needs: [], stoppedForSignIn: [], working: 0, needsYou: 0 }
 const ACTIVITY = { runs: [] }
 const FACES = { retain: () => () => {}, retryFailed: () => {} }
-const NO_PAIRED_CLIENTS: never[] = []
 const retry = (): void => {}
 
-vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
-  ...(await importOriginal<typeof BotCatalogModule>()),
-  useBots: () => store.bots,
-  readBots: () => []
-}))
-
-function itemNotFound(): RuntimeRpcCallError {
-  return new RuntimeRpcCallError({
-    ok: false,
-    id: 'synthetic',
-    error: { code: 'not_found', message: 'No item on this bot.' }
-  })
-}
-
+vi.mock('@/lib/bot-catalog', () => ({ useBots: () => store.bots }))
+// An item no read holds is asked of each member's computer before it closes; none of them names an owner.
 vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<typeof BotHostsModule>()),
-  callBotRpc: async (
-    { hostId }: Bot,
-    method: string,
-    { item, botId }: { item: string; botId?: string }
-  ) => {
-    const current = store.item ?? (hostId === 'local' ? localItem : pairedItem)
-    if (
-      method !== 'bots.items.owner.show' ||
-      (store.item !== null && hostId !== 'local') ||
-      (item !== current.uid && item !== String(current.number)) ||
-      (botId && botId !== current.owner.botId)
-    ) {
-      throw itemNotFound()
-    }
-    if (!botId && item === current.uid && store.holdExactRead) {
-      await store.holdExactRead
-    }
-    return { item: current, events: [] }
-  }
+  callBotRpc: async () => null
 }))
-vi.mock('./items/use-bot-items', async (importOriginal) => {
+vi.mock('./items/use-bot-items', async () => {
   const { botRefKey: keyOf } = await import('@/lib/bot-hosts')
   const NO_CHAT = { read: null, failed: false, retry: () => {}, readMore: async () => null }
   return {
-    ...(await importOriginal<typeof BotItemsModule>()),
+    KEPT_ITEM_LISTS: 20,
     readMoreBotItems: async () => null,
     useBotChatItems: () => NO_CHAT,
     useBotItems: (bot: Bot) => {
@@ -105,10 +62,6 @@ vi.mock('./items/use-bot-items-seen-mark', () => ({
 }))
 vi.mock('./use-bot-now', () => ({ useBotNow: () => NOW, useBotNeedsYouCount: () => 0 }))
 vi.mock('./use-bot-activity', () => ({ useBotActivity: () => ACTIVITY }))
-vi.mock('./use-paired-server-client-mentions', () => ({
-  usePairedServerClientHosts: () => NO_PAIRED_CLIENTS,
-  usePairedServerClientMentions: () => NO_PAIRED_CLIENTS
-}))
 vi.mock('./bot-automation-card', () => ({
   botAutomationCardRows: () => [],
   botNextRun: () => null
@@ -130,7 +83,7 @@ vi.mock('./items/bot-group-face-pictures', async () => {
     useBotGroupFacePictures: () => FACES
   }
 })
-// These tests use the list only to open the selected row.
+// Each listed row opens its item; the pane says whose it is.
 vi.mock('./items/BotItemsList', () => ({
   BotItemsList: ({
     groups,
@@ -147,12 +100,16 @@ vi.mock('./items/BotItemsList', () => ({
         </button>
       ))
 }))
-const local = makeTestBot({ id: 'a', name: 'Release bot', paused: true })
-const successor = makeTestBot({ id: 'b', name: 'Docs bot', paused: true })
-const paired = stampBotHost(
-  'runtime:env-1',
-  makeTestBot({ id: 'p', name: 'Paired bot', paused: true })
-)
+vi.mock('./items/BotItemPane', () => ({
+  BotItemPane: ({ bot, offline }: { bot: Bot; offline: boolean }) => (
+    <div data-testid="pane" data-bot={bot.id} data-offline={String(offline)} />
+  )
+}))
+
+// Only what the panel and its readers read of a bot.
+type TestBot = BotRef & { name: string; avatar: null; paused: boolean }
+const local: TestBot = { id: 'a', name: 'Release bot', hostId: 'local', avatar: null, paused: true }
+const paired: TestBot = { ...local, id: 'p', name: 'Paired bot', hostId: 'runtime:env-1' }
 const remote = {
   environmentId: 'env-1',
   botId: 'p',
@@ -187,7 +144,7 @@ function hosts(env1: 'live' | 'offline'): void {
   })
 }
 
-function read(bot: Bot, value: Read): void {
+function read(bot: TestBot, value: Read): void {
   store.reads.set(botRefKey(bot), value)
 }
 const landed = (items: BotItem[]): Read => ({ read: listOf(items), state: 'ready', landed: true })
@@ -214,27 +171,23 @@ function makeGroup(): BotGroup {
 }
 
 function mount(group: BotGroup): void {
-  render(<BotGroupItemsPanel group={group} />, { wrapper: TooltipProvider })
+  render(<BotGroupItemsPanel group={group} />)
 }
 
 /** Opens a row, then unmounts as a workspace switch does; the walk keeps the item. */
 function openThenLeave(group: BotGroup, title: string): void {
   mount(group)
   fireEvent.click(screen.getByText(title))
-  expect(pane()).toBeTruthy()
+  expect(screen.getByTestId('pane')).toBeTruthy()
   cleanup()
 }
 
-const pane = (): HTMLElement | null => document.querySelector('[data-bot-item-pane]')
-const ownerNamed = (name: string): HTMLElement =>
-  within(screen.getByRole('button', { name: 'Home' }).parentElement!).getByText(name)
+const pane = (): HTMLElement | null => screen.queryByTestId('pane')
 const listDisabled = (): boolean | undefined =>
   document.querySelector<HTMLFieldSetElement>('fieldset')?.disabled
 
 beforeEach(() => {
   store.reads.clear()
-  store.item = null
-  store.holdExactRead = null
   store.bots = [paired, local]
   hosts('live')
   read(local, landed([localItem]))
@@ -243,82 +196,14 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-it('prefers the loaded exact owner when the open route still names a former member-owner', async () => {
-  const group = makeGroup()
-  group.members.push({ botId: 'b', sessionId: 'room-b' })
-  store.bots = [local, successor, paired]
-  store.item = { ...localItem, owner: { botId: 'b', name: 'Docs bot' } }
-  read(local, landed([]))
-  read(successor, landed([store.item]))
-  mount(group)
-  await act(async () => openBotItem(group, localItem.uid, { owner: local }))
-  expect(ownerNamed('Docs bot')).toBeTruthy()
-})
-
-it('opens an unloaded item from its chat chip while another computer has no item list', async () => {
-  const group = makeGroup()
-  const item = makeTestBotItem(3, {
-    title: 'An older closed item',
-    status: 'done',
-    owner: localItem.owner
-  })
-  store.item = item
-  read(paired, evicted)
-  publishBotGroups([group])
-  useAppStore.setState({
-    activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId),
-    activeWorkspaceExecutionHostId: group.hostId
-  })
-  render(
-    <>
-      <ItemChip item={item} ownerBotId={local.id} />
-      <BotGroupItemsPanel group={group} />
-    </>,
-    { wrapper: TooltipProvider }
-  )
-  fireEvent.click(screen.getByRole('button', { name: /An older closed item/ }))
-  expect(await screen.findByRole('heading', { name: /An older closed item/ })).toBeTruthy()
-})
-
-it('keeps the detail open when an item-number link’s verified owner changes', async () => {
-  const group = makeGroup()
-  group.members.push({ botId: 'b', sessionId: 'room-b' })
-  store.bots = [local, successor, paired]
-  store.item = localItem
-  read(successor, landed([]))
-  mount(group)
-  await act(async () => {
-    await openBotItemNumber({ bot: group, group: true }, localItem.number, () => false)
-  })
-  expect(screen.getByRole('heading', { name: new RegExp(localItem.title) })).toBeTruthy()
-  expect(ownerNamed('Release bot')).toBeTruthy()
-  const exactRead = Promise.withResolvers<void>()
-  store.holdExactRead = exactRead.promise
-  await act(async () => {
-    // The new owner is verified on the host even before either member's list refreshes.
-    store.item = { ...localItem, title: 'Reassigned item', owner: { botId: 'b', name: 'Docs bot' } }
-    emitBotsChangedWindowEvent('local', {
-      botIds: ['a', 'b'],
-      kinds: ['items'],
-      itemUids: { a: [localItem.uid], b: [localItem.uid] }
-    })
-  })
-  expect(screen.getByRole('heading', { name: new RegExp(localItem.title) })).toBeTruthy()
-  expect(screen.queryByText('This item was deleted.')).toBeNull()
-  await act(async () => exactRead.resolve())
-  expect(screen.getByRole('heading', { name: /Reassigned item/ })).toBeTruthy()
-  expect(ownerNamed('Docs bot')).toBeTruthy()
-  expect(screen.queryByText('This item was deleted.')).toBeNull()
-})
-
 it('reopens a paired member’s item from its kept list while its computer is offline', () => {
   const group = makeGroup()
   openThenLeave(group, pairedItem.title)
   hosts('offline')
   read(paired, kept([pairedItem]))
   mount(group)
-  expect(ownerNamed('Paired bot')).toBeTruthy()
-  expect(listDisabled()).toBe(true)
+  expect(pane()?.dataset.bot).toBe('p')
+  expect(pane()?.dataset.offline).toBe('true')
 })
 
 it('closes it when its list was let go, and leaves the local members’ list usable', async () => {
@@ -331,6 +216,6 @@ it('closes it when its list was let go, and leaves the local members’ list usa
   await waitFor(() => expect(listDisabled()).toBe(false))
   expect(pane()).toBeNull()
   fireEvent.click(screen.getByText(localItem.title))
-  expect(ownerNamed('Release bot')).toBeTruthy()
-  expect(listDisabled()).toBe(false)
+  expect(pane()?.dataset.bot).toBe('a')
+  expect(pane()?.dataset.offline).toBe('false')
 })

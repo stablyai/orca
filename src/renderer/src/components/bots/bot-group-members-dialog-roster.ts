@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
@@ -52,25 +52,14 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
   return unlisted.length === 0 ? [...bots] : [...bots, ...unlisted]
 }
 
-function groupMemberRefs(group: BotGroup): BotRef[] {
-  return [
-    ...group.members.map((member) => ({ hostId: group.hostId, id: member.botId })),
-    ...(group.remoteMembers ?? []).map((member) => ({
-      hostId: `runtime:${member.environmentId}` as const,
-      id: member.botId
-    }))
-  ]
-}
-
 /** The group's members by host-qualified key, local ones first as saved, then remote ones. */
 export function groupMemberKeys(group: BotGroup): string[] {
-  return groupMemberRefs(group).map(botRefKey)
-}
-
-/** An item note carries a bare bot id, which is usable only if the roster names one matching member. */
-export function findBotGroupMemberRef(group: BotGroup, botId: string): BotRef | null {
-  const refs = groupMemberRefs(group).filter((member) => member.id === botId)
-  return refs.length === 1 ? refs[0] : null
+  return [
+    ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
+    ...(group.remoteMembers ?? []).map((member) =>
+      botRefKey({ hostId: `runtime:${member.environmentId}`, id: member.botId })
+    )
+  ]
 }
 
 /** The picked bots on paired computers, as the room here saves them. A member whose computer is

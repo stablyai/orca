@@ -1,9 +1,8 @@
 // Where a past ask in a bot chat stands, read from its item's newest events: re-read when the bot's
 // items change, so an answer given in Items shows on the chat's card.
 import { useEffect, useState } from 'react'
-import { showBotItem } from '@/components/bots/items/use-bot-items'
-import { showGroupBotItem } from '@/components/bots/items/bot-item-open'
-import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { showBotItem, type BotItemShow } from '@/components/bots/items/use-bot-items'
+import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botChangeConcerns } from '../../../../../shared/bots/bot-change-scope'
 import {
@@ -11,7 +10,7 @@ import {
   type BotItemAskState
 } from '../../../../../shared/bots/bot-item-question-answers'
 
-type AskRead = { value: BotItemAskState; owner?: BotRef }
+type AskRead = { key: string; value: BotItemAskState; ownerId: string }
 
 /** Null while unread or on failure, and for an older note that names no ask. */
 export function useBotItemAskState(
@@ -19,8 +18,8 @@ export function useBotItemAskState(
   uid: string,
   askId: string | undefined,
   groupMembers?: readonly BotRef[]
-): AskRead | null {
-  const [state, setState] = useState<{ key: string; read: AskRead } | null>(null)
+): BotItemAskState | null {
+  const [state, setState] = useState<AskRead | null>(null)
   const { hostId, id } = bot ?? { hostId: null, id: null }
   // Another bot's or host's result never shows while this one's read is pending or failed.
   const key = JSON.stringify([hostId, id, uid, askId, groupMembers !== undefined])
@@ -40,12 +39,20 @@ export function useBotItemAskState(
       running = true
       setState(null)
       try {
-        const result = groupMembers
-          ? await showGroupBotItem(hostId, uid, groupMembers)
-          : { page: await showBotItem({ hostId, id }, uid, { newest: true }), owner: undefined }
-        if (live && !again && result) {
-          const { page, owner } = result
-          setState({ key, read: { value: botItemAskState(page.item, page.events, askId), owner } })
+        const page = groupMembers
+          ? await callBotRpc<BotItemShow>({ hostId }, 'bots.items.owner.show', {
+              item: uid,
+              newest: true
+            })
+          : await showBotItem({ hostId, id }, uid, { newest: true })
+        if (live && !again && page?.item.uid === uid) {
+          const ownerId = page.item.owner.botId
+          const eligible = groupMembers
+            ? groupMembers.some((member) => member.hostId === hostId && member.id === ownerId)
+            : ownerId === id
+          if (eligible) {
+            setState({ key, value: botItemAskState(page.item, page.events, askId), ownerId })
+          }
         }
       } catch (error) {
         console.warn('[bots] items: reading an ask’s item failed', error)
@@ -82,7 +89,12 @@ export function useBotItemAskState(
       stop()
     }
   }, [hostId, id, uid, askId, key, groupMembers])
-  const read = state?.key === key ? state.read : null
-  const owner = read?.owner
-  return owner && !groupMembers?.some((member) => isSameBot(member, owner)) ? null : read
+  if (
+    state?.key !== key ||
+    (groupMembers &&
+      !groupMembers.some((member) => member.hostId === hostId && member.id === state.ownerId))
+  ) {
+    return null
+  }
+  return state.value
 }

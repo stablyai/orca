@@ -2,9 +2,7 @@
 // (the same shared host reads), then merged. Read-only: the members' seen marks stay where they are.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import {
   botItemsByDispatch,
@@ -101,7 +99,7 @@ const MemberReader = memo(function MemberReader({
     readMore: chatReadMore
   } = list.chatRead
   useEffect(() => {
-    report(botRefKey(bot), {
+    report(bot.id, {
       bot,
       state,
       retry,
@@ -160,10 +158,20 @@ const MemberReader = memo(function MemberReader({
     nextAt,
     offline
   ])
-  const botKey = botRefKey(bot)
-  useEffect(() => () => report(botKey, null), [report, botKey])
+  useEffect(() => () => report(bot.id, null), [report, bot.id])
   return null
 })
+
+// Each read's seen marks by bot id, built the first time a list asks (so not while an item is open).
+const seenIndexes = new WeakMap<readonly MemberRead[], Map<string, string | null>>()
+function seenIndexOf(reads: readonly MemberRead[]): Map<string, string | null> {
+  let index = seenIndexes.get(reads)
+  if (!index) {
+    index = new Map(reads.map((read) => [read.bot.id, read.seenEventId]))
+    seenIndexes.set(reads, index)
+  }
+  return index
+}
 
 /** A member's loaded Closed items as the filter shows them, and whether it has more pages. */
 function memberClosed(read: MemberRead): {
@@ -197,7 +205,7 @@ export type BotGroupItems = {
   needBot: (need: BotNeedView) => Bot
   botOf: (item: BotItem) => Bot
   /** The open item's bot; null for an item no read holds yet. */
-  botOfUid: (uid: string, hostId?: ExecutionHostId) => Bot | null
+  botOfUid: (uid: string) => Bot | null
   seenOf: (item: BotItem) => string
   /** Whole-member counts, unfiltered: the header and the tab badge. */
   needsYou: number
@@ -233,20 +241,20 @@ export function useBotGroupItems(
     [filter.needsYou]
   )
   const readers = members.map((bot) => (
-    <MemberReader key={botRefKey(bot)} bot={bot} filter={memberFilter} now={now} report={report} />
+    <MemberReader key={bot.id} bot={bot} filter={memberFilter} now={now} report={report} />
   ))
-  const reads = useMemo(
-    () => members.flatMap((bot) => byBot.get(botRefKey(bot)) ?? []),
-    [members, byBot]
-  )
+  const reads = useMemo(() => members.flatMap((bot) => byBot.get(bot.id) ?? []), [members, byBot])
   const shownReads = useMemo(
-    () =>
-      reads.filter((read) => filter.botIds === null || filter.botIds.includes(botRefKey(read.bot))),
+    () => reads.filter((read) => filter.botIds === null || filter.botIds.includes(read.bot.id)),
     [reads, filter.botIds]
   )
+  // Each drawn row asks for its bot's seen mark, again whenever the panel scrolls it into the drawn range.
+  const seenOf = useCallback(
+    (item: BotItem): string => seenIndexOf(shownReads).get(item.owner.botId) ?? '',
+    [shownReads]
+  )
   const ready =
-    shownReads.length ===
-      members.filter((bot) => filter.botIds?.includes(botRefKey(bot)) ?? true).length &&
+    shownReads.length === members.filter((bot) => filter.botIds?.includes(bot.id) ?? true).length &&
     shownReads.every((read) => read.list.read !== null && read.seenEventId !== null)
   const groups = useMemo(() => {
     const grouped = groupBotsItems(
@@ -264,7 +272,7 @@ export function useBotGroupItems(
     return { ...grouped, closed: grouped.closed.filter((item) => settled.has(item.uid)) }
   }, [shownReads, now])
   // Whose each paged item is, before its member's read reports it: the walk opens it at once.
-  const pagedOwners = useRef(new Map<string, BotRef>())
+  const pagedOwners = useRef(new Map<string, string>())
   const loadMoreClosed = useMemo(() => {
     if (!shownReads.some((read) => read.list.loadMoreClosed)) {
       return null
@@ -279,31 +287,28 @@ export function useBotGroupItems(
             return closed
           }
           const page = await read.list.loadMoreClosed()
-          for (const item of page.items) {
-            pagedOwners.current.set(item.uid, { hostId: read.bot.hostId, id: item.owner.botId })
-          }
           return { closed: [...closed.closed, ...page.items], more: page.more, endAt: null }
         })
       )
+      for (const item of members.flatMap((member) => member.closed)) {
+        pagedOwners.current.set(item.uid, item.owner.botId)
+      }
       return {
         items: botItemsClosedInTimeOrder(members),
         more: members.some((member) => member.more)
       }
     }
   }, [shownReads])
-  const { botByUid, readByItem } = useMemo(() => {
-    const botByUid = new Map<string, Bot[]>()
-    const readByItem = new Map<BotItem, MemberRead>()
+  const botByUid = useMemo(() => {
+    const map = new Map<string, Bot>()
     for (const read of reads) {
       for (const item of read.list.items) {
-        const candidates = botByUid.get(item.uid) ?? []
-        candidates.push(read.bot)
-        botByUid.set(item.uid, candidates)
-        readByItem.set(item, read)
+        map.set(item.uid, read.bot)
       }
     }
-    return { botByUid, readByItem }
+    return map
   }, [reads])
+  const botById = useMemo(() => new Map(members.map((bot) => [bot.id, bot])), [members])
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
   const needBots = useMemo(
     () => new Map(shownReads.flatMap((read) => read.needs.map((need) => [need.key, read.bot]))),
@@ -325,7 +330,7 @@ export function useBotGroupItems(
     () =>
       new Map(
         reads.map((read) => [
-          botRefKey(read.bot),
+          read.bot.id,
           read.list.items.filter((item) => isOpenBotItemStatus(item.status)).length
         ])
       ),
@@ -351,18 +356,12 @@ export function useBotGroupItems(
     itemOf,
     // Built from the same asks and items: every one listed is a member's own.
     needBot: (need) => needBots.get(need.key)!,
-    botOf: (item) => readByItem.get(item)!.bot,
-    botOfUid: (uid, hostId) => {
-      const loaded = botByUid.get(uid)?.filter((bot) => !hostId || bot.hostId === hostId)
-      if (loaded?.length) {
-        return loaded.length === 1 ? loaded[0] : null
-      }
+    botOf: (item) => botById.get(item.owner.botId)!,
+    botOfUid: (uid) => {
       const owner = pagedOwners.current.get(uid)
-      return owner && (!hostId || owner.hostId === hostId)
-        ? (members.find((bot) => isSameBot(bot, owner)) ?? null)
-        : null
+      return botByUid.get(uid) ?? (owner ? (botById.get(owner) ?? null) : null)
     },
-    seenOf: (item) => readByItem.get(item)?.seenEventId ?? '',
+    seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),
     working: reads.reduce((sum, read) => sum + read.working, 0),
     next,

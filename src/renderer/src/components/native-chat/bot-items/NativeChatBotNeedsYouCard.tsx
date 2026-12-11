@@ -3,11 +3,16 @@ import { cn } from '@/lib/class-names'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { Button } from '@/components/ui/button'
-import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
-import { findBotGroupMemberRef } from '@/components/bots/bot-group-members-dialog-roster'
+import {
+  findBotByWorkspace,
+  findBotForChat,
+  useBotGroupForWorkspace,
+  useWorkspaceAgents
+} from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { useBotGroupMembers } from '@/components/bots/use-bot-group-members'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { BotItemAskState } from '../../../../../shared/bots/bot-item-question-answers'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
@@ -26,6 +31,22 @@ function askTagName(state: BotItemAskState, t: Translate): string {
   }
 }
 
+function groupAskReader(
+  group: BotGroup,
+  members: readonly BotRef[],
+  ownerBotId?: string,
+  turnMember?: BotRef
+): BotRef | null {
+  if (!ownerBotId) {
+    return (turnMember && members.find((member) => isSameBot(member, turnMember))) ?? null
+  }
+  // An offline roster member can still make a historical bare bot ID ambiguous.
+  const namesOwner = (member: { botId: string }): boolean => member.botId === ownerBotId
+  const count =
+    group.members.filter(namesOwner).length + (group.remoteMembers?.filter(namesOwner).length ?? 0)
+  return count === 1 ? (members.find((member) => member.id === ownerBotId) ?? null) : null
+}
+
 export function NativeChatBotNeedsYouCards({
   items,
   ownerBotId,
@@ -36,29 +57,33 @@ export function NativeChatBotNeedsYouCards({
   turnMember?: BotRef
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
-  const bot = useBotForChat(owner)
-  const group = useBotGroupForWorkspace(
-    bot ? null : (owner?.worktreeId ?? null),
+  const worktreeId = owner?.worktreeId ?? null
+  const bots = useWorkspaceAgents(worktreeId)
+  const homeBot = findBotByWorkspace(bots, worktreeId)
+  const homeGroup = useBotGroupForWorkspace(homeBot ? null : worktreeId)
+  const home = homeBot ?? homeGroup
+
+  const itemBot = findBotForChat(bots, owner)
+  const itemGroup = useBotGroupForWorkspace(
+    itemBot ? null : worktreeId,
     owner ? getRuntimeTargetHostId(owner.target) : undefined
   )
-  const members = useBotGroupMembers(ownerBotId || turnMember ? group : null)
-  const member =
-    group && ownerBotId
-      ? findBotGroupMemberRef(group, ownerBotId)
-      : ((turnMember && members.find((entry) => isSameBot(entry, turnMember))) ?? null)
-  const knownOwner = ownerBotId === undefined || bot?.id === ownerBotId || member !== null
-  const home = knownOwner ? (bot ?? group) : null
-  const itemBot = member ?? bot
+  const members = useBotGroupMembers(ownerBotId || turnMember ? itemGroup : null)
+  const reader = itemGroup
+    ? groupAskReader(itemGroup, members, ownerBotId, turnMember)
+    : !ownerBotId || itemBot?.id === ownerBotId
+      ? itemBot
+      : null
   return (
     <div className="flex flex-col gap-1.5">
       {items.map((item) => (
         <NeedsYouCard
           key={item.questionId ?? item.uid}
-          bot={knownOwner ? itemBot : null}
+          bot={reader}
           home={home}
           item={item}
           ownerBotId={ownerBotId}
-          groupMembers={group ? members : undefined}
+          groupMembers={itemGroup ? members : undefined}
         />
       ))}
     </div>
@@ -80,7 +105,7 @@ function NeedsYouCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const read = useBotItemAskState(bot, item.uid, item.questionId, groupMembers)
-  const state = item.questionId ? read?.value : 'past'
+  const state = item.questionId ? read : 'past'
   return (
     <div data-bot-needs-you="" className="flex items-center gap-2 py-1">
       {state ? (
@@ -107,13 +132,7 @@ function NeedsYouCard({
           size="xs"
           variant="outline"
           className="shrink-0"
-          onClick={() =>
-            openBotItem(home, item.uid, {
-              ownerBotId,
-              ownerHint: groupMembers && bot ? bot : undefined,
-              owner: read?.owner
-            })
-          }
+          onClick={() => openBotItem(home, item.uid, ownerBotId)}
         >
           {t('components.native-chat.needsYou.open', 'Open')}
         </Button>

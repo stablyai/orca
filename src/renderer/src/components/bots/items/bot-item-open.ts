@@ -8,20 +8,12 @@ import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
-import type { BotItemShow } from './use-bot-items'
 
-export type ItemOpenOwnership = {
-  ownerBotId?: string
-  ownerHint?: BotRef
-  /** Current owner returned by a host for this item. */
-  owner?: BotRef
-}
-
-export type BotItemOpenRequest = ItemOpenOwnership & { bot: string; uid: string }
+export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
 
 let request: BotItemOpenRequest | null = null
 const listeners = new Set<() => void>()
@@ -30,8 +22,8 @@ function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
-export function openBotItem(bot: BotRef, uid: string, ownership?: ItemOpenOwnership): void {
-  request = { ...ownership, bot: botRefKey(bot), uid }
+export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+  request = { bot: botRefKey(bot), uid, ownerBotId }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   announce()
@@ -39,44 +31,17 @@ export function openBotItem(bot: BotRef, uid: string, ownership?: ItemOpenOwners
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
 export function openBotItemInHome(uid: string, ownerBotId?: string): void {
-  const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
-  const groups = readBotGroups()
+  const workspaceId = useAppStore.getState().activeWorktreeId
   const home =
-    findBotByWorkspace(readBots(), activeWorktreeId, activeWorkspaceExecutionHostId ?? undefined) ??
-    botOfHomeWorkspace(
-      activeWorkspaceExecutionHostId
-        ? groups.filter((group) => group.hostId === activeWorkspaceExecutionHostId)
-        : groups,
-      activeWorktreeId
-    )
+    findBotByWorkspace(readBots(), workspaceId) ?? botOfHomeWorkspace(readBotGroups(), workspaceId)
   if (home) {
-    openBotItem(home, uid, { ownerBotId })
+    openBotItem(home, uid, ownerBotId)
   }
 }
 
 /** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
  *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
 export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
-
-function readLatestItemOnHost(hostId: ExecutionHostId, item: string): Promise<BotItemShow> {
-  return callBotRpc({ hostId }, 'bots.items.owner.show', { item, newest: true })
-}
-
-/** Resolve a group item by exact UID on one member host, where reassignment leaves its history. */
-export async function showGroupBotItem<T extends BotRef>(
-  hostId: ExecutionHostId,
-  uid: string,
-  members: readonly T[]
-): Promise<{ owner: T; page: BotItemShow } | null> {
-  if (!members.some((member) => member.hostId === hostId)) {
-    return null
-  }
-  const page = await readLatestItemOnHost(hostId, uid)
-  const owner =
-    page?.item.uid === uid &&
-    members.find((member) => member.hostId === hostId && member.id === page.item.owner.botId)
-  return owner ? { owner, page } : null
-}
 
 /**
  * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
@@ -89,9 +54,11 @@ export async function openBotItemNumber(
   openPage: (bot: Bot) => boolean,
   options: { always?: Bot; signal?: AbortSignal } = {}
 ): Promise<BotItemNumberOpen> {
-  const shown = await readLatestItemOnHost(home.bot.hostId, String(number)).catch(
-    (error: unknown) =>
-      error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
+  const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
+    item: String(number),
+    newest: true
+  }).catch((error: unknown) =>
+    error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
   )
   if (options.signal?.aborted) {
     return 'cancelled'
@@ -107,9 +74,7 @@ export async function openBotItemNumber(
   if (page && !openPage(page)) {
     return 'missing'
   }
-  openBotItem(target.panel, shown.item.uid, {
-    owner: { hostId: home.bot.hostId, id: shown.item.owner.botId }
-  })
+  openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
   return 'opened'
 }
 
@@ -140,14 +105,14 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownership?: ItemOpenOwnership) => void
+  open: (uid: string, ownerBotId?: string) => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       announce()
-      open(pending.uid, pending)
+      open(pending.uid, pending.ownerBotId)
     }
   }, [pending, open])
 }

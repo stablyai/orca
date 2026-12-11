@@ -12,7 +12,7 @@ import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
 const at = Date.parse('2026-11-14T15:14:00Z')
 const environmentId = 'ask-fixture'
 const pairedHostId = `runtime:${environmentId}` as const
-const pairedBot = { ...fixtureCos, id: 'paired-cos' }
+const pairedBot = fixtureCos
 const owner = {
   target: { kind: 'environment' as const, environmentId },
   sessionId: 'chat-cos',
@@ -72,7 +72,7 @@ const askReads: Record<string, { status: BotItemStatus; events: BotItemEvent[] }
   }
 }
 
-/** A paired Home shares its folder id with a local bot, but only the paired bot can read these asks. */
+/** A paired Home shares its bot and folder IDs with a local Home. */
 export const pastAsks = defineFixture({
   width: 680,
   store: {
@@ -142,7 +142,17 @@ export const pastAsks = defineFixture({
           return { ok: false, error: { code: 'runtime_error', message: 'offline' } }
         }
         return read
-          ? { ok: true, result: { item: { uid, status: read.status }, events: read.events } }
+          ? {
+              ok: true,
+              result: {
+                item: {
+                  uid,
+                  status: read.status,
+                  owner: { botId: pairedBot.id, name: pairedBot.name }
+                },
+                events: read.events
+              }
+            }
           : call(request)
       }
     })

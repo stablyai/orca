@@ -40,11 +40,7 @@ import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-i
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
-import {
-  useBotItemView,
-  type BotItemViewRead,
-  type RecoverMissingBotItem
-} from './use-bot-item-view'
+import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
@@ -72,8 +68,7 @@ export function BotItemView({
   nav,
   onShown,
   onLoading,
-  onGone,
-  recoverMissing
+  onGone
 }: {
   bot: Bot
   uid: string
@@ -87,12 +82,12 @@ export function BotItemView({
   onShown?: (item: BotItem) => void
   onLoading?: () => (() => void) | undefined
   onGone?: (uid: string) => void
-  recoverMissing?: RecoverMissingBotItem
 }): React.JSX.Element {
-  const view = useBotItemView(bot, uid, listed, recoverMissing)
+  const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
   useEffect(() => void (deleted && onGone?.(uid)), [deleted, onGone, uid])
+  // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {
     if (item && !told.current) {
@@ -103,7 +98,7 @@ export function BotItemView({
   }, [item, onShown, view.failed, deleted, onLoading])
   if (!item) {
     return (
-      <BotItemUnread takeFocus={takeFocus} view={view} nav={nav}>
+      <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
         {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
         {!view.failed && !deleted ? <BotItemLoading /> : null}
@@ -128,12 +123,14 @@ export function BotItemView({
  *  focus a removed control (Retry) dropped. */
 function BotItemUnread({
   takeFocus,
-  view: { failed, deleted },
+  failed,
+  deleted,
   nav,
   children
 }: {
   takeFocus?: () => boolean
-  view: Pick<BotItemViewRead, 'failed' | 'deleted'>
+  failed: boolean
+  deleted: boolean
   nav?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
