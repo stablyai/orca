@@ -10146,7 +10146,7 @@
           "5f5142a62a": "Önceki simge"
         },
         "AppearancePane": {
-          "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar.",
+          "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
           "0cd9b8228f": "Dock ve pencere değiştiricide gösterilen uygulama simgesini seçin.",
           "61d842eca0": "Orca Mobile kısayolunu kenar çubuğunda gösterin. Araç kutusundan erişilebilir olmaya devam eder.",
           "dc29f3cc0d": "Kenar Çubuğu",
@@ -12200,7 +12200,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar.",
+            "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
             "468448bba4": "suluboya",
             "f586abfa35": "mavi",
             "651f35b2c6": "değiştirici",
@@ -27425,8 +27425,6 @@
       },
       "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
       "lastReadAgo": "Son okuma {{time}}",
-      "notReadYet": "Henüz okunmadı",
-      "notReadYetHint": "Bu hesap etkinken güncellenir",
       "gateway": "Yapılandırılmış ağ geçidi",
       "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz",
       "selectedAccount": "seçili hesap",
@@ -27608,6 +27606,14 @@
       "moreActions": "Diğer işlemler",
       "moreActionsFor": "{{label}} için diğer işlemler",
       "remove": "Kaldır…"
+    },
+    "usageRead": {
+      "reading": "Kullanım okunuyor…",
+      "failed": "Orca bu hesabın kullanımını okuyamadı",
+      "signInHold": "Kullanımını okumak için bu hesapta yeniden oturum açın",
+      "unsupportedSignIn": "Kullanım yalnızca Google oturum açmalarında gösterilir",
+      "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin",
+      "notReadInactive": "Bu hesap etkinken güncellenir"
     }
   },
   "fileSearch": {
@@ -28588,7 +28594,9 @@
       "tabNewBrowserSplitRight": "Sağdaki yeni bölmede tarayıcı sekmesi aç",
       "5468defe61": "Tüm projeleri daralt veya genişlet",
       "botItemBack": "Öğelere dön",
-      "pageSearch": "Bu sayfada ara"
+      "pageSearch": "Bu sayfada ara",
+      "editorNavigateBack": "Geri git",
+      "editorNavigateForward": "İleri git"
     },
     "group": {
       "global": "Genel",

@@ -90,6 +90,9 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
           stoppedSlices.push(args.at(-1) ?? '')
           return { code: 0, timedOut: false, stdout: '' }
         }
+        if (args.includes('--help')) {
+          return { code: 0, timedOut: false, stdout: '' }
+        }
         return { code: 1, timedOut: false, stdout: '' }
       }
     })

@@ -10387,7 +10387,7 @@
           "5f5142a62a": "Previous icon"
         },
         "AppearancePane": {
-          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
           "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "61d842eca0": "Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.",
           "dc29f3cc0d": "Sidebar",
@@ -12474,7 +12474,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
             "468448bba4": "watercolor",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
@@ -27847,8 +27847,6 @@
       },
       "openSwitcherAria": "Open Antigravity details and account switcher",
       "lastReadAgo": "Last read {{time}}",
-      "notReadYet": "Not read yet",
-      "notReadYetHint": "Updates when this account is active",
       "gateway": "Configured gateway",
       "gatewayOption": "Your configured Antigravity gateway",
       "selectedAccount": "the selected account",
@@ -28025,6 +28023,14 @@
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "usageRead": {
+      "reading": "Reading usage…",
+      "failed": "Orca couldn't read this account's usage",
+      "signInHold": "Sign in to this account again to read its usage",
+      "unsupportedSignIn": "Usage shows only for Google sign-ins",
+      "oldAgy": "Update agy to read this account's usage",
+      "notReadInactive": "Updates when this account is active"
     }
   },
   "fileSearch": {
@@ -29251,7 +29257,9 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "editorNavigateBack": "Navigate back",
+      "editorNavigateForward": "Navigate forward"
     },
     "group": {
       "global": "Global",
@@ -34255,6 +34263,14 @@
       "read": "Usage could not be loaded. Try Refresh again.",
       "retry": "Refresh"
     }
+  },
+  "installedBundleReplaced": {
+    "detailWithVersions": "Version {{installedVersion}} is now installed, but this window is still running {{runningVersion}}. Until Orca restarts, some panels and files may fail to open.",
+    "detail": "The installed files no longer match the build this window is running. Until Orca restarts, some panels and files may fail to open.",
+    "restart": "Restart Orca",
+    "later": "Later",
+    "title": "Orca was updated on disk",
+    "message": "Orca was updated on this computer while it was running."
   },
   "crashReport": {
     "freeze": {

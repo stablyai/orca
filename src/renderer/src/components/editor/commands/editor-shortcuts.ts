@@ -1,5 +1,14 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { editor } from 'monaco-editor'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import {
+  getNavigationModelContext,
+  registerNavigationModelContext
+} from '@/lib/editor/navigation/monaco-code-navigation'
+import {
+  installEditorNavigationHistoryTracking,
+  navigateEditorHistory
+} from '@/lib/editor/navigation/monaco-navigation-history-controller'
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
@@ -125,4 +134,104 @@ export function installMonacoEditorFindShortcut(editor: MonacoFindShortcutEditor
   return installEditorFindShortcut(editor.getContainerDomNode(), () => {
     void editor.getAction('actions.find')?.run()
   })
+}
+
+export function installEditorHistoryNavigationShortcut(
+  target: HTMLElement,
+  onNavigate: (direction: 'back' | 'forward') => boolean,
+  canHandle?: () => boolean
+): () => void {
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (canHandle && !canHandle()) {
+      return
+    }
+    let direction: 'back' | 'forward' | null = null
+    if (editorShortcutMatches('editor.navigateBack', event)) {
+      direction = 'back'
+    } else if (editorShortcutMatches('editor.navigateForward', event)) {
+      direction = 'forward'
+    }
+    if (!direction) {
+      return
+    }
+    if (event.repeat) {
+      return
+    }
+    if (onNavigate(direction)) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  target.addEventListener('keydown', handleKeyDown, true)
+  return () => target.removeEventListener('keydown', handleKeyDown, true)
+}
+
+/** Wires Navigate Back / Forward keybindings and cursor history tracking for a Monaco editor. */
+export function installMonacoEditorHistoryBindings(editorInstance: editor.ICodeEditor): () => void {
+  const getContext = () => {
+    const uri = editorInstance.getModel()?.uri.toString()
+    return uri ? getNavigationModelContext(uri) : null
+  }
+  const cleanupShortcut = installEditorHistoryNavigationShortcut(
+    editorInstance.getContainerDomNode(),
+    (direction) => navigateEditorHistory(direction, editorInstance, getContext()),
+    () => editorInstance.hasTextFocus()
+  )
+  const cleanupTracking = installEditorNavigationHistoryTracking(editorInstance, getContext)
+  return () => {
+    cleanupShortcut()
+    cleanupTracking()
+  }
+}
+
+/** Wires Navigate Back / Forward keybindings and cursor history tracking for both panes of a diff editor. */
+export function installMonacoDiffHistoryBindings(
+  diffEditor: editor.IStandaloneDiffEditor
+): () => void {
+  const cleanupOriginal = installMonacoEditorHistoryBindings(diffEditor.getOriginalEditor())
+  const cleanupModified = installMonacoEditorHistoryBindings(diffEditor.getModifiedEditor())
+  let disposed = false
+  return () => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    cleanupOriginal()
+    cleanupModified()
+  }
+}
+
+/** Keeps navigation model context registered across model swaps on both panes of a diff editor. */
+export function registerDiffNavigationContexts(
+  diffEditor: editor.IStandaloneDiffEditor,
+  base: { worktreeId: string; filePath: string; relativePath: string }
+): () => void {
+  const bindPane = (pane: editor.ICodeEditor, diffSide: 'original' | 'modified'): (() => void) => {
+    const registerCurrent = (): (() => void) => {
+      const model = pane.getModel()
+      return model
+        ? registerNavigationModelContext(model.uri.toString(), {
+            ...base,
+            mode: 'diff',
+            diffSide
+          })
+        : () => {}
+    }
+    let unregister = registerCurrent()
+    const sub = pane.onDidChangeModel(() => {
+      unregister()
+      unregister = registerCurrent()
+    })
+    return () => {
+      sub.dispose()
+      unregister()
+    }
+  }
+  const cleanupOriginal = bindPane(diffEditor.getOriginalEditor(), 'original')
+  const cleanupModified = bindPane(diffEditor.getModifiedEditor(), 'modified')
+  return () => {
+    cleanupOriginal()
+    cleanupModified()
+  }
 }

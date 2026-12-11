@@ -9427,7 +9427,7 @@
             "df205a675e": "Intensidad del tinte",
             "ba1d9a0607": "Tinte de la barra lateral"
           },
-          "b707773a0d": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir.",
+          "b707773a0d": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir. En Linux, si no se puede confirmar un anfitrión de la bandeja del sistema, la ventana se minimiza en su lugar.",
           "interfaceTitle": "Interfaz",
           "terminalTitle": "Terminal",
           "windowSidebarSummary": "Barra lateral, barra de estado y explorador de archivos",
@@ -11529,7 +11529,7 @@
               "detailed": "detallado",
               "fc7c945fd9": "Diseño de tarjetas de espacios de trabajo"
             },
-            "4d5b9427b5": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir.",
+            "4d5b9427b5": "Cuando está activado, cerrar la ventana mantiene Orca en ejecución en la bandeja del sistema en lugar de salir. En Linux, si no se puede confirmar un anfitrión de la bandeja del sistema, la ventana se minimiza en su lugar.",
             "showPinnedWorktreesInGroups": {
               "title": "Mostrar también los worktrees fijados en sus listas originales",
               "description": "Los worktrees fijados permanecen en Fijados y también aparecen en Todos, Proyecto, Estado y PR.",
@@ -11562,9 +11562,9 @@
               "tray": "bandeja",
               "system": "bandeja del sistema",
               "minimize": "minimizar",
-              "close": "cerca",
+              "close": "cerrar",
               "notification": "área de notificaciones",
-              "background": "fondo"
+              "background": "segundo plano"
             },
             "matchTerminal": "Coincidir con el terminal",
             "museUsageDescription": "Muestra la cuota de la suscripción de Muse en la barra de estado.",
@@ -26919,8 +26919,6 @@
       },
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
-      "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
       "gateway": "Puerta de enlace configurada",
       "gatewayOption": "Tu puerta de enlace de Antigravity configurada",
       "selectedAccount": "la cuenta seleccionada",
@@ -27093,6 +27091,14 @@
       "moreActions": "Más acciones",
       "moreActionsFor": "Más acciones para {{label}}",
       "remove": "Quitar…"
+    },
+    "usageRead": {
+      "reading": "Leyendo uso…",
+      "failed": "Orca no pudo leer el uso de esta cuenta",
+      "signInHold": "Vuelve a iniciar sesión en esta cuenta para leer su uso",
+      "unsupportedSignIn": "El uso solo se muestra para inicios de sesión de Google",
+      "oldAgy": "Actualiza agy para leer el uso de esta cuenta",
+      "notReadInactive": "Se actualiza cuando esta cuenta está activa"
     }
   },
   "osDocumentOpen": {
@@ -29033,7 +29039,9 @@
       "botItemBack": "Volver a los elementos",
       "botItemPrevious": "Elemento anterior",
       "botItemNext": "Elemento siguiente",
-      "pageSearch": "Buscar en esta página"
+      "pageSearch": "Buscar en esta página",
+      "editorNavigateBack": "Navegar hacia atrás",
+      "editorNavigateForward": "Navegar hacia adelante"
     },
     "group": {
       "global": "Global",
