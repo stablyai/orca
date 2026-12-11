@@ -7,6 +7,16 @@ import { summarizeCodexRestartStatus } from '../accounts/codex-restart-status-su
 import { useTranslate } from '@/i18n/use-translate'
 
 export function CodexRestartStatusPrompt(): React.JSX.Element | null {
+  const hasCodexRestartNotice = useAppStore(
+    (s) => Object.keys(s.codexRestartNoticeByPtyId).length > 0
+  )
+  if (!hasCodexRestartNotice) {
+    return null
+  }
+  return <CodexRestartStatusPromptBody />
+}
+
+function CodexRestartStatusPromptBody(): React.JSX.Element | null {
   const t = useTranslate()
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
   const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
