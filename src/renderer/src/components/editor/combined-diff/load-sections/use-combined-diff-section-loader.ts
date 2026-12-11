@@ -14,7 +14,7 @@ import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
-import { lostSnapshotSourceGuard } from './combined-diff-lost-snapshot-source'
+import { isRetiredIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -60,6 +60,7 @@ export function useCombinedDiffSectionLoader({
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
     sectionsRef,
@@ -88,18 +89,22 @@ export function useCombinedDiffSectionLoader({
       ) {
         return
       }
-      const entry = entries[index]
-      if (!entry) {
-        return
-      }
-      const keepReview = lostSnapshotSourceGuard(file, entrySet, entry, section, registry, index)
-      if (keepReview()) {
-        return
-      }
       loadingIndicesRef.current.add(index)
+      // Consume the status-triggered pin; encoding reloads carry none.
+      const indexPin = encodingChanged ? undefined : pendingIndexOidReloadsRef.current.get(index)
+      pendingIndexOidReloadsRef.current.delete(index)
+      // Continuations keep a pin left by a mid-flight status request; explicit requests cleared it.
+      const reloadAgain = (): void =>
+        requestSectionReloadRef.current(index, pendingIndexOidReloadsRef.current.get(index))
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
+      const entry = entries[index]
+      if (!entry) {
+        loadingIndicesRef.current.delete(index)
+        return
+      }
+
       let result: GitDiffResult
       let operation: ReturnType<typeof acquireCombinedDiffSectionOperation> | undefined
       let error: string | undefined
@@ -134,12 +139,9 @@ export function useCombinedDiffSectionLoader({
         return
       }
       loadingIndicesRef.current.delete(index)
-      if (keepReview()) {
-        return
-      }
       const nextSettings = useAppStore.getState().settings
       if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
-        queueMicrotask(() => requestSectionReloadRef.current(index))
+        queueMicrotask(reloadAgain)
         return
       }
       try {
@@ -151,7 +153,7 @@ export function useCombinedDiffSectionLoader({
       if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
-        requestSectionReloadRef.current(index)
+        reloadAgain()
         return
       }
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
@@ -161,8 +163,12 @@ export function useCombinedDiffSectionLoader({
         loadedIndicesRef.current.add(index)
         return
       }
+      const liveStatus = useAppStore.getState().gitStatusByWorktree[file.worktreeId]
       if (invalidatedMidFlight) {
-        queueMicrotask(() => requestSectionReloadRef.current(index))
+        queueMicrotask(reloadAgain)
+      } else if (isRetiredIndexPin(sectionsRef.current[index], liveStatus, entry.path, indexPin)) {
+        loadedIndicesRef.current.add(index)
+        return
       }
       const largeDiffRenderLimit =
         !error && result.kind === 'text'
@@ -249,7 +255,6 @@ export function useCombinedDiffSectionLoader({
       file.filePath,
       file.runtimeEnvironmentId,
       file.worktreeId,
-      entrySet.hasUncommittedEntriesSnapshot,
       isAllMode,
       isBranchMode,
       isCommitMode,

@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { notifyEditorExternalFileChange } from '../../autosave/editor-autosave'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import type {
@@ -132,7 +133,14 @@ async function openReview(
       hasUncommittedEntriesSnapshot: entrySet.hasUncommittedEntriesSnapshot,
       registry,
       requestSectionReload,
-      sectionIndexByKeyRef: { current: new Map() },
+      sectionIndexByKeyRef: {
+        current: new Map(
+          entrySet.entries.map((entry, index) => [
+            getCombinedDiffFileTreeSectionKey(mode, entry),
+            index
+          ])
+        )
+      },
       sectionEntries: entrySet.entries,
       shouldAutoReloadFromGitStatus: entrySet.shouldAutoReloadFromGitStatus,
       treeMode: entrySet.treeMode
@@ -172,21 +180,7 @@ it('refreshes the saved body when a restaged section expands while the path is s
   )
 })
 
-it('keeps the saved body without refetching when a collapsed section loses its staged source before expansion', async () => {
-  let liveDiff = textDiff(before, saved)
-  const read = vi.fn(async () => liveDiff)
-  const review = await openReview(read)
-  act(() => review.current.setCollapsed(true))
-  publishStatus([restaged])
-  liveDiff = textDiff(updated, updated)
-  publishStatus([{ ...staged, path: 'other.txt' }])
-  await act(async () => review.current.setCollapsed(false))
-  expect(review.current.section.originalContent).toBe('base\n')
-  expect(review.current.section.modifiedContent).toBe('base\nfirst staged hunk\n')
-  expect(read).toHaveBeenCalledTimes(1)
-})
-
-it('keeps the saved body when a refresh is already running and its staged source disappears', async () => {
+it('keeps the saved body when a commit lands while the restage refresh is in flight', async () => {
   const refresh = Promise.withResolvers<GitDiffResult>()
   const refreshStarted = Promise.withResolvers<void>()
   let read = async () => textDiff(before, saved)
@@ -221,12 +215,53 @@ it('refreshes a loaded unstaged section when a partial stage rewrites the index'
 
   act(() => review.current.setCollapsed(true))
   liveDiff = textDiff(before, updated)
-  // `git add -p` moves a hunk into the index; only the unstaged row's index oid changes.
-  publishStatus([{ ...unstaged, indexOid: 'partially-staged-index' }])
+  // `git add -p` stages one hunk: both rows of the path now point at the new index blob.
+  publishStatus([
+    { ...staged, indexOid: 'partially-staged-index' },
+    { ...unstaged, indexOid: 'partially-staged-index' }
+  ])
   await act(async () => review.current.setCollapsed(false))
   expect(review.current.section.modifiedContent).toBe(
     'base\nfirst staged hunk\nsecond staged hunk\n'
   )
+})
+
+it('keeps the saved body when a deferred restage refresh mounts after the commit', async () => {
+  let liveDiff = textDiff(before, saved)
+  const read = vi.fn(async () => liveDiff)
+  const review = await openReview(read, { status: [staged, unstaged] })
+  act(() => review.current.setCollapsed(true))
+  publishStatus([restaged, { ...unstaged, indexOid: 'updated-index' }])
+  liveDiff = textDiff(updated, updated)
+  // Committing keeps the index blob, so the unstaged row still points at the restaged oid.
+  publishStatus([{ ...unstaged, indexOid: 'updated-index' }])
+  await act(async () => review.current.setCollapsed(false))
+  // The deferred reload still runs; its result must not replace the review.
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(review.current.section.modifiedContent).toBe('base\nfirst staged hunk\n')
+})
+
+it('refetches a discarded unstaged section to the real file', async () => {
+  let liveDiff = textDiff(before, saved)
+  const read = vi.fn(async () => liveDiff)
+  const file = makeOpenFile({
+    ...stagedFile,
+    combinedAreaFilter: 'unstaged',
+    uncommittedEntriesSnapshot: [unstaged]
+  })
+  const review = await openReview(read, { file, status: [unstaged] })
+  liveDiff = textDiff(before, before)
+  publishStatus([])
+  act(() =>
+    notifyEditorExternalFileChange({
+      worktreeId: file.worktreeId,
+      worktreePath: file.filePath,
+      relativePath: unstaged.path
+    })
+  )
+  await act(async () => review.current.setCollapsed(false))
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(review.current.section.modifiedContent).toBe('base\n')
 })
 
 it('refreshes a restaged section in the All Changes tab', async () => {

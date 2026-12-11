@@ -1,9 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type {
-  GitStagingArea,
-  GitStatusEntry
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
@@ -35,7 +32,7 @@ export function useCombinedDiffSectionRevalidation({
   gitStatusEntries: GitStatusEntry[]
   hasUncommittedEntriesSnapshot: boolean
   registry: Pick<CombinedDiffSectionLoadRegistry, 'loadedIndicesRef' | 'loadingIndicesRef'>
-  requestSectionReload: (index: number) => void
+  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
   // Use stable entry paths for status signatures so progressive content loads cannot trigger full rescans.
   sectionEntries: readonly CombinedDiffFileTreeEntry[]
@@ -81,22 +78,16 @@ export function useCombinedDiffSectionRevalidation({
     if (!hasUncommittedEntriesSnapshot || (treeMode !== 'all' && treeMode !== 'uncommitted')) {
       return null
     }
-    // Nested by area so keys reuse path strings; concatenated keys cost ~5x on large statuses.
-    const oids = new Map<GitStagingArea, Map<string, string>>()
+    // Staged and unstaged rows of a path share its index oid, so one entry covers both sections.
+    const oids = new Map<string, string>()
     for (const entry of gitStatusEntries) {
-      if (entry.indexOid === undefined) {
-        continue
+      if (entry.indexOid !== undefined) {
+        oids.set(entry.path, entry.indexOid)
       }
-      const areaOids = oids.get(entry.area) ?? new Map<string, string>()
-      areaOids.set(entry.path, entry.indexOid)
-      oids.set(entry.area, areaOids)
     }
     return oids
   }, [gitStatusEntries, hasUncommittedEntriesSnapshot, treeMode])
-  const previousSnapshotIndexOidsRef = useRef<ReadonlyMap<
-    GitStagingArea,
-    ReadonlyMap<string, string>
-  > | null>(null)
+  const previousSnapshotIndexOidsRef = useRef<ReadonlyMap<string, string> | null>(null)
 
   useEffect(() => {
     const previous = previousSnapshotIndexOidsRef.current
@@ -109,12 +100,12 @@ export function useCombinedDiffSectionRevalidation({
       if (!entry || !isGitStatusEntry(entry)) {
         continue
       }
-      const previousOid = previous.get(entry.area)?.get(entry.path)
-      const nextOid = snapshotIndexOids.get(entry.area)?.get(entry.path)
+      const previousOid = previous.get(entry.path)
+      const nextOid = snapshotIndexOids.get(entry.path)
       // Staging (including `git add -p`) rewrites the index without changing the file or status
       // letters. A missing row, such as after a commit, must not replace the review with an empty diff.
       if (previousOid !== undefined && nextOid !== undefined && previousOid !== nextOid) {
-        requestSectionReload(index)
+        requestSectionReload(index, nextOid)
       }
     }
   }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, snapshotIndexOids])
