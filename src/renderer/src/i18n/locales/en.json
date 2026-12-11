@@ -16503,6 +16503,16 @@
           "terminalUseSeparateLightTheme": "Separate Light Theme",
           "terminalWordSeparator": "Word Separator",
           "windowMaterial": "Window Material"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "Customized for this repository",
+          "usingGlobalSettings": "Using global settings",
+          "repoCustomPrompt": "Repository custom prompt",
+          "orcaDefaultPrompt": "Orca default prompt",
+          "globalCustomPrompt": "Global custom prompt",
+          "noArgs": "No args",
+          "repoCustomArgs": "Repository custom args",
+          "globalCustomArgs": "Global custom args"
         }
       },
       "right": {
@@ -21567,6 +21577,16 @@
           "createWorktree": "Create worktree",
           "created": "Created worktree {{name}} in {{repo}}",
           "createFailed": "Could not create a worktree in {{repo}}."
+        },
+        "checksPanel": {
+          "commentTime": {
+            "justNow": "just now",
+            "minutesAgo": "{{count}}m ago",
+            "hoursAgo": "{{count}}h ago",
+            "daysAgo": "{{count}}d ago",
+            "monthsAgo": "{{count}}mo ago",
+            "yearsAgo": "{{count}}y ago"
+          }
         }
       },
       "link": {
@@ -34656,6 +34676,11 @@
   "web": {
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL host"
     }
   }
 }

@@ -6,6 +6,7 @@ import {
   classifyChromiumProfileExtensions,
   isSafeRelativeSubpath
 } from './browser-extensions-discovery'
+import { formatBatchPromptName } from './browser-extensions-import'
 
 const tempDirs: string[] = []
 
@@ -196,5 +197,18 @@ describe('classifyChromiumProfileExtensions', () => {
     expect(classified).toEqual([
       { kind: 'installable', id: bomExtId, name: 'BOM Localized Extension' }
     ])
+  })
+})
+
+describe('formatBatchPromptName', () => {
+  it('keeps English output byte-identical, localizes supported locales, and guards invalid tags', () => {
+    expect(formatBatchPromptName([], 'en')).toBe('')
+    expect(formatBatchPromptName(['One'], 'en')).toBe('One')
+    expect(formatBatchPromptName(['One', 'Two'], 'en')).toBe('One and Two')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'en')).toBe('One, Two, and Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'zh-Hant')).toBe('One、Two和Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'x-pseudo')).toBe('One, Two, and Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], 'plugin_bad')).toBe('One, Two, and Three')
+    expect(formatBatchPromptName(['One', 'Two', 'Three'], '')).toBe('One, Two, and Three')
   })
 })

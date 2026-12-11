@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-host-registry-entry'
+import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 let views: ReadonlyMap<string, RelayedWslHostView> = new Map()
@@ -45,6 +46,20 @@ export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslH
   return host?.kind === 'runtime' ? (views.get(host.environmentId) ?? null) : null
 }
 
+export const RELAYED_WSL_HOST_DETAIL = 'WSL host'
+
+export function formatRelayedWslHostLabel(
+  distro: string,
+  machine: string,
+  t: CopyTranslate = englishTranslate
+): string {
+  return t('hosts.relayedWsl.label', '{{distro}} on {{machine}}', { distro, machine })
+}
+
+export function formatRelayedWslHostDetail(t: CopyTranslate = englishTranslate): string {
+  return t('executionHost.detail.wslHost', 'WSL host')
+}
+
 /** Names each relayed WSL host after its distro and the machine it runs on, which also decides its
  *  health: it is reachable only while that machine is, and only that machine ever starts it. */
 export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>) {
@@ -57,8 +72,8 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
     const pairedName = paired?.label ?? view.pairedName
     hosts.set(hostId, {
       ...host,
-      label: `${view.distro} on ${pairedName}`,
-      detail: 'WSL host',
+      label: formatRelayedWslHostLabel(view.distro, pairedName),
+      detail: RELAYED_WSL_HOST_DETAIL,
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
         : {
