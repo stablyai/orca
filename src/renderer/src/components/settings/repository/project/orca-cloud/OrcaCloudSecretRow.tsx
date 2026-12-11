@@ -29,7 +29,7 @@ export function cloudScopeLabel(scope: CloudProjectVariable['workspace'], t: Tra
     case 'repo':
       return t('settings.project.orcaCloud.scope.repoLegacy', 'Project (saved earlier)')
     case 'org':
-      return t('settings.project.orcaCloud.scope.org', 'Team')
+      return t('settings.project.orcaCloud.scope.team', 'Team')
     case null:
       return t('settings.project.orcaCloud.scope.none', 'Not set')
   }
