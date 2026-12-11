@@ -1,39 +1,25 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useAppStore } from '@/store'
 import { makeWorktree } from '@/components/worktree-jump/worktree-jump-palette-test-fixtures'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Project } from '../../../../../../shared/project/project-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import {
   indexHiddenProjects,
   NO_HIDDEN_PROJECTS
 } from '../../../../../../shared/project/catalog/hidden-projects'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getFilterHiddenProjectRevealWorkspace } from './filter-hidden-project-reveal'
+import {
+  allWorkspaces,
+  alphaWorkspace,
+  betaWorkspace,
+  makeProjectRepo,
+  projectGrouping,
+  projectRepos,
+  repoMap
+} from './filter-hidden-project-reveal-test-fixtures'
 
-function makeRepo(id: string, overrides: Partial<Repo> = {}): Repo {
-  return {
-    id,
-    path: `/repos/${id}`,
-    displayName: id,
-    badgeColor: '#000000',
-    addedAt: 0,
-    ...overrides
-  }
-}
-
-function makeProject(id: string, sourceRepoIds: string[]): Project {
-  return { id, displayName: id, badgeColor: '#000000', sourceRepoIds, createdAt: 0, updatedAt: 0 }
-}
-
-const repoMap = new Map([makeRepo('repo-alpha'), makeRepo('repo-beta')].map((r) => [r.id, r]))
-const projectGrouping: ProjectGroupingModel = {
-  projects: [makeProject('alpha', ['repo-alpha']), makeProject('beta', ['repo-beta'])],
-  projectHostSetups: []
-}
-const alphaWorkspace = makeWorktree('repo-alpha::/tmp/alpha', 'alpha', { repoId: 'repo-alpha' })
-const betaWorkspace = makeWorktree('repo-beta::/tmp/beta', 'beta', { repoId: 'repo-beta' })
-const allWorkspaces = [alphaWorkspace, betaWorkspace]
+const initialState = useAppStore.getState()
 
 function resolve(
   rowKey: string,
@@ -46,12 +32,44 @@ function resolve(
     hiddenProjects: NO_HIDDEN_PROJECTS,
     visibleWorktrees: [alphaWorkspace],
     worktrees: allWorkspaces,
-    readScopeWidenedVisibleWorktrees: () => [],
     ...overrides
   })
 }
 
+/** Filters the sidebar to project alpha with default-branch workspaces hidden. */
+function seedAlphaFilteredStore(
+  worktrees: readonly Worktree[],
+  worktreeLineageById: Record<string, WorktreeLineage> = {}
+): void {
+  const worktreesByRepo: Record<string, Worktree[]> = {}
+  for (const worktree of worktrees) {
+    ;(worktreesByRepo[worktree.repoId] ??= []).push(worktree)
+  }
+  useAppStore.setState({
+    repos: projectRepos,
+    worktreesByRepo,
+    worktreeLineageById,
+    filterRepoIds: ['repo-alpha'],
+    hideDefaultBranchWorkspace: true
+  })
+}
+
+const defaultBetaWorkspace = makeWorktree('repo-beta::/repos/repo-beta', 'main', {
+  repoId: 'repo-beta',
+  instanceId: 'inst-main',
+  isMainWorktree: true
+})
+const featureBetaWorkspace = makeWorktree('repo-beta::/tmp/feature', 'feature', {
+  repoId: 'repo-beta',
+  instanceId: 'inst-feature',
+  branch: 'refs/heads/feature'
+})
+
 describe('getFilterHiddenProjectRevealWorkspace', () => {
+  afterEach(() => {
+    useAppStore.setState(initialState, true)
+  })
+
   it('maps project and repo header keys to a filter-hidden workspace', () => {
     expect(resolve('project:beta')).toBe(betaWorkspace)
     expect(resolve('repo:repo-beta')).toBe(betaWorkspace)
@@ -74,24 +92,29 @@ describe('getFilterHiddenProjectRevealWorkspace', () => {
   })
 
   it('prefers the workspace only the project filter hides over the default workspace listed first', () => {
-    const defaultWorkspace = makeWorktree('repo-beta::/repos/repo-beta', 'main', {
-      repoId: 'repo-beta',
-      isMainWorktree: true
-    })
-    const featureWorkspace = makeWorktree('repo-beta::/tmp/feature', 'feature', {
-      repoId: 'repo-beta',
-      branch: 'refs/heads/feature'
-    })
+    const worktrees = [alphaWorkspace, defaultBetaWorkspace, featureBetaWorkspace]
+    seedAlphaFilteredStore(worktrees)
 
-    expect(
-      resolve('project:beta', {
-        worktrees: [alphaWorkspace, defaultWorkspace, featureWorkspace],
-        readScopeWidenedVisibleWorktrees: () => [alphaWorkspace, featureWorkspace]
-      })
-    ).toBe(featureWorkspace)
+    expect(resolve('project:beta', { worktrees })).toBe(featureBetaWorkspace)
   })
 
-  it('falls back to the lone workspace only when no workspace passes the other filters', () => {
+  it('does not pick a default-branch lineage parent shown only for its child', () => {
+    const worktrees = [alphaWorkspace, defaultBetaWorkspace, featureBetaWorkspace]
+    const lineage: WorktreeLineage = {
+      worktreeId: featureBetaWorkspace.id,
+      worktreeInstanceId: 'inst-feature',
+      parentWorktreeId: defaultBetaWorkspace.id,
+      parentWorktreeInstanceId: 'inst-main',
+      origin: 'manual',
+      capture: { source: 'manual-action', confidence: 'explicit' },
+      createdAt: 1
+    }
+    seedAlphaFilteredStore(worktrees, { [featureBetaWorkspace.id]: lineage })
+
+    expect(resolve('project:beta', { worktrees })).toBe(featureBetaWorkspace)
+  })
+
+  it('falls back to the first eligible workspace when none passes the other filters', () => {
     const featureWorkspace = makeWorktree('repo-beta::/tmp/feature', 'feature', {
       repoId: 'repo-beta'
     })
@@ -99,14 +122,14 @@ describe('getFilterHiddenProjectRevealWorkspace', () => {
     expect(resolve('project:beta')).toBe(betaWorkspace)
     expect(
       resolve('project:beta', { worktrees: [alphaWorkspace, betaWorkspace, featureWorkspace] })
-    ).toBeNull()
+    ).toBe(betaWorkspace)
   })
 
   it('skips workspaces whose own host copy of the project is hidden', () => {
     const remoteHostId = toRuntimeExecutionHostId('box')
     const repos = [
-      makeRepo('repo-beta', { hiddenAt: 1 }),
-      makeRepo('repo-beta', { executionHostId: remoteHostId })
+      makeProjectRepo('repo-beta', { hiddenAt: 1 }),
+      makeProjectRepo('repo-beta', { executionHostId: remoteHostId })
     ]
     const localBeta = makeWorktree('repo-beta::/tmp/local', 'local', { repoId: 'repo-beta' })
     const remoteBeta = makeWorktree('repo-beta::/tmp/remote', 'remote', {
@@ -117,8 +140,7 @@ describe('getFilterHiddenProjectRevealWorkspace', () => {
     expect(
       resolve('project:beta', {
         hiddenProjects: indexHiddenProjects(repos, 'local'),
-        worktrees: [alphaWorkspace, localBeta, remoteBeta],
-        readScopeWidenedVisibleWorktrees: () => [localBeta, remoteBeta]
+        worktrees: [alphaWorkspace, localBeta, remoteBeta]
       })
     ).toBe(remoteBeta)
   })

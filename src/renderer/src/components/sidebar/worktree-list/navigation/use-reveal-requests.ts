@@ -119,11 +119,11 @@ export function useSidebarRevealRequests(args: {
         ) {
           return
         }
-        // Stop the missing-row retries while the user decides whether to widen the filters.
-        clearPendingRevealSidebarRow(pendingRevealSidebarRow)
         if (confirmationPending.current) {
           return
         }
+        // Stop the missing-row retries while the user decides whether to widen the filters.
+        clearPendingRevealSidebarRow(pendingRevealSidebarRow)
         confirmationPending.current = true
         void runWithFinally(
           async () => {

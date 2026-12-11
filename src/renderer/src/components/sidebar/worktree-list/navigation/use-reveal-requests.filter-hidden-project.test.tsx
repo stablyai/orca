@@ -9,28 +9,15 @@ import {
   type ConfirmationDialogOptions
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { makeWorktree } from '@/components/worktree-jump/worktree-jump-palette-test-fixtures'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Project } from '../../../../../../shared/project/project-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useSidebarRevealRequests } from './use-reveal-requests'
-
-function makeRepo(id: string): Repo {
-  return { id, path: `/repos/${id}`, displayName: id, badgeColor: '#000000', addedAt: 0 }
-}
-
-function makeProject(id: string, sourceRepoIds: string[]): Project {
-  return { id, displayName: id, badgeColor: '#000000', sourceRepoIds, createdAt: 0, updatedAt: 0 }
-}
-
-const repoMap = new Map([makeRepo('repo-alpha'), makeRepo('repo-beta')].map((r) => [r.id, r]))
-const projectGrouping: ProjectGroupingModel = {
-  projects: [makeProject('alpha', ['repo-alpha']), makeProject('beta', ['repo-beta'])],
-  projectHostSetups: []
-}
-const alphaWorkspace = makeWorktree('repo-alpha::/tmp/alpha', 'alpha', { repoId: 'repo-alpha' })
-const betaWorkspace = makeWorktree('repo-beta::/tmp/beta', 'beta', { repoId: 'repo-beta' })
-const allWorkspaces = [alphaWorkspace, betaWorkspace]
+import {
+  allWorkspaces,
+  alphaWorkspace,
+  betaWorkspace,
+  projectGrouping,
+  repoMap
+} from './filter-hidden-project-reveal-test-fixtures'
 
 describe('useSidebarRevealRequests for a filter-hidden project header', () => {
   const initialState = useAppStore.getState()
@@ -103,6 +90,15 @@ describe('useSidebarRevealRequests for a filter-hidden project header', () => {
 
     expect(revealWorkspaceFilters).not.toHaveBeenCalled()
     expect(useAppStore.getState().pendingRevealSidebarRow).toBeNull()
+  })
+
+  it('leaves a second jump pending while the first dialog is open', () => {
+    renderRevealRequests()
+
+    act(() => useAppStore.getState().revealSidebarRow('project:beta', { behavior: 'smooth' }))
+
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().pendingRevealSidebarRow?.rowKey).toBe('project:beta')
   })
 
   it('widens filters for the workspace that exists once the user answers', async () => {

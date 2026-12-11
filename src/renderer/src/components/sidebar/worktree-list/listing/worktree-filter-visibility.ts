@@ -39,7 +39,8 @@ export function worktreePassesSidebarFilters(
   })
 }
 
-/** The workspaces the sidebar lists with the project and host filters widened, every other filter kept. */
+/** The workspaces the sidebar lists with the project and host filters widened, every other filter kept.
+ *  Lineage ancestors are not injected, so a parent shown only for its child's sake never qualifies. */
 export function computeScopeWidenedVisibleWorktrees(): Worktree[] {
   const state = useAppStore.getState()
   return computeVisibleWorktrees(selectWorktreesByRepo(state), [], {
@@ -50,6 +51,7 @@ export function computeScopeWidenedVisibleWorktrees(): Worktree[] {
     ),
     filterRepoIds: [],
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
-    visibleWorkspaceHostIds: null
+    visibleWorkspaceHostIds: null,
+    injectLineageAncestors: false
   })
 }

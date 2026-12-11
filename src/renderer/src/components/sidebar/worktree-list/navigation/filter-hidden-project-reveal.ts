@@ -12,9 +12,9 @@ import { computeScopeWidenedVisibleWorktrees } from '../listing/worktree-filter-
 import { getRepoIdsFromHeaderRowKey } from './reveal-ancestors'
 
 /** The workspace whose filters must widen for a filter-hidden project header to render, picked to
- *  change the fewest filters: one only the project or host filters hide, else the project's lone
- *  workspace. Null when a project workspace already passes the filters (only collapsed ancestors
- *  hide it) or when no workspace qualifies. */
+ *  change the fewest filters: one only the project or host filters hide, else the project's first
+ *  eligible workspace. Null when a project workspace already passes the filters (only collapsed
+ *  ancestors hide it) or when no workspace qualifies. */
 export function getFilterHiddenProjectRevealWorkspace(args: {
   rowKey: string
   repoMap: Map<string, Repo>
@@ -22,8 +22,6 @@ export function getFilterHiddenProjectRevealWorkspace(args: {
   hiddenProjects: HiddenProjects
   visibleWorktrees: readonly Worktree[]
   worktrees: readonly Worktree[]
-  /** The workspaces the sidebar lists with the project and host filters widened. */
-  readScopeWidenedVisibleWorktrees: () => readonly Worktree[]
 }): Worktree | null {
   const repoIds = getRepoIdsFromHeaderRowKey(args.rowKey, args.repoMap, args.projectGrouping)
   if (
@@ -42,11 +40,11 @@ export function getFilterHiddenProjectRevealWorkspace(args: {
     return null
   }
   const scopeWidenedIdentities = new Set(
-    args.readScopeWidenedVisibleWorktrees().map(getWorktreeHostIdentity)
+    computeScopeWidenedVisibleWorktrees().map(getWorktreeHostIdentity)
   )
   return (
     eligible.find((candidate) => scopeWidenedIdentities.has(getWorktreeHostIdentity(candidate))) ??
-    (eligible.length === 1 ? eligible[0] : null)
+    eligible[0]
   )
 }
 
@@ -70,7 +68,6 @@ export function readFilterHiddenProjectRevealWorkspace(
       getSettingsFocusedExecutionHostId(state.settings)
     ),
     visibleWorktrees: sidebar.visibleWorktrees,
-    worktrees: sidebar.worktrees,
-    readScopeWidenedVisibleWorktrees: computeScopeWidenedVisibleWorktrees
+    worktrees: sidebar.worktrees
   })
 }
