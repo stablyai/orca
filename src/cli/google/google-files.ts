@@ -18,7 +18,6 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -44,7 +43,10 @@ type Flags = HandlerContext['flags']
 function optional(flags: Flags, names: Record<string, string>) {
   return Object.fromEntries(
     Object.entries(names).flatMap(([flag, param]) => {
-      const value = getPresentNonBlankStringFlag(flags, flag)
+      const value = getPresentStringFlag(flags, flag)
+      if (value?.trim() === '') {
+        invalid(`Missing value for --${flag}`)
+      }
       return value !== undefined ? [[param, value]] : []
     })
   )
@@ -113,8 +115,8 @@ const sheetValues = async (flags: Flags, cwd: string) => ({
 export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
   'drive search': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    // Why: empty words list the newest files and an empty --page is page one; neither is an error.
     const query = getOptionalStringFlag(flags, 'query')
-    // Why: no words lists the newest files, and an empty --page is the first page.
     const page = getOptionalStringFlag(flags, 'page')
     const result = await callGoogle<DriveListView>(client, 'google.drive.search', {
       ...googleCallParams(flags),

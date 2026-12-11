@@ -1,8 +1,12 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { normalizeCommandPositionals, parseArgs } from '../arguments/args'
 import { RuntimeClient } from '../runtime/client'
 import { GOOGLE_FILES_COMMAND_SPECS } from '../specs/google-files'
 import { GOOGLE_FILES_HANDLERS } from './google-files'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function run(command: string, args: string[]) {
   const parsed = parseArgs(
@@ -58,6 +62,15 @@ it('lets drive search run with no words and an empty --page', async () => {
   expect(method).toBe('google.drive.search')
   expect(params).not.toHaveProperty('query')
   expect(params).not.toHaveProperty('pageToken')
+})
+
+it('forwards a docs comment --on quote with its spaces unchanged', async () => {
+  const { done, call } = run('docs comment', ['d1', '--body', 'Looks good', '--on', ' quote '])
+  await done
+  expect(call).toHaveBeenCalledWith(
+    'google.docs.comment',
+    expect.objectContaining({ ref: 'd1', on: ' quote ' })
+  )
 })
 
 it('forwards non-blank optional selectors and omits absent ones', async () => {
