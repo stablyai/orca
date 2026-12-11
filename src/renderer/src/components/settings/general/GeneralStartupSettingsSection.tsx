@@ -19,6 +19,23 @@ type LaunchAtLoginLoadState =
   | { status: 'ready'; value: AppLaunchAtLoginState }
   | { status: 'error' }
 
+async function saveLaunchAtLogin(update: AppLaunchAtLoginUpdate): Promise<{
+  state: LaunchAtLoginLoadState
+  saveError: boolean
+}> {
+  try {
+    const value = await window.api.app.setLaunchAtLogin(update)
+    return { state: { status: 'ready', value }, saveError: false }
+  } catch {
+    try {
+      const value = await window.api.app.getLaunchAtLogin()
+      return { state: { status: 'ready', value }, saveError: true }
+    } catch {
+      return { state: { status: 'error' }, saveError: true }
+    }
+  }
+}
+
 export function GeneralStartupSettingsSection(): React.JSX.Element | null {
   const isWebClient = isWebClientLocation()
   const t = useTranslate()
@@ -116,31 +133,12 @@ export function GeneralStartupSettingsSection(): React.JSX.Element | null {
     savingRef.current = true
     setSaving(true)
     setSaveError(false)
-    try {
-      const authoritative = await window.api.app.setLaunchAtLogin(nextUpdate)
-      if (mountedRef.current) {
-        setLoadState({ status: 'ready', value: authoritative })
-      }
-    } catch {
-      try {
-        const authoritative = await window.api.app.getLaunchAtLogin()
-        if (mountedRef.current) {
-          setLoadState({ status: 'ready', value: authoritative })
-        }
-      } catch {
-        if (mountedRef.current) {
-          setLoadState({ status: 'error' })
-        }
-      } finally {
-        if (mountedRef.current) {
-          setSaveError(true)
-        }
-      }
-    } finally {
-      savingRef.current = false
-      if (mountedRef.current) {
-        setSaving(false)
-      }
+    const result = await saveLaunchAtLogin(nextUpdate)
+    savingRef.current = false
+    if (mountedRef.current) {
+      setLoadState(result.state)
+      setSaveError(result.saveError)
+      setSaving(false)
     }
   }
 
