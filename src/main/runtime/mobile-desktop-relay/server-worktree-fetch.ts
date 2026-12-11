@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { ServerRowReader } from './server-reads-in-parts'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
 // Default pages stop at 200; the phone has no pagination.
@@ -31,8 +31,9 @@ export type FetchedServerWorktreeRows = {
 /** Every row of a server, read as the desktop; null when it did not answer with rows. */
 export async function fetchServerWorktreeRows(
   environmentId: string,
-  call: (method: 'worktree.ps', params: unknown) => Promise<RuntimeRpcResponse<unknown>>
+  call: ServerRowReader
 ): Promise<FetchedServerWorktreeRows | null> {
+  await call.floor()
   // performance.now() before sending, so any change heard after it outdates these rows.
   const sentAt = performance.now()
   const response = await call('worktree.ps', {
@@ -70,9 +71,10 @@ export type FetchedServerWorktreeSnapshot = FetchedServerWorktreeRows & {
  */
 export async function fetchServerWorktreeSnapshot(
   environmentId: string,
-  call: (method: 'worktree.ps', params: unknown) => Promise<RuntimeRpcResponse<unknown>>,
+  call: ServerRowReader,
   base: Pick<FetchedServerWorktreeSnapshot, 'rows' | 'snapshotId'> | null
 ): Promise<FetchedServerWorktreeSnapshot | null> {
+  await call.floor()
   const sentAt = performance.now()
   const afterSnapshotId = base?.snapshotId ?? null
   const response = await call('worktree.ps', {

@@ -6,7 +6,7 @@ import { RuntimeClient } from '../runtime/client'
 // An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
-// item to the wrong bot or chat.
+// item to the wrong bot or chat, and jira --site / --reference-site used the selected Jira site.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -104,7 +104,39 @@ describe('empty selector flags', () => {
     ],
     ['emulator kill', 'device', ['emulator', 'kill'], []],
     ['emulator list', 'worktree', ['emulator', 'list'], []],
-    ['emulator attach', 'device', ['emulator', 'attach'], []]
+    ['emulator attach', 'device', ['emulator', 'attach'], []],
+    ['jira issue', 'site', ['jira', 'issue'], [['key', 'PROJ-1']]],
+    ['jira list', 'site', ['jira', 'list'], []],
+    [
+      'jira comment add',
+      'site',
+      ['jira', 'comment', 'add'],
+      [
+        ['key', 'PROJ-1'],
+        ['body', 'x']
+      ]
+    ],
+    [
+      'reference add',
+      'reference-site',
+      ['reference', 'add'],
+      [
+        ['url', 'PROJ-1'],
+        ['worktree', 'name:api']
+      ]
+    ],
+    ['terminal create', 'command', ['terminal', 'create'], []],
+    ['terminal create', 'shell', ['terminal', 'create'], []],
+    ['terminal split', 'command', ['terminal', 'split'], []],
+    [
+      'computer type-text',
+      'element-index',
+      ['computer', 'type-text'],
+      [
+        ['app', 'x'],
+        ['text', 'hi']
+      ]
+    ]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])

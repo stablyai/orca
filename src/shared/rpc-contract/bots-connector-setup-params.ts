@@ -9,6 +9,7 @@ import {
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
+import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -75,6 +76,20 @@ export const BotDiscordDefaultBot = lazyZodSchema(() =>
     userId: DiscordSnowflake.optional()
   })
 )
+
+export const BotLarkStartQr = lazyZodSchema(() => z.object({ botId: Id, region: LarkRegionSchema }))
+export const BotLarkQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
+export const BotLarkConnectManual = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    region: LarkRegionSchema,
+    appId: z.string().trim().min(1).max(128),
+    appSecret: z.string().trim().min(1).max(256)
+  })
+)
+export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
+export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
+export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):

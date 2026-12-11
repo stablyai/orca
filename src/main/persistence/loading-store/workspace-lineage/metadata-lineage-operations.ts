@@ -21,7 +21,7 @@ import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/sessio
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import {
   type SessionHostPartitionOperations,
@@ -185,8 +185,8 @@ export class MetadataLineageOperations {
         advanceTerminalTopologyRevision: fencedPartitions.has(partition)
       })
     }
-    // Removal may release identity collisions that previously blocked unrelated metadata pruning.
-    invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
+    // Removal may release identity collisions that previously blocked metadata pruning for this repo.
+    invalidateLocalWorktreeMetadataPruneInputsForOwners([worktreeId], 'worktree-metadata-removed')
     scheduleSave(
       scheduling,
       saved.WORKTREE_METADATA_REMOVAL_DOMAINS,

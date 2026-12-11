@@ -289,6 +289,10 @@
       "uiZoom": {
         "zoomOut": "축소",
         "zoomIn": "확대"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR 중심",
+        "minimal": "미니멀"
       }
     },
     "browser": {
@@ -403,6 +407,7 @@
         "enabledToggleLabel": "브라우저 확장 프로그램 켜기/끄기"
       },
       "passwords": {
+        "importFromBrowser": "다른 브라우저에서…",
         "searchKeywords": {
           "passwords": "비밀번호",
           "autofill": "자동 완성",
@@ -624,12 +629,9 @@
         "effort": "추론 수준",
         "agentDefault": "에이전트 기본값",
         "effortDefault": "기본값",
-        "savedModel": "설정의 모델: {{value0}}",
         "chatsOnly": "채팅에만 적용",
         "terminalsOnly": "터미널에만 적용",
-        "extraArgs": "추가 CLI 인수",
-        "launchOptions": "모델 및 권한",
-        "savedLaunchOptions": "저장된 옵션: {{value0}}. 이전 서버는 서버의 권한 설정을 사용합니다."
+        "launchOptions": "모델 및 권한"
       }
     },
     "ssh": {
@@ -876,6 +878,10 @@
     },
     "notifications": {
       "perfNotices": {
+        "orcaChatHistory": {
+          "description": "채팅 기록이 많은 공간을 차지할 때 Orca 채팅을 워크스페이스와 함께 삭제하도록 제안합니다.",
+          "label": "대용량 채팅 기록"
+        },
         "disk": {
           "label": "디스크 공간 부족",
           "description": "디스크가 거의 찼을 때 워크스페이스 정리를 제안합니다."
@@ -885,6 +891,8 @@
           "description": "숨겨진 브라우저 탭이 많이 로드된 채로 남아 있으면 메모리 절약을 제안합니다."
         },
         "search": {
+          "chat": "채팅",
+          "history": "기록",
           "disk": "디스크",
           "warning": "경고",
           "tabs": "탭",
@@ -898,7 +906,7 @@
       "agent": "에이전트",
       "agentModelDescription": "봇 대화와 자동화에 사용됩니다. 모델 및 옵션 변경 사항은 기존 홈 채팅의 다음 메시지부터 적용됩니다.",
       "permissions": "권한",
-      "permissionsDescription": "새 세션의 시작 권한입니다. 그 이상은 세션에서 묻습니다.",
+      "permissionsDescription": "새 채팅과 기존 홈 채팅에 적용됩니다.",
       "active": "활성",
       "memoryFact": "메모리",
       "cancel": "취소",
@@ -2662,7 +2670,12 @@
         "sshPlatformWithheld": "SSH 호스트가 아직 운영체제를 보고하지 않았습니다. 호스트에 연결한 뒤 다시 시도하세요.",
         "runtimePlatformWithheld": "Orca 서버가 아직 운영체제를 보고하지 않았습니다. 서버에 다시 연결한 뒤 다시 시도하세요.",
         "runtimePlatformUpdate": "이 Orca 서버는 운영체제를 보고하지 않습니다. 서버에서 에이전트를 실행하려면 서버를 업데이트하세요.",
-        "hostUnresolvedWithheld": "이 워크스페이스를 소유한 호스트를 아직 확인할 수 없습니다."
+        "hostUnresolvedWithheld": "이 워크스페이스를 소유한 호스트를 아직 확인할 수 없습니다.",
+        "relayedWslHostMachine": "이 WSL 호스트가 실행되는 컴퓨터",
+        "relayedWslHostMachineOffline": "Orca에 연결되어 있지 않습니다({{machine}}). 해당 컴퓨터의 Orca에 다시 연결한 후 다시 시도하세요.",
+        "relayedWslHostNeedsUpdate": "여기서 이 WSL 호스트의 에이전트를 실행하려면 {{machine}}에 있는 이 WSL 호스트 안에서 Orca를 업데이트하세요.",
+        "relayedWslHostStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 이 호스트를 시작한 후 다시 시도하세요.",
+        "relayedWslHostUnreachable": "지금 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 호스트가 중지된 상태라면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "이 파일이 어느 호스트에 속하는지 확인하지 못했습니다. 파일을 다시 열고 다시 시도하세요."
@@ -2713,10 +2726,6 @@
       "workspacePortScan": {
         "serverSshUpdateRequired": "서버의 SSH 호스트 포트를 보려면 서버를 업데이트하세요.",
         "hostMismatch": "서버가 이 워크스페이스가 실행되는 호스트와 다른 호스트를 스캔했습니다."
-      },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK를 찾을 수 없습니다. Android Studio를 설치하고 ANDROID_HOME을 설정하세요.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요."
       },
       "rateLimits": {
         "errors": {
@@ -4694,16 +4703,6 @@
           "f26c4baeda": "닫기",
           "minimize": "최소화"
         },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "검색어와 일치하는 프로젝트가 없습니다.",
-              "bfd8ce21c6": "모든 프로젝트",
-              "a58a0cd100": "프로젝트 검색...",
-              "65a3dae41d": "프로젝트 없음"
-            }
-          }
-        },
         "sheet": {
           "1189e9fe0a": "닫기"
         },
@@ -5135,6 +5134,7 @@
             "8e9d603a09": "탭 고정 해제"
           },
           "QuickLaunchButton": {
+            "hostChecking": "이 호스트를 확인하는 중…",
             "348a04c1ad": "에이전트 설정…",
             "ec2adf093e": "새 터미널에서 {{value0}} 실행",
             "e518f544b1": "감지된 에이전트가 없습니다.",
@@ -7112,7 +7112,13 @@
           "attachWhileSending": "더 많은 이미지를 첨부하기 전에 현재 피드백 전송이 완료될 때까지 기다리세요.",
           "imagesNotDelivered": "피드백이 전송되었으나 이미지 전송을 확인할 수 없습니다.",
           "imagesNotIncluded": "피드백을 보냈습니다. 스크린샷을 업로드하지 못해 포함되지 않았습니다.",
-          "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다."
+          "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다.",
+          "updateFirstTitle": "Orca를 먼저 업데이트할까요?",
+          "updateFirstDescription": "새 버전 {{version}}이(가) 출시되었으며 이미 해결되었을 수 있습니다.",
+          "updateFirstScreenshotsLost": "다시 시작하면 스크린샷은 유지되지 않습니다.",
+          "sendAnyway": "그래도 보내기",
+          "updateFirstStopped": "업데이트를 완료하지 못했습니다.",
+          "updateFirstTextKept": "다음에 피드백을 보낼 때 작성한 내용이 그대로 있습니다."
         },
         "SidebarFilter": {
           "e3b3898218": "프로젝트 추가",
@@ -7257,7 +7263,8 @@
           "optionsActiveFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
           "optionsActiveFilters_other": "워크스페이스 옵션(필터 {{count}}개 활성)",
           "optionsFilterCount_one": "워크스페이스 옵션 (필터 {{count}}개)",
-          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)"
+          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)",
+          "clearProjectFilter": "프로젝트 필터 해제"
         },
         "SshTargetRow": {
           "4677394048": "연결 중…",
@@ -9328,7 +9335,7 @@
           "nestedWorkerDepthDescription": "하위 에이전트를 몇 단계까지 생성할 수 있는지 설정합니다. 1이면 조율 에이전트만 하위 에이전트를 생성할 수 있고, 생성된 하위 에이전트는 자신의 하위 에이전트를 생성할 수 없습니다.",
           "7bc082f4de": "설치 명령 복사",
           "workerAutoReleaseTitle": "완료된 워커 자동 닫기",
-          "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 워커가 완료된 지 2분 후 터미널 또는 채팅을 닫습니다. 다시 작업을 시작하면 완료 시 2분이 다시 시작됩니다.",
+          "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 오케스트레이션 워커가 완료된 지 2분 후 Orca가 터미널 또는 채팅을 닫습니다. 다시 작업을 시작하면 완료 시 2분이 다시 시작됩니다.",
           "workerAutoReleaseKeywordClose": "닫기",
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
@@ -9670,7 +9677,10 @@
           "pairedTwice": "{{value0}}와(과) 같은 서버가 두 번 페어링되었습니다. 프로젝트를 편집하려면 하나를 제거하세요.",
           "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
           "6f303a89a3": "서버 전환",
-          "4ae8a4a381": "서버 제거"
+          "4ae8a4a381": "서버 제거",
+          "removeDefaultServerRowMenuDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요. 호스트의 기존 세션은 그대로 유지됩니다.",
+          "connectedNewProjectsRowMenuHint": "{{value0}}에 연결되었습니다. 기본적으로 이 서버에서 새 프로젝트를 만들려면 이 서버의 ⋯ 메뉴에서 “새 프로젝트를 여기에서 열기”를 선택하세요.",
+          "removeDefaultServerRowMenuBlocked": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요."
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "{{value0}} 복사"
@@ -10423,7 +10433,14 @@
             "54c541fc6e": "Codex 계정",
             "4518496456": "활성 Codex 계정",
             "be3a748ebb": "Claude 계정",
-            "9b6ce52c36": "MiniMax 사용량"
+            "9b6ce52c36": "MiniMax 사용량",
+            "copilot": {
+              "description": "이 컴퓨터에서 Copilot CLI에 로그인한 계정의 AI 크레딧을 가져옵니다.",
+              "kw": {
+                "credits": "AI 크레딧"
+              },
+              "title": "GitHub Copilot 사용량"
+            }
           }
         },
         "advanced": {
@@ -10707,7 +10724,11 @@
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
             "2804a920ad": "gemini",
-            "9660c5b2f1": "상태 표시줄에 Gemini 토큰과 비용 사용량을 표시합니다."
+            "9660c5b2f1": "상태 표시줄에 Gemini 토큰과 비용 사용량을 표시합니다.",
+            "copilot": {
+              "description": "상태 표시줄에 GitHub Copilot CLI의 AI 크레딧을 표시합니다.",
+              "title": "GitHub Copilot 사용량"
+            }
           }
         },
         "auto": {
@@ -12424,7 +12445,9 @@
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",
           "remoteServerRateLimit": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
+          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
+          "remoteServerCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 원격 서버에서 관리합니다. 다른 호스트를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
+          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요."
         },
         "settingOwnership": {
           "clientDefault": "클라이언트 기본값",
@@ -12855,8 +12878,10 @@
           "updaterNotStartedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca가 업데이터를 시작하지 않았습니다. 서버에서 Orca를 다시 시작한 후 다시 확인하거나 서버에서 업데이트하세요.",
           "headlessServeHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 업데이트 감독 프로세스 없이 orca serve를 실행하므로 새 버전으로 스스로 다시 시작할 수 없습니다. 서버에서 Orca를 업데이트한 다음 서비스를 다시 시작하세요.",
           "systemPackageHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca는 시스템 패키지나 다른 설치 프로그램으로 설치되어 그 방법으로 업데이트해야 합니다. 설치한 방법대로 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
+          "disabledByHostPolicyHelp": "원격 업데이트가 꺼져 있습니다. 이 서버의 관리자가 Orca 업데이트를 비활성화했습니다.",
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
-          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요."
+          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
+          "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Orca 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Orca 업데이트”를 선택하세요."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 어디에서든 http(s) 링크를 내장 브라우저에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 항상 시스템 브라우저를 사용합니다.",
@@ -13332,7 +13357,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "매시간",
           "adhocLabel": "브랜치 버전",
-          "devChannelPlatforms": "macOS 및 Windows"
+          "devChannelPlatforms": "macOS, Windows 및 Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "시스템 기본값",
@@ -13522,7 +13547,8 @@
           "signedOut": "이 컴퓨터에서 GitHub Copilot CLI 로그인 정보를 찾을 수 없습니다",
           "source": {
             "cliCache": "Copilot CLI 캐시"
-          }
+          },
+          "settingsLink": "Copilot 설정"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
@@ -13715,7 +13741,8 @@
             "snapshotSpace": "완료되지 않음: 이 호스트에 Orca가 업데이트 전에 만드는 사본을 저장할 공간이 없습니다. 호스트의 공간을 확보한 뒤 다시 시도하세요.",
             "policyRefused": "완료되지 않음: Orca가 이 호스트에서 이 빌드를 활성화하지 않습니다. 호스트를 확인하고 다시 업데이트하거나, 더 최신 버전의 Orca가 마지막으로 실행했다면 먼저 Orca를 업데이트하세요.",
             "hostNewer": "완료되지 않음: 이 호스트의 서버를 마지막으로 실행한 것은 더 최신 버전의 Orca입니다. Orca를 업데이트한 뒤 다시 시도하세요.",
-            "preflightFailed": "완료되지 않음: 새 Orca 서버가 이 호스트에서 시작 검사를 통과하지 못해 Orca가 호스트를 그대로 두었습니다."
+            "preflightFailed": "완료되지 않음: 새 Orca 서버가 이 호스트에서 시작 검사를 통과하지 못해 Orca가 호스트를 그대로 두었습니다.",
+            "defaultServerRowMenu": "완료되지 않음: 이 서버는 새 프로젝트의 기본 호스트입니다. 중지하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요."
           },
           "reassurance": "각 호스트에서 실행되며 사용자 본인의 SSH 연결로 접속합니다. 코드와 파일은 지금 있는 곳에 그대로 있습니다. 호스트로 옮겨지는 것은 Orca의 프로젝트, 탭, 터미널 목록뿐입니다."
         },
@@ -14016,7 +14043,15 @@
           "setUp": "설정",
           "overYourSsh": "내 SSH 연결을 통해",
           "newerThanApp": "이 앱보다 최신 (v{{version}})",
-          "installViaSsh": "SSH로 설치"
+          "installViaSsh": "SSH로 설치",
+          "defaultHostFallback": "새 프로젝트 위치: {{name}}",
+          "useThisComputer": "이 컴퓨터 사용",
+          "notShared": "공유되지 않음",
+          "add": "추가",
+          "noServers": "서버 없음",
+          "makeLocalDefault": "새 프로젝트를 이 컴퓨터에서 열기",
+          "updateArrow": "→ {{version}}",
+          "sharedLinks_other": "공유 중 · 링크 {{count}}개"
         },
         "networkAddress": {
           "tailscale": "Tailscale · {{address}}",
@@ -16457,6 +16492,11 @@
                 }
               }
             }
+          },
+          "manageSettings": {
+            "discardForHostsDescription": "호스트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경사항이 버려집니다.",
+            "discardForProjectsDescription": "프로젝트 설정을 열면 이 양식이 닫히고 저장되지 않은 변경사항이 버려집니다.",
+            "discardTitle": "저장되지 않은 변경사항을 버리시겠습니까?"
           }
         }
       },
@@ -17320,7 +17360,9 @@
           "593f2193f6": "이 초안은 안전한 표시 한도를 초과했지만 계속 저장할 수 있습니다."
         },
         "DiffSectionHeader": {
-          "8915726e93": "경로 복사"
+          "8915726e93": "경로 복사",
+          "collapseSection": "{{name}} 접기",
+          "expandSection": "{{name}} 펼치기"
         },
         "EditorContent": {
           "56dba34e1a": "(소스 모드에서 편집)",
@@ -20330,7 +20372,8 @@
         "requestedVersionUnavailable": "서버 업데이터가 요청한 Orca 버전을 제공하지 않았습니다.",
         "updateUnavailable": "서버가 사용 가능한 업데이트를 보고하지 않았습니다.",
         "downloadIncomplete": "서버 업데이트 다운로드가 완료되지 않았습니다.",
-        "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다."
+        "reconnectTimeout": "서버가 업데이트된 버전으로 다시 연결되지 않았습니다.",
+        "serverPolicyBlocked": "이 서버의 관리자가 설정한 정책에서 이 업데이트를 허용하지 않습니다."
       },
       "webRuntimeSession": {
         "remoteHostDisconnected": "워크스페이스가 원격 Orca 호스트에 연결되어 있지 않습니다.",
@@ -21063,7 +21106,8 @@
         "runBrowser_one": "브라우저 {{count}}번 사용함",
         "runPlan_one": "계획 {{count}}번 업데이트함",
         "runLiveBrowser_one": "브라우저 {{count}}번 사용하는 중",
-        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중"
+        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중",
+        "openCurrentFile": "{{action}} (현재 버전)"
       },
       "status": {
         "responding": "에이전트가 응답 중입니다.",
@@ -21246,7 +21290,9 @@
         "changedFiles_other": "변경된 파일 {{count}}개",
         "showMoreFiles": "{{count}}개 더 보기",
         "hide": "숨기기",
-        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다"
+        "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다",
+        "deleted": "삭제됨",
+        "showDiff": "차이점 보기: {{path}}"
       },
       "receipt": {
         "unavailable": "선택한 답변을 사용할 수 없습니다.",
@@ -21521,7 +21567,8 @@
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
         "unverifiable": "{{value0}}을(를) 확인하지 못했습니다: {{value1}}",
         "unresolved": "이 워크스페이스에서 {{value0}}을(를) 찾을 수 없습니다",
-        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다"
+        "folderUnavailable": "이 컴퓨터에서 {{value0}} 폴더를 열 수 없습니다",
+        "orcaBrowserFailed": "Orca 브라우저에서 {{value0}}을(를) 열지 못했습니다"
       },
       "contextUsage": {
         "label": "컨텍스트 {{used}}/{{window}} 토큰, {{percent}}% 사용",
@@ -21792,15 +21839,6 @@
         "renameSessionTerminal": "터미널에서 세션 이름 변경",
         "timelineTerminal": "터미널에서 세션 타임라인 보기",
         "exportTerminal": "터미널에서 세션 내보내기"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI의 최신 프런티어 모델",
-        "grok_4_6": "xAI의 이전 프런티어 모델",
-        "grok_4_5": "xAI의 초기 프런티어 모델",
-        "fable": "가장 어렵고 오래 걸리는 작업에 가장 적합",
-        "opus": "일상적인 복잡한 작업에 가장 적합",
-        "sonnet": "일상 작업에 효율적",
-        "haiku": "빠른 답변에 가장 빠름"
       },
       "transcript": {
         "imageFallback": "이미지"
@@ -22101,7 +22139,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "reviewChanges_one": "변경 {{count}}개 검토",
-        "reviewChanges_other": "변경 {{count}}개 검토"
+        "reviewChanges_other": "변경 {{count}}개 검토",
+        "turnedOff_one": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
+        "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}"
       },
       "tookOver": "{{workspace}} 인수함",
       "memoryUpdated": {
@@ -22389,7 +22429,7 @@
         "unavailableState": "상태를 확인할 수 없음",
         "needsYou": "사용자 대기 중",
         "worker": "워커",
-        "agent": "에이전트",
+        "agent": "하위 에이전트",
         "command": "명령",
         "workflow": "워크플로",
         "monitor": "모니터",
@@ -22642,6 +22682,9 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "다음 메시지에서 전환됩니다: {{agent}}"
+      },
+      "attachment": {
+        "preview": "첨부 파일 미리보기"
       }
     },
     "tab": {
@@ -22681,6 +22724,10 @@
     "workspace": {
       "cleanup": {
         "browse": {
+          "gitNotCheckedOffline": "확인 안 됨(호스트 오프라인)",
+          "sortedByOldestActivity": "오래된 활동순",
+          "sortedByRecentActivity": "최근 활동순",
+          "sortedBy": "정렬 기준: {{field}}",
           "gitStatusCheckFailed": "Git 상태 확인 실패",
           "gitStatusUnverified": "Git 상태를 확인할 수 없음",
           "deleteAnyway": "그래도 삭제",
@@ -22922,12 +22969,21 @@
           "showMore": "{{count}}개 더 보기"
         },
         "review": {
+          "scannedJustNow": "방금 스캔함",
+          "scannedSecondsAgo": "{{count}}초 전에 스캔함",
+          "scannedMinutesAgo": "{{count}}분 전에 스캔함",
+          "scannedHoursAgo": "{{count}}시간 전에 스캔함",
+          "scannedWithSelections": "{{freshness}} · 선택 유지됨",
           "title": "워크스페이스 검토",
           "refresh": "새로고침",
           "checking": "변경 사항 확인 중",
           "updatesAvailable": "업데이트가 있습니다. 새로고침"
         },
         "row": {
+          "lastActiveLabel": "마지막 활동",
+          "activityUnknownShort": "알 수 없음",
+          "lastActiveUnknownUnreachable": "알 수 없음 · 원격 호스트 {{host}}에 연결할 수 없음",
+          "lastActiveUnknownGitError": "알 수 없음 · Git 상태를 확인할 수 없음",
           "reviewLabel": "리뷰",
           "statusLabel": "상태",
           "signalsLabel": "신호",
@@ -22948,6 +23004,8 @@
           "selected": "{{count}}개 선택됨"
         },
         "footer": {
+          "clearSelection": "선택 해제",
+          "selectedWithSize": "{{count}}개 선택됨 · {{size}}",
           "delete_one": "워크스페이스 {{count}}개 삭제",
           "delete_other": "워크스페이스 {{count}}개 삭제",
           "selected": "{{count}}개 선택됨",
@@ -23407,6 +23465,18 @@
         "availableEnvVars": "사용 가능한 환경 변수"
       },
       "RepositoryHooksSection": {
+        "approveOrcaYaml": "승인",
+        "approveOrcaYamlAria": "orca.yaml 스크립트 승인",
+        "keywordApproval": "승인",
+        "keywordApprove": "허용",
+        "keywordRevoke": "철회",
+        "keywordTrust": "신뢰",
+        "orcaYamlApprovalDescription": "저장소의 공유 스크립트가 확인 메시지 없이 실행될 수 있도록 승인합니다.",
+        "orcaYamlApprovalTitle": "orca.yaml 스크립트",
+        "orcaYamlApproved": "승인됨",
+        "orcaYamlNeedsApproval": "승인 필요",
+        "revokeOrcaYamlApproval": "승인 철회",
+        "revokeOrcaYamlApprovalAria": "orca.yaml 스크립트 승인 철회",
         "folderRunPolicyDescription": "새 워크스페이스를 만들 때의 기본 동작입니다.",
         "folderTitle": "워크스페이스 훅",
         "folderDescription": "워크스페이스를 만들거나 제거할 때 이 폴더에서 실행되는 스크립트입니다. 모든 워크스페이스가 폴더를 공유합니다. 로컬 스크립트는 이 컴퓨터에 저장되고, `orca.yaml` 스크립트는 팀과 공유됩니다.",
@@ -23416,12 +23486,28 @@
         "folderArchiveFieldDescription": "워크스페이스를 제거하기 전에 실행됩니다."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "폴더 워크스페이스",
+          "wholeFolderKept": "폴더 전체 유지",
+          "deleteTogether": "폴더 내 워크스페이스는 함께 삭제됨"
+        },
         "title": "워크스페이스 정리",
         "description": "다 쓴 워크스페이스를 제거합니다. 제거하기 전에 Orca가 저장하지 않은 작업이 있는지 다시 확인합니다.",
         "unsupportedHost": "이 호스트의 Orca 버전은 자동 정리를 지원하지 않습니다. 이 설정을 쓰려면 해당 호스트의 Orca를 업데이트하세요.",
         "previewFailed": "이 변경에 해당하는 워크스페이스를 확인할 수 없습니다.",
         "pinFailed": "{{name}}을(를) 유지할 수 없습니다.",
         "rules": {
+          "previewRuleAria": "‘{{rule}}’ 규칙 미리 보기",
+          "workspaceCountWithSize_other": "워크스페이스 {{count}}개 · {{size}}",
+          "workspaceCount_other": "워크스페이스 {{count}}개",
+          "matchingNowWithSize": "현재 일치: {{count}}개 · {{size}}",
+          "matchingNow": "현재 일치: {{count}}개",
+          "workspaceCountWithSizeHide_other": "워크스페이스 {{count}}개 · {{size}} · 숨기기",
+          "workspaceCountHide_other": "워크스페이스 {{count}}개 · 숨기기",
+          "previewMatches": "일치 항목 미리 보기",
+          "previewEmpty": "현재 이 규칙에 해당하는 워크스페이스가 없습니다.",
+          "dryRunNote": "미리 보기입니다. 이 규칙을 켜야 이 규칙에 따른 삭제가 이루어집니다.",
+          "nextRunNote": "다음 정리 때 제거됩니다.",
           "branchNote": "병합된 브랜치는 워크스페이스와 함께 삭제됩니다. 병합되지 않은 브랜치는 유지됩니다.",
           "recommended": "권장",
           "inactiveDescription": "{{count}}일 동안 활동이 없습니다.",
@@ -23591,6 +23677,9 @@
           "turnOff": "보호 끄기"
         },
         "pinAndKeep": {
+          "keptWithFolder": "폴더와 함께 유지",
+          "pinned": "고정됨",
+          "short": "고정하고 유지",
           "description": "확인하면 선택한 워크스페이스가 고정됩니다. 고정한 워크스페이스는 고정을 해제할 때까지 자동 정리에서 제외됩니다.",
           "named": "{{name}} 고정하고 유지"
         },
@@ -23615,6 +23704,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "{{name}}의 정리 규칙",
+          "paused": "{{name}}의 자동 정리가 일시 중지되었습니다.",
+          "followingGlobal": "전역 규칙 적용 중: {{rules}}.",
           "title": "워크스페이스 정리",
           "description": "{{name}}에만 적용되는 규칙입니다. 전역 설정 사용은 설정 / 워크스페이스 정리를 따릅니다.",
           "useGlobal": "전역 설정 사용",
@@ -23652,6 +23744,8 @@
       },
       "agents": {
         "deleteHistoryWithWorkspace": {
+          "orcaChatHistoryBadge": "채팅 기록: {{size}}",
+          "orcaChatHistoryTooltip": "Orca가 {{host}}에서 채팅 기록을 저장하는 데 쓰는 공간입니다. 아직 있는 워크스페이스의 채팅도 포함됩니다.",
           "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
           "recommended": "권장",
           "unsupported": "{{host}}에서 이 설정을 사용하려면 해당 호스트의 Orca를 업데이트하세요.",
@@ -23699,6 +23793,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "이 호스트의 설정을 불러오지 못했습니다.",
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다."
       },
@@ -23893,13 +23988,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "오케스트레이션 워커",
         "keepOpen": "열어 두기",
         "badge": "워커",
         "bannerRunning": "완료 {{minutes}}분 후 닫힘",
         "bannerFinished": "완료 · {{countdown}} 후 닫힘",
+        "bannerFinishedShort": "{{countdown}} 후 닫힘",
         "bannerFinishedStatus": "워커 완료 · 곧 닫힘",
         "boundRunning": "{{worker}}와(과) 함께 닫힘",
         "boundFinished": "{{worker}} 완료 · {{countdown}} 후 닫힘",
+        "boundFinishedShort": "{{worker}} · {{countdown}} 후 닫힘",
         "boundFallbackName": "해당 워커"
       }
     },
@@ -24191,7 +24289,8 @@
       "empty": "{{profile}}에 지울 Google 쿠키가 없습니다.",
       "remaining": "{{profile}}에서 일부 Google 쿠키를 제거하지 못했습니다. 다시 시도하세요.",
       "unverified": "{{profile}}의 Google 쿠키를 확인할 수 없습니다. 다시 시도하세요.",
-      "fe3f6e1721": "Google 쿠키"
+      "fe3f6e1721": "Google 쿠키",
+      "explanationUpdated": "Orca는 Google 세션 쿠키를 가져오고 기기에 연결된 무결성 확인용 쿠키는 건너뜁니다. Google에서 잘못된 계정이 계속 표시되거나 로그아웃이 반복되면 현재 프로필의 Google 쿠키를 지운 후 다시 로그인하세요. 다른 사이트는 로그인 상태로 유지됩니다."
     },
     "loadFailure": {
       "connectionNotSecure": "연결이 안전하지 않습니다",
@@ -24350,7 +24449,8 @@
       "checks": {
         "failing": "체크 실패",
         "passing": "체크 통과",
-        "pending": "체크 대기 중"
+        "pending": "체크 대기 중",
+        "canceled": "체크 취소됨"
       },
       "runningElsewhere": "다른 워크스페이스에서 {{count}}개 실행 중"
     },
@@ -24377,7 +24477,8 @@
       "search": "기록 검색",
       "title": "기록",
       "today": "오늘",
-      "yesterday": "어제"
+      "yesterday": "어제",
+      "showMore": "더 보기 ({{count}}개 남음)"
     },
     "extensions": {
       "menu": "확장 프로그램",
@@ -24587,6 +24688,49 @@
       }
     },
     "import": {
+      "unavailableInWeb": "웹 클라이언트에서는 브라우저 데이터를 가져올 수 없습니다.",
+      "menuItem": "브라우저 데이터 가져오기…",
+      "fileImported": "파일에서 쿠키 {{count}}개를 가져왔습니다.",
+      "category": {
+        "passwords": "저장된 비밀번호",
+        "cookies": "쿠키",
+        "history": "인터넷 사용 기록",
+        "extensions": "확장 프로그램"
+      },
+      "completeTitle": "가져오기 완료",
+      "retry": "다시 시도",
+      "done": "완료",
+      "title": "브라우저에서 가져오기",
+      "subtitle": "내장 브라우저로 가져올 데이터를 선택하세요",
+      "fromLabel": "가져오기 원본",
+      "noBrowsers": "이 기기에서 지원되는 브라우저를 찾지 못했습니다.",
+      "detectingBrowsers": "설치된 브라우저 검색 중…",
+      "chromiumOnly": "Chromium 기반 브라우저만 지원",
+      "fromFile": "쿠키 파일…",
+      "cancel": "취소",
+      "importing": "가져오는 중…",
+      "submit": "가져오기",
+      "result": {
+        "passwordsCount": "비밀번호 {{count}}개 추가됨",
+        "cookiesCount": "쿠키 {{count}}개 가져옴",
+        "historyCount": "페이지 {{count}}개 가져옴",
+        "extensionsCount": "{{count}}개 설치됨",
+        "extensionsAlready": "{{count}}개는 이미 설치됨"
+      },
+      "cookieWarning": {
+        "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
+        "partitionSkipped": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
+        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
+      },
+      "actionShort": "가져오기",
+      "completeSubtitle": "{{browser}} 가져오기 요약",
+      "completeSubtitleGeneric": "아래에서 가져오기 결과를 확인하세요",
+      "localProfilesOnly": "로컬 프로필 전용",
+      "status": {
+        "success": "가져옴",
+        "warning": "가져옴 (경고 있음)",
+        "error": "실패"
+      },
       "cookiesHost": "{{host}}(으)로 가져옴"
     }
   },
@@ -24656,10 +24800,38 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
+      "classicTitle": "미니멀 카드 사용해 보기",
+      "v1Title": "미니멀 카드 소개",
+      "minimalTitle": "카드에 표시할 항목 선택",
       "dismiss": "나중에",
+      "classicBody": "사이드바에서 미리 보고, 클래식과 비교하거나 카드에 표시할 항목을 고를 수 있습니다.",
+      "v1Body": "PR 중심 카드보다 단순한 스타일입니다. 사이드바에서 미리 보고 스타일이나 표시 항목을 고를 수 있습니다.",
+      "minimalBodyGit": "워크스페이스 카드에 표시할 에이전트 상태, PR, 브랜치 이름 등의 항목을 고를 수 있습니다.",
+      "minimalBodyFolder": "워크스페이스 카드에 표시할 에이전트 상태, 폴더 경로, 포트, 메모 등의 항목을 고를 수 있습니다.",
+      "minimalBodyMixed": "워크스페이스 카드에 표시할 에이전트 상태, PR, 경로 등의 항목을 고를 수 있습니다.",
+      "showOnCards": "카드 표시 항목",
+      "elements": {
+        "agents": "에이전트 상태",
+        "pr": "PR / MR",
+        "branch": "브랜치",
+        "folderPath": "폴더 경로",
+        "branchOrPath": "브랜치 / 경로",
+        "issues": "이슈",
+        "ports": "포트",
+        "notes": "메모"
+      },
       "switchLabel": "카드 스타일",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
+      "keepMinimal": "미니멀 유지",
+      "keepClassic": "클래식 유지",
+      "keepPrFocused": "PR 중심 유지",
+      "gotIt": "확인",
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 미니멀 카드를 사용해 볼 수 있습니다.",
+      "minimalLaterToast": "워크스페이스 옵션 › 카드 표시에서 언제든지 표시 항목을 바꿀 수 있습니다.",
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
+      "keptTitleMinimal": "미니멀 카드가 적용되었습니다",
+      "keptTitleDisplay": "언제든지 카드 표시 항목 변경 가능",
+      "keptBodyWithStyle": "여기에서 언제든지 카드 스타일이나 카드 표시 항목을 바꿀 수 있습니다.",
+      "keptBodyDisplayOnly": "이 메뉴의 카드 표시에서 표시 항목을 고를 수 있습니다."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",
@@ -25125,6 +25297,40 @@
     }
   },
   "sourceControl": {
+    "multiRepo": {
+      "heading": "워크스페이스 저장소 ({{count}}개)",
+      "updateHost": "이 작업 폴더의 모든 저장소를 보려면 {{host}} 및 해당 호스트에 연결할 때 거치는 컴퓨터의 Orca를 업데이트해야 합니다.",
+      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로 고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
+      "otherReposUnreadable": "이 작업 폴더의 다른 저장소를 읽지 못했습니다: {{reason}}",
+      "clean": "작업 트리에 변경 사항 없음",
+      "emptyDiff": "표시할 텍스트 변경 사항 없음",
+      "includeRepo": "일괄 작업에 {{name}} 포함",
+      "excluded": "제외됨",
+      "pushPr": "푸시 및 PR",
+      "loadingDiff": "변경 사항을 불러오는 중…",
+      "allRepos": "모든 저장소",
+      "refresh": "저장소 새로 고침",
+      "prSummaryTooltip": "저장소 전체의 PR",
+      "prCountSummary": "PR {{open}}/{{total}}",
+      "prPopoverTitle": "풀 리퀘스트",
+      "refreshPrs": "PR 새로 고침",
+      "createPrShort": "PR 만들기",
+      "noPr": "PR 없음",
+      "prRefreshFailed": "PR 상태를 새로 고치지 못했습니다.",
+      "committed": "{{name}}에 커밋했습니다({{hash}}).",
+      "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
+      "batchCommitted": "커밋 완료 ({{summary}})",
+      "batchPushed": "푸시 완료 ({{repos}})",
+      "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
+      "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
+      "commitStaged": "스테이징된 변경 커밋",
+      "stageAllAndCommit": "모두 스테이징 후 커밋",
+      "commitPlaceholder": "커밋 메시지…",
+      "batchCommitPlaceholder": "선택한 저장소 {{count}}개의 커밋 메시지…",
+      "batchPushPr": "푸시 및 PR ({{count}})",
+      "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
+      "includeAll": "모두 포함"
+    },
     "sectionAgentStarted": "{{value0}}에서 시작했습니다",
     "actionSaveFailed": "이 작업을 저장하지 못했습니다. 설정에서 다시 저장해 보세요.",
     "unlinkedPr": {
@@ -25956,6 +26162,9 @@
     "failed": "파일을 열지 못했습니다."
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Windows에서 기록을 공유하는 경우 Orca가 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 선택한 계정으로 새 Codex 패널을 여세요."
+    },
     "recentImages": {
       "pasted": "붙여넣은 이미지",
       "open": "미리보기 열기",
@@ -26186,9 +26395,7 @@
     "delete": {
       "detachingChildren": "하위 항목 분리 중...",
       "nestedChildrenCannotBeKept": "이 워크스페이스 안에 있는 하위 워크스페이스 폴더는 밖으로 옮겨야 유지할 수 있습니다.",
-      "childrenChanged": "하위 워크스페이스가 변경되었습니다. 워크스페이스 목록을 검토한 뒤 다시 시도하세요.",
       "childrenChangedClearPreserve": "하위 워크스페이스가 변경되었습니다. 삭제를 검토하려면 이 옵션을 해제하세요.",
-      "detachFailed": "모든 하위 워크스페이스를 분리할 수 없습니다. 상위 워크스페이스는 삭제되지 않았습니다. {{error}}",
       "loss": {
         "changes_one": "커밋되지 않은 변경 사항 {{count}}개",
         "changes_other": "커밋되지 않은 변경 사항 {{count}}개",
@@ -26242,6 +26449,30 @@
       "reason": {
         "submodulesNoForce": "이 작업 공간에는 서브모듈이 있습니다."
       }
+    },
+    "archiveTrust": {
+      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
+      "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
+      "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
+      "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도할 수 있습니다."
+    },
+    "archiveWarning": {
+      "failedExited": "삭제 전에 아카이브 스크립트 실행이 실패했습니다(종료 코드 {{exitCode}}).",
+      "failedHowToRun": "워크트리 삭제는 계속 진행되었습니다. 저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "failedToStart": "삭제 전에 아카이브 스크립트를 시작하지 못했거나 실행을 완료하지 못했습니다.",
+      "manualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "checkoutMissing": "워크트리 체크아웃이 이미 없어 아카이브 스크립트가 실행되지 않았습니다.",
+      "checkoutMissingHowToRun": "정리가 더 필요하다면 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "hostUnsupported": "워크스페이스 호스트에 업데이트가 필요해 아카이브 스크립트를 실행하지 않았습니다.",
+      "hostUnsupportedHowToRun": "워크스페이스 호스트의 Orca를 업데이트하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "unapproved": "orca.yaml 승인이 없어 아카이브 스크립트를 실행하지 않았습니다.",
+      "reviewHowToRun": "프로젝트 설정 › 훅에서 검토하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "orManualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행할 수도 있습니다.",
+      "trustCheckFailed": "삭제 전에 orca.yaml의 신뢰 여부를 확인하지 못해 아카이브 스크립트가 실행되지 않았습니다.",
+      "undecided": "삭제 전에 훅 승인 절차가 끝나지 않아 아카이브 스크립트가 실행되지 않았습니다.",
+      "notAttempted": "워크트리를 삭제하는 동안 아카이브 스크립트 실행을 시도하지 않았습니다.",
+      "openSettings": "프로젝트 설정",
+      "reviewAndApprove": "검토 및 승인"
     }
   },
   "mediaPreview": {
@@ -26343,7 +26574,25 @@
     "moreActions": "추가 강제 삭제 옵션",
     "alwaysForceDeleteBranchesDescription": "향후 워크스페이스 삭제 후 보존되는 브랜치에 적용됩니다.",
     "moreBranchActions": "브랜치 삭제 옵션 더 보기",
-    "alwaysForceDeleteBranches": "보존된 브랜치 항상 삭제"
+    "alwaysForceDeleteBranches": "보존된 브랜치 항상 삭제",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "브랜치 {{count}}개를 삭제하지 못했습니다",
+      "moreCount_other": "외 {{count}}개",
+      "notPending": "더 이상 삭제 대기 중이 아닙니다.",
+      "checkedOut": "다른 워크트리에서 체크아웃되어 있습니다.",
+      "moved": "워크스페이스가 삭제된 뒤 변경되었습니다.",
+      "hostAmbiguous": "여러 호스트와 일치합니다.",
+      "projectUnavailable": "프로젝트를 찾을 수 없습니다.",
+      "runtimeUnavailable": "호스트를 사용할 수 없습니다.",
+      "folderWorkspace": "폴더 워크스페이스에는 Git 브랜치가 없습니다.",
+      "missingCommit": "비교할 저장된 커밋이 없습니다.",
+      "invalidName": "유효하지 않은 브랜치 이름입니다.",
+      "singleTitle": "‘{{branch}}’ 브랜치를 삭제하지 못했습니다",
+      "hostMultiplePending": "여러 호스트에서 삭제 대기 중입니다.",
+      "unknown": "예기치 않은 오류입니다.",
+      "details": "세부 정보",
+      "retry": "다시 시도"
+    }
   },
   "workspace": {
     "branchChoice": {
@@ -26644,7 +26893,7 @@
       "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
       "daemonProtocolDowngrade": "이 버전은 현재 Orca보다 오래된 터미널 서비스를 사용할 수 있어, 여기에 설치하면 열려 있는 터미널과 채팅이 끊어질 수 있습니다. 그래도 사용하려면 터미널과 채팅을 닫고 Orca를 종료한 다음 릴리스 페이지에서 수동으로 설치하세요.",
       "profileStateRollbackRequired": "이 버전은 SQLite 프로필 저장소가 도입되기 전의 버전입니다. 수동으로 설치하기 전에 Orca를 종료하고 현재 CLI에서 각 프로필에 대해 “{{command}}” 명령을 실행하세요.",
-      "channelUnsupportedPlatform": "‘{{channel}}’ 채널의 버전은 macOS 및 Windows용으로만 제공됩니다.",
+      "channelUnsupportedPlatform": "‘{{channel}}’ 채널의 버전은 macOS, Windows 및 Linux용으로만 제공됩니다.",
       "unsignedDevChannel": "‘{{channel}}’ 채널의 버전은 서명되지 않았습니다. 현재 서명된 버전은 Orca 게시자가 서명한 업데이트만 설치할 수 있습니다. 릴리스 페이지에서 설치 프로그램을 다운로드해 한 번 실행하세요. 이후에는 안정판 채널로 돌아가는 경우를 포함해 정상적으로 업데이트할 수 있습니다.",
       "linuxPackageMissing": "다운로드한 패키지가 업데이트 캐시에 더 이상 없습니다. 업데이트를 다시 다운로드하거나 공식 릴리스 페이지에서 받으세요.",
       "linuxPackageNotRegular": "다운로드한 패키지가 업데이트 캐시에서 더 이상 유효한 파일이 아닙니다. 업데이트를 다시 다운로드하거나 공식 릴리스 페이지에서 받으세요.",
@@ -27117,7 +27366,7 @@
       "repair": "먼저 이 프로젝트의 WSL 런타임을 고치세요. 배포판이 없거나 WSL을 사용할 수 없습니다.",
       "notWindowsDrive": "이 프로젝트의 폴더 중 하나가 Windows 드라이브에 있지 않습니다.",
       "gitMissing": "Git for Windows가 설치되어 있지 않습니다. git-scm.com에서 설치한 뒤 다시 시도하세요.",
-      "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. 제거하거나 이 프로젝트를 WSL Git으로 유지하세요.",
+      "wslWorktrees": "WSL Git이 다음 워크스페이스를 만들었으며 Git for Windows는 읽을 수 없습니다: {{paths}}. ‘Repair’를 선택하면 워크스페이스가 Windows 경로를 가리키도록 바뀝니다. 이후에는 Git for Windows로 만든 워크스페이스와 마찬가지로 WSL 터미널에서 git으로 사용할 수 없습니다. 또는 해당 워크스페이스를 제거하거나 이 프로젝트에서 WSL Git을 계속 사용하세요.",
       "worktreeFolder": "이 프로젝트의 새 워크스페이스가 WSL 안에 생성되도록 설정되어 있습니다. 먼저 이 프로젝트의 설정에서 Windows 드라이브의 폴더를 선택하세요."
     }
   },
@@ -27247,6 +27496,19 @@
     },
     "messageTime": {
       "yesterday": "어제 {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "유니코드 태그",
+        "zeroWidth": "너비가 0인 문자",
+        "direction": "텍스트 방향 제어 문자",
+        "variationSelector": "불필요한 변형 선택자",
+        "control": "제어 문자",
+        "other": "기타 보이지 않는 문자"
+      },
+      "removedOne": "보이지 않는 문자 1개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "removedMany": "보이지 않는 문자 {{count}}개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "listSeparator": ", "
     }
   },
   "runtime": {
@@ -27508,6 +27770,24 @@
       "skipOne": "{{name}} 건너뛰기",
       "skipMany": "프로젝트 {{n}}개 건너뛰기"
     },
+    "repair": {
+      "action": "복구",
+      "running": "복구 중…",
+      "startFirst": "WSL 호스트를 시작한 후 ‘복구’를 다시 선택하세요.",
+      "confirm": "복구하면 이동 전에 이 워크트리들의 링크가 Linux 경로를 가리키도록 바뀝니다. 프로젝트를 {{distro}} 호스트로 옮기기 전까지 Git for Windows과 이 컴퓨터의 Orca에서는 이 워크트리를 사용할 수 없습니다. 나중에 Git for Windows이 해당 기록을 정리하면서 삭제할 수 있습니다. 지금 삭제되는 것은 없습니다.",
+      "confirmAction": "이동을 위해 복구",
+      "gitTooOld": "{{distro}}의 Git을 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
+      "windowsGitTooOld": "Git for Windows을 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
+      "blockedTitle": "복구로 변경된 항목 없음",
+      "blockedMissing": "{{path}} (폴더가 없어짐)",
+      "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)",
+      "blockedOutOfReach": "{{path}} (이 Git에서 접근할 수 없는 경로)",
+      "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
+      "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows을 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "done": "워크트리 링크를 복구했습니다.",
+      "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
+    },
     "title": "프로젝트를 {{distro}} 호스트로 이동",
     "loading": "{{distro}}의 프로젝트를 확인하는 중…",
     "runningTitle": "{{distro}} 호스트로 이동하는 중",
@@ -27634,10 +27914,10 @@
       "mixedLocations": "일부 폴더가 이 배포판 밖에 있어 이 컴퓨터에 남습니다.",
       "notLocal": "이미 다른 호스트에서 실행 중입니다.",
       "other": "이동할 수 없습니다.",
-      "windowsGitWorktrees": "Git for Windows가 삭제된 항목을 포함해 일부 워크트리를 기록했으며, WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. 해당 워크트리를 제거하거나 WSL에서 git worktree repair를 실행한 뒤 이동하세요.",
-      "windowsGitDir": "Git 폴더가 Windows 경로로 연결되어 있습니다 (Git for Windows가 설정한 워크트리 또는 별도의 Git 폴더). WSL 호스트의 Git은 이 경로를 따라갈 수 없습니다.",
+      "windowsGitWorktrees": "Git for Windows가 이 프로젝트의 일부 워크트리를 등록했으며 WSL 호스트의 Git은 이 기록을 사용할 수 없습니다. ‘Repair’를 선택하면 워크트리가 Linux 경로를 가리키도록 바뀝니다. 복구할 수 없는 워크트리의 이름이 표시됩니다.",
+      "windowsGitDir": "Git 폴더가 Windows 경로로 연결되어 있어 WSL 호스트의 Git이 이 경로를 따라갈 수 없습니다. Git for Windows가 설정한 워크트리 또는 별도의 Git 폴더에 대한 링크입니다. 워크트리라면 WSL에서 원래 프로젝트로 이동한 뒤 해당 워크트리 폴더를 인수로 지정해 git worktree repair를 실행하세요. 별도의 Git 폴더라면 .git 파일 안의 경로를 Linux 경로로 바꾸세요. 그런 다음 다시 확인하세요.",
       "gitUnreadable": "Orca가 제때 Git 정보를 읽어 확인할 수 없어 이 컴퓨터에 그대로 둡니다. 잠시 후 다시 확인하세요.",
-      "mappedDriveUnverifiable": "Orca가 지금 드라이브 문자가 가리키는 위치를 확인할 수 없습니다. 드라이브가 연결되어 있는지 확인한 뒤 다시 확인하세요."
+      "mappedDriveUnverifiable": "Orca가 드라이브 문자가 가리키는 위치를 확인하지 못했습니다. Windows가 드라이브를 다시 연결하도록 File Explorer에서 드라이브를 연 다음 ‘다시 확인’을 선택하세요."
     },
     "reloadToast": {
       "title": "이동을 완료하려면 다시 로드하세요"
@@ -27686,7 +27966,7 @@
       "titleOne": "프로젝트 1개를 {{distro}} 호스트로 이동",
       "titleMany": "프로젝트 {{n}}개를 {{distro}} 호스트로 이동",
       "why": "Git과 터미널이 더 빠르고 안정적으로 작동합니다.",
-      "waits": "진행 중인 작업이 있는 프로젝트는 작업이 끝날 때까지 이동할 수 없습니다. Orca가 대신 중지하지 않습니다.",
+      "waits": "실행 중인 작업이 있는 프로젝트는 해당 작업이 끝날 때까지 이동할 수 없습니다. Orca가 작업을 대신 중지하지 않습니다.",
       "move": "이동…",
       "notNow": "나중에",
       "dontAskAgain": "다시 묻지 않기",
@@ -27717,9 +27997,6 @@
       "move": "{{distro}} 호스트로 이동…",
       "remove": "Orca에서 제거…",
       "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)"
     }
   },
   "automations": {
@@ -30067,8 +30344,8 @@
       "startFromScratch": "처음부터 시작",
       "emptyCardTitle": "나의 AI 팀원",
       "emptySkip": "건너뛰기",
-      "expand": "봇 확장",
-      "collapse": "봇 축소",
+      "expand": "Bots 확장",
+      "collapse": "Bots 축소",
       "summary": "{{action}}, 봇 {{total}}개, 확인 필요 {{attention}}개, 읽지 않음 {{unread}}개, 작업 중 {{working}}개",
       "new": "새 봇 또는 그룹",
       "expandAll": "모든 봇 확장",
@@ -31580,7 +31857,7 @@
     },
     "tools": {
       "pasteInvalid": "붙여 넣은 내용이 올바르지 않습니다.",
-      "checkUnfinished": "기본 확인이 끝나지 않았습니다. 다시 확인해 다시 시도하세요.",
+      "checkUnfinished": "확인이 끝나지 않았습니다. 다시 확인해 다시 시도하세요.",
       "signIn": {
         "notThisSignIn": "이 로그인에서 나온 주소가 아닙니다. 마지막으로 열린 페이지의 주소를 붙여 넣으세요."
       },
@@ -31901,6 +32178,11 @@
     "retry": "다시 시도"
   },
   "perfNotices": {
+    "orcaChatHistory": {
+      "description": "저장된 채팅이 {{size}}를 사용하고 있습니다. 공간을 확보하려면 삭제된 워크스페이스의 채팅을 삭제하세요.",
+      "review": "설정 확인",
+      "title": "오래된 채팅을 정리해 공간 확보"
+    },
     "hiddenTabs": {
       "title": "비활성 탭의 메모리 절약",
       "description_one": "{{hours}}시간이 넘도록 보지 않은 탭이 {{count}}개 있습니다. 메모리 절약을 켜서 메모리를 확보하세요.",
@@ -31993,15 +32275,26 @@
     "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
     "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
   },
+  "statusBar": {
+    "attention": {
+      "wslHosts": "WSL 호스트",
+      "wslUpdatesDeferred_other": "업데이트 {{count}}개 연기됨",
+      "wslUpdatesDeferredTooltip": "‘WSL 호스트’를 열어 연기된 이유를 확인하고 업데이트하세요."
+    },
+    "plugins": {
+      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"
+    }
+  },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Git에서 확인할 수 없어 정리를 완료하지 못했습니다",
       "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
     }
   },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "이 페이지에서는 사용할 수 없습니다"
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "측면으로 Orca 브라우저에서 열기",
+      "openMarkdownPreviewToSide": "측면으로 Markdown 미리보기 열기"
     }
   }
 }

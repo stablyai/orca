@@ -3,7 +3,7 @@ import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-crea
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
 import { qualifyRefWithRemote } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
-import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -106,7 +106,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const worktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost(gitExecOptions))
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
-  if (getEffectiveHooks(repo)?.scripts.setup) {
+  if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
     try {
       shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(request))
     } catch (error) {
