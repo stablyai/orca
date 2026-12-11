@@ -42,10 +42,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 import { registerSessionHandlers } from '../../ipc/session'
 
 const ENV_ID = 'env-pure-4'

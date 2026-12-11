@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -6,10 +6,6 @@ import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions
 import { fleet, key, leaf } from '../pane-admission/pane-admission-slice.test-fixture'
 import type { TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import { commitLayoutCommand } from './layout-command-commit'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 describe('commitLayoutCommand', () => {
   it('a command that leaves the model unchanged writes, publishes and reloads nothing', () => {

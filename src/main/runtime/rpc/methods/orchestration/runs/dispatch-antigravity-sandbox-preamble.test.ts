@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
-
 import { OrcaRuntimeService } from '../../../../orca-runtime'
+import { partialRuntimeStore } from '../../../../construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../../../../terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import '../../../../orchestration/db/contract-constants'
 import '../../../../orchestration/db/messages/mailbox-routing-page'
@@ -81,7 +79,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
   function createRuntimeFixture() {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
-    const runtime = new TestRuntime(null)
+    const runtime = new TestRuntime(partialRuntimeStore({}))
     runtime.setOrchestrationDb(db)
     const activeRunId = db.createRun({
       objective: 'Test Run',
@@ -108,7 +106,7 @@ describe('orchestration.dispatch Antigravity sandbox bypass preamble', () => {
       kill: vi.fn(),
       getForegroundProcess
     })
-    runtime.registerPty(WORKER_PTY_ID, WORKTREE_ID, null, {
+    registerBoundPty(runtime, WORKER_PTY_ID, WORKTREE_ID, null, {
       tabId: WORKER_TAB_ID,
       leafId: WORKER_LEAF_ID,
       terminalHandle: WORKER_HANDLE,
