@@ -26,24 +26,22 @@ import {
 } from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
+const WINDOWS_LATIN_MONO_FALLBACK = '"Cascadia Mono", "Cascadia Code", Consolas'
 const WINDOWS_CJK_CODE_FALLBACK = '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
 
-function appendWindowsCjkFallbackBeforeMonospace(stack: string): string {
+function appendWindowsCodeFallbacksBeforeMonospace(stack: string): string {
   const lower = stack.toLowerCase()
-  if (
-    lower.includes('microsoft yahei') ||
-    lower.includes('meiryo') ||
-    lower.includes('malgun gothic')
-  ) {
+  const latin = /cascadia mono|cascadia code|consolas/.test(lower)
+    ? ''
+    : WINDOWS_LATIN_MONO_FALLBACK
+  const cjk = /microsoft yahei|meiryo|malgun gothic/.test(lower) ? '' : WINDOWS_CJK_CODE_FALLBACK
+  const extra = [latin, cjk].filter(Boolean).join(', ')
+  if (!extra) {
     return stack
   }
-  if (/(?:^|,\s*)monospace\s*$/i.test(stack)) {
-    return stack.replace(
-      /(,\s*)?monospace\s*$/i,
-      (_, sep: string | undefined) => `${sep ?? ''}${WINDOWS_CJK_CODE_FALLBACK}, monospace`
-    )
-  }
-  return `${stack}, ${WINDOWS_CJK_CODE_FALLBACK}, monospace`
+  return /(?:^|,\s*)monospace\s*$/i.test(stack)
+    ? stack.replace(/(,\s*)?monospace\s*$/i, (_, sep?: string) => `${sep ?? ''}${extra}, monospace`)
+    : `${stack}, ${extra}, monospace`
 }
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
@@ -235,7 +233,7 @@ export function nativeChatAppearanceStyle(
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
   const baseCodeFont = matching ? font : resolveEditorFontStack(settings)
   // Keep Windows CJK glyphs in chat code/command output off SimSun (Song serif) without changing xterm's canvas stack (#58476).
-  const codeFont = appendWindowsCjkFallbackBeforeMonospace(baseCodeFont)
+  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(baseCodeFont)
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
