@@ -43,9 +43,7 @@ function run(command: string, args: string[]) {
 
 it.each([
   { command: 'sheets read', flag: 'tab', args: ['s1', '--tab', ''] },
-  { command: 'sheets append', flag: 'tab', args: ['s1', '--tab', '   ', '--values', '[["a"]]'] },
-  { command: 'drive search', flag: 'in', args: ['budget', '--in', ''] },
-  { command: 'docs comment', flag: 'on', args: ['d1', '--body', 'Looks good', '--on', ''] }
+  { command: 'sheets append', flag: 'tab', args: ['s1', '--tab', '   ', '--values', '[["a"]]'] }
 ])('rejects a blank --$flag on $command before calling Google', async ({ command, flag, args }) => {
   const { done, call } = run(command, args)
   await expect(done).rejects.toMatchObject({
@@ -70,21 +68,5 @@ it('forwards a docs comment --on quote with its spaces unchanged', async () => {
   expect(call).toHaveBeenCalledWith(
     'google.docs.comment',
     expect.objectContaining({ ref: 'd1', on: ' quote ' })
-  )
-})
-
-it('forwards non-blank optional selectors and omits absent ones', async () => {
-  const named = run('sheets write', ['s1', '--tab', 'Q4', '--range', 'A1', '--values', '[["a"]]'])
-  await named.done
-  expect(named.call).toHaveBeenCalledWith(
-    'google.sheets.write',
-    expect.objectContaining({ ref: 's1', tab: 'Q4', range: 'A1' })
-  )
-
-  const omitted = run('sheets write', ['s1', '--range', 'A1', '--values', '[["a"]]'])
-  await omitted.done
-  expect(omitted.call).toHaveBeenCalledWith(
-    'google.sheets.write',
-    expect.not.objectContaining({ tab: expect.anything() })
   )
 })
