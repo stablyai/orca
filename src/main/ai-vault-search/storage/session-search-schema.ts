@@ -147,31 +147,56 @@ const FILES_REPAIR_SQL =
   )`
   )
 
+const SESSION_SEARCH_REPAIR_KEYS = [
+  'grok_files_version',
+  'grok_query_unicode_files_version',
+  'pi_title_files_version',
+  'codebuddy_title_files_version',
+  'pi_thinking_files_version',
+  'omp_thinking_files_version',
+  'opencode_json_parts_files_version',
+  'copilot_synthetic_turn_files_version',
+  'cursor_metadata_title_files_version',
+  'orca_journal_message_count_files_version',
+  'orca_journal_context_clear_files_version',
+  'codex_request_context_files_version',
+  'text_task_files_version',
+  'session_search_post_repair_v1'
+] as const
+const SESSION_SEARCH_REPAIR_CHECK_SQL = `SELECT COUNT(*) AS n FROM meta WHERE value = '1' AND key IN (${SESSION_SEARCH_REPAIR_KEYS.map((k) => `'${k}'`).join(', ')})`
+const SESSION_SEARCH_POST_REPAIR_SQL = `
+  INSERT OR IGNORE INTO meta(key, value) VALUES ('index_maintenance_generation', '0');
+  INSERT INTO messages_fts(messages_fts, rank) VALUES ('automerge', 8);
+  UPDATE sessions SET updated_at = (
+    SELECT strftime('%Y-%m-%dT%H:%M:%fZ', CAST(files.mtime_ms AS INTEGER) / 1000.0, 'unixepoch')
+    FROM files WHERE files.path = sessions.file_path AND files.session_row_id = sessions.id
+  )
+  WHERE agent = 'cursor' AND updated_at IS NULL
+    AND EXISTS (SELECT 1 FROM files WHERE files.path = sessions.file_path
+      AND files.session_row_id = sessions.id);
+  INSERT OR REPLACE INTO meta(key, value) VALUES ('session_search_post_repair_v1', '1');
+`
+
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {
     version: SESSION_SEARCH_SCHEMA_VERSION,
-    sql: `${SCHEMA_SQL}${FILES_REPAIR_SQL}`,
+    sql: SCHEMA_SQL,
     afterSchema: (db) => {
-      db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
-        'index_incarnation',
-        randomUUID()
-      )
-      db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
-        'index_maintenance_generation',
-        '0'
-      )
-      // Each small commit adds an FTS segment; wider merges mean fewer levels rewriting it (#36666).
-      db.prepare("INSERT INTO messages_fts(messages_fts, rank) VALUES ('automerge', 8)").run()
-      // Older Cursor rows omitted the file-time fallback; repair metadata without rereading transcripts.
-      db.exec(`
-        UPDATE sessions SET updated_at = (
-          SELECT strftime('%Y-%m-%dT%H:%M:%fZ', CAST(files.mtime_ms AS INTEGER) / 1000.0, 'unixepoch')
-          FROM files WHERE files.path = sessions.file_path AND files.session_row_id = sessions.id
-        )
-        WHERE agent = 'cursor' AND updated_at IS NULL
-          AND EXISTS (SELECT 1 FROM files WHERE files.path = sessions.file_path
-            AND files.session_row_id = sessions.id)
-      `)
+      const repairRow = db.prepare(SESSION_SEARCH_REPAIR_CHECK_SQL).get()
+      const appliedCount =
+        typeof repairRow === 'object' &&
+        repairRow !== null &&
+        'n' in repairRow &&
+        typeof repairRow.n === 'number'
+          ? repairRow.n
+          : 0
+      if (appliedCount < SESSION_SEARCH_REPAIR_KEYS.length) {
+        db.exec(`BEGIN IMMEDIATE;
+          ${FILES_REPAIR_SQL}
+          INSERT OR IGNORE INTO meta(key, value) VALUES ('index_incarnation', '${randomUUID()}');
+          ${SESSION_SEARCH_POST_REPAIR_SQL}
+          COMMIT;`)
+      }
       addSessionSearchPrefixHashColumn(db)
     }
   })

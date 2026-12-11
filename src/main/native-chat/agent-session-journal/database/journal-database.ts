@@ -110,8 +110,9 @@ function configureJournalPragmas(db: Database.Database, stored: number): void {
   db.pragma('foreign_keys = ON')
   // WAL commits survive app crashes; OS crashes or power loss may roll back uncheckpointed commits.
   db.pragma(`synchronous = ${JOURNAL_SYNCHRONOUS}`)
-  db.pragma('checkpoint_fullfsync = ON')
-  db.pragma(`journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`)
+  db.exec(
+    `PRAGMA checkpoint_fullfsync = ON; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES};`
+  )
 }
 
 /** Publish tables and user_version atomically so older clients cannot mistake a shaped database for v0. */

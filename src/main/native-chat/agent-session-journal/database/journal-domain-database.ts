@@ -151,8 +151,9 @@ export function openJournalDomainDatabase(
     db.pragma('foreign_keys = ON')
     db.pragma('journal_mode = WAL')
     db.pragma('synchronous = NORMAL')
-    db.pragma('checkpoint_fullfsync = ON')
-    db.pragma(`journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`)
+    db.exec(
+      `PRAGMA checkpoint_fullfsync = ON; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES};`
+    )
     migrateJournalDomainSchema(db)
     // Before any chat opens or reader starts, so recovery settles the whole saved text.
     tryFoldJournalTextTails(db)

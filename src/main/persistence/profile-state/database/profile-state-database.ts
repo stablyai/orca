@@ -229,6 +229,7 @@ function configureProfileStatePragmas(db: Database.Database): void {
      PRAGMA foreign_keys = ON;
      PRAGMA synchronous = FULL;
      PRAGMA checkpoint_fullfsync = ON;
+     PRAGMA temp_store = MEMORY;
      PRAGMA journal_size_limit = 8388608;`
   )
 }
