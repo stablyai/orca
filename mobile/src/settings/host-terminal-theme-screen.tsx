@@ -76,6 +76,7 @@ export default function HostTerminalThemeScreen({
   const [writing, setWriting] = useState(false)
   // One theme write at a time, so a refused write never rolls back over a later one.
   const writingRef = useRef(false)
+  const writesStarted = useRef(0)
   const [pickerSlot, setPickerSlot] = useState<ThemeSlot | null>(null)
 
   useEffect(() => {
@@ -84,13 +85,17 @@ export default function HostTerminalThemeScreen({
       return
     }
     let cancelled = false
+    const writesAtStart = writesStarted.current
     setReadFailed(false)
     void readSettings(client).then((value) => {
-      if (cancelled) {
+      // A write that started after this read owns the newer state.
+      if (cancelled || writesAtStart !== writesStarted.current) {
         return
       }
       if (value) {
         setSettings(value)
+        // The host's current values resolve an earlier unconfirmed write.
+        setWriteFailure((failure) => (failure === 'unconfirmed' ? null : failure))
       } else {
         setReadFailed(true)
       }
@@ -108,6 +113,7 @@ export default function HostTerminalThemeScreen({
       return
     }
     writingRef.current = true
+    writesStarted.current += 1
     setWriting(true)
     const previous = settings
     setWriteFailure(null)
