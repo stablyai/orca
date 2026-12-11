@@ -1,15 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { saveNativeChatClipboardImage } from './native-chat-clipboard-image-save'
 
 vi.mock('@/app-shell/platform/web-client-location', () => ({
   isWebClientLocation: vi.fn(() => false)
 }))
 
+vi.mock('@/components/editor/document-images/local-image-src-seed', () => ({
+  seedCommittedAttachmentImageBlob: vi.fn()
+}))
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.mocked(isWebClientLocation).mockReturnValue(false)
+  vi.mocked(seedCommittedAttachmentImageBlob).mockReset()
 })
 
 function stubSave(...results: (string | null)[]) {
@@ -75,6 +81,29 @@ describe('saveNativeChatClipboardImage on desktop', () => {
     expect(save).toHaveBeenCalledTimes(1)
     expect(setNotice).toHaveBeenCalledWith('Image paste failed.', 'failed')
   })
+
+  it('saves paired-host images into the local paste folder without seeding when stageLocally is true', async () => {
+    const save = stubSave('/pastes/drawn-note.png')
+    const setNotice = vi.fn()
+    const png = new Uint8Array([137, 80, 78, 71])
+    const saved = await saveNativeChatClipboardImage(
+      { kind: 'runtime-session', environmentId: 'paired', pairingRevision: 1, sessionId: 's1' },
+      { setNotice, png, fileName: 'drawn-note.png', stageLocally: true }
+    )
+    expect(saved).toEqual({ status: 'saved', tempPath: '/pastes/drawn-note.png' })
+    expect(save).toHaveBeenCalledTimes(1)
+    const args = save.mock.calls[0][0]
+    expect(args).toEqual({
+      forNativeChatDraft: true,
+      png,
+      fileName: 'drawn-note.png'
+    })
+    expect(args).not.toHaveProperty('forStructuredChat')
+    expect(args).not.toHaveProperty('agentSessionAttachment')
+    expect(args).not.toHaveProperty('runtimeEnvironmentId')
+    expect(seedCommittedAttachmentImageBlob).not.toHaveBeenCalled()
+    expect(setNotice).not.toHaveBeenCalled()
+  })
 })
 
 describe('saveNativeChatClipboardImage on the web client', () => {
@@ -91,5 +120,29 @@ describe('saveNativeChatClipboardImage on the web client', () => {
     expect(save).toHaveBeenCalledTimes(1)
     expect(save.mock.calls[0][0]).toEqual({ forNativeChatDraft: true, eventImage: image })
     expect(setNotice).toHaveBeenCalledWith('Image paste failed.', 'failed')
+  })
+
+  it('holds paired-host images as browser attachment files when stageLocally is true', async () => {
+    vi.mocked(isWebClientLocation).mockReturnValue(true)
+    const save = stubSave('browser-file:1')
+    const setNotice = vi.fn()
+    const png = new Uint8Array([137, 80, 78, 71])
+    const saved = await saveNativeChatClipboardImage(
+      { kind: 'runtime-session', environmentId: 'paired', pairingRevision: 1, sessionId: 's1' },
+      { setNotice, png, fileName: 'drawn-note.png', stageLocally: true }
+    )
+    expect(saved).toEqual({ status: 'saved', tempPath: 'browser-file:1' })
+    expect(save).toHaveBeenCalledTimes(1)
+    const args = save.mock.calls[0][0]
+    expect(args).toEqual({
+      forNativeChatDraft: true,
+      forStructuredChat: true,
+      png,
+      fileName: 'drawn-note.png'
+    })
+    expect(args).not.toHaveProperty('agentSessionAttachment')
+    expect(args).not.toHaveProperty('runtimeEnvironmentId')
+    expect(seedCommittedAttachmentImageBlob).not.toHaveBeenCalled()
+    expect(setNotice).not.toHaveBeenCalled()
   })
 })
