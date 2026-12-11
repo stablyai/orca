@@ -2,7 +2,8 @@ import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
   NativeChatComposerDraftChange,
-  NativeChatComposerDraftOwner
+  NativeChatComposerDraftOwner,
+  NativeChatComposerTargetSelection
 } from './native-chat-composer-draft-storage'
 import {
   ephemeralDrafts,
@@ -132,8 +133,11 @@ export function updateNativeChatComposerDraft(
   )
   const images = change.images ?? current.images
   const unsavedText = change.unsavedText ?? current.unsavedText
+  const targetSelection =
+    'targetSelection' in change ? change.targetSelection : current.targetSelection
   if (
     !position &&
+    targetSelection === current.targetSelection &&
     JSON.stringify(pastedTextFiles) === JSON.stringify(current.pastedTextFiles ?? {}) &&
     text === current.text &&
     sameNativeChatComposerDraftDocument(document, current.document) &&
@@ -145,7 +149,7 @@ export function updateNativeChatComposerDraft(
     }
     return
   }
-  if (text === '' && images.length === 0) {
+  if (text === '' && images.length === 0 && !targetSelection) {
     installNativeChatDraftRecord(scopeKey)
     reconcileRestoredImageChecks(scopeKey, [])
     notifyScope(scopeKey)
@@ -168,6 +172,7 @@ export function updateNativeChatComposerDraft(
       : [...images],
     savedAt: nextSavedAt(),
     ...(owner ? { owner } : {}),
+    ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
   installNativeChatDraftRecord(scopeKey, record, position)
@@ -251,3 +256,32 @@ export function clearNativeChatComposerDraftIfUnchanged(
   updateNativeChatComposerDraft(scopeKey, { text: '', images: [] }, 'immediate')
   return true
 }
+
+/** The agent every later send targets, kept until the next pick. False unless saved drafts loaded:
+ *  a write otherwise would replace the saved text and images with the empty in-memory draft. */
+export function setNativeChatComposerTargetSelection(
+  scopeKey: string,
+  targetSelection: NativeChatComposerTargetSelection | undefined
+): boolean {
+  if (!load.hydrated || load.gaveUp) {
+    return false
+  }
+  // A pick replacing one from under a second ago is coalesced like typing (flushed before quit),
+  // so a run of rail picks saves the draft about once; a lone pick still saves now.
+  const now = Date.now()
+  const replacesRecentPick =
+    Boolean(records.get(currentDraftScope(scopeKey))?.targetSelection) &&
+    lastPick?.scopeKey === scopeKey &&
+    now - lastPick.at < PICK_COALESCE_MS
+  // One slot: only the latest pick can be coalesced, and after a clear there is none to replace.
+  lastPick = targetSelection ? { scopeKey, at: now } : null
+  updateNativeChatComposerDraft(
+    scopeKey,
+    { targetSelection },
+    replacesRecentPick ? 'deferred' : 'immediate'
+  )
+  return true
+}
+
+const PICK_COALESCE_MS = 1000
+let lastPick: { scopeKey: string; at: number } | null = null

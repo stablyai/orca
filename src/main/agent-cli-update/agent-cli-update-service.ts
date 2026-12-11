@@ -21,11 +21,16 @@ import {
 } from './agent-cli-own-install'
 import { latestAgentCliRelease } from './agent-cli-latest-release'
 import { readModelsNeedingCliUpdate } from './agent-cli-model-requirements'
-import { agentCliUpdateDefinition, type AgentCliUpdatePlan } from './agent-cli-update-agents'
+import {
+  agentCliUpdateDefinition,
+  isNpmInstall,
+  type AgentCliUpdatePlan
+} from './agent-cli-update-agents'
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { plainUpdaterOutput } from './agent-cli-updater-output'
+import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -106,8 +111,13 @@ function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
   return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
 }
 
-function latestRelease(agent: AgentCliUpdateAgent, installed: string): Promise<string | null> {
-  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed))
+function latestRelease(
+  agent: AgentCliUpdateAgent,
+  installed: string,
+  realPath: string,
+  env: Readonly<Record<string, string>>
+): Promise<string | null> {
+  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed, realPath, env))
 }
 
 async function readReleaseState(
@@ -116,8 +126,8 @@ async function readReleaseState(
   recheck: boolean
 ): Promise<{ version: string; latest: string } | 'current' | null> {
   const version = await installedVersion(agent, cli, recheck)
-  // Which release line is latest can depend on the installed major.
-  const latest = version ? await latestRelease(agent, version) : null
+  // Which release line is latest can depend on the installed major and installation channel.
+  const latest = version ? await latestRelease(agent, version, cli.realPath, cli.env) : null
   if (!version || !latest) {
     return null
   }
@@ -245,7 +255,10 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: cli.env
+      env: agentCliUpdaterEnvironment(agent, cli.env),
+      // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
+      // mid-install leaves the CLI it replaced without the binary it needs.
+      idleStop: !isNpmInstall(cli.realPath)
     })
   } catch (error) {
     return { ok: false, output: error instanceof Error ? error.message : String(error), command }
@@ -264,7 +277,7 @@ async function updateAgentCli(
     .map((text) => plainUpdaterOutput(text))
     .filter(Boolean)
     .join('\n')
-  const latest = after ? await latestRelease(agent, after) : null
+  const latest = after ? await latestRelease(agent, after, updated.realPath, updated.env) : null
   // The version decides when readable: a failed run that leaves the CLI at the latest release is done
   // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
   const current =

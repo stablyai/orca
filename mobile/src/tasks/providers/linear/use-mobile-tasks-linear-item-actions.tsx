@@ -7,13 +7,22 @@ import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
 import { linearIssueRead } from '../../item-detail/mobile-task-item-detail-operations'
 import { linearIssueCommentWrite } from '../../item-detail/mobile-task-item-comment-operations'
 import { linearIssueCreate } from '../../item-detail/mobile-task-item-state-operations'
+import {
+  isCommentSendUnconfirmed,
+  useMobileTaskCommentSendOutcome
+} from '../../item-detail/use-mobile-task-comment-send-outcome'
 
 export function useMobileTasksLinearItemActions<
   Model extends Pick<
     GithubReplyMergeActionsModel,
+    | 'actionItem'
+    | 'claimPublication'
     | 'client'
+    | 'commentSendNotice'
+    | 'detailPayload'
     | 'linearCommentDraft'
     | 'linearSubIssueTitle'
+    | 'requestDetailRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
     | 'setDetailPayload'
@@ -23,6 +32,7 @@ export function useMobileTasksLinearItemActions<
   >
 >(model: Model) {
   const {
+    claimPublication,
     client,
     linearCommentDraft,
     linearSubIssueTitle,
@@ -33,6 +43,13 @@ export function useMobileTasksLinearItemActions<
     setLinearCommentDraft,
     setLinearSubIssueTitle
   } = model
+  const {
+    commentSendNotice,
+    beginCommentSend,
+    holdUnconfirmedCommentSend,
+    refreshIfReopened,
+    noteCommentNotSent
+  } = useMobileTaskCommentSendOutcome(model)
   const addLinearComment = useCallback(
     async (item: Extract<TaskItem, { provider: 'linear' }>): Promise<void> => {
       if (!client) {
@@ -47,6 +64,10 @@ export function useMobileTasksLinearItemActions<
         return
       }
       setError('')
+      const send = beginCommentSend(item)
+      const isCurrent = claimPublication(item)
+      const clearDraft = () =>
+        setLinearCommentDraft((current) => (current.trim() === body ? '' : current))
       try {
         const reply = await linearIssueCommentWrite.request(
           client,
@@ -61,26 +82,38 @@ export function useMobileTasksLinearItemActions<
         if (result.ok === false) {
           throw new Error(result.error ?? 'Failed to add comment')
         }
+        clearDraft()
+        if (!isCurrent()) {
+          refreshIfReopened(send)
+          return
+        }
         const comment: DetailComment = {
           id: result.id ?? `local-${Date.now()}`,
           body,
           createdAt: new Date().toISOString(),
           user: { displayName: 'You' }
         }
-        setLinearCommentDraft('')
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? { ...current, comments: [...current.comments, comment] }
             : current
         )
       } catch (err) {
+        if (isCommentSendUnconfirmed(err)) {
+          holdUnconfirmedCommentSend(send, 'comment', body, clearDraft)
+        } else if (!isCurrent()) {
+          noteCommentNotSent(send, 'comment')
+        }
+        if (!isCurrent()) {
+          return
+        }
         triggerError()
         setError(err instanceof Error ? err.message : 'Failed to add Linear comment')
       } finally {
         finish()
       }
     },
-    [client, linearCommentDraft, setLinearCommentDraft, tryBeginMutation]
+    [claimPublication, client, linearCommentDraft, setLinearCommentDraft, tryBeginMutation]
   )
 
   const openLinearSubIssue = useCallback(
@@ -171,7 +204,13 @@ export function useMobileTasksLinearItemActions<
     },
     [client, linearSubIssueTitle, tryBeginMutation]
   )
-  return { ...model, addLinearComment, openLinearSubIssue, createLinearSubIssue }
+  return {
+    ...model,
+    commentSendNotice: commentSendNotice ?? model.commentSendNotice,
+    addLinearComment,
+    openLinearSubIssue,
+    createLinearSubIssue
+  }
 }
 
 export type LinearItemActionsModel = GithubReplyMergeActionsModel &

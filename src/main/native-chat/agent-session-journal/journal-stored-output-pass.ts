@@ -20,7 +20,7 @@ export type JournalStoredOutputPassHost = {
 
 /**
  * The background pass compressing outputs saved before writes were on, stripping legacy inline
- * previews, and capping pre-cap rows. New outputs are compressed as they are written, so one pass
+ * previews, and preserving saved text. New outputs are compressed as they are written, so one pass
  * to the end serves the launch until writes come back on.
  */
 export class JournalStoredOutputPass {

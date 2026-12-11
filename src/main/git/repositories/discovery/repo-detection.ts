@@ -9,9 +9,11 @@ import {
 import { scanGitMarkerSync } from './repo-git-marker-scan'
 import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
-import { isLocalGitRuntimeRouterInstalled } from '../../command-runner/host-routing/local-git-runtime-route'
+import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
   gitRepoOutput,
+  readGitPathOutput,
+  readGitWorktreeRootCommands,
   runGitRepoCommands,
   runGitRepoCommandsSync,
   type GitRepoCommands
@@ -104,8 +106,8 @@ function* probeGitRepo(path: string, includeLocation = false): GitRepoCommands<G
 }
 
 function readGitOwnershipError(path: string, error: unknown): string | undefined {
-  // Why: detection runs host Git, but with WSL hosts the project may run a distro's Git that trusts it.
-  if (isLocalGitRuntimeRouterInstalled() || isWslUncPath(path)) {
+  // Why: detection runs host Git, but a folder whose Git runs in WSL may be trusted by that distro.
+  if (isWslUncPath(path) || localGitRuntimeDistro(path)) {
     return undefined
   }
   const { stderr } = extractExecError(error)
@@ -183,23 +185,12 @@ function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       return path
     }
-    // A bare repo has no toplevel; keep its marker fallback separate from the boolean probes.
-    const output = yield* gitRepoOutput(['rev-parse', '--is-inside-work-tree', '--show-toplevel'], {
-      cwd: path
-    })
-    const firstNewline = output.indexOf('\n')
-    if (firstNewline !== -1 && output.slice(0, firstNewline).trim() === 'true') {
-      const toplevel = readGitPathOutput(output.slice(firstNewline + 1))
-      if (toplevel) {
-        return normalizeGitRepoRootForInputPath(path, toplevel)
-      }
+    const root = yield* readGitWorktreeRootCommands(path)
+    if (root) {
+      return normalizeGitRepoRootForInputPath(path, root)
     }
   } catch {}
   return rootPathFromMarker(path)
-}
-
-function readGitPathOutput(output: string): string {
-  return output.endsWith('\n') ? output.slice(0, -1) : output
 }
 
 function* readGitRepoDirectories(

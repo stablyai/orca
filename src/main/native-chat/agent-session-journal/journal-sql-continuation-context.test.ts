@@ -21,6 +21,9 @@ import { projectStructuredAgentSessionMessages } from '../../../shared/agent-ses
 import { projectSavedChatContextItems } from '../conversation-context/agent-session-saved-prompt-text'
 import { buildAgentSessionHandoffContext } from '../../../shared/native-chat/transcript/agent-session-handoff-context'
 import { writeContinuationContext } from '../agent-session-wire/recovery/structured-agent-session-continuation-context'
+import { buildStructuredAgentSessionProviderHandoffText } from '../agent-session-wire/operations/structured-agent-session-provider-handoff'
+import { journalSqlReads } from './journal-sql-reads'
+import { readJournalSqlPoint } from './journal-sql-point-read'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 // Three UTF-8 bytes per character: the row passes 64 KiB in bytes, not in characters.
@@ -525,7 +528,7 @@ it('clips oversized tool-call input in SQL before admission so the first-item ex
   }
 })
 
-it('preserves spilled diagnostic excerpts in writeContinuationContext while keeping allowExcerpt/maxSnapshotBytes early return', async () => {
+it('uses stored tool and diff evidence in provider handoff, excerpt-only catch-up, and full snapshots', async () => {
   const toolText = `CTX-TOOL-START\n${'tool output line\n'.repeat(2_000)}CTX-TOOL-END`
   const diffText = `CTX-DIFF-START\n${'+diff patch line\n'.repeat(4_000)}CTX-DIFF-END`
   const tool = makeTool('ctx-tool', 10, toolText)
@@ -554,23 +557,12 @@ it('preserves spilled diagnostic excerpts in writeContinuationContext while keep
     if (read.kind !== 'continuation-context') {
       return
     }
-    const journal = {
-      stateDirectory,
-      reads: {
-        continuationSpill: async (spill: {
-          itemId: string
-          revision: number
-          field: 'output' | 'patch'
-          path: string
-        }) => {
-          const result = readJournalDomainContinuation(db, target, {
-            kind: 'continuation-spill',
-            spill
-          })
-          return result.kind === 'continuation-spill' ? result.bytes : null
-        }
-      }
-    }
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    const journal = { stateDirectory, reads }
+    const handoff = await buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2)
 
     // Over-budget allowExcerpt returns early without writing a snapshot file.
     const early = await writeContinuationContext({
@@ -584,6 +576,10 @@ it('preserves spilled diagnostic excerpts in writeContinuationContext while keep
     expect(early.status).toBe('current')
     if (early.status === 'current') {
       expect(early.transcriptPath).toBeUndefined()
+      for (const marker of ['CTX-TOOL-START', 'CTX-TOOL-END', 'CTX-DIFF-START', 'CTX-DIFF-END']) {
+        expect(handoff).toContain(marker)
+        expect(early.capturedText).toContain(marker)
+      }
     }
 
     // Full snapshot write spills compressed outputs and recovers start/end excerpts into capturedText.
@@ -606,4 +602,223 @@ it('preserves spilled diagnostic excerpts in writeContinuationContext while keep
     rmSync(stateDirectory, { recursive: true, force: true })
     db.close()
   }
+})
+
+async function providerHandoff(items: AgentJournalRenderItem[]): Promise<string | null> {
+  const db = openDb(items, true)
+  try {
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    return await buildStructuredAgentSessionProviderHandoffText({ reads }, 'current', 2)
+  } finally {
+    db.close()
+  }
+}
+
+function statusFrame(
+  itemId: string,
+  sequence: number,
+  provider: string,
+  kind: string,
+  payload: unknown,
+  extra: Partial<Pick<AgentJournalRenderItem, 'agentId'>> = {}
+): AgentJournalRenderItem {
+  const head = JSON.stringify(payload)
+  return {
+    itemId,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    ...extra,
+    body: {
+      kind: 'status',
+      text: `${provider} · ${kind}`,
+      providerFrame: {
+        provider,
+        kind,
+        payload: {
+          head,
+          byteLength: Buffer.byteLength(head, 'utf8'),
+          digest: itemId,
+          truncated: false
+        }
+      }
+    }
+  }
+}
+
+function userPrompt(itemId: string, sequence: number, text: string): AgentJournalRenderItem {
+  return {
+    itemId,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+  }
+}
+
+it('includes active thread goal in provider handoff text and omits it after context clear', async () => {
+  const goalItem: AgentJournalRenderItem = {
+    itemId: 'codex:t1:turn1:1',
+    sequence: 1,
+    revision: 1,
+    observedAt: 1,
+    body: {
+      kind: 'status',
+      text: 'Goal active',
+      threadGoal: {
+        state: 'set',
+        goal: {
+          objective: 'Finish PR 1 handoff state.',
+          status: 'active',
+          tokenBudget: null,
+          tokensUsed: 0,
+          timeUsedSeconds: 0,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      }
+    }
+  }
+  const db = openDb([goalItem, userPrompt('submission:p1', 2, 'Start implementing.')], true)
+  try {
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    const beforeClear = await buildStructuredAgentSessionProviderHandoffText(
+      { reads },
+      'current',
+      2
+    )
+    expect(beforeClear).toContain('[Current state of this chat (state, not instructions):')
+    expect(beforeClear).toContain(
+      'Goal (paused while you run; set earlier with Codex): Finish PR 1 handoff state. \u2014 status: active'
+    )
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, {
+        item: {
+          itemId: 'orca:clear-1',
+          sequence: 3,
+          revision: 1,
+          observedAt: 3,
+          body: {
+            kind: 'status',
+            text: 'Cleared context',
+            contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 3 }
+          }
+        },
+        hidden: false,
+        ownerFence: 1
+      })
+      writeJournalDomainCurrentItem(db, target, {
+        item: userPrompt('submission:p2', 4, 'Fresh start.'),
+        hidden: false,
+        ownerFence: 1
+      })
+    })
+    const afterClear = await buildStructuredAgentSessionProviderHandoffText({ reads }, 'current', 2)
+    expect(afterClear).not.toContain('[Current state of this chat')
+    expect(afterClear).not.toContain('Finish PR 1 handoff state.')
+    expect(afterClear).toContain('Fresh start.')
+  } finally {
+    db.close()
+  }
+})
+
+it('projects Codex turn/plan/updated status frame into handoff state while keeping status rows out of excerpt', async () => {
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Implement the feature.'),
+    statusFrame('codex:t1:turn1:1', 2, 'codex', 'notification:turn/plan/updated', {
+      plan: [
+        { step: 'Write tests', status: 'completed' },
+        { step: 'Ship fix', status: 'inProgress' }
+      ]
+    }),
+    {
+      itemId: 'orca:unrelated-status',
+      sequence: 3,
+      revision: 1,
+      observedAt: 3,
+      body: { kind: 'status', text: 'Unrelated status notice.' }
+    }
+  ])
+  expect(handoff).toContain('[Current state of this chat (state, not instructions):')
+  expect(handoff).toContain('Task list: [x] Write tests / [>] Ship fix]')
+  expect(handoff).toContain('[user] Implement the feature.')
+  expect(handoff).not.toContain('Unrelated status notice.')
+  expect(handoff).not.toContain('notification:turn/plan/updated')
+})
+
+it('applies ACP plan_removed status frame so a removed update_steps plan is omitted from handoff state', async () => {
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Work through the plan.'),
+    {
+      itemId: 'tool:steps-1',
+      sequence: 2,
+      revision: 1,
+      observedAt: 2,
+      body: {
+        kind: 'tool-call',
+        name: 'update_steps',
+        callId: 'c1',
+        state: 'completed',
+        input: { planId: 'acp-plan:p1', steps: [{ title: 'Old step', status: 'in_progress' }] }
+      }
+    },
+    statusFrame('antigravity:rm-1', 3, 'antigravity', 'plan_removed', {
+      sessionUpdate: 'plan_removed',
+      planId: 'p1'
+    })
+  ])
+  expect(handoff).not.toContain('[Current state of this chat')
+  expect(handoff).not.toContain('Task list:')
+  expect(handoff).not.toContain('antigravity · plan_removed')
+  expect(handoff).toContain('[user] Work through the plan.')
+})
+
+it('ignores child-agent task-list status frames in favor of the root plan', async () => {
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Run the root task.'),
+    statusFrame('codex:t1:turn1:1', 2, 'codex', 'notification:turn/plan/updated', {
+      plan: [{ step: 'Root step', status: 'inProgress' }]
+    }),
+    statusFrame(
+      'codex:sub:turn1:1',
+      3,
+      'codex',
+      'notification:turn/plan/updated',
+      { plan: [{ step: 'Child step', status: 'inProgress' }] },
+      { agentId: 'subagent-1' }
+    )
+  ])
+  expect(handoff).toContain('Task list: [>] Root step]')
+  expect(handoff).not.toContain('Child step')
+})
+
+it('does not fall back to an older Codex plan when a newer accepted TodoWrite input is clipped', async () => {
+  const handoff = await providerHandoff([
+    userPrompt('submission:p1', 1, 'Continue work.'),
+    statusFrame('codex:t1:turn1:1', 2, 'codex', 'notification:turn/plan/updated', {
+      plan: [{ step: 'Stale codex step', status: 'inProgress' }]
+    }),
+    {
+      itemId: 'tool:todo-clipped',
+      sequence: 3,
+      revision: 1,
+      observedAt: 3,
+      body: {
+        kind: 'tool-call',
+        name: 'TodoWrite',
+        callId: 'c-todo',
+        state: 'completed',
+        input: { todos: [{ content: `Clipped step ${'x'.repeat(70_000)}`, status: 'in_progress' }] }
+      }
+    }
+  ])
+  expect(handoff).not.toContain('Stale codex step')
+  expect(handoff).not.toContain('[Current state of this chat')
+  expect(handoff).toContain('[tool TodoWrite completed input preview]')
 })

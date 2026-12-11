@@ -41,11 +41,15 @@ function parseHistory(parsed: unknown): WorkspaceCleanupRun[] {
   return parsed.runs.filter(isPersistedRun)
 }
 
+export function workspaceCleanupRunHistoryFile(directory: string): string {
+  return sidecarSnapshotFile(directory, HISTORY_FILE_NAME)
+}
+
 /** Newest first; a missing or unreadable file is an empty history. */
 export async function readWorkspaceCleanupRunHistory(
   directory: string
 ): Promise<WorkspaceCleanupRun[]> {
-  const file = sidecarSnapshotFile(directory, HISTORY_FILE_NAME)
+  const file = workspaceCleanupRunHistoryFile(directory)
   return withSidecarSnapshotQueue(file, async () => parseHistory(await readSidecarSnapshot(file)))
 }
 
@@ -53,7 +57,7 @@ export async function appendWorkspaceCleanupRun(
   directory: string,
   run: WorkspaceCleanupRun
 ): Promise<void> {
-  const file = sidecarSnapshotFile(directory, HISTORY_FILE_NAME)
+  const file = workspaceCleanupRunHistoryFile(directory)
   await withSidecarSnapshotQueue(file, async () => {
     const runs = [run, ...parseHistory(await readSidecarSnapshot(file))].slice(
       0,

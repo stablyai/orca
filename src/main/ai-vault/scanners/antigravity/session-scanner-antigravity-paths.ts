@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 
-const ANTIGRAVITY_TRANSCRIPT_FILE = 'transcript.jsonl'
-const ANTIGRAVITY_FULL_TRANSCRIPT_FILE = 'transcript_full.jsonl'
+export const ANTIGRAVITY_TRANSCRIPT_FILE = 'transcript.jsonl'
+export const ANTIGRAVITY_FULL_TRANSCRIPT_FILE = 'transcript_full.jsonl'
 const ANTIGRAVITY_SYSTEM_DIR = '.system_generated'
 const ANTIGRAVITY_LOGS_DIR = 'logs'
 const ANTIGRAVITY_CHUNKS_DIR = 'chunks'
@@ -131,6 +131,33 @@ export function antigravityHistoryPathForBrainDir(brainDir: string): string {
 /** `<home>/conversations/<id>.meta`, where the ACP server records the session's cwd. */
 export function antigravityAcpSessionMetadataPath(historyPath: string, sessionId: string): string {
   return join(dirname(historyPath), 'conversations', `${sessionId}.meta`)
+}
+
+/** `<home>/cache/conversation_metadata.json` beside `brain/<id>/...`, where agy stores session titles. */
+export function antigravityMetadataCachePathFromTranscriptPath(filePath: string): string | null {
+  return antigravityHomeFilePathFromTranscriptPath(filePath, 'cache', 'conversation_metadata.json')
+}
+
+/** `<home>/conversation_summaries.db`, where `agy`'s /resume rename writes the picker title. */
+export function antigravitySummariesDbPathFromTranscriptPath(filePath: string): string | null {
+  return antigravityHomeFilePathFromTranscriptPath(filePath, 'conversation_summaries.db')
+}
+
+function antigravityHomeFilePathFromTranscriptPath(
+  filePath: string,
+  ...segments: string[]
+): string | null {
+  const conversationDir = antigravityConversationDirFromTranscriptPath(filePath)
+  if (!conversationDir) {
+    return null
+  }
+  // Reuse the separator beside `brain`: a POSIX directory name may itself contain a backslash.
+  const match = /^(.*)([\\/])brain[\\/][^\\/]+$/.exec(conversationDir)
+  if (!match?.[1]) {
+    return null
+  }
+  const separator = match[2]
+  return [match[1], ...segments].join(separator)
 }
 
 function pathSegments(filePath: string): string[] {

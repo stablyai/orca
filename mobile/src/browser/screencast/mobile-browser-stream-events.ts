@@ -29,6 +29,7 @@ export type ScreencastEvent = {
 }
 
 type HandleScreencastEventArgs = {
+  addressFocusedRef: { current: boolean }
   busyRef: { current: boolean }
   clearStartupTimer: () => void
   event: ScreencastEvent
@@ -43,6 +44,7 @@ type HandleScreencastEventArgs = {
 
 export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): void {
   const {
+    addressFocusedRef,
     busyRef,
     clearStartupTimer,
     event,
@@ -63,7 +65,10 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
       setBusy(false)
     }
     if (typeof event.tab?.url === 'string') {
-      setAddressValue(displayBrowserUrl(event.tab.url))
+      // A new tab focuses the field before its first ready, so this must not replace what is being typed.
+      if (!addressFocusedRef.current) {
+        setAddressValue(displayBrowserUrl(event.tab.url))
+      }
       if (event.tab.url !== lastZoomResetUrlRef.current) {
         lastZoomResetUrlRef.current = event.tab.url
         resetBrowserZoomState()

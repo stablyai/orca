@@ -9,6 +9,7 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainHistoryPage } from './journal-domain-history-page'
+import { readJournalDomainOperationWindow } from './journal-domain-operation-window'
 import { readJournalDomainOutline } from './journal-domain-outline'
 import { readJournalDomainEarliestAcceptedOperationSequence } from './journal-domain-send-and-prompt-reads'
 import { JournalSqlScope } from './journal-sql-scope'
@@ -29,6 +30,12 @@ import {
 import { INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  botGroupCompletedReply,
+  botGroupTurnItems,
+  botGroupTurnOperation,
+  indexBotGroupJournal
+} from '../../../shared/bots/bot-group'
 
 const directories: string[] = []
 afterEach(() => {
@@ -182,6 +189,66 @@ function buildToolHeavyJournal(
 }
 
 describe('bounded initial history window, outline index, and indexed earlier-operations lookup', () => {
+  // PR #54968: one reply lookup in a fresh operation window must not build a submission index.
+  it.each([100, 1000])('short-circuits a fresh reply lookup with %i kept submissions', (count) => {
+    const db = buildToolHeavyJournal(count, 0)
+    try {
+      const alias = 'queued-latest'
+      db.prepare(`UPDATE journal_submission_attempts
+        SET dispatch_state='pending', payload_json=json_set(payload_json,'$.dispatchState','pending','$.queuedMessageId',?)
+        WHERE session_id='chat' AND epoch='epoch' AND current=1 AND message_id='op-0'`).run(alias)
+      db.prepare(`UPDATE journal_submission_attempts SET payload_json=json_set(payload_json,'$.queuedMessageId',?)
+        WHERE session_id='chat' AND epoch='epoch' AND current=1 AND message_id=?`).run(
+        alias,
+        `op-${count - 1}`
+      )
+
+      const work: { iterations: number; comparisons: number }[] = []
+      for (const distance of [2, 1]) {
+        const turn = count - distance
+        const turnId = `turn-${turn}`
+        const { snapshot, complete } = readJournalDomainOperationWindow(
+          new JournalSqlScope(db, 'chat', 'epoch'),
+          { turnIds: [turnId], withoutToolOutput: true }
+        )
+        expect(complete).toBe(true)
+        expect(snapshot.items).toHaveLength(3 * count)
+        expect(snapshot.submissions).toHaveLength(count)
+        expect(snapshot.submissions[0]?.dispatchState).toBe('pending')
+        const turnKey = agentJournalItemKey(codexTurnLifecycleIdentity('chat', turnId))
+        const operationId = distance === 1 ? alias : `op-${turn}`
+        expect(botGroupTurnOperation(snapshot, turnKey)).toBe(operationId)
+
+        let iterations = 0
+        let comparisons = 0
+        const submissions = Object.assign(snapshot.submissions.slice(), {
+          *[Symbol.iterator]() {
+            for (const submission of snapshot.submissions) {
+              iterations++
+              yield submission
+            }
+          },
+          findLast(predicate: Parameters<typeof snapshot.submissions.findLast>[0]) {
+            return snapshot.submissions.findLast((...args) => {
+              comparisons++
+              return predicate(...args)
+            })
+          }
+        })
+        const rows = botGroupTurnItems({ ...snapshot, submissions }, operationId)
+        expect(botGroupCompletedReply(rows)?.full).toBe(`Reply ${turn}`)
+        expect(rows).toEqual(indexBotGroupJournal(snapshot)(operationId))
+        work.push({ iterations, comparisons })
+      }
+      expect(work).toEqual([
+        { iterations: count, comparisons: 2 },
+        { iterations: count, comparisons: 1 }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
   it('uses journal_items_outline_source and skips tool-call rows at N and 10N', () => {
     const small = buildToolHeavyJournal(5, 20)
     const large = buildToolHeavyJournal(5, 200)
@@ -269,6 +336,39 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
         return
       }
       expect(cli.page.items.length).toBeGreaterThan(tail.page.items.length)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('bounds a sparse before page at its inclusive sequence and leaves older history pageable', () => {
+    const db = buildToolHeavyJournal(4, 2)
+    try {
+      const page = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'before',
+        cursor: { epoch: 'epoch', sequence: 24 },
+        fromSequence: 13
+      })
+      expect(page.ok).toBe(true)
+      if (!page.ok) {
+        return
+      }
+      expect(page.page.items.map((item) => item.sequence)).toEqual([
+        13, 15, 16, 17, 18, 19, 21, 22, 23
+      ])
+      expect(page.page.hasOlder).toBe(true)
+      expect(page.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 13 })
+
+      const earlier = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'before',
+        cursor: page.page.window.nextCursor
+      })
+      expect(earlier).toMatchObject({
+        ok: true,
+        page: { hasOlder: false, window: { oldest: { sequence: 1 }, newest: { sequence: 12 } } }
+      })
     } finally {
       db.close()
     }

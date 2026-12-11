@@ -12,7 +12,7 @@ import { Code } from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
-import { RichMarkdownTable } from '../tables/rich-markdown-table'
+import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
@@ -43,9 +43,9 @@ import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdow
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
-import { richMarkdownLowlight } from '../code-blocks/rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { attachRichMarkdownImageErrorLink } from '../images/rich-markdown-image-error-link'
 import {
@@ -83,10 +83,12 @@ export function createRichMarkdownExtensions({
       code: false,
       codeBlock: false,
       orderedList: false,
+      heading: false,
       paragraph: false,
       trailingNode: false
     }),
     RichMarkdownParagraph,
+    RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
@@ -97,7 +99,6 @@ export function createRichMarkdownExtensions({
         })
       }
     }).configure({
-      lowlight: richMarkdownLowlight,
       defaultLanguage: null
     }),
     RichMarkdownLink.configure({
@@ -131,6 +132,8 @@ export function createRichMarkdownExtensions({
           // Undo preflight's block, middle-aligned images so text keeps flowing around them as before.
           img.style.display = 'inline-block'
           img.style.verticalAlign = 'baseline'
+          // Why: the wrapper's line-height: 0 would clip a broken image's alt text.
+          img.style.lineHeight = 'normal'
           let renderedAttributeNames = new Set<string>()
           const syncImageAttributes = (attributes: Record<string, unknown>): void => {
             const nextNames = new Set<string>()
@@ -255,13 +258,9 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({
-      nested: true
-    }),
+    RichMarkdownTaskItem.configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
-    RichMarkdownTable.configure({
-      resizable: false
-    }),
+    createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     TableHeader,
     TableCell,

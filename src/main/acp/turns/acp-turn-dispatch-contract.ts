@@ -1,16 +1,21 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
-import type { AgentJournalAnsweredTurnIdentity } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalAnsweredTurnIdentity,
+  AgentJournalNotAnswered
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 
 export type AcpDispatchSettlement = { clientMessageId: string } & (
   | {
       providerIdentity: AgentJournalItemIdentity
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
+      notAnswered?: AgentJournalNotAnswered
     }
   | ({ state: 'rejected' } & AgentJournalDispatchRejection)
   | { state: 'unknown'; reason: string }
@@ -22,6 +27,8 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
+  rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 
@@ -29,9 +36,11 @@ export type AcpStructuredTurnsDeps = {
   connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
   steeringSessionId?: string
   withdrawRequests: () => void
+  /** Withdraw requests the agent abandoned when this prompt answered. */
+  withdrawPromptRequests: (clientMessageId: string) => void
   lane: AcpStructuredLane
   agentName: string
-  /** The agent's own command for /compact. */
+  dialect?: AcpDialect
   compactCommand?: string
   now: () => number
   settle: (settlement: AcpDispatchSettlement) => void

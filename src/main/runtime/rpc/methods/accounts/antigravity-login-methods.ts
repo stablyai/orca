@@ -36,9 +36,11 @@ function bindLoginStream(
  *  agy wrote elsewhere (a terminal sign-in, a token refresh) without a Refresh. */
 export const ANTIGRAVITY_LOGIN_METHODS = [
   defineStreamingMethod({
-    // Only Settings' host account rows follow it, so chats never watch agy's login stores.
+    // Settings' host account rows follow it; usage-limited Antigravity chats on agy's own login
+    // also subscribe on the host while blocked.
     name: 'accounts.antigravityLoginSubscribe',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: null,
     handler: async (_, ctx, emit) => {
       const frame = ctx.requestId ? `:${ctx.requestId}` : ''
@@ -63,6 +65,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
   defineMethod({
     name: 'accounts.antigravityLoginUnsubscribe',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: AntigravityLoginUnsubscribeParams,
     handler: async ({ subscriptionId }, ctx) => {
       ctx.runtime.releaseSubscriptionByRequest(ctx.connectionId, subscriptionId)

@@ -11,6 +11,7 @@ import { isBlankFileContent } from '../../../shared/file-content/blank-file-cont
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
+  readAgentConfigBackupText,
   readAgentConfigText,
   removeAgentConfigIfUnchanged,
   restoreHeldAgentConfig,
@@ -21,7 +22,8 @@ import {
   agentMcpConfigLocations,
   type AgentMcpConfigContext
 } from '../agent-configs/agent-mcp-config-locations'
-import { readMcpHostList } from '../mcp-host-list'
+import { agentFilesOf, readHostEntries } from '../mcp-host-list'
+import { mcpServerSettingsOf } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { onMcpHostListChanged } from '../mcp-host-list-changes'
 import {
@@ -60,7 +62,8 @@ export type McpAgentFileSyncDeps = {
 }
 
 export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<void> {
-  const { servers, agentFiles } = await readMcpHostList(deps.folder)
+  const { entries, file } = await readHostEntries(deps.folder)
+  const agentFiles = agentFilesOf(file)
   for (const agent of MCP_FILE_AGENTS) {
     if (agentFiles[agent] && deps.launcher === null) {
       deps.log(`[mcp-servers] Orca's CLI wasn't found, so ${agent}'s MCP file is left as it is`)
@@ -69,13 +72,13 @@ export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<voi
     const launcher = deps.launcher
     const wanted = new Map<string, McpAgentFileEntry>(
       agentFiles[agent] && launcher !== null
-        ? servers
-            .filter((server) => !server.agentsOff.includes(agent))
-            .map((server) => [
-              mcpAgentFileEntryName(server.name, deps.userDataPath),
+        ? entries
+            .filter((entry) => !mcpServerSettingsOf(entry.extras).agentsOff.includes(agent))
+            .map((entry) => [
+              mcpAgentFileEntryName(entry.server.name, deps.userDataPath),
               mcpAgentFileEntry(
                 { userDataPath: deps.userDataPath, launcher },
-                server.id,
+                entry.id,
                 agent,
                 deps.context.platform
               )
@@ -180,7 +183,14 @@ async function syncFileOnce(
     return true
   }
   const current = await readAgentConfigText(path)
-  const base = editBase(edit, current, record?.written ?? null)
+  // Without a record, the rolling `.bak` holds the only surviving copy of a NUL-filled file's text;
+  // rebuilding from it also keeps the next material write from replacing it with a bridge-only file.
+  const lastWritten =
+    record?.written ??
+    (current !== null && isBlankFileContent(current) && current.includes('\0')
+      ? await readAgentConfigBackupText(path)
+      : null)
+  const base = editBase(edit, current, lastWritten)
   if (
     nothingToDo &&
     (base === null ||

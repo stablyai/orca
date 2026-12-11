@@ -37,7 +37,11 @@ import {
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
 import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import { RECORD_SENTENCE_KEEP, recordSentenceParts } from './native-chat-record-sentence'
 import { MobileNativeChatUrlRequestReceipt } from '../../input/prompts/MobileNativeChatUrlRequest'
 
@@ -46,12 +50,15 @@ import { MobileNativeChatUrlRequestReceipt } from '../../input/prompts/MobileNat
 export function MobileNativeChatResolutionReceipt({
   body,
   awaiting = true,
+  itemId,
   disclosureKey,
   fontScale
 }: {
   body: NativeChatResolvedPrompt
   /** False once the agent that asked has ended. */
   awaiting?: boolean
+  /** Structured journal item id for matching the active prompt card. */
+  itemId?: string
   /** Where the transcript remembers whether this line's details are open. */
   disclosureKey?: string
   fontScale: number
@@ -64,6 +71,11 @@ export function MobileNativeChatResolutionReceipt({
         // While the host waits, its answer card shows the question; the line still opens to it.
         headline={!awaiting}
         pending={awaiting}
+        promptTarget={
+          itemId !== undefined
+            ? { kind: 'question', itemId, questionCount: body.questions?.length ?? 1 }
+            : undefined
+        }
         fontScale={fontScale}
         disclosureKey={disclosureKey}
       />
@@ -117,9 +129,9 @@ function ApprovalRecord({
   // The first line, marked as cut when the command goes on.
   const preview = lines[0] ? `${lines[0].trim()}${lines.length > 1 ? '…' : ''}` : null
   const sentence = parts.map((part) => part.text).join('')
-  return (
+  const row = (
     <MobileNativeChatEventRow
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={preview ? `${sentence} · ${preview}` : sentence}
       timestamp={body.resolution.resolvedAt}
       disclosureKey={disclosureKey}
@@ -150,6 +162,19 @@ function ApprovalRecord({
       {preview ? ` · ${preview}` : null}
     </MobileNativeChatEventRow>
   )
+  return body.resolution.feedback ? (
+    <View>
+      {row}
+      <Text
+        selectable
+        style={[styles.receipt, styles.answer, scaledType(typography.metaSize, fontScale)]}
+      >
+        {body.resolution.feedback}
+      </Text>
+    </View>
+  ) : (
+    row
+  )
 }
 
 /** "You answered: Fix the test", each question and its answer below it. */
@@ -178,8 +203,14 @@ function QuestionRecord({
       />
     )
   }
+  const fileNames = (answer: NativeChatReceiptAnswer) =>
+    (answer.attachments ?? []).map((path) => path.split(/[\\/]/).pop() ?? path).join(', ')
   const answerText = (answer: NativeChatReceiptAnswer) =>
-    answer.answer === '' ? copy.emptyAnswer : (answer.answer ?? copy.unavailable)
+    answer.answer === ''
+      ? answer.attachments
+        ? fileNames(answer)
+        : copy.emptyAnswer
+      : (answer.answer ?? copy.unavailable)
   const parts = cancelled
     ? [{ text: copy.questionCancelled, name: null }]
     : answers.length === 1
@@ -225,6 +256,13 @@ function QuestionRecord({
                 <Text selectable={INLINE_TEXT_SELECTION} style={[styles.answer, type]}>
                   {answerText(answer)}
                 </Text>
+                {answer.attachments && answer.answer !== '' ? (
+                  <Text selectable={INLINE_TEXT_SELECTION} style={[styles.answer, type]}>
+                    {t('chat.receipt.attachedFiles', 'Attached: {{names}}', {
+                      names: fileNames(answer)
+                    })}
+                  </Text>
+                ) : null}
               </View>
             )
           })

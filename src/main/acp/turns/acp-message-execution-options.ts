@@ -10,8 +10,16 @@ import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-v
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
+import { acpHasHiddenBackgroundWork } from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
+import { acpEffortOption } from '../options/acp-select-choices'
+import {
+  assertAcpConfirmedModel,
+  modelConfirmationRejected,
+  withRequiredAcpModel
+} from './acp-model-confirmation'
+export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
@@ -47,8 +55,39 @@ export async function applyAcpMessageOptions(
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
   claimStaleModelRecycle?: () => boolean
 ): Promise<boolean> {
-  if (!requested || session.turns?.steerCancel.is('recycling')) {
-    return true
+  return (
+    await prepareAcpMessageOptions(
+      session,
+      requested,
+      setOption,
+      isCurrent,
+      signal,
+      modelCommand,
+      claimStaleModelRecycle
+    )
+  ).applied
+}
+
+export async function prepareAcpMessageOptions(
+  session: AcpStructuredSession,
+  requested: AgentSessionExecutionOptions | undefined,
+  setOption: (
+    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
+    value: string
+  ) => Promise<unknown>,
+  isCurrent: () => boolean,
+  signal?: AbortSignal,
+  /** The agent's own model command when its model option is absent or rejects the value. */
+  modelCommand?: (value: string) => Promise<void>,
+  /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
+  claimStaleModelRecycle?: () => boolean
+): Promise<{ applied: boolean; confirmedModel?: string }> {
+  if (session.turns?.steerCancel.is('recycling')) {
+    return { applied: true }
+  }
+  requested = withRequiredAcpModel(session, requested)
+  if (!requested) {
+    return { applied: true }
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
@@ -81,10 +120,24 @@ export async function applyAcpMessageOptions(
     ) {
       continue
     }
+    const write = session.options.write(key, value)
+    // Effort writes without a thought_level select set the concrete colon-variant model ID directly.
+    const staleModelTarget =
+      key === 'model'
+        ? value
+        : key === 'effort' && write && !acpEffortOption(session.options.configOptions)
+          ? write.method === 'config'
+            ? write.value
+            : write.modelId
+          : undefined
     try {
-      const write = session.options.write(key, value)
       if (key === 'model' && !write) {
         if (!modelCommand) {
+          if (session.spec.dialect.requiresModelWrite) {
+            throw modelConfirmationRejected(
+              'the selected model cannot be applied in this chat. Reopen the chat and try again'
+            )
+          }
           continue
         }
         await modelCommand(value)
@@ -104,7 +157,10 @@ export async function applyAcpMessageOptions(
     } catch (error) {
       signal?.throwIfAborted()
       if (!isCurrent()) {
-        return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+        return {
+          applied:
+            Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+        }
       }
       if (error instanceof AgentSessionOptionRejectedError) {
         throw error
@@ -114,8 +170,8 @@ export async function applyAcpMessageOptions(
       }
       if (error instanceof AcpAgentError) {
         if (
-          key === 'model' &&
-          session.spec.dialect.staleModelOptionError?.(error, value) &&
+          staleModelTarget !== undefined &&
+          session.spec.dialect.staleModelOptionError?.(error, staleModelTarget) &&
           sessionIdleForModelRecycle(session) &&
           claimStaleModelRecycle?.()
         ) {
@@ -133,10 +189,14 @@ export async function applyAcpMessageOptions(
       throw new AgentSessionOptionRejectedError(error)
     }
     if (!isCurrent()) {
-      return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+      return {
+        applied:
+          Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+      }
     }
   }
-  return true
+  assertAcpConfirmedModel(session, options.model)
+  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
 }
 
 function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
@@ -148,6 +208,7 @@ function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
     !session.turns?.holdsSteers &&
     session.lane?.openTurnId === null &&
     (translator?.backgroundTasks.runningIds.length ?? 0) === 0 &&
+    !acpHasHiddenBackgroundWork(translator) &&
     (translator?.subagents.openIds.length ?? 0) === 0 &&
     !translator?.agentTurnCalls()?.running
   )
@@ -169,11 +230,12 @@ function withListedModel(
   ) {
     return options
   }
-  const listed = session.options.read().models.map((entry) => entry.id)
+  const { models } = session.options.read()
+  const listed = models.map((entry) => entry.id)
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel?.(model, listed)
+  const named = unlistedChatModel?.(model, models)
   if (named) {
     return {
       ...rest,

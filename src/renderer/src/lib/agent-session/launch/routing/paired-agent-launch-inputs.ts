@@ -1,4 +1,4 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   readHostAgentLaunchSettings,
   hostAgentLaunchSettingsSource
@@ -82,7 +82,7 @@ export async function pairedAgentLaunchInputs(args: {
   ) {
     return { preparedAgentCommand: true }
   }
-  const status = lastVerifiedRuntimeStatus(readRuntimeStatuses().get(args.environmentId))
+  const status = lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(args.environmentId))
   const owner = {
     environmentId: args.environmentId,
     pairingRevision: getRuntimeEnvironmentRevision(args.environmentId),
@@ -92,7 +92,7 @@ export async function pairedAgentLaunchInputs(args: {
   if (
     !snapshot ||
     getRuntimeEnvironmentRevision(args.environmentId) !== owner.pairingRevision ||
-    lastVerifiedRuntimeStatus(readRuntimeStatuses().get(args.environmentId))?.runtimeId !==
+    lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(args.environmentId))?.runtimeId !==
       owner.runtimeId
   ) {
     return { preparedAgentCommand: true }

@@ -1,10 +1,8 @@
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
-  adoptedTranscriptSourceObserver,
   validateAdoptedOpenCodeSource,
   type AdoptedTranscriptSource
 } from './adopted-transcript-source'
-import { importClaudeActiveBranch } from './journal-claude-import-worker'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
@@ -14,11 +12,11 @@ import { prepareHermesImport } from './journal-hermes-import'
 import { prepareAntigravityImport } from './journal-antigravity-import'
 import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
+import { prepareDshImport } from './journal-dsh-import'
 import { replacementItems } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,
-  MAX_LEGACY_IMPORT_RECORD_BYTES,
   MAX_LEGACY_IMPORT_RETAINED_BYTES
 } from './journal-transcript-import-limits'
 import { createPiTranscriptCollector } from './journal-pi-active-branch'
@@ -109,6 +107,9 @@ export async function prepareLegacyTranscriptImport(input: {
   if (input.agent === 'droid') {
     return prepareDroidImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
   }
+  if (input.agent === 'dsh') {
+    return prepareDshImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  }
   const transcriptAgent =
     input.agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(input.agent)
   if (!transcriptAgent) {
@@ -124,9 +125,6 @@ export async function prepareLegacyTranscriptImport(input: {
   }
 
   try {
-    if (transcriptAgent === 'claude') {
-      return await prepareClaudeImport({ ...input, filePath, options, limits })
-    }
     const { items, sourceEmpty, forkTipItemIds } = await decodeJsonlReplacementItems({
       filePath,
       transcriptAgent,
@@ -145,39 +143,6 @@ export async function prepareLegacyTranscriptImport(input: {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), cause: err }
   }
-}
-
-// Claude resumes one branch of its parent-linked tree; read that branch off the main thread.
-async function prepareClaudeImport(input: {
-  agent: AgentType
-  sessionId: string
-  filePath: string
-  options: LegacyImportOptions
-  limits: JournalPayloadLimits
-}): Promise<PreparedLegacyImport> {
-  const { options } = input
-  const read = await importClaudeActiveBranch(
-    {
-      filePath: input.filePath,
-      agent: input.agent,
-      sessionId: input.sessionId,
-      limits: input.limits
-    },
-    options.signal
-  )
-  // A file with no conversation adopts nothing, so it has no identity to prove.
-  if (options.source && !read.sourceEmpty) {
-    const observer = adoptedTranscriptSourceObserver({
-      agent: input.agent,
-      filePath: input.filePath,
-      source: options.source,
-      signal: options.signal,
-      maxSourceBytes: MAX_LEGACY_IMPORT_RECORD_BYTES
-    })
-    observer.observeRecord({ sessionId: read.sessionId, cwd: read.cwd })
-    await observer.validate()
-  }
-  return { ok: true, items: read.items, sourceEmpty: read.sourceEmpty, forkTipItemIds: [] }
 }
 
 // OpenCode database message IDs are stable; reuse the existing transcript reader.

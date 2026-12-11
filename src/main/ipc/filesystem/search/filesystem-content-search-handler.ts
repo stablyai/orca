@@ -11,6 +11,7 @@ import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolu
 import { createSenderScopedRequestCancellations } from '../../renderer-requests/sender-scoped-request-cancellation'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../../ripgrep/bundled-ripgrep-text-search'
+import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
@@ -38,6 +39,7 @@ export function registerFilesystemContentSearchHandler(
         if (args.connectionId) {
           throw new SshHostNotServedError(args.connectionId)
         }
+        await assertBundledRipgrepRootDistroRunning(args.rootPath, store)
         const rootPath = await waitForPromiseWithSignal(
           resolveDesktopAuthorizedPath(args.rootPath, store),
           signal

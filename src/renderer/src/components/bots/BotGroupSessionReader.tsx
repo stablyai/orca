@@ -37,7 +37,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     [controller.journalItems, controller.submissions]
   )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
-  const groupTurnItems = useMemo(
+  const journal = useMemo(
     () =>
       indexJournal(
         { items: controller.journalItems, submissions: controller.submissions },
@@ -56,15 +56,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     hasOlder: controller.hasOlder,
     loadingOlder: controller.loadingOlder,
     olderHistoryGeneration: controller.olderHistoryGeneration,
-    journalItems: controller.journalItems,
-    submissions: controller.submissions,
-    turnAnchors,
+    journal,
+    oldestSequence: controller.journalItems[0]?.sequence ?? null,
     holdsQueuedMessage: controller.queuedMessages.holds,
     loadOlder: controller.loadOlder,
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
-  const session = useMemo(() => ({ ...controller, groupTurnItems }), [controller, groupTurnItems])
+  const session = useMemo(() => ({ ...controller, groupTurnItems: journal }), [controller, journal])
   useEffect(() => {
     report(turn.sessionId, session)
   }, [turn.sessionId, report, session])

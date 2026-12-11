@@ -33,6 +33,7 @@ export function withOpenedEntry(
     ...entries,
     {
       ...rest,
+      openedOnly: true,
       thread,
       bot: botOfThread ? botOfThread(thread) : opened.bot,
       at: thread.latestTimestamp,

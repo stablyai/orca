@@ -1,5 +1,9 @@
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  structuredAgentSteerInterrupts,
+  useHostStructuredAgent
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { StructuredAgentSessionOptionsArgs } from './structured-agent-session-options-contract'
 import { toast } from 'sonner'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
@@ -27,6 +31,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const { agent, fence, launch, providerVisible, sessionId, transportEnabled, turnId } = args
   const environmentId = args.target.kind === 'environment' ? args.target.environmentId : null
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
+  const hostAgent = useHostStructuredAgent(target, agent)
   const capturePresentation = args.capturePresentation
   const providerStarting = args.providerStarting ?? false
   const matchingLaunch =
@@ -208,6 +213,13 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     ]
   )
 
+  const steerInterrupts =
+    transportEnabled &&
+    structuredAgentSteerInterrupts(
+      hostAgent,
+      support?.fence === fence ? support.steering : undefined
+    )
+  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
   return {
     conversationCommands: support?.commands ?? [],
     compactInstructions: support?.compactInstructions === true,
@@ -219,8 +231,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Absent from a host that predates it or a session that writes no context facts. */
     contextUsage: support?.contextUsage,
     /** Absent from a host that predates it, and until the options read answers. */
-    ...sessionSupport,
-    sessionSupport,
+    ...fullSessionSupport,
+    sessionSupport: fullSessionSupport,
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */

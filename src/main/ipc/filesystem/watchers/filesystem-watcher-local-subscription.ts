@@ -74,6 +74,34 @@ export async function subscribeLocalWatcher(
   }
 }
 
+/** A mounted volume can cover the directory an existing native subscription watches. */
+export async function rewatchLocalRootAfterRemount(worktreePath: string): Promise<void> {
+  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
+  const generation = watcherLifecycleState.localWatcherLifecycleGeneration
+  const pending = watcherLifecycleState.pendingLocalInstallPromises.get(rootKey)
+  if (pending) {
+    await pending.catch(() => {})
+  }
+  const root = watcherLifecycleState.watchedRoots.get(rootKey)
+  if (!root || generation !== watcherLifecycleState.localWatcherLifecycleGeneration) {
+    // Missing roots already have their own deferred rewatch.
+    return
+  }
+  watcherLifecycleState.watchedRoots.delete(rootKey)
+  cancelLocalBatchFlush(root)
+  const detached = trackDetachedLocalUnsubscribe(rootKey, root)
+  scheduleLocalCapacityRetry(
+    rootKey,
+    worktreePath,
+    root.listeners,
+    subscribeLocalWatcher,
+    (retry) => {
+      void detached.then(retry, retry)
+      return () => {}
+    }
+  )
+}
+
 async function subscribeWhileRemovalAllowed(
   worktreePath: string,
   sender: WebContents,

@@ -67,11 +67,12 @@ export type WorkerObservation =
       gone: WorkerGone
       legacyStopKey: string
       keepUsageLimitDeadline?: boolean
-      /** Settles the Dispatch in the same transaction as the report, which then names the outcome. */
+      /** Settles the Dispatch in the same transaction as recording its pending report. */
       settle?: () => WorkerTurnStop['settled']
     }
 
-type StoredRest = (WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)) & {
+type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
+type StoredRest = RestReport & {
   legacyStopKey: string
   legacyReportId?: string
 }
@@ -94,33 +95,33 @@ export function observeWorker(
     // A worker whose Dispatch settled is gone for good, whichever edge sees it go next; one left open
     // (a chat that mail restarts) ends only the provider its fence names.
     const alreadyGone = current?.presence === 'gone' && !isDispatchOpen(db, target)
-    const fence = alreadyGone ? current.fence : observation.fence
-    // The coordinator is woken once the settlement and its report have committed.
     const woken: Parameters<WorkerTurnStopReportDeps['notify']>[] = []
-    const sent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
-      const settled = observation.settle?.()
-      const stored = reconcileWorkerReport(
-        db,
-        target,
-        nextWorkerPresence(current, {
-          presence: 'gone',
-          fence,
-          report: storedReport(
-            { ...observation.gone, ...(settled ? { settled } : {}) },
-            observation
-          )
-        }),
-        { ...deps, notify: (...mail) => woken.push(mail) }
-      )
+    const pendingOrSent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
+      const row = nextWorkerPresence(current, {
+        presence: 'gone',
+        fence: alreadyGone ? current.fence : observation.fence,
+        report: storedReport({ ...observation.gone, settled: observation.settle?.() }, observation)
+      })
+      if (observation.settle) {
+        // A mailbox write can roll back its entire transaction. Commit the end and its pending report first.
+        if (row.changed) {
+          writeWorkerPresence(db, dispatchId, row)
+        }
+        return { ...row, changed: false }
+      }
+      const stored = reconcileWorkerReport(db, target, row, {
+        ...deps,
+        notify: (...mail) => woken.push(mail)
+      })
       if (observation.keepUsageLimitDeadline && !stored) {
         throw new Error('The chat exit report could not replace its usage-limit deadline')
       }
       return stored
     })
-    for (const mail of woken) {
-      deps.notify(...mail)
-    }
-    return sent
+    woken.forEach((mail) => deps.notify(...mail))
+    return typeof pendingOrSent === 'boolean'
+      ? pendingOrSent
+      : reconcileWorkerReport(db, target, pendingOrSent, deps)
   }
   const { rest } = observation
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
@@ -221,7 +222,7 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
 }
 
 function storedReport(
-  report: Omit<StoredRest, 'legacyStopKey' | 'legacyReportId'>,
+  report: RestReport,
   legacy: { legacyStopKey: string; legacyReportId?: string }
 ): string {
   // Trailing blank lines must not take the place of the words before them.
@@ -250,11 +251,8 @@ function reconcileWorkerReport(
     reportedGeneration: row.generation,
     reportedMailCount: mailCount ?? row.reportedMailCount
   })
-  if (
-    !row.report ||
-    row.presence === 'working' ||
-    (row.reportedGeneration ?? 0) >= row.generation
-  ) {
+  const reportedGeneration = row.reportedGeneration ?? 0
+  if (!row.report || row.presence === 'working' || reportedGeneration >= row.generation) {
     return keep()
   }
   const rest = parseRest(row.report)

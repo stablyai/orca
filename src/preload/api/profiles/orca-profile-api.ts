@@ -1,4 +1,9 @@
 import type {
+  AccountDeletionPreviewResult,
+  AccountDeletionStartArgs,
+  AccountDeletionStartResult
+} from '../../../shared/orca-profiles/account-deletion'
+import type {
   OrcaCloudSignInProgress,
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
@@ -9,13 +14,6 @@ import type {
   FindOrcaProfileProjectsByPathResult,
   OrcaProfileAuthStatus,
   OrcaProfileListResult,
-  OrcaProfileOrgInviteRevokeArgs,
-  OrcaProfileOrgMemberChangeRoleArgs,
-  OrcaProfileOrgMemberInviteArgs,
-  OrcaProfileOrgMemberMutationResult,
-  OrcaProfileOrgMemberRemoveArgs,
-  OrcaProfileOrgMembersListArgs,
-  OrcaProfileOrgMembersListResult,
   RefreshCurrentOrcaProfileAuthResult,
   SelectOrcaProfileOrgArgs,
   SelectOrcaProfileOrgResult,
@@ -57,19 +55,8 @@ export type OrcaProfileApi = {
   refreshAuth: () => Promise<RefreshCurrentOrcaProfileAuthResult>
   signOutCurrent: () => Promise<SignOutCurrentOrcaProfileResult>
   selectOrg: (args: SelectOrcaProfileOrgArgs) => Promise<SelectOrcaProfileOrgResult>
-  orgMembersList: (args: OrcaProfileOrgMembersListArgs) => Promise<OrcaProfileOrgMembersListResult>
-  orgMemberInvite: (
-    args: OrcaProfileOrgMemberInviteArgs
-  ) => Promise<OrcaProfileOrgMemberMutationResult>
-  orgInviteRevoke: (
-    args: OrcaProfileOrgInviteRevokeArgs
-  ) => Promise<OrcaProfileOrgMemberMutationResult>
-  orgMemberChangeRole: (
-    args: OrcaProfileOrgMemberChangeRoleArgs
-  ) => Promise<OrcaProfileOrgMemberMutationResult>
-  orgMemberRemove: (
-    args: OrcaProfileOrgMemberRemoveArgs
-  ) => Promise<OrcaProfileOrgMemberMutationResult>
   /** Opens a web console page in the system browser, signed in when auth issues a ticket. */
   openCloudConsole: (args: OrcaCloudConsoleOpenArgs) => Promise<OrcaCloudConsoleOpenResult>
+  accountDeletionPreview: () => Promise<AccountDeletionPreviewResult>
+  accountDeletionStart: (args: AccountDeletionStartArgs) => Promise<AccountDeletionStartResult>
 }

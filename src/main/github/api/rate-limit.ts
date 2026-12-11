@@ -1,4 +1,4 @@
-// Breakers are host/runtime-scoped; bound accounts share a scope with ambient reset probes.
+// Breakers are host/runtime/account-scoped; bound accounts probe and isolate their own quota.
 import type {
   GetRateLimitResult,
   GitHubRateLimitBucket,
@@ -17,6 +17,11 @@ import {
   registerGhRateLimitResetProbe,
   type GhRateLimitBucket
 } from '../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
+import {
+  rejectReleaseApiToken,
+  resolveReleaseApiToken
+} from '../../updater/releases/updater-release-api-token'
+import { registerGitHubReleaseApiAuthHooks } from './github-release-fetch'
 
 // GET /rate_limit is quota-exempt; caching avoids a subprocess per refresh.
 const RATE_LIMIT_CACHE_TTL_MS = 30_000
@@ -31,7 +36,7 @@ const SCOPE_PROBE_PRIORITY = 1
 
 async function runRateLimitProbe(
   priority: number,
-  options: { host: string; wslDistro?: string }
+  options: { host: string; wslDistro?: string; ghAccount?: { host: string; user: string } }
 ): Promise<string> {
   const releaseProbe = await probeLimiter.acquire(priority)
   try {
@@ -138,12 +143,22 @@ export function noteRateLimitSpend(bucket: RateLimitBucketKind, cost = 1): void 
   }
 }
 
-// This snapshot covers native github.com only; Enterprise and WSL use scoped breakers.
+type RateLimitExecutionScope = {
+  wslDistro?: string
+  cwd?: string
+  ghAccount?: { host: string; user: string }
+}
+
+// This snapshot covers ambient native github.com only; Enterprise, WSL, and bound accounts use scoped breakers.
 export function spendsSharedGitHubComQuota(
   repository: { host?: string } | null | undefined,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  executionOptions?: RateLimitExecutionScope
 ): boolean {
-  if (!isDefaultGitHubHost(repository?.host) || executionOptions?.wslDistro) {
+  if (
+    !isDefaultGitHubHost(repository?.host) ||
+    executionOptions?.wslDistro ||
+    executionOptions?.ghAccount
+  ) {
     return false
   }
   // UNC cwd selects distro execution on every host; exclude its distinct quota.
@@ -153,7 +168,7 @@ export function spendsSharedGitHubComQuota(
 export function repositoryRateLimitGuard(
   repository: { host?: string } | null | undefined,
   bucket: RateLimitBucketKind,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  executionOptions?: RateLimitExecutionScope
 ): ReturnType<typeof rateLimitGuard> {
   return spendsSharedGitHubComQuota(repository, executionOptions)
     ? rateLimitGuard(bucket)
@@ -164,7 +179,7 @@ export function noteRepositoryRateLimitSpend(
   repository: { host?: string } | null | undefined,
   bucket: RateLimitBucketKind,
   cost = 1,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  executionOptions?: RateLimitExecutionScope
 ): void {
   if (spendsSharedGitHubComQuota(repository, executionOptions)) {
     noteRateLimitSpend(bucket, cost)
@@ -237,10 +252,11 @@ function refineBreakerForScope(scope: string): void {
   }
   const probe = (async () => {
     try {
-      // Query the tripping runtime/host, independently of the shared native snapshot.
+      // Query the tripping runtime/host/account, independently of the shared native snapshot.
       const stdout = await runRateLimitProbe(SCOPE_PROBE_PRIORITY, {
         host: parts.host,
-        ...(parts.runtime === 'wsl' ? { wslDistro: parts.wslDistro } : {})
+        ...(parts.runtime === 'wsl' ? { wslDistro: parts.wslDistro } : {}),
+        ...(parts.accountUser ? { ghAccount: { host: parts.host, user: parts.accountUser } } : {})
       })
       const parsed = JSON.parse(stdout) as GhRateLimitPayload
       scopeProbeFailureAtMs.delete(scope)
@@ -264,6 +280,11 @@ function refineBreakerForScope(scope: string): void {
 }
 
 registerGhRateLimitResetProbe((_bucket, scope) => refineBreakerForScope(scope))
+registerGitHubReleaseApiAuthHooks({
+  resolveToken: resolveReleaseApiToken,
+  rejectToken: rejectReleaseApiToken,
+  noteCoreSpend: () => noteRateLimitSpend('core', 1)
+})
 
 // Share cold probes; TTL caching cannot dedupe calls before the first result.
 let probeInFlight: Promise<GetRateLimitResult> | null = null

@@ -1,6 +1,7 @@
 import React, { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, GitBranch, Loader2 } from 'lucide-react'
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
@@ -209,13 +210,13 @@ export function CreateStep({
             </div>
             <ChevronDown
               className={cn(
-                'size-4 shrink-0 self-center text-muted-foreground transition-transform',
+                'size-4 shrink-0 self-center text-muted-foreground transition-transform motion-reduce:transition-none',
                 advancedOpen && 'rotate-180'
               )}
             />
           </button>
 
-          {advancedOpen && (
+          <Collapse open={advancedOpen}>
             <div className="space-y-3 border-t border-border px-3 py-3">
               {/* The local picker returns client paths; runtime servers browse host paths via RPC. */}
               <CreateProjectLocationField
@@ -234,7 +235,7 @@ export function CreateStep({
                 </p>
               )}
             </div>
-          )}
+          </Collapse>
         </div>
 
         {notice}

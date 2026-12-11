@@ -72,7 +72,7 @@ function reusableScanCacheEntry(repoKey: string): GiteaPullRequestScanEntry | nu
   return entry
 }
 
-/** Gitea/Forgejo lacks head-branch filtering; share pagination so card bursts cannot overload self-hosted servers. */
+/** Share unfiltered pages so card refresh bursts cannot overload self-hosted servers. */
 export async function scanGiteaPullRequests(
   repoKey: string,
   fetchPage: GiteaPullRequestPageFetcher,

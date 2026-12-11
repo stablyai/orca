@@ -343,9 +343,13 @@ describe('a bot’s words before its quiet marker across a pause', () => {
     })
   })
 
-  it('keeps a continue that wrote only the marker quiet', async () => {
-    expect(await pausedThenContinued('NO_REPLY')).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
-  })
+  // Some models glue stray characters onto the marker; the thread still hears nothing.
+  it.each(['NO_REPLY', 'NO_REPLYgm\n'])(
+    'keeps a continue that wrote only the marker quiet (%j)',
+    async (said) => {
+      expect(await pausedThenContinued(said)).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
+    }
+  )
 })
 
 describe('an upgrade restart between a bot’s quiet reply and its fill', () => {

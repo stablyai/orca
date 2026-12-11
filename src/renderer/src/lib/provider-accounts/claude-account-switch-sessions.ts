@@ -7,6 +7,7 @@ import type {
   ClaudeHostRunningSessionsMove
 } from '../../../../shared/agent-accounts/managed-account-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
   announceHostMove,
   announceRestart,
@@ -17,6 +18,7 @@ import {
 } from './claude-account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
 import {
+  applySmartSwitchSessions,
   createAccountSwitchPromptStore,
   currentPtyIds,
   pickedSwitchSessions,
@@ -45,6 +47,7 @@ export type ClaudeAccountSwitchPrompt = Omit<AccountSwitchPrompt, 'sessions'> & 
   sessions: ClaudeAccountSwitchPromptSessions
 }
 
+const HELD_TOAST_ID = 'claude-account-switch-held'
 let switchGeneration = 0
 const hostAskGenerationByOwner = new Map<string, number>()
 const promptStore = createAccountSwitchPromptStore<ClaudeAccountSwitchPrompt>()
@@ -144,6 +147,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   const generation = ++switchGeneration
   const ownerGeneration = nextHostAskGeneration(ownerKey)
   setPrompt(null)
+  dismissHostAskToast(HELD_TOAST_ID)
   // Why the new list: main read its folders and logins as it applied the switch.
   const host = args.after.state
   // Why: an accepted restart relaunches on whatever is selected when it runs, so it outlives switches.
@@ -260,17 +264,29 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     }
     return announceHostMove(hostMove, before, after, restartUnheld, toastId)
   }
+  const listed = sessions.elsewhere.length + sessions.cantMove.length
+  const review = listed > 0 ? () => openReview() : undefined
   if (policy === 'restart') {
     queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
-    const listed = sessions.elsewhere.length + sessions.cantMove.length
     const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
     // The host's terminals have no rows here, so Review lists only this window's.
-    const review = listed > 0 ? () => openReview() : undefined
     announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
-  setPrompt({ id: generation, sessions, ...labels })
-  announceHostMove(hostMove, before, after, restartUnheld, toastId)
+  applySmartSwitchSessions({
+    copy: claudeAccountSwitchCopy(),
+    sessions: sessions.onAccount,
+    nextAccountLabel,
+    extraRestarting: hostMove?.restarting ?? 0,
+    otherNotMoved: listed + (hostMove?.notMoved ?? 0),
+    review,
+    toastId: HELD_TOAST_ID,
+    isCurrent: () => generation === switchGeneration,
+    queueRestarts: queueClaudeRestarts
+  })
+  if (hostMove?.canRestart) {
+    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+  }
   return 'handled'
 }
 

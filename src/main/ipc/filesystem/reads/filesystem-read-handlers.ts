@@ -11,11 +11,13 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import type { ConvertedImageDestination } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath,
@@ -31,6 +33,7 @@ import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-hand
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { explainRefusedReadDir } from './refused-read-dir-error'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -96,7 +99,7 @@ export function registerFilesystemReadHandlers(
             error
           })
         )
-        throw error
+        throw await explainRefusedReadDir(error, args, store)
       }
     }
   )
@@ -114,6 +117,7 @@ export function registerFilesystemReadHandlers(
         wakeWslDistro?: boolean
         /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
         rangePreview?: boolean
+        notebookLimit?: boolean
       }
     ): Promise<LocalFileContent> => {
       if (args.connectionId) {
@@ -136,7 +140,10 @@ export function registerFilesystemReadHandlers(
           return args.includeLocalLogMetadata === true
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
-                imageBySignature: args.access?.kind === 'chat-image'
+                imageBySignature: args.access?.kind === 'chat-image',
+                // Why: the editor picks its view from the requested name, so a link to a
+                // notebook under another name opens as raw text and keeps the text limit.
+                notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
               })
         },
         { wake: args.wakeWslDistro === true }
@@ -197,7 +204,7 @@ export function registerFilesystemReadHandlers(
         access?: LocalFileAccess
         wakeWslDistro?: boolean
       }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<PathStat> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -206,12 +213,35 @@ export function registerFilesystemReadHandlers(
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
-          return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+          return {
+            size: stats.size,
+            isDirectory: stats.isDirectory(),
+            mtime: stats.mtimeMs,
+            mode: stats.mode & 0o777
+          }
         },
         { wake: args.wakeWslDistro === true }
       )
     }
   )
+
+  // A HEIC/TIFF attachment the renderer converted; main accepts only JPEG bytes under the agent cap.
+  ipc.handle(
+    'fs:saveConvertedImage',
+    async (
+      _event,
+      args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
+    ) => {
+      const { saveConvertedAgentImage } =
+        await import('../../../native-chat/image-conversion/converted-agent-image-save')
+      return saveConvertedAgentImage(args)
+    }
+  )
+  ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {
+    const { discardConvertedAgentImages } =
+      await import('../../../native-chat/image-conversion/converted-agent-image-save')
+    return discardConvertedAgentImages(paths)
+  })
 
   ipc.handle(
     'fs:findSymlinkBelowRoot',

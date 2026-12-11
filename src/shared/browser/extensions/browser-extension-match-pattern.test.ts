@@ -26,3 +26,29 @@ describe('matchesExtensionMatchPattern path ending in /*', () => {
     )
   })
 })
+
+describe('matchesExtensionMatchPattern port', () => {
+  it('matches only the named port, and any port for a bare host or :*, like Chrome', () => {
+    const pattern = 'http://localhost:3000/*'
+    expect(matchesExtensionMatchPattern(pattern, 'http://localhost:3000/app')).toBe(true)
+    expect(matchesExtensionMatchPattern(pattern, 'http://localhost:4000/app')).toBe(false)
+    expect(matchesExtensionMatchPattern('https://example.com:443/*', 'https://example.com/')).toBe(
+      true
+    )
+    expect(matchesExtensionMatchPattern('*://localhost:*/*', 'http://localhost:5173/')).toBe(true)
+    expect(matchesExtensionMatchPattern('http://localhost/*', 'http://localhost:5173/')).toBe(true)
+    expect(matchesExtensionMatchPattern('http://[::1]:8080/*', 'http://[::1]:8080/')).toBe(true)
+  })
+
+  it.each([
+    ['http://localhost:3000/*', 'http://localhost:30000/app'],
+    ['http://localhost:3000/*', 'http://localhost/app'],
+    ['https://example.com:8443/*', 'https://example.com/'],
+    ['http://localhost:abc/*', 'http://localhost/app'],
+    ['http://localhost:/*', 'http://localhost/app'],
+    ['*://localhost:3000/*', 'http://localhost:3000/'],
+    ['*://localhost:443/*', 'https://localhost/']
+  ])('%s does not match %s', (pattern, url) => {
+    expect(matchesExtensionMatchPattern(pattern, url)).toBe(false)
+  })
+})

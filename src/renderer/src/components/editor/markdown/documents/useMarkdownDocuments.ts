@@ -1,8 +1,10 @@
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -146,12 +148,16 @@ export function useMarkdownDocuments(
         settledListingRef.current = { requestId, documents }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {
-        console.error('Failed to list markdown documents:', err)
+        const capacityExceeded = readIpcErrorDetail(err) === MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE
+        if (!capacityExceeded) {
+          console.error('Failed to list markdown documents:', err)
+        }
         // Watcher refreshes are background work: keep the last good list and stay quiet.
-        if (background) {
+        if (background || requestRef.current !== requestId) {
           return
         }
-        if (requestRef.current === requestId) {
+        // The index is optional when opening or saving a Markdown file.
+        if (!capacityExceeded) {
           toast.error(
             err instanceof Error
               ? err.message
@@ -161,10 +167,8 @@ export function useMarkdownDocuments(
                 )
           )
         }
-        if (requestRef.current === requestId) {
-          settledListingRef.current = null
-          setSnapshot({ key: scopeKey, documents: [] })
-        }
+        settledListingRef.current = null
+        setSnapshot({ key: scopeKey, documents: [] })
       }
     },
     [
@@ -245,7 +249,7 @@ export function useMarkdownDocuments(
     if (!isMarkdown) {
       return
     }
-    // Mount reads are foreground: errors still surface, but never join a pre-change scan.
+    // Mount reads are foreground and never join a pre-change scan.
     const latestChange = worktreePath
       ? getLatestMarkdownMembershipChangeAt(activeFile.runtimeEnvironmentId, worktreePath)
       : undefined
@@ -300,7 +304,7 @@ export function useMarkdownDocuments(
       const resolution = resolveMarkdownDocLink(target, getMarkdownDocumentIndex(markdownDocuments))
       if (resolution.status === 'resolved') {
         void openMarkdownDocument(resolution.document, {
-          anchor: getMarkdownDocLinkAnchor(target)
+          anchor: getMarkdownDocLinkAnchor(resolution.heading)
         })
       }
     },

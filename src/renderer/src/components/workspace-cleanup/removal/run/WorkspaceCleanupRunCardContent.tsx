@@ -1,7 +1,8 @@
 import React from 'react'
-import { Loader2, Minus, X } from 'lucide-react'
+import { Loader2, Minus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorkspaceCleanupRunOutcomeIcon } from './workspace-cleanup-run-outcome-icon'
@@ -36,6 +37,7 @@ export function WorkspaceCleanupRunCardContent({
       size="notice"
       role="group"
       aria-label={runningTitle}
+      className="relative"
       onKeyDown={(event) => {
         if (running && onMinimize && event.key === 'Escape' && !event.defaultPrevented) {
           event.preventDefault()
@@ -43,6 +45,12 @@ export function WorkspaceCleanupRunCardContent({
         }
       }}
     >
+      {!running ? (
+        <NoticeCloseButton
+          label={t('components.workspace.cleanup.runCard.dismiss', 'Dismiss')}
+          onClick={onDismiss}
+        />
+      ) : null}
       {/* Only this line is live, and it changes at start and finish, never per workspace. */}
       <p role="status" className="sr-only">
         {running ? runningTitle : finishedTitle}
@@ -84,17 +92,7 @@ export function WorkspaceCleanupRunCardContent({
                 </Button>
               ) : null}
             </>
-          ) : (
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              className="size-[22px] shrink-0"
-              aria-label={t('components.workspace.cleanup.runCard.dismiss', 'Dismiss')}
-              onClick={onDismiss}
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </Button>
-          )}
+          ) : null}
         </div>
         {running ? (
           <Progress
