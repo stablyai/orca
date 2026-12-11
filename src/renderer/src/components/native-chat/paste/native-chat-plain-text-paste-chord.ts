@@ -9,8 +9,8 @@ type PlainTextPasteChordEvent = KeybindingInput & {
   preventDefault: () => void
 }
 
-/** macOS sends Cmd+Shift+V to a Paste and Match Style menu item Orca's Edit menu lacks; Chromium
- * handles Ctrl+Shift+V itself, and a browser tab has its own menu item (#64102). */
+/** Blink maps Ctrl+Shift+V to Paste and Match Style only off macOS, so on macOS nothing owns
+ * Cmd+Shift+V; the web client has no native plain-text paste (#64102). */
 export function pasteNativeChatPlainTextOnMacChord(
   event: PlainTextPasteChordEvent,
   pastesIntoTarget: (target: EventTarget | null) => boolean = () => true
