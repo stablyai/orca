@@ -67,7 +67,7 @@ export function useNativeChatPickedAgentCommands(
     if (!scope || !open) {
       return
     }
-    let failures = 0
+    const run = { failures: 0 }
     setReply((previous) =>
       previous?.scope === scope && previous.failed ? { ...previous, failed: false } : previous
     )
@@ -75,11 +75,12 @@ export function useNativeChatPickedAgentCommands(
       async () => {
         try {
           const result = await read(scope)
-          failures = 0
+          run.failures = 0
           return result
         } catch (error) {
           // Only the query's last attempt stops checking; an earlier answer stays shown.
-          if (++failures >= COMMAND_MENU_QUERY_ATTEMPTS && live.current === scope) {
+          run.failures += 1
+          if (run.failures >= COMMAND_MENU_QUERY_ATTEMPTS && live.current === scope) {
             setReply((previous) =>
               previous?.scope === scope ? { ...previous, failed: true } : { scope, failed: true }
             )
