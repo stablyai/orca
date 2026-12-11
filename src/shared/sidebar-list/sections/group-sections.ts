@@ -161,9 +161,16 @@ export function appendOrderedGroups(
         worktreeIds: group.items.map((worktree) => worktree.id)
       }
     } else {
-      const icon: SidebarHeaderIcon = groupBy === 'tag'
-        ? key === UNTAGGED_GROUP_KEY ? { kind: 'untagged' } : { kind: 'tag' }
-        : { kind: 'pr-status', prGroup: PR_GROUP_ORDER.find((prGroup) => getPRLaneKey(prGroup) === key) ?? 'in-progress' }
+      const icon: SidebarHeaderIcon =
+        groupBy === 'tag'
+          ? key === UNTAGGED_GROUP_KEY
+            ? { kind: 'untagged' }
+            : { kind: 'tag' }
+          : {
+              kind: 'pr-status',
+              prGroup:
+                PR_GROUP_ORDER.find((prGroup) => getPRLaneKey(prGroup) === key) ?? 'in-progress'
+            }
       header = {
         type: 'header',
         key,

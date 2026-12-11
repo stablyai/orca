@@ -165,7 +165,8 @@ function drag(tree: Tree, dragged: string, pointerY: number) {
       onMoveWorktreesToStatus: fail,
       onMoveWorktreesToStatusAtIndex: fail,
       onReorderWorktrees: mutations.reorderWorktrees,
-      onPinWorktrees: fail
+      onPinWorktrees: fail,
+      onTagWorktrees: fail
     })
     return useWorktreePointerDrag({
       ctx,

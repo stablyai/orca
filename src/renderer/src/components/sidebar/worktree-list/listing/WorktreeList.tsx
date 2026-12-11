@@ -212,6 +212,7 @@ const WorktreeList = React.memo(function WorktreeList({
     workspaceStatuses: boardStatuses,
     sortBy
   })
+  const { shouldShowWorkspaceBoardDropIndicator } = statusMutations
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
 
   const handleImmediateWorktreeActivate = useCallback((worktreeId: string, rowKey?: string) => {
@@ -404,9 +405,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onWorktreeCardClick={onWorktreeCardClick}
         onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
         onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
-        shouldShowWorkspaceBoardDropIndicator={
-          statusMutations.shouldShowWorkspaceBoardDropIndicator
-        }
+        shouldShowWorkspaceBoardDropIndicator={shouldShowWorkspaceBoardDropIndicator}
         onReorderWorktrees={statusMutations.reorderWorktrees}
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}

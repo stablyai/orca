@@ -107,6 +107,8 @@ function ComposerDialogHarness({
   const [branch, setBranch] = useState<string | undefined>(initialBranch)
   const [parentWorktreeId, setParentWorktreeId] = useState<string | null>(initialParentId)
   const [note, setNote] = useState(initialNote)
+  const [tags, setTags] = useState<string[]>([])
+  const [tagDraft, setTagDraft] = useState('')
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip'>(initialSetupDecision)
   const [startupPolicy, setStartupPolicy] = useState<SetupAgentStartupPolicy>('start-immediately')
   const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
@@ -121,6 +123,10 @@ function ComposerDialogHarness({
         <h2 className="text-base font-semibold">Create worktree</h2>
       </div>
       <NewWorkspaceComposerCard
+        tags={tags}
+        onTagsChange={setTags}
+        tagDraft={tagDraft}
+        onTagDraftChange={setTagDraft}
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         quickAgent={null}
         onQuickAgentChange={() => {}}

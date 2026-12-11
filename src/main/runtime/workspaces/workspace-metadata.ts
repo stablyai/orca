@@ -1,3 +1,4 @@
+import type { ManagedWorktreeMetaUpdates } from './metadata/managed-worktree-meta-updates'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -5,8 +6,7 @@ import type {
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
-  updateRuntimeManagedWorktreeMetadata,
-  type ManagedWorktreeMetaUpdates
+  updateRuntimeManagedWorktreeMetadata
 } from './metadata/runtime-managed-worktree-metadata'
 import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
@@ -85,7 +85,11 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
   }
 
   /** A teammate's write leaves the owner's unread mark (rule 6). */
-  async updateManagedWorktreeMeta(worktreeSelector: string, requested: ManagedWorktreeMetaUpdates, writer: RpcCallerScope | undefined) {
+  async updateManagedWorktreeMeta(
+    worktreeSelector: string,
+    requested: ManagedWorktreeMetaUpdates,
+    writer: RpcCallerScope | undefined
+  ) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }

@@ -1,3 +1,5 @@
+import { groupedBy } from '../collections/grouped-by'
+import type { TagSectionOrder } from './sections/tag-section-order'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -54,7 +56,6 @@ import type {
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
-import type { TagSectionOrder } from './sections/tag-section-order'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
@@ -135,18 +136,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
-  let pendingByRepo = EMPTY_PENDING_BY_REPO
-  if (pendingCreations.length > 0) {
-    pendingByRepo = new Map<string, PendingCreationRef[]>()
-    for (const creation of pendingCreations) {
-      const list = pendingByRepo.get(creation.repoId)
-      if (list) {
-        list.push(creation)
-      } else {
-        pendingByRepo.set(creation.repoId, [creation])
-      }
-    }
-  }
+  const pendingByRepo =
+    pendingCreations.length > 0
+      ? groupedBy(pendingCreations, (creation) => creation.repoId)
+      : EMPTY_PENDING_BY_REPO
 
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
@@ -192,7 +185,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         tagOrder: inputs.tagOrder,
         renderableFolderWorkspaces,
         projectGroupPaths
-import type { TagSectionOrder } from './sections/tag-section-order'
       })
   })
   const pinnedSectionWorktrees =

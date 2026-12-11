@@ -386,7 +386,6 @@ export function renderWorktreeSectionHeaderRow(
                 />
               ) : null}
 
-              {row.icon.kind === 'tag' && row.label ? <TagHeaderMenu tag={row.label} /> : null}
               {row.repo && ctx.groupBy === 'repo' ? (
                 <RepoHeaderCreateWorkspaceButton
                   key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
