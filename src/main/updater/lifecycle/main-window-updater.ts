@@ -14,6 +14,7 @@ import {
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getOrcaProfileDirectory } from '../../orca-profiles/profile-storage-paths'
 import { loadUpdaterService } from '../updater-service-slot'
+import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -28,7 +29,7 @@ const UPDATER_SETUP_FALLBACK_MS = 15_000
 // The cold electron-updater load must not compete with the first window's other deferred startup work.
 const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 
-// Manual checks may precede deferred setup; entry points must configure first.
+// Manual checks may precede deferred setup or follow a failed one; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
 
 export function ensureAutoUpdaterConfigured(): Promise<void> {
@@ -178,20 +179,25 @@ export function setupHeadlessServeAutoUpdater(
   runtime: Pick<OrcaRuntimeService, 'getAgentStatusSnapshotFn'>,
   options: UpdaterSetupHooks
 ): void {
-  setImmediate(() => {
-    void setupAutoUpdaterWithAppProxy(null, nativeSettings, {
+  const setupHeadless = memoizeSuccessfulLoad(() =>
+    setupAutoUpdaterWithAppProxy(null, nativeSettings, {
       ...options,
       hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+    }).then(() => {
+      if (pendingAutoUpdaterSetup === setupHeadless) {
+        pendingAutoUpdaterSetup = null
+      }
+      logStartupMilestone('updater-setup-done')
     })
-      .then(() => {
-        logStartupMilestone('updater-setup-done')
-      })
-      .catch((error: unknown) => {
-        console.warn(
-          '[serve] updater setup failed:',
-          error instanceof Error ? error.message : String(error)
-        )
-      })
+  )
+  pendingAutoUpdaterSetup = setupHeadless
+  setImmediate(() => {
+    void setupHeadless().catch((error: unknown) => {
+      console.warn(
+        '[serve] updater setup failed:',
+        error instanceof Error ? error.message : String(error)
+      )
+    })
   })
 }
 
@@ -221,13 +227,17 @@ export function scheduleMainWindowAutoUpdaterSetup(
     if (updaterSetupPromise) {
       return updaterSetupPromise
     }
-    updaterSetupPromise = setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options)
-      .then(() => {
+    updaterSetupPromise = setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options).then(
+      () => {
         logStartupMilestone('updater-setup-done')
-      })
-      .finally(() => {
         clearDeferredSetup()
-      })
+      },
+      (error: unknown) => {
+        // Keep the deferred setup registered so the next check reruns it before touching the updater.
+        updaterSetupPromise = null
+        throw error
+      }
+    )
     return updaterSetupPromise
   }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred

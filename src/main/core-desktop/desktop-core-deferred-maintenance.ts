@@ -2,6 +2,7 @@ import type { DesktopCore } from './desktop-core'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
+import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
 import type { StarNagService } from '../star-nag/service'
 import type { WorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner'
 import { registerWorkspaceCleanupRunnerLoader } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
@@ -31,43 +32,21 @@ export function registerDeferredDesktopCoreServices(
   isQuitting: () => boolean,
   providerMaintenanceReady: Promise<void>
 ): void {
-  let cleanupRunnerPromise: Promise<WorkspaceCleanupRunner | null> | null = null
-  const ensureCleanupRunner = (): Promise<WorkspaceCleanupRunner | null> => {
-    if (!cleanupRunnerPromise) {
-      const pending = import('../workspaces/cleanup/workspace-cleanup-runner-startup')
-        .catch((error: unknown) => {
-          if (cleanupRunnerPromise === pending) {
-            cleanupRunnerPromise = null
-          }
-          throw error
-        })
-        .then(({ startWorkspaceCleanupRunner }) => startWorkspaceCleanupRunner(runtime, store))
-      cleanupRunnerPromise = pending
-    }
-    return cleanupRunnerPromise
-  }
+  const ensureCleanupRunner = memoizeSuccessfulLoad((): Promise<WorkspaceCleanupRunner | null> =>
+    import('../workspaces/cleanup/workspace-cleanup-runner-startup').then(
+      ({ startWorkspaceCleanupRunner }) => startWorkspaceCleanupRunner(runtime, store)
+    )
+  )
   registerWorkspaceCleanupRunnerLoader(runtime, ensureCleanupRunner)
 
-  let starNagPromise: Promise<StarNagService> | null = null
-  const ensureStarNag = (): Promise<StarNagService> => {
-    if (!starNagPromise) {
-      const pending = import('../star-nag/service')
-        .catch((error: unknown) => {
-          if (starNagPromise === pending) {
-            starNagPromise = null
-          }
-          throw error
-        })
-        .then(({ StarNagService }) => {
-          const starNag = new StarNagService(store, core.stats!)
-          core.starNag = starNag
-          starNag.start()
-          return starNag
-        })
-      starNagPromise = pending
-    }
-    return starNagPromise
-  }
+  const ensureStarNag = memoizeSuccessfulLoad((): Promise<StarNagService> =>
+    import('../star-nag/service').then(({ StarNagService }) => {
+      const starNag = new StarNagService(store, core.stats!)
+      core.starNag = starNag
+      starNag.start()
+      return starNag
+    })
+  )
   registerLazyIpcHandleGroup(STAR_NAG_IPC_CHANNELS, async (ipc) => {
     const starNag = await ensureStarNag()
     starNag.registerIpcHandlers(ipc)

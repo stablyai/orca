@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 afterEach(() => {
   vi.doUnmock('./worktree-stat-queries')
-  vi.resetModules()
 })
 
 it('retries the in-process queries import after a failed load instead of caching the rejection', async () => {

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 afterEach(() => {
   vi.doUnmock('./updater-service')
-  vi.resetModules()
 })
 
 describe('loadUpdaterService', () => {

@@ -1,3 +1,4 @@
+import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-successful-load'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { LazyWorkerThreadHost } from '../../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
@@ -149,22 +150,9 @@ let nextOwner = 0
 let localRevision = 0
 let hasLocalCheckpoints = false
 let localClearGen = 0
-let localQueries: Promise<WorktreeStatQueries> | undefined
-
-function loadLocalQueries(): Promise<WorktreeStatQueries> {
-  if (!localQueries) {
-    const pending = import('./worktree-stat-queries')
-      .catch((error: unknown) => {
-        if (localQueries === pending) {
-          localQueries = undefined
-        }
-        throw error
-      })
-      .then((m) => new m.WorktreeStatQueries())
-    localQueries = pending
-  }
-  return localQueries
-}
+const loadLocalQueries = memoizeSuccessfulLoad((): Promise<WorktreeStatQueries> =>
+  import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
+)
 
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner
@@ -172,7 +160,7 @@ export function createWorktreeStatOwner(): { owner: number; forget: () => void }
   const forget = (): void => {
     statOwners.delete(owner)
     client?.postControl({ owner, type: 'forget' })
-    void localQueries?.then((q) => q.forget(owner))
+    void loadLocalQueries.peek()?.then((q) => q.forget(owner))
   }
   return { owner, forget }
 }
@@ -207,7 +195,7 @@ export async function readWorktreeStats(
     if (hasLocalCheckpoints) {
       hasLocalCheckpoints = false
       localClearGen++
-      void localQueries?.then((q) => q.clear())
+      void loadLocalQueries.peek()?.then((q) => q.clear())
     }
     if (!response.ok) {
       throw new Error(response.error)
