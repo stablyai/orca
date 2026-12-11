@@ -3,6 +3,7 @@ import {
   withAgentModelCatalogVerification
 } from './agent-model-catalog-hydration'
 import {
+  EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
   expiresAgentModelListing,
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
@@ -21,14 +22,12 @@ import {
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
 
-const EXPIRING_MODEL_LISTING_TTL_MS = 15 * 60_000
-
 function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
   if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
     return false
   }
   const age = now - (entry.verifiedAt ?? entry.discovered.at)
-  return age < 0 || age >= EXPIRING_MODEL_LISTING_TTL_MS
+  return age < 0 || age >= EXPIRING_AGENT_MODEL_LISTING_TTL_MS
 }
 
 export function agentModelCatalogEntryIsStale(

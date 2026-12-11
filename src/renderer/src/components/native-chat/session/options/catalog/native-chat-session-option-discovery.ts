@@ -22,6 +22,7 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionModelCatalogResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { joinHostModelListingWait } from '../../../../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
 
 export type NativeChatModelDiscoveryContext = {
   hostKey: string
@@ -111,46 +112,126 @@ function catalogModelsFromHostCatalog(
   }))
 }
 
-/** Missing or unsupported host catalogs fall back to CLI listing for mixed-version hosts. */
-async function readLocalHostCatalogModels(
-  agent: 'claude' | 'codex'
-): Promise<CatalogModel[] | null> {
-  try {
-    const result = await callStructuredAgentSession<AgentSessionModelCatalogResult>(
-      { kind: 'local' },
-      'agentSession.modelCatalog',
-      { agent }
-    )
-    if (result.origin === 'unknown' || result.models.length === 0) {
-      return null
-    }
-    return catalogModelsFromHostCatalog(agent, result.models)
-  } catch {
-    return null
-  }
+type LocalHostCatalogAgent = 'claude' | 'codex'
+
+const TUI_MODEL_CATALOG_WAIT_PREFIX = 'tui-model-catalog'
+
+export type NativeChatModelDiscoveryCallbacks = {
+  onModels: (models: readonly CatalogModel[]) => void
+  onSettled: () => void
 }
 
-export async function discoverNativeChatCatalogModels(
+function localHostCatalogAgent(agent: AgentType): LocalHostCatalogAgent | null {
+  return agent === 'claude' ? 'claude' : agent === 'codex' ? 'codex' : null
+}
+
+// Only local proves native ownership; paired keys may cover SSH/WSL, and custom commands need CLI discovery.
+export function usesLocalHostModelCatalog(
   agent: AgentType,
-  context: RuntimeGitContext,
+  context: Pick<RuntimeGitContext, 'prefs'>,
   hostKey?: string
-): Promise<CatalogModel[] | null> {
-  // Use this machine’s host catalog when available; other owners and unlisted hosts use CLI discovery.
-  const hostCatalogAgent =
-    agent === 'claude' ? ('claude' as const) : agent === 'codex' ? ('codex' as const) : null
-  // Only local proves native ownership; paired keys may cover SSH/WSL, and custom commands need CLI discovery.
-  if (
-    hostCatalogAgent &&
+): boolean {
+  const hostCatalogAgent = localHostCatalogAgent(agent)
+  return (
+    hostCatalogAgent !== null &&
     hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY &&
     !hasExplicitTuiLaunchCommand(context.prefs, hostCatalogAgent)
-  ) {
-    const fromHost = await readLocalHostCatalogModels(hostCatalogAgent)
-    if (fromHost) {
-      return fromHost
+  )
+}
+
+function readLocalHostModelCatalog(
+  agent: LocalHostCatalogAgent,
+  waitForListing: boolean
+): Promise<AgentSessionModelCatalogResult> {
+  return callStructuredAgentSession<AgentSessionModelCatalogResult>(
+    { kind: 'local' },
+    'agentSession.modelCatalog',
+    waitForListing ? { agent, waitForListing: true } : { agent }
+  )
+}
+
+/** Reads this machine's host catalog (waiting on in-flight listings), falling back to CLI discovery for older/remote hosts. */
+export function startNativeChatCatalogModelDiscovery(
+  agent: AgentType,
+  context: RuntimeGitContext,
+  hostKey: string | undefined,
+  callbacks: NativeChatModelDiscoveryCallbacks
+): () => void {
+  let cancelled = false
+  let leaveWait: (() => void) | null = null
+
+  const publish = (models: readonly CatalogModel[] | null): void => {
+    if (!cancelled && models && models.length > 0) {
+      callbacks.onModels(models)
     }
   }
-  return catalogModelsFromModelDiscovery(
-    agent,
-    await discoverRuntimeCommitMessageModels(context, agent)
-  )
+  const settle = (): void => {
+    if (!cancelled) {
+      callbacks.onSettled()
+    }
+  }
+  const runCliFallback = (): void => {
+    void discoverRuntimeCommitMessageModels(context, agent)
+      .then((result) => {
+        publish(catalogModelsFromModelDiscovery(agent, result))
+        settle()
+      })
+      .catch(() => {
+        settle()
+      })
+  }
+
+  const hostCatalogAgent = usesLocalHostModelCatalog(agent, context, hostKey)
+    ? localHostCatalogAgent(agent)
+    : null
+  if (hostCatalogAgent) {
+    void readLocalHostModelCatalog(hostCatalogAgent, false)
+      .then((result) => {
+        if (cancelled) {
+          return
+        }
+        const hasModels = result.origin !== 'unknown' && result.models.length > 0
+        if (hasModels) {
+          publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models))
+        }
+        if (result.listingInProgress === true) {
+          const waitKey = `${TUI_MODEL_CATALOG_WAIT_PREFIX}\u0000${LOCAL_COMMIT_MESSAGE_HOST_KEY}\u0000${hostCatalogAgent}`
+          leaveWait = joinHostModelListingWait(
+            waitKey,
+            () => readLocalHostModelCatalog(hostCatalogAgent, true),
+            (waited) => {
+              if (cancelled) {
+                return
+              }
+              if (waited && waited.origin !== 'unknown' && waited.models.length > 0) {
+                publish(catalogModelsFromHostCatalog(hostCatalogAgent, waited.models))
+              }
+              if (!waited || !waited.listingInProgress) {
+                leaveWait = null
+                settle()
+              }
+            }
+          )
+          return
+        }
+        if (hasModels || result.unavailable !== undefined) {
+          settle()
+          return
+        }
+        runCliFallback()
+      })
+      .catch(() => {
+        if (!cancelled) {
+          runCliFallback()
+        }
+      })
+  } else {
+    runCliFallback()
+  }
+
+  return () => {
+    cancelled = true
+    leaveWait?.()
+    leaveWait = null
+  }
 }
