@@ -167,6 +167,8 @@ export type TabsSlice = {
   moveWorktreeFloatingTabToSplit: (worktreeId: string) => boolean
   /** Moves a main-layout tab into the worktree's floating panel, creating the group, and shows it. */
   moveTabToWorktreeFloatingPanel: (worktreeId: string, tabId: string) => boolean
+  /** Opens a terminal running `command` in the worktree's floating panel and shows it; its terminal tab id. */
+  openTerminalInWorktreeFloatingPanel: (worktreeId: string, command: string) => string | null
   createEmptySplitGroup: (
     worktreeId: string,
     sourceGroupId: string,

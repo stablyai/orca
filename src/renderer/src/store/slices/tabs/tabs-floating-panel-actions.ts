@@ -24,6 +24,7 @@ export function createTabsFloatingPanelActions(
   | 'toggleWorktreeFloatingPanel'
   | 'moveWorktreeFloatingTabToSplit'
   | 'moveTabToWorktreeFloatingPanel'
+  | 'openTerminalInWorktreeFloatingPanel'
 > {
   return {
     toggleWorktreeFloatingPanel: (worktreeId) => {
@@ -102,6 +103,29 @@ export function createTabsFloatingPanelActions(
       }
       get().activateTab(tabId, { worktreeId })
       return true
+    },
+
+    openTerminalInWorktreeFloatingPanel: (worktreeId, command) => {
+      const state = get()
+      if (!canOfferWorktreeFloatingPanel(state, worktreeId)) {
+        return null
+      }
+      const floatingGroupId = floatingGroupIdOf(state.groupsByWorktree[worktreeId])
+      const pendingStartup = { command }
+      const tab =
+        floatingGroupId !== null
+          ? state.createTab(worktreeId, floatingGroupId, undefined, { pendingStartup })
+          : state.createTab(worktreeId, undefined, undefined, {
+              activate: false,
+              pendingStartup,
+              split: {
+                sourceGroupId: state.ensureWorktreeRootGroup(worktreeId),
+                splitDirection: 'right',
+                floating: true
+              }
+            })
+      state.setWorktreeFloatingPanelOpen(worktreeId, true)
+      return tab.id
     }
   }
 }
