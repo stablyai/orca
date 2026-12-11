@@ -13783,7 +13783,13 @@
           "attachWhileSending": "Aguarde o envio do feedback atual terminar antes de anexar mais imagens.",
           "imagesNotDelivered": "Feedback enviado, mas não foi possível confirmar o envio das imagens.",
           "imagesRejected": "Feedback enviado. Suas capturas de tela eram grandes demais para enviar e não foram incluídas.",
-          "imagesNotIncluded": "Feedback enviado. Não foi possível enviar suas capturas de tela e elas não foram incluídas."
+          "imagesNotIncluded": "Feedback enviado. Não foi possível enviar suas capturas de tela e elas não foram incluídas.",
+          "updateFirstTitle": "Atualizar o Orca primeiro?",
+          "updateFirstDescription": "A nova versão {{version}} já está disponível e pode já corrigir isso.",
+          "updateFirstScreenshotsLost": "As capturas de tela não serão mantidas após reiniciar.",
+          "sendAnyway": "Enviar mesmo assim",
+          "updateFirstStopped": "A atualização não foi concluída.",
+          "updateFirstTextKept": "Seu texto estará de volta na próxima vez que você enviar feedback."
         },
         "AddRepoServerStartStep": {
           "ae990c86a0": "Voltar às opções de adição",

@@ -7055,7 +7055,13 @@
           "attachWhileSending": "请等待当前反馈发送完成，再附加更多图片",
           "imagesNotDelivered": "反馈已发送，但无法确认图片已送达",
           "imagesNotIncluded": "反馈已发送，你的截图无法上传，未包含在内",
-          "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内"
+          "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内",
+          "updateFirstTitle": "先更新 Orca？",
+          "updateFirstDescription": "新版本 {{version}} 已发布，可能已修复此问题。",
+          "updateFirstScreenshotsLost": "重启后截图不会保留。",
+          "sendAnyway": "仍然发送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次发送反馈时，你输入的内容仍会保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "添加项目",
