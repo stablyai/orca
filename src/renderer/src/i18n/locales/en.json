@@ -27556,6 +27556,16 @@
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",
       "description": "This cannot be undone."
     },
+    "contextMenu": {
+      "insertPaths": "Insert Paths into Active Pane",
+      "insertPath": "Insert Path into Active Pane",
+      "insertRelativePaths": "Insert Relative Paths into Active Pane",
+      "insertRelativePath": "Insert Relative Path into Active Pane"
+    },
+    "insertPath": {
+      "copiedFallback": "No active pane can accept paths, so the paths were copied instead.",
+      "copiedPartialFallback": "Some paths were inserted, so the remaining paths were copied instead."
+    },
     "combinedSearch": {
       "files": "Files",
       "filesIn": "Files in {{path}}",
@@ -29096,6 +29106,8 @@
       "fileExplorerRedo": "Redo file operation",
       "fileExplorerCopyPath": "Copy file path",
       "fileExplorerCopyRelativePath": "Copy relative file path",
+      "fileExplorerInsertPathIntoPane": "Insert file path into active pane",
+      "fileExplorerInsertRelativePathIntoPane": "Insert relative file path into active pane",
       "fileExplorerDelete": "Delete file",
       "fileExplorerToggleDotfiles": "Toggle dotfiles",
       "terminalCopySelection": "Copy terminal selection",

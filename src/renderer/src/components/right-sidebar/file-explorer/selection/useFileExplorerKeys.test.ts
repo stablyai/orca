@@ -79,6 +79,7 @@ function renderExplorerKeys(
         selectedNode: null,
         activateNode: () => {},
         moveSelection: () => {},
+        insertPaths: () => {},
         toggleDir: () => {},
         startRename: () => {},
         requestDelete: () => {},
@@ -278,6 +279,45 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     expect(document.activeElement).toBe(viewport)
     dispatchKey(viewport, { key: '.', code: 'Period', metaKey: true, shiftKey: true })
     expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    unmount()
+  })
+
+  it('runs a bound insertion chord instead of activating the row for Mod+Space', () => {
+    const node = {
+      name: 'file.ts',
+      path: '/repo/src/file.ts',
+      relativePath: 'src/file.ts',
+      isDirectory: false,
+      depth: 2
+    }
+    act(() => {
+      useAppStore.setState({
+        keybindings: { 'fileExplorer.insertPathIntoPane': ['Mod+Space'] }
+      })
+    })
+    const insertPaths = vi.fn()
+    const activateNode = vi.fn()
+    const { shell, rowButton } = buildWorkspaceDom()
+    const { unmount } = renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection([node]),
+      selectedNode: node,
+      insertPaths,
+      activateNode
+    })
+    rowButton.focus()
+
+    const insertion = dispatchKey(rowButton, {
+      key: ' ',
+      code: 'Space',
+      metaKey: true
+    })
+
+    expect(insertion.defaultPrevented).toBe(true)
+    expect(insertPaths).toHaveBeenCalledWith([node], 'absolute')
+    expect(activateNode).not.toHaveBeenCalled()
+
+    dispatchKey(rowButton, { key: ' ', code: 'Space' })
+    expect(activateNode).toHaveBeenCalledWith(node)
     unmount()
   })
 })

@@ -49,6 +49,7 @@ export type FileExplorerRowProps = {
   onViewFile: () => void
   onContextMenuSelect: () => void
   onCopyPaths: (pathKind: 'absolute' | 'relative') => void
+  onInsertPaths: (pathKind: 'absolute' | 'relative') => void
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -94,6 +95,7 @@ export function FileExplorerRow({
   onViewFile,
   onContextMenuSelect,
   onCopyPaths,
+  onInsertPaths,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -274,6 +276,7 @@ export function FileExplorerRow({
         selectionSize={selectionSize}
         onViewFile={onViewFile}
         onCopyPaths={onCopyPaths}
+        onInsertPaths={onInsertPaths}
         onStartNew={onStartNew}
         onStartRename={onStartRename}
         onDuplicate={onDuplicate}

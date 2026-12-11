@@ -7,7 +7,6 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   fileExplorerHasRedo,
@@ -24,6 +23,7 @@ import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleFileExplorerPathShortcut } from './file-explorer-path-shortcut'
 import {
   tryHandleFileExplorerFindShortcut,
   tryHandleFileExplorerSearchShortcut,
@@ -49,6 +49,7 @@ export function useFileExplorerKeys(opts: {
   selectedNode: TreeNode | null
   activateNode: (node: TreeNode) => void
   moveSelection: (targetPath: string, mode: SelectionMode) => void
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
@@ -91,6 +92,10 @@ export function useFileExplorerKeys(opts: {
   activateNodeRef.current = opts.activateNode
   const moveSelectionRef = useRef(opts.moveSelection)
   moveSelectionRef.current = opts.moveSelection
+  const insertPathsRef = useRef(opts.insertPaths)
+  useLayoutEffect(() => {
+    insertPathsRef.current = opts.insertPaths
+  }, [opts.insertPaths])
   const toggleDirRef = useRef(opts.toggleDir)
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
@@ -228,6 +233,22 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
+      if (
+        tryHandleFileExplorerPathShortcut({
+          event: e,
+          platform,
+          keybindings,
+          rowProjection: rowProjectionRef.current,
+          selectedNode: selectedNodeRef.current,
+          selectedPaths: selectedPathsRef.current,
+          pathOwner: pathOwnerRef.current,
+          insertPaths: insertPathsRef.current,
+          findFocusedIndex
+        })
+      ) {
+        return
+      }
+
       const inToolbar =
         document.activeElement instanceof Element &&
         document.activeElement.closest('[data-explorer-toolbar]') !== null
@@ -258,48 +279,17 @@ export function useFileExplorerKeys(opts: {
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
-      const wantsCopyRelativePath = keybindingMatchesAction(
-        'fileExplorer.copyRelativePath',
-        e,
-        platform,
-        keybindings
-      )
-      const wantsCopyPath = keybindingMatchesAction(
-        'fileExplorer.copyPath',
-        e,
-        platform,
-        keybindings
-      )
-      if (!wantsDelete && !wantsCopyRelativePath && !wantsCopyPath) {
+      if (!wantsDelete) {
         return
       }
 
       // Act on the highlighted rows; the focused row can be one the user just deselected.
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
       const targetNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
-      if (wantsDelete) {
-        const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
-        if (deletableNodes.length > 0) {
-          e.preventDefault()
-          requestDeleteAllRef.current(deletableNodes)
-        }
-        return
-      }
-      if (targetNodes.length === 0) {
-        return
-      }
-      if (wantsCopyRelativePath) {
+      const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
+      if (deletableNodes.length > 0) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
-        )
-        return
-      }
-      if (wantsCopyPath) {
-        e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
-        )
+        requestDeleteAllRef.current(deletableNodes)
       }
     }
 

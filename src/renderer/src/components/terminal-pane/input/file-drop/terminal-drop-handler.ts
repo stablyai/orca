@@ -10,7 +10,8 @@ import { recordRecentTerminalImage } from '../recent-terminal-images'
 import {
   isResolvedWorkspaceFileDragExecutionHost,
   readWorkspaceFileDragPaths,
-  readWorkspaceFileDragSource
+  readWorkspaceFileDragSource,
+  type WorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import { captureTerminalDropTarget } from './terminal-drop-target'
 import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
@@ -31,6 +32,12 @@ type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
   paneLeafId?: string
 }
 
+type WorkspaceTerminalPathWriteArgs = Omit<InternalArgs, 'dataTransfer'> & {
+  paths: readonly string[]
+  source: WorkspaceFileDragSource | null
+  pathFormat?: 'drop' | 'text'
+}
+
 export type InternalTerminalFileDropResult =
   | { status: 'ignored'; reason: 'empty' | 'no-pane' | 'no-transport' | 'worktree-unavailable' }
   | {
@@ -42,22 +49,34 @@ export type InternalTerminalFileDropResult =
   | { status: 'rejected'; reason: 'paths-too-large' | 'too-many-paths' | 'source-host-mismatch' }
 
 export async function handleInternalTerminalFileDrop({
-  manager,
-  paneTransports,
-  worktreeId,
-  tabId,
-  cwd,
   dataTransfer,
-  dropTarget,
-  paneLeafId
+  ...args
 }: InternalArgs): Promise<InternalTerminalFileDropResult> {
   const dragPaths = readWorkspaceFileDragPaths(dataTransfer)
   if (dragPaths.status === 'rejected') {
     toast.error(getTerminalInternalFileDropRejectionMessage(dragPaths.reason))
     return { status: 'rejected', reason: dragPaths.reason }
   }
+  return writeWorkspaceFilePathsToTerminalPane({
+    ...args,
+    paths: dragPaths.paths,
+    source: readWorkspaceFileDragSource(dataTransfer)
+  })
+}
 
-  const paths = dragPaths.paths
+/** Write workspace-owned paths with the same host, shell, stale-target, and focus rules as an internal drop. */
+export async function writeWorkspaceFilePathsToTerminalPane({
+  manager,
+  paneTransports,
+  worktreeId,
+  tabId,
+  cwd,
+  paths,
+  source,
+  pathFormat,
+  dropTarget,
+  paneLeafId
+}: WorkspaceTerminalPathWriteArgs): Promise<InternalTerminalFileDropResult> {
   if (paths.length === 0) {
     return { status: 'ignored', reason: 'empty' }
   }
@@ -78,7 +97,6 @@ export async function handleInternalTerminalFileDrop({
     host?.kind === 'local' && runtimeEnvironmentId
       ? toRuntimeExecutionHostId(runtimeEnvironmentId)
       : host?.id
-  const source = readWorkspaceFileDragSource(dataTransfer)
   const sourceHost = parseExecutionHostId(source?.executionHostId)
   const sourceRuntimeEnvironmentId =
     source?.runtimeEnvironmentId ??
@@ -132,7 +150,8 @@ export async function handleInternalTerminalFileDrop({
     manager,
     paneTransports,
     paths: localWslDrop ? paths.map((path) => toLocalWslDropPath(path, localWslDrop)) : paths,
-    targetShell
+    targetShell,
+    ...(pathFormat ? { pathFormat } : {})
   })
   showTerminalDropWriteFailure(writeResult.failureReason)
   if (writeResult.sentAnyPath) {
