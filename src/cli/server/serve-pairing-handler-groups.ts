@@ -9,7 +9,7 @@ export const SERVE_PAIRING_HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'pair',
-    keys: ['pair', 'pair devices', 'pair revoke'],
+    keys: ['pair', 'pair mobile', 'pair devices', 'pair revoke'],
     load: async () => (await import('./pair.js')).PAIR_HANDLERS
   }
 ]

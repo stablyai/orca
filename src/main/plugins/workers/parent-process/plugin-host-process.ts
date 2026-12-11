@@ -1,6 +1,8 @@
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
@@ -50,16 +52,19 @@ export async function startPluginWorker(
   const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
   const tag = `[plugin:${pluginId}]`
 
-  const child: ChildProcess = fork(entryPath, [], {
+  const stdio: ['ignore', 'pipe', 'pipe', 'ipc'] = ['ignore', 'pipe', 'pipe', 'ipc']
+  const sharedOptions = {
     cwd: dirname(process.execPath),
-    // Scrub shell-exported secrets; ELECTRON_RUN_AS_NODE runs the Electron binary as Node.
     env: pluginWorkerEnv(),
-    // Parent inspector/loader flags must not execute inside third-party workers.
-    execArgv: [],
-    // Default JSON serialization rejects supported structured-clone payloads (BigInt, cycles, maps).
-    serialization: 'advanced',
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc']
-  })
+    serialization: 'advanced' as const,
+    stdio
+  }
+  const child: ChildProcess = isBunAotExecutable()
+    ? spawn(process.execPath, buildOrcaInternalChildArgs('run-script', [entryPath]), {
+        ...sharedOptions,
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      })
+    : fork(entryPath, [], { ...sharedOptions, execArgv: ['--max-semi-space-size=4'] })
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
 
@@ -196,8 +201,13 @@ export async function startPluginWorker(
       } else if (event?.event === WORKER_EVENTS.log) {
         log(event.payload.level, event.payload.message)
       } else if (event?.event === WORKER_EVENTS.fatal) {
-        fail(new Error(`${tag} worker crashed: ${event.payload.error}`))
-        rejectAllPending(`${tag} worker crashed: ${event.payload.error}`)
+        const reason = `${tag} worker crashed: ${event.payload.error}`
+        // fail() only reaches a startup caller; after readiness the plugin log is the only record.
+        if (settled) {
+          log('error', reason)
+        }
+        fail(new Error(reason))
+        rejectAllPending(reason)
         child.kill('SIGKILL')
       }
     })

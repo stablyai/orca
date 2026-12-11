@@ -1,7 +1,8 @@
 import React from 'react'
 import { conflictOverviewView } from '@/store/slices/editor/buffers/editor-buffer-conflict-overview'
+import { toOpenConflictMetadata } from '@/store/slices/editor/git/git-status-reconciliation'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
@@ -76,37 +77,15 @@ export function EditorConflictReviewSurface({
   const createContentFile = (
     entry: GitStatusEntry
   ): { contentFile: OpenFile; recordView: OpenFile | null } => {
-    const absolutePath = joinPath(activeFile.filePath, entry.path)
+    const absolutePath = joinGitFilePath(activeFile.filePath, entry.path)
     // Borrow the open view’s ID to share its model and draft.
     const recordView = conflictOverviewView(
       useAppStore.getState(),
       activeFile.worktreeId,
       absolutePath
     )
-    const conflict =
-      entry.conflictKind && entry.conflictStatus && entry.conflictStatusSource
-        ? entry.status === 'deleted'
-          ? {
-              kind: 'conflict-placeholder' as const,
-              conflictKind: entry.conflictKind,
-              conflictStatus: entry.conflictStatus,
-              conflictStatusSource: entry.conflictStatusSource,
-              message: t(
-                'auto.components.editor.EditorContent.8b1a605bae',
-                'This file is in a conflict state, but no working-tree file is available to edit.'
-              ),
-              guidance: t(
-                'auto.components.editor.EditorContent.resolveConflictGuidance',
-                'Resolve the conflict in Git or restore one side before reopening it.'
-              )
-            }
-          : {
-              kind: 'conflict-editable' as const,
-              conflictKind: entry.conflictKind,
-              conflictStatus: entry.conflictStatus,
-              conflictStatusSource: entry.conflictStatusSource
-            }
-        : undefined
+    // Why: overview rows are read-only, so a missing file shows the placeholder even when its tab is dirty.
+    const conflict = toOpenConflictMetadata(entry)
 
     return {
       contentFile: {
