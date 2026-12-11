@@ -13,7 +13,6 @@ import {
 } from '../runtime/window-ownership/window-ownership-reader'
 import {
   appWindowByKey,
-  appWindows,
   focusedFullWindow,
   focusedWindow,
   fullAppWindows,
@@ -87,11 +86,6 @@ export function ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefin
   return ownerOfWorkspaceTab(ws, tabId)
 }
 
-/** Workspace-owner: send directly to the live window owning a workspace. */
-export function sendToOwner(ws: WorkspaceIdentity, channel: string, ...args: unknown[]): boolean {
-  return safeSend(ownerWindow(ws)?.window.webContents, channel, args)
-}
-
 /** Focused-window: send to the focused full window, falling back to last-focused full or main. */
 export function sendToFocusedFullWindow(channel: string, ...args: unknown[]): boolean {
   return safeSend(focusedFullWindow()?.window.webContents, channel, args)
@@ -163,14 +157,3 @@ export function sendToAllFullWindowsOrFallback(
 
 setFullWindowBroadcaster(sendToAllFullWindowsOrFallback)
 setFullWindowLiveChecker(hasLiveRegisteredFullWindowOrFallback)
-
-/** All-window (full + companion): broadcast to every live registered app window. */
-export function sendToAllAppWindows(channel: string, ...args: unknown[]): number {
-  let sent = 0
-  for (const entry of appWindows()) {
-    if (safeSend(entry.window.webContents, channel, args)) {
-      sent += 1
-    }
-  }
-  return sent
-}

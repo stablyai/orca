@@ -149,10 +149,6 @@ export function claimItemIdentity(claim: WindowClaim): ClaimItemIdentity {
   return raw as ClaimItemIdentity
 }
 
-export function isStage1WindowClaim(claim: WindowClaim): claim is Stage1WindowClaim {
-  return claim.kind === 'project' || claim.kind === 'workspace'
-}
-
 export function hasProjectClaim(windows: readonly WindowClaims[]): boolean {
   for (const entry of windows) {
     for (const claim of entry.claims) {

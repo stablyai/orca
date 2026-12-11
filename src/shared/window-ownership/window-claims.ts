@@ -10,7 +10,6 @@ export {
   isBotWindowClaims,
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
-  isStage1WindowClaim,
   isTabWindowClaims,
   isWorkspaceWindowClaims,
   projectIdentityOf,

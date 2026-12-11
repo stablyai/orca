@@ -1,20 +1,16 @@
 // Per-session WeakMap delta lineage for incremental session-refs updates without retaining old snapshots.
 
+import { createDeltaLineage } from '../../collections/delta-lineage'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { SessionRefsIndex } from './workspace-layout-session-refs-cache'
 
 export const MAX_SESSION_PATCH_DELTA_CHAIN = 64
 
-type SessionDeltaLog = {
-  nextRevision: number
-  entries: { revision: number; keys: readonly string[]; refs?: readonly string[] }[]
-}
-
-const sessionPatchRevisions = /* @__PURE__ */ new WeakMap<
+const sessionPatchLineage = /* @__PURE__ */ createDeltaLineage<
   WorkspaceSessionState,
-  { log: SessionDeltaLog; revision: number }
->()
+  { keys: readonly string[]; refs?: readonly string[] }
+>(MAX_SESSION_PATCH_DELTA_CHAIN)
 
 /** Latest session recorded by noteSlicedSessionPatch, cleared when consumed by cachedSessionRefs. */
 let latestDeltaSession: WorkspaceSessionState | null = null
@@ -29,23 +25,11 @@ export function noteSlicedSessionPatch(
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || next === previous) {
     return
   }
-  const hasRefs = refs !== undefined && refs.length > 0
-  const prevInfo = sessionPatchRevisions.get(previous)
-  if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
-    const revision = ++prevInfo.log.nextRevision
-    prevInfo.log.entries.push(hasRefs ? { revision, keys, refs } : { revision, keys })
-    if (prevInfo.log.entries.length > MAX_SESSION_PATCH_DELTA_CHAIN) {
-      prevInfo.log.entries.shift()
-    }
-    sessionPatchRevisions.set(next, { log: prevInfo.log, revision })
-  } else {
-    const log: SessionDeltaLog = {
-      nextRevision: 1,
-      entries: [hasRefs ? { revision: 1, keys, refs } : { revision: 1, keys }]
-    }
-    sessionPatchRevisions.set(previous, { log, revision: 0 })
-    sessionPatchRevisions.set(next, { log, revision: 1 })
-  }
+  sessionPatchLineage.record(
+    previous,
+    next,
+    refs !== undefined && refs.length > 0 ? { keys, refs } : { keys }
+  )
   latestDeltaSession = next
 }
 
@@ -69,32 +53,12 @@ export function patchDeltaKeysBetween(
   current: WorkspaceSessionState,
   refsIndex: SessionRefsIndex
 ): Set<string> | null {
-  const prevInfo = sessionPatchRevisions.get(previous)
-  const currInfo = sessionPatchRevisions.get(current)
-  if (
-    !prevInfo ||
-    !currInfo ||
-    prevInfo.log !== currInfo.log ||
-    currInfo.revision <= prevInfo.revision
-  ) {
-    return null
-  }
-  const { entries } = currInfo.log
-  if (
-    entries.length === 0 ||
-    currInfo.revision - prevInfo.revision > MAX_SESSION_PATCH_DELTA_CHAIN ||
-    entries[0]!.revision > prevInfo.revision + 1
-  ) {
+  const entries = sessionPatchLineage.between(previous, current)
+  if (!entries) {
     return null
   }
   const keys = new Set<string>()
   for (const entry of entries) {
-    if (entry.revision <= prevInfo.revision) {
-      continue
-    }
-    if (entry.revision > currInfo.revision) {
-      break
-    }
     for (const key of entry.keys) {
       keys.add(key)
     }
@@ -114,32 +78,12 @@ export function patchDeltaWorktreeKeysBetween(
   previous: WorkspaceSessionState,
   current: WorkspaceSessionState
 ): Set<string> | null {
-  const prevInfo = sessionPatchRevisions.get(previous)
-  const currInfo = sessionPatchRevisions.get(current)
-  if (
-    !prevInfo ||
-    !currInfo ||
-    prevInfo.log !== currInfo.log ||
-    currInfo.revision <= prevInfo.revision
-  ) {
-    return null
-  }
-  const { entries } = currInfo.log
-  if (
-    entries.length === 0 ||
-    currInfo.revision - prevInfo.revision > MAX_SESSION_PATCH_DELTA_CHAIN ||
-    entries[0]!.revision > prevInfo.revision + 1
-  ) {
+  const entries = sessionPatchLineage.between(previous, current)
+  if (!entries) {
     return null
   }
   const keys = new Set<string>()
   for (const entry of entries) {
-    if (entry.revision <= prevInfo.revision) {
-      continue
-    }
-    if (entry.revision > currInfo.revision) {
-      break
-    }
     if (entry.refs && entry.refs.length > 0) {
       return null
     }

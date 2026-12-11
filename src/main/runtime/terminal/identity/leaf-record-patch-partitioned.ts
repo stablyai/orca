@@ -108,71 +108,59 @@ export function verifyPatchedLeavesOracle(
   }
 }
 
-export function patchPartitionedUnordered(
-  existing: WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>>,
-  actualRemovals: readonly string[],
-  changedUpserts: readonly (readonly [string, RuntimeLeafRecord])[],
-  ownLeaf: (key: string, input: RuntimeLeafRecord) => Mutable<RuntimeLeafRecord>
-): WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>> | null {
-  const touchedBuckets = new Set<string>()
-  const removalsByBucket = new Map<string, string[]>()
-  for (const key of actualRemovals) {
+/** Rebuild only the touched workspace buckets; null when a key changes workspace or lands in a shared bucket. */
+export function patchPartitionedUnordered<V extends { readonly worktreeId: string }>(
+  existing: WorkspacePartitionedMap<V>,
+  removals: readonly string[],
+  upserts: readonly (readonly [string, V])[]
+): WorkspacePartitionedMap<V> | null {
+  const changesByBucket = new Map<
+    string,
+    { removals: string[]; upserts: (readonly [string, V])[] }
+  >()
+  const changesOf = (bucketKey: string) => {
+    let changes = changesByBucket.get(bucketKey)
+    if (!changes) {
+      changes = { removals: [], upserts: [] }
+      changesByBucket.set(bucketKey, changes)
+    }
+    return changes
+  }
+  for (const key of removals) {
     const bucketKey = existing.bucketKeyOf(key)
     if (bucketKey === undefined) {
       return null
     }
-    touchedBuckets.add(bucketKey)
-    const list = removalsByBucket.get(bucketKey)
-    if (list) {
-      list.push(key)
-    } else {
-      removalsByBucket.set(bucketKey, [key])
-    }
+    changesOf(bucketKey).removals.push(key)
   }
-  const upsertsByBucket = new Map<string, [string, Mutable<RuntimeLeafRecord>][]>()
-  for (const [key, input] of changedUpserts) {
+  for (const upsert of upserts) {
+    const [key, value] = upsert
     const existingBucket = existing.bucketKeyOf(key)
     if (existingBucket !== undefined) {
       const prev = existing.get(key)
-      if (prev && prev.worktreeId !== input.worktreeId) {
+      if (prev && prev.worktreeId !== value.worktreeId) {
         return null
       }
-      touchedBuckets.add(existingBucket)
-      const list = upsertsByBucket.get(existingBucket)
-      const owned = ownLeaf(key, input)
-      if (list) {
-        list.push([key, owned])
-      } else {
-        upsertsByBucket.set(existingBucket, [[key, owned]])
-      }
+      changesOf(existingBucket).upserts.push(upsert)
     } else {
-      const targetBucket = input.worktreeId
+      const targetBucket = value.worktreeId
       if (
         existing.bucketEntries(targetBucket) !== undefined &&
         !existing.hasSingleBucket(targetBucket)
       ) {
         return null
       }
-      touchedBuckets.add(targetBucket)
-      const list = upsertsByBucket.get(targetBucket)
-      const owned = ownLeaf(key, input)
-      if (list) {
-        list.push([key, owned])
-      } else {
-        upsertsByBucket.set(targetBucket, [[key, owned]])
-      }
+      changesOf(targetBucket).upserts.push(upsert)
     }
   }
-  const replacements = new Map<string, ReadonlyMap<string, Mutable<RuntimeLeafRecord>>>()
-  for (const bucketKey of touchedBuckets) {
-    const nextBucket = new Map<string, Mutable<RuntimeLeafRecord>>(
-      existing.bucketEntries(bucketKey)
-    )
-    for (const removedKey of removalsByBucket.get(bucketKey) ?? []) {
-      nextBucket.delete(removedKey)
+  const replacements = new Map<string, ReadonlyMap<string, V>>()
+  for (const [bucketKey, changes] of changesByBucket) {
+    const nextBucket = new Map<string, V>(existing.bucketEntries(bucketKey))
+    for (const key of changes.removals) {
+      nextBucket.delete(key)
     }
-    for (const [key, owned] of upsertsByBucket.get(bucketKey) ?? []) {
-      nextBucket.set(key, owned)
+    for (const [key, value] of changes.upserts) {
+      nextBucket.set(key, value)
     }
     replacements.set(bucketKey, nextBucket)
   }

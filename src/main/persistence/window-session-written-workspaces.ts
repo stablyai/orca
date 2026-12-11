@@ -1,6 +1,11 @@
 // The workspaces a window save changes in a main-owned layout. Its layout fields are main's own merge, which already names the keys it wrote; of the window's other fields only one is read per workspace.
 
 import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
+import {
+  collectRecordDiffKeys,
+  isEmptyOptionalRecord,
+  reportedKeys
+} from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
 import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
 import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
@@ -20,55 +25,6 @@ import {
 } from './window-session-written-fields'
 
 export { addKey, keyedBy }
-
-/** The keys a window reported changing in a field it sent as entries; null when it sent the field whole. */
-function reportedKeys(
-  entries: WorkspaceSessionEntriesPatch | undefined,
-  field: string
-): string[] | null {
-  const changes = recordOf(entries?.entries, field)
-  if (Object.hasOwn(isWorkspaceSessionRecord(entries?.fields) ? entries.fields : {}, field)) {
-    return null
-  }
-  const set = recordOf(changes, 'set')
-  const remove = recordOf(changes, 'remove')
-  return isWorkspaceSessionRecord(set) &&
-    Array.isArray(remove) &&
-    remove.every((key) => typeof key === 'string')
-    ? [...Object.keys(set), ...remove]
-    : null
-}
-
-function isEmptyOptionalRecord(value: unknown): boolean {
-  return value === undefined || (isWorkspaceSessionRecord(value) && Object.keys(value).length === 0)
-}
-
-function collectRecordDiffKeys(
-  prevRecord: Record<string, unknown> | undefined,
-  nextRecord: Record<string, unknown> | undefined,
-  checkValues: boolean
-): string[] {
-  const keys: string[] = []
-  if (nextRecord) {
-    for (const key of Object.keys(nextRecord)) {
-      if (
-        !prevRecord ||
-        !Object.hasOwn(prevRecord, key) ||
-        (checkValues && !structuralValuesEqual(prevRecord[key], nextRecord[key]))
-      ) {
-        keys.push(key)
-      }
-    }
-  }
-  if (prevRecord) {
-    for (const key of Object.keys(prevRecord)) {
-      if (!nextRecord || !Object.hasOwn(nextRecord, key)) {
-        keys.push(key)
-      }
-    }
-  }
-  return keys
-}
 
 function recordFieldKeys(args: {
   written: { workspaces: Set<string>; refs: Set<string> }

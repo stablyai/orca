@@ -48,7 +48,6 @@ import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/pers
 import { resolveHostId } from './session-host-partition-reads'
 
 export {
-  partitionHasOtherRepoWorktreeTabs,
   partitionOwnsWorktreeTabs,
   resolveHostId,
   withRequiredWorkspaceSessionMaps

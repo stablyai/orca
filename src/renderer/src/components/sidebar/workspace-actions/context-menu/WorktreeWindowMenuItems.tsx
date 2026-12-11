@@ -23,7 +23,10 @@ import {
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
 
-function formatClaimRefusal(code: ClaimRefusalCode, t: ReturnType<typeof useTranslate>): string {
+export function formatClaimRefusal(
+  code: ClaimRefusalCode,
+  t: ReturnType<typeof useTranslate>
+): string {
   switch (code) {
     case 'busy':
       return t('sidebar.windowMenu.busy', 'Workspace is already moving between windows.')

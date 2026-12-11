@@ -17,6 +17,7 @@ import { workspaceLayoutModelFromPublished } from '../../../shared/workspace-lay
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { fileBaseName } from '../files/file-paths'
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
@@ -61,12 +62,6 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
     return { ...tab, terminal: { ...tab.terminal, panes } }
   })
   return changed ? { ...layout, tabs } : layout
-}
-
-function fileBaseName(filePath: string): string {
-  const normalized = filePath.replaceAll('\\', '/').replace(/\/+$/, '')
-  const index = normalized.lastIndexOf('/')
-  return index !== -1 ? normalized.slice(index + 1) : normalized
 }
 
 function mergeDirtyEditorFiles(

@@ -32,6 +32,7 @@ import { tagUpstreamReplyFrameSeq } from '../terminal/surface/workspace-layout-s
 import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import type { RemoteServerLayoutTransport } from './remote-server-layout-types'
 import type { RemoteServerUpstreamSession } from './remote-server-upstream-session'
+import { fileBaseName } from '../files/file-paths'
 
 const APPLY_SEQ_WAIT_TIMEOUT_MS = 5_000
 
@@ -58,12 +59,6 @@ export function environmentIdOfHost(hostId: ExecutionHostId | null | undefined):
 
 export function environmentIdOfWorkspace(ws: WorkspaceIdentity): string | null {
   return environmentIdOfHost(getExecutionHostIdFromWorktreeHostIdentity(ws))
-}
-
-function fileBaseName(filePath: string): string {
-  const normalized = filePath.replaceAll('\\', '/').replace(/\/+$/, '')
-  const index = normalized.lastIndexOf('/')
-  return index !== -1 ? normalized.slice(index + 1) : normalized
 }
 
 function publishedTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout): string {

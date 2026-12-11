@@ -17,7 +17,6 @@ import {
   buildWindowOwnershipLookup,
   markerWindowKeyForProject,
   markerWindowKeyForWorkspace,
-  ownerWindowKeyOfProjectIdentity,
   type WindowOwnershipLookup
 } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -127,15 +126,6 @@ export function getProjectMarkerWindowKey(
   thisWindowKey: string = currentWindowKey()
 ): string | null {
   return markerWindowKeyForProject(lookup, hostId, repoId, thisWindowKey)
-}
-
-/** O(1): returns the owning window key for a project (always MAIN_WINDOW_KEY when unclaimed). */
-export function getOwnerWindowKeyOfProject(
-  hostId: ExecutionHostId,
-  repoId: string,
-  lookup: WindowOwnershipLookup = getWindowOwnershipIndex()
-): string {
-  return ownerWindowKeyOfProjectIdentity(lookup, hostId, repoId)
 }
 
 /** O(1): whether the current window owns the global floating terminal workspace (W11). */

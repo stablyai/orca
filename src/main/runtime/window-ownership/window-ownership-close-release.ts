@@ -13,31 +13,6 @@ import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
 import type { WindowGroupOwnership } from './window-group-service'
 
-export function resolveParentWindowKeyOfWindow(
-  state: WindowOwnershipState,
-  ports: WindowOwnershipPorts,
-  windowKey: string
-): string {
-  const claims = state.claimsByWindow.get(windowKey)
-  const primary = claims?.[0]
-  if (!claims || !primary) {
-    return MAIN_WINDOW_KEY
-  }
-  const windows = state.currentWindowClaims()
-  const roots = state.computeRootsForClaims(ports, windows)
-  const nonFloating = claims.filter(isNonFloatingWindowClaim)
-  if (nonFloating.length === 0) {
-    return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
-  }
-  for (const claim of nonFloating) {
-    const parentKey = parentWindowKeyOfClaim(claim, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
-    if (parentKey === MAIN_WINDOW_KEY) {
-      return MAIN_WINDOW_KEY
-    }
-  }
-  return parentWindowKeyOfClaim(nonFloating[0]!, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
-}
-
 function anyReleasedClaimReturnsToMain(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,

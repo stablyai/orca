@@ -15,33 +15,10 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import type { ClaimRefusalCode } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { resolveWorkspaceBatchWindowMenuPlan } from './workspace-batch-window-policy'
-
-function formatBatchClaimRefusal(
-  code: ClaimRefusalCode,
-  t: ReturnType<typeof useTranslate>
-): string {
-  switch (code) {
-    case 'busy':
-      return t('sidebar.windowMenu.busy', 'Workspace is already moving between windows.')
-    case 'workspace_archived':
-      return t(
-        'sidebar.windowMenu.archived',
-        'Archived workspaces cannot be opened in a new window.'
-      )
-    case 'item_not_found':
-      return t('sidebar.windowMenu.notFound', 'Workspace is no longer available.')
-    case 'group_unsupported':
-    case 'folder_project_unsupported':
-    case 'invalid_target':
-    case 'target_failed':
-    case 'commit_failed':
-      return t('sidebar.windowMenu.failed', 'Could not move workspace to window.')
-  }
-}
+import { formatClaimRefusal } from './WorktreeWindowMenuItems'
 
 export function WorktreeBatchWindowMenuItems({
   worktrees,
@@ -97,7 +74,7 @@ export function WorktreeBatchWindowMenuItems({
     void claimWindowItems(eligibleClaims, 'new-window')
       .then((result) => {
         if (!result.ok && result.code !== 'commit_failed') {
-          toast.error(formatBatchClaimRefusal(result.code, t))
+          toast.error(formatClaimRefusal(result.code, t))
         }
       })
       .catch((error: unknown) => {

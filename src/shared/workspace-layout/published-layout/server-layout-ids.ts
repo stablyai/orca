@@ -2,11 +2,7 @@
 
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../execution-host/execution-host'
+import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../remote-runtime/remote-runtime-pty-id'
 import type { TabContentType } from '../tab-groups/tab-types'
 import {
@@ -259,40 +255,4 @@ export function serverLayoutForDesktop(
 /** A desktop tab id as the server knows it. */
 export function serverTabIdOf(desktopTabId: string): string {
   return isWebTerminalSurfaceTabId(desktopTabId) ? toHostSessionTabId(desktopTabId) : desktopTabId
-}
-
-/** Inverse desktop-to-server layout mapping; path-named editors return as server-owned file IDs. Clear pane handles: desktop binds them, server never accepts them. */
-export function desktopLayoutForServer(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
-  return {
-    ...layout,
-    groups: layout.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(serverTabIdOf) })),
-    tabs: layout.tabs.map((tab) => {
-      tabIdRule(tab.kind)
-      return {
-        ...tab,
-        id: serverTabIdOf(tab.id),
-        entityId:
-          tab.kind === 'editor'
-            ? serverEditorEntityId(tab.entityId, layout)
-            : tab.kind === 'diff'
-              ? reownedDiffEditorFileId(tab.entityId, layout.worktreeId, undefined)
-              : serverTabIdOf(tab.entityId),
-        ...(tab.editorView
-          ? { editorView: { ...tab.editorView, file: serverEditorViewFile(tab.editorView.file) } }
-          : {}),
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        ...(tab.terminal
-          ? {
-              terminal: {
-                ...tab.terminal,
-                panes: tab.terminal.panes.map(
-                  ({ ptyId: _handle, ptyGeneration: _g, terminalHandle: _th, ...pane }) => pane
-                )
-              }
-            }
-          : {})
-      }
-    }),
-    editorFiles: layout.editorFiles.map(({ runtimeEnvironmentId: _env, ...file }) => file)
-  }
 }

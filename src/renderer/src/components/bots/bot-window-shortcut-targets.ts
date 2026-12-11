@@ -58,7 +58,7 @@ export function buildBotWindowShortcutTargets(
   ]
 }
 
-function lineHoldsActive(
+export function lineHoldsActive(
   line: Worktree,
   childrenByParent: ReadonlyMap<string, Worktree[]>,
   active: { worktreeId: string | null; hostId: ExecutionHostId | null }

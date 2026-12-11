@@ -172,16 +172,3 @@ export function framePaneStartsPatch(
     ...(nextLaunches !== launches ? { terminalPaneLaunchStatusesByPaneKey: nextLaunches } : {})
   }
 }
-
-/** Shows the starts of the `changed` workspaces, and drops those of workspaces main stopped sending. */
-export function showFramePaneStarts(
-  store: { getState: () => AppState; setState: (patch: Partial<AppState>) => void },
-  changed: readonly string[],
-  cache: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>,
-  shown: FramePaneFactsShown
-): void {
-  const patch = framePaneStartsPatch(store.getState(), changed, cache, shown)
-  if (Object.keys(patch).length > 0) {
-    store.setState(patch)
-  }
-}

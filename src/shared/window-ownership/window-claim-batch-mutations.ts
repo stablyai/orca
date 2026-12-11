@@ -17,11 +17,13 @@ import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   isFloatingTerminalWindowClaim,
+  isNonFloatingWindowClaim,
   parseWindowClaim,
   workspaceIdentityOf,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
+  type WindowOwnershipSnapshot,
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
 } from './window-claims'
@@ -262,4 +264,59 @@ export function sharedParentWindowKeyOfClaims(
     }
   }
   return shared
+}
+
+/** Which selected claims other windows already hold, and the one window holding exactly them, for bulk window menus. */
+export function poppedBatchClaims<Claim extends WindowClaim>(
+  snapshot: WindowOwnershipSnapshot,
+  eligibleClaims: readonly Claim[],
+  thisWindowKey: string
+): {
+  readonly poppedDirectClaims: Claim[]
+  readonly allEligiblePopped: boolean
+  readonly soleTargetWindowKey: string | null
+} {
+  const directOwnerByItemId = new Map<ClaimItemIdentity, string>()
+  const nonFloatingClaimIdsByWindow = new Map<string, Set<ClaimItemIdentity>>()
+  for (const entry of snapshot.claims) {
+    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
+      continue
+    }
+    const ids = new Set<ClaimItemIdentity>()
+    for (const claim of entry.claims) {
+      if (!isNonFloatingWindowClaim(claim)) {
+        continue
+      }
+      const id = claimItemIdentity(claim)
+      ids.add(id)
+      if (!directOwnerByItemId.has(id)) {
+        directOwnerByItemId.set(id, entry.windowKey)
+      }
+    }
+    nonFloatingClaimIdsByWindow.set(entry.windowKey, ids)
+  }
+
+  const poppedDirectClaims: Claim[] = []
+  const directOwnerWindows = new Set<string>()
+  for (const claim of eligibleClaims) {
+    const owner = directOwnerByItemId.get(claimItemIdentity(claim))
+    if (owner && owner !== MAIN_WINDOW_KEY) {
+      poppedDirectClaims.push(claim)
+      directOwnerWindows.add(owner)
+    }
+  }
+
+  const allEligiblePopped =
+    eligibleClaims.length > 0 && poppedDirectClaims.length === eligibleClaims.length
+  let soleTargetWindowKey: string | null = null
+  if (allEligiblePopped && directOwnerWindows.size === 1) {
+    const onlyOwner = directOwnerWindows.values().next().value
+    if (onlyOwner && onlyOwner !== thisWindowKey) {
+      const windowIds = nonFloatingClaimIdsByWindow.get(onlyOwner)
+      if (windowIds && windowIds.size === eligibleClaims.length) {
+        soleTargetWindowKey = onlyOwner
+      }
+    }
+  }
+  return { poppedDirectClaims, allEligiblePopped, soleTargetWindowKey }
 }

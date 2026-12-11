@@ -19,22 +19,13 @@ import {
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
-import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
-import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
-import {
-  formatWindowMaterialArgument,
-  resolveWindowMaterial
-} from '../../shared/app-lifecycle/windows/window-material'
-import {
-  formatHiddenWindowFramePumpArgument,
-  shouldPumpHiddenWindowFrames
-} from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   formatWindowKeyArgument,
   formatWindowKindArgument
 } from '../../shared/window-ownership/window-identity-arguments'
-import { windowMaterialOptions } from './presentation/window-material-options'
+import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
 import {
@@ -42,12 +33,7 @@ import {
   uiZoomFactorFromLevel
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
-import {
-  syncTrafficLightPosition,
-  TITLEBAR_CSS_CENTER,
-  TRAFFIC_LIGHT_RADIUS,
-  TRAFFIC_LIGHT_X
-} from './main-window/main-window-visual-lifecycle'
+import { syncTrafficLightPosition } from './main-window/main-window-visual-lifecycle'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
 import {
@@ -148,25 +134,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       ? {
           backgroundColor: fallbackBg
         }
-      : {
-          acceptFirstMouse: true,
-          ...windowMaterialOptions(windowMaterial, process.platform, fallbackBg),
-          titleBarStyle:
-            process.platform === 'darwin'
-              ? 'hiddenInset'
-              : process.platform === 'win32'
-                ? 'hidden'
-                : undefined,
-          ...(process.platform === 'linux' ? { frame: false } : {}),
-          ...(process.platform === 'darwin'
-            ? {
-                trafficLightPosition: {
-                  x: TRAFFIC_LIGHT_X,
-                  y: TITLEBAR_CSS_CENTER - TRAFFIC_LIGHT_RADIUS
-                }
-              }
-            : {})
-        }),
+      : fullWindowChromeOptions(windowMaterial, fallbackBg)),
     webPreferences: {
       preload: desktopPreloadPath(),
       sandbox: true,
@@ -181,15 +149,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
             formatWindowKindArgument(kind),
             ...sharedPreloadWindowArguments()
           ]
-        : [
-            formatBrowserClientHostIdArgument(getBrowserClientHostId()),
-            formatWindowKeyArgument(resolvedWindowKey),
-            formatWindowKindArgument(kind),
-            ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
-            ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
-            ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-            ...sharedPreloadWindowArguments()
-          ]
+        : fullWindowPreloadArguments(resolvedWindowKey, kind, windowMaterial, pumpHiddenFrames)
     }
   })
 

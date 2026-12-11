@@ -6,9 +6,14 @@ import {
   encodeWindowOwnershipPayload,
   isFloatingTerminalWindowClaim,
   type WindowClaim,
+  type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
+import type { WorkspaceMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
+import {
+  parentWindowKeyOfClaim,
+  type WorkspaceOwnerDiff
+} from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -23,6 +28,7 @@ import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
   initialViewForClaim,
+  type ClaimableWindowClaim,
   validateWindowClaimRequest,
   workspacesInDiff
 } from './window-ownership-validation'
@@ -64,13 +70,55 @@ export async function executeWindowClaim(params: {
     return { ok: true, windowKey: target.windowKey }
   }
 
+  return transferClaimsToWindow({
+    state,
+    ports,
+    target,
+    opts,
+    targetReadyTimeoutMs,
+    quiesceTimeoutMs,
+    plan: (targetWindowKey) => ({
+      claims: [claim],
+      mutate: (current) => assignWindowClaim(current, targetWindowKey, claim),
+      workspacesIn: (diff) => workspacesInDiff(diff, claim),
+      parentWindowKey: (windows, roots) =>
+        parentWindowKeyOfClaim(claim, windows, roots, targetWindowKey)
+    })
+  })
+}
+
+/** What a claim transfer assigns to its target window; re-planned after each await since rows may change. */
+export type ClaimTransferPlan = {
+  /** The first claim picks the window kind and its initial view. */
+  readonly claims: readonly ClaimableWindowClaim[]
+  readonly mutate: CommitMutationFn
+  readonly workspacesIn: (diff: WorkspaceOwnerDiff) => WorkspaceIdentity[]
+  readonly parentWindowKey: (
+    windows: readonly WindowClaims[],
+    roots: WorkspaceMembershipRoots
+  ) => string | undefined
+}
+
+/** Open or reuse the target window, quiesce the sources, and commit the claims atomically. */
+export async function transferClaimsToWindow(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly target: ClaimTarget
+  readonly opts: ClaimOptions
+  readonly targetReadyTimeoutMs: number
+  readonly quiesceTimeoutMs: number
+  readonly plan: (targetWindowKey: string) => ClaimTransferPlan
+}): Promise<ClaimResult> {
+  const { state, ports, target, opts, targetReadyTimeoutMs, quiesceTimeoutMs } = params
   const isNewWindow = target === 'new-window'
   const targetWindowKey = isNewWindow ? randomUUID() : target.windowKey
-  const preview = state.planMutation(
-    ports,
-    assignWindowClaim(state.currentWindowClaims(), targetWindowKey, claim).windows
-  )
-  const initialWorkspaces = workspacesInDiff(preview.diff, claim)
+  const initialPlan = params.plan(targetWindowKey)
+  const primaryClaim = initialPlan.claims[0]
+  if (!primaryClaim) {
+    return { ok: false, code: 'item_not_found' }
+  }
+  const preview = state.planMutation(ports, initialPlan.mutate(state.currentWindowClaims()).windows)
+  const initialWorkspaces = initialPlan.workspacesIn(preview.diff)
   if (initialWorkspaces.some((ws) => state.isTransferring(ws))) {
     return { ok: false, code: 'busy' }
   }
@@ -78,27 +126,29 @@ export async function executeWindowClaim(params: {
   state.lockWorkspaces(locked)
 
   let createdWindow = false
+  const destroyCreatedWindow = (): void => {
+    if (createdWindow) {
+      ports.persistence.clearWindowPayload(targetWindowKey)
+      ports.windows.destroyWindow(targetWindowKey)
+    }
+  }
   try {
     // Step 1: ensure the target window exists and is ready (open layout subscription).
     if (isNewWindow) {
-      const initialView = initialViewForClaim(claim, preview.diff, targetWindowKey)
-      const parentWindowKey = parentWindowKeyOfClaim(
-        claim,
-        state.currentWindowClaims(),
-        preview.roots,
-        targetWindowKey
-      )
       const pendingPayload = encodeWindowOwnershipPayload({
         v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-        claims: [claim],
-        view: initialView
+        claims: initialPlan.claims,
+        view: initialViewForClaim(primaryClaim, preview.diff, targetWindowKey)
       })
-      ports.persistence.setWindowPayload(targetWindowKey, pendingPayload, { parentWindowKey })
+      ports.persistence.setWindowPayload(targetWindowKey, pendingPayload, {
+        parentWindowKey: initialPlan.parentWindowKey(state.currentWindowClaims(), preview.roots)
+      })
       const opened = await Promise.resolve(
         ports.windows.openWindow({
-          kind: claim.kind,
+          kind: primaryClaim.kind,
           windowKey: targetWindowKey,
-          primaryClaim: claim,
+          primaryClaim,
+          claims: initialPlan.claims,
           ...(opts.bounds !== undefined ? { bounds: opts.bounds } : {})
         })
       )
@@ -109,8 +159,7 @@ export async function executeWindowClaim(params: {
       createdWindow = true
       const ready = await ports.windows.waitUntilReady(targetWindowKey, targetReadyTimeoutMs)
       if (!ready) {
-        ports.persistence.clearWindowPayload(targetWindowKey)
-        ports.windows.destroyWindow(targetWindowKey)
+        destroyCreatedWindow()
         return { ok: false, code: 'target_failed' }
       }
     } else if (!ports.windows.isReady(targetWindowKey)) {
@@ -121,15 +170,15 @@ export async function executeWindowClaim(params: {
     }
 
     // Recompute quiesce plan after awaiting target readiness in case rows/claims moved while booting.
-    const quiesceMutation = assignWindowClaim(state.currentWindowClaims(), targetWindowKey, claim)
-    const quiescePlan = state.planMutation(ports, quiesceMutation.windows)
-    for (const ws of workspacesInDiff(quiescePlan.diff, claim)) {
+    const livePlan = params.plan(targetWindowKey)
+    const quiescePlan = state.planMutation(
+      ports,
+      livePlan.mutate(state.currentWindowClaims()).windows
+    )
+    for (const ws of livePlan.workspacesIn(quiescePlan.diff)) {
       if (!locked.has(ws)) {
         if (state.isTransferring(ws)) {
-          if (createdWindow) {
-            ports.persistence.clearWindowPayload(targetWindowKey)
-            ports.windows.destroyWindow(targetWindowKey)
-          }
+          destroyCreatedWindow()
           return { ok: false, code: 'busy' }
         }
         locked.add(ws)
@@ -149,7 +198,7 @@ export async function executeWindowClaim(params: {
         commitOwnershipTransferSync({
           state,
           ports,
-          mutate: (current) => assignWindowClaim(current, targetWindowKey, claim),
+          mutate: (current) => params.plan(targetWindowKey).mutate(current),
           heldInputByPty,
           deliveredHeldPtys,
           reason: 'claim',
@@ -158,7 +207,11 @@ export async function executeWindowClaim(params: {
             isNewWindow || opts.select === true
               ? (diff) => ({
                   windowKey: targetWindowKey,
-                  view: initialViewForClaim(claim, diff, targetWindowKey)
+                  view: initialViewForClaim(
+                    livePlan.claims[0] ?? primaryClaim,
+                    diff,
+                    targetWindowKey
+                  )
                 })
               : undefined,
           quiescedWorkspacesBySource,
@@ -167,10 +220,7 @@ export async function executeWindowClaim(params: {
     })
 
     if (!committed.ok) {
-      if (createdWindow) {
-        ports.persistence.clearWindowPayload(targetWindowKey)
-        ports.windows.destroyWindow(targetWindowKey)
-      }
+      destroyCreatedWindow()
       return committed
     }
 

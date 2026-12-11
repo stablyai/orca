@@ -5,7 +5,6 @@ import { readBrowserClientHostId } from '../../browser/client-hosting/browser-cl
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
-  desktopLayoutForServer,
   serverLayoutForDesktop,
   serverTabIdOf,
   type ServerTerminalHandleOf
@@ -23,12 +22,7 @@ import type {
   WorkspaceLayoutRecordsFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
-export {
-  desktopLayoutForServer,
-  serverLayoutForDesktop,
-  serverTabIdOf,
-  type ServerTerminalHandleOf
-}
+export { serverLayoutForDesktop, serverTabIdOf, type ServerTerminalHandleOf }
 
 /** One server stream's frames under desktop ids, and the changes a new terminal handle makes. */
 export type ServerLayoutFrameTranslator = {

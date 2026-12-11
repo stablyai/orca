@@ -4,7 +4,6 @@ import {
   normalizeWorkspaceSessionPartitionId,
   type WorkspaceSessionPartitionId
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 
 export { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
 
@@ -22,17 +21,4 @@ export function partitionOwnsWorktreeTabs(
   hostId: WorkspaceSessionPartitionId
 ): boolean {
   return owner.getWorkspaceSession(hostId).tabsByWorktree?.[worktreeId] !== undefined
-}
-
-export function partitionHasOtherRepoWorktreeTabs(
-  owner: WorkspaceSessionHostReader,
-  worktreeId: string,
-  hostId: WorkspaceSessionPartitionId
-): boolean {
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const tabsByWorktree = owner.getWorkspaceSession(hostId).tabsByWorktree ?? {}
-  return Object.entries(tabsByWorktree).some(
-    ([id, tabs]) =>
-      id !== worktreeId && getRepoIdFromWorktreeId(id) === repoId && (tabs?.length ?? 0) > 0
-  )
 }
