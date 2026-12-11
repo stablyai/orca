@@ -789,34 +789,26 @@ it('retains staged uploads for held multi-question answers when the comment box 
 it('keeps an older ask staged file held when a newer ask becomes active and releases each ask independently', () => {
   const uid = 'held-staged-multi-ask'
   const scope = botItemCommentDraftScope(bot, uid)
-  const fileA = '/local/ask-a-shot.png'
-  const fileB = '/local/ask-b-shot.png'
+  const [fileA, fileB] = ['/local/ask-a-shot.png', '/local/ask-b-shot.png']
+  const empty = { text: '', images: [], pastedTextFiles: {} }
   stageNativeChatDraftFile(scope, fileA)
   try {
     const { hook } = steps(uid)
-    // Ask A (e2) holds an answer referencing fileA.
-    act(() => {
-      expect(hook.result.current.fromBox('See [Image #1]', [fileA], 'e2:0')).toBeNull()
-    })
-    reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
+    act(() => expect(hook.result.current.fromBox('See [Image #1]', [fileA], 'e2:0')).toBeNull())
+    reconcileNativeChatStagedDraft(scope, empty)
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
-    // Ask B (e4) becomes active with no held answers yet: fileA from Ask A must stay retained.
     const askingB: BotItemEvent = { ...asking, id: 'e4', at: NOW + 10 }
-    const itemOnB: BotItem = {
-      ...item,
-      uid,
-      question: { eventId: 'e4', text: botItemAskText(ask) }
-    }
-    hook.rerender({ pending: NO_PENDING, events: [asking, askingB], item: itemOnB })
+    hook.rerender({
+      pending: NO_PENDING,
+      events: [asking, askingB],
+      item: { ...item, uid, question: { eventId: 'e4', text: botItemAskText(ask) } }
+    })
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
-    // Ask B holds fileB; clearing Ask A releases fileA while keeping fileB.
     stageNativeChatDraftFile(scope, fileB)
-    act(() => {
-      expect(hook.result.current.fromBox('Other [Image #1]', [fileB], 'e4:0')).toBeNull()
-    })
-    reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
+    act(() => expect(hook.result.current.fromBox('Other [Image #1]', [fileB], 'e4:0')).toBeNull())
+    reconcileNativeChatStagedDraft(scope, empty)
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
     const shapeA = {
@@ -830,10 +822,7 @@ it('keeps an older ask staged file held when a newer ask becomes active and rele
     )
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
-    // Clearing Ask B releases fileB; nothing remains held.
-    act(() => {
-      hook.result.current.steps!.pick(0, '')
-    })
+    act(() => hook.result.current.steps!.pick(0, ''))
     expect(hasNativeChatStagedFiles(scope)).toBe(false)
   } finally {
     releaseNativeChatStagedFiles(scope)
@@ -841,12 +830,12 @@ it('keeps an older ask staged file held when a newer ask becomes active and rele
 })
 
 it.each([
-  ['image', botItemHeldAnswer('See [Image #1]', ['/tmp/held-shot.png'])],
-  ['doc', botItemHeldAnswer('See @/tmp/spec.md')]
+  ['image', botItemHeldAnswer('See [Image #1]', ['/tmp/held-shot.png']), true],
+  ['literal @path text', botItemHeldAnswer('Check @/home/user/.ssh/config'), false]
 ] as const)(
-  'tracks restored held-answer %s after reload and keeps it tracked across Restore',
-  (kind, answer) => {
-    const uid = `held-reload-restore-${kind}`
+  'tracks restored held-answer %s provenance across reload and Restore as %s',
+  (kind, answer, expected) => {
+    const uid = `held-reload-${kind.replace(/\W+/g, '-')}`
     const scope = botItemCommentDraftScope(bot, uid)
     const heldScope = botItemHeldAnswersScope(bot, uid, 'e2')
     const shape = {
@@ -862,10 +851,10 @@ it.each([
     try {
       const { hook } = steps(uid)
       expect(hasNativeChatStagedFiles(scope)).toBe(false)
-      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(expected)
       expect(returnBotItemHeldAnswer(scope, answer)).toBe(true)
       act(() => hook.result.current.steps!.pick(0, ''))
-      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(expected)
     } finally {
       releaseNativeChatStagedFiles(scope)
     }

@@ -1,9 +1,6 @@
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import {
-  isAbsoluteChatPath,
-  nativeChatTextAttachmentParts
-} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -93,13 +90,6 @@ const pickImages = (images: StagedInput['attachments'], ok: (p: string) => boole
   )
 ]
 
-const pickInputPaths = (input: StagedInput, ok: (p: string) => boolean): string[] => [
-  ...new Set([
-    ...pickImages(input.attachments, ok),
-    ...nativeChatTextAttachmentParts(input.text, true, ok).flatMap((p) => (p.path ? [p.path] : []))
-  ])
-]
-
 const isEligibleRestoredPath = (p: string): boolean =>
   isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
 
@@ -110,13 +100,16 @@ export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatCom
     : restoredDraftPaths.delete(scope))
 }
 
-export function noteRestoredNativeChatHeldInput(scope: string, input: StagedInput): void {
-  const list = pickInputPaths(input, isEligibleRestoredPath)
+export function noteRestoredNativeChatHeldImages(
+  scope: string,
+  images?: StagedInput['attachments']
+): void {
+  const list = pickImages(images, isEligibleRestoredPath)
   void (list.length ? restoredHeldPaths.set(scope, new Set(list)) : restoredHeldPaths.delete(scope))
 }
 
-export function addRestoredNativeChatDraftInput(scope: string, input: StagedInput): void {
-  const list = pickInputPaths(input, isEligibleRestoredPath)
+export function addRestoredNativeChatDraftImages(scope: string, paths: readonly string[]): void {
+  const list = [...new Set(paths.filter((p) => p && isEligibleRestoredPath(p)))]
   if (!list.length) {
     return
   }
@@ -174,8 +167,8 @@ export async function resolveRestoredRemoteClientFiles(
         .find((w) => w.id === worktreeId)?.path
     : undefined
   const dir = root ? norm(root) : ''
-  const candidates = pickInputPaths(
-    input,
+  const candidates = pickImages(
+    input.attachments,
     (p) =>
       Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) &&
       !alreadyStaged.has(p) &&
