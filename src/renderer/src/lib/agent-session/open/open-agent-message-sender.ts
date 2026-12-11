@@ -182,7 +182,11 @@ export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
-  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback }
+  feedback?: {
+    open?: StructuredSessionOpenFeedback
+    terminal?: TerminalFocusFeedback
+    pairedServer?: string
+  }
 ): Promise<void> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
@@ -197,6 +201,7 @@ export async function openOrchestrationDispatch(
       },
       {
         target: host,
+        pairedServer: feedback?.pairedServer,
         feedback: feedback?.open,
         retry: () => openOrchestrationDispatch(address, label, host, feedback)
       }

@@ -1,6 +1,7 @@
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
 import { shownRowCount, visibleWithOverflow } from '../list-overflow'
+import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type {
@@ -326,7 +327,11 @@ export function botItemWorkerRow(
     ...(link.settledAt !== null ? { settledAt: link.settledAt } : {}),
     dispatchId: link.latest ?? link.ref,
     ...(link.neverStarted ? { neverStarted: true as const } : {}),
-    ...(link.host ? { hostId: link.host } : {}),
+    ...(link.hostEnvironmentId
+      ? { hostId: toRuntimeExecutionHostId(link.hostEnvironmentId), host: 'remote' as const }
+      : link.host
+        ? { hostId: link.host }
+        : {}),
     ...(link.report ? { summary: link.report.subject } : {})
   }
 }

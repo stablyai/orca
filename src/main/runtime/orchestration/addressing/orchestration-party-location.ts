@@ -1,5 +1,9 @@
 import type { OrchestrationPartyLocationResult } from '../../../../shared/orchestration/orchestration-caller-status'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  parseOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { resolveOrchestrationParty } from './orchestration-party'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
@@ -71,6 +75,15 @@ function locateDispatchAssignee(
   deps: PartyLocationDeps
 ): OrchestrationPartyLocationResult {
   const dispatch = deps.db?.getDispatchContextById(dispatchId)
+  const federated = dispatch ? deps.db?.getFederatedDispatch(dispatchId) : undefined
+  if (
+    federated &&
+    (!federated.remote_terminal_handle ||
+      isStructuredWorkerHandle(federated.remote_terminal_handle) ||
+      parseOrcaSessionAddress(federated.remote_terminal_handle))
+  ) {
+    return { location: null, pairedServer: federated.environment_id }
+  }
   if (dispatch?.assignee_orca_session_id) {
     return locateSession(dispatch.assignee_orca_session_id, deps.records)
   }
@@ -85,7 +98,6 @@ function locateDispatchAssignee(
     return locateOrchestrationParty(handle, deps)
   }
   // A worker started on a paired server has no assignee here; its terminal is that server's.
-  const federated = dispatch ? deps.db?.getFederatedDispatch(dispatchId) : undefined
   if (federated?.remote_terminal_handle) {
     return {
       location: {

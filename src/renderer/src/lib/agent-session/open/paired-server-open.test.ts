@@ -2,8 +2,31 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { openOnPairedServer } from './paired-server-open'
+import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
 import { structuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
+import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+
+it('uses recorded worker authority only for a local unknown lookup with no conflicting host', () => {
+  const unknown = { kind: 'failed', failure: { reason: 'unknown', beforeEffects: true } } as const
+  expect(pairedServerToAsk(unknown, { kind: 'local' }, 'env_exact')).toBe('env_exact')
+  expect(
+    pairedServerToAsk(unknown, { kind: 'environment', environmentId: 'env_bot' }, 'env_exact')
+  ).toBeUndefined()
+  expect(
+    pairedServerToAsk(
+      { ...unknown, failure: { ...unknown.failure, pairedServer: 'env_other' } },
+      { kind: 'local' },
+      'env_exact'
+    )
+  ).toBeUndefined()
+  for (const reason of ['gone', 'unsupported', 'unreachable'] as const) {
+    const failure: StructuredSessionOpenResult = {
+      kind: 'failed',
+      failure: { reason, beforeEffects: true }
+    }
+    expect(pairedServerToAsk(failure, { kind: 'local' }, 'env_exact')).toBeUndefined()
+  }
+})
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 

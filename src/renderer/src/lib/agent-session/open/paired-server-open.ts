@@ -6,14 +6,19 @@ import type { StructuredSessionOpenResult } from '../../../../../shared/agent-se
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 
-/** The paired server this computer's host says runs the party; a paired host's answer names its own pairings. */
+/** Only a local unknown lookup may use the worker's recorded server; a paired host names its own pairings. */
 export function pairedServerToAsk(
   result: StructuredSessionOpenResult,
-  owner: RuntimeClientTarget
+  owner: RuntimeClientTarget,
+  recordedServer?: string
 ): string | undefined {
-  return owner.kind === 'local' && result.kind === 'failed' && result.failure.reason === 'unknown'
-    ? result.failure.pairedServer
-    : undefined
+  if (owner.kind !== 'local' || result.kind !== 'failed' || result.failure.reason !== 'unknown') {
+    return undefined
+  }
+  const answered = result.failure.pairedServer
+  return answered && recordedServer && answered !== recordedServer
+    ? undefined
+    : (answered ?? recordedServer)
 }
 
 /** The server's name while this desktop is paired with it; null once it is not. Before the list

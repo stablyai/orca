@@ -3013,6 +3013,7 @@
       "activateAiVaultStructuredSession": {
         "gone": "이 채팅은 더 이상 이 호스트에 없으므로 여기에서 다시 열 수 없습니다.",
         "hostCannotOpen": "Orca가 업데이트될 때까지 이 채팅을 다시 열 수 없습니다.",
+        "permissionDenied": "권한이 거부되었습니다.",
         "notLocatedNamed": "{{agent}}이(가) 실행 중인 위치를 찾을 수 없어 열 수 없습니다.",
         "notLocated": "이 에이전트가 실행 중인 위치를 찾을 수 없어 열 수 없습니다.",
         "pairedServerUnpaired": "{{agent}}은(는) 이 Orca와 더 이상 페어링되어 있지 않은 컴퓨터에서 실행되므로 열 수 없습니다.",

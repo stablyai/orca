@@ -27,9 +27,8 @@ export function botItemPickerStatuses(waiting: boolean): readonly BotItemStatus[
   return waiting ? BOT_ITEM_STATUSES : BOT_ITEM_STATUSES.filter((status) => status !== 'waiting')
 }
 
-export function isOpenBotItemStatus(status: BotItemStatus): boolean {
-  return BOT_ITEM_OPEN_STATUSES.includes(status)
-}
+export const isOpenBotItemStatus = (status: BotItemStatus): boolean =>
+  BOT_ITEM_OPEN_STATUSES.includes(status)
 
 /** Refused writes, by code: an item that isn't there, a closed item's fields, a field write from a bot
  *  that doesn't own it, a file a newer Orca changed, and a snooze from a view the bot has since changed. */
@@ -155,6 +154,8 @@ export type BotItemLinkView =
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
       host: string | null
+      /** The paired server's id on the bot's host; never derived from its display name. */
+      hostEnvironmentId?: string
       /** Activity read from orchestration's own records, never copied onto the item. */
       startedAt: number | null
       settledAt: number | null
