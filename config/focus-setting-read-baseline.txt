@@ -243,7 +243,7 @@
 5 src/renderer/src/runtime/web-session-tabs-sync/subscriptions/use-runtime-session-mirror-environment-key.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/tracking/tracking-decisions.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/use-web-session-tabs-sync.ts
-9 src/renderer/src/store/index.ts
+7 src/renderer/src/store/index.ts
 2 src/renderer/src/store/project-groups/project-group-mutations.ts
 1 src/renderer/src/store/repos/all-host-repo-catalog-actions.ts
 3 src/renderer/src/store/repos/create-repo-slice.ts
@@ -270,7 +270,6 @@
 32 src/renderer/src/store/slices/jira/jira-connection-actions.ts
 8 src/renderer/src/store/slices/jira/jira-issue-read-actions.ts
 6 src/renderer/src/store/slices/jira/jira-read-coordination.ts
-3 src/renderer/src/store/slices/jira/jira.ts
 2 src/renderer/src/store/slices/linear/linear-cache.ts
 5 src/renderer/src/store/slices/linear/linear-custom-view-detail-actions.ts
 3 src/renderer/src/store/slices/linear/linear-custom-view-issue-actions.ts
@@ -289,7 +288,6 @@
 6 src/renderer/src/store/slices/linear/linear-slice-scope.ts
 11 src/renderer/src/store/slices/linear/linear-slice-status-actions.ts
 6 src/renderer/src/store/slices/linear/linear-team-actions.ts
-11 src/renderer/src/store/slices/linear/linear.ts
 2 src/renderer/src/store/slices/preflight/preflight.ts
 1 src/renderer/src/store/slices/runtime-status/create-runtime-status-slice.ts
 5 src/renderer/src/store/slices/settings/create-settings-slice.ts
