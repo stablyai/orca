@@ -58,13 +58,14 @@ export function posixProcessAliveShellFunction(
   )
 }
 
-/** Prints a PID's argv; slim Linux images ship no ps, so fall back to /proc (#34149). */
+/** Prints a PID's full argv: prefers `/proc` on Linux to avoid 80-col `ps` truncation, falls back to `ps -ww` on BSD/macOS. */
 export function posixProcessArgsShellFunction(): string {
   return (
-    'orcad_args() { orcad_argv=$(ps -o args= -p "$1" 2>/dev/null) && [ -n "$orcad_argv" ] || ' +
-    '{ orcad_argv=$(tr "\\000" " " 2>/dev/null < "/proc/$1/cmdline") || return 1; ' +
+    'orcad_args() { if [ -r "/proc/$1/cmdline" ]; then ' +
+    'orcad_argv=$(tr "\\000" " " 2>/dev/null < "/proc/$1/cmdline") || return 1; ' +
     // Kernel threads and zombies have no argv; their stat line still names them.
-    '[ -n "$orcad_argv" ] || orcad_argv=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; }; ' +
+    '[ -n "$orcad_argv" ] || orcad_argv=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; ' +
+    'else orcad_argv=$(ps -ww -o args= -p "$1" 2>/dev/null) && [ -n "$orcad_argv" ] || return 1; fi; ' +
     'printf "%s\\n" "$orcad_argv"; };'
   )
 }

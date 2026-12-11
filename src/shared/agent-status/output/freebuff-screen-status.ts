@@ -3,7 +3,25 @@ import { extractLastOscTitle } from '../title/osc-title-extraction'
 import { extractOscTitleScanTail } from '../title/osc-title-scan-tail'
 import { advancePartialEscapeTail } from '../../terminal/protocol/escape/terminal-partial-escape-tail'
 
+const FREEBUFF_SYNC_FRAME_END = '\x1b[?2026l'
+const FREEBUFF_SYNC_FRAME_END_SEAM_CHARS = FREEBUFF_SYNC_FRAME_END.length - 1
+
 export function splitFreebuffScreenUpdates(data: string, pendingEscape: string): string[] {
+  if (data.length === 0) {
+    return []
+  }
+  if (
+    !data.includes(FREEBUFF_SYNC_FRAME_END) &&
+    (pendingEscape.length === 0 ||
+      !(
+        (pendingEscape.length <= FREEBUFF_SYNC_FRAME_END_SEAM_CHARS
+          ? pendingEscape
+          : pendingEscape.slice(-FREEBUFF_SYNC_FRAME_END_SEAM_CHARS)) +
+        data.slice(0, FREEBUFF_SYNC_FRAME_END_SEAM_CHARS)
+      ).includes(FREEBUFF_SYNC_FRAME_END))
+  ) {
+    return [data]
+  }
   const input = pendingEscape + data
   const chunks: string[] = []
   let start = 0
@@ -94,6 +112,16 @@ export function readFreebuffScreenStatus(
   return null
 }
 
+export type FreebuffScreenObserveOptions = {
+  /** Pre-extracted last OSC title for this chunk (`null` = scanned and none found); skips internal title scan. */
+  preScannedOscTitle?: string | null
+  /** Pre-computed synchronized-output and partial-escape state from the emulator; skips internal frame scan. */
+  screenState?: {
+    insideFrame: boolean
+    hasPartialEscapeTail: boolean
+  }
+}
+
 /** One observation stream per execution-host terminal; recreated with its screen model. */
 export class FreebuffScreenStatusTracker {
   private titleTail = ''
@@ -108,25 +136,53 @@ export class FreebuffScreenStatusTracker {
     this.identified = identified
   }
 
+  get isIdentified(): boolean {
+    return this.identified
+  }
+
   observe(
     data: string,
-    readScreen: () => { lines: readonly string[]; alternate: boolean }
+    readScreen: () => { lines: readonly string[]; alternate: boolean },
+    options?: FreebuffScreenObserveOptions
   ): ParsedAgentStatusPayload | null {
-    const titleInput = this.titleTail + data
-    this.titleTail = extractOscTitleScanTail(titleInput)
-    const title = extractLastOscTitle(titleInput)
-    if (title?.startsWith('Freebuff: ')) {
-      this.identified = true
-      this.prompt = title.slice('Freebuff: '.length)
+    if (options?.preScannedOscTitle !== undefined) {
+      this.titleTail = ''
+      if (options.preScannedOscTitle?.startsWith('Freebuff: ')) {
+        this.identified = true
+        this.prompt = options.preScannedOscTitle.slice('Freebuff: '.length)
+      }
+    } else if (this.titleTail.length > 0 || data.includes('\x1b]')) {
+      const titleInput = this.titleTail.length === 0 ? data : this.titleTail + data
+      this.titleTail = extractOscTitleScanTail(titleInput)
+      const title = extractLastOscTitle(titleInput)
+      if (title?.startsWith('Freebuff: ')) {
+        this.identified = true
+        this.prompt = title.slice('Freebuff: '.length)
+      }
+    } else if (data.endsWith('\x1b')) {
+      this.titleTail = '\x1b'
     }
-    const frameInput = this.frameTail + data
-    // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
-    for (const match of frameInput.matchAll(/\x1b\[\?2026([hl])/g)) {
-      this.insideFrame = match[1] === 'h'
-    }
-    this.frameTail = advancePartialEscapeTail(this.frameTail, data)
-    if (!this.identified || this.insideFrame || this.frameTail.length > 0) {
+    if (!this.identified) {
       return null
+    }
+    if (options?.screenState !== undefined) {
+      this.frameTail = ''
+      this.insideFrame = options.screenState.insideFrame
+      if (this.insideFrame || options.screenState.hasPartialEscapeTail) {
+        return null
+      }
+    } else {
+      if (this.frameTail.length > 0 || data.includes('\x1b[?2026')) {
+        const frameInput = this.frameTail.length === 0 ? data : this.frameTail + data
+        // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
+        for (const match of frameInput.matchAll(/\x1b\[\?2026([hl])/g)) {
+          this.insideFrame = match[1] === 'h'
+        }
+      }
+      this.frameTail = advancePartialEscapeTail(this.frameTail, data)
+      if (this.insideFrame || this.frameTail.length > 0) {
+        return null
+      }
     }
     const { lines, alternate } = readScreen()
     const result = readFreebuffScreenStatus(lines, alternate)

@@ -5,6 +5,7 @@ import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skills/linear/linear-agent-skill-search'
+import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile/mobile-settings-search'
 import { getOrcaAccountSettingsSearchEntries } from '@/components/settings/accounts/orca/orca-account-settings-search'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
@@ -22,6 +23,7 @@ import {
   Mic,
   MousePointerClick,
   Network,
+  Plug,
   SlidersHorizontal,
   Smartphone,
   UserCog
@@ -36,7 +38,12 @@ export function buildCapabilitySettingsSections(
   options: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
-  const { isLocalWindowsHost, isWebClient, isLinearConnected } = options
+  const {
+    isLocalWindowsHost,
+    isWebClient,
+    isLinearConnected,
+    mcpServersAvailable = false
+  } = options
   const showDesktopOnlySettings = !isWebClient
   return withOrcaCloudCapabilitySections(options, t, [
     {
@@ -57,12 +64,27 @@ export function buildCapabilitySettingsSections(
       }),
       group: 'capabilities'
     },
+    ...(mcpServersAvailable
+      ? [
+          {
+            id: 'mcp-servers',
+            title: t('settings.mcpServers.title', 'MCP servers'),
+            description: t(
+              'settings.mcpServers.description',
+              'Servers your agents can use. Changes apply to new sessions.'
+            ),
+            icon: Plug,
+            searchEntries: getMcpServersPaneSearchEntries(t),
+            group: 'capabilities' as const
+          }
+        ]
+      : []),
     {
       id: 'accounts',
       title: t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'Agent accounts'),
       description: t(
-        'auto.hooks.useSettingsNavigationMetadata.b1c2f8b0ac',
-        'Sign-ins, account switching and usage for Claude, Codex, Gemini, OpenCode Go, MiniMax, and Grok.'
+        'settings.navigation.accounts.description',
+        'Sign-ins, account switching and usage for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok.'
       ),
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries(),
@@ -131,7 +153,7 @@ export function buildSetupSettingsSections(
   options: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
-  const { isLocalWindowsHost, isWebClient } = options
+  const { isLocalWindowsHost, isWebClient, defaultWorktreeHostAvailable = false } = options
   const showDesktopOnlySettings = !isWebClient
   return withOrcaCloudSetupSections(options, t, [
     ...(showDesktopOnlySettings
@@ -181,7 +203,10 @@ export function buildSetupSettingsSections(
         'Workspace defaults, app setup, and maintenance.'
       ),
       icon: SlidersHorizontal,
-      searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
+      searchEntries: getGeneralPaneSearchEntries({
+        includeProjectRuntime: isLocalWindowsHost,
+        includeDefaultWorktreeHost: defaultWorktreeHostAvailable
+      }),
       group: 'setup'
     },
     ...(showDesktopOnlySettings

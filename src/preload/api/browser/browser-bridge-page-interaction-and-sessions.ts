@@ -1,6 +1,13 @@
-import type { RemoteDesktopPageState } from '../../../shared/hosted-sandbox/cloud-remote-desktop'
 import type { GoogleCookieClearLocalTarget } from '../../../shared/browser/cookies/browser-google-cookie-clear'
+import type {
+  BrowserCaptureCleanPageArgs,
+  BrowserCleanPageCapture
+} from '../../../shared/browser/element-grab/browser-grab-clean-capture'
 import { ipcRenderer } from 'electron'
+import type {
+  BrowserServerDownloadCopyArgs,
+  BrowserServerDownloadCopyResult
+} from '../../../shared/browser/downloads/browser-server-download-copy'
 import {
   BROWSER_AGENT_ACTIVITY_CHANNEL,
   BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL,
@@ -10,10 +17,27 @@ import {
   type BrowserAgentCursorEvent,
   type BrowserAgentViewportEvent
 } from '../../../shared/browser/automation/browser-agent-activity-contract'
+import {
+  BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
+  BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL,
+  type BrowserScreencastHostViewportEvent
+} from '../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import type { PreloadApi } from '../../api-types'
 import type { BrowserUserAgentMode } from '../../../shared/browser/identity/browser-user-agent-mode'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
-import type { GrabIntent } from '../../../shared/browser/element-grab/browser-grab-types'
+import type {
+  BrowserGrabActionShortcutArgs,
+  BrowserSetGrabModeArgs,
+  BrowserAwaitGrabSelectionArgs,
+  BrowserCancelGrabArgs,
+  BrowserCaptureSelectionScreenshotArgs,
+  GrabIntent
+} from '../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserDataImportRequest } from '../../../shared/browser/import/browser-data-import-types'
+import type {
+  BrowserClientHostCookieImportArgs,
+  BrowserProfileCookieImportArgs
+} from '../../../shared/browser/workspaces/browser-workspace-types'
 import type {
   BrowserSitePermissionKey,
   BrowserSitePermissionDecision
@@ -80,6 +104,19 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.on(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
   },
+  onScreencastViewportApplied: (
+    callback: (data: BrowserScreencastHostViewportEvent) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: BrowserScreencastHostViewportEvent
+    ) => callback(data)
+    ipcRenderer.on(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
+  },
+  screencastViewportReady: (token: string): void => {
+    ipcRenderer.send(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, { token })
+  },
   onAgentInputFocusGuard: (
     callback: (data: { browserPageId: string; token: string; active: boolean }) => void
   ): (() => void) => {
@@ -130,18 +167,41 @@ export const browserPageInteractionAndSessionsApi = {
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
-  setGrabMode: (args: { browserPageId: string; enabled: boolean }) =>
-    ipcRenderer.invoke('browser:setGrabMode', args),
-  awaitGrabSelection: (args: { browserPageId: string; opId: string }) =>
+  copyServerDownload: (
+    args: BrowserServerDownloadCopyArgs
+  ): Promise<BrowserServerDownloadCopyResult> =>
+    ipcRenderer.invoke('browser:copyServerDownload', args),
+  cancelServerDownloadCopy: (args: { copyId: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:cancelServerDownloadCopy', args),
+  setGrabMode: (args: BrowserSetGrabModeArgs) => ipcRenderer.invoke('browser:setGrabMode', args),
+  awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) =>
     ipcRenderer.invoke('browser:awaitGrabSelection', args),
-  cancelGrab: (args: { browserPageId: string }): Promise<boolean> =>
+  cancelGrab: (args: BrowserCancelGrabArgs): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelGrab', args),
-  captureSelectionScreenshot: (args: {
+  setGrabLabelAvoidArea: (args: {
     browserPageId: string
-    rect: { x: number; y: number; width: number; height: number }
-  }) => ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
+    area: {
+      x: number
+      y: number
+      width: number
+      height: number
+      frameWidth: number
+      frameHeight: number
+    } | null
+  }): Promise<boolean> => ipcRenderer.invoke('browser:setGrabLabelAvoidArea', args),
+  grabPickedElementPresent: (args: {
+    browserPageId: string
+    selectionId: string
+    interactive?: boolean
+  }): Promise<boolean | null> => ipcRenderer.invoke('browser:grabPickedElementPresent', args),
+  captureSelectionScreenshot: (args: BrowserCaptureSelectionScreenshotArgs) =>
+    ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
   extractHoverPayload: (args: { browserPageId: string }) =>
     ipcRenderer.invoke('browser:extractHoverPayload', args),
+  navigateGrabSelection: (args: { browserPageId: string; direction: string }) =>
+    ipcRenderer.invoke('browser:navigateGrabSelection', args),
+  captureCleanPage: (args: BrowserCaptureCleanPageArgs): Promise<BrowserCleanPageCapture | null> =>
+    ipcRenderer.invoke('browser:captureCleanPage', args),
   onGrabModeToggle: (
     callback: (browserPageId: string, intent: GrabIntent) => void
   ): (() => void) => {
@@ -153,13 +213,19 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.on('browser:grabModeToggle', listener)
     return () => ipcRenderer.removeListener('browser:grabModeToggle', listener)
   },
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
+  onGrabPolicyRetired: (
+    callback: (args: { browserPageId: string; requestId?: string }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; key: 'c' | 's' }
-    ) => callback(data)
+      args: { browserPageId: string; requestId?: string }
+    ): void => callback(args)
+    ipcRenderer.on('browser:grabPolicyRetired', listener)
+    return () => ipcRenderer.removeListener('browser:grabPolicyRetired', listener)
+  },
+  onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserGrabActionShortcutArgs) =>
+      callback(data)
     ipcRenderer.on('browser:grabActionShortcut', listener)
     return () => ipcRenderer.removeListener('browser:grabActionShortcut', listener)
   },
@@ -168,18 +234,6 @@ export const browserPageInteractionAndSessionsApi = {
       callback(data)
     ipcRenderer.on('browser:guestEscape', listener)
     return () => ipcRenderer.removeListener('browser:guestEscape', listener)
-  },
-  onRemoteDesktopState: (callback: (args: RemoteDesktopPageState) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: RemoteDesktopPageState) =>
-      callback(data)
-    ipcRenderer.on('browser:remoteDesktopState', listener)
-    return () => ipcRenderer.removeListener('browser:remoteDesktopState', listener)
-  },
-  onRemoteDesktopRelease: (callback: (args: { browserPageId: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: { browserPageId: string }) =>
-      callback(data)
-    ipcRenderer.on('browser:remoteDesktopRelease', listener)
-    return () => ipcRenderer.removeListener('browser:remoteDesktopRelease', listener)
   },
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
   onSessionProfilesChanged: (callback: () => void): (() => void) => {
@@ -202,31 +256,35 @@ export const browserPageInteractionAndSessionsApi = {
   identitySet: (mode: BrowserUserAgentMode) => ipcRenderer.invoke('browser:identity:set', mode),
   sessionDeleteProfile: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:deleteProfile', args),
-  sessionImportCookies: (args: { profileId: string }) =>
+  sessionImportCookies: (args: BrowserProfileCookieImportArgs) =>
     ipcRenderer.invoke('browser:session:importCookies', args),
-  sessionImportCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
+  sessionImportCookiesForClientHost: (args: BrowserClientHostCookieImportArgs) =>
     ipcRenderer.invoke('browser:session:importCookiesForClientHost', args),
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
   sessionDetectBrowsers: () => ipcRenderer.invoke('browser:session:detectBrowsers'),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
-  sessionImportFromBrowser: (args: { profileId: string; browserFamily: string }) =>
-    ipcRenderer.invoke('browser:session:importFromBrowser', args),
-  sessionImportFromBrowserForClientHost: (args: {
-    environmentId: string
-    profileId: string
-    browserFamily: string
-    browserProfile?: string
-  }) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args),
-  sessionClientRouteImportSources: (args: { environmentId: string }) =>
+  sessionImportFromBrowser: (
+    args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
+  sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
+    ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
+  sessionImportFromBrowserForClientHost: (
+    args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
+  ) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args),
+  sessionClientRouteImportSources: (args: { environmentId: string } | { sshTargetId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
   sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>
     ipcRenderer.invoke('browser:session:googleCookieClearTarget', args),
   sessionClearGoogleCookies: (target: GoogleCookieClearLocalTarget) =>
     ipcRenderer.invoke('browser:session:clearGoogleCookies', target),
-  sessionClearDefaultCookies: (): Promise<boolean> =>
-    ipcRenderer.invoke('browser:session:clearDefaultCookies'),
+  sessionClearCookies: (args: { profileId: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:session:clearCookies', args),
+  sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
+    ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
+  sessionClearCookiesForSshHost: (args: { sshTargetId: string; profileId: string }) =>
+    ipcRenderer.invoke('browser:session:clearCookiesForSshHost', args),
   sitePermissionsList: (args: { profileId: string }) =>
     ipcRenderer.invoke('browser:sitePermissions:list', args),
   sitePermissionsSet: (args: {

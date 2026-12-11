@@ -36,6 +36,7 @@ const EXPECT_URL_COMMANDS = new Set([
   'hover',
   'inserttext',
   'keypress',
+  'mouse click',
   'mouse down',
   'mouse move',
   'mouse up',

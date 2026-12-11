@@ -10,7 +10,8 @@ import {
 } from './claude-structured-dispatch-waiters'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { ClaudeDispatchWaiter, ClaudeSession } from '../claude-structured-session-state'
+import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
   claudeDispatchContentKey,
@@ -20,6 +21,8 @@ import {
   claudeDispatchMessageContent,
   claudeDispatchRejection
 } from './claude-structured-dispatch-content'
+import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
+import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -38,6 +41,10 @@ import {
   isAgentSessionOptionRejectedError
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import {
+  keptClaudeAgentRelay,
+  noteKeptClaudeAgentReplaced
+} from '../../relay/claude-kept-agent-connection'
 import {
   admitStructuredAgentSessionInput,
   StructuredAgentSessionInputNotAdmitted,
@@ -140,6 +147,17 @@ export async function dispatchClaudeTurn(
   } catch (error) {
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
   }
+  let clientComposed = false
+  try {
+    const expanded = await withClaudeMcpSkill(session, content, input.signal)
+    content = expanded.content
+    clientComposed = expanded.clientComposed
+  } catch (error) {
+    if (isAbortSignalReason(input.signal, error)) {
+      throw error
+    }
+    return { state: 'rejected', ...claudeDispatchContentRejection(error) }
+  }
   if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
     return { state: 'rejected', ...claudeDispatchRejection(agentSessionFailureFact('queueFull')) }
   }
@@ -175,22 +193,26 @@ export async function dispatchClaudeTurn(
     uuid: sentUuid,
     message: { role: 'user', content },
     parent_tool_use_id: null,
-    session_id: session.providerSessionId
+    session_id: session.providerSessionId,
+    ...(clientComposed ? { client_composed: true } : {})
   }
   const pending = { replay: beforeDispatch ? undefined : arm() }
   const authorize = beforeDispatch
     ? async () => {
         const { steers } = await beforeDispatch()
-        // `now` ends the running step at once; its open turn carries on with this message.
-        if (steers) {
-          message.priority = 'now'
-        }
         await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
           pending.replay = arm()
-          if (message.priority === 'now') {
+          if (steers) {
+            // `now` ends the running step at once; its open turn carries on with this message. It
+            // would also abort and restart Claude's compaction, so `next` joins the request after
+            // the summary. Read at commit, after admission's wait, so the write sees current state.
+            message.priority =
+              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+                ? 'next'
+                : 'now'
             pending.replay.waiter.steers = true
           }
         })
@@ -210,6 +232,10 @@ export async function dispatchClaudeTurn(
         isAbortSignalReason(input.signal, error)
       ) {
         throw error
+      }
+      // A choice or message that never reached the kept agent; a CLI control error is reported as is.
+      if (keptClaudeAgentCannotTake(session, error)) {
+        return await replaceKeptClaudeAgent(session, error)
       }
       if (error instanceof ClaudeEffortValidationError) {
         return {
@@ -246,6 +272,9 @@ export async function dispatchClaudeTurn(
       forgetWaiter(session, waiter)
       forgetRetiredWaiter(session, waiter)
       waiter.resolve(null)
+      if (keptClaudeAgentRelay(session.connection)) {
+        return await replaceKeptClaudeAgent(session, error)
+      }
       // Proven unwritten frames are rejected; ambiguous writes remain unknown.
       return { state: 'rejected', ...claudeWriteFailureRejection(error) }
     }
@@ -257,4 +286,27 @@ export async function dispatchClaudeTurn(
   }
   // Admit on write: an echo may wait for the current turn; replay settles delivery later.
   return { state: 'admitted' }
+}
+
+/** Never written to the kept agent: it ended, or a write before the message never reached it. */
+function keptClaudeAgentCannotTake(session: ClaudeSession, error: unknown): boolean {
+  return (
+    keptClaudeAgentRelay(session.connection) !== null &&
+    (session.connection.closed ||
+      claudeUserMessageWasProvablyUnwritten(error) ||
+      (error instanceof Error && claudeUserMessageWasProvablyUnwritten(error.cause)))
+  )
+}
+
+/** The agent kept from before the restart can't take it: once it is proven ended, a new one does. */
+async function replaceKeptClaudeAgent(
+  session: ClaudeSession,
+  error: unknown
+): Promise<{ state: 'rejected' } & ReturnType<typeof claudeWriteFailureRejection>> {
+  if (!(await session.connection.close().catch(() => false))) {
+    // Still possibly running: a second agent beside it would split the conversation.
+    return { state: 'rejected', ...claudeWriteFailureRejection(error) }
+  }
+  noteKeptClaudeAgentReplaced(session)
+  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }

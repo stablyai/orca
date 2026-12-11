@@ -4,65 +4,138 @@ import { Button } from '@/components/ui/button'
 import { DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupScanProgress } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { WorkspaceCleanupFreshness } from './workspace-cleanup-freshness'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+
+export function formatWorkspaceCleanupScanFreshness(
+  scannedAt: number | null | undefined,
+  now: number,
+  selectionsKept: boolean,
+  t: Translate
+): string | null {
+  if (!scannedAt) {
+    return null
+  }
+  const deltaSeconds = Math.max(0, Math.floor((now - scannedAt) / 1000))
+  const freshness =
+    deltaSeconds < 10
+      ? t('components.workspace.cleanup.review.scannedJustNow', 'Scanned just now')
+      : deltaSeconds < 60
+        ? t('components.workspace.cleanup.review.scannedSecondsAgo', 'Scanned {{count}}s ago', {
+            count: deltaSeconds
+          })
+        : deltaSeconds < 3600
+          ? t('components.workspace.cleanup.review.scannedMinutesAgo', 'Scanned {{count}}m ago', {
+              count: Math.floor(deltaSeconds / 60)
+            })
+          : t('components.workspace.cleanup.review.scannedHoursAgo', 'Scanned {{count}}h ago', {
+              count: Math.floor(deltaSeconds / 3600)
+            })
+  return selectionsKept
+    ? t(
+        'components.workspace.cleanup.review.scannedWithSelections',
+        '{{freshness}} · selections kept',
+        { freshness }
+      )
+    : freshness
+}
 
 export function WorkspaceCleanupDialogHeader({
-  loading,
+  title,
+  freshnessLabel,
   scannedAt,
-  scanProgress,
+  now,
+  selectionsKept = false,
+  loading,
+  checking = false,
+  updatesAvailable = false,
   onRefresh,
+  closeLabel,
   onClose
 }: {
-  loading: boolean
-  scannedAt: number | null
-  scanProgress: WorkspaceCleanupScanProgress | null
-  onRefresh: () => void
+  title: React.ReactNode
+  /** Explicit freshness override (used by fixtures); otherwise formatted from `scannedAt` + `now`. */
+  freshnessLabel?: string | null
+  scannedAt?: number | null
+  now?: number
+  selectionsKept?: boolean
+  loading?: boolean
+  /** Git answers are still arriving; the icon spins but a refresh stays available. */
+  checking?: boolean
+  /** Newer results are waiting; a dot marks the refresh button. */
+  updatesAvailable?: boolean
+  /** Omitted on steps that have nothing to refresh. */
+  onRefresh?: () => void
+  closeLabel?: string
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const refreshLabel = t(
-    'auto.components.workspace.cleanup.WorkspaceCleanupDialog.7ae2ad30f4',
-    'Refresh'
-  )
+  const resolvedFreshness =
+    freshnessLabel !== undefined
+      ? freshnessLabel
+      : now !== undefined
+        ? formatWorkspaceCleanupScanFreshness(scannedAt, now, selectionsKept, t)
+        : null
+  const refreshText = t('components.workspace.cleanup.review.refresh', 'Refresh')
+  const refreshTooltip =
+    checking && !loading
+      ? t('components.workspace.cleanup.review.checking', 'Checking for changes')
+      : updatesAvailable
+        ? t('components.workspace.cleanup.review.updatesAvailable', 'Updates available. Refresh')
+        : null
+  const refreshButton = onRefresh ? (
+    <Button
+      variant="ghost-muted"
+      size="toolbar"
+      className="relative"
+      aria-label={refreshTooltip ?? refreshText}
+      onClick={onRefresh}
+      disabled={loading}
+    >
+      <RefreshCcw
+        className={cn(
+          'size-3.5',
+          (loading || checking) && 'animate-spin motion-reduce:animate-none'
+        )}
+      />
+      <span>{refreshText}</span>
+      {updatesAvailable ? (
+        <span className="size-1.5 rounded-full bg-foreground" aria-hidden="true" />
+      ) : null}
+    </Button>
+  ) : null
+
   return (
-    <div className="border-b border-border px-4 py-3">
+    <div className="border-b border-border/60 px-4 py-3">
       <DialogHeader>
         <div className="flex items-center justify-between gap-4">
-          <DialogTitle size="compact" className="min-w-0">
-            {t('common.delete', 'Delete')}
-          </DialogTitle>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <DialogTitle size="compact" className="min-w-0">
+              {title}
+            </DialogTitle>
+            {!loading && resolvedFreshness ? (
+              <span className="truncate text-xs font-normal tabular-nums text-muted-foreground">
+                {resolvedFreshness}
+              </span>
+            ) : null}
+          </div>
           <div className="flex shrink-0 items-center gap-1">
-            <WorkspaceCleanupFreshness
-              scannedAt={scannedAt}
-              refreshing={loading}
-              progress={scanProgress}
-            />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="ml-2"
-                  aria-label={refreshLabel}
-                  onClick={onRefresh}
-                  disabled={loading}
-                >
-                  <RefreshCcw className={cn('size-3.5', loading && 'animate-spin')} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
-                {refreshLabel}
-              </TooltipContent>
-            </Tooltip>
+            {refreshButton && refreshTooltip ? (
+              <Tooltip>
+                <TooltipTrigger asChild>{refreshButton}</TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={4}>
+                  {refreshTooltip}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              refreshButton
+            )}
             <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t(
-                'auto.components.workspace.cleanup.WorkspaceCleanupDialog.191f0bc98e',
-                'Close'
-              )}
+              variant="ghost-muted"
+              size="icon-toolbar"
+              aria-label={
+                closeLabel ??
+                t('auto.components.workspace.cleanup.WorkspaceCleanupDialog.191f0bc98e', 'Close')
+              }
               onClick={onClose}
             >
               <X className="size-4" />

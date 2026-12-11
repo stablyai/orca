@@ -51,8 +51,7 @@ export function movePanesToMatchTree(
     place(node.second)
   }
   place(layout)
-  callbacks.applyPaneOpacity()
-  callbacks.applyDividerStyles()
+  callbacks.applyActivePaneStyles()
   updateMultiPaneState(callbacks)
   return true
 }

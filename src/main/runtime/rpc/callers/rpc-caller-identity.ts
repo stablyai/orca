@@ -12,6 +12,12 @@ export type RpcCallerIdentity =
    *  `agent`: the orca CLI calling with that device's pairing (`--environment`), not the person using it. */
   | { kind: 'paired-device'; deviceId: string; agent?: true }
 
+/** RpcContext's pairing provenance (Orca Cloud local-command grants key on it). */
+export type PairedOriginContext = {
+  // The pairing offer this device came from (a device-key fork keeps its offer's id).
+  pairedDeviceOriginId?: string
+}
+
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
 /** Stamped by the owner-token runtime socket, which only the local `orca` CLI holds. */
 export const LOCAL_CLI_RPC_CALLER: RpcCallerIdentity = { kind: 'local-cli' }
@@ -36,7 +42,7 @@ export function resolveRpcCallerIdentity(
   }
   const deviceId = transport?.pairedDeviceId?.trim()
   if (deviceId) {
-    // A false claim only gives up the person's view-following, never any authority.
+    // Leaving the claim out only lets the caller act as the person (view-following, taking a page back from an agent).
     return transport?.clientCapabilities?.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY)
       ? { kind: 'paired-device', deviceId, agent: true }
       : { kind: 'paired-device', deviceId }

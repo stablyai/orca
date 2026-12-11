@@ -3,6 +3,7 @@ import { ChevronRight, Cloud, Pin, Plus, RotateCw } from 'lucide-react-native'
 import { Fragment, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native'
 import { CloudStatusDot } from '../cloud/CloudStatusDot'
+import { CloudBotsHomeRow } from '../cloud-bots/CloudBotsHomeRow'
 import { formatReadSnapshotAsOf } from '../cloud/CloudReadSnapshotSection'
 import type { CloudWorkspace } from '../cloud/cloud-control-plane-client'
 import { CloudEnrollmentError, enrollCloudDevice } from '../cloud/cloud-device-enrollment'
@@ -18,11 +19,12 @@ import {
 import { formatWorkspaceNumber } from '../../../src/shared/cloud-workspaces/cloud-workspaces-wire'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { homeListStyles as styles } from './home-list-styles'
+import { ListRow } from '../components/list/ListGroup'
+import { cloudHomeRowStylesSheet } from './cloud-home-row-styles'
+import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { ORCA_CLOUD_IDLE_SLEEP_MINUTES } from '../../../src/shared/hosted-sandbox/hosted-sandbox-wire'
 
@@ -38,8 +40,11 @@ export function MobileHomeCloudSection(props: {
   onNewWorkspace: () => void
   onManageAccess: () => void
 }) {
+  const tiles = useThemedStyles(cloudHomeRowStylesSheet)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(homeListStylesSheet)
+  const local = useThemedStyles(localSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
   const query = useCloudWorkspaces(props.enrollment)
   // Pins and order are the member's own and sync with their desktops.
   const prefs = useCloudWorkspacePrefs(props.enrollment?.deviceSessionId ?? null)
@@ -95,20 +100,16 @@ export function MobileHomeCloudSection(props: {
             accessibilityLabel={t('cloud.home.loading', 'Loading cloud workspaces…')}
           >
             <SkeletonRow />
-            <View style={[styles.separator, styles.tileSeparator]} />
+            <View style={tiles.tileSeparator} />
             <SkeletonRow />
           </View>
         ) : query.isError && workspaces.length === 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
+          <ListRow
+            title={t('cloud.home.retry', 'Couldn’t reach Orca Cloud. Try again')}
+            accent
+            leading={<RotateCw size={16} color={colors.accentBlue} />}
             onPress={() => void query.refetch()}
-          >
-            <RotateCw size={16} color={colors.accentBlue} />
-            <Text style={styles.actionLabel}>
-              {t('cloud.home.retry', 'Couldn’t reach Orca Cloud. Try again')}
-            </Text>
-          </Pressable>
+          />
         ) : workspaces.length === 0 ? (
           <View style={[styles.row, local.empty]}>
             <View style={styles.text}>
@@ -139,30 +140,32 @@ export function MobileHomeCloudSection(props: {
                 onPress={() => props.onOpenWorkspace(workspace)}
                 onLongPress={() => togglePin(workspace, pinned)}
               />
-              <View style={[styles.separator, styles.tileSeparator]} />
+              <View style={tiles.tileSeparator} />
             </Fragment>
           ))
         )}
         {workspaces.length === 0 && !query.isPending ? (
           <View style={[styles.separator, styles.fullSeparator]} />
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
+        <CloudBotsHomeRow enrollment={props.enrollment} />
+        <ListRow
+          title={t('cloud.home.new', 'New cloud workspace')}
+          accent
+          leading={<Plus size={18} color={colors.accentBlue} />}
           onPress={props.onNewWorkspace}
-        >
-          <Plus size={18} color={colors.accentBlue} />
-          <Text style={styles.actionLabel}>{t('cloud.home.new', 'New cloud workspace')}</Text>
-        </Pressable>
+        />
       </View>
     </>
   )
 }
 
 function SkeletonRow() {
+  const tiles = useThemedStyles(cloudHomeRowStylesSheet)
+  const styles = useThemedStyles(homeListStylesSheet)
+  const local = useThemedStyles(localSheet)
   return (
     <View style={styles.row} importantForAccessibility="no-hide-descendants">
-      <View style={styles.tile} />
+      <View style={tiles.tile} />
       <View style={[styles.text, local.skeletonText]}>
         <View style={[local.skeletonBar, { width: '55%' }]} />
         <View style={[local.skeletonBar, { width: '80%' }]} />
@@ -184,6 +187,10 @@ function CloudWorkspaceRow({
   onPress: () => void
   onLongPress: () => void
 }) {
+  const tiles = useThemedStyles(cloudHomeRowStylesSheet)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(homeListStylesSheet)
+  const local = useThemedStyles(localSheet)
   const t = useMobileTranslation()
   const status = cloudStatusLabel(workspace.status, t)
   // The repo is already the title for most workspaces; then the branch is what tells them apart.
@@ -203,7 +210,7 @@ function CloudWorkspaceRow({
         : reference - workspace.createdAt < 60_000
           ? t('cloud.home.createdJustNow', 'Created just now')
           : t('cloud.home.createdAgo', 'Created {{ago}} ago', {
-              ago: formatTimeAgo(workspace.createdAt, reference)
+              ago: formatTimeAgo(workspace.createdAt, reference, t)
             })
   // "Created just now · just now" says one thing twice: the activity time adds nothing yet.
   // Asleep with a saved read-only copy: say how fresh that copy is; it opens without waking.
@@ -216,7 +223,7 @@ function CloudWorkspaceRow({
         )
       : createdLine && lastActive - workspace.createdAt < 60_000
         ? null
-        : formatTimeAgo(lastActive, reference)
+        : formatTimeAgo(lastActive, reference, t)
   const number = workspace.number ? formatWorkspaceNumber(workspace.number) : null
   const line = [status, number, detail, when].filter(Boolean).join(' · ')
   const optionsLabel = pinned ? t('cloud.home.unpin', 'Unpin') : t('cloud.home.pin', 'Pin to top')
@@ -243,7 +250,7 @@ function CloudWorkspaceRow({
       onLongPress={onLongPress}
       delayLongPress={400}
     >
-      <View style={styles.tile}>
+      <View style={tiles.tile}>
         <Cloud size={17} strokeWidth={1.8} color={colors.textPrimary} />
         <View style={local.dotRing}>
           <CloudStatusDot status={workspace.status} size={10} />
@@ -278,6 +285,10 @@ function CloudConnectRow({
   desktop: CloudEnrollDesktop | null
   deviceLabel: string
 }) {
+  const tiles = useThemedStyles(cloudHomeRowStylesSheet)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(homeListStylesSheet)
+  const local = useThemedStyles(localSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -343,7 +354,7 @@ function CloudConnectRow({
           ]}
           onPress={() => void connect()}
         >
-          <View style={[styles.tile, local.connectTile]}>
+          <View style={[tiles.tile, local.connectTile]}>
             <Cloud size={17} strokeWidth={2} color={colors.onAccent} />
           </View>
           <View style={styles.text}>
@@ -370,18 +381,19 @@ function CloudConnectRow({
   )
 }
 
-const local = themedStyleSheet(() => ({
+const localSheet = themedStyleSheet((colors) => ({
   dotRing: {
     position: 'absolute',
     right: -5,
     bottom: -5,
     padding: 2,
     borderRadius: 999,
-    backgroundColor: colors.bgPanel
+    // Ringed in the group's colour, so the dot reads as cut out of the tile's corner.
+    backgroundColor: colors.sheetGroup
   },
   empty: { paddingRight: 16 },
   skeletonText: { gap: 8, paddingVertical: 14 },
-  skeletonBar: { height: 10, borderRadius: 5, backgroundColor: colors.bgRaised },
+  skeletonBar: { height: 10, borderRadius: 5, backgroundColor: colors.translucentFill },
   connectTile: { backgroundColor: colors.accentBlue },
   connectTitle: { color: colors.accentBlue, fontWeight: '600' }
 }))

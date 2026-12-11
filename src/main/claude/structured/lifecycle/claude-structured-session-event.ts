@@ -1,7 +1,7 @@
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type * as SessionAdapter from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
-import type { ClaudeStartedSend } from '../claude-structured-session-state'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 
 export type ClaudeAuthDiagnostic = {
   apiKeySourceConfigured: boolean
@@ -52,6 +52,7 @@ export type ClaudeStructuredSessionEvent =
       reason: string
       failure?: SubmissionRejectionFact
       deathEvidenceKind?: 'kill-delivered'
+      outcomeLost?: true
       /** Present for first-hand child exits so the host can fence recovery. */
       cause?: 'unexpected-exit' | 'requested-close'
       fence?: number

@@ -18,6 +18,7 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
+import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
 import {
@@ -42,16 +43,34 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
     (_event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) =>
-      stopRendererOwnedPty(deps, args)
+      // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
+      stopRendererOwnedPty(
+        deps,
+        typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
+      )
   )
   getPtyIpc().handle('pty:killFenced', (_event, args: PtyFencedTerminationRequest | undefined) =>
     stopFencedRendererPty(deps, args)
   )
+  // Agent Sleep asks before capturing anything; the kill itself still enforces it.
+  getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
+    const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
+    try {
+      deps.runtime?.assertAgentSleepAdmitted(args.id)
+      return { admitted: true, terminalHandle }
+    } catch {
+      return { admitted: false, terminalHandle }
+    }
+  })
 }
 
 /** Label successful replacement stops as handoff; failed stops leave no label. */
-export async function stopReplacedPanePty(deps: PtyKillIpcDeps, id: string): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, 'replaced')
+export async function stopReplacedPanePty(
+  deps: PtyKillIpcDeps,
+  id: string,
+  options?: { resumesAgent?: boolean }
+): Promise<void> {
+  await stopRendererOwnedPtyAs(deps, { id }, options?.resumesAgent ? 'replaced-resume' : 'replaced')
 }
 
 /** Settle only after shutdown is observed or synthesized. */
@@ -65,6 +84,9 @@ export async function stopRendererOwnedPty(
     return
   }
   // Hibernation must retain the pane's wake binding.
+  if (args?.keepHistory === true && typeof args.id === 'string') {
+    deps.runtime?.assertAgentSleepAdmitted(args.id)
+  }
   await stopRendererOwnedPtyAs(deps, args, args?.keepHistory === true ? 'reversible' : null)
 }
 
@@ -160,6 +182,7 @@ async function stopFencedRendererPty(
     !args.expectedIncarnationId ||
     typeof args.requireNoAgentOwner !== 'boolean' ||
     typeof args.requireUnattached !== 'boolean' ||
+    (args.requireIdle !== undefined && args.requireIdle !== true) ||
     isRemoteRuntimePtyId(args.id) ||
     resolvePtyExecutionHost(args.id) !== LOCAL_EXECUTION_HOST_ID
   ) {
@@ -194,7 +217,13 @@ async function stopFencedRendererPty(
           args.expectedIncarnationId
         )
       )
-      deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      if (result.outcome === 'already_exited') {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+          hostExitConfirmed: true
+        })
+      } else {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({
         id: args.id,

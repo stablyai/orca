@@ -7,7 +7,13 @@ export const BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV =
   'ORCA_BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS'
 export const BROWSER_TUNNEL_DESTINATION_BLOCKED = 'destination_blocked'
 
-export type BrowserTunnelDestinationBlockReason = 'link_local' | 'orca_listener'
+// not_loopback: a paired port forward named a host off the server's own loopback.
+/** `not_shared`: a host port a workspace teammate's forward does not reach (teammate-emulator-forwards.ts). */
+export type BrowserTunnelDestinationBlockReason =
+  | 'link_local'
+  | 'orca_listener'
+  | 'not_loopback'
+  | 'not_shared'
 
 export class BrowserTunnelDestinationBlockedError extends Error {
   constructor(readonly reason: BrowserTunnelDestinationBlockReason) {
@@ -69,15 +75,26 @@ export function inetAtonIPv4(host: string): string | null {
   return [24, 16, 8, 0].map((shift) => Math.floor(packed / 2 ** shift) % 256).join('.')
 }
 
-// Unspecified addresses dial the host itself, so they count as self for Orca's own listeners.
+// Unspecified addresses (and 0.0.0.0/8 on Linux) dial the host itself, so they count as self for Orca's own listeners.
 const SELF_RULES: readonly BlockRule[] = [
   ['127.0.0.0', 8, 'ipv4'],
   ['::ffff:127.0.0.0', 104, 'ipv6'],
   ['::1', 128, 'ipv6'],
-  ['0.0.0.0', 32, 'ipv4'],
+  ['0.0.0.0', 8, 'ipv4'],
   ['::', 128, 'ipv6'],
-  ['::ffff:0.0.0.0', 128, 'ipv6']
+  ['::ffff:0.0.0.0', 104, 'ipv6']
 ]
+
+function stripIpv6Zone(address: string): string {
+  const zoneIndex = address.indexOf('%')
+  return zoneIndex > 0 && address.includes(':') ? address.slice(0, zoneIndex) : address
+}
+
+// A proxy CONNECT authority accepts `[literal]`, so brackets must not hide a literal from the checks.
+function bareAddressLiteral(host: string): string {
+  const unbracketed = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
+  return stripIpv6Zone(unbracketed)
+}
 
 type BlockRule = [address: string, prefix: number, type: 'ipv4' | 'ipv6']
 
@@ -151,15 +168,16 @@ export function browserTunnelAddressBlockReason(
   address: string,
   port: number
 ): BrowserTunnelDestinationBlockReason | null {
-  const family = isIP(address)
+  const bare = stripIpv6Zone(address)
+  const family = isIP(bare)
   if (family === 0) {
     return null
   }
   const type = family === 4 ? 'ipv4' : 'ipv6'
-  if ((linkLocalAddresses ??= buildBlockList(LINK_LOCAL_RULES)).check(address, type)) {
+  if ((linkLocalAddresses ??= buildBlockList(LINK_LOCAL_RULES)).check(bare, type)) {
     return 'link_local'
   }
-  if (orcaListenerPorts.has(port) && isHostOwnAddress(address, type)) {
+  if (orcaListenerPorts.has(port) && isHostOwnAddress(bare, type)) {
     return 'orca_listener'
   }
   return null
@@ -173,7 +191,8 @@ export function browserTunnelRemoteTargetBlockReason(
   if (METADATA_HOSTNAMES.has(normalized)) {
     return 'link_local'
   }
-  const address = isIP(host) === 0 ? inetAtonIPv4(normalized) : host
+  const bare = bareAddressLiteral(host)
+  const address = isIP(bare) === 0 ? inetAtonIPv4(normalized) : bare
   const family = address ? isIP(address) : 0
   return family !== 0 &&
     (linkLocalAddresses ??= buildBlockList(LINK_LOCAL_RULES)).check(
@@ -199,8 +218,9 @@ export function browserTunnelTargetBlockReason(
   ) {
     return 'orca_listener'
   }
+  const bare = bareAddressLiteral(host)
   return browserTunnelAddressBlockReason(
-    isIP(host) === 0 ? (inetAtonIPv4(normalized) ?? host) : host,
+    isIP(bare) === 0 ? (inetAtonIPv4(normalized) ?? bare) : bare,
     port
   )
 }

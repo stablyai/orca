@@ -1,36 +1,117 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
+import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
 
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
-const INLINE =
-  /\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*\s][^*]*?)\*|(?<![A-Za-z0-9])_([^_\s][^_]*?)_(?![A-Za-z0-9])/g
+// CommonMark's ASCII punctuation: the characters a backslash escapes.
+const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
+const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const LINK_LABEL = String.raw`\[((?:\\.|[^[\]\\])+)\]\(`
+const emphasisPattern = ({
+  opener = '',
+  closer = '',
+  boldStop = '',
+  italicStarGuard = ''
+}: { opener?: string; closer?: string; boldStop?: string; italicStarGuard?: string } = {}) =>
+  String.raw`\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|${italicStarGuard}\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)${closer}\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
+const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
+// Why: labels add CommonMark's flanking guards so `[*.ts and *.js](url)` stays literal as before.
+const LABEL_INLINE = new RegExp(
+  `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
+    opener: String.raw`(?!\s)`,
+    closer: String.raw`(?<!\s)`,
+    boldStop: String.raw`(?!\\?\s\*\*\S)`,
+    italicStarGuard: String.raw`(?<!\*)`
+  })}`,
+  'gu'
+)
+
+/** Decodes escapes in styled text, leaving code spans inside it as written. */
+function decodeInlineText(inner: string): string {
+  const codeEnds = codeSpanEnds(inner)
+  let text = ''
+  let last = 0
+  for (const { 0: whole, 1: escaped, index } of inner.matchAll(ESCAPE_OR_BACKTICKS)) {
+    if (index < last) {
+      continue
+    }
+    const end = escaped === undefined ? codeEnds.get(index) : index + whole.length
+    if (end === undefined) {
+      continue
+    }
+    text += inner.slice(last, index) + (escaped ?? inner.slice(index, end))
+    last = end
+  }
+  return text + inner.slice(last)
+}
 
 /** One line's inline marks: the text without them, and where each style goes. */
-function inline(line: string, offset: number): { text: string; spans: Span[] } {
+function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
+  const codeEnds = codeSpanEnds(line)
   let text = ''
   const spans: Span[] = []
   let last = 0
-  for (const match of line.matchAll(INLINE)) {
+  let failedLinkRunEnd = -1
+  marks.lastIndex = 0
+  for (let match = marks.exec(line); match; match = marks.exec(line)) {
+    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkText] = match
+    const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
+    if (ticks !== undefined && codeEnd === undefined) {
+      continue
+    }
+    let link: { url: string; end: number } | undefined
+    if (linkText !== undefined) {
+      const destStart = match.index + whole.length
+      const matched =
+        destStart < failedLinkRunEnd ? undefined : matchLinkDestination(line, destStart)
+      if (!matched || 'failedRunEnd' in matched) {
+        if (matched && 'failedRunEnd' in matched && matched.failedRunEnd > failedLinkRunEnd) {
+          failedLinkRunEnd = matched.failedRunEnd
+        }
+        // Resume after `[` so escapes or styles inside a failed label still parse.
+        marks.lastIndex = match.index + 1
+        continue
+      }
+      link = matched
+    }
     text += line.slice(last, match.index)
-    const [, bold1, bold2, code, linkText, url, italic1, italic2] = match
-    const inner = bold1 ?? bold2 ?? code ?? linkText ?? italic1 ?? italic2 ?? ''
+    last = codeEnd ?? link?.end ?? match.index + whole.length
+    // Resume after a code span or link so nothing inside it is read as a mark.
+    marks.lastIndex = last
+    if (escaped !== undefined) {
+      text += escaped
+      continue
+    }
     const start = offset + text.length
-    text += inner
+    if (ticks !== undefined) {
+      // Code spans keep backslashes literally; other inline text uses Markdown escapes.
+      const code = line.slice(match.index + ticks.length, last - ticks.length)
+      // CommonMark strips one space from each side when both are there, unless it is all spaces.
+      const padded = code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)
+      text += padded ? code.slice(1, -1) : code
+      spans.push({ start, end: offset + text.length, code: true })
+      continue
+    }
+    if (link && linkText !== undefined) {
+      const label = inline(linkText, start, LABEL_INLINE)
+      text += label.text
+      const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
+      spans.push(...label.spans, { start, end: offset + text.length, link: url })
+      continue
+    }
+    text += decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
         ? { start, end, bold: true }
-        : code !== undefined
-          ? { start, end, code: true }
-          : url !== undefined
-            ? { start, end, link: url }
-            : { start, end, italic: true }
+        : { start, end, italic: true }
     )
-    last = match.index + match[0].length
   }
   return { text: text + line.slice(last), spans }
 }
@@ -70,12 +151,15 @@ export function markdownToDocText(markdown: string): MarkdownText {
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
       !trimmed ||
-      /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed) ||
-      /^\|?[\s:|-]+\|[\s:|-]*$/.test(trimmed)
+      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
+      /^[\s:|-][\s:-]*\|[\s:|-]*$/.test(trimmed)
     ) {
       open = false
     } else if (heading) {
-      push(heading[2] ?? '', { heading: heading[1]?.length ?? 1 })
+      // The optional closing run of #s is syntax; `C#` and `\#` stay text.
+      push((heading[2] ?? '').replace(/(?<=^|[ \t])#+$/, '').trimEnd(), {
+        heading: heading[1]?.length ?? 1
+      })
       open = false
     } else if (item) {
       // Nesting goes in as leading tabs, which Docs turns into list levels.

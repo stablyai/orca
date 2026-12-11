@@ -88,7 +88,8 @@ export class StructuredAgentSessionEventRecovery {
         runtimeState,
         acknowledgeRelease: (sessionId) => deps.adapter.acknowledgeSessionRelease?.(sessionId)
       },
-      abortBound: (sessionId) => runtimeState.acquireAborts.abortBound(sessionId)
+      abortBound: (sessionId) => runtimeState.acquireAborts.abortBound(sessionId),
+      ...(deps.onChildEnded ? { onChildEnded: deps.onChildEnded } : {})
     }
   }
 
@@ -126,7 +127,16 @@ export class StructuredAgentSessionEventRecovery {
           failure
         }
         session.workChanged?.()
-        const stopped = stop && (await stopAgentSessionProviderRoot(() => stop(sessionId)))
+        let observedOutcomeLost = Boolean(child.outcomeLost)
+        const stopped =
+          stop &&
+          (await stopAgentSessionProviderRoot(() =>
+            stop(sessionId, (evidence) => {
+              if (evidence?.outcomeLost) {
+                observedOutcomeLost = true
+              }
+            })
+          ))
         if (!stopped) {
           return
         }
@@ -134,6 +144,7 @@ export class StructuredAgentSessionEventRecovery {
         await this.endExitedChildUnderSerialize(sessionId, child, {
           expected: false,
           ...(stopped === 'kill-delivered' ? { deathEvidenceKind: stopped } : {}),
+          ...(observedOutcomeLost || child.outcomeLost ? { outcomeLost: true as const } : {}),
           heldSends: heldAtFailure,
           reason,
           failure
@@ -150,6 +161,23 @@ export class StructuredAgentSessionEventRecovery {
         )
       )
       .finally(() => this.sinkFailures.delete(sessionId))
+  }
+
+  /** Mark outcomeLost synchronously before async recoveryChain queuing so concurrent closes see it. */
+  noteLost(event: StructuredAgentSessionLifecycleEvent): void {
+    if (event.type !== 'ended' || !event.outcomeLost) {
+      return
+    }
+    const child = this.context.sessions.get(event.sessionId)?.child
+    if (child && child.fence === event.fence && child.generation === event.acquisitionGeneration) {
+      child.outcomeLost = true
+      return
+    }
+    this.context.runtimeState?.startFlights.noteLost(
+      event.sessionId,
+      event.fence,
+      event.acquisitionGeneration
+    )
   }
 
   /** Settle/report exits without automatic restart; next-send delivery owns queued work and startup. */
@@ -183,6 +211,7 @@ export class StructuredAgentSessionEventRecovery {
     if (event.type === 'options-reported') {
       return settleStructuredAgentSessionOptionsReported(this.context, event)
     }
+    this.noteLost(event)
     await settleStructuredAgentSessionChildExit(this.exitContext, event)
   }
 }

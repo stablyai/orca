@@ -1,10 +1,13 @@
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
 import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { ClaudePromptClaim } from '../permissions/claude-prompt-registry'
 import {
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { providerDiagnosticOf } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -17,6 +20,33 @@ export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession
 }
 
 export type ClaudeTurnCancellationGuard = () => boolean | Promise<boolean>
+
+/** Turn-only interrupt via the Agent SDK query's own interrupt(), keeping queued sends and the process. */
+export async function interruptClaudeTurnOnly(
+  request: { sessionId: string; turnId: string; fence: number },
+  sessions: Map<string, ClaudeSession>,
+  timeoutMs?: number
+): Promise<AgentSessionCancelOutcome> {
+  const session = sessions.get(request.sessionId)
+  if (!session || session.fence !== request.fence) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const liveTurnId = session.translator?.currentTurnId ?? null
+  if (liveTurnId !== request.turnId && session.translator?.commandTurnId !== request.turnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const boundedTimeoutMs = Math.min(timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
+  try {
+    await session.connection.interrupt({ timeoutMs: boundedTimeoutMs })
+    return { cancelled: true, turnId: request.turnId }
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      const detail = providerDiagnosticOf(error)
+      return { cancelled: false, refusal: detail ? { detail } : {} }
+    }
+    throw error
+  }
+}
 
 /** Cancel queued sends atomically when supported; otherwise withdraw UUIDs from the interrupt receipt. */
 export async function cancelClaudeTurn(
@@ -139,4 +169,18 @@ export async function answerClaudePrompt(
   session.prompts.forget(claim.found.prompt)
   claim.found.prompt.settle(reply)
   session.translator?.journalPrompts.resolve(claim.found.prompt.promptKey)
+}
+
+/** Which background-task stops a live chat supports. */
+export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string) =>
+    sessions.has(sessionId) ? { supportsTaskStop: true, supportsStopAll: true } : undefined
+}
+
+/** The adapter's `relayOpenWork`: a chat's open work for the daemon's detached idle stop. */
+export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null => {
+    const session = sessions.get(sessionId)
+    return session ? claudeRelayOpenWork(session, rootTurnRunning) : null
+  }
 }

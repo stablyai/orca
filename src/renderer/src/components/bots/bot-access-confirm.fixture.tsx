@@ -25,7 +25,9 @@ const longName: Person = {
 const PLACES: Record<BotAccessConnector, { connector: string; workspace: string | null }> = {
   slack: { connector: 'Slack', workspace: 'Acme' },
   github: { connector: 'GitHub', workspace: null },
-  linear: { connector: 'Linear', workspace: 'Acme' }
+  linear: { connector: 'Linear', workspace: 'Acme' },
+  discord: { connector: 'Discord', workspace: 'Northstar Labs' },
+  telegram: { connector: 'Telegram', workspace: '@scout_a8f29c10fe_bot' }
 }
 
 function Open({ grant }: { grant: BotAccessConfirm }): null {

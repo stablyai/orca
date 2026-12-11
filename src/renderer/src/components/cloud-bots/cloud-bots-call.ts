@@ -53,6 +53,9 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
       'Your team requires two-step sign-in. Set it up in your Orca account first.'
     )
   }
+  if (code === 'admins_only') {
+    return t('cloudBots.error.adminsOnly', 'Only team admins can do this.')
+  }
   if (code === 'not_found' && !failure.message) {
     return t('cloudBots.error.notFound', 'Not found on Orca Cloud, or not available there yet.')
   }
@@ -61,7 +64,7 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
   }
   // C1's `taken_over` (409); older connectors say `takeover_conflict` with that reason.
   if (code === 'taken_over' || (code === 'takeover_conflict' && failure.reason === 'taken_over')) {
-    return t('cloudBots.error.takenOver', 'Someone has taken over this worktree.')
+    return t('cloudBots.error.takenOver', 'Someone has taken over this workspace.')
   }
   if (code === 'admission_closed' && failure.reason === 'admission_drain') {
     return t('cloudBots.error.paused', 'The bot is paused.')

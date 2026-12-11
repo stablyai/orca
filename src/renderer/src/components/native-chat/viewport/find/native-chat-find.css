@@ -7,12 +7,12 @@
 }
 
 /* Paint find Ranges with CSS highlights in preview colors; only color/background are supported. */
-::highlight(native-chat-find-match) {
+[data-native-chat-root] ::highlight(native-chat-find-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
   color: inherit;
 }
 
-::highlight(native-chat-find-active-match) {
+[data-native-chat-root] ::highlight(native-chat-find-active-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
   color: inherit;
 }

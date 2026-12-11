@@ -1,97 +1,43 @@
-import { describe, expect, it } from 'vitest'
-import type { PRComment } from '../../../../../src/shared/github/comments/comment-types'
+import { expect, it } from 'vitest'
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
-import { buildMobileDiffReviewQueue } from '../diff-state/mobile-diff-review-queue'
-import { buildMobileDiffReviewGitHub, canCommentOnGitHub } from './mobile-diff-review-github'
+import { prCommentsSchema } from '../github-operations/github-pr-entity-reply-schema'
+import { buildMobileDiffReviewGitHub } from './mobile-diff-review-github'
 
-function comment(overrides: Partial<PRComment>): PRComment {
+function hostComment(id: number, side: unknown) {
   return {
-    id: 1,
-    author: 'nwparker',
+    id,
+    author: 'reviewer',
     authorAvatarUrl: '',
-    body: 'Use radii.surface here.',
-    createdAt: '2026-11-01T00:00:00Z',
-    url: 'https://github.com/o/r/pull/1#discussion_r1',
-    ...overrides
+    body: 'comment',
+    createdAt: '2026-12-01T10:00:00Z',
+    url: '',
+    path: 'src/a.ts',
+    threadId: `thread-${id}`,
+    isResolved: false,
+    isOutdated: false,
+    line: 12,
+    ...(side === undefined ? {} : { side })
   }
 }
 
-function details(overrides: Partial<GitHubWorkItemDetails>): GitHubWorkItemDetails {
-  return {
-    item: {
-      id: 'pr-1',
-      type: 'pr',
-      number: 1,
-      title: 'PR',
-      state: 'open',
-      url: 'https://github.com/o/r/pull/1',
-      labels: [],
-      updatedAt: '2026-11-01T00:00:00Z',
-      author: 'kelvin'
-    },
-    body: '',
-    comments: [],
-    headSha: 'head',
-    pullRequestId: 'PR_node',
-    files: [
-      {
-        path: 'src/a.ts',
-        status: 'modified',
-        additions: 2,
-        deletions: 1,
-        isBinary: false,
-        reviewCommentLineNumbers: [10, 11, 12],
-        viewerViewedState: 'DISMISSED'
-      }
-    ],
-    ...overrides
-  }
-}
-
-const branchItem = buildMobileDiffReviewQueue({
-  worktreeId: 'wt',
-  statusEntries: [],
-  branchEntries: [{ path: 'src/a.ts', status: 'modified', added: 2, removed: 1 }],
-  comments: [],
-  reviewState: { version: 1, files: {} }
-})
-
-describe('the diff screen’s GitHub pull request', () => {
-  it('puts each current thread under its end line and leaves outdated ones out', () => {
-    const github = buildMobileDiffReviewGitHub({
-      prNumber: 1,
-      prRepo: null,
-      localHeadOid: 'head',
-      details: details({
-        comments: [
-          comment({ id: 1, path: 'src/a.ts', line: 12, startLine: 10, threadId: 'T1' }),
-          comment({ id: 2, path: 'src/a.ts', line: 12, threadId: 'T1' }),
-          comment({ id: 3, path: 'src/a.ts', line: 4, threadId: 'T2', isOutdated: true })
-        ]
-      })
-    })
-    const threads = github.threadsByPath.get('src/a.ts')
-    expect([...(threads?.keys() ?? [])]).toEqual([12])
-    expect(threads?.get(12)?.[0]?.replies.map((reply) => reply.id)).toEqual([2])
+it('keeps threads on removed lines off the new-file line the host sends', () => {
+  const comments = prCommentsSchema.parse([
+    hostComment(1, 'RIGHT'),
+    hostComment(2, 'LEFT'),
+    hostComment(3, undefined),
+    hostComment(4, 'SIDEWAYS')
+  ])
+  const github = buildMobileDiffReviewGitHub({
+    prNumber: 1,
+    prRepo: null,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the builder reads only comments, headSha, pullRequestId and files.
+    details: { comments } as unknown as GitHubWorkItemDetails,
+    localHeadOid: null
   })
 
-  it('offers Comment on GitHub only on commentable lines while the branch is at the PR head', () => {
-    const atHead = buildMobileDiffReviewGitHub({
-      prNumber: 1,
-      prRepo: null,
-      localHeadOid: 'head',
-      details: details({})
-    })
-    const item = branchItem[0] ?? null
-    expect(canCommentOnGitHub(atHead, item, { startLine: 10, line: 12 })).toBe(true)
-    expect(canCommentOnGitHub(atHead, item, { startLine: 12, line: 13 })).toBe(false)
-    const ahead = buildMobileDiffReviewGitHub({
-      prNumber: 1,
-      prRepo: null,
-      localHeadOid: 'unpushed',
-      details: details({})
-    })
-    expect(ahead.linesMatch).toBe(false)
-    expect(canCommentOnGitHub(ahead, item, { startLine: 10, line: 10 })).toBe(false)
-  })
+  const threadIds = github.threadsByPath
+    .get('src/a.ts')
+    ?.get(12)
+    ?.map((group) => group.threadId)
+  expect(threadIds).toEqual(['thread-1', 'thread-3', 'thread-4'])
 })

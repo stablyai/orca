@@ -6,6 +6,16 @@ export type MetricEvent =
   // double2 = ms from the upgrade to activation (the desktop gives up a connect after 15 s).
   | 'control_active'
   | 'control_close'
+  // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  | 'control_handshake_end'
+  // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
+  | 'control_handshake_error'
+  // A phone refused 4404/4409 for want of a seat: label 'no_control' | 'auth_expired' |
+  // 'user_mismatch', so a connected-but-unseated desktop shows apart from an offline one.
+  | 'phone_unseated'
+  // The seat's socket refused a conn-open (closing): label = error name.
+  | 'conn_open_send_failed'
   | 'phone_open'
   | 'phone_close'
   | 'alarm_lag_ms'
@@ -27,6 +37,9 @@ export type MetricEvent =
   // Host auth-refresh frame: label 'extended' | 'unchanged' | 'invalid' | 'identity_changed' |
   // 'keys_unavailable' (no relay JWKS to judge it; the socket stays, unchanged).
   | 'auth_refresh'
+  // Region probe host /health (region-probe.ts): label '<hint>:ok' | '<hint>:fail', value = ms of the
+  // round trip to the region's probe object, place = the caller's colo.
+  | 'region_probe'
   // Control upgrade answered 503 because no relay JWKS could be obtained: label 'keys_unavailable'.
   | 'control_upgrade'
   // Control closed 4401 for expired authorization: value = seconds since its last extending
@@ -53,6 +66,9 @@ export type MetricEvent =
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate).
   | 'director'
+  // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
+  // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
+  | 'front_door_director'
 
 // blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified

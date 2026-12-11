@@ -1,122 +1,140 @@
-import { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackfillDistroState } from './codex-backfill-wsl-gate'
-import type { CodexStateDbBackfillStatus } from './codex-state-db'
+import type { CodexStateDbBackfillRead } from '../../../foreign-sqlite-readers/codex-state-db-backfill-result'
 
-const gateMocks = vi.hoisted(() => ({ noteWslDistroMayHaveStopped: vi.fn() }))
-vi.mock('../../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  ...gateMocks
+const mocks = vi.hoisted(() => ({ readWorker: vi.fn() }))
+vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
+  readCodexStateDbBackfillFromWorker: mocks.readWorker
+}))
+vi.mock('./codex-state-db-backfill-recovery-process', () => ({
+  spawnCodexBackfillRecoveryProcess: () => ({ child: new EventEmitter(), supervised: false }),
+  stopCodexBackfillRecoveryProcess: async () => undefined
 }))
 
 import {
+  _internals as offMainInternals,
+  readCodexStateDbBackfillPendingStateOffMain
+} from './codex-state-db-off-main'
+import {
   _internals,
   runCodexStateDbBackfillRecovery,
-  startCodexStateDbBackfillRecoveryInBackground
+  startCodexStateDbBackfillRecoveryInBackground,
+  stopCodexStateDbBackfillRecoveries,
+  type CodexStateDbBackfillRecoverySummary
 } from './codex-state-db-backfill-recovery'
-import type { CodexBackfillRecoveryChild } from './codex-state-db-backfill-recovery-process'
 
-const WSL_HOME = '\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex'
-const INCOMPLETE: CodexStateDbBackfillStatus = {
-  kind: 'incomplete',
-  stateDbPath: '/state.sqlite',
-  status: 'running'
+const HOME = '/home/me/.codex'
+const INCOMPLETE: CodexStateDbBackfillRead = {
+  status: { kind: 'incomplete', stateDbPath: `${HOME}/state_5.sqlite`, status: 'running' },
+  pending: 'pending'
 }
-const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+const COMPLETE: CodexStateDbBackfillRead = {
+  status: { kind: 'complete', stateDbPath: `${HOME}/state_5.sqlite` },
+  pending: 'not-pending'
+}
 
-function recoveryRig(
-  states: BackfillDistroState[],
-  options: { childDiesOnSleep?: boolean; statuses?: CodexStateDbBackfillStatus[] } = {}
-) {
-  const children: CodexBackfillRecoveryChild[] = []
-  const statuses = options.statuses ?? []
-  return {
-    spawnProcess: vi.fn(() => {
-      const child = new ChildProcess()
-      children.push(child)
-      return child
-    }),
-    resolveCommand: () => 'codex',
-    readStatus: vi.fn(() => statuses.shift() ?? INCOMPLETE),
-    countSessions: () => 0,
-    now: Date.now,
-    // With childDiesOnSleep, `wsl --shutdown` kills the child while recovery waits between reads.
-    sleep: vi.fn(async () => {
-      if (options.childDiesOnSleep) {
-        children.at(-1)?.emit('exit', 1, null)
-      }
-    }),
-    terminate: vi.fn(async (child: CodexBackfillRecoveryChild) => {
-      child.emit('exit', null, 'SIGTERM')
-    }),
-    distroState: vi.fn(async (): Promise<BackfillDistroState> => states.shift() ?? 'stopped')
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+const COMPLETED: CodexStateDbBackfillRecoverySummary = { outcome: 'completed', spawnCount: 1 }
+const coordinator = (isPending: () => Promise<boolean>, run = vi.fn(async () => COMPLETED)) => ({
+  run,
+  overrides: {
+    isPending,
+    run,
+    withLock: async <T>(_home: string, _signal: AbortSignal | undefined, fn: () => Promise<T>) =>
+      await fn(),
+    isDistroBlocked: async () => false
   }
-}
+})
 
 beforeEach(() => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-})
-
-afterEach(() => {
-  if (originalPlatform) {
-    Object.defineProperty(process, 'platform', originalPlatform)
-  }
+  mocks.readWorker.mockReset()
   _internals.resetForTests()
-  vi.clearAllMocks()
+  offMainInternals.resetForTests()
+})
+afterEach(() => {
+  _internals.resetForTests()
 })
 
-describe('runCodexStateDbBackfillRecovery for a WSL home (E9)', () => {
-  it('ends as stopped instead of respawning into a distro that stopped under its child', async () => {
-    const deps = recoveryRig(['running', 'running'], { childDiesOnSleep: true })
-
-    await expect(
-      runCodexStateDbBackfillRecovery(WSL_HOME, new AbortController().signal, deps)
-    ).resolves.toEqual({ outcome: 'stopped', spawnCount: 1 })
-
-    expect(deps.spawnProcess).toHaveBeenCalledTimes(1)
-    // Only the initial read: the post-exit read would have gone over `\\wsl.localhost`.
-    expect(deps.readStatus).toHaveBeenCalledTimes(1)
-    // The child's own exit voids the running lease, so the refusing read was fresh.
-    expect(gateMocks.noteWslDistroMayHaveStopped).toHaveBeenCalledWith('Ubuntu')
+describe('recovery coordinator', () => {
+  it('registers one recovery when two callers await the pending read together', async () => {
+    const pending = deferred<boolean>()
+    const { run, overrides } = coordinator(() => pending.promise)
+    const first = startCodexStateDbBackfillRecoveryInBackground(HOME, overrides)
+    const second = startCodexStateDbBackfillRecoveryInBackground(HOME, overrides)
+    pending.resolve(true)
+    await Promise.all([first, second])
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
-  it('touches nothing in a distro that is already stopped', async () => {
-    const deps = recoveryRig(['stopped'])
-
-    await expect(
-      runCodexStateDbBackfillRecovery(WSL_HOME, new AbortController().signal, deps)
-    ).resolves.toEqual({ outcome: 'stopped', spawnCount: 0 })
-
-    expect(deps.readStatus).not.toHaveBeenCalled()
-    expect(deps.spawnProcess).not.toHaveBeenCalled()
+  it('does not register a recovery once shutdown begins during the pending read', async () => {
+    const pending = deferred<boolean>()
+    const { run, overrides } = coordinator(() => pending.promise)
+    const started = startCodexStateDbBackfillRecoveryInBackground(HOME, overrides)
+    await stopCodexStateDbBackfillRecoveries()
+    pending.resolve(true)
+    await expect(started).resolves.toBeNull()
+    expect(run).not.toHaveBeenCalled()
   })
 
-  it('keeps a live child through an unverifiable read, without reading, and never notes its own stop', async () => {
-    const deps = recoveryRig(['running', 'running', 'unverifiable', 'running'], {
-      statuses: [INCOMPLETE, { kind: 'complete', stateDbPath: '/state.sqlite' }]
+  it('forgets the cached pending read when recovery settles', async () => {
+    mocks.readWorker.mockResolvedValue(INCOMPLETE)
+    const { overrides } = coordinator(
+      async () => (await readCodexStateDbBackfillPendingStateOffMain(HOME)) === 'pending'
+    )
+    await startCodexStateDbBackfillRecoveryInBackground(HOME, overrides)
+    expect(mocks.readWorker).toHaveBeenCalledTimes(1)
+
+    mocks.readWorker.mockResolvedValue(COMPLETE)
+    await expect(readCodexStateDbBackfillPendingStateOffMain(HOME)).resolves.toBe('not-pending')
+    expect(mocks.readWorker).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('runCodexStateDbBackfillRecovery', () => {
+  it('keeps the claimant alive when a progress read gets no worker answer', async () => {
+    mocks.readWorker
+      .mockResolvedValueOnce(INCOMPLETE)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(COMPLETE)
+    const terminate = vi.fn(async () => undefined)
+    const summary = await runCodexStateDbBackfillRecovery(HOME, new AbortController().signal, {
+      sleep: async () => undefined,
+      distroState: async () => 'running',
+      terminate,
+      now: () => 0
     })
-
-    await expect(
-      runCodexStateDbBackfillRecovery(WSL_HOME, new AbortController().signal, deps)
-    ).resolves.toEqual({ outcome: 'completed', spawnCount: 1 })
-
-    expect(deps.terminate).toHaveBeenCalledTimes(1)
-    expect(deps.readStatus).toHaveBeenCalledTimes(2)
-    expect(gateMocks.noteWslDistroMayHaveStopped).not.toHaveBeenCalled()
+    expect(summary).toEqual({ outcome: 'completed', spawnCount: 1 })
+    expect(terminate).toHaveBeenCalledTimes(1)
+    expect(mocks.readWorker).toHaveBeenCalledTimes(3)
   })
-})
 
-describe('startCodexStateDbBackfillRecoveryInBackground for a WSL home (E9)', () => {
-  it('does not read the state DB over UNC while the gate refuses', async () => {
-    const isPending = vi.fn(() => true)
+  it('stops at once on shutdown while a status read hangs', async () => {
+    mocks.readWorker.mockResolvedValueOnce(INCOMPLETE).mockReturnValueOnce(new Promise(() => {}))
+    const controller = new AbortController()
+    const terminate = vi.fn(async () => undefined)
+    const summary = runCodexStateDbBackfillRecovery(HOME, controller.signal, {
+      sleep: async () => undefined,
+      distroState: async () => 'running',
+      terminate,
+      now: () => 0
+    })
+    await vi.waitFor(() => expect(mocks.readWorker).toHaveBeenCalledTimes(2))
+    controller.abort()
+    await expect(summary).resolves.toEqual({ outcome: 'stopped', spawnCount: 1 })
+    expect(terminate).toHaveBeenCalledTimes(1)
+  })
 
-    await expect(
-      startCodexStateDbBackfillRecoveryInBackground(WSL_HOME, {
-        isDistroBlocked: async () => true,
-        isPending
-      })
-    ).resolves.toBeNull()
-
-    expect(isPending).not.toHaveBeenCalled()
+  it('decides from a fresh read, not a cached one', async () => {
+    mocks.readWorker.mockResolvedValueOnce(INCOMPLETE).mockResolvedValueOnce(COMPLETE)
+    await readCodexStateDbBackfillPendingStateOffMain(HOME)
+    const summary = await runCodexStateDbBackfillRecovery(HOME, new AbortController().signal, {
+      distroState: async () => 'running'
+    })
+    expect(summary).toEqual({ outcome: 'already-complete', spawnCount: 0 })
   })
 })

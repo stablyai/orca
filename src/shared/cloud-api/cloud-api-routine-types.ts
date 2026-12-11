@@ -16,6 +16,19 @@ export const ROUTINE_GITHUB_EVENTS = [
 
 /** A routine runs any agent the Orca Cloud image ships, headless. */
 export const ROUTINE_AGENTS = ORCA_CLOUD_IMAGE_AGENTS
+/** Agents the Orca Cloud image dropped that a stored routine can still name. The cloud keeps running them,
+ *  so a read keeps the value as it is (never rewritten to a successor); pickers offer only ROUTINE_AGENTS.
+ *  Desktop brought Gemini back (#57499) but the image still doesn't ship it. */
+export const ROUTINE_RETIRED_AGENTS = ['gemini'] as const
+/** What a routine read from the server may name: every agent a new one can pick, plus retired ones. */
+export const ROUTINE_READ_AGENTS = [...ROUTINE_AGENTS, ...ROUTINE_RETIRED_AGENTS] as const
+export type RoutineAgent = (typeof ROUTINE_READ_AGENTS)[number]
+
+export function isRetiredRoutineAgent(
+  agent: string
+): agent is (typeof ROUTINE_RETIRED_AGENTS)[number] {
+  return ROUTINE_RETIRED_AGENTS.some((retired) => retired === agent)
+}
 export const ROUTINE_POST_RESULTS = ['none', 'comment', 'pr'] as const
 
 export const ROUTINE_RUN_STATUSES = [
@@ -65,7 +78,7 @@ export const RoutineSchema = z.object({
   repo: RepoRef.nullable(),
   enabled: z.boolean(),
   trigger: RoutineTriggerSchema,
-  agent: z.enum(ROUTINE_AGENTS),
+  agent: z.enum(ROUTINE_READ_AGENTS),
   prompt: z.string().max(20_000),
   postResults: z.enum(ROUTINE_POST_RESULTS),
   machineSize: z.string().max(32).nullable().optional(),

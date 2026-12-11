@@ -63,7 +63,10 @@ export function finalizeMailboxDelivery(
   return {
     delivery: exposeDeliveryTimestamps(delivery),
     messages: params.messages,
-    replayed: params.claim.replayed
+    replayed: params.claim.replayed,
+    ...(params.claim.hasMoreAudienceUnread !== undefined
+      ? { hasMoreAudienceUnread: params.claim.hasMoreAudienceUnread }
+      : {})
   }
 }
 

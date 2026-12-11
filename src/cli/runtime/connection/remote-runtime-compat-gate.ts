@@ -43,6 +43,7 @@ export class RemoteRuntimeCompatGate {
     method: string
     params: unknown
     timeoutMs: number
+    signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
   }): Promise<RuntimeRpcResponse<TResult>> {
@@ -69,7 +70,8 @@ export class RemoteRuntimeCompatGate {
         args.method,
         args.params,
         args.timeoutMs,
-        args.envelope
+        args.envelope,
+        args.signal
       )
     }
     return args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
@@ -89,7 +91,8 @@ export class RemoteRuntimeCompatGate {
         }
       },
       args.envelope,
-      args.requestSelection
+      args.requestSelection,
+      args.signal
     )
   }
 

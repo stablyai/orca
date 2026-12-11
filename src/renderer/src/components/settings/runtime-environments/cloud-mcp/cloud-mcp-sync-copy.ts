@@ -109,6 +109,14 @@ export function mcpSyncRowNote(row: McpSyncServerRow, t: Translate = translate):
     'local-path': t('cloudMcpSync.row.localPath', 'Uses files on this computer'),
     'local-url': t('cloudMcpSync.row.localUrl', 'Runs on this computer’s localhost'),
     invalid: t('cloudMcpSync.row.invalid', 'Invalid server entry'),
+    'needs-secret': t(
+      'cloudMcpSync.row.needsSecret',
+      'Uses a secret header or variable, which stays on this computer'
+    ),
+    'needs-sign-in': t(
+      'cloudMcpSync.row.needsSignIn',
+      'Uses Orca’s sign-in, which the sandbox can’t use yet'
+    ),
     'command-missing': t(
       'cloudMcpSync.row.commandMissing',
       'Will sync once {{command}} is installed in the sandbox',
@@ -134,7 +142,9 @@ const FIXED_SKIPS: ReadonlySet<string> = new Set([
   'local-path',
   'local-url',
   'invalid',
-  'kept-host'
+  'kept-host',
+  'needs-secret',
+  'needs-sign-in'
 ])
 
 export function mcpSyncRowToggleable(row: McpSyncServerRow): boolean {

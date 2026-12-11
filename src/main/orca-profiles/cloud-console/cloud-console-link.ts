@@ -1,7 +1,6 @@
 // Opens a web console page in the system browser (never an in-app view) through a single-use ticket
 // URL from auth, so the browser lands signed in; when that fails for any reason the console opens
 // without one and the browser asks the person to sign in. The ticket is never logged or kept.
-import { app, shell } from 'electron'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import {
   cloudConsoleTicketPage,
@@ -13,6 +12,7 @@ import {
 import {
   getOrcaCloudAuthConfig,
   isOrcaCloudDevAuthEnabled,
+  isPackagedOrcaBuild,
   type OrcaCloudAuthConfig
 } from '../cloud-auth/profile-cloud-auth-config'
 import { OrcaCloudRequestError } from '../cloud-auth/profile-cloud-client'
@@ -171,16 +171,17 @@ export async function openOrcaCloudConsole(
   section: OrcaCloudConsoleSection,
   options: {
     billingHint?: OrcaCloudConsoleBillingHint | null
-    openExternal?: (url: string) => Promise<void>
-  } = {}
+    /** The caller's system-browser open; this module stays free of Electron for the runtime. */
+    openExternal: (url: string) => Promise<void>
+  }
 ): Promise<OrcaCloudConsoleOpenResult> {
-  const openExternal = options.openExternal ?? ((url: string) => shell.openExternal(url))
+  const { openExternal } = options
   const configState = getOrcaCloudAuthConfig()
   if (!configState.configured) {
     return { status: 'unconfigured' }
   }
   const { config } = configState
-  const configured = cloudConsoleOrigin(config, process.env, !app.isPackaged)
+  const configured = cloudConsoleOrigin(config, process.env, !isPackagedOrcaBuild())
   const minted = await mintTicket(config, userDataPath, section, options.billingHint ?? null)
   // Auth's own advertised console host is trusted alongside the configured one, so a console that
   // moved hosts (or a stale ORCA_CLOUD_CONSOLE_URL) still opens signed in. Exact origins only.

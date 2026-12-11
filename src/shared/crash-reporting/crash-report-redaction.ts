@@ -4,6 +4,7 @@ import type {
   CrashReportDetailValue
 } from './crash-reporting'
 import { redactRegisteredSecretValues } from '../redacted-secret-values'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
@@ -21,7 +22,7 @@ const SECRET_PATTERNS = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
   /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
-  /\bxox[baprs]-[A-Za-z0-9-]{10,}/g,
+  /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
@@ -30,7 +31,8 @@ const CREDENTIAL_URL_PATTERN = /\b[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+
 // Env-style assignments of credential-named variables (ANTHROPIC_API_KEY=…, GH_TOKEN=…).
 const SECRET_ENV_ASSIGNMENT_PATTERN =
   /\b([A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?))\s*=\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^&\s,;]+)/g
-const SECRET_KEY = String.raw`(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key)`
+// An env-style prefix such as NOTION_ in NOTION_TOKEN, where \b alone never matches the key word.
+const SECRET_KEY = String.raw`(?:[A-Za-z0-9_]+_)?(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key|access[_-]?key|private[_-]?key)`
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
 // An escaped quote never carries a value past the next assignment, which keeps its own redaction.
 const BEFORE_NEXT_SECRET = String.raw`(?![\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END})`
@@ -89,7 +91,9 @@ export function sanitizeCrashReportString(
   for (const pattern of SECRET_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
-  return sanitized.length > maxLength ? `${sanitized.slice(0, maxLength)}...` : sanitized
+  return sanitized.length > maxLength
+    ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
+    : sanitized
 }
 
 export function sanitizeCrashReportDetails(
@@ -134,11 +138,14 @@ export function sanitizeCrashReportBreadcrumbs(
       }
       const data = breadcrumb.data ? sanitizeCrashReportDetails(breadcrumb.data) : {}
       const origin = breadcrumb.origin
-        ? sanitizeCrashReportString(breadcrumb.origin).slice(0, 80)
+        ? sliceAtCodeUnitLimit(sanitizeCrashReportString(breadcrumb.origin), 80)
         : ''
       return {
         createdAt: sanitizeCrashReportString(breadcrumb.createdAt),
-        name: sanitizeCrashReportString(breadcrumb.name).slice(0, MAX_BREADCRUMB_NAME_LENGTH),
+        name: sliceAtCodeUnitLimit(
+          sanitizeCrashReportString(breadcrumb.name),
+          MAX_BREADCRUMB_NAME_LENGTH
+        ),
         ...(Object.keys(data).length > 0 ? { data } : {}),
         ...(origin ? { origin } : {})
       }

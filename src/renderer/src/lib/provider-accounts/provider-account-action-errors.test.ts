@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { i18n } from '@/i18n/i18n'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import {
+  CLAUDE_CLI_NOT_FOUND_MESSAGE,
+  CLAUDE_SIGN_IN_FAILED_MESSAGE
+} from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import {
+  getClaudeAccountErrorDescription,
+  getClaudeOnboardingSignInErrorDescription
+} from './provider-account-action-errors'
+
+const PSEUDO_LOCALE = 'x-pseudo'
+const PSEUDO_CLI_NOT_FOUND = '[pseudo] `{{command}}` missing from {{pathVariable}}'
+
+// The ways the main-process error reaches the renderer: bare, and both Electron IPC wrappers.
+function viaIpc(message: string): Error[] {
+  return [
+    new Error(message),
+    new Error(`Error invoking remote method 'claudeAccounts:add': Error: ${message}`),
+    new Error(`Error occurred in handler for 'claudeAccounts:add': Error: ${message}`)
+  ]
+}
+
+const UNRELATED_ERRORS = {
+  auth: 'Claude sign-in was denied. Please try again.',
+  network:
+    'Claude command failed: Unable to connect to API (ENOTFOUND)\nRetrying in 5s\nGive up after 3 attempts',
+  cancel: 'Claude sign-in was cancelled.',
+  unknown: 'Something unexpected happened.',
+  // A missing-CLI sentence inside other output is not the producer's missing-CLI error.
+  embedded: `Claude command failed: ${CLAUDE_CLI_NOT_FOUND_MESSAGE}`
+}
+
+async function usePseudoLocale(): Promise<void> {
+  i18n.addResourceBundle(PSEUDO_LOCALE, 'translation', {
+    auto: {
+      components: {
+        settings: {
+          accountsPaneActionErrors: {
+            claudeCliNotFound: PSEUDO_CLI_NOT_FOUND
+          }
+        }
+      }
+    }
+  })
+  await i18n.changeLanguage(PSEUDO_LOCALE)
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('en')
+  i18n.removeResourceBundle(PSEUDO_LOCALE, 'translation')
+})
+
+describe('getClaudeAccountErrorDescription missing Claude Code CLI', () => {
+  it('renders the exact English producer text through every IPC wrapper', () => {
+    for (const error of viaIpc(CLAUDE_CLI_NOT_FOUND_MESSAGE)) {
+      expect(getClaudeAccountErrorDescription(error)).toBe(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+    }
+  })
+
+  it('uses the localized copy with the command and PATH interpolated', async () => {
+    await usePseudoLocale()
+    for (const error of viaIpc(CLAUDE_CLI_NOT_FOUND_MESSAGE)) {
+      expect(getClaudeAccountErrorDescription(error)).toBe('[pseudo] `claude` missing from PATH')
+    }
+  })
+
+  it('leaves unrelated errors as they were', async () => {
+    await usePseudoLocale()
+    for (const message of Object.values(UNRELATED_ERRORS)) {
+      for (const error of viaIpc(message)) {
+        expect(getClaudeAccountErrorDescription(error)).toBe(message)
+      }
+    }
+    expect(getClaudeAccountErrorDescription(new Error(CLAUDE_SIGN_IN_FAILED_MESSAGE))).toBe(
+      CLAUDE_SIGN_IN_FAILED_MESSAGE
+    )
+  })
+})
+
+describe('getClaudeOnboardingSignInErrorDescription', () => {
+  it('renders the exact English producer text through every IPC wrapper', () => {
+    for (const error of viaIpc(CLAUDE_CLI_NOT_FOUND_MESSAGE)) {
+      expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+    }
+  })
+
+  it('uses the localized copy with the command and PATH interpolated', async () => {
+    await usePseudoLocale()
+    for (const error of viaIpc(CLAUDE_CLI_NOT_FOUND_MESSAGE)) {
+      expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(
+        '[pseudo] `claude` missing from PATH'
+      )
+    }
+  })
+
+  it('keeps the compact IPC text it showed before for auth, network, cancel and unknown errors', async () => {
+    await usePseudoLocale()
+    for (const message of Object.values(UNRELATED_ERRORS)) {
+      for (const error of viaIpc(message)) {
+        expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(readIpcErrorMessage(error))
+      }
+    }
+    // The network control spans lines; onboarding still shows only the first.
+    expect(getClaudeOnboardingSignInErrorDescription(new Error(UNRELATED_ERRORS.network))).toBe(
+      'Claude command failed: Unable to connect to API (ENOTFOUND)'
+    )
+    expect(getClaudeOnboardingSignInErrorDescription(new Error(UNRELATED_ERRORS.cancel))).toBe(
+      'Claude sign-in was cancelled.'
+    )
+  })
+
+  it('still shows no description when there is no error message', () => {
+    expect(
+      getClaudeOnboardingSignInErrorDescription(
+        new Error("Error invoking remote method 'claudeAccounts:add': ")
+      )
+    ).toBeUndefined()
+    expect(getClaudeOnboardingSignInErrorDescription('not an Error')).toBeUndefined()
+  })
+})

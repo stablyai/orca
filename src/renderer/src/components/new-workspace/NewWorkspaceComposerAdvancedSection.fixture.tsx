@@ -44,7 +44,7 @@ function advanced(recipeId: string | null): React.JSX.Element {
         sparseSelectedPresetId={null}
         onSparseSelectPreset={noop}
         canUseSparseCheckout
-        onSparseEditingChange={noop}
+        onSparseDraftStateChange={noop}
         branchNameInputId="branch-name"
         showSetupAgentStartupPolicy={false}
       />

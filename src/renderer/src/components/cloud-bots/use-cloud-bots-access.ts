@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { orcaCloudEnabledFor } from '@/hooks/useOrcaCloudEnabled'
+import { isActiveTeamAdmin } from '@/lib/orca-cloud/active-team-role'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
 
 export const CLOUD_BOTS_CAPABILITY = 'cloud.bots'
@@ -22,24 +23,52 @@ export function cloudBotsAccessFor(auth: OrcaProfileAuthStatus | null): CloudBot
   return flags[CLOUD_BOTS_READ_CAPABILITY] === true ? 'read' : 'off'
 }
 
-// Fixtures pin the answer; null follows the account.
+// Fixtures pin the answers; null follows the account. A pinned access reads as a team admin unless
+// the admin answer is pinned too.
 let pinned: CloudBotsAccess | null = null
+let pinnedAdmin: boolean | null = null
 const pinListeners = new Set<() => void>()
 
-export function setCloudBotsAccessForFixtures(value: CloudBotsAccess | null): void {
+export function setCloudBotsAccessForFixtures(
+  value: CloudBotsAccess | null,
+  options: { admin?: boolean } = {}
+): void {
   pinned = value
+  pinnedAdmin = options.admin ?? null
   pinListeners.forEach((listener) => listener())
 }
 
-export function useCloudBotsAccess(): CloudBotsAccess {
-  const fromAccount = useAppStore((s) => cloudBotsAccessFor(s.orcaProfileAuthStatus))
-  const pin = useSyncExternalStore(
+function usePins(): { access: CloudBotsAccess | null; admin: boolean | null } {
+  const access = useSyncExternalStore(
     (listener) => {
       pinListeners.add(listener)
       return () => pinListeners.delete(listener)
     },
     () => pinned
   )
+  const admin = useSyncExternalStore(
+    (listener) => {
+      pinListeners.add(listener)
+      return () => pinListeners.delete(listener)
+    },
+    () => pinnedAdmin
+  )
+  return { access, admin }
+}
+
+/**
+ * Whether the signed-in person is an owner or admin of the active team: creating a cloud bot (and
+ * reading the repos it can use) is theirs (connector `admins_only`). UI only, like the rest.
+ */
+export function useCloudBotsTeamAdmin(): boolean {
+  const fromAccount = useAppStore((s) => isActiveTeamAdmin(s.orcaProfileAuthStatus))
+  const pins = usePins()
+  return pins.admin ?? (pins.access !== null ? true : fromAccount)
+}
+
+export function useCloudBotsAccess(): CloudBotsAccess {
+  const fromAccount = useAppStore((s) => cloudBotsAccessFor(s.orcaProfileAuthStatus))
+  const pin = usePins().access
   // The web client has no main process to hold the bots token.
   const bridged = typeof window !== 'undefined' && Boolean(window.api?.cloudBots)
   return pin ?? (bridged ? fromAccount : 'off')

@@ -60,7 +60,7 @@ export function bindTerminalTextFieldSubmit(
       return
     }
     const specialKey = event.key === 'Enter' ? 'enter' : getTerminalLiveSpecialKeyId(event.key)
-    // Only Shift+Enter and Ctrl+Enter have their own terminal encoding; other Enters submit the field.
+    // Only Shift+Enter and Ctrl+Enter are captured as chords; other Enters submit the field.
     const encodedEnter = event.shiftKey !== event.ctrlKey && !event.altKey
     if (
       (event.key === 'Enter' && !encodedEnter) ||

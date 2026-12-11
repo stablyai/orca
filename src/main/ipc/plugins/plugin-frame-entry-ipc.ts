@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { PluginFrameEntry } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
@@ -10,29 +11,34 @@ import {
   notePluginFrameTheme,
   pluginFrameThemeSchema
 } from '../../plugins/panels/guest-isolation/plugin-frame-theme-snapshot'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { rendererPanelOwner } from './plugin-panel-owner-key'
 
-const readPanelEntryArgsSchema = z.object({
-  pluginKey: z.string().min(1),
-  panelId: z.string().min(1),
-  theme: pluginFrameThemeSchema.optional()
-})
+const readPanelEntryArgsSchema = lazyZodSchema(() =>
+  z.object({
+    pluginKey: z.string().min(1),
+    panelId: z.string().min(1),
+    theme: pluginFrameThemeSchema.optional()
+  })
+)
 
-const readCustomEditorEntryArgsSchema = z.object({
-  pluginKey: z.string().min(1),
-  editorId: z.string().min(1),
-  theme: pluginFrameThemeSchema.optional()
-})
+const readCustomEditorEntryArgsSchema = lazyZodSchema(() =>
+  z.object({
+    pluginKey: z.string().min(1),
+    editorId: z.string().min(1),
+    theme: pluginFrameThemeSchema.optional()
+  })
+)
 
-export function rendererPanelOwner(webContentsId: number): string {
-  return `renderer:${webContentsId}`
-}
+export { rendererPanelOwner }
 
 type FrameRequest = { pluginKey: string; surface: 'panel' | 'editor'; id: string }
 
 /** Desktop frame entries: an isolated guest, or (kill switch off) the srcdoc iframe document. */
 export function registerPluginFrameEntryHandlers(
   store: Pick<Store, 'getSettings'>,
-  pluginService: PluginService
+  pluginService: PluginService,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const openFrameEntry = async (
     sender: IpcMainInvokeEvent['sender'],
@@ -65,7 +71,7 @@ export function registerPluginFrameEntryHandlers(
     return { ...entry, guest }
   }
 
-  ipcMain.handle('plugins:readPanelEntry', (event, args: unknown) => {
+  ipc.handle('plugins:readPanelEntry', (event, args: unknown) => {
     const parsed = readPanelEntryArgsSchema.parse(args)
     notePluginFrameTheme(parsed.theme)
     return openFrameEntry(event.sender, {
@@ -75,7 +81,7 @@ export function registerPluginFrameEntryHandlers(
     })
   })
 
-  ipcMain.handle('plugins:readCustomEditorEntry', (event, args: unknown) => {
+  ipc.handle('plugins:readCustomEditorEntry', (event, args: unknown) => {
     const parsed = readCustomEditorEntryArgsSchema.parse(args)
     notePluginFrameTheme(parsed.theme)
     return openFrameEntry(event.sender, {

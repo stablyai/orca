@@ -1,10 +1,6 @@
-import { app, clipboard, dialog, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
-import { findOrcaBillingReturnLink, ORCA_BILLING_RETURN_CHANNEL } from '../shared/orca-billing'
-import {
-  findOrcaCloudSetupReturnLink,
-  ORCA_CLOUD_SETUP_RETURN_CHANNEL
-} from '../shared/orca-cloud-setup-link'
+import { orcaCloudLinks } from './startup/open-routing/orca-cloud-activation-links'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
   isBackgroundLaunch,
@@ -23,6 +19,10 @@ import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
+import {
+  runMainCompileCacheGenerationPreflight,
+  scheduleMacMainCompileCachePrune
+} from './startup/main-compile-cache'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -49,8 +49,6 @@ import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
 import { getProfileUserDataPath } from './orca-profiles/profile-storage-paths'
 import { leaseAppImageGenerationForCurrentProcess } from './cli/appimage/appimage-generation-lease'
-import { deleteLegacyWslHostWakeList } from './wsl/host-lifecycle/wsl-host-early-wake'
-import { readWslInstallation } from './wsl/discovery/wsl-installation'
 import { configureWslHostsGateFromDisk } from './wsl/host-lifecycle/wsl-host-gate-startup'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
@@ -64,12 +62,17 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
-import { setBackgroundWindowOpener } from './window/activation/background-window-open'
-import { captureCloudShareDeepLinks } from './hosted-sandbox/cloud-share-deep-link'
+import {
+  consumePendingOpenMobilePairing,
+  dispatchMobilePairingUiOpen,
+  setBackgroundWindowOpener,
+  setMobilePairingUiOpener
+} from './window/activation/background-window-open'
 import { installCloudAccountReadState } from './cloud-workspaces/install-cloud-account-read-state'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
+import { installNativeSha256Digest } from './startup/native-sha256'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -78,6 +81,7 @@ installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
+installNativeSha256Digest()
 // Sign-out clears the signed-out account's sleeping-workspace reader key (desktop keychain).
 installCloudAccountReadState()
 
@@ -87,6 +91,12 @@ async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<Brow
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
+ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
+  consumePendingOpenMobilePairing(e.sender.id)
+)
+setMobilePairingUiOpener((envId) =>
+  dispatchMobilePairingUiOpen(state.mainWindow, envId, focusExistingWindow)
+)
 
 function focusExistingWindow(request: DesktopActivationRequest = {}): void {
   focusExistingWindowAction(request)
@@ -110,28 +120,14 @@ function publishDeepLink(link: DeepLink): void {
 }
 
 function requestDesktopActivation(argv: readonly string[] = []): void {
-  // A team share link opens in the browser; bouncing through the Orca window first is noise.
-  if (captureCloudShareDeepLinks(argv)) {
+  if (orcaCloudLinks.captureActivation(argv)) {
     return
   }
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
   })
-  state.cloudWorkspaceLinks.capture(argv, (link) => {
-    state.mainWindow?.webContents.send('ui:openCloudWorkspaceLink', link)
-  })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
-  // Back from Stripe Checkout or the Portal: focus Orca and let the open billing view re-read.
-  const billingReturn = findOrcaBillingReturnLink(argv)
-  if (billingReturn) {
-    state.mainWindow?.webContents.send(ORCA_BILLING_RETURN_CHANNEL, billingReturn)
-  }
-  // Back from the one-trip setup: focus Orca and let the tracker re-read the session now.
-  const setupReturn = findOrcaCloudSetupReturnLink(argv)
-  if (setupReturn) {
-    state.mainWindow?.webContents.send(ORCA_CLOUD_SETUP_RETURN_CHANNEL, setupReturn)
-  }
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
@@ -183,8 +179,9 @@ clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
 // A relaunch or installer inherits the parent's published WSL gate state; this process recomputes.
 ignoreInheritedWslHostsGateState()
-// The uninstaller's holder release and hook removal run instead of the app, never alongside it.
+// Build-time cache generation and uninstaller cleanups run instead of the app, never alongside it.
 const preflightReady =
+  !runMainCompileCacheGenerationPreflight(__dirname) &&
   !runWslHolderUninstallPreflight() &&
   !runAgentHooksUninstallPreflight() &&
   runMainProcessPreflight({
@@ -196,15 +193,22 @@ const preflightReady =
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
   enableLinearRegexpFallback()
+  scheduleMacMainCompileCachePrune()
   void leaseAppImageGenerationForCurrentProcess()
+  // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
+  void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
   // A launch restore is passive (E9): it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
-    deleteLegacyWslHostWakeList(app.getPath('userData'))
+    void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
+      ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
+    )
     // Sync WSL readers wait on this verdict instead of spawning wsl.exe; answer it early.
-    void readWslInstallation()
+    void import('./wsl/discovery/wsl-installation').then(({ readWslInstallation }) =>
+      readWslInstallation()
+    )
   }
   app.on('open-url', (event, url) => {
     if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {
@@ -229,9 +233,8 @@ if (preflightReady) {
     desktopLaunch: !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
   })
   state.deepLinks.capture(process.argv)
-  captureCloudShareDeepLinks(process.argv)
+  orcaCloudLinks.captureLaunch(process.argv)
   state.pluginInstallLinks.capture(process.argv)
-  state.cloudWorkspaceLinks.capture(process.argv)
   // The first renderer pulls on mount; nothing listens this early.
   state.osOpenedDocuments.capture(process.argv)
   registerMainProcessIpcHandlers()

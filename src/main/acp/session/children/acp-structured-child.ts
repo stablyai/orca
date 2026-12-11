@@ -16,11 +16,17 @@ export type AcpStructuredChild = Pick<
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
+  | 'endedBeforeAcquire'
   | 'connection'
   | 'closeRequested'
   | 'failureClose'
   | 'journalClosed'
   | 'historyCatchUp'
+  | 'resumeCursor'
+  | 'persistedResumeCursor'
+  | 'resumeCursorWriteRevision'
+  | 'resumeCursorWrite'
+  | 'syncResumeCursor'
   | 'ended'
   | 'exitObservedAt'
 > & {
@@ -31,7 +37,11 @@ export type AcpStructuredChild = Pick<
   childStops?: AcpStructuredSession['childStops']
   unbindReadingControl?: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
+  resumed?: boolean
+  /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
+  loginInvalidated?: boolean
   closing?: Promise<boolean>
+  releaseSpawnWindow?: () => void
   dispose: () => void
 }
 
@@ -39,6 +49,11 @@ export function isAcpReadySession(
   session: AcpStructuredChild | null | undefined
 ): session is AcpStructuredSession & AcpStructuredChild {
   return session != null && session.lane !== null && session.turns !== null
+}
+
+/** A ready child whose agent takes a send now, reading it with the messages already waiting. */
+export function takesSteer(session: AcpStructuredChild | undefined): boolean {
+  return isAcpReadySession(session) && session.turns.takesPromptSteer
 }
 
 export function canSetAcpOptionWhileIdle(

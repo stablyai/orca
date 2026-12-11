@@ -72,7 +72,7 @@ function formatInspection(report: PluginInspection): string {
     ...formatGrants(report),
     ...(report.contentHash
       ? [
-          `Content hash: ${report.contentHash} (${report.fileCount} files, ${report.totalBytes} bytes)`
+          `Content hash: ${report.contentHash} (${report.fileCount} ${report.fileCount === 1 ? 'file' : 'files'}, ${report.totalBytes} bytes)`
         ]
       : [])
   ].join('\n')
@@ -243,7 +243,11 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
       // Why not plugin_invalid: the files are valid; HEAD or the repository is what is missing.
       throw new RuntimeClientError('invalid_argument', result.note ?? 'no catalog release entry', {
         ...result,
-        nextSteps: ['Commit the plugin in a Git repository, then run this again.']
+        nextSteps: [
+          result.gitError
+            ? 'Make sure Git can run here and read the repository, then run this again.'
+            : 'Commit the plugin in a Git repository, then run this again.'
+        ]
       })
     }
     printPluginResult(ctx, result, formatPluginReleaseEntry(result))

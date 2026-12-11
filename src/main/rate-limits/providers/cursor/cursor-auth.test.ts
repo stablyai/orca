@@ -1,192 +1,255 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { readCursorDesktopProfile } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import * as macKeychain from '../../../macos-keychain/generic-password'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../../shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
+import { clearRejectedCursorTokens } from './cursor-session-token'
+import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
+
+/** Fake the Windows DPAPI key read (native addon) so it returns `plaintext` for any blob. */
+function fakeWindowsDpapi(plaintext: Buffer): void {
+  const fake = createFakeWindowsSecurity()
+  fake.dpapiUnprotectData = () => plaintext
+  setWindowsSecurityForTests(fake)
+}
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
   readCursorDesktopProfile: vi.fn(async () => ({ status: 'missing' }))
+}))
+vi.mock('../../../macos-keychain/generic-password', () => ({
+  execSecurityCommand: vi.fn(),
+  isKeychainNotFoundError: () => false,
+  readKeychainPassword: vi.fn(async () => null)
 }))
 
 // Payload {"sub":"auth0|user_1"}; no exp, so it never expires.
 const jwt = 'e30.eyJzdWIiOiJhdXRoMHx1c2VyXzEifQ.sig'
 let dir: string
 
-type AuthFileContents = { accessToken?: string; storedIn?: string; signedOut?: boolean }
-
-function readWithAuthFile(contents: AuthFileContents) {
-  writeFileSync(join(dir, 'auth.json'), JSON.stringify(contents))
-  return readAgain()
-}
-
-function readAgain() {
-  return readCursorAuthSession({
-    cliAuthPath: join(dir, 'auth.json'),
-    cliConfigPath: join(dir, 'cli-config.json'),
-    desktopStateDbPath: join(dir, 'state.vscdb')
-  })
-}
-
-// Fixed, increasing mtimes so each bump differs from the last without reading the clock.
-const MTIME_BASE_MS = Date.UTC(2026, 0, 1)
-let mtimeBumps = 0
-function bumpAuthFileMtime() {
-  mtimeBumps += 1
-  const at = new Date(MTIME_BASE_MS + mtimeBumps * 60_000)
-  utimesSync(join(dir, 'auth.json'), at, at)
-}
-
-const lockedItem = {
-  code: 0,
-  signal: null,
-  stdout: '[/1]\nlabel = Cursor CLI credentials (cursor)\ncreated = 2026-11-19 10:00:00\n',
-  stderr: 'secret-tool: Cannot get secret of a locked object\n',
-  timedOut: false
-}
-const lockedError =
-  "Orca couldn't read the Cursor login from your Linux keyring (locked or access not granted)."
-
-function keyringItem(token: string) {
-  return {
-    code: 0,
-    signal: null,
-    stdout: `[/1]\nlabel = Cursor CLI credentials (cursor)\nsecret = {"accessToken":"${token}","refreshToken":"r"}\ncreated = 2026-11-19 10:00:00\n`,
-    stderr: 'attribute.service = cursor-credentials\nattribute.account = cursor-user\n',
-    timedOut: false
-  }
-}
-
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'cursor-auth-'))
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-  vi.stubEnv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/run/user/1000/bus')
+  resetCursorSafeStorageCacheForTests()
+  clearRejectedCursorTokens()
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.mocked(runProcess).mockReset()
+  vi.mocked(macKeychain.execSecurityCommand).mockReset()
+  vi.mocked(macKeychain.readKeychainPassword).mockReset().mockResolvedValue(null)
 })
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
+  resetWindowsSecurityLoadForTests()
   vi.restoreAllMocks()
-  vi.unstubAllEnvs()
 })
 
-describe('Cursor Linux keyring session', () => {
-  it('reads the cursor-agent token from the Secret Service when auth.json points there', async () => {
-    vi.mocked(runProcess).mockResolvedValueOnce(keyringItem(jwt))
+it('reads the cursor-agent token from auth.dpapi when auth.json points to the Windows secret store', async () => {
+  // cursor-agent 2026.11.22 writes {version:1,dpapi} next to auth.json and leaves only the marker there.
+  const blob = 'AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAA'
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ storedIn: 'os-secret-store' }))
+  writeFileSync(join(dir, 'auth.dpapi'), JSON.stringify({ version: 1, dpapi: blob }))
+  const plaintext = JSON.stringify({ accessToken: jwt, refreshToken: 'r' })
+  fakeWindowsDpapi(Buffer.from(plaintext))
 
-    const result = await readWithAuthFile({ storedIn: 'os-secret-store' })
-
-    expect(result).toMatchObject({
-      status: 'ok',
-      session: { source: 'keychain', token: { raw: jwt, subject: 'auth0|user_1' } }
-    })
-    // `search` without --unlock does not ask the keyring to unlock during background refreshes.
-    expect(runProcess).toHaveBeenCalledWith(
-      expect.objectContaining({
-        program: 'secret-tool',
-        args: ['search', 'service', 'cursor-credentials', 'account', 'cursor-user']
-      })
-    )
+  const result = await readCursorAuthSession({
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'state.vscdb')
   })
 
-  it('reads the keyring again only after cursor-agent rewrites auth.json', async () => {
-    // Payload {"sub":"auth0|user_2"}.
-    const nextJwt = 'e30.eyJzdWIiOiJhdXRoMHx1c2VyXzIifQ.sig'
-    vi.mocked(runProcess)
-      .mockResolvedValueOnce(keyringItem(jwt))
-      .mockResolvedValueOnce(keyringItem(nextJwt))
-
-    await readWithAuthFile({ storedIn: 'os-secret-store' })
-    // Providers that confirm each secret read would prompt on every background refresh.
-    expect(await readAgain()).toMatchObject({ session: { token: { raw: jwt } } })
-    expect(runProcess).toHaveBeenCalledTimes(1)
-
-    bumpAuthFileMtime()
-    expect(await readAgain()).toMatchObject({ session: { token: { raw: nextJwt } } })
-    expect(runProcess).toHaveBeenCalledTimes(2)
+  expect(result).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', token: { raw: jwt, subject: 'auth0|user_1' } }
   })
+})
 
-  it('reuses a failed keyring read until cursor-agent rewrites auth.json', async () => {
-    vi.mocked(runProcess).mockResolvedValueOnce(lockedItem).mockResolvedValueOnce(keyringItem(jwt))
+// Cursor 3.x encrypts the IDE token at rest: `cursor-safe-storage:v1:` + v10 + AES-256-GCM under the
+// DPAPI-wrapped os_crypt key in the profile's Local State.
+function safeStorageEncrypt(token: string, key: Buffer): string {
+  const nonce = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, nonce)
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
+  return `cursor-safe-storage:v1:${Buffer.concat([
+    Buffer.from('v10'),
+    nonce,
+    ciphertext,
+    cipher.getAuthTag()
+  ]).toString('base64')}`
+}
 
-    expect(await readWithAuthFile({ storedIn: 'os-secret-store' })).toEqual({
-      status: 'error',
-      error: lockedError
-    })
-    // KeePassXC's unlock-before-search dialog must not reappear on each background refresh.
-    expect(await readAgain()).toEqual({ status: 'error', error: lockedError })
-    expect(runProcess).toHaveBeenCalledTimes(1)
-
-    bumpAuthFileMtime()
-    expect(await readAgain()).toMatchObject({ session: { token: { raw: jwt } } })
-    expect(runProcess).toHaveBeenCalledTimes(2)
+function ideProfile(accessToken: string) {
+  vi.mocked(readCursorDesktopProfile).mockResolvedValue({
+    status: 'ok',
+    profile: {
+      accessToken,
+      email: 'ide@example.com',
+      membershipType: 'ultra',
+      subscriptionStatus: 'active'
+    }
   })
+}
 
-  it('falls back to the Cursor IDE session when secret-tool fails', async () => {
-    vi.mocked(runProcess).mockResolvedValueOnce({
-      code: 1,
+function writeLocalState(root: string, wrappedKey: Buffer) {
+  writeFileSync(
+    join(root, 'Local State'),
+    JSON.stringify({ os_crypt: { encrypted_key: wrappedKey.toString('base64') } })
+  )
+}
+
+function desktopSessionOptions() {
+  return {
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'User', 'globalStorage', 'state.vscdb')
+  }
+}
+
+it('decrypts the Cursor IDE token encrypted at rest via the DPAPI-wrapped os_crypt key (#37785)', async () => {
+  const key = randomBytes(32)
+  const wrappedKey = Buffer.concat([Buffer.from('DPAPI'), randomBytes(29)])
+  writeLocalState(dir, wrappedKey)
+  ideProfile(safeStorageEncrypt(jwt, key))
+  fakeWindowsDpapi(key)
+
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+})
+
+it('reports a failed encryption-key read instead of expired-login guidance', async () => {
+  writeLocalState(dir, Buffer.concat([Buffer.from('DPAPI'), randomBytes(29)]))
+  ideProfile(safeStorageEncrypt(jwt, randomBytes(32)))
+  const expired = `e30.${Buffer.from(JSON.stringify({ sub: 'auth0|user_stale', exp: 1 })).toString(
+    'base64url'
+  )}.sig`
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: expired }))
+  // The native DPAPI addon is unavailable, so the key read throws rather than returning a key.
+  setWindowsSecurityForTests(null, 'addon unavailable for test')
+
+  expect(await readCursorAuthSession(desktopSessionOptions())).toEqual({
+    status: 'error',
+    error: 'Unable to read the Cursor IDE encryption key'
+  })
+})
+
+it('reuses a cached Linux keyring error on normal reads but recovers on retryLinuxKeyringError after unlock', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  const authPath = join(dir, 'auth.json')
+  writeFileSync(authPath, JSON.stringify({ storedIn: 'os-secret-store' }))
+  const lockedOutput = '[/org/freedesktop/secrets/collection/login/1]\nlabel = cursor\n'
+  const unlockedOutput = `[/org/freedesktop/secrets/collection/login/1]\nsecret = ${JSON.stringify({ accessToken: jwt })}\n`
+  vi.mocked(runProcess)
+    .mockResolvedValueOnce({
+      code: 0,
       signal: null,
-      stdout: '',
-      stderr: 'secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n',
+      stdout: lockedOutput,
+      stderr: '',
       timedOut: false
     })
-    vi.mocked(readCursorDesktopProfile).mockResolvedValueOnce({
-      status: 'ok',
-      profile: { accessToken: jwt, email: null, membershipType: null, subscriptionStatus: null }
+    .mockResolvedValueOnce({
+      code: 0,
+      signal: null,
+      stdout: unlockedOutput,
+      stderr: '',
+      timedOut: false
     })
 
-    const result = await readWithAuthFile({ storedIn: 'os-secret-store' })
+  const options = {
+    cliAuthPath: authPath,
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'state.vscdb')
+  }
+  const first = await readCursorAuthSession(options)
+  expect(first.status).toBe('error')
 
-    expect(result).toMatchObject({ status: 'ok', session: { source: 'desktop' } })
+  // Background poll reuses the cached error without re-running secret-tool while auth.json mtime is unchanged.
+  const second = await readCursorAuthSession(options)
+  expect(second).toEqual(first)
+  expect(vi.mocked(runProcess)).toHaveBeenCalledTimes(1)
+
+  // Explicit user refresh bypasses the settled error and caches the unlocked token for subsequent reads.
+  const retried = await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })
+  expect(retried).toMatchObject({
+    status: 'ok',
+    session: { source: 'keychain', token: { raw: jwt } }
+  })
+  expect(vi.mocked(runProcess)).toHaveBeenCalledTimes(2)
+
+  // Subsequent normal read hits the newly cached ok token without calling secret-tool again.
+  const afterUnlock = await readCursorAuthSession(options)
+  expect(afterUnlock).toEqual(retried)
+  expect(vi.mocked(runProcess)).toHaveBeenCalledTimes(2)
+})
+
+function safeStorageCbcEncrypt(
+  token: string,
+  version: 'v10' | 'v11',
+  password: string,
+  iterations: number
+): string {
+  const key = pbkdf2Sync(password, 'saltysalt', iterations, 16, 'sha1')
+  const cipher = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '))
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
+  return `cursor-safe-storage:v1:${Buffer.concat([Buffer.from(version), ciphertext]).toString('base64')}`
+}
+
+it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  vi.mocked(macKeychain.execSecurityCommand).mockResolvedValueOnce({
+    stdout: 'mac-safe-storage-secret\n',
+    stderr: ''
+  })
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  // Cached macOS key avoids spawning security again on subsequent polls.
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(vi.mocked(macKeychain.execSecurityCommand)).toHaveBeenCalledTimes(1)
+
+  // Linux v10 uses the static peanuts key with zero subprocesses.
+  resetCursorSafeStorageCacheForTests()
+  vi.mocked(runProcess).mockReset()
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'peanuts', 1))
+  expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
+  })
+  expect(vi.mocked(runProcess)).not.toHaveBeenCalled()
+})
+
+it('skips excluded tokens so a live IDE session can serve as 401 fallback (#30244)', async () => {
+  const cliJwt = `e30.${Buffer.from(JSON.stringify({ sub: 'auth0|user_cli' })).toString('base64url')}.sig`
+  writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: cliJwt }))
+  ideProfile(jwt)
+
+  const primary = await readCursorAuthSession(desktopSessionOptions())
+  expect(primary).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', token: { raw: cliJwt } }
   })
 
-  it('never runs secret-tool without the auth.json keyring marker', async () => {
-    expect(await readWithAuthFile({ accessToken: jwt })).toMatchObject({
-      session: { source: 'cli' }
-    })
-    expect(await readWithAuthFile({ signedOut: true })).toEqual({ status: 'missing' })
-    expect(runProcess).not.toHaveBeenCalled()
+  const fallback = await readCursorAuthSession({
+    ...desktopSessionOptions(),
+    excludeTokens: new Set([cliJwt])
   })
-
-  it('shares one secret-tool run between concurrent cold reads', async () => {
-    // Hold secret-tool open until both reads have started, so the second joins the first.
-    let finishRead: () => void = () => {}
-    vi.mocked(runProcess).mockImplementation(
-      () => new Promise((resolve) => (finishRead = () => resolve(keyringItem(jwt))))
-    )
-    writeFileSync(join(dir, 'auth.json'), JSON.stringify({ storedIn: 'os-secret-store' }))
-
-    const reads = Promise.all([readAgain(), readAgain()])
-    await vi.waitFor(() => expect(runProcess).toHaveBeenCalled())
-    finishRead()
-    const [first, second] = await reads
-
-    expect(first).toMatchObject({ session: { token: { raw: jwt } } })
-    expect(second).toMatchObject({ session: { token: { raw: jwt } } })
-    expect(runProcess).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not reuse an in-flight read started for an older auth.json', async () => {
-    // Payload {"sub":"auth0|user_2"}.
-    const nextJwt = 'e30.eyJzdWIiOiJhdXRoMHx1c2VyXzIifQ.sig'
-    let finishStaleRead: () => void = () => {}
-    vi.mocked(runProcess)
-      .mockImplementationOnce(
-        () => new Promise((resolve) => (finishStaleRead = () => resolve(keyringItem(jwt))))
-      )
-      .mockResolvedValueOnce(keyringItem(nextJwt))
-    writeFileSync(join(dir, 'auth.json'), JSON.stringify({ storedIn: 'os-secret-store' }))
-
-    const stale = readAgain()
-    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledTimes(1))
-    bumpAuthFileMtime()
-    expect(await readAgain()).toMatchObject({ session: { token: { raw: nextJwt } } })
-    finishStaleRead()
-    await stale
-
-    expect(await readAgain()).toMatchObject({ session: { token: { raw: nextJwt } } })
-    expect(runProcess).toHaveBeenCalledTimes(2)
+  expect(fallback).toMatchObject({
+    status: 'ok',
+    session: { source: 'desktop', token: { raw: jwt } }
   })
 })

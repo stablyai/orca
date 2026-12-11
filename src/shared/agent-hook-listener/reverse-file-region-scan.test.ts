@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scanFileRegionsBackward, scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
@@ -80,5 +80,27 @@ describe('scanFileRegionsBackwardAsync with a floor', () => {
       }
     )
     expect(seen).toEqual(['new-c', `half-${'w'.repeat(40)}`])
+  })
+})
+
+describe('scanFileRegionsBackwardAsync on a path that cannot be a transcript', () => {
+  it('reports a directory as a failed scan instead of a silent empty one', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-reverse-scan-'))
+    roots.push(root)
+    const directory = join(root, 'transcript.jsonl')
+    mkdirSync(directory)
+    let onError = 0
+    const result = await scanFileRegionsBackwardAsync(
+      directory,
+      { chunkBytes: 8, maxScanBytes: 4096 },
+      () => undefined,
+      undefined,
+      () => {
+        onError += 1
+      }
+    )
+
+    expect(result).toBeUndefined()
+    expect(onError).toBe(1)
   })
 })

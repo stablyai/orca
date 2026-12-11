@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/auth-callback-forward'
 import { AuthCallbackTunnelParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HOST_ACCOUNT_SIGN_IN_CALLBACK_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import { defineStreamingMethod, type RpcContext } from '../../core'
+import { defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 
@@ -178,7 +178,7 @@ export function createAuthCallbackTunnelMethod(
 ) {
   return defineStreamingMethod({
     name: 'network.authCallbackTunnel',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AuthCallbackTunnelParams,
     handler: async (params, ctx, emit) => {
       requireCallbackTunnelClient(ctx)

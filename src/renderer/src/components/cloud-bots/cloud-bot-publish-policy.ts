@@ -66,3 +66,17 @@ export function samePublishDraft(a: CloudBotPublishDraft, b: CloudBotPublishDraf
     a.requireDifferentApprover === b.requireDifferentApprover
   )
 }
+
+/**
+ * Launch (DESIGN 9, COMPAT-GAPS row 10): "Ask for approval before opening a PR" (`approval_required`)
+ * is hidden. A renderer switch, not a wire flag: the server still accepts the mode.
+ */
+export const CLOUD_BOT_APPROVAL_TOGGLE_AT_LAUNCH = false
+
+/**
+ * Whether the approval toggle shows: at launch only for a bot whose saved policy already has it on,
+ * so a configure holder can turn it off. A saved policy is never changed behind their back.
+ */
+export function showApprovalToggle(savedApproval: boolean): boolean {
+  return CLOUD_BOT_APPROVAL_TOGGLE_AT_LAUNCH || savedApproval
+}

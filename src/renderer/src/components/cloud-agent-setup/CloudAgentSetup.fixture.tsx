@@ -18,7 +18,7 @@ function typeInto(input: HTMLInputElement | null, value: string): void {
 
 const DESKTOP_KEYS = [
   { id: 'k1', agent: 'claude', envName: 'ANTHROPIC_API_KEY', hint: 'x4Qa' },
-  { id: 'k2', agent: 'gemini', envName: 'GEMINI_API_KEY', hint: '9fZk' }
+  { id: 'k2', agent: 'opencode', envName: 'GEMINI_API_KEY', hint: '9fZk' }
 ] as const
 
 function Dialogish({ children }: { children: React.ReactNode }): React.JSX.Element {

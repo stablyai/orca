@@ -29,7 +29,8 @@ export default function RunTargetRowList({
   onSelectRecipe,
   onSelectOrcaCloud,
   onOrcaCloudBlockedAction,
-  orcaCloudSetupAfterStart = false
+  orcaCloudSetupAfterStart = false,
+  orcaCloudUnavailableReason = null
 }: {
   rows: readonly RunTargetRowModel[]
   armedKey: string | null
@@ -52,11 +53,20 @@ export default function RunTargetRowList({
   onOrcaCloudBlockedAction: () => void
   /** Picking Orca Cloud just picks it; setup comes after Start, so the row offers no fixes. */
   orcaCloudSetupAfterStart?: boolean
+  /** Orca Cloud can't run this project; the row shows why and isn't pickable. */
+  orcaCloudUnavailableReason?: string | null
 }): React.JSX.Element {
+  const labelCounts = new Map<string, number>()
+  for (const row of rows) {
+    if (row.kind === 'host') {
+      labelCounts.set(row.option.label, (labelCounts.get(row.option.label) ?? 0) + 1)
+    }
+  }
+
   return (
     <>
       {rows.map((row) => {
-        if (row.kind === 'add-host') {
+        if (row.kind === 'add-host' || row.kind === 'manage-hosts') {
           return null
         }
         const armed = armedKey === row.key
@@ -64,23 +74,25 @@ export default function RunTargetRowList({
         if (row.kind === 'host') {
           const { option } = row
           const select = () => onSelectHost(option)
+          const stacked = (labelCounts.get(option.label) ?? 0) > 1
+          // No raw paths in the menu: a stacked row shows the short detail with the full one on hover;
+          // a compact row shows the full detail in its cursor tooltip.
+          const shortDetail = stacked && option.detailTitle
           return (
             <RunTargetRow
               key={row.key}
               icon={option.icon ?? <HostRowIcon hostId={option.hostId} />}
               label={option.label}
-              detail={option.detailTitle ? '' : option.detail}
-              // No raw paths in the menu: the short detail, with the full one on hover.
+              detail={shortDetail ? '' : (option.detailTitle ?? option.detail)}
               detailNode={
-                option.detailTitle ? (
-                  <span title={option.detailTitle}>{option.detail}</span>
-                ) : undefined
+                shortDetail ? <span title={option.detailTitle}>{option.detail}</span> : undefined
               }
               description={option.description}
               armed={armed}
               current={option.id === selectedHostId}
               dimmed={!option.available}
               disabled={!option.onSelect && !option.trailing}
+              stacked={stacked}
               optionId={optionId}
               onArm={() => onArm(row.key, null)}
               onCommit={select}
@@ -102,6 +114,7 @@ export default function RunTargetRowList({
               onSelect={() => onSelectOrcaCloud(row.recipe)}
               onBlockedAction={onOrcaCloudBlockedAction}
               setupAfterStart={orcaCloudSetupAfterStart}
+              unavailableReason={orcaCloudUnavailableReason}
             />
           )
         }

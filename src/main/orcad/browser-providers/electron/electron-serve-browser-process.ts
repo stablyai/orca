@@ -1,12 +1,3 @@
-import {
-  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
-  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
-} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import {
-  BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
-  BrowserExpectedUrlMismatch
-} from '../../../../shared/browser/client-hosting/browser-expected-url'
-import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/browser-expected-page-url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../../../browser/browser-error'
@@ -37,11 +28,14 @@ import {
   type ElectronSidecarPage
 } from './electron-sidecar-tab-registry'
 import {
+  assertSidecarExpectUrlSupported,
   electronSidecarRuntimeMethodName,
+  rewriteSidecarExpectUrlError,
   TARGETLESS_BROWSER_METHODS
 } from './electron-sidecar-method-routing'
 
 const START_TIMEOUT_MS = 120_000
+type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
 const BrowserPageResult = z.object({ browserPageId: z.string() }).passthrough()
 const BrowserCloseResult = z.object({ closed: z.boolean() }).passthrough()
 const BrowserTabListResult = z.object({ tabs: z.array(ElectronSidecarTabSchema) }).passthrough()
@@ -53,6 +47,7 @@ export class ElectronServeBrowserProcess {
   private readonly tabs = new ElectronSidecarTabRegistry()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
+  private readonly request = sendOrcadSidecarRequest
 
   constructor(
     private readonly executablePath: string,
@@ -109,7 +104,7 @@ export class ElectronServeBrowserProcess {
       if (metadata) {
         try {
           const status = RuntimeStatusResult.parse(
-            await sendOrcadSidecarRequest(metadata, 'status.get', undefined, 5_000)
+            await this.request(metadata, 'status.get', undefined, 5_000)
           )
           signal?.throwIfAborted()
           if (status.capabilities?.includes('browser.headless.v1')) {
@@ -150,11 +145,13 @@ export class ElectronServeBrowserProcess {
       }
     })
   }
-  supportsGoogleCookieClear(): boolean {
-    return (
-      this.isAvailable() &&
-      this.sidecarCapabilities.includes(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
-    )
+  /** Requests to the running sidecar, when it advertises `capability` (on a kept profile). */
+  sidecarWith(capability: string, { persistent = false } = {}): SidecarRequest | null {
+    const kept = !persistent || this.sidecarProfile?.persistent === true
+    const { metadata } = this
+    return metadata && kept && this.isAvailable() && this.sidecarCapabilities.includes(capability)
+      ? (method, params) => this.request(metadata, method, params)
+      : null
   }
 
   isAvailable(): boolean {
@@ -208,16 +205,8 @@ export class ElectronServeBrowserProcess {
       )
     }
     const original = (args[0] ?? {}) as Record<string, unknown>
-    // The sidecar is the installed app, which can be older and would drop the field.
-    if (
-      original.expectUrl !== undefined &&
-      !this.sidecarCapabilities.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)
-    ) {
-      throw new BrowserError(
-        BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
-        'The installed Orca app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
-      )
-    }
+    // The sidecar is the installed app, which can be older and would drop expectUrl or positioned mouse x/y.
+    assertSidecarExpectUrlSupported(method, original, this.sidecarCapabilities)
     const worktreeId =
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
@@ -263,7 +252,7 @@ export class ElectronServeBrowserProcess {
 
     let result: unknown
     try {
-      result = await sendOrcadSidecarRequest(
+      result = await this.request(
         metadata,
         rpcMethod,
         params,
@@ -278,11 +267,7 @@ export class ElectronServeBrowserProcess {
         this.tabs.delete(targetPage)
       }
       // The sidecar named its own page id, which the caller's --page can't use.
-      const mismatch =
-        error instanceof BrowserError
-          ? BrowserExpectedUrlMismatch.safeParse(this.tabs.rewriteResult(error.data))
-          : null
-      throw mismatch?.success ? browserExpectedUrlMismatchError(mismatch.data) : error
+      throw rewriteSidecarExpectUrlError(error, (v) => this.tabs.rewriteResult(v))
     }
     if (method === 'browserTabCreate') {
       const created = BrowserPageResult.parse(result)

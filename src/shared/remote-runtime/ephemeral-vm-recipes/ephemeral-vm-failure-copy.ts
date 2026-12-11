@@ -48,7 +48,10 @@ export const EPHEMERAL_VM_FAILURE_COPY = {
   cloudCloneFailed:
     'Orca Cloud couldn’t clone this repository, so it deleted the sandbox. Try again.',
   cloudNoGithubRemote:
-    'Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.'
+    'Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.',
+  cloudMultiRepoUnavailable: 'Orca Cloud can’t run multi-repo projects yet.',
+  cloudMultiRepoNotGithub:
+    'Orca Cloud clones every repository of this project from GitHub, up to 10 of them. Give each one a GitHub remote, then try again.'
 } as const
 
 export type EphemeralVmFailureCode = keyof typeof EPHEMERAL_VM_FAILURE_COPY
