@@ -263,7 +263,7 @@ export function useMobileNativeChatSession(args: {
     }
     // Capture the page’s session so late replies cannot land in a newly selected chat.
     const requestSessionId = sessionId
-    loadOlderPages(async ({ timeoutMs, isCurrent }) => {
+    void loadOlderPages(async ({ timeoutMs, isCurrent }) => {
       const page = nextPageWindow(limitRef.current, mergerRef.current.list.length)
       if (!page) {
         setHasMore(false)

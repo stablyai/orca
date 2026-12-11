@@ -38,6 +38,18 @@ import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-cha
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+import type {
+  MobileStructuredLoadEarlierOptions,
+  MobileStructuredOlderPageOutcome
+} from './use-mobile-structured-agent-state'
+
+export type StructuredMobileNativeChatSession = MobileNativeChatSession & {
+  epoch: string | null
+  readCurrent: boolean
+  loadEarlier: (
+    options?: MobileStructuredLoadEarlierOptions
+  ) => Promise<MobileStructuredOlderPageOutcome>
+}
 
 export type StructuredMobileSession = Omit<
   ReturnType<typeof useMobileStructuredAgentOptions>,
@@ -48,7 +60,7 @@ export type StructuredMobileSession = Omit<
     /** The composer ring's readout; null until the session reports usage. */
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]
-    session: MobileNativeChatSession
+    session: StructuredMobileNativeChatSession
     asyncQuestionSourceScope: string
     asyncQuestionSkip: MobileStructuredAsyncQuestionSkip | null
     isWorking: boolean
