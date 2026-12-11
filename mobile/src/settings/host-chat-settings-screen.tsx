@@ -160,9 +160,12 @@ export default function HostChatSettingsScreen({
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
     setPendingWrites((count) => count + 1)
-    setWriteNotice(null)
     writeQueue.current = writeQueue.current
-      .then(run)
+      .then(() => {
+        // A notice belongs to the last change that started, not to one queued before it.
+        setWriteNotice(null)
+        return run()
+      })
       .catch(() => {})
       .finally(() => setPendingWrites((count) => count - 1))
     return writeQueue.current
@@ -203,12 +206,13 @@ export default function HostChatSettingsScreen({
   }
 
   const hostName = host?.name ?? t('settings.hostChatSettings.thisComputer', 'this computer')
-  const behavior = useHostAgentBehaviorEditor({ settings, write, hostName })
+  const behavior = useHostAgentBehaviorEditor({ settings, write, saving, hostName })
   const launch = useHostAgentLaunchEditor({
     client,
     hostCapabilities,
     hostName: host?.name,
-    onFailed: (failed) => setWriteNotice(failed ? 'failed' : null)
+    enqueue: mutate,
+    onFailed: () => setWriteNotice('failed')
   })
   const title = t('settings.hostChatSettings.title', 'Chats on {{name}}', { name: hostName })
   const idleStop = settings?.nativeChatIdleStopMinutes

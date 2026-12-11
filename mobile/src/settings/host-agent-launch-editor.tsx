@@ -19,7 +19,7 @@ import {
   type HostDefaultAgent
 } from './host-agent-launch-model'
 import { hostAgentLaunchMutate, hostAgentLaunchRead } from './host-agent-launch-operations'
-import { SettingsSection } from './settings-screen-frame'
+import { SettingsEmptyRow, SettingsSection } from './settings-screen-frame'
 
 const AUTO = 'auto'
 const BLANK = 'blank'
@@ -64,17 +64,23 @@ export function useHostAgentLaunchEditor({
   client,
   hostCapabilities,
   hostName,
+  enqueue,
   onFailed
 }: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
   hostName: string | undefined
-  onFailed: (failed: boolean) => void
+  /** The screen's write queue, so launch changes take turns with its other writes. */
+  enqueue: (run: () => Promise<void>) => Promise<void>
+  onFailed: () => void
 }): { loaded: boolean; available: boolean; sections: ReactNode; overlays: ReactNode } {
   const t = useMobileTranslation()
   const accepts = hostCapabilities.includes(AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY)
   const [launch, setLaunch] = useState<HostAgentLaunch | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // A failed read isn't an answer: only a successful one can show the host lacks these settings.
+  const [readFailed, setReadFailed] = useState(false)
+  const [readAttempt, setReadAttempt] = useState(0)
   const [picked, setPicked] = useState<TuiAgent | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
   const openValueSheet = sheet?.kind === 'environment-value' ? sheet : null
@@ -92,6 +98,8 @@ export function useHostAgentLaunchEditor({
       return
     }
     let cancelled = false
+    setReadFailed(false)
+    setLoaded(false)
     void hostAgentLaunchRead
       .request(client)
       .then((reply) => {
@@ -100,7 +108,11 @@ export function useHostAgentLaunchEditor({
           setLaunch(verdict.accepted ? (verdict.value ?? null) : null)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setReadFailed(true)
+        }
+      })
       .finally(() => {
         if (!cancelled) {
           setLoaded(true)
@@ -109,25 +121,27 @@ export function useHostAgentLaunchEditor({
     return () => {
       cancelled = true
     }
-  }, [client, accepts])
+  }, [client, accepts, readAttempt])
 
   async function mutate(mutation: HostAgentLaunchMutation): Promise<boolean> {
     if (!client) {
       return false
     }
-    onFailed(false)
-    try {
-      const reply = await hostAgentLaunchMutate.request(client, mutation)
-      const verdict = hostAgentLaunchMutate.interpret(reply)
-      if (!verdict.accepted || !verdict.value) {
-        throw new Error('refused')
+    let saved = false
+    await enqueue(async () => {
+      try {
+        const reply = await hostAgentLaunchMutate.request(client, mutation)
+        const verdict = hostAgentLaunchMutate.interpret(reply)
+        if (!verdict.accepted || !verdict.value) {
+          throw new Error('refused')
+        }
+        setLaunch(verdict.value)
+        saved = true
+      } catch {
+        onFailed()
       }
-      setLaunch(verdict.value)
-      return true
-    } catch {
-      onFailed(true)
-      return false
-    }
+    })
+    return saved
   }
 
   async function mutateAndClose(mutation: HostAgentLaunchMutation): Promise<void> {
@@ -138,6 +152,25 @@ export function useHostAgentLaunchEditor({
     }
   }
 
+  if (accepts && client && !launch && readFailed) {
+    const sections = (
+      <SettingsSection title={t('settings.hostAgentLaunch.sectionTitle', 'Agents')}>
+        <SettingsEmptyRow>
+          {t(
+            'settings.hostAgentLaunch.readFailed',
+            'Couldn’t load this computer’s agent settings.'
+          )}
+        </SettingsEmptyRow>
+        <ListRow
+          title={t('common.retry', 'Retry')}
+          accent
+          onPress={() => setReadAttempt((attempt) => attempt + 1)}
+          testID="host-agent-launch-retry"
+        />
+      </SettingsSection>
+    )
+    return { loaded, available: true, sections, overlays: null }
+  }
   if (!accepts || !client || !launch) {
     return { loaded, available: false, sections: null, overlays: null }
   }

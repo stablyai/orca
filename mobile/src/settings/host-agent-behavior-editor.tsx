@@ -15,10 +15,13 @@ type Sheet = { kind: 'surface' | 'add-name' } | { kind: 'name-actions'; name: st
 export function useHostAgentBehaviorEditor({
   settings,
   write,
+  saving,
   hostName
 }: {
   settings: HostChatSettings | null
   write: Write
+  /** List edits build on the shown names, so they wait until queued writes settle. */
+  saving: boolean
   hostName: string
 }): { shown: boolean; sections: ReactNode; overlays: ReactNode } {
   const t = useMobileTranslation()
@@ -119,12 +122,14 @@ export function useHostAgentBehaviorEditor({
               key={name}
               title={name}
               navigates
+              disabled={saving}
               onPress={() => setSheet({ kind: 'name-actions', name })}
             />
           ))}
           <ListRow
             title={t('settings.hostAgentBehavior.shellEnvNameAdd', 'Add variable')}
             accent
+            disabled={saving}
             onPress={() => setSheet({ kind: 'add-name' })}
             testID="host-agent-shell-env-add"
           />
