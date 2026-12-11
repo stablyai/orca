@@ -4,13 +4,10 @@ import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
 import { forgetPairedReads } from '../../bots/bot-paired-handed-agents'
 import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { botChatTakingMail } from '../rpc/methods/bots-chats'
+import { hasAnyExternalConversationLinks } from '../../external-conversations/external-conversation-links'
 import { watchMovedWorkerResumeSessions } from '../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 import { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
-import {
-  followAgentPhasesForBots,
-  followWorktreeLifecycleForBots
-} from '../../bots/bot-change-notices'
+import * as botNotices from '../../bots/bot-change-notices'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
@@ -31,19 +28,13 @@ import { TerminalWorkerTurnStops } from '../orchestration/workers/turn-stops/ter
 import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/approvals/terminal-worker-approvals'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import {
-  chatStatusInTurn,
-  terminalPhaseInTurn
-} from '../orchestration/terminal-authority/release/worker-auto-release-activity'
+import * as autoRelease from '../orchestration/terminal-authority/release/worker-auto-release-activity'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
-import {
-  TerminalAgentPhonePush,
-  type TerminalAgentWorkspaceLabels
-} from '../push/notifications/terminal-agent-phone-push'
+import * as phonePush from '../push/notifications/terminal-agent-phone-push'
 import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 
 /** All hosts/builds own transition detection and windowless phone pushes. */
@@ -63,7 +54,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
     now: Date.now
   })
-  private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
+  private readonly terminalAgentPhonePush = new phonePush.TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>
       this.authoritativeWindowId === null
@@ -159,6 +150,14 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   }
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
+    if (
+      !hasAnyExternalConversationLinks(
+        this.store,
+        Boolean(this.connectorCloud || this.telegramHost || this.larkHost)
+      )
+    ) {
+      return
+    }
     this.externalConversations.current()?.messageAdmitted(message)
     this.externalConversations.slackMirror()?.admitted(message)
   }
@@ -208,13 +207,14 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithTerminalWorkerRestartResume>) {
     super(...args)
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
-    this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
+    this.automation.botChat = async (bot, id) =>
+      (await import('../rpc/methods/bots-chats')).botChatTakingMail(this, bot, id)
     // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
     this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )
-    followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
+    botNotices.followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
       botOfPane: (paneKey) => {
@@ -236,7 +236,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.orchestrationEnvironmentTransport?.onEnvironmentVerified?.((environmentId) =>
       forgetPairedReads(this, environmentId)
     )
-    followWorktreeLifecycleForBots(
+    botNotices.followWorktreeLifecycleForBots(
       (listener) => this.onWorktreeLifecycle(listener),
       this.botChangeNotices,
       (worktreeId) => {
@@ -280,20 +280,27 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this._orchestrationDb
     )
     if (structured) {
-      return chatStatusInTurn(
+      return autoRelease.chatStatusInTurn(
         getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
       )
     }
     return (
       resource.pane_key !== null &&
-      terminalPhaseInTurn(this.agentTransitions.phaseOf(resource.pane_key))
+      autoRelease.terminalPhaseInTurn(this.agentTransitions.phaseOf(resource.pane_key))
     )
   }
 
   /** Attach after higher layers subscribe; also drive generated tab titles. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
-    // Attach connector watches at hook-store startup, before any connector call.
-    this.externalConversations.current()
+    // Attach connector watches at hook-store startup only when links or connectors exist.
+    if (
+      hasAnyExternalConversationLinks(
+        this.store,
+        Boolean(this.connectorCloud || this.telegramHost || this.larkHost)
+      )
+    ) {
+      this.externalConversations.current()
+    }
     // Before any row is read: each is filed under its terminal's workspace as it arrives.
     store.setHookRowWorkspace?.((row) => this.hookRowWorkspace(row))
     const detachTransitions = this.agentTransitions.attach(store)
@@ -322,7 +329,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   private readTerminalAgentWorkspaceLabels(
     worktreeId: string,
     paneKey: string
-  ): TerminalAgentWorkspaceLabels {
+  ): phonePush.TerminalAgentWorkspaceLabels {
     const tabId = parsePaneKey(paneKey)?.tabId
     const fallback =
       (tabId ? this.tabs.get(tabId)?.title?.trim() : undefined) ||

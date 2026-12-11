@@ -31,6 +31,29 @@ export function readLinks(
   return linksOf(record?.externalConversations)
 }
 
+export function hasAnyExternalConversationLinks(
+  store: ExternalConversationLinkStore | null | undefined,
+  hasActiveConnector = false
+): boolean {
+  if (hasActiveConnector) {
+    return true
+  }
+  if (!store) {
+    return false
+  }
+  for (const meta of Object.values(store.getAllWorktreeMeta())) {
+    if (Array.isArray(meta?.externalConversations) && meta.externalConversations.length > 0) {
+      return true
+    }
+  }
+  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+    if (Array.isArray(folder?.externalConversations) && folder.externalConversations.length > 0) {
+      return true
+    }
+  }
+  return false
+}
+
 export function sameConversation(link: ExternalConversationLink, key: ConversationKey): boolean {
   return link.source === key.source && link.externalId === key.externalId
 }
