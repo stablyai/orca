@@ -125,7 +125,7 @@ export function useStructuredSessionTaskStop(
           ...(current?.sessionId === sessionId ? current.taskIds : NO_STOPPING_TASKS),
           taskId
         ]),
-        all: false
+        all: current?.sessionId === sessionId && current.all
       }))
       void dismiss(taskId)
         .catch(() => undefined)
