@@ -40,7 +40,7 @@ function multiRepo(cloudTarget?: Project['cloudTarget']): Project {
 function install(
   project: Project,
   multiRepoAvailable: boolean,
-  link = vi.fn(async () => undefined)
+  link = vi.fn(async (_projectId: string) => undefined)
 ) {
   const projects = [project]
   setCloudProjectStartSupport({
@@ -49,7 +49,12 @@ function install(
     multiRepoAvailable: async () => multiRepoAvailable,
     link: async (projectId) => {
       await link(projectId)
-      projects[0] = multiRepo({ kind: 'orca-cloud', projectId: 'env_00000001' })
+      projects[0] = multiRepo({
+        kind: 'orca-cloud',
+        projectId: 'env_00000001',
+        machineSize: 'standard',
+        secretProviderMode: 'cloud-vault'
+      })
     }
   })
   return link
@@ -77,7 +82,7 @@ describe('starting a multi-repo project on Orca Cloud', () => {
     install(
       multiRepo(),
       true,
-      vi.fn(async () => {
+      vi.fn(async (_projectId: string): Promise<undefined> => {
         throw new Error('Only owners and admins can do this.')
       })
     )

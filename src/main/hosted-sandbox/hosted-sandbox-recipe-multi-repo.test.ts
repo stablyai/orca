@@ -34,7 +34,12 @@ const project: Project = {
     { id: 'a', displayName: 'api', kind: 'git', repoId: 'r-api', defaultBaseBranch: 'main' },
     { id: 'w', displayName: 'web', kind: 'git', repoId: 'r-web' }
   ],
-  cloudTarget: { kind: 'orca-cloud', projectId: 'env_00000001' },
+  cloudTarget: {
+    kind: 'orca-cloud',
+    projectId: 'env_00000001',
+    machineSize: 'standard',
+    secretProviderMode: 'cloud-vault'
+  },
   createdAt: 1,
   updatedAt: 1
 }

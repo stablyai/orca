@@ -38,7 +38,7 @@ function folderName(raw: string, fallback: string): string {
 }
 
 /** A base branch as the clone takes it (`origin/main` -> `main`); null for anything else. */
-function branchRef(base: string | undefined): string | null {
+function branchRef(base: string | null | undefined): string | null {
   const name = base?.replace(/^refs\/heads\//, '').replace(/^origin\//, '')
   return name && /^[A-Za-z0-9._/+@-]{1,255}$/.test(name) ? name : null
 }
