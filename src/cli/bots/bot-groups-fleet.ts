@@ -70,6 +70,7 @@ async function readPairedServerBotGroups(
   parentSignal: AbortSignal
 ): Promise<PairedServerReadResult> {
   const timeoutMs = dependencies.timeoutMs ?? BOT_GROUPS_PAIRED_READ_TIMEOUT_MS
+  const timeoutMessage = `Timed out after ${timeoutMs}ms`
   const controller = new AbortController()
   let timedOut = false
   const onParentAbort = () => controller.abort()
@@ -90,6 +91,9 @@ async function readPairedServerBotGroups(
       { kind: 'environment', environment: environment.name, environmentId: environment.id },
       { timeoutMs, signal: controller.signal }
     )
+    if (timedOut) {
+      throw new RuntimeClientError('runtime_timeout', timeoutMessage)
+    }
     const [host] = reply.result.hosts
     if (!host) {
       throw new RuntimeClientError(
@@ -99,8 +103,8 @@ async function readPairedServerBotGroups(
     }
     return { host, groups: reply.result.groups, unreachable: null }
   } catch (error) {
-    const status = isUnsupportedBotGroupsError(error) ? 'unsupported' : 'unreachable'
-    const reason = timedOut ? `Timed out after ${timeoutMs}ms` : errorMessage(error)
+    const status = !timedOut && isUnsupportedBotGroupsError(error) ? 'unsupported' : 'unreachable'
+    const reason = timedOut ? timeoutMessage : errorMessage(error)
     const entry: BotGroupUnreachableHost = {
       kind: 'environment',
       environment: environment.name,
@@ -137,6 +141,8 @@ export async function readBotGroupsAcrossServers(
         )
       )
     )
+  // Observe early rejection while the original promise remains available to report it.
+  void pairedPromise.catch(() => {})
 
   let local: RuntimeRpcSuccess<BotGroupListResult>
   try {

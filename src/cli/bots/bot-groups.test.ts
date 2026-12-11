@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../shared/bots/bot-group'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import {
+  RuntimeClientError,
+  RuntimeRpcFailureError,
+  type RuntimeCallOptions
+} from '../runtime/connection/types'
 import {
   BOT_GROUPS_UNSUPPORTED_MESSAGE,
   listBotGroups,
@@ -16,7 +20,9 @@ function rpcSuccess<T>(result: T, runtimeId = 'rt-local'): RuntimeRpcSuccess<T> 
 }
 
 type FakeHandlers = {
-  [M in keyof BotGroupsRpcMethodMap]?: () => Promise<RuntimeRpcSuccess<BotGroupsRpcMethodMap[M]>>
+  [M in keyof BotGroupsRpcMethodMap]?: (
+    options?: RuntimeCallOptions
+  ) => Promise<RuntimeRpcSuccess<BotGroupsRpcMethodMap[M]>>
 }
 
 function createFakeClient(
@@ -30,14 +36,14 @@ function createFakeClient(
     userDataPath: '/tmp/orca-test-unused',
     async call<M extends keyof BotGroupsRpcMethodMap>(
       method: M,
-      ...rest: unknown[]
+      ...rest: [params?: undefined, options?: RuntimeCallOptions]
     ): Promise<RuntimeRpcSuccess<BotGroupsRpcMethodMap[M]>> {
       calls.push([method, ...rest])
       const handler = handlers[method]
       if (!handler) {
         throw new Error(`Unexpected RPC call: ${method}`)
       }
-      return await handler()
+      return await handler(rest[1])
     }
   }
   return { client, calls }
@@ -175,10 +181,54 @@ describe('orca bot group list', () => {
     }
   })
 
+  it('keeps the group runtime identity when enrichment comes from a newer runtime', async () => {
+    const group: BotGroup = {
+      id: 'grp-before-restart',
+      name: 'Release Crew',
+      hostId: 'local',
+      revision: 1,
+      folder: 'release',
+      folderWorkspaceId: 'folder:/release',
+      createdAt: 1_700_000_000_000,
+      members: [{ botId: 'bot-lead', sessionId: 'session-before-restart' }],
+      replyMode: { kind: 'bot', botId: 'bot-lead' }
+    }
+    const { client } = createFakeClient({
+      'bots.groups.list': async () => rpcSuccess({ groups: [group] }, 'rt-before'),
+      'bots.list': async () =>
+        rpcSuccess(
+          { bots: [{ id: 'bot-lead', name: 'New lead', agent: 'codex', paused: false }] },
+          'rt-after'
+        ),
+      'status.get': async () =>
+        rpcSuccess({ runtimeId: 'rt-after', machineName: 'New host' }, 'rt-after')
+    })
+
+    const response = await readHostBotGroups(client, { kind: 'local' })
+
+    expect(response._meta.runtimeId).toBe('rt-before')
+    expect(response.result).toEqual({
+      hosts: [{ kind: 'local', runtimeId: 'rt-before', status: 'ok', groupCount: 1 }],
+      groups: [
+        {
+          id: 'grp-before-restart',
+          name: 'Release Crew',
+          host: { kind: 'local', runtimeId: 'rt-before' },
+          replyMode: { kind: 'bot', botId: 'bot-lead', botName: null },
+          members: [{ botId: 'bot-lead', name: null, agent: null }],
+          remoteMembers: [],
+          threadCount: 0
+        }
+      ],
+      unreachable: []
+    })
+  })
+
   it('distinguishes empty groups from incompatible runtimes and connection errors', async () => {
     const empty = createFakeClient({
       'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-empty'),
-      'status.get': async () => rpcSuccess({ runtimeId: 'rt-empty', machineName: 'DevBox' })
+      'status.get': async () =>
+        rpcSuccess({ runtimeId: 'rt-empty', machineName: 'DevBox' }, 'rt-empty')
     })
     const emptyResponse = await readHostBotGroups(empty.client, { kind: 'local' })
     expect(emptyResponse.result).toEqual({
@@ -240,7 +290,8 @@ describe('orca bot group list', () => {
     const pairedEmpty = createFakeClient(
       {
         'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-win'),
-        'status.get': async () => rpcSuccess({ runtimeId: 'rt-win', machineName: 'WinHost' })
+        'status.get': async () =>
+          rpcSuccess({ runtimeId: 'rt-win', machineName: 'WinHost' }, 'rt-win')
       },
       { isRemote: true, environmentSelector: 'env-win' }
     )
@@ -352,6 +403,47 @@ describe('orca bot group list', () => {
         `LegacyBox: does not support listing bot groups (${BOT_GROUPS_UNSUPPORTED_MESSAGE}).`
       ].join('\n\n')
     )
+  })
+
+  it('reports a paired host as unreachable when its status read runs past the deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const local = createFakeClient({
+        'bots.groups.list': async () => rpcSuccess({ groups: [] }),
+        'status.get': async () => rpcSuccess({ runtimeId: 'rt-local', machineName: 'Desk' })
+      })
+      const paired = createFakeClient({
+        'bots.groups.list': async () => rpcSuccess({ groups: [] }, 'rt-paired'),
+        'status.get': (options) =>
+          new Promise((_, reject) => {
+            options?.signal?.addEventListener(
+              'abort',
+              () => reject(new RuntimeClientError('runtime_timeout', 'No host status')),
+              { once: true }
+            )
+          })
+      })
+      const reading = listBotGroups(
+        { flags: new Map(), client: local.client },
+        {
+          listPairedEnvironments: async () => [{ id: 'env-slow', name: 'SlowHost' }],
+          createClient: () => paired.client,
+          timeoutMs: 10
+        }
+      )
+      await vi.runAllTimersAsync()
+      const { result } = await reading
+      expect(result.hosts[1]).toEqual({
+        kind: 'environment',
+        environment: 'SlowHost',
+        environmentId: 'env-slow',
+        status: 'unreachable',
+        error: 'Timed out after 10ms'
+      })
+      expect(result.unreachable).toEqual([result.hosts[1]])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps explicit --environment local strictly local and throws on explicit remote or local failures', async () => {
