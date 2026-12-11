@@ -168,4 +168,8 @@ describe('DSH ACP environment isolation (#58846)', () => {
     expect(posixEnv).toEqual({ dsh_permission_mode: 'custom' })
     expect(posixRemoved).toEqual(['DSH_PERMISSION_MODE'])
   })
+
+  it('advertises /compact so a DSH chat admits it instead of refusing it (#63983)', () => {
+    expect(acpStructuredAgentDefinition(DSH_LAUNCH_SPEC).capabilities.compact).toBe(true)
+  })
 })

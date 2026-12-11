@@ -141,6 +141,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  // DSH ships `/compact` as a prompt command (dsh-command-compact); without this the chat host refuses it.
+  compaction: true,
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,
