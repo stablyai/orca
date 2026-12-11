@@ -560,21 +560,9 @@
         "importedCount_other": "{{countLabel}} çerez içe aktarıldı",
         "reload": "Yeniden yükle"
       },
-      "routedPage": {
-        "label": "Bu cihazdaki tarayıcılar",
-        "destination": "{{host}} tarayıcısına içe aktarır.",
-        "hostAgents": "{{host}} üzerindeki ajanlar bu oturumları kullanabilir ancak çerezleri okuyamaz."
-      },
       "sshPage": {
         "stored": "{{host}} tarayıcısında saklandı.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
-      },
-      "picker": {
-        "menuItem": "Çerezleri İçe Aktar…",
-        "search": "Profillerde ara",
-        "lastUsed": "Son kullanılan",
-        "noMatches": "Eşleşme yok",
-        "googleNote": "Google oturumları içe aktarılmaz"
       }
     },
     "passwords": {
@@ -3789,10 +3777,6 @@
         "noHostsMatch": "Eşleşen sunucu yok.",
         "moreHosts_one": "{{count}} sunucu daha var. Bulmak için adıyla arayın.",
         "moreHosts_other": "{{count}} sunucu daha var. Birini bulmak için adıyla arayın."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google oturum açma bilgileri içe aktarılmaz",
-        "description": "Google'da doğrudan Orca içinde oturum açın."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex hâlâ {{value0}} olarak oturum açmış durumda",
@@ -19423,7 +19407,6 @@
             "a771c2b6c8": "Tarayıcı Ayarları…",
             "ed8f54509d": "Varsayılan",
             "e5d31de1a9": "Görüntü Alanı Boyutu",
-            "56f94f4ffa": "Dosyadan…",
             "cf7cdc67ef": "Yeni Profil…",
             "7b838540c7": "Tarayıcı menüsü",
             "a7a86702b3": "{{value0}} profili oluşturuldu ve bu profile geçildi",
@@ -20787,10 +20770,6 @@
           "selected_one": "{{count}} seçili",
           "selected_other": "{{count}} seçili"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} üzerindeki tarayıcılar",
-        "remoteNoteRemoteStorage": "İçe aktarmalar {{value0}} üzerindeki tarayıcıları okur. Çerezler o makinede depolanır ve ekranında bir izin istemi görünebilir."
       },
       "native": {
         "chat": {

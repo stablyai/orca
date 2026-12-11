@@ -18422,7 +18422,6 @@
             "a771c2b6c8": "ブラウザ設定…",
             "ed8f54509d": "デフォルト",
             "e5d31de1a9": "ビューポートのサイズ",
-            "56f94f4ffa": "ファイルから…",
             "cf7cdc67ef": "新規プロファイル…",
             "7b838540c7": "ブラウザメニュー",
             "a7a86702b3": "{{value0}} プロファイルを作成して切り替えました",
@@ -19730,10 +19729,6 @@
         "searchPlaceholder": "ワークスペースを検索...",
         "noMatches": "一致する項目がありません。"
       },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google ログインはインポートされません",
-        "description": "Orca で直接 Google にサインインします。"
-      },
       "NativeChatResumeOnRestartModal": {
         "activityUnnamed": "名前なし",
         "activityApproval": "承認待ち: {{value0}}",
@@ -19775,10 +19770,6 @@
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
         "streamBrowserUnavailable": "リモートブラウザを利用できません。サーバーでのセットアップを確認してください。"
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "{{value0}} のブラウザ",
-        "remoteNoteRemoteStorage": "{{value0}} に読み取りブラウザをインポートします。 Cookie はそのマシンに保存され、画面に許可のプロンプトが表示される場合があります。"
       },
       "native": {
         "chat": {
@@ -24234,21 +24225,9 @@
         "importedCount_other": "Cookie を {{countLabel}} 件インポートしました",
         "reload": "再読み込み"
       },
-      "routedPage": {
-        "label": "このデバイスのブラウザ",
-        "destination": "{{host}} 用のブラウザにインポートします。",
-        "hostAgents": "{{host}} の Agent はこれらのサインインを使用できますが、Cookie を読み取ることはできません。"
-      },
       "sshPage": {
         "stored": "{{host}} 用のブラウザに保存しました。",
         "googleCookiesSkipped": "Google の Cookie はインポートされませんでした。{{host}} 経由で閲覧するページを開き、Google にサインインしてください。"
-      },
-      "picker": {
-        "menuItem": "Cookie のインポート…",
-        "search": "プロファイルを検索",
-        "lastUsed": "前回使用",
-        "noMatches": "一致する項目がありません",
-        "googleNote": "Google ログインは対象外です"
       }
     },
     "passwords": {

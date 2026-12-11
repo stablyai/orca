@@ -643,21 +643,9 @@
         "importedCount_many": "Импортировано файлов cookie: {{countLabel}}",
         "reload": "Перезагрузить"
       },
-      "routedPage": {
-        "label": "Браузеры на этом устройстве",
-        "destination": "Импорт в браузер для {{host}}.",
-        "hostAgents": "Агенты на {{host}} могут использовать эти входы, но не могут читать файлы cookie."
-      },
       "sshPage": {
         "stored": "Сохранено в браузере для {{host}}.",
         "googleCookiesSkipped": "Файлы cookie Google не импортированы. Откройте страницу, которая работает через {{host}}, и войдите в Google."
-      },
-      "picker": {
-        "menuItem": "Импортировать файлы cookie…",
-        "search": "Поиск профилей",
-        "lastUsed": "Недавно использованные",
-        "noMatches": "Нет совпадений",
-        "googleNote": "Сеансы Google не переносятся"
       }
     },
     "passwords": {
@@ -4187,10 +4175,6 @@
         "moreHosts_other": "Других компьютеров: {{count}}. Воспользуйтесь поиском по имени.",
         "moreHosts_few": "Других компьютеров: {{count}}. Воспользуйтесь поиском по имени.",
         "moreHosts_many": "Других компьютеров: {{count}}. Воспользуйтесь поиском по имени."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Учётные записи Google не импортируются",
-        "description": "Войдите в Google непосредственно в Orca."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex по-прежнему использует учётную запись {{value0}}",
@@ -20335,7 +20319,6 @@
             "a771c2b6c8": "Настройки браузера…",
             "ed8f54509d": "По умолчанию",
             "e5d31de1a9": "Размер области просмотра",
-            "56f94f4ffa": "Из файла…",
             "cf7cdc67ef": "Новый профиль…",
             "7b838540c7": "Меню браузера",
             "a7a86702b3": "Создан и выбран профиль {{value0}}",
@@ -21769,10 +21752,6 @@
           "selected_few": "Выбрано: {{count}}",
           "selected_many": "Выбрано: {{count}}"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Браузеры на {{value0}}",
-        "remoteNoteRemoteStorage": "Импорт читает данные браузеров на {{value0}}. Cookie сохраняются на том компьютере, и на его экране может появиться запрос разрешения."
       },
       "native": {
         "chat": {

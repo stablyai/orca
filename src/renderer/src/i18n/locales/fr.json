@@ -289,21 +289,9 @@
         "importedCount_many": "{{countLabel}} cookies importés",
         "reload": "Recharger"
       },
-      "routedPage": {
-        "label": "Navigateurs sur cet appareil",
-        "destination": "Importe dans le navigateur de {{host}}.",
-        "hostAgents": "Les agents sur {{host}} peuvent utiliser ces connexions, mais ne peuvent pas lire les cookies."
-      },
       "sshPage": {
         "stored": "Enregistré dans le navigateur de {{host}}.",
         "googleCookiesSkipped": "Les cookies Google n’ont pas été importés. Ouvrez une page qui navigue via {{host}}, puis connectez-vous à Google."
-      },
-      "picker": {
-        "menuItem": "Importer des cookies…",
-        "search": "Rechercher des profils",
-        "lastUsed": "Dernière utilisation",
-        "noMatches": "Aucun résultat",
-        "googleNote": "Connexions Google non importées"
       }
     },
     "passwords": {
@@ -3497,10 +3485,6 @@
         "moreHosts_one": "{{count}} autre hôte. Recherchez-le par son nom.",
         "moreHosts_other": "{{count}} autres hôtes. Recherchez par nom pour en trouver un.",
         "moreHosts_many": "{{count}} autres hôtes. Recherchez par nom pour en trouver un."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Connexions Google non importées",
-        "description": "Connectez-vous à Google directement dans Orca."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex est toujours connecté en tant que {{value0}}",
@@ -19324,7 +19308,6 @@
             "a771c2b6c8": "Paramètres du navigateur…",
             "ed8f54509d": "Par défaut",
             "e5d31de1a9": "Taille de la zone d'affichage",
-            "56f94f4ffa": "Depuis un fichier…",
             "cf7cdc67ef": "Nouveau profil…",
             "7b838540c7": "Menu du navigateur",
             "a7a86702b3": "Profil {{value0}} créé et activé",
@@ -20730,10 +20713,6 @@
         "labelsPartialTeamCoverage": "Filtrage de {{value0}} sur les étiquettes d'équipe {{value1}} : les problèmes des équipes restantes ne sont pas inclus.",
         "statusAtIdLimit": "Filtrer le maximum que cela peut contenir : les statuts des équipes {{value0}}. Les lignes sélectionnées sont laissées de côté.",
         "labelsAtIdLimit": "Filtrer le maximum que cela peut contenir : étiquettes d'équipe {{value0}}. Les lignes sélectionnées sont laissées de côté."
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Navigateurs sur {{value0}}",
-        "remoteNoteRemoteStorage": "Importe les navigateurs de lecture sur {{value0}}. Les cookies sont stockés sur cette machine et une invite d'autorisation peut apparaître sur son écran."
       },
       "native": {
         "chat": {

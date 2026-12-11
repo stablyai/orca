@@ -609,21 +609,9 @@
         "importedCount_other": "Imported {{countLabel}} cookies",
         "reload": "Reload"
       },
-      "routedPage": {
-        "label": "Browsers on this device",
-        "destination": "Imports into the browser for {{host}}.",
-        "hostAgents": "Agents on {{host}} can use these sign-ins, but can’t read the cookies."
-      },
       "sshPage": {
         "stored": "Stored in the browser for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
-      },
-      "picker": {
-        "menuItem": "Import Cookies…",
-        "search": "Search profiles",
-        "lastUsed": "Last used",
-        "noMatches": "No matches",
-        "googleNote": "Google logins aren’t imported"
       }
     },
     "passwords": {
@@ -4364,10 +4352,6 @@
         "noHostsMatch": "No hosts match.",
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google logins aren't imported",
-        "description": "Sign in to Google directly in Orca."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex is still signed in as {{value0}}",
@@ -20261,7 +20245,6 @@
             "a771c2b6c8": "Browser Settings…",
             "ed8f54509d": "Default",
             "e5d31de1a9": "Viewport Size",
-            "56f94f4ffa": "From File…",
             "cf7cdc67ef": "New Profile…",
             "7b838540c7": "Browser menu",
             "a7a86702b3": "Created and switched to {{value0}} profile",
@@ -21625,10 +21608,6 @@
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Browsers on {{value0}}",
-        "remoteNoteRemoteStorage": "Imports read browsers on {{value0}}. Cookies are stored on that machine, and a permission prompt may appear on its screen."
       },
       "native": {
         "chat": {
