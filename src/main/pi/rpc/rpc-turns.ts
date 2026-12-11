@@ -205,7 +205,6 @@ export class PiRpcTurns {
 
   stop(): void {
     this.stopped = true
-    this.deps.stopped?.()
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
