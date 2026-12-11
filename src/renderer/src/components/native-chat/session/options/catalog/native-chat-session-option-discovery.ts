@@ -121,6 +121,9 @@ export type NativeChatModelDiscoveryCallbacks = {
   onSettled: () => void
 }
 
+/** Returns true when a host-catalog read/wait was cancelled; false when a one-shot CLI probe must finish. */
+export type CancelNativeChatModelDiscovery = () => boolean
+
 function localHostCatalogAgent(agent: AgentType): LocalHostCatalogAgent | null {
   return agent === 'claude' ? 'claude' : agent === 'codex' ? 'codex' : null
 }
@@ -156,8 +159,9 @@ export function startNativeChatCatalogModelDiscovery(
   context: RuntimeGitContext,
   hostKey: string | undefined,
   callbacks: NativeChatModelDiscoveryCallbacks
-): () => void {
+): CancelNativeChatModelDiscovery {
   let cancelled = false
+  let cliFallbackRunning = false
   let leaveWait: (() => void) | null = null
 
   const publish = (models: readonly CatalogModel[] | null): void => {
@@ -171,6 +175,7 @@ export function startNativeChatCatalogModelDiscovery(
     }
   }
   const runCliFallback = (): void => {
+    cliFallbackRunning = true
     void discoverRuntimeCommitMessageModels(context, agent)
       .then((result) => {
         publish(catalogModelsFromModelDiscovery(agent, result))
@@ -179,6 +184,21 @@ export function startNativeChatCatalogModelDiscovery(
       .catch(() => {
         settle()
       })
+  }
+  const finalizeHostResult = (
+    hostAgent: LocalHostCatalogAgent,
+    result: AgentSessionModelCatalogResult | null,
+    publishedModels: boolean
+  ): void => {
+    const hasModels = result !== null && result.origin !== 'unknown' && result.models.length > 0
+    if (hasModels) {
+      publish(catalogModelsFromHostCatalog(hostAgent, result.models))
+    }
+    if (hasModels || publishedModels || result?.unavailable !== undefined) {
+      settle()
+      return
+    }
+    runCliFallback()
   }
 
   const hostCatalogAgent = usesLocalHostModelCatalog(agent, context, hostKey)
@@ -190,11 +210,12 @@ export function startNativeChatCatalogModelDiscovery(
         if (cancelled) {
           return
         }
-        const hasModels = result.origin !== 'unknown' && result.models.length > 0
-        if (hasModels) {
-          publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models))
-        }
         if (result.listingInProgress === true) {
+          let publishedModels = false
+          if (result.origin !== 'unknown' && result.models.length > 0) {
+            publishedModels = true
+            publish(catalogModelsFromHostCatalog(hostCatalogAgent, result.models))
+          }
           const waitKey = `${TUI_MODEL_CATALOG_WAIT_PREFIX}\u0000${LOCAL_COMMIT_MESSAGE_HOST_KEY}\u0000${hostCatalogAgent}`
           leaveWait = joinHostModelListingWait(
             waitKey,
@@ -203,22 +224,20 @@ export function startNativeChatCatalogModelDiscovery(
               if (cancelled) {
                 return
               }
-              if (waited && waited.origin !== 'unknown' && waited.models.length > 0) {
-                publish(catalogModelsFromHostCatalog(hostCatalogAgent, waited.models))
+              if (waited?.listingInProgress) {
+                if (waited.origin !== 'unknown' && waited.models.length > 0) {
+                  publishedModels = true
+                  publish(catalogModelsFromHostCatalog(hostCatalogAgent, waited.models))
+                }
+                return
               }
-              if (!waited || !waited.listingInProgress) {
-                leaveWait = null
-                settle()
-              }
+              leaveWait = null
+              finalizeHostResult(hostCatalogAgent, waited, publishedModels)
             }
           )
           return
         }
-        if (hasModels || result.unavailable !== undefined) {
-          settle()
-          return
-        }
-        runCliFallback()
+        finalizeHostResult(hostCatalogAgent, result, false)
       })
       .catch(() => {
         if (!cancelled) {
@@ -230,8 +249,13 @@ export function startNativeChatCatalogModelDiscovery(
   }
 
   return () => {
+    // Once a one-shot CLI probe is running, keep the enrichment entry pending so remounts coalesce onto it.
+    if (cliFallbackRunning) {
+      return false
+    }
     cancelled = true
     leaveWait?.()
     leaveWait = null
+    return true
   }
 }

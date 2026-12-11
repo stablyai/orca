@@ -7,14 +7,17 @@ import {
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { structuralValuesEqual } from '../../../../../../../shared/collections/structural-value-equality'
 import { mergeDiscoveredCatalogModels } from '../../../../../../../shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
-import type { NativeChatModelDiscoveryCallbacks } from './native-chat-session-option-discovery'
+import type {
+  CancelNativeChatModelDiscovery,
+  NativeChatModelDiscoveryCallbacks
+} from './native-chat-session-option-discovery'
 
 type CatalogEnrichmentEntry = {
   state: 'idle' | 'pending' | 'settled'
   settledAt: number | null
   models: CatalogModel[] | null
   listeners: Set<(models: CatalogModel[]) => void>
-  cancel: (() => void) | null
+  cancel: CancelNativeChatModelDiscovery | null
   activeRun: object | null
 }
 
@@ -81,12 +84,10 @@ export function subscribeNativeChatEnrichedModels(
   retainEnrichmentEntry(key, entry)
   return () => {
     entry.listeners.delete(listener)
-    if (entry.listeners.size === 0 && entry.state === 'pending') {
+    if (entry.listeners.size === 0 && entry.state === 'pending' && entry.cancel?.() === true) {
       entry.activeRun = null
-      const cancel = entry.cancel
       entry.cancel = null
       entry.state = entry.models ? 'settled' : 'idle'
-      cancel?.()
       retainEnrichmentEntry(key, entry)
     }
   }
@@ -97,7 +98,7 @@ export function ensureNativeChatModelEnrichment(args: {
   hostKey: string
   usesHostCatalog?: boolean
   refreshOnDemand?: boolean
-  discover: (callbacks: NativeChatModelDiscoveryCallbacks) => () => void
+  discover: (callbacks: NativeChatModelDiscoveryCallbacks) => CancelNativeChatModelDiscovery
 }): void {
   const catalog = getAgentSessionOptionCatalog(args.agent)
   if (!catalog || (!catalog.listModels && args.usesHostCatalog !== true)) {
@@ -125,7 +126,7 @@ export function ensureNativeChatModelEnrichment(args: {
   retainEnrichmentEntry(key, entry)
 
   // Render and launch from the seed while background discovery (or host catalog refresh) runs.
-  let cancel: (() => void) | null = null
+  let cancel: CancelNativeChatModelDiscovery | null = null
   try {
     cancel = args.discover({
       onModels: (discovered) => {

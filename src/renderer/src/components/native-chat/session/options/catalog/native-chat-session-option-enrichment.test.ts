@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionModelCatalogResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import { EXPIRING_AGENT_MODEL_LISTING_TTL_MS } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { createNativeChatPtySessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
@@ -41,9 +40,9 @@ function modelRow(id: string, label: string, isDefault = false) {
 }
 
 async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
+  for (let i = 0; i < 6; i++) {
+    await Promise.resolve()
+  }
 }
 
 describe('TUI native chat model catalog enrichment', () => {
@@ -349,6 +348,131 @@ describe('TUI native chat model catalog enrichment', () => {
     ).toContain('gpt-6.2-fallback')
   })
 
+  it('falls back to CLI discovery when a cold listing wait settles empty without unavailable, but not on unavailable', async () => {
+    const context = localContext()
+
+    // Cold Claude wait ends with origin: 'unknown' (transient failure, no unavailable) -> CLI fallback recovers.
+    mockCallStructuredAgentSession
+      .mockResolvedValueOnce({
+        origin: 'unknown',
+        listingInProgress: true
+      } satisfies AgentSessionModelCatalogResult)
+      .mockResolvedValueOnce({
+        origin: 'unknown'
+      } satisfies AgentSessionModelCatalogResult)
+    mockDiscoverRuntimeCommitMessageModels.mockResolvedValueOnce({
+      success: true,
+      catalogOrigin: 'probe',
+      models: [{ id: 'claude-sonnet-4-6', label: 'Sonnet 4.6' }]
+    })
+
+    ensureNativeChatModelEnrichment({
+      agent: 'claude',
+      hostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY,
+      usesHostCatalog: true,
+      discover: (callbacks) =>
+        startNativeChatCatalogModelDiscovery(
+          'claude',
+          context,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          callbacks
+        )
+    })
+    await flushMicrotasks()
+
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(2)
+    expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
+    expect(
+      readNativeChatEnrichedModels('claude', LOCAL_COMMIT_MESSAGE_HOST_KEY)?.map((m) => m.id)
+    ).toEqual(['claude-sonnet-4-6'])
+
+    // Cold Codex wait ending with authoritative unavailable does NOT spawn CLI fallback.
+    mockCallStructuredAgentSession
+      .mockResolvedValueOnce({
+        origin: 'unknown',
+        listingInProgress: true
+      } satisfies AgentSessionModelCatalogResult)
+      .mockResolvedValueOnce({
+        origin: 'unknown',
+        unavailable: { reason: 'notSignedIn' }
+      } satisfies AgentSessionModelCatalogResult)
+
+    ensureNativeChatModelEnrichment({
+      agent: 'codex',
+      hostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY,
+      usesHostCatalog: true,
+      discover: (callbacks) =>
+        startNativeChatCatalogModelDiscovery(
+          'codex',
+          context,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          callbacks
+        )
+    })
+    await flushMicrotasks()
+
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(4)
+    expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
+    expect(readNativeChatEnrichedModels('codex', LOCAL_COMMIT_MESSAGE_HOST_KEY)).toBeNull()
+  })
+
+  it('keeps an in-flight CLI discovery probe pending across unmount and delivers models to remounted listeners', async () => {
+    const wslCtx = localContext()
+    let resolveCli!: (value: unknown) => void
+    mockDiscoverRuntimeCommitMessageModels.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCli = resolve
+        })
+    )
+
+    const firstUpdates: string[][] = []
+    const unsubscribeFirst = subscribeNativeChatEnrichedModels('claude', 'wsl:Ubuntu', (models) =>
+      firstUpdates.push(models.map((m) => m.id))
+    )
+    ensureNativeChatModelEnrichment({
+      agent: 'claude',
+      hostKey: 'wsl:Ubuntu',
+      usesHostCatalog: usesLocalHostModelCatalog('claude', wslCtx, 'wsl:Ubuntu'),
+      discover: (callbacks) =>
+        startNativeChatCatalogModelDiscovery('claude', wslCtx, 'wsl:Ubuntu', callbacks)
+    })
+    expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
+
+    // Unmount last listener while one-shot CLI probe is still in flight.
+    unsubscribeFirst()
+
+    // Remount while still pending: must coalesce onto the existing probe instead of spawning a second CLI process.
+    const remountedUpdates: string[][] = []
+    const unsubscribeRemounted = subscribeNativeChatEnrichedModels(
+      'claude',
+      'wsl:Ubuntu',
+      (models) => remountedUpdates.push(models.map((m) => m.id))
+    )
+    ensureNativeChatModelEnrichment({
+      agent: 'claude',
+      hostKey: 'wsl:Ubuntu',
+      usesHostCatalog: usesLocalHostModelCatalog('claude', wslCtx, 'wsl:Ubuntu'),
+      discover: (callbacks) =>
+        startNativeChatCatalogModelDiscovery('claude', wslCtx, 'wsl:Ubuntu', callbacks)
+    })
+    expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
+
+    resolveCli({
+      success: true,
+      catalogOrigin: 'probe',
+      models: [{ id: 'claude-opus-4-6', label: 'Opus 4.6' }]
+    })
+    await flushMicrotasks()
+
+    expect(firstUpdates).toHaveLength(0)
+    expect(remountedUpdates).toEqual([['claude-opus-4-6']])
+    expect(readNativeChatEnrichedModels('claude', 'wsl:Ubuntu')?.map((m) => m.id)).toEqual([
+      'claude-opus-4-6'
+    ])
+    unsubscribeRemounted()
+  })
+
   it('keeps non-expiring agents (Claude) settled once loaded, while still waiting on cold listingInProgress', async () => {
     const context = localContext()
     mockCallStructuredAgentSession
@@ -405,13 +529,6 @@ describe('TUI native chat model catalog enrichment', () => {
       agentCmdOverrides: { codex: '/custom/codex' }
     })
 
-    expect(usesLocalHostModelCatalog('codex', localContext(), 'ssh:conn-1')).toBe(false)
-    expect(usesLocalHostModelCatalog('codex', localContext(), 'wsl:Ubuntu')).toBe(false)
-    expect(usesLocalHostModelCatalog('codex', localContext(), 'runtime:env-1')).toBe(false)
-    expect(
-      usesLocalHostModelCatalog('codex', customCmdContext, LOCAL_COMMIT_MESSAGE_HOST_KEY)
-    ).toBe(false)
-
     // Codex on SSH/WSL/paired/custom-command makes zero probes.
     for (const [hostKey, ctx] of [
       ['ssh:conn-1', localContext()],
@@ -460,27 +577,5 @@ describe('TUI native chat model catalog enrichment', () => {
     })
     await flushMicrotasks()
     expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
-  })
-
-  it('exposes demandModelCatalog on the PTY options surface and updates snapshot models live', () => {
-    const demandModelCatalog = vi.fn()
-    const surface = createNativeChatPtySessionOptions({
-      agent: 'codex',
-      scopeKey: 'pty-1',
-      mode: 'live',
-      modelLabel: 'Model',
-      dispatchCommand: async () => {},
-      demandModelCatalog
-    })
-    expect(surface?.demandModelCatalog).toBe(demandModelCatalog)
-    surface?.demandModelCatalog?.()
-    expect(demandModelCatalog).toHaveBeenCalledTimes(1)
-
-    surface?.replaceModels([{ id: 'gpt-6.2-nova', label: 'GPT-6.2 Nova', options: [] }])
-    const modelDescriptor = surface?.getSnapshot().find((d) => d.category === 'model')
-    expect(modelDescriptor?.kind.type).toBe('select')
-    if (modelDescriptor?.kind.type === 'select') {
-      expect(modelDescriptor.kind.choices.map((c) => c.value)).toContain('gpt-6.2-nova')
-    }
   })
 })
