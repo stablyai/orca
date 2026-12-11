@@ -249,6 +249,8 @@ const initializeCommandsSchema = lazyZodSchema(() =>
 // Initialize lists only built-ins; a skill or workflow that takes a session-gated built-in's name carries these.
 const OTHER_ORIGIN_META = ['path', 'scope', 'workflowSource']
 
+const SKILL_SCOPES = new Set<unknown>(['local', 'repo', 'user', 'server', 'bundled', 'plugin'])
+
 function grokBuiltinCommands(initialized: unknown): (command: AvailableCommand) => boolean {
   const parsed = initializeCommandsSchema.safeParse(initialized)
   if (!parsed.success) {
@@ -285,6 +287,9 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   contextWindow,
   modelEfforts: grokModelEfforts,
   builtinCommands: grokBuiltinCommands,
+  // As in Grok's SkillMeta::parse, a skill row has a SkillScope scope and a SKILL.md path; others (e.g. workflow) stay commands.
+  skillDescription: ({ description, _meta }) =>
+    SKILL_SCOPES.has(_meta?.scope) && typeof _meta?.path === 'string' ? description : null,
   hookBlock,
   promptUsage: grokLiveContextUsage,
   usageAwaitsResponse: true,
