@@ -42,7 +42,7 @@ function modelRow(id: string, isDefault = false) {
 function createProbeHarness(options: {
   home: string
   now: () => number
-  onSession: (method: string, home: string) => Promise<unknown> | unknown
+  onSession: (method: string, home: string) => unknown
 }) {
   const probe = createCodexModelCatalogProbe({
     now: options.now,
