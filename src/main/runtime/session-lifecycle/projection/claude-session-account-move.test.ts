@@ -339,6 +339,21 @@ describe('moveClaudeSessionToAccount', () => {
       await noSession.runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'no_session' })
 
+    const ownFolder = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-own',
+          transcriptPath: transcriptIn(tempDir('claude-session-move-own-'), 's-own')
+        }
+      }
+    })
+    expect(
+      await ownFolder.runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'history_elsewhere' })
+    expect(ownFolder.stopped).toEqual([])
+
     const wsl = setupRuntime({ accounts: [a, b], row: onA, wsl: true })
     expect(
       await wsl.runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
