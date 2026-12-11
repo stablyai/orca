@@ -287,7 +287,7 @@ export function MobileBotItemsTab({
       ) : failed ? (
         <ReadFailed onRetry={items.retry} />
       ) : null}
-      <View style={failed ? styles.dimmed : undefined}>{body}</View>
+      <View style={failed || !online ? styles.dimmed : undefined}>{body}</View>
       {below}
     </>
   )
