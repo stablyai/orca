@@ -20,15 +20,20 @@ import {
 } from '../../hosted-sandbox/cloud-projects/cloud-project-client'
 import {
   createCloudProjectService,
+  isNotFound,
   type CloudProjectStore
 } from '../../hosted-sandbox/cloud-projects/cloud-project-service'
 import { setCloudProjectChangeListener } from '../../hosted-sandbox/cloud-projects/cloud-project-change-hook'
 import { setCloudProjectStartSupport } from '../../hosted-sandbox/cloud-projects/cloud-project-multi-repo-start'
 import { setCloudProjectLinkSource } from '../../hosted-sandbox/cloud-projects/cloud-project-create-link'
+import { createCloudProjectWorkspaceTarget } from '../../hosted-sandbox/cloud-projects/cloud-project-workspace-target'
+import { orcaCloudSandboxIdFor } from '../../hosted-sandbox/orca-cloud-sandbox-id'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { notifyReposChanged } from '../repos/repos-changed-notification'
 import { sendToTrustedUIRenderer } from '../ui'
 
 const ProjectId = lazyZodSchema(() => z.string().min(1).max(512))
+const RuntimeEnvironmentId = lazyZodSchema(() => z.string().min(1).max(256))
 const Name = lazyZodSchema(() => z.string().min(1).max(128))
 // Absent: project scope. The client checks the sandbox id's shape before it builds a URL.
 const Target = lazyZodSchema(() =>
@@ -51,7 +56,8 @@ const CHANNELS = [
   'orcaCloudProjects:sync',
   'orcaCloudProjects:variables',
   'orcaCloudProjects:setVariable',
-  'orcaCloudProjects:removeVariable'
+  'orcaCloudProjects:removeVariable',
+  'orcaCloudProjects:workspaceTarget'
 ] as const
 
 async function result<T>(work: () => Promise<T>): Promise<OrcaCloudProjectResult<T>> {
@@ -107,20 +113,28 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
     }
     return client.value
   }
+  const requireClient = (): CloudProjectClient => {
+    const value = resolveClient()
+    if (!value) {
+      throw new HostedEnvironmentRequestError('not_configured', null, 'Orca Cloud is not set up.')
+    }
+    return value
+  }
   const service = createCloudProjectService({
     isConfigured: () => resolveClient() !== null,
-    client: () => {
-      const value = resolveClient()
-      if (!value) {
-        throw new HostedEnvironmentRequestError('not_configured', null, 'Orca Cloud is not set up.')
-      }
-      return value
-    },
+    client: requireClient,
     store,
     onProjectChanged: () => {
       notifyReposChanged(null)
       sendToTrustedUIRenderer('repos:changed', undefined)
     }
+  })
+  const workspaces = createCloudProjectWorkspaceTarget({
+    client: requireClient,
+    store,
+    sandboxIdFor: (runtimeEnvironmentId) =>
+      orcaCloudSandboxIdFor(getAppEnvironment().getPath('userData'), runtimeEnvironmentId),
+    isNotFound
   })
   setCloudProjectChangeListener((projectId) => service.scheduleSync(projectId))
   setCloudProjectLinkSource(store)
@@ -182,6 +196,17 @@ export function registerOrcaCloudProjectHandlers(store: CloudProjectStore): void
         return invalid(!id.success ? 'project_id' : !key.success ? 'invalid_name' : 'invalid_scope')
       }
       return result(() => service.removeVariable(id.data, key.data, where.data))
+    }
+  )
+  ipcMain.handle(
+    'orcaCloudProjects:workspaceTarget',
+    (_event, runtimeEnvironmentId: unknown, worktreeId: unknown) => {
+      const env = RuntimeEnvironmentId.safeParse(runtimeEnvironmentId)
+      const worktree = ProjectId.safeParse(worktreeId)
+      if (!env.success || !worktree.success) {
+        return invalid(env.success ? 'worktree_id' : 'runtime_environment_id')
+      }
+      return result(() => workspaces.workspaceTarget(env.data, worktree.data))
     }
   )
 }

@@ -601,6 +601,7 @@
 2 src/main/ipc/browser/browser-session-profile-ipc.ts
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 7 src/main/ipc/cli.ts
+1 src/main/ipc/cloud-environments/orca-cloud-project-handlers.ts # per secret-request card shown: the runtime's Orca Cloud sandbox from the ephemeral VM store, as cloud-secrets-ipc.ts reads it for workspaceSharing and refreshEnv
 2 src/main/ipc/cloud-remote-desktop.ts
 6 src/main/ipc/cloud-workspaces-pairings.ts
 5 src/main/ipc/cloud-workspaces.ts

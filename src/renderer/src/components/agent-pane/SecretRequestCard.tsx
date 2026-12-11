@@ -10,6 +10,7 @@ import type { SecretRequestScope } from '../../../../shared/secret-request-contr
 import {
   SecretRequestDone,
   SecretRequestScopeControl,
+  secretRequestScopeLabel,
   SecretRequestTitle,
   UntrustedReason
 } from './SecretRequestCardParts'
@@ -32,11 +33,12 @@ export type SecretRequestCardModel = {
   name: string
   /** Untrusted agent text; rendered as plain text only. */
   reason: string | null
-  /** The agent suggested Repository. A hint only: it never preselects. */
-  suggestedRepo: boolean
+  /** Where the agent suggested saving it. A hint only: it never preselects. */
+  suggestedScope: SecretRequestScope | null
   /**
-   * Personal, plus Repository when the person can write it. Never Shared. In a shared workspace
-   * Personal is left out, so this can be empty: then the card says who can add it instead.
+   * The scopes the person can write, narrowest first: This workspace (a workspace made from a Cloud
+   * project), Personal, Project. Never Team. A shared workspace leaves out the ones it wouldn't get
+   * (Personal, This workspace), so this can be empty: then the card says who can add it instead.
    */
   scopes: readonly SecretRequestScope[]
   /** The workspace is shared with teammates, so it gets no Personal secrets. */
@@ -295,15 +297,18 @@ export function SecretRequestCard({
                     )}
                     {model.sharedWorkspace
                       ? ` ${t(
-                          'secretRequest.sharedRepoOnly',
-                          'This workspace is shared, so it only gets repository and shared values.'
+                          'secretRequest.sharedProjectOnly',
+                          'This workspace is shared, so it only gets project and team values.'
                         )}`
                       : null}
                   </p>
-                  {model.suggestedRepo && model.scopes.includes('repo') ? (
+                  {model.suggestedScope &&
+                  model.suggestedScope !== model.scope &&
+                  model.scopes.includes(model.suggestedScope) ? (
                     <p className="text-xs text-muted-foreground">
-                      {t('secretRequest.repoHint', '{{agent}} suggested Repository', {
-                        agent: agentName
+                      {t('secretRequest.scopeHint', '{{agent}} suggested {{scope}}', {
+                        agent: agentName,
+                        scope: secretRequestScopeLabel(model.suggestedScope, t)
                       })}
                     </p>
                   ) : null}
