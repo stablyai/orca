@@ -154,6 +154,18 @@ export function parsePairingCodeDetailed(input: string): ParsePairingCodeDetaile
   return { ok: false, reason: classifyInvalidPairingPayload(raw) }
 }
 
+function stripOuterWrappers(value: string): string {
+  let start = 0
+  while (start < value.length && `'"\`<`.includes(value.charAt(start))) {
+    start += 1
+  }
+  let end = value.length
+  while (end > start && `'"\`>`.includes(value.charAt(end - 1))) {
+    end -= 1
+  }
+  return value.slice(start, end)
+}
+
 function hasSurroundingQuotesOrExtraText(trimmed: string): boolean {
   const lower = trimmed.toLowerCase()
   const pairIndex = lower.indexOf('orca://pair')
@@ -163,7 +175,7 @@ function hasSurroundingQuotesOrExtraText(trimmed: string): boolean {
   if (pairIndex === 0 && /['"`>]$/.test(trimmed)) {
     return true
   }
-  const unwrapped = trimmed.replace(/^['"`<]+|['"`>]+$/g, '').trim()
+  const unwrapped = stripOuterWrappers(trimmed).trim()
   if (
     unwrapped !== trimmed &&
     (unwrapped.toLowerCase().startsWith('orca://') || /^eyJ[A-Za-z0-9+/_-]{8,}/.test(unwrapped))
