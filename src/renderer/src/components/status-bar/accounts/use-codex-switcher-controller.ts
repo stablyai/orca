@@ -168,6 +168,10 @@ export function useCodexSwitcherController(
       }
     } catch (error) {
       console.error('Failed to switch Codex account from status bar:', error)
+      toast.error(
+        t('auto.components.settings.AccountsPane.5bf8764953', 'Codex account update failed.'),
+        { description: error instanceof Error ? error.message : undefined }
+      )
     } finally {
       if (mountedRef.current) {
         setIsSwitching(false)
