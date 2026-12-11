@@ -28,7 +28,7 @@ const rows: CapacityDashboardRow[] = [
     name: 'Work Claude',
     budget: {
       windows: {
-        weekly: { minimumPercent: 10, otherUsePerDayPercent: 15, inFlightPercent: 5 }
+        weekly: { minimumPercent: 20, otherUsePerDayPercent: 5, inFlightPercent: 0 }
       }
     },
     reading: {
