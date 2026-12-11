@@ -1615,7 +1615,18 @@
       "claudeWorkspace": "Claude workspace",
       "connectSshToInspect": "Connect this SSH repo to inspect or add MCP configs.",
       "workspacePathUnavailable": "This workspace path is not available from this host.",
-      "workspacePathMissing": "This workspace path is not available on disk."
+      "workspacePathMissing": "This workspace path is not available on disk.",
+      "errors": {
+        "configTooLarge": "MCP config exceeds the inspection size limit.",
+        "collectionTooLarge": "MCP server collection exceeds the inspection limits.",
+        "entryNotObject": "Server entry must be an object.",
+        "commandTooLong": "Command exceeds the MCP inspection field limit.",
+        "urlTooLong": "URL exceeds the MCP inspection field limit.",
+        "envTooLarge": "Environment exceeds the MCP inspection field limits.",
+        "missingCommandOrUrl": "Missing command or URL.",
+        "missingUrl": "Missing URL.",
+        "missingCommand": "Missing command."
+      }
     },
     "general": {
       "openInMenu": {
