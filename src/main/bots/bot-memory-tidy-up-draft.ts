@@ -146,6 +146,7 @@ export function checkTidyUpDraft(
   }
   // Past a night's limit, the first lines are filed and the rest stay in MEMORY.md for the next.
   const unfiled = new Set<string>()
+  const deferred: string[] = []
   let room = TIDY_UP_MAX_FILED
   for (const [name, lines] of topics) {
     const heading = lines[0]?.startsWith('# ') ? lines.slice(0, 1) : []
@@ -157,6 +158,7 @@ export function checkTidyUpDraft(
       topics.set(name, [...heading, ...filing])
     } else {
       topics.delete(name)
+      deferred.push(`memory/${name}.md`)
     }
   }
   const filedLines = [...topics.values()].flat()
@@ -167,7 +169,8 @@ export function checkTidyUpDraft(
       .map((fact) => `- ${fact.text}`)
   )
   const change = {
-    added: diff.added,
+    // A new pointer to a topic that files nothing tonight waits with its lines.
+    added: diff.added.filter(({ line }) => !deferred.some((path) => line.includes(path))),
     removed: diff.removed.filter(({ line }) => {
       const key = keyOf(line) ?? ''
       return !undated.has(key) && !unfiled.has(key)

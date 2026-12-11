@@ -43,4 +43,23 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     const removed = checked.plan.change.removed.map(({ line }) => line.trimEnd())
     expect(removed).toEqual(range(0, TIDY_UP_MAX_FILED).map(fact))
   })
+
+  it('holds back a new pointer to a topic that files nothing tonight', () => {
+    const later = '- 2026-11-22 Later facts: memory/later.md'
+    const checked = checkTidyUpDraft(before, {
+      index: `${pointer}\n${later}\n${lines(range(25, 40))}`,
+      topics: new Map([
+        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
+        ['later', ['# Later facts', ...range(TIDY_UP_MAX_FILED, 25).map(fact)]]
+      ]),
+      replaced: []
+    })
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    expect([...checked.plan.topics.keys()]).toEqual(['older'])
+    const after = applyBotMemoryChange(before, checked.plan.change)
+    expect(after).toContain(pointer)
+    expect(after).not.toContain(later)
+  })
 })
