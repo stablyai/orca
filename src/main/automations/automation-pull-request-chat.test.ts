@@ -11,7 +11,9 @@ import { AUTOMATION_METHODS } from '../runtime/rpc/methods/automations/automatio
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { AutomationService } from './automation-service'
 import { bot, storeWith, TURN_ENDED } from './automation-launch.test-fixture'
-import { createBotAutomationDispatcher } from './bot-automation-launch'
+import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
+import { AutomationRetryableStartError } from './launch/automation-launch'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
@@ -28,6 +30,14 @@ async function reviewAutomation(
     eventSubject?: string
     linked?: boolean
     repository?: string
+    failure?:
+      | 'post-create'
+      | 'post-create-retry'
+      | 'pre-create'
+      | 'lookup'
+      | 'wrong-id'
+      | 'wrong-workspace'
+      | 'wrong-host'
   } = {}
 ) {
   const { store, automation } = await storeWith({
@@ -50,10 +60,47 @@ async function reviewAutomation(
     ]
   })
   const send = { sessionId: SESSION, clientMessageId: 'message-1', fingerprint: 'fingerprint' }
-  const startConversation = vi.fn(async () => send)
+  let durable:
+    | {
+        sessionId: string
+        location: { workspaceId: string; executionHostId: string; workspaceKind: string }
+      }
+    | undefined
+  const startConversation = vi.fn<BotAutomationSessions['startConversation']>(
+    async (_bot, { sessionId }) => {
+      if (options.failure === 'pre-create') {
+        throw new AutomationRetryableStartError('provider unavailable before chat creation')
+      }
+      if (options.failure) {
+        durable = {
+          sessionId: options.failure === 'wrong-id' ? SESSION : (sessionId ?? SESSION),
+          location: {
+            workspaceId:
+              options.failure === 'wrong-workspace'
+                ? folderWorkspaceKey('another-folder')
+                : folderWorkspaceKey(bot.folderWorkspaceId),
+            executionHostId: options.failure === 'wrong-host' ? 'another-host' : bot.hostId,
+            workspaceKind: 'folder'
+          }
+        }
+        const message = 'could not hide the new chat tab'
+        throw options.failure === 'post-create-retry'
+          ? new AutomationRetryableStartError(message)
+          : new Error(message)
+      }
+      return { ...send, sessionId: sessionId ?? SESSION }
+    }
+  )
+  const readCreatedConversation = vi.fn(() => {
+    if (options.failure === 'lookup') {
+      throw new Error('cannot read conversation store')
+    }
+    return durable
+  })
   const dispatcher = createBotAutomationDispatcher(
     {
       startConversation,
+      readCreatedConversation,
       sendToBotChat: async () => send,
       sendToSession: async () => send,
       release: async () => {},
@@ -96,9 +143,11 @@ async function reviewAutomation(
     )
     expect(tookEvent).toBe(true)
     await vi.waitFor(() => {
-      expect(store.listAutomationRuns(automation.id)[0]?.status).toBe('completed')
+      expect(store.listAutomationRuns(automation.id)[0]?.status).toBe(
+        options.failure ? 'dispatch_failed' : 'completed'
+      )
     })
-    return { store, automation, service, startConversation }
+    return { store, automation, service, startConversation, readCreatedConversation }
   } catch (error) {
     service.stop()
     throw error
@@ -123,10 +172,11 @@ describe('PR chat run-history receipt', () => {
       try {
         expect(startConversation).toHaveBeenCalledTimes(1)
         const [actual] = store.listAutomationRuns(automation.id)
+        const sessionId = startConversation.mock.calls[0]?.[1].sessionId ?? SESSION
         expect(actual?.pullRequestChat).toEqual({
           pullRequest: PR,
           botId: bot.id,
-          sessionId: SESSION
+          sessionId
         })
         const runsRpc = AUTOMATION_METHODS.find((method) => method.name === 'automation.runs')!
         const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
@@ -173,11 +223,11 @@ describe('PR chat run-history receipt', () => {
           const later = store.updateAutomationRun({
             runId: actual.id,
             status: 'completed',
-            chatSessionId: SESSION,
+            chatSessionId: sessionId,
             pullRequestChat: {
               pullRequest: 'example/project#30',
               botId: bot.id,
-              sessionId: SESSION
+              sessionId
             }
           })
           expect(later.pullRequestChat).toEqual(actual.pullRequestChat)
@@ -189,6 +239,67 @@ describe('PR chat run-history receipt', () => {
             .listAutomationRuns(automation.id)
             .find(({ id }) => id === actual?.id)
         ).toHaveProperty('pullRequestChat', actual?.pullRequestChat)
+      } finally {
+        service.stop()
+      }
+    }
+  )
+
+  it.each(['post-create', 'post-create-retry'] as const)(
+    'records the exact committed chat when a %s step fails',
+    async (failure) => {
+      const { store, automation, service, startConversation, readCreatedConversation } =
+        await reviewAutomation('ci_finished', { failure })
+      try {
+        const [failed] = store.listAutomationRuns(automation.id)
+        expect(failed).toHaveProperty('pullRequestChat')
+        const sessionId = startConversation.mock.calls[0]?.[1].sessionId
+        expect(sessionId).toMatch(/^[0-9a-f-]{36}$/)
+        expect(sessionId).not.toBe(SESSION)
+        expect(readCreatedConversation).toHaveBeenCalledExactlyOnceWith(sessionId)
+        const receipt = { pullRequest: PR, botId: bot.id, sessionId }
+        expect(failed).toMatchObject({
+          status: 'dispatch_failed',
+          error: 'could not hide the new chat tab',
+          chatSessionId: sessionId,
+          pullRequestChat: receipt,
+          ...(failure === 'post-create-retry'
+            ? { notStarted: true, retryableStartFailure: true }
+            : {})
+        })
+        service.stop()
+        await closeTestStores()
+        expect(
+          createStore()
+            .listAutomationRuns(automation.id)
+            .find(({ id }) => id === failed?.id)
+        ).toHaveProperty('pullRequestChat', receipt)
+      } finally {
+        service.stop()
+      }
+    }
+  )
+
+  it.each(['pre-create', 'lookup', 'wrong-id', 'wrong-workspace', 'wrong-host'] as const)(
+    'keeps the original %s failure without a committed receipt',
+    async (failure) => {
+      const { store, automation, service, startConversation, readCreatedConversation } =
+        await reviewAutomation('ci_finished', { failure })
+      try {
+        const sessionId = startConversation.mock.calls[0]?.[1].sessionId
+        expect(readCreatedConversation).toHaveBeenCalledExactlyOnceWith(sessionId)
+        const failed = store.listAutomationRuns(automation.id)[0]
+        expect(failed).not.toHaveProperty('pullRequestChat')
+        expect(failed?.chatSessionId).toBeNull()
+        if (failure === 'pre-create') {
+          expect(failed).toMatchObject({
+            error: 'provider unavailable before chat creation',
+            notStarted: true,
+            retryableStartFailure: true
+          })
+        } else {
+          expect(failed?.error).toBe('could not hide the new chat tab')
+        }
       } finally {
         service.stop()
       }

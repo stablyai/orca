@@ -13,6 +13,7 @@ import { createStructuredAgentSessionLogger } from '../native-chat/agent-session
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createStructuredChatNamingHandler } from '../native-chat/structured-chat-naming'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { runtimeBotAutomationSessions } from './bot-automation-sessions'
 import { startBotSession } from './bot-chat-session'
@@ -34,7 +35,7 @@ afterEach(async () => {
 const bot = makeTestBot({ agent: 'codex' })
 
 /** The real chat host and automatic naming; the model call, the agent and the workspace lookup are stood in. */
-async function bots() {
+async function bots(location = HOST_TEST_LOCATION) {
   const generated: string[] = []
   const naming = createStructuredChatNamingHandler({
     getStore: () => rig?.store ?? null,
@@ -66,7 +67,7 @@ async function bots() {
       envelope: { sessionId: string }
     }) => ({
       envelope,
-      location: HOST_TEST_LOCATION,
+      location,
       provider: 'codex',
       agent: 'codex',
       accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
@@ -104,3 +105,37 @@ it('spends no title call on a run that is given its name or an ordinary chat', a
     conversationNameSource: 'user'
   })
 })
+
+it.each(['before-create', 'after-create'] as const)(
+  'only reads a durable bot conversation after the %s test failure',
+  async (failure) => {
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+      workspaceKind: 'folder' as const
+    }
+    const { running, runtime } = await bots(location)
+    const sessions = runtimeBotAutomationSessions(runtime)
+    const sessionId = randomUUID()
+    const error = new Error(failure)
+    if (failure === 'before-create') {
+      vi.spyOn(running.host, 'create').mockRejectedValueOnce(error)
+    } else {
+      vi.spyOn(running.host, 'setSessionTabVisibility').mockRejectedValueOnce(error)
+    }
+    await expect(
+      sessions.startConversation(bot, {
+        sessionId,
+        title: 'Review PR',
+        text: 'Review this synthetic PR',
+        actsFor: { actsFor: [...OWNER_ACTS_FOR] }
+      })
+    ).rejects.toBe(error)
+    const record = sessions.readCreatedConversation?.(sessionId)
+    if (failure === 'after-create') {
+      expect(record).toMatchObject({ sessionId, location })
+    } else {
+      expect(record).toBeNull()
+    }
+  }
+)

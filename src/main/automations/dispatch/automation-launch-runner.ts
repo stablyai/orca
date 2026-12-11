@@ -120,16 +120,17 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       if (expired) {
         gate.withdraw()
       }
+      const cause = error instanceof AutomationRunLaunchError ? (error.cause ?? error) : error
       const refusal =
-        error instanceof AutomationDispatchRefusedError
-          ? error.failure
-          : heldForStoppedWslDistro(error)
+        cause instanceof AutomationDispatchRefusedError
+          ? cause.failure
+          : heldForStoppedWslDistro(cause)
       const retryableStart =
         !refusal &&
-        (error instanceof AutomationRetryableStartError ||
-          keptProviderRelayUnreachableWithin(error) ||
-          (error instanceof BotSessionRefusedError &&
-            wireRefusalIsTransientStartFailure(error.data.refusal)))
+        (cause instanceof AutomationRetryableStartError ||
+          keptProviderRelayUnreachableWithin(cause) ||
+          (cause instanceof BotSessionRefusedError &&
+            wireRefusalIsTransientStartFailure(cause.data.refusal)))
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,

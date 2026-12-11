@@ -178,6 +178,7 @@ export function runtimeBotAutomationSessions(
   })
   return {
     ...sessions,
+    readCreatedConversation: (id) => getStructuredAgentSessionHost()?.deps.store.getRecord(id),
     release: async (sessionId, reconcile) => {
       const host = getStructuredAgentSessionHost()
       if (host && reconcile) {

@@ -75,9 +75,10 @@ export type AutomationTerminalLauncher = {
 export class AutomationRunLaunchError extends Error {
   constructor(
     message: string,
-    readonly target?: AutomationLaunch
+    readonly target?: AutomationLaunch,
+    options?: ErrorOptions
   ) {
-    super(message)
+    super(message, options)
   }
 }
 
