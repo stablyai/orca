@@ -8,7 +8,7 @@ import type { RuntimeConstructionDependencies } from '../runtime/construction/ru
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AgentStatusObservedPaneIdentities } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
-import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-client-mediated-transfer'
+import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
   RuntimeDesktopHostPorts,

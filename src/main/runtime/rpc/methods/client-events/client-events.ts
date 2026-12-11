@@ -12,7 +12,6 @@ import {
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/browser-host-request-registry'
 import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '../../../../../shared/google/google-connect-types'
-import { registerGoogleCardRenderer } from '../../../../google/google-card-reach'
 import {
   STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY,
   STRUCTURED_CHAT_PROMPT_TELEMETRY_CLIENT_CAPABILITY
@@ -69,6 +68,11 @@ export const CLIENT_EVENT_METHODS = [
       const teammate = workspaceTeammateOf(ctx)
       // Built before this stream listens, so its re-reads run ahead of the events they decide.
       const tracker = teammate ? new AgentWorkspaceTracker(runtime, teammate) : null
+      const googleCardReach =
+        clientKind === 'runtime' &&
+        clientCapabilities?.includes(GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY)
+          ? await import('../../../../google/google-card-reach')
+          : null
       await tracker?.ready()
       if (ctx.signal?.aborted) {
         tracker?.dispose()
@@ -130,11 +134,7 @@ export const CLIENT_EVENT_METHODS = [
           clientCapabilities?.includes(BROWSER_CLIENT_HOST_REQUEST_CAPABILITY)
             ? getBrowserHostRequestRegistry(runtime).register({ pairedDeviceId, emit })
             : undefined
-        const unregisterCardRenderer =
-          clientKind === 'runtime' &&
-          clientCapabilities?.includes(GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY)
-            ? registerGoogleCardRenderer()
-            : undefined
+        const unregisterCardRenderer = googleCardReach?.registerGoogleCardRenderer()
         const readsStarts = clientCapabilities?.includes(
           STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY
         )

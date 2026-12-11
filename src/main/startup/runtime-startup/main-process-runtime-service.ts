@@ -8,7 +8,6 @@ import {
   setBeforeRuntimeEnvironmentRemoval
 } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
-import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
 import {
   applySessionSearchSettingsChange,
   installChildSessionSearchService
@@ -141,8 +140,20 @@ export function initializeMainProcessRuntime(
   )
   wireRecipeWorkspaceRemoval(runtime, store, () => userDataPath)
   // Each host titles its own workspaces' untitled GitHub issue links once, when they are linked.
-  const disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)
-  deps.registerCleanup(disposeIssueLinkTitleFill)
+  let issueLinkTitleFillDisposed = false
+  let disposeIssueLinkTitleFill: (() => void) | null = null
+  void import('../../github/workspace-links/github-issue-link-title-wiring').then(
+    ({ wireGitHubIssueLinkTitleFill }) => {
+      if (issueLinkTitleFillDisposed) {
+        return
+      }
+      disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)
+    }
+  )
+  deps.registerCleanup(() => {
+    issueLinkTitleFillDisposed = true
+    disposeIssueLinkTitleFill?.()
+  })
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
   providePairedDesktopComputerName(() => runtime.readMachineName())

@@ -1,7 +1,4 @@
-import {
-  revokeDeletedBotShareDevices,
-  type BotShareDevices
-} from '../bots/team-share/bot-share-access'
+import type { BotShareDevices } from '../bots/team-share/bot-share-access'
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
 
@@ -32,6 +29,7 @@ export abstract class OrcaRuntimeWithBotTeamShare extends OrcaRuntimeWithLinearC
   /** A deleted agent leaves no teammate workspace or device that reached it. */
   protected async forgetSharedBot(botId: string): Promise<void> {
     await this.endUnsharedTeammateWorkspaces()
+    const { revokeDeletedBotShareDevices } = await import('../bots/team-share/bot-share-access')
     await revokeDeletedBotShareDevices(this.botShareDevices, botId)
   }
 
