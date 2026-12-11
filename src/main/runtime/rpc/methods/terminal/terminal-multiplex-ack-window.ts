@@ -10,7 +10,11 @@ import { PACED_WINDOW_MIN_BYTES } from './terminal-multiplex-link-estimate'
 
 type AckWindowConnection = Pick<
   TerminalMultiplexConnectionBase,
-  'ackTotalInFlightBytes' | 'ackTotalWindowBytes' | 'ackTotalHoldbackBytes' | 'linkEstimate'
+  | 'ackTotalInFlightBytes'
+  | 'ackTotalWindowBytes'
+  | 'ackTotalHoldbackBytes'
+  | 'ackPacedTurn'
+  | 'linkEstimate'
 >
 
 export function ackWindowAdmits(
@@ -25,17 +29,34 @@ export function ackWindowAdmits(
     return false
   }
   if (!connection.linkEstimate.enabled) {
+    connection.ackPacedTurn = null
     return true
   }
   // Decided once here and reused by the send, so a probe starting in between cannot mislabel the sample.
   stream.ackAdmittedPacedWindowBytes = connection.linkEstimate.pacedWindowBytes()
   const paced = stream.ackAdmittedPacedWindowBytes
+  const turn = connection.ackPacedTurn
+  if (
+    paced === null ||
+    (turn &&
+      (turn.outputPaused || turn.ackPendingOutputOverflowed || turn.ackPendingOutput.length === 0))
+  ) {
+    connection.ackPacedTurn = null
+  }
+  if (connection.ackPacedTurn && connection.ackPacedTurn !== stream) {
+    return false
+  }
   // One chunk on a drained connection also lets a zero-window RTT probe progress.
-  return (
+  if (
     paced === null ||
     connection.ackTotalInFlightBytes === 0 ||
     connection.ackTotalInFlightBytes + bytes <= paced
-  )
+  ) {
+    return true
+  }
+  // Keep this turn until its chunk fits; smaller siblings must not consume each ACK's headroom.
+  connection.ackPacedTurn = stream
+  return false
 }
 
 /** Records the send for the link estimate; a paced sample is one whose queue our own window bounded. */
@@ -97,6 +118,9 @@ export function releaseAckPendingHoldbackIfDrained(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream
 ): void {
+  if (stream.ackPendingOutput.length === 0 && connection.ackPacedTurn === stream) {
+    connection.ackPacedTurn = null
+  }
   if (
     stream.ackPendingHoldbackBytes > 0 &&
     stream.ackPendingOutputBytes <= TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
@@ -110,6 +134,9 @@ export function chargeAckWindow(
   stream: TerminalMultiplexStream,
   bytes: number
 ): void {
+  if (connection.ackPacedTurn === stream) {
+    connection.ackPacedTurn = null
+  }
   stream.ackInFlightBytes += bytes
   connection.ackTotalInFlightBytes += bytes
 }
@@ -139,6 +166,9 @@ export function releaseAckWindow(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream
 ): void {
+  if (connection.ackPacedTurn === stream) {
+    connection.ackPacedTurn = null
+  }
   connection.ackTotalInFlightBytes = Math.max(
     0,
     connection.ackTotalInFlightBytes - stream.ackInFlightBytes

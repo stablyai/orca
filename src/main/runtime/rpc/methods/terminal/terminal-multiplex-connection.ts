@@ -40,6 +40,7 @@ export type TerminalMultiplexConnectionBase = {
   linkEstimate: TerminalMultiplexLinkEstimate
   // Sum of streams' paced pending headroom, bounded by the connection window legacy would have used.
   ackTotalHoldbackBytes: number
+  ackPacedTurn: TerminalMultiplexStream | null
   ackFlushCursorStreamId: number | null
   resolveMultiplex: () => void
   multiplexClosed: Promise<void>

@@ -9,17 +9,24 @@ import {
 } from './terminal-multiplex-ack-window'
 import { TerminalMultiplexLinkEstimate } from './terminal-multiplex-link-estimate'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { installMultiplexFrameDelivery } from './terminal-multiplex-frame-delivery'
+import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
+import { decodeTerminalStreamFrame } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 
 function stream(): TerminalMultiplexStream {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ACK accounting reads only these fields; the estimator uses stream identity.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fields cover ACK delivery/accounting; other stream services are unused.
   return {
+    ackPendingOutput: [],
+    yieldedQueries: [],
+    ackOutput: true,
     ackWindowBytes: 2097152,
     ackInFlightBytes: 0,
     ackRecoveryAwaitedBytes: 0,
     ackPendingOutputBytes: 0,
     ackPendingHoldbackBytes: 0,
     ackAdmittedPacedWindowBytes: null
-  } as TerminalMultiplexStream
+  } as unknown as TerminalMultiplexStream
 }
 
 function slowConnection() {
@@ -35,12 +42,15 @@ function slowConnection() {
     now += 200
     linkEstimate.noteAcknowledged(sender, 4096)
   }
+  const pacing: Pick<TerminalMultiplexConnection, 'ackPacedTurn'> = { ackPacedTurn: null }
   return {
+    ...pacing,
     ackTotalInFlightBytes: 0,
     ackTotalWindowBytes: 8388608,
     ackTotalHoldbackBytes: 0,
     linkEstimate,
     runtime: { isTerminalAlternateScreen: () => false },
+    tick: () => (now += 200),
     advance: () => (now += 10001)
   }
 }
@@ -66,6 +76,50 @@ it('shares a slow-link budget across normal-screen panes, including the one-chun
   expect(ackWindowAdmits(connection, second, 1)).toBe(false)
   creditAckWindow(connection, first, 49152)
   expect(ackWindowAdmits(connection, second, 49152)).toBe(true)
+})
+
+it('accumulates shared headroom for a pending large chunk while smaller output keeps arriving', () => {
+  const small = stream()
+  small.streamId = 1
+  const large = stream()
+  large.streamId = 2
+  const received: Uint8Array[] = []
+  const measured = slowConnection()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installers fill the delivery/drain methods; snapshots and other runtime services are not used.
+  const connection = {
+    ...measured,
+    streams: new Map([
+      [1, small],
+      [2, large]
+    ]),
+    closed: false,
+    cursor: 1,
+    ackFlushCursorStreamId: null,
+    sendBinary: (bytes: Uint8Array) => {
+      const frame = decodeTerminalStreamFrame(bytes)!
+      if (frame.streamId === 2) {
+        received.push(frame.payload)
+      }
+      return true
+    }
+  } as unknown as TerminalMultiplexConnection
+  installMultiplexFrameDelivery(connection)
+  installMultiplexFlowControl(connection)
+  const smallChunk = { bytes: new Uint8Array(4096), displayLength: 4096 }
+  const largeChunk = { bytes: new Uint8Array(49152), displayLength: 49152 }
+  for (let i = 0; i < 16; i += 1) {
+    connection.queueOrSendOutput(small, smallChunk)
+  }
+  connection.queueOrSendOutput(large, largeChunk)
+  for (let i = 0; i < 12; i += 1) {
+    measured.tick()
+    connection.acknowledgeOutput(small, 4096)
+    connection.queueOrSendOutput(small, smallChunk)
+  }
+  expect(received.map((bytes) => bytes.byteLength)).toEqual([49152])
+  expect(connection.ackTotalInFlightBytes).toBe(65536)
+  expect(small.ackInFlightBytes).toBe(16384)
+  expect(large.ackInFlightBytes).toBe(49152)
 })
 
 it('bounds retained normal-screen output by the connection budget and returns drained headroom', () => {

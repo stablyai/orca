@@ -67,6 +67,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
         ackTotalWindowBytes: TERMINAL_MULTIPLEX_ACK_TOTAL_INITIAL_WINDOW_BYTES,
         linkEstimate: new TerminalMultiplexLinkEstimate(),
         ackTotalHoldbackBytes: 0,
+        ackPacedTurn: null,
         ackFlushCursorStreamId: null,
         resolveMultiplex,
         multiplexClosed,
