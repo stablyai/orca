@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -11,18 +12,15 @@ import type {
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import {
-  copyCompanionIncludedFiles,
   copyWorktreeIncludedFiles,
   readWorktreeIncludeFromOrcaYaml
 } from './task-folder-include-copy'
 import {
-  assertSafeGitArg,
-  resolveTaskFolderMemberBaseRef,
+  COMPANION_MATERIALIZE_CONCURRENCY,
   rollbackTaskFolderItems,
-  runTaskFolderGit,
-  taskFolderBranchExists,
   type TaskFolderRollbackItem
 } from './task-folder-git'
+import { materializeCompanionGitMember } from './task-folder-companion-git-member'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -201,88 +199,51 @@ export async function materializeCompanionMembersForWorktree(args: {
     const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
     await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
 
-    for (const companion of plan.companions) {
-      const checkoutPath = path.join(taskRootPath, companion.segment)
-      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
+    // Why concurrent: `worktree add` waits for each repo's post-checkout hook, so serial creation sums them.
+    const companionMembers = await mapWithConcurrencyUntilFailure(
+      plan.companions,
+      COMPANION_MATERIALIZE_CONCURRENCY,
+      async (companion): Promise<TaskFolderMemberCheckout> => {
+        const checkoutPath = path.join(taskRootPath, companion.segment)
+        await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
-      if (companion.kind === 'folder') {
-        const linked = await fs
-          .symlink(
-            companion.sourcePath,
-            checkoutPath,
-            process.platform === 'win32' ? 'junction' : 'dir'
-          )
-          .then(() => true)
-          .catch(() => false)
-        if (linked) {
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
-        }
-        members.push({
-          memberId: companion.memberId,
-          displayName: companion.displayName,
-          kind: 'folder',
-          sourcePath: companion.sourcePath,
-          checkoutPath: linked ? checkoutPath : companion.sourcePath,
-          relativePath: companion.segment
-        })
-        extraRoots.push(companion.sourcePath)
-        continue
-      }
-
-      const safeBranchName = assertSafeGitArg(branchName, 'branch')
-      const existingBranch = await taskFolderBranchExists(companion.sourcePath, safeBranchName)
-      const resolvedBase = existingBranch
-        ? undefined
-        : await resolveTaskFolderMemberBaseRef({
-            repoPath: companion.sourcePath,
-            memberDisplayName: companion.displayName,
-            memberOverrideBase: memberBaseBranches?.[companion.memberId],
-            memberDefaultBase: companion.defaultBaseBranch,
-            memberDefaultRemote: companion.defaultRemote
-          })
-      const addArgs = existingBranch
-        ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
-        : resolvedBase
-          ? [
-              'worktree',
-              'add',
-              '-b',
-              safeBranchName,
-              '--end-of-options',
+        if (companion.kind === 'folder') {
+          const linked = await fs
+            .symlink(
+              companion.sourcePath,
               checkoutPath,
-              resolvedBase
-            ]
-          : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
-      await runTaskFolderGit(companion.sourcePath, addArgs)
-      rollbacks.push({
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        ...(!existingBranch ? { createdBranch: branchName } : {})
-      })
+              process.platform === 'win32' ? 'junction' : 'dir'
+            )
+            .then(() => true)
+            .catch(() => false)
+          if (linked) {
+            rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+          }
+          return {
+            memberId: companion.memberId,
+            displayName: companion.displayName,
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath: linked ? checkoutPath : companion.sourcePath,
+            relativePath: companion.segment
+          }
+        }
 
-      await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-
-      const rawGitDir = (
-        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
-      ).trim()
-      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
-      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
-      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
-
-      members.push({
-        memberId: companion.memberId,
-        displayName: companion.displayName,
-        kind: 'git',
-        sourcePath: companion.sourcePath,
-        checkoutPath,
-        relativePath: companion.segment,
-        ...(companion.repoId ? { repoId: companion.repoId } : {}),
-        branch: branchName,
-        ...(gitdirPath ? { gitdirPath } : {}),
-        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: !existingBranch
-      })
+        return materializeCompanionGitMember({
+          companion,
+          checkoutPath,
+          relativePath: companion.segment,
+          branchName,
+          memberBaseBranches,
+          onWorktreeAdded: (item) => rollbacks.push(item)
+        })
+      }
+    )
+    for (const member of companionMembers) {
+      members.push(member)
+      if (member.kind === 'folder') {
+        extraRoots.push(member.sourcePath)
+      }
     }
 
     const now = Date.now()

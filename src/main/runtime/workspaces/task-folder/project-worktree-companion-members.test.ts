@@ -70,6 +70,49 @@ describe('materializeCompanionMembersForWorktree', () => {
     })
   })
 
+  it('runs companion post-checkout hooks concurrently and keeps member order', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const apiPath = path.join(root, 'api')
+    const webPath = path.join(root, 'web')
+    const docsPath = path.join(root, 'docs')
+    await Promise.all([initRepo(apiPath, {}), initRepo(webPath, {}), initRepo(docsPath, {})])
+    const markers = path.join(root, 'markers')
+    await fs.mkdir(markers)
+    const shMarkers = markers.replaceAll('\\', '/')
+    // Each hook fails unless the other member's hook starts while it is still running.
+    const rendezvousHook = (self: string, other: string): string =>
+      `#!/bin/sh\ntouch "${shMarkers}/${self}"\ni=0\nwhile [ ! -f "${shMarkers}/${other}" ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done\n[ -f "${shMarkers}/${other}" ]\n`
+    for (const [repoPath, self, other] of [
+      [webPath, 'web', 'docs'],
+      [docsPath, 'docs', 'web']
+    ]) {
+      await fs.writeFile(
+        path.join(repoPath, '.git', 'hooks', 'post-checkout'),
+        rendezvousHook(self, other),
+        {
+          mode: 0o755
+        }
+      )
+    }
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'api')
+    git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
+
+    const result = await materializeCompanionMembersForWorktree({
+      plan: {
+        projectId: 'proj',
+        anchor: member('api', apiPath),
+        companions: [member('web', webPath), member('docs', docsPath)]
+      },
+      taskRootPath: taskRoot,
+      anchorCheckoutPath: anchorCheckout,
+      branchName: 'feat/x'
+    })
+
+    expect(result.members.map((entry) => entry.memberId)).toEqual(['api', 'web', 'docs'])
+  })
+
   it('resolves a slashed member base override that exists only as a remote-tracking branch', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
     tempDirs.push(root)
