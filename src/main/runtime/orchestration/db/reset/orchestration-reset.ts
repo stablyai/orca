@@ -22,8 +22,30 @@ export function runResetTransaction(
       // Their paired coordinator learns of it from its queue, which the reset keeps.
       this.queueRemovedPeerRunDispatches('reset on the server running it')
     }
+    const creators =
+      removesDispatches && this.sessionWorkersListener
+        ? this.db
+            .prepare(
+              'SELECT DISTINCT creator_orca_session_id AS id FROM dispatch_contexts WHERE creator_orca_session_id IS NOT NULL'
+            )
+            .all()
+        : []
     this.db.exec(statements)
     this.db.exec('COMMIT')
+    if (creators.length) {
+      queueMicrotask(() => {
+        for (const row of creators) {
+          if (
+            typeof row === 'object' &&
+            row !== null &&
+            'id' in row &&
+            typeof row.id === 'string'
+          ) {
+            this.sessionWorkersListener?.(row.id)
+          }
+        }
+      })
+    }
     notifyPeerMailQueued(this.db)
     return watermark
   } catch (error) {

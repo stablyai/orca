@@ -349,13 +349,14 @@
               "notifications:show"
             ]
           ],
-          "maxItems": 15,
+          "maxItems": 16,
           "type": "array",
           "items": {
             "type": "string",
             "enum": [
               "workspace:read",
               "workspace:write",
+              "conversation:lineage",
               "agent:read",
               "agent:launch",
               "terminal:send",
