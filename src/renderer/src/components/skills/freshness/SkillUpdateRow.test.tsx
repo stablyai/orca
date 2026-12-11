@@ -18,11 +18,16 @@ import zh from '@/i18n/locales/zh.json'
 import zhHant from '@/i18n/locales/zh-Hant.json'
 import type { BundledSkillLocation } from '../../../../../shared/skills/bundled/bundled-skill-locations'
 import type { BundledSkillPlanSkillSummary } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+import type { SkillBackupLocation } from './skill-backup-location'
 import { SkillUpdateRow } from './SkillUpdateRow'
 
 afterEach(cleanup)
 
 const REPLACE_LABEL = "Replace with this version's copy (keeps a backup)"
+const backup: SkillBackupLocation = {
+  folder: '~/.orca/backups',
+  host: { kind: 'local' }
+}
 
 function catalogLabel(catalog: object): string {
   const value = [
@@ -43,7 +48,7 @@ function catalogLabel(catalog: object): string {
 }
 
 function skill(
-  location: Pick<BundledSkillLocation, 'reason' | 'replaceable'>
+  location: Pick<BundledSkillLocation, 'reason' | 'replaceable' | 'observedKind'>
 ): BundledSkillPlanSkillSummary {
   return {
     name: 'demo-skill',
@@ -56,33 +61,38 @@ function skill(
         place: { kind: 'agents', names: ['Codex'] },
         state: 'leave',
         reason: location.reason,
-        replaceable: location.replaceable
+        replaceable: location.replaceable,
+        observedKind: location.observedKind
       }
     ]
   }
 }
 
-function renderRow(location: Pick<BundledSkillLocation, 'reason' | 'replaceable'>): void {
+function renderRow(
+  location: Pick<BundledSkillLocation, 'reason' | 'replaceable' | 'observedKind'>
+): void {
   render(
     <SkillUpdateRow
       skill={skill(location)}
       phase="plan"
       showLocations={false}
       replace={{ isReplaced: () => false, onReplaceChange: () => undefined }}
+      backup={backup}
     />
   )
 }
 
 describe('SkillUpdateRow replace label', () => {
   it("names an unrecognized copy as this version's text, not a newer Orca copy", () => {
-    renderRow({ reason: null, replaceable: true })
+    renderRow({ reason: null, replaceable: true, observedKind: 'folder' })
     const box = screen.getByRole('checkbox')
     expect(box).toHaveAccessibleName(REPLACE_LABEL)
+    expect(box).toHaveAccessibleDescription(/Replacing moves the whole folder/)
     expect(box).not.toHaveAccessibleName(/newer|up to date|Orca's copy/i)
   })
 
   it('keeps replace hidden when another build wrote the copy', () => {
-    renderRow({ reason: 'other-build', replaceable: false })
+    renderRow({ reason: 'other-build', replaceable: false, observedKind: 'folder' })
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
