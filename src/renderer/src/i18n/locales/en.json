@@ -33497,7 +33497,7 @@
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Paste App Secret",
-        "storageNote": "Stored encrypted on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
+        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
         "connect": "Connect",
         "appIdPlaceholder": "cli_…"
       },

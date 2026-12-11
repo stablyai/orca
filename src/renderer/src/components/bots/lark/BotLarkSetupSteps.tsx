@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
@@ -83,41 +84,43 @@ function RegionPicker(p: {
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      className="flex flex-col gap-2"
-      role="radiogroup"
+    <RadioGroup
+      value={p.region}
+      onValueChange={(value) => {
+        if (value === 'feishu' || value === 'lark') {
+          p.onPick(value)
+        }
+      }}
       aria-label={t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
     >
       {(['feishu', 'lark'] as const).map((id) => {
         const on = p.region === id
         return (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => p.onPick(id)}
-            className={cn(
-              'flex min-h-10 w-full items-center gap-2.5 rounded-lg border px-3 py-[9px] text-left text-[13px] transition-colors',
-              on ? 'border-primary bg-accent/40' : 'border-border bg-background hover:bg-muted/40'
-            )}
-          >
-            <span
-              aria-hidden
+          <RadioGroupItemSlot key={id} value={id}>
+            <button
+              type="button"
               className={cn(
-                'size-3.5 shrink-0 rounded-full border',
-                on ? 'border-[4px] border-primary' : 'border-muted-foreground/60'
+                'flex min-h-10 w-full items-center gap-2.5 rounded-lg border px-3 py-[9px] text-left text-[13px] transition-colors',
+                on ? 'border-primary bg-accent/40' : 'border-border bg-background hover:bg-muted/40'
               )}
-            />
-            <span className="min-w-0 truncate font-medium leading-tight">
-              {id === 'feishu'
-                ? t('bots.lark.region.feishu', 'Feishu (中国大陆)')
-                : t('bots.lark.region.lark', 'Lark')}
-            </span>
-          </button>
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'size-3.5 shrink-0 rounded-full border',
+                  on ? 'border-[4px] border-primary' : 'border-muted-foreground/60'
+                )}
+              />
+              <span className="min-w-0 truncate font-medium leading-tight">
+                {id === 'feishu'
+                  ? t('bots.lark.region.feishu', 'Feishu (中国大陆)')
+                  : t('bots.lark.region.lark', 'Lark')}
+              </span>
+            </button>
+          </RadioGroupItemSlot>
         )
       })}
-    </div>
+    </RadioGroup>
   )
 }
 
