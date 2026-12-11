@@ -1,6 +1,7 @@
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type SshTargetSummary = {
   id: string
@@ -13,12 +14,11 @@ export type EnvironmentSummary = { id: string; name: string }
 
 export function formatSavedEnvironmentSelector(environment: EnvironmentSummary): string {
   const name = quoteCliCommandArgument(environment.name)
-  // A saved ID works in both cmd and PowerShell when the display name requires shell quoting.
-  const argument =
-    process.platform === 'win32' && name !== environment.name
-      ? quoteCliCommandArgument(environment.id)
-      : name
-  return `--environment ${argument}`
+  // Desktop can save a server named local, which the CLI always routes to this machine.
+  const useId =
+    isLocalEnvironmentSelector(environment.name) ||
+    (process.platform === 'win32' && name !== environment.name)
+  return `--environment ${useId ? quoteCliCommandArgument(environment.id) : name}`
 }
 
 export const LOCAL_HOST_LIST_NAME = 'this machine'
