@@ -112,6 +112,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   // Both report their user and project skills as `skill:<name>`, at rest too.
   kimi: null,
+  trae: null,
   // Kiro loads `.kiro/skills` only (never `.agents/skills`) and reports skills once a session starts.
   kiro: {
     skillPrefix: '/',

@@ -40,6 +40,7 @@ export const NATIVE_CHAT_AGENTS = [
   'omp',
   'copilot',
   'cursor',
+  'trae',
   'kimi',
   'kiro',
   'pi',
@@ -74,6 +75,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   // Copilot ACP exposes native Manual (`off`), Assisted (`auto`), and Allow All (`on`) permissions.
   copilot: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   cursor: ACP_CHAT_PERMISSION_MODES,
+  trae: CODEX_CHAT_PERMISSION_MODES,
   kimi: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   kiro: ACP_CHAT_PERMISSION_MODES,
   goose: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,

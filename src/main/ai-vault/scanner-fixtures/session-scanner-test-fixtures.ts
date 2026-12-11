@@ -65,6 +65,7 @@ export function isolatedScanRoots(root: string) {
     opencodeDbPaths: [] as readonly string[],
     zcodeDbPath: join(root, 'zcode', 'db.sqlite'),
     grokSessionsDir: join(root, 'grok-sessions'),
+    traeSessionsDir: join(root, 'trae-sessions'),
     devinTranscriptsDir: join(root, 'devin-transcripts'),
     hermesHome: join(root, 'hermes-home'),
     rovoSessionsDir: join(root, 'rovo-sessions'),

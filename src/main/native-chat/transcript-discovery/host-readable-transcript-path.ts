@@ -22,6 +22,7 @@ import {
   filterPathsToWslDistros
 } from '../../wsl/filesystem/wsl-running-path-filter'
 import { wslGatedAccess } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { resolveWslTraeSessionsDirs } from '../../wsl/discovery/wsl-trae-home'
 import {
   WslTranscriptFsError,
   wslTranscriptFsRefusal
@@ -312,6 +313,9 @@ export async function wslAgentSessionsDirs(
       : filterPathsToRunningWslDistrosAsync(additionalHomes)
   ])
   const dirs = wslHomeSessionDirs(agent, homeDirs, joinUnderWslHome)
+  if (agent === 'trae') {
+    dirs.push(...(await resolveWslTraeSessionsDirs(homeDirs)))
+  }
   for (const home of runningAdditionalHomes) {
     if (parseWslUncPath(home)) {
       dirs.push(joinUnderWslHome(home, 'sessions'))

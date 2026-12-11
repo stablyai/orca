@@ -48,11 +48,12 @@ export function reviseCodexTurnRow(
 
 export function codexTurnLifecycleIdentity(
   sessionId: string,
-  turnId: string
+  turnId: string,
+  agent: 'codex' | 'trae' = 'codex'
 ): AgentJournalItemIdentity {
   return {
     provider: 'legacy',
-    agent: 'codex',
+    agent,
     sessionId,
     recordId: `turn-lifecycle:${turnId}`
   }

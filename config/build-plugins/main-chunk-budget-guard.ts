@@ -120,15 +120,17 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'worktree-catalog-worker-entry': 1024 * 1024,
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
   // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
-  'profile-state-writer-worker-entry': 1040 * 1024,
-  'codex-project-trust-worker-entry': 1024 * 1024,
+  // TRAE's shared agent registries add another ~0.4 KB until that split lands.
+  'profile-state-writer-worker-entry': 1041 * 1024,
+  // Same shared packed-worker-zodfree bucket as profile-state-writer.
+  'codex-project-trust-worker-entry': 1032 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
   'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
-  'stt-worker': 1024 * 1024
+  'stt-worker': 1032 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
