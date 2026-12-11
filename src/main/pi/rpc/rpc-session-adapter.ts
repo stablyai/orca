@@ -170,7 +170,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       return { cancelled: false }
     }
     session.turns.stop()
-    session.dialogs.cancelAll()
+    session.dialogs.cancelAll('turnEnded')
     await session.connection.request('abort', {}, { timeoutMs: 2_000 })
     return { cancelled: true, ...(turnId ? { turnId } : {}) }
   }

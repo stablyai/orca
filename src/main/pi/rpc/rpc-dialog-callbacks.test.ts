@@ -181,7 +181,7 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
     )
     const answering = h.dialogs.respond(itemId, { kind: 'option', optionId: 'yes' }, async () => {})
     await Promise.resolve()
-    h.dialogs.cancelAll()
+    h.dialogs.cancelAll('turnEnded')
     h.dialogs.receive({
       type: 'extension_ui_request',
       id: 'd-1',
@@ -201,5 +201,16 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
       message: chunk
     })
     expect(h.sent.at(-1)).toEqual({ type: 'extension_ui_response', id: 'd-2', cancelled: true })
+  })
+})
+
+describe('PiRpcDialogCallbacks withdrawal cause', () => {
+  it('records that the agent ended for dialogs its exit closed', () => {
+    const h = harness()
+    h.dialogs.receive({ type: 'extension_ui_request', id: 'd-1', method: 'confirm', title: 'Go?' })
+    h.dialogs.close()
+    expect(h.transitions.at(-1)).toMatchObject({
+      steps: [{ resolution: { kind: 'request-withdrawn', cause: 'agentEnded' } }]
+    })
   })
 })
