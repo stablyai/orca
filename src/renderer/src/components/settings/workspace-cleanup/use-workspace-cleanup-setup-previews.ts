@@ -53,17 +53,15 @@ export function useWorkspaceCleanupSetupPreviews({
     }
     inFlightRef.current = true
     void (async () => {
-      try {
-        while (pendingRef.current.all || pendingRef.current.staged) {
-          const key: keyof PendingSlots = pendingRef.current.all ? 'all' : 'staged'
-          const run = pendingRef.current[key]
-          pendingRef.current[key] = null
-          await run?.()
-        }
-      } finally {
-        inFlightRef.current = false
+      while (pendingRef.current.all || pendingRef.current.staged) {
+        const key: keyof PendingSlots = pendingRef.current.all ? 'all' : 'staged'
+        const run = pendingRef.current[key]
+        pendingRef.current[key] = null
+        await run?.()
       }
-    })()
+    })().finally(() => {
+      inFlightRef.current = false
+    })
   }, [])
 
   const { inactive, unchanged, keepWhen, botWorkspaces } = next
