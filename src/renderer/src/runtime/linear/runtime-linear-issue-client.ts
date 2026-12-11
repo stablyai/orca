@@ -1,5 +1,6 @@
 import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
 import type { LinearComment, LinearIssue } from '../../../../shared/linear/issue-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   getLinearRuntimeTarget,
@@ -51,7 +52,14 @@ export async function linearGetIssue(
   id: string,
   workspaceId?: string | null
 ): Promise<LinearIssue | null> {
-  const target = getLinearRuntimeTarget(settings)
+  return linearGetIssueForTarget(getLinearRuntimeTarget(settings), id, workspaceId)
+}
+
+export async function linearGetIssueForTarget(
+  target: RuntimeClientTarget,
+  id: string,
+  workspaceId?: string | null
+): Promise<LinearIssue | null> {
   return target.kind === 'environment'
     ? callRuntimeRpc<LinearIssue | null>(
         target,
