@@ -36,8 +36,7 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
 
 vi.mock('../bots/use-bot-new-chat-launch', () => ({
   useBotNewChatLaunch: () => ({
-    startSideChat: vi.fn(),
-    newHomeChat: vi.fn()
+    startSideChat: vi.fn()
   })
 }))
 

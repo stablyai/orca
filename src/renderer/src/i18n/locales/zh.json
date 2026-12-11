@@ -1360,8 +1360,6 @@
         "showMore": "再显示 {{count}} 个",
         "notLoaded": "没有智能体加载它"
       },
-      "askNewHomeChat": "开始新的主聊天前询问",
-      "askNewHomeChatDescription": "在“新的主聊天”替换 bot 当前的对话之前进行确认",
       "notifyCouldNotFinishOnHostDescription": "当自动化运行或工作者失败时。只有与 {{host}} 配对的手机会收到通知",
       "group": {
         "noAccount": "Orca 账户",
@@ -30251,11 +30249,6 @@
       "toolsFrom": "来自 {{agent}} 的 {{count}} 个",
       "toolsMore": "另有 {{count}} 个来自 {{agent}}",
       "onlyYou": "仅你"
-    },
-    "newHomeChat": {
-      "action": "新的主聊天",
-      "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
     },
     "waits": {
       "cancel": "取消",

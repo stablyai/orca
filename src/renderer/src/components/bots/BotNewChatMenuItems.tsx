@@ -56,7 +56,7 @@ export function BotNewChatMenuItems({
     <>
       <DropdownMenuLabel variant="create">
         <span className="min-w-0 truncate font-medium">{bot.name}</span>
-        <span className="shrink-0 whitespace-nowrap opacity-72">
+        <span className="shrink-0 whitespace-nowrap opacity-75">
           · {t('bots.sideChats', 'Side chats')}
         </span>
       </DropdownMenuLabel>

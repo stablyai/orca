@@ -201,8 +201,7 @@ function seedOwnerHomeInStore(): void {
     activeWorkspaceKey: HOME,
     activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
     settings: createGlobalSettingsFixture({
-      botsEnabled: true,
-      skipNewHomeChatConfirm: true
+      botsEnabled: true
     }),
     unifiedTabsByWorktree: {
       [HOME]: [ownerHomeTab, ownerSideTab]
@@ -770,7 +769,7 @@ describe('workspace-scoped agent resolution', () => {
     }
   })
 
-  it('keeps owner behavior outside K byte-identical across Home pin, New Home Chat, side chat, open, and legacy tabs', async () => {
+  it('keeps owner behavior outside K byte-identical across Home pin, side chat, open, and legacy tabs', async () => {
     seedOwnerHomeInStore()
     const ownerAgent = makeAgent()
     publishBots([ownerAgent])
@@ -828,14 +827,6 @@ describe('workspace-scoped agent resolution', () => {
 
     const { result } = renderHook(() => useBotNewChatLaunch(ownerAgent, HOME), {
       wrapper: withProviders
-    })
-    const beforeResetIndex = calls.length
-    await act(async () => {
-      await result.current.newHomeChat()
-    })
-    expect(calls.slice(beforeResetIndex)).toContainEqual({
-      method: 'bots.chat.reset',
-      params: { botId: AGENT_ID }
     })
 
     const beforeSideIndex = calls.length

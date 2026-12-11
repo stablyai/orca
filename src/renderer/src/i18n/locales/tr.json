@@ -2120,8 +2120,6 @@
       "googleNotConnected": "Henüz bağlanmadı",
       "composioKey": "Composio anahtarı",
       "composioKeyDescription": "Composio’dan bağladığınız uygulamalar için bu bilgisayardaki tüm botlar tek anahtar kullanır. Uygulamaların oturum bilgilerini Composio saklar.",
-      "askNewHomeChat": "Yeni ana sohbet açmadan önce sor",
-      "askNewHomeChatDescription": "Yeni ana sohbet, botun sürdürdüğü konuşmanın yerini almadan önce onay iste.",
       "notifyCouldNotFinishOnHostDescription": "Bir otomasyon çalıştırması veya çalışan başarısız olduğunda yalnızca {{host}} ile eşleştirilmiş telefonlara bildirim gönderir.",
       "group": {
         "noAccount": "Orca hesabı",
@@ -31092,11 +31090,6 @@
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
-    "newHomeChat": {
-      "action": "Yeni Ana sohbet",
-      "title": "Yeni bir Ana sohbet başlatılsın mı?",
-      "description": "{{name}} ruhunu ve belleğini korur ama bu konuşmayı korumaz."
-    },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",
