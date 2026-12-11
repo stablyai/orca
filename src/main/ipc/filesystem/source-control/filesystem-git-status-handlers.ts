@@ -39,7 +39,7 @@ import {
 } from './wsl-gated-worktree-git-read'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
-import { isWslDistroStillUsedByProjects } from '../wsl-distro-still-used'
+import { wslDistrosInUseBy } from '../wsl-distro-still-used'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertWslUncPathRunning,
@@ -92,6 +92,7 @@ export async function registerFilesystemGitStatusHandlers(
         const wakeDistros = args.wakeWslDistro
           ? await wslWakeDistrosForWorktree(store, args.worktreePath)
           : []
+        const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
           // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
           await assertWslUncPathRunning(args.worktreePath)
@@ -108,14 +109,14 @@ export async function registerFilesystemGitStatusHandlers(
           })
         })
         for (const distro of wakeDistros) {
-          noteWslDistroWokenForPath(args.worktreePath, distro)
+          noteWslDistroWokenForPath(args.worktreePath, distro, actStartedAt)
         }
         return status
       } catch (error) {
         // Polls may be paused (hidden window); the running signal re-asks once the distro runs.
         void broadcastWhenRefusedWslDistroRuns(error, {
           key: 'git-status',
-          stillWanted: (distro) => isWslDistroStillUsedByProjects(store, distro)
+          inUse: wslDistrosInUseBy(store)
         })
         throw error
       } finally {

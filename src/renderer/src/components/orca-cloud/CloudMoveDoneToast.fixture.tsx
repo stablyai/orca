@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { Toaster } from '../ui/sonner'
-import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
+import { showWorkspaceReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { showCloudMoveDoneToast } from '@/lib/orca-cloud/orca-cloud-move-run-parts'
 
 const worktree = {
@@ -41,7 +41,7 @@ const settle = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 500))
 }
 
-const showReady = (): void => showWorktreeCreationReadyToast(worktree)
+const showReady = (): void => showWorkspaceReadyToast(worktree)
 const showMoved = (): void => showCloudMoveDoneToast(worktree, 'sando123', true, 30)
 const showMovedKept = (): void => showCloudMoveDoneToast(worktree, 'sando123', false, 30)
 

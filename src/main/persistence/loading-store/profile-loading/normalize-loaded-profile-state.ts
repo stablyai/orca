@@ -27,6 +27,7 @@ import {
   normalizeSshTarget
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
+import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
 import {
   normalizeLegacyPaneKeyAliasEntries,
@@ -237,6 +238,9 @@ export function normalizeLoadedProfileState(
   }
   // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
   if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
+    markNeedsSave()
+  }
+  if (migrateBitbucketSshProjectIds(state)) {
     markNeedsSave()
   }
   return state

@@ -1,7 +1,6 @@
 // The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { useEffect, useRef } from 'react'
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -40,7 +39,7 @@ export function BotItemHeader({
   deleted,
   onStatus,
   snoozing,
-  scrollRef
+  headerRef
 }: {
   bot: Bot
   item: BotItem
@@ -49,17 +48,15 @@ export function BotItemHeader({
   deleted: boolean
   onStatus: (to: BotItemStatus) => void
   snoozing: BotItemSnoozing
-  /** The item's scroller: a control Tab reaches is scrolled clear of this header, not under it. */
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  /** The header's element: its scroller keeps what Tab reaches clear of it (useScrollPaddingBelow). */
+  headerRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const header = useRef<HTMLDivElement | null>(null)
-  useScrollPaddingBelow(scrollRef, header)
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
   return (
     <div
-      ref={header}
+      ref={headerRef}
       className={cn(
         'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
         BOT_ITEM_GUTTER
@@ -122,33 +119,6 @@ export function BotItemHeader({
       <BotItemLinkChips bot={bot} links={item.links} chat={chatTitle} />
     </div>
   )
-}
-
-/** Keyboard focus and scroll-into-view stop below the header rather than under it. Measured when the
- *  header changes size, never on scroll. */
-function useScrollPaddingBelow(
-  scrollRef: React.RefObject<HTMLDivElement | null>,
-  header: React.RefObject<HTMLDivElement | null>
-): void {
-  useEffect(() => {
-    const root = scrollRef.current
-    const node = header.current
-    if (!root || !node || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const previous = root.style.scrollPaddingTop
-    const measure = (): void => {
-      // offsetHeight is immune to ancestor transform animations (e.g. popover zoom-in-95).
-      root.style.scrollPaddingTop = `${node.offsetHeight}px`
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    measure()
-    return () => {
-      observer.disconnect()
-      root.style.scrollPaddingTop = previous
-    }
-  }, [scrollRef, header])
 }
 
 function StatusMenu({

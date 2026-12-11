@@ -83,6 +83,10 @@ export class RuntimeRepositoryRefQueries {
     }
     // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost` (E9).
     const blocked = await blockedWslDistroForPath(repo.path)
+    if (blocked?.state === 'offline') {
+      // An offline bridge project (slice 10): unknown for good this run, so nothing re-asks.
+      return { defaultBaseRef: null, remoteCount: 0 }
+    }
     if (blocked) {
       // Optional, so older clients read plain unknown; newer ones re-ask while it is set.
       return { defaultBaseRef: null, remoteCount: 0, refusedWslDistro: blocked.distro }

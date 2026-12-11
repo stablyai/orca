@@ -27,6 +27,7 @@ import { modelUnavailableSentence } from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refusal-words'
+import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
 import {
   DISPATCH_REJECTED_CANCELLED,
   DISPATCH_REJECTED_CODEX_QUEUE_FULL,
@@ -154,7 +155,7 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
         ? [failed, say('startNewChat')]
-        : [failed, ...startRetry(say, context)]
+        : [...mcpServerFailureLead(fact, say, failed), ...startRetry(say, context)]
     )
   }
 }

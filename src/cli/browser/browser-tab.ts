@@ -84,7 +84,8 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab create': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
-    const profileId = getOptionalStringFlag(flags, 'profile')
+    // An empty value, like an unset shell variable, must fail: the host would create the tab in its default profile.
+    const profileId = getPresentStringFlag(flags, 'profile')
     const split = getPresentStringFlag(flags, 'split')
     if (split !== undefined && !isBrowserTabSplitDirection(split)) {
       throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
@@ -110,6 +111,10 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getOptionalNonNegativeIntegerFlag(flags, 'index')
+    // An empty value, like an unset shell variable, must fail: the host would close the active tab.
+    if (flags.has('index') && index === undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Missing value for --index.')
+    }
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<{ closed: boolean }>('browser.tabClose', {
       index,

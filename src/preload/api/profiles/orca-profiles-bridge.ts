@@ -48,7 +48,7 @@ export const orcaProfilesApi = {
       window,
       (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'relaunching'
+      (result) => result.status !== 'already-active'
     ),
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
@@ -64,7 +64,7 @@ export const orcaProfilesApi = {
       window,
       invoke,
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'transferred' && result.willRelaunch === true
+      (result) => result.status === 'transferred' && result.appExit !== undefined
     )
   },
   findProjectProfiles: (args) => ipcRenderer.invoke('orcaProfiles:findProjectProfiles', args),

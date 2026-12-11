@@ -29,6 +29,8 @@ export type UiWindowApi = {
     eventImage?: Blob
     /** A marked notes image to save in place of the clipboard's image. */
     png?: Uint8Array
+    /** The name a marked notes image is saved under, so its chip reads as which image it is. */
+    fileName?: string
     /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
     eventImageBytes?: Uint8Array
   }) => Promise<string | null>

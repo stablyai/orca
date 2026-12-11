@@ -47,8 +47,45 @@ describe('settings search all-words fallback', () => {
     expect(scoreEntry('İD lookup', { title: 'Lookup', keywords: ['id'] })).toBe(100)
     expect(scoreEntry('ai额度', { title: 'AI', keywords: ['额度'] })).toBe(100)
     expect(scoreEntry('アカウント残高 x', { title: 'アカウント残高', keywords: ['x'] })).toBe(100)
-    expect(scoreEntry('lımit x', { title: 'Limit', keywords: ['x'] })).toBe(0)
-    expect(scoreEntry('café x', { title: 'Cafe', keywords: ['x'] })).toBe(0)
+    expect(scoreEntry('lımit x', { title: 'Limit', keywords: ['x'] })).toBe(100)
+    expect(scoreEntry('café x', { title: 'Cafe', keywords: ['x'] })).toBe(100)
+    expect(scoreEntry('αlpha x', { title: 'Alpha', keywords: ['x'] })).toBe(0)
+  })
+
+  it('folds combining diacritics and Turkish ı without breaking Kana or Hangul', () => {
+    const turkishCopilot = {
+      title: 'GitHub Copilot kullanımı',
+      description: 'Yapay zekâ kredileri bu bilgisayarda okunur.',
+      keywords: ['Yapay zekâ kredileri']
+    }
+    expect(scoreEntry('yapay zeka kredileri', turkishCopilot)).toBe(450)
+    expect(scoreEntry('kredileri zeka yapay', turkishCopilot)).toBe(100)
+    expect(scoreEntry('imlec opakligi', { title: 'İmleç Opaklığı' })).toBe(700)
+    expect(scoreEntry('KULLANIMI', turkishCopilot)).toBe(600)
+    expect(scoreEntry('github copilot kullanimi', turkishCopilot)).toBe(700)
+
+    expect(scoreEntry('credits', { title: 'Crédits IA' })).toBe(650)
+    expect(scoreEntry('configuracion', { title: 'Configuración' })).toBe(700)
+    expect(scoreEntry('uber', { title: 'Über Orca' })).toBe(650)
+    expect(scoreEntry('acoes', { title: 'Ações rápidas' })).toBe(650)
+    expect(scoreEntry('еще', { title: 'Показать ещё' })).toBe(600)
+
+    expect(scoreEntry('café', { title: 'cafe\u0301' })).toBe(700)
+    expect(scoreEntry('cafe\u0301', { title: 'café' })).toBe(700)
+
+    expect(scoreEntry('パス', { title: 'バス' })).toBe(0)
+    expect(scoreEntry('회의', { title: '회의록'.normalize('NFD') })).toBe(650)
+    expect(scoreEntry('하', { title: '한' })).toBe(0)
+  })
+
+  it('invalidates cached folded fields when an entry is mutated in place', () => {
+    const entry: SettingsSearchEntry = { title: 'Yapay zekâ', keywords: ['kredileri'] }
+    expect(scoreEntry('yapay zeka', entry)).toBe(700)
+    expect(scoreEntry('kredileri zeka', entry)).toBe(100)
+    entry.title = 'Güncellemeler'
+    entry.keywords = ['destek']
+    expect(scoreEntry('yapay zeka', entry)).toBe(0)
+    expect(scoreEntry('guncellemeler destek', entry)).toBe(100)
   })
 
   it('keeps combining marks and variation selectors attached across script boundaries', () => {

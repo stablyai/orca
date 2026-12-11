@@ -140,6 +140,42 @@ describe('Task Folder Source Control RPCs', () => {
     expect(result).toMatchObject({ diff: expect.stringContaining('+changed') })
   })
 
+  it("shows a member's untracked text file as added lines", async () => {
+    const { runtime, memberPath } = await setup('local')
+
+    const result = await callMethod(
+      'git.taskFolderMemberDiff',
+      {
+        worktree: 'id:folder::task',
+        memberRootPath: memberPath,
+        filePath: 'new.txt',
+        untracked: true
+      },
+      runtime
+    )
+
+    expect(result).toMatchObject({ diff: expect.stringContaining('+hello') })
+  })
+
+  it("returns an empty diff for a member's untracked binary file", async () => {
+    const { runtime, memberPath } = await setup('local')
+    const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d])
+    await fs.writeFile(path.join(memberPath, 'favicon.png'), pngHeader)
+
+    const result = await callMethod(
+      'git.taskFolderMemberDiff',
+      {
+        worktree: 'id:folder::task',
+        memberRootPath: memberPath,
+        filePath: 'favicon.png',
+        untracked: true
+      },
+      runtime
+    )
+
+    expect(result).toEqual({ diff: '' })
+  })
+
   it("refuses to commit or push a path that is not one of the Task Folder's members", async () => {
     const { runtime } = await setup('local')
     const outsider = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-tf-outsider-'))

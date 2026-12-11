@@ -168,7 +168,12 @@ describe('local-only commit count from the inspection', () => {
     const fixture = await createDivergedRepo()
     expect(await inspectLocalBaseBranch(realGit(fixture), refs(fixture))).toEqual({
       status: 'skipped_not_fast_forward',
-      localOnly: { commits: 2, localOid: fixture.localOid, remoteOid: fixture.remoteOid }
+      localOnly: {
+        commits: 2,
+        localOid: fixture.localOid,
+        remoteOid: fixture.remoteOid,
+        remoteTrackingRef: 'refs/remotes/origin/main'
+      }
     })
   })
 
@@ -240,6 +245,31 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
   })
 
+  it.each([
+    ['moved since the card was shown', 'refs/remotes/origin/main', 'fetch'],
+    ['pruned since the card was shown', 'refs/remotes/origin/main', 'prune'],
+    ['not a valid ref name', 'refs/remotes/origin/main..x', 'none']
+  ] as const)('refuses, before any write, a remote branch %s', async (_, ref, change) => {
+    const fixture = await createDivergedRepo()
+    if (change === 'fetch') {
+      const fetched = newCommitOn(fixture, fixture.remoteOid, 'fetched')
+      fixture.git(['update-ref', 'refs/remotes/origin/main', fetched])
+    } else if (change === 'prune') {
+      fixture.git(['update-ref', '-d', 'refs/remotes/origin/main'])
+    }
+    let writes = 0
+    const counting = withWriteHook(realGit(fixture), () => (writes += 1))
+
+    const result = await syncLocalBaseBranchToRemote(counting, fixture.repoPath, {
+      ...request(fixture),
+      remoteTrackingRef: ref
+    })
+
+    expect(result).toEqual({ status: 'failed', reason: 'not_eligible' })
+    expect(writes).toBe(0)
+    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
+  })
+
   it('refuses when the branch was checked out after the card was shown', async () => {
     const fixture = await createDivergedRepo()
     fixture.git(['checkout', '--quiet', 'main'])
@@ -279,6 +309,23 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
 
     expect(result).toEqual({ status: 'failed', reason: 'changed' })
     expect(tipOf(fixture, 'main')).toBe(newer)
+    expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
+  })
+
+  it('writes nothing when a fetch moves the remote branch as the write is admitted', async () => {
+    const fixture = await createDivergedRepo()
+    const fetched = newCommitOn(fixture, fixture.remoteOid, 'fetched')
+    const racing = withWriteHook(realGit(fixture), () =>
+      fixture.git(['update-ref', 'refs/remotes/origin/main', fetched])
+    )
+
+    const result = await syncLocalBaseBranchToRemote(racing, fixture.repoPath, {
+      ...request(fixture),
+      remoteTrackingRef: 'refs/remotes/origin/main'
+    })
+
+    expect(result).toEqual({ status: 'failed', reason: 'not_eligible' })
+    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
   })
 

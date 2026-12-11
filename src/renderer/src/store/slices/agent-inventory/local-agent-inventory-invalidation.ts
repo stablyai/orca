@@ -33,6 +33,7 @@ export function dropEnabledLocalAgentInventories(
   forgetEnabledContexts(lifecycle.refreshPromises)
   forgetEnabledContexts(lifecycle.failedDetectContextKeys)
   forgetEnabledContexts(lifecycle.refusedContextKeys)
+  forgetEnabledContexts(lifecycle.stoppedContextKeys)
   set({
     ...createEmptyLocalDetectedAgentState(),
     localDetectedAgentIdsByContext: keepCompleteInventories(state.localDetectedAgentIdsByContext),

@@ -461,32 +461,95 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(bgEnd.find((e) => e.type === 'turn.end')).toMatchObject({ outcome: 'failure' })
   })
 
-  it('keeps messageId-keyed and inline mid-line warning chunks as text while preserving unframed legacy executor notices after a step', () => {
-    const notice = '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
-    const lane = new AcpTimelineTranslator({
+  it('classifies fresh keyed framed notices (including session loss) while keeping unframed and inline mid-line warning chunks as text', () => {
+    // Captured agy 1.5.28 ERROR_MESSAGE wire shape: messageId `step-<N>` + `\n⚠ ...\n` frame.
+    const freshKeyed = new AcpTimelineTranslator({
       sessionId: 'root',
       dialect: ANTIGRAVITY_ACP_DIALECT,
       agentName: 'Antigravity'
     })
-    lane.openPrompt('prompt-1', 1)
-    const keyed = lane.notification(
+    freshKeyed.openPrompt('prompt-1', 1)
+    expect(
+      freshKeyed.notification(
+        'session/update',
+        {
+          sessionId: 'root',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'step-1',
+            content: { type: 'text', text: `\n${KEY_REJECTED}\n` }
+          }
+        },
+        2
+      )
+    ).toEqual([])
+    const freshEnd = freshKeyed.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+    expect(freshEnd.find((e) => e.type === 'item.update')).toMatchObject({
+      body: {
+        kind: 'status',
+        tone: 'error',
+        text: 'Google rejected the API key: API key not valid. Please pass a valid API key.'
+      }
+    })
+    expect(freshEnd.find((e) => e.type === 'turn.end')).toMatchObject({ outcome: 'failure' })
+
+    // A keyed corrupted-thought-signature notice still triggers session replacement.
+    const corrupted = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    corrupted.openPrompt('prompt-corrupt', 1)
+    const corruptedNotice =
+      '\n⚠ INVALID_ARGUMENT (code 400): Corrupted thought signature in history.\n'
+    expect(
+      corrupted.notification(
+        'session/update',
+        {
+          sessionId: 'root',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'step-3',
+            content: { type: 'text', text: corruptedNotice }
+          }
+        },
+        2
+      )
+    ).toEqual([])
+    const lost = corrupted.failures.takeSessionLoss()
+    expect(lost?.message).toBe(corruptedNotice.trim())
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
+    expect(
+      corrupted
+        .promptResult('prompt-corrupt', { stopReason: 'end_turn' }, 3)
+        .find((e) => e.type === 'turn.end')
+    ).toMatchObject({ outcome: 'failure' })
+
+    // An unframed keyed chunk stays assistant text even on a fresh messageId.
+    const unframedKeyed = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    unframedKeyed.openPrompt('prompt-3', 1)
+    const unframed = unframedKeyed.notification(
       'session/update',
       {
         sessionId: 'root',
         update: {
           sessionUpdate: 'agent_message_chunk',
-          messageId: 'msg-1',
-          content: { type: 'text', text: notice }
+          messageId: 'step-2',
+          content: { type: 'text', text: '⚠ agent executor error: timeout' }
         }
       },
       2
     )
-    expect(keyed.flatMap((event) => (event.type === 'text.delta' ? [event.text] : []))).toEqual([
-      notice
+    expect(unframed.flatMap((event) => (event.type === 'text.delta' ? [event.text] : []))).toEqual([
+      '⚠ agent executor error: timeout'
     ])
     expect(
-      lane
-        .promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+      unframedKeyed
+        .promptResult('prompt-3', { stopReason: 'end_turn' }, 3)
         .find((e) => e.type === 'turn.end')
     ).toMatchObject({ outcome: 'success' })
 

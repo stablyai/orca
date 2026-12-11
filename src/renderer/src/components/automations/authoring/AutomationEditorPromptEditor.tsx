@@ -7,6 +7,7 @@ import {
   syncContentUpdate
 } from '@/components/editor/model-lifetime/buffer-text/monaco-content-sync'
 import { isMonacoFindWidgetOpen } from '@/components/editor/monaco/monaco-find-widget'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import '@/lib/editor/monaco/monaco-setup'
@@ -29,7 +30,7 @@ function installPromptEditorEscapeDismiss(
   onDismissRef: { current?: () => void }
 ): () => void {
   const handleEscape = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || event.repeat) {
+    if (event.key !== 'Escape' || event.repeat || isImeOwnedKeyboardEvent(event)) {
       return
     }
     if (isMonacoFindWidgetOpen(target)) {

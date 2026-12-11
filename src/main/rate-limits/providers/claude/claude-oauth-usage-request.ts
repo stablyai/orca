@@ -3,7 +3,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { getMainHttpClient, type MainHttpClient } from '../../../network/http-client'
+import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   ClaudeUsageRequestError,
@@ -103,53 +103,30 @@ export type ClaudeUsageAccount = {
   networkProxySettings?: NetworkProxySettings
 }
 
-// Why: a proxy that drops traffic would otherwise add its full timeout to every poll before the fallback.
 const PROXY_ATTEMPT_TIMEOUT_MS = 3_000
-const FAILED_PROXY_SKIP_MS = 5 * 60_000
-const failedProxySkipUntil = new Map<string, number>()
+const FAILED_PROXY_BACKOFF_MS = 60_000
+const MAX_FAILED_PROXY_ENTRIES = 64
+const failedAccountProxyBackoff = new Map<string, { until: number; message: string }>()
 
-async function fetchThroughAccountProxy(
-  client: MainHttpClient,
-  url: string,
-  token: string,
-  options: ClaudeOAuthRequestOptions,
-  signal: AbortSignal | undefined,
-  account: ClaudeUsageAccount
-): Promise<Response | null> {
-  // Headless hosts have no per-request proxy and keep the app-wide policy.
-  if (!client.fetchThroughProxy) {
-    return null
-  }
-  const accountProxy = await readClaudeSettingsProxy(
-    account.configDir,
-    account.networkProxySettings
-  )
-  const proxyUrl = accountProxy?.httpProxyUrl
-  if (!accountProxy || !proxyUrl || (failedProxySkipUntil.get(proxyUrl) ?? 0) > Date.now()) {
-    return null
-  }
-  const isPost = options.method === 'POST'
-  const timeoutMs = isPost ? (options.timeoutMs ?? API_TIMEOUT_MS) : PROXY_ATTEMPT_TIMEOUT_MS
-  if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
-    throw new DOMException('Request aborted before send', 'AbortError')
-  }
-  options.onBeforeDispatch?.()
-  try {
-    const response = await client.fetchThroughProxy(
-      accountProxy,
-      url,
-      oauthRequestInit(token, options, signal, timeoutMs)
-    )
-    failedProxySkipUntil.delete(proxyUrl)
-    return response
-  } catch (error) {
-    if (signal?.aborted || isPost || options.shouldAbortBeforeSend?.()) {
-      throw error
+function recordFailedAccountProxy(proxyUrl: string, error: unknown, now: number): void {
+  const message = error instanceof Error ? error.message : String(error)
+  if (
+    !failedAccountProxyBackoff.has(proxyUrl) &&
+    failedAccountProxyBackoff.size >= MAX_FAILED_PROXY_ENTRIES
+  ) {
+    for (const [key, entry] of failedAccountProxyBackoff) {
+      if (entry.until <= now) {
+        failedAccountProxyBackoff.delete(key)
+      }
     }
-    // A settings.json proxy that is down should not hide usage the app-wide route can still read.
-    failedProxySkipUntil.set(proxyUrl, Date.now() + FAILED_PROXY_SKIP_MS)
-    return null
+    if (failedAccountProxyBackoff.size >= MAX_FAILED_PROXY_ENTRIES) {
+      const oldest = failedAccountProxyBackoff.keys().next().value
+      if (oldest !== undefined) {
+        failedAccountProxyBackoff.delete(oldest)
+      }
+    }
   }
+  failedAccountProxyBackoff.set(proxyUrl, { until: now + FAILED_PROXY_BACKOFF_MS, message })
 }
 
 export async function requestClaudeOAuthEndpoint(
@@ -160,11 +137,45 @@ export async function requestClaudeOAuthEndpoint(
   account: ClaudeUsageAccount | undefined
 ): Promise<Response> {
   const client = getMainHttpClient()
-  const proxied = account
-    ? await fetchThroughAccountProxy(client, url, token, options, signal, account)
+  // Headless client.fetch does not apply app networkProxySettings, so compare only against process.env there.
+  const accountProxy = account
+    ? await readClaudeSettingsProxy(
+        account.configDir,
+        client.fetchThroughProxy ? account.networkProxySettings : undefined
+      )
     : null
-  if (proxied) {
-    return proxied
+  if (accountProxy?.httpProxyUrl) {
+    if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
+      throw new DOMException('Request aborted before send', 'AbortError')
+    }
+    // Fail closed: a resolved settings.json proxy must never leak tokens onto the app-wide route.
+    if (!client.fetchThroughProxy) {
+      throw new Error(
+        'Claude account settings.json configures a proxy that this host cannot enforce for usage checks.'
+      )
+    }
+    const isPost = options.method === 'POST'
+    const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`
+    const failed = !isPost ? failedAccountProxyBackoff.get(proxyKey) : undefined
+    if (failed && failed.until > Date.now()) {
+      throw new Error(failed.message)
+    }
+    const timeoutMs = isPost ? (options.timeoutMs ?? API_TIMEOUT_MS) : PROXY_ATTEMPT_TIMEOUT_MS
+    options.onBeforeDispatch?.()
+    try {
+      const response = await client.fetchThroughProxy(
+        accountProxy,
+        url,
+        oauthRequestInit(token, options, signal, timeoutMs)
+      )
+      failedAccountProxyBackoff.delete(proxyKey)
+      return response
+    } catch (error) {
+      if (!signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
+        recordFailedAccountProxy(proxyKey, error, Date.now())
+      }
+      throw error
+    }
   }
   await ensureProxyFromEnvironment(url)
   if (signal?.aborted || options.shouldAbortBeforeSend?.()) {

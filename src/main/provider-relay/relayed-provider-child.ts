@@ -161,6 +161,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
           void this.reattach()
         }
       },
+      hostStopped: this.noteOwnerExited,
       unbound: () => {
         this.transportEpoch++
         this.output.stop()

@@ -1,5 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useAppStore } from '@/store/index'
@@ -47,8 +47,8 @@ type TabBarQuickCommandsButtonProps = {
   isFocused: boolean
   overflowMenuOpen?: boolean
   onOverflowMenuOpenChange?: (next: boolean) => void
-  /** True when the ⋯ trigger shares a single slot with the play icon (single-pane mode). */
-  singleSlotOverflow?: boolean
+  /** False while CSS hides the ⋯ trigger, so the shortcut has no menu to open. */
+  canOpenOverflowMenu?: () => boolean
 }
 
 export function TabBarQuickCommandsButton({
@@ -57,7 +57,7 @@ export function TabBarQuickCommandsButton({
   isFocused,
   overflowMenuOpen = false,
   onOverflowMenuOpenChange,
-  singleSlotOverflow = false
+  canOpenOverflowMenu
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
   const recentByGroup = useAppStore((s) => s.recentQuickCommandIdByGroup)
@@ -168,23 +168,9 @@ export function TabBarQuickCommandsButton({
     menuOpen: handlesEmptyOverflowShortcut ? overflowMenuOpen : false,
     onOpenChange: handlesEmptyOverflowShortcut
       ? (onOverflowMenuOpenChange ?? noopOverflowOpenChange)
-      : noopOverflowOpenChange
+      : noopOverflowOpenChange,
+    canOpen: canOpenOverflowMenu
   })
-  const prevHasAnyCommandsRef = useRef(hasAnyCommands)
-  // Close the single-pane ⋯ menu if commands arrive while it is open and swap the slot to Play.
-  useEffect(() => {
-    const hadCommands = prevHasAnyCommandsRef.current
-    prevHasAnyCommandsRef.current = hasAnyCommands
-    if (
-      singleSlotOverflow &&
-      !hadCommands &&
-      hasAnyCommands &&
-      overflowMenuOpen &&
-      onOverflowMenuOpenChange
-    ) {
-      onOverflowMenuOpenChange(false)
-    }
-  }, [singleSlotOverflow, hasAnyCommands, overflowMenuOpen, onOverflowMenuOpenChange])
 
   const addRepoCommand = (hostId: ExecutionHostId): void => {
     setEditor({

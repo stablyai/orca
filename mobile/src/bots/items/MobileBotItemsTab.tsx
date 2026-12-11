@@ -72,7 +72,8 @@ export function MobileBotItemsTab({
   asks,
   askOpeners,
   client,
-  showToast
+  showToast,
+  listVisible = true
 }: {
   bot: PhoneBot
   items: PhoneBotItems
@@ -97,6 +98,8 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
+  /** False while covered by a detail page or hidden route: releases row thumbnails. */
+  listVisible?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -223,6 +226,8 @@ export function MobileBotItemsTab({
           selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
         }
         answers={selecting ? undefined : answers}
+        client={client}
+        listVisible={listVisible && !failed}
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.

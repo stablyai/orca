@@ -24,6 +24,8 @@ import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
+import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
+import { isEditableDiffSection } from './diff-section-types'
 
 export function DiffSectionItem({
   section,
@@ -34,6 +36,7 @@ export function DiffSectionItem({
   sectionHeight,
   worktreeId,
   noteSource = NO_RESOURCE_EVIDENCE,
+  newModelLineEnding = null,
   loadSection,
   loadDeferredSection,
   retrySection,
@@ -72,7 +75,7 @@ export function DiffSectionItem({
     [allDiffComments, section.path]
   )
   const language = detectLanguage(section.path)
-  const isEditable = section.area === 'unstaged'
+  const isEditable = isEditableDiffSection(section)
   const modelPathBase = useMemo(
     () =>
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
@@ -80,6 +83,7 @@ export function DiffSectionItem({
   )
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
+  useDiffModelLineEnding(isEditable ? modifiedEditor : null, newModelLineEnding, language)
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
@@ -250,7 +254,7 @@ export function DiffSectionItem({
     )
     const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(original)
     const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modified)
-    const modelContentSub = modified.onDidChangeModelContent(() => {
+    const modelContentSub = onDiffModelEdit(modified, () => {
       const current = modified.getValue()
       setSections((prev) => {
         let changed = false

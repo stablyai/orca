@@ -2,6 +2,7 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
+import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import { translate } from '@/i18n/i18n'
 import type { RebaseFromBaseResult } from '../../../../../../shared/git/status/git-status-types'
 import {
@@ -77,8 +78,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
       if (pushed) {
         const refreshGitHubForWorktree = get().refreshGitHubForWorktree
@@ -112,8 +117,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
       const refreshGitHubForWorktree = get().refreshGitHubForWorktree
       if (typeof refreshGitHubForWorktree === 'function') {
@@ -148,8 +157,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
     }
   }

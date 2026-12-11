@@ -244,6 +244,32 @@ describe('journal stop cache and waiting-card gate edge transitions', () => {
     expect(cached.items).toHaveLength(1)
   })
 
+  // A context replacement keeps the physical epoch and its cards, so a floor left by a failed
+  // close mark must keep holding them.
+  it('keeps a failed reopen floor across a context replacement in the same epoch', async () => {
+    const { record, journal, clock } = await openFreshJournal('floor', 'chat-floor')
+    const fence = record.lease.runtimeFence
+    clock.tick()
+    await journal.appendStopEvent({ reason: 'user-stop', turnId: 'turn-1' }, fence)
+    await journal.queuedMessages.insert({
+      messageId: 'held-by-floor',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'held' }] },
+      deliveryMode: 'queue'
+    })
+    await expect(journal.markQueueReopen(fence - 1, 'close')).rejects.toThrow()
+    const floor = journal.reopenFloor()
+    expect(floor?.held).toBeGreaterThan(0)
+
+    clock.tick()
+    await journal.write({
+      kind: 'epoch-replace',
+      reason: 'legacy_import',
+      fence,
+      items: []
+    })
+    expect(journal.reopenFloor()).toEqual(floor)
+  })
+
   it('matches full recompute across fork-install onto a session with warmed caches', async () => {
     const runForkInstall = async (mode: 'cached' | 'uncached') => {
       const sourceSessionId = 'chat-fork-src'

@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { claudeUpdateChannel, fetch, refreshPin } = vi.hoisted(() => ({
   claudeUpdateChannel: vi.fn(),
@@ -40,5 +43,79 @@ describe('npm-installed Claude Code release', () => {
     const source = agentCliUpdateDefinition('claude').latest('2.1.332', NPM_CLAUDE)
     expect(await latestAgentCliRelease(source)).toBe(version)
     expect(refreshPin).not.toHaveBeenCalled()
+  })
+})
+
+describe('unified Grok/Cursor CLI release lookup', () => {
+  const platform = process.platform
+  let grokHome: string
+
+  beforeEach(() => {
+    grokHome = mkdtempSync(join(tmpdir(), 'orca-grok-unified-'))
+    // win32 skips /etc/grok/requirements.toml so the host's own file is never read.
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    rmSync(grokHome, { recursive: true, force: true })
+  })
+
+  it('reads stable or alpha channel, honors overrides/mirrors, and falls back to GCS', async () => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url.startsWith('https://x.ai/cli/unified/')) {
+        return new Response('unavailable', { status: 503 })
+      }
+      if (
+        url.startsWith('https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/')
+      ) {
+        return new Response('2.0.15\n')
+      }
+      if (url.startsWith('https://x.ai/cli/unified-alpha/')) {
+        return new Response('2.0.18\n')
+      }
+      if (url === 'https://registry.npmjs.org/@xai-official%2fgrok/latest') {
+        return new Response(JSON.stringify({ version: '1.0.106' }))
+      }
+      return new Response('not found', { status: 404 })
+    })
+
+    const { grokUnifiedFeed, grokUnifiedPointer, latestAgentCliRelease } =
+      await import('./agent-cli-latest-release')
+    const env = { GROK_HOME: grokHome }
+
+    expect(grokUnifiedPointer('win32')).toBe('latest-windows')
+    expect(grokUnifiedPointer('darwin')).toBe('latest')
+
+    // Missing config defaults to stable unified and falls back to GCS when x.ai returns 503.
+    expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.15')
+    // Windows/standalone 2.x grok without an explicit unified channel falls back to npm.
+    expect(
+      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
+    ).toBe('1.0.106')
+
+    // BOM-prefixed config with mixed-case channel selects the alpha feed for both Cursor and Windows grok.
+    writeFileSync(join(grokHome, 'config.toml'), '\uFEFF[cli]\nchannel = "Unified-Alpha"\n')
+    expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.18')
+    expect(
+      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
+    ).toBe('2.0.18')
+
+    // GROK_UPDATE_CHANNEL overrides config.toml; requirements.toml outranks both.
+    expect(await grokUnifiedFeed({ ...env, GROK_UPDATE_CHANNEL: 'unified' })).toBe('unified')
+    writeFileSync(join(grokHome, 'requirements.toml'), '[cli]\nchannel = "unified-alpha"\n')
+    expect(await grokUnifiedFeed({ ...env, GROK_UPDATE_CHANNEL: 'unified' })).toBe('unified-alpha')
+    rmSync(join(grokHome, 'requirements.toml'))
+
+    // Custom enterprise channels and managed_config.toml mirrors skip the public feed.
+    writeFileSync(join(grokHome, 'config.toml'), '[cli]\nchannel = "enterprise"\n')
+    expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBeNull()
+
+    writeFileSync(join(grokHome, 'config.toml'), '[cli]\nchannel = "unified"\n')
+    writeFileSync(
+      join(grokHome, 'managed_config.toml'),
+      '[cli]\nartifact_base = "https://mirror.example/cli"\n'
+    )
+    expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBeNull()
   })
 })

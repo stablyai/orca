@@ -40,6 +40,7 @@ const requireFromProject = createRequire(join(projectDir, 'package.json'))
 
 const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@anthropic-ai/claude-agent-sdk',
+  '@larksuiteoapi/node-sdk',
   '@orca/process-host',
   '@parcel/watcher',
   'i18next',
@@ -93,7 +94,7 @@ const PACKAGED_MAIN_REQUIRED_FILES = [
 const PACKAGED_MAIN_SOURCE_RE = /^out\/main\/.+\.js$/
 const TYPE_DECLARATION_ARTIFACT_RE = /\.d\.(?:c|m)?ts(?:\.map)?$/
 const JS_SOURCE_MAP_ARTIFACT_RE = /\.(?:c|m)?js\.map$/
-const NATIVE_DEBUG_AND_LINK_ARTIFACT_RE = /\.(?:pdb|lib|exp|iobj|ipdb)$/i
+const NATIVE_DEBUG_AND_LINK_ARTIFACT_RE = /\.(?:pdb|lib|exp|iobj|ipdb|obj)$/i
 const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
   join('@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'),
   join('@anthropic-ai', 'claude-agent-sdk', 'bridge.mjs'),
@@ -608,7 +609,7 @@ function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electron
   }
 }
 
-// Declarations, maps, and Windows MSVC debug/link files (.pdb/.lib/.exp) are never loaded at runtime.
+// Declarations, maps, and Windows MSVC debug/link/object files (.pdb/.lib/.exp/.obj) are never loaded at runtime.
 function isPrunableTypeOrSourceMapArtifact(filename) {
   return (
     TYPE_DECLARATION_ARTIFACT_RE.test(filename) ||

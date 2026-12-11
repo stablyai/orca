@@ -6,12 +6,29 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
 const dirs: string[] = []
+const BOM = String.fromCharCode(0xfeff)
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+async function expectTuiEntryRemoved(bom: string, list: string, expected: string): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-opencode-hook-files-'))
+  dirs.push(dir)
+  const entry = join(dir, 'plugins', 'orca-opencode-status-tui', 'tui.js')
+  mkdirSync(join(dir, 'plugins', 'orca-opencode-status-tui'), { recursive: true })
+  writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
+  const configPath = join(dir, 'tui.jsonc')
+  const wrap = (body: string): string =>
+    `{\n  "plugin": ${body.replaceAll('"H"', `"${pathToFileURL(entry).href}"`)}\n}\n`
+  writeFileSync(configPath, bom + wrap(list))
+
+  await removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, agents: ['opencode'] })
+
+  expect(readFileSync(configPath, 'utf8')).toBe(bom + wrap(expected))
+}
 
 describe('removePluginHookFiles', () => {
   it.each([
@@ -44,18 +61,10 @@ describe('removePluginHookFiles', () => {
     ['edits a one-line list', '["x", "H", "y"]', '["x", "y"]'],
     ['edits the end of a one-line list', '["x", "H"]', '["x"]']
   ])('drops the OpenCode TUI entry from tui.jsonc and %s', async (_name, list, expected) => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-opencode-hook-files-'))
-    dirs.push(dir)
-    const entry = join(dir, 'plugins', 'orca-opencode-status-tui', 'tui.js')
-    mkdirSync(join(dir, 'plugins', 'orca-opencode-status-tui'), { recursive: true })
-    writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
-    const configPath = join(dir, 'tui.jsonc')
-    const wrap = (body: string): string =>
-      `{\n  "plugin": ${body.replaceAll('"H"', `"${pathToFileURL(entry).href}"`)}\n}\n`
-    writeFileSync(configPath, wrap(list))
+    await expectTuiEntryRemoved('', list, expected)
+  })
 
-    await removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, agents: ['opencode'] })
-
-    expect(readFileSync(configPath, 'utf8')).toBe(wrap(expected))
+  it('drops a dangling TUI entry from a tui.jsonc an editor saved with a UTF-8 BOM', async () => {
+    await expectTuiEntryRemoved(BOM, '[\n    "x",\n    "H"\n  ]', '[\n    "x"\n  ]')
   })
 })

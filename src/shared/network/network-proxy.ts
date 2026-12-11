@@ -92,25 +92,35 @@ export function withDefaultHttpProxyScheme(rawProxy: string): string {
   return hasScheme ? rawProxy : `http://${rawProxy}`
 }
 
+export function firstNonEmptyEnv(
+  env: Record<string, string | undefined>,
+  keys: readonly string[]
+): string | null {
+  for (const key of keys) {
+    const value = env[key]?.trim()
+    if (value) {
+      return value
+    }
+  }
+  return null
+}
+
 export function getProxyUrlFromEnvironment(
   env: Record<string, string | undefined>
 ): ProxyUrlValidationResult {
-  for (const key of PROXY_ENV_KEYS) {
-    const rawProxy = env[key]
-    if (rawProxy) {
-      const trimmed = rawProxy.trim()
-      return normalizeProxyUrl(trimmed && withDefaultHttpProxyScheme(trimmed))
-    }
-  }
-  return { ok: true, value: '' }
+  const rawProxy = firstNonEmptyEnv(env, PROXY_ENV_KEYS)
+  return rawProxy
+    ? normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
+    : { ok: true, value: '' }
 }
 
 export function getProxyBypassRulesFromEnvironment(
   env: Record<string, string | undefined>
 ): string {
   for (const key of NO_PROXY_ENV_KEYS) {
-    if (env[key]) {
-      return normalizeProxyBypassRules(env[key])
+    const rules = normalizeProxyBypassRules(env[key])
+    if (rules) {
+      return rules
     }
   }
   return ''

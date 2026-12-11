@@ -58,7 +58,8 @@ export class MobileRelaySessionEstablisher {
       setRelayRouting: MobileEndpointSupervisorDependencies['setRelayRouting']
       bundle: () => MobileRelayCredentialBundle | null
       adoptBundle: (bundle: MobileRelayCredentialBundle) => void
-      recordMigration: () => void
+      // fromLiveDirect: Relay replaced a direct session that had connected, i.e. the direct path just failed.
+      recordMigration: (fromLiveDirect: boolean) => void
       // Owns the stopped/disconnected guard so late bookkeeping cannot arm a stale timer.
       scheduleLease: (expiry: number | null) => void
       scheduleDirectProbe: () => void
@@ -205,6 +206,7 @@ export class MobileRelaySessionEstablisher {
       return { ok: false, error: new RelayDialAbortedError() }
     }
     let session: ReturnType<typeof args.openRelay>
+    let fromLiveDirect = false
     try {
       session = args.openRelay(
         this.relay,
@@ -253,6 +255,8 @@ export class MobileRelaySessionEstablisher {
           throw session.getFailure() ?? new Error('relay resume confirmation missing')
         }
       }
+      fromLiveDirect =
+        args.logical.getActivePath() !== 'relay' && args.logical.getLastConnectedAt() !== null
       // Why: backgrounding, a direct winner, or a proven-live retained relay withdraws this dial before cutover.
       await args.logical.migrateTo(session, 'relay', undefined, aborted, args.subscribeAbort)
     } catch (error) {
@@ -266,7 +270,7 @@ export class MobileRelaySessionEstablisher {
     if (!args.isForeground()) {
       args.controller.suspendActiveRelay(args.logical)
     }
-    args.recordMigration()
+    args.recordMigration(fromLiveDirect)
     const applyConfirmation = async (): Promise<void> => {
       const currentBundle = args.bundle() ?? bundle
       try {

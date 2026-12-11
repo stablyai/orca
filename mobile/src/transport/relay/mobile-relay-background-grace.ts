@@ -4,8 +4,9 @@ import type { ScheduleTimer } from '../../platform/timer-scheduler'
 
 // Retain a healthy Relay briefly across routine app switches without waking the app.
 export const RELAY_BACKGROUND_GRACE_MS = 30_000
-// If a retained Relay stays completely silent after foreground return, hedge a parallel replacement dial instead of waiting 4s for liveness timeout.
-export const RELAY_FOREGROUND_HEDGE_MS = 750
+// A retained Relay silent this long after the foreground probe gets a parallel replacement dial instead
+// of waiting out the 4s liveness timeout; a live splice answers within one round trip.
+export const RELAY_FOREGROUND_HEDGE_MS = 500
 
 type RelayBackgroundGraceDependencies = {
   now: () => number
@@ -54,7 +55,7 @@ export class MobileRelayBackgroundGraceTimer {
 }
 
 type Clearable = { clear(): void }
-type DirectProbe = Clearable & { schedule(delayMs?: number): void }
+type DirectProbe = Clearable & { schedule(delayMs?: number): void; pause(): void }
 type DirectGrace = Clearable & { arm(): void; stop(): void }
 
 export class MobileRelayBackgroundGrace {
@@ -178,7 +179,7 @@ export class MobileRelayBackgroundGrace {
     this.retainedRelaySuspended = false
     const retainsRelay =
       this.logical.getActivePath() === 'relay' && this.logical.getState() === 'connected'
-    this.directProbe.clear()
+    this.directProbe.pause()
     this.directGrace.clear()
     this.logical.setRecoveryPath(null)
     if (retainsRelay) {

@@ -127,7 +127,13 @@ export function journalClaudeResult(
       ? { ...command.failed, rejections: command.rejections }
       : undefined
   const usageLimit = settlesTurn
-    ? usageLimits.result(message, !command && failure !== null, usageEvidence, compactionFailure)
+    ? usageLimits.result(
+        message,
+        observedAt,
+        !command && failure !== null,
+        usageEvidence,
+        compactionFailure
+      )
     : null
   // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
   // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.

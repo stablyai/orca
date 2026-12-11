@@ -10,7 +10,8 @@ import type { BrowserImportDestinationRoute } from '../../../browser-pane/import
 
 type BrowserUseCookieImportStepProps = {
   cookiesImported: boolean
-  isImportingDefault: boolean
+  profileId: string
+  isImporting: boolean
   sourceLabel: string | null
   destinationRoute?: BrowserImportDestinationRoute
   onConfigureMoreBrowsers?: () => void
@@ -18,7 +19,8 @@ type BrowserUseCookieImportStepProps = {
 
 export function BrowserUseCookieImportStep({
   cookiesImported,
-  isImportingDefault,
+  profileId,
+  isImporting,
   sourceLabel,
   destinationRoute,
   onConfigureMoreBrowsers
@@ -39,7 +41,7 @@ export function BrowserUseCookieImportStep({
       <div className="flex items-start gap-3">
         <StepBadge
           index={2}
-          state={cookiesImported ? 'done' : isImportingDefault ? 'in-progress' : 'pending'}
+          state={cookiesImported ? 'done' : isImporting ? 'in-progress' : 'pending'}
         />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-sm font-medium">
@@ -74,11 +76,11 @@ export function BrowserUseCookieImportStep({
           type="button"
           variant={cookiesImported ? 'outline' : 'default'}
           size="sm"
-          disabled={isImportingDefault}
+          disabled={isImporting}
           className="gap-1.5"
           onClick={() => setImportOpen(true)}
         >
-          {isImportingDefault ? (
+          {isImporting ? (
             <Loader2 className="size-3.5 animate-spin" />
           ) : (
             <Import className="size-3.5" />
@@ -91,7 +93,7 @@ export function BrowserUseCookieImportStep({
       <BrowserDataImportDialog
         open={importOpen}
         onOpenChange={setImportOpen}
-        profileId="default"
+        profileId={profileId}
         destinationRoute={destinationRoute}
       />
     </SearchableSetting>

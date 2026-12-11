@@ -59,7 +59,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
       }
     }
   }
-  const prepared = prepareLocalWorkerStart({
+  const prepared = await prepareLocalWorkerStart({
     params: probeDropWarning
       ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
       : launchParams,

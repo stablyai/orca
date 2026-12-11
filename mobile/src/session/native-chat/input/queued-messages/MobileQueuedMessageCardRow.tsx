@@ -199,7 +199,7 @@ function QueuedMessageCardContents({
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {card.waitsForAgent || sendNow === null ? null : (
+          {card.waitsForAgent ? null : (
             <MobilePendingButton
               label={
                 interrupts

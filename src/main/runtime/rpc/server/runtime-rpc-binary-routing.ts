@@ -2,6 +2,7 @@ import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
+import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
@@ -120,16 +121,18 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.botShareDevices = identity.ok ? identity.botShareDevices : null
     this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
     this.pairingInitializationFailure = identity.ok ? null : identity.failure
-    this.deviceRegistry?.setOnPairedDevicesChanged(() => {
-      this.runtime.republishClientHostedBrowserRows()
-      this.announcePairedDevicesChanged()
+    this.deviceRegistry?.setOnPairedDevicesChanged((change) => {
+      if (!change.labelOnly) {
+        this.runtime.republishClientHostedBrowserRows()
+      }
+      this.announcePairedDevicesChanged(change)
     })
     this.runtime.republishClientHostedBrowserRows()
     return identity
   }
 
   /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
-  protected announcePairedDevicesChanged(): void {
+  protected announcePairedDevicesChanged(_change?: PairedDevicesChange): void {
     this.onPairedDevicesChanged?.()
   }
 

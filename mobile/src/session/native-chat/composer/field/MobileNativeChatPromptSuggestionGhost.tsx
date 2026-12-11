@@ -11,8 +11,15 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
+import { hitTarget } from '../../../../ui/theme/tokens'
 
 const EXPANDED_SUGGESTION_MAX_LINES = 3
+const HINT_ICON_SIZE = 14
+const HINT_WIDTH = HINT_ICON_SIZE + 2 * spacing.xs
+// Centres the glyph on the first line’s hint slot.
+const GLYPH_TOP = MESSAGE_PADDING_VERTICAL + (COMPOSER_LINE_HEIGHT - HINT_ICON_SIZE) / 2
+const GLYPH_RIGHT = MESSAGE_PADDING_HORIZONTAL + spacing.xs
 
 // Matches `composerInputStyles.messageText` padding and line height so accepting causes no jump.
 export function MobileNativeChatPromptSuggestionGhost({
@@ -33,46 +40,51 @@ export function MobileNativeChatPromptSuggestionGhost({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const keepsField = useKeyboardPersistingTaps('always')
   return (
-    <View
-      pointerEvents="box-none"
-      style={styles.overlay}
-      testID="native-chat-prompt-suggestion-ghost"
-    >
-      {/* Keep layout observation attached from mount (RNW skips late onLayout) and measure unclipped height. */}
+    <>
       <View
         pointerEvents="box-none"
-        style={styles.intrinsic}
-        onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
+        style={styles.overlay}
+        testID="native-chat-prompt-suggestion-ghost"
       >
-        <Animated.View
+        {/* Keep layout observation attached from mount (RNW skips late onLayout) and measure unclipped height. */}
+        <View
           pointerEvents="box-none"
-          style={[styles.row, collapsed ? styles.rowCollapsed : styles.rowExpanded, textStyle]}
+          style={styles.intrinsic}
+          onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
         >
-          <View pointerEvents="none" aria-hidden style={styles.textWrap}>
-            <Text
-              numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
-              ellipsizeMode="tail"
-              style={styles.text}
-            >
-              {suggestion}
-            </Text>
-          </View>
-          <Animated.View style={[styles.hint, !collapsed && styles.hintExpanded, hintStyle]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
-              hitSlop={8}
-              onPress={onAccept}
-              style={({ pressed }) => [styles.hintButton, pressed && styles.hintPressed]}
-              testID="native-chat-prompt-suggestion-accept"
-            >
-              <ChevronsRight size={14} color={colors.textMuted} strokeWidth={2} />
-            </Pressable>
+          <Animated.View pointerEvents="none" style={[styles.row, textStyle]}>
+            <View aria-hidden style={styles.textWrap}>
+              <Text
+                numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
+                ellipsizeMode="tail"
+                style={styles.text}
+              >
+                {suggestion}
+              </Text>
+            </View>
+            <View style={styles.hintSlot} />
           </Animated.View>
-        </Animated.View>
+        </View>
       </View>
-    </View>
+      {/* Outside the clipped overlay so the whole box takes taps over the field; RNW ignores hitSlop. */}
+      <View ref={keepsField} style={styles.accept}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
+          onPress={onAccept}
+          style={({ pressed }) => [styles.acceptButton, pressed && styles.acceptPressed]}
+          testID="native-chat-prompt-suggestion-accept"
+        >
+          <Animated.View style={textStyle}>
+            <Animated.View style={hintStyle}>
+              <ChevronsRight size={HINT_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
+            </Animated.View>
+          </Animated.View>
+        </Pressable>
+      </View>
+    </>
   )
 }
 
@@ -94,12 +106,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     paddingVertical: MESSAGE_PADDING_VERTICAL
   },
-  rowCollapsed: {
-    alignItems: 'center'
-  },
-  rowExpanded: {
-    alignItems: 'flex-start'
-  },
   textWrap: {
     flex: 1,
     minWidth: 0
@@ -109,19 +115,27 @@ const stylesSheet = themedStyleSheet((colors) => ({
     lineHeight: COMPOSER_LINE_HEIGHT,
     color: colors.textMuted
   },
-  hint: {
-    flexShrink: 0,
-    justifyContent: 'center'
+  hintSlot: {
+    width: HINT_WIDTH
   },
-  hintExpanded: {
-    height: COMPOSER_LINE_HEIGHT
+  // A 44 pt reach around the glyph, cut at the field's top and right edges so it never covers
+  // the context line's Compact above or the send slot beside the field.
+  accept: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: GLYPH_RIGHT + (HINT_ICON_SIZE + hitTarget) / 2,
+    height: GLYPH_TOP + (HINT_ICON_SIZE + hitTarget) / 2
   },
-  hintButton: {
-    paddingHorizontal: spacing.xs,
-    justifyContent: 'center',
-    alignItems: 'center'
+  // Clips the glyph's swipe drift at the field's edge, as the overlay does for the text.
+  acceptButton: {
+    flex: 1,
+    alignItems: 'flex-end',
+    paddingTop: GLYPH_TOP,
+    paddingRight: GLYPH_RIGHT,
+    overflow: 'hidden'
   },
-  hintPressed: {
+  acceptPressed: {
     opacity: feedback.pressedOpacity
   }
 }))

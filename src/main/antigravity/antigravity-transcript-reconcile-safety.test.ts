@@ -760,3 +760,49 @@ it('reconciles transcripts containing tool-only PLANNER_RESPONSE steps without c
   await harness.refreshAtRest(reopened)
   expect(reopened.journal.cursor()).toEqual(cursorBeforeMalformed)
 })
+
+it('keeps a native turn whose leading slash commands agy rewrote to single spaces', async () => {
+  const sessionId = 'session-slash-command-whitespace'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Check the build',
+    reply: 'Build is green.',
+    turnIndex: 1
+  })
+  // The composer leaves a space after a picked command; agy records `/a /b rest`.
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-2',
+    prompt: '/retro   /research  \n\ncheck  the sources',
+    reply: 'Read the originals.',
+    toolCall: { id: 'tool-read', name: 'read_file' },
+    turnIndex: 2
+  })
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript(
+    [
+      agyUserLine(0, 'Check the build', 1),
+      agyReplyLine(1, 'Build is green.', 2),
+      agyUserLine(2, '/retro /research check  the sources', 3),
+      agyReplyLine(3, 'Read the originals.', 4)
+    ],
+    10
+  )
+
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Check the build',
+    'turn:success',
+    'assistant:Build is green.',
+    'user:/retro   /research  \n\ncheck  the sources',
+    'turn:success',
+    'tool:read_file',
+    'assistant:Read the originals.'
+  ])
+})

@@ -6,9 +6,14 @@ export function quotePosixShell(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`
 }
 
-/** As `quotePosixShell`, but a non-empty word of only `A-Za-z0-9_./@:-` stays bare. */
+/** A non-empty word of only `A-Za-z0-9_./@:-`: parses the same bare in sh, zsh, fish, nu and tcsh. */
+export function isPlainShellWord(value: string): boolean {
+  return /^[a-zA-Z0-9_./@:-]+$/.test(value)
+}
+
+/** As `quotePosixShell`, but a plain word (`isPlainShellWord`) stays bare. */
 export function quotePosixShellUnlessPlain(value: string): string {
-  return /^[a-zA-Z0-9_./@:-]+$/.test(value) ? value : quotePosixShell(value)
+  return isPlainShellWord(value) ? value : quotePosixShell(value)
 }
 
 /** As `quotePosixShellUnlessPlain`, except `@` also forces quoting. */

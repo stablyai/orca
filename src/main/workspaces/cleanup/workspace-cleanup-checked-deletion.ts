@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
+import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -26,6 +27,12 @@ import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
+import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
+import {
+  dirtyEditorWorktreeIds,
+  evaluateWithCleanupBlocker,
+  withCleanupHostBlockers
+} from './workspace-cleanup-host-evidence'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -91,9 +98,10 @@ export async function deleteCheckedWorkspace(args: {
   workspace: WorkspaceCleanupWorkspace
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
   readAutomationIndex: () => BotAutomationIndex
+  now: () => number
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
-  const { runtime, store, workspace, recheck, readAutomationIndex, signal } = args
+  const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
   const { worktreeId, repoId, path, executionHostId } = workspace.ref
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
@@ -168,8 +176,29 @@ export async function deleteCheckedWorkspace(args: {
     if (automationIndex.recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
+    // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
+    const beforePtyStop = async (): Promise<void> => {
+      const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
+      assertCleanupRunning(signal)
+      if (!evidence) {
+        throw new WorkspaceCleanupHold('terminal-unknown')
+      }
+      const evaluation = evaluateWithCleanupBlocker(
+        withCleanupHostBlockers(
+          workspace.input,
+          evidence.summary,
+          dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(worktreeId))
+        ),
+        evidence.terminalBlocker,
+        workspace.policy,
+        now()
+      )
+      if (evaluation.action === 'keep') {
+        throw new WorkspaceCleanupHold(evaluation.cause)
+      }
+    }
     if (recheck.action === 'archive') {
-      const archived = await runtime.archiveManagedWorktree(selector, { hostId })
+      const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
@@ -180,6 +209,7 @@ export async function deleteCheckedWorkspace(args: {
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,
+      beforePtyStop,
       ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {}),
       ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })

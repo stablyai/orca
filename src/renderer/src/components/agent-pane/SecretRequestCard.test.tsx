@@ -23,7 +23,7 @@ const BASE: SecretRequestCardModel = {
   agent: null,
   name: 'NPM_TOKEN',
   reason: 'Publish the package',
-  suggestedRepo: false,
+  suggestedScope: null,
   scopes: ['personal'],
   scope: 'personal',
   value: '',

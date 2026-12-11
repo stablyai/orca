@@ -19,6 +19,7 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
+import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
 
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
@@ -157,7 +158,7 @@ export function AttachedWorktreeCards({
                     flushSurface
                     contentIndent={frame.contentIndent}
                     lineageChildCount={row.lineageChildCount}
-                    lineageChildWorktreeIds={row.lineageChildWorktreeIds}
+                    lineageChildRefs={row.lineageChildRefs}
                     lineageCollapsed={row.lineageCollapsed}
                     onLineageToggle={
                       row.lineageChildCount > 0 && row.lineageGroupKey
@@ -285,7 +286,9 @@ function buildBotLineFamilies(
         groupDepth: 0,
         isLastLineageChild: false,
         lineageChildCount: children.length,
-        lineageChildWorktreeIds: summaryChildren.map((child) => child.id),
+        lineageChildRefs: summaryChildren.map((child) =>
+          lineageChildRef(child, repoById.get(child.repoId))
+        ),
         lineageGroupKey,
         lineageCollapsed
       })

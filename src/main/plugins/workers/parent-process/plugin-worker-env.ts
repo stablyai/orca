@@ -2,7 +2,13 @@ import {
   getAppEnvironment,
   hasAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
-import { isBunCompiledExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable
+} from '../../../../shared/runtime/bun-compiled-executable'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
@@ -79,7 +85,7 @@ export function buildPluginWorkerEnv(
   // Workers have no terminal; a git credential prompt would hang or grab the launching terminal.
   env.GIT_TERMINAL_PROMPT = '0'
   env.ELECTRON_RUN_AS_NODE = '1'
-  if (isBunCompiledExecutable()) {
+  if (isBunCompiledExecutable() && !isBunAotExecutable()) {
     env.BUN_BE_BUN = '1'
   }
   return env
@@ -89,4 +95,26 @@ export function buildPluginWorkerEnv(
 export function pluginWorkerEnv(): Record<string, string> {
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
   return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+}
+
+export function resolvePluginHostAotLaunch(): {
+  program: string
+  args: string[]
+  env: Record<string, string>
+  serialization: 'json' | 'advanced'
+} | null {
+  const desktopAotRuntime = isBunAotExecutable() ? null : resolveDesktopBunAotRuntimePath()
+  const program = isBunAotExecutable() ? process.execPath : desktopAotRuntime
+  if (!program) {
+    return null
+  }
+  const env = pluginWorkerEnv()
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  return {
+    program,
+    args: buildOrcaInternalChildArgs('plugin-host-entry'),
+    env,
+    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization: desktopAotRuntime ? 'json' : 'advanced'
+  }
 }

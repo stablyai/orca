@@ -115,6 +115,7 @@ function read(
     case 'latest-task-list':
     case 'run-mentions':
     case 'turn-ran-since':
+    case 'latest-person-accepted-at':
     case 'ended-turn-count':
     case 'send-fingerprints':
     case 'operation-sent':

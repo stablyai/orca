@@ -10,6 +10,15 @@ describe('botItemQuestionLine', () => {
   it('skips a leading line that is only a Markdown mark', () => {
     expect(botItemQuestionLine('##\n\n**Merge** `__init__` now?')).toBe('Merge __init__ now?')
   })
+
+  it('keeps the persisted answer-line head byte-identical to earlier builds', () => {
+    expect(botItemQuestionLine('Rename *update_config*?')).toBe('Rename *update_config*?')
+    expect(botItemQuestionLine('Keep `__init__.py` as *the_entry*?')).toBe(
+      'Keep __init__.py as *the_entry*?'
+    )
+    expect(botItemQuestionLine('Is _2 * 3 = 6_ right?')).toBe('Is 2  3 = 6_ right?')
+    expect(botItemQuestionLine('Use _*both*_ here?')).toBe('Use _*both*_ here?')
+  })
 })
 
 describe('multi-select label codec', () => {

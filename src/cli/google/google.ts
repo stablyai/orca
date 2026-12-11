@@ -19,6 +19,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -224,7 +225,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
   'google connect': (ctx) => runGoogleConnect(ctx),
   'google disconnect': async (ctx) => {
     prepare(ctx, 'orca google disconnect')
-    const account = getOptionalStringFlag(ctx.flags, 'account')
+    const account = getPresentStringFlag(ctx.flags, 'account')
     const revoke = ctx.flags.get('revoke') === true
     const result = await ctx.client.call<{
       removed: string

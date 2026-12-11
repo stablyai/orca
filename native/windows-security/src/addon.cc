@@ -4,6 +4,7 @@
 #include <napi.h>
 #include <windows.h>
 #include <aclapi.h>
+#include <dpapi.h>
 #include <sddl.h>
 #include <wincred.h>
 
@@ -616,6 +617,46 @@ Napi::Value ClearStdHandleInheritance(const Napi::CallbackInfo& info) {
   return failures;
 }
 
+// DPAPI (CryptUnprotectData / CryptProtectData). Replaces a PowerShell Add-Type path that
+// Constrained Language Mode and locked-down hosts block, which failed the whole key read (#18670).
+// Current-user scope, no entropy, UI forbidden so it never prompts. Unprotect returns null when
+// DPAPI refuses the blob (wrong user or machine, corruption); protect throws only on failure.
+Napi::Value DpapiUnprotectData(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() < 1 || !IsUint8Array(info[0])) {
+    return ThrowTypeError(env, "dpapiUnprotectData(blob: Uint8Array)");
+  }
+  auto blob = info[0].As<Napi::Uint8Array>();
+  DATA_BLOB input{static_cast<DWORD>(blob.ByteLength()), blob.Data()};
+  DATA_BLOB output{0, nullptr};
+  if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN,
+                          &output)) {
+    return env.Null();
+  }
+  auto result = Napi::Buffer<BYTE>::Copy(env, output.pbData, output.cbData);
+  SecureZeroMemory(output.pbData, output.cbData);
+  LocalFree(output.pbData);
+  return result;
+}
+
+Napi::Value DpapiProtectData(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() < 1 || !IsUint8Array(info[0])) {
+    return ThrowTypeError(env, "dpapiProtectData(data: Uint8Array)");
+  }
+  auto data = info[0].As<Napi::Uint8Array>();
+  DATA_BLOB input{static_cast<DWORD>(data.ByteLength()), data.Data()};
+  DATA_BLOB output{0, nullptr};
+  if (!CryptProtectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN,
+                        &output)) {
+    ToError(env, Fail("CryptProtectData", GetLastError())).ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  auto result = Napi::Buffer<BYTE>::Copy(env, output.pbData, output.cbData);
+  LocalFree(output.pbData);
+  return result;
+}
+
 }  // namespace
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
@@ -636,6 +677,8 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));
   exports.Set("isolatedSpawnBreaksAwayFromJob",
               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));
+  exports.Set("dpapiUnprotectData", Napi::Function::New(env, DpapiUnprotectData));
+  exports.Set("dpapiProtectData", Napi::Function::New(env, DpapiProtectData));
   return exports;
 }
 

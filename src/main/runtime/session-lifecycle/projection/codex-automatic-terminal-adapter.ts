@@ -1,12 +1,15 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -21,6 +24,9 @@ type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
   readonly store: () => { getSettings(): CodexSettings } | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
+  /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
+  codexLaunchHome?(): string | null | undefined
+  readLiveTerminalScreenLines?(ptyId: string): string[] | null | Promise<string[] | null>
   isCodexPaneAccountsWarm?(): boolean
   warmCodexPaneAccounts?(): Promise<void>
   sleepingAgentSessionForPane?(
@@ -28,8 +34,15 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
     paneKey: string
   ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
 }
+const GOAL_STATUS_READ_TIMEOUT_MS = 2_000
+const SCREEN_LINES_READ_TIMEOUT_MS = 500
+
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
+
+function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): boolean {
+  return Boolean(lines?.some((line) => line.includes('Resume paused goal?')))
+}
 
 export function createCodexAutomaticTerminalAdapter(
   rt: CodexAutomaticTerminalRuntime
@@ -81,6 +94,34 @@ export function createCodexAutomaticTerminalAdapter(
     panes: async () => {
       await rt.warmCodexPaneAccounts?.()
       return rt.snapshotAgyHostPtys().flatMap((pty) => codexPaneOf(pty) ?? [])
+    },
+    continueBeforePaste: async (pane, ptyId) => {
+      const threadId = pane.session?.id
+      if (!threadId) {
+        return undefined
+      }
+      const rawHome = rt.codexLaunchHome?.()
+      if (rawHome === undefined) {
+        return undefined
+      }
+      const status = await withTimeout(
+        readCodexThreadGoalStatusFromWorker(
+          rawHome ?? getSystemCodexHomePath(),
+          process.env.CODEX_SQLITE_HOME ?? null,
+          threadId
+        ),
+        GOAL_STATUS_READ_TIMEOUT_MS,
+        null
+      )
+      if (status !== 'paused' && status !== 'blocked') {
+        return undefined
+      }
+      const lines = await withTimeout(
+        Promise.resolve(rt.readLiveTerminalScreenLines?.(ptyId) ?? null).catch(() => null),
+        SCREEN_LINES_READ_TIMEOUT_MS,
+        null
+      )
+      return isCodexResumePausedGoalPickerVisible(lines) ? '\x1b' : undefined
     },
     paneAccount: (pane) => {
       const record = rt.codexPaneAccount(pane.pty.ptyId)
