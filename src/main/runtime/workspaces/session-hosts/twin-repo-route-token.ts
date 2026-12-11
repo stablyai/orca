@@ -35,7 +35,8 @@ function isTwinRouteListingToken(value: unknown): value is TwinRouteListingToken
   return (
     typeof value === 'object' &&
     value !== null &&
-    (value as { kind?: unknown }).kind === 'twin-route-listing'
+    'kind' in value &&
+    value.kind === 'twin-route-listing'
   )
 }
 

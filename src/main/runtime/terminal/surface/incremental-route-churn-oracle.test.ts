@@ -17,7 +17,6 @@ import {
 import { createLayoutFallbackDeltaReader } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { RepoUpdatePersistenceOperations } from '../../../persistence/tracking-repos/repo-update-operations'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -45,7 +44,7 @@ import { surfaceDeltaBetween } from './terminal-surface-splice'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
 
-const SSH_HOST = 'ssh:dev-box' as ExecutionHostId
+const SSH_HOST: ExecutionHostId = 'ssh:dev-box'
 
 function seedSession(count: number): WorkspaceSessionState {
   const session: WorkspaceSessionState = {
@@ -188,7 +187,7 @@ describe('incremental route churn and full-recompute oracle', () => {
       publish: () => {},
       heldRows: () => heldRows,
       replaceHeldRows: (worktreeId, next) => {
-        heldRows.set(worktreeId, next as RuntimeMobileSessionTabsSnapshot)
+        heldRows.set(worktreeId, next)
         return true
       },
       fenceRows: (snapshot) => snapshot,
