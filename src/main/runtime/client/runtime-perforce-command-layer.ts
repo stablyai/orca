@@ -10,8 +10,16 @@ import { RuntimePerforceCopyCommands } from '../runtime-perforce-copy-commands'
 
 // Why a layer: runtime-client-state.ts is upstream's and sits at the max-lines limit, so the
 // Perforce command surface is installed one layer below it.
-// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The constructor installs the Perforce command surface.
-export abstract class OrcaRuntimeWithPerforceCommands extends OrcaRuntimeWithStateFields {
+export abstract class OrcaRuntimeWithPerforceCommands
+  extends OrcaRuntimeWithStateFields
+  implements RuntimePerforceCommandSurface
+{
+  // Installed by the constructor through installRuntimePerforceCommandSurface.
+  declare runPerforceOperation: RuntimePerforceCommandSurface['runPerforceOperation']
+  declare generatePerforceDescription: RuntimePerforceCommandSurface['generatePerforceDescription']
+  declare runPerforceCopyOperation: RuntimePerforceCommandSurface['runPerforceCopyOperation']
+  declare runPerforceCopyOperationOnRepo: RuntimePerforceCommandSurface['runPerforceCopyOperationOnRepo']
+
   protected abstract stopPtysForDestructiveWorktreeRemoval(
     worktreeId: string,
     options?: { connectionId?: string; allowUnverifiedStop?: boolean }
@@ -49,6 +57,3 @@ export abstract class OrcaRuntimeWithPerforceCommands extends OrcaRuntimeWithSta
     })
   }
 }
-
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the constructor-installed Perforce methods.
-export interface OrcaRuntimeWithPerforceCommands extends RuntimePerforceCommandSurface {}
