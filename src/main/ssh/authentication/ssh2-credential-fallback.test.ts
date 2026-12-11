@@ -506,6 +506,53 @@ describe('SSH GSSAPI and advertised-method authentication fallback', () => {
     expect(promptedKinds).toEqual(['passphrase'])
   })
 
+  it('prompts for password on a publickey,keyboard-interactive host after agent keys exhaust MaxAuthTries', async () => {
+    const config: ConnectConfig = {
+      host: 'pam.example.com',
+      port: 22,
+      username: 'alice',
+      agent: '/tmp/agent.sock',
+      tryKeyboard: true
+    }
+    configurePrivateKeyAuthentication(config, [])
+    expect(invokeAuthHandler(config, null, false)).toEqual({ type: 'none', username: 'alice' })
+    expect(invokeAuthHandler(config, ['publickey', 'keyboard-interactive'], false)).toMatchObject({
+      type: 'agent'
+    })
+
+    const requestCredential = vi.fn(async (kind: string) =>
+      kind === 'password' ? 'user-pw' : null
+    )
+    const attemptedConfigs: ConnectConfig[] = []
+    const connect = vi.fn(async (retryConfig: ConnectConfig) => {
+      attemptedConfigs.push({ ...retryConfig })
+      expect(invokeAuthHandler(retryConfig, null, false)).toEqual({
+        type: 'none',
+        username: 'alice'
+      })
+      // The unadvertised password method is pruned; the host's Password: challenge carries it instead.
+      expect(invokeAuthHandler(retryConfig, ['publickey', 'keyboard-interactive'], false)).toBe(
+        'keyboard-interactive'
+      )
+    })
+
+    await recoverFailedSsh2Attempt(
+      new Error('Received disconnect: Too many authentication failures'),
+      {
+        config,
+        resolved: makeResolved({ gssapiAuthentication: false, identityFile: [] }),
+        effectiveProxy: undefined
+      },
+      createFallbackHost({ requestCredential, connect })
+    )
+
+    expect(requestCredential).toHaveBeenCalledTimes(1)
+    expect(requestCredential).toHaveBeenCalledWith('password', 'pam.example.com')
+    expect(attemptedConfigs).toHaveLength(1)
+    expect(attemptedConfigs[0].agent).toBeUndefined()
+    expect(attemptedConfigs[0].password).toBe('user-pw')
+  })
+
   it('prunes unadvertised methods while preserving multi-stage partialSuccess MFA, agent second-factor MFA, and keyboard-interactive deferral', () => {
     // Multi-stage keyboard-interactive,keyboard-interactive MFA prunes unadvertised agent auth and still restarts on partialSuccess.
     const mfaConfig: ConnectConfig = {

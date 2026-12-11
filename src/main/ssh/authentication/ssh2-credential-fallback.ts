@@ -316,11 +316,13 @@ export async function recoverFailedSsh2Attempt(
       return
     }
   }
-  // Agent failures can fall back to password only on the selected no-agent config.
+  // Agent failures can fall back to password only on the selected no-agent config. PAM hosts take
+  // the password through keyboard-interactive, which answers its Password: challenge from the cache.
   if (
     isAgentFallbackError(authError) &&
     !host.cachedPassword() &&
-    serverAdvertisesAuthMethod(effectiveConfig, 'password')
+    (serverAdvertisesAuthMethod(effectiveConfig, 'password') ||
+      serverAdvertisesAuthMethod(effectiveConfig, 'keyboard-interactive'))
   ) {
     const val = await host.requestCredential('password', config.host || host.target.label)
     if (val) {
