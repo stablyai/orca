@@ -1,4 +1,5 @@
 import { getGitHubTaskKind } from '../../../../src/shared/work-items/task-github-search'
+import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
@@ -28,20 +29,29 @@ export function taskTime(value: string): number {
   return Number.isFinite(time) ? time : 0
 }
 
-export function formatUpdatedAt(value: string): string {
+export function formatUpdatedAt(value: string, t: Translate = translate): string {
   const time = taskTime(value)
   if (!time) {
     return ''
   }
   const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000))
   if (minutes < 60) {
-    return `${minutes}m`
+    return t('worktree.agentRowDisplay.minutes', '{{count}}m', {
+      count: minutes,
+      defaultValue_one: '{{count}}m'
+    })
   }
   const hours = Math.floor(minutes / 60)
   if (hours < 24) {
-    return `${hours}h`
+    return t('worktree.agentRowDisplay.hours', '{{count}}h', {
+      count: hours,
+      defaultValue_one: '{{count}}h'
+    })
   }
-  return `${Math.floor(hours / 24)}d`
+  return t('worktree.agentRowDisplay.days', '{{count}}d', {
+    count: Math.floor(hours / 24),
+    defaultValue_one: '{{count}}d'
+  })
 }
 
 export function normalizeGitHubPreset(value: unknown): GitHubPreset {
@@ -119,33 +129,35 @@ export function githubProjectOptionColor(
   return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : colors.textMuted
 }
 
-export function projectRowStatusLabel(row: GitHubProjectRow): string {
+export function projectRowStatusLabel(row: GitHubProjectRow, t: Translate = translate): string {
   if (row.itemType === 'DRAFT_ISSUE') {
-    return 'Draft'
+    return t('tasks.row.draft', 'Draft')
   }
   if (row.itemType === 'REDACTED') {
-    return 'Restricted'
+    return t('tasks.itemMapping.status.restricted', 'Restricted')
   }
   if (row.content.isDraft) {
-    return 'Draft'
+    return t('tasks.row.draft', 'Draft')
   }
   if (row.content.state === 'MERGED') {
-    return 'Merged'
+    return t('tasks.options.mergedState', 'Merged')
   }
   if (row.content.state === 'CLOSED') {
-    return 'Closed'
+    return t('tasks.options.closedState', 'Closed')
   }
-  return 'Open'
+  return t('tasks.options.openState', 'Open')
 }
 
-export function gitHubStatusLabel(item: GitHubWorkItem): string {
+export function gitHubStatusLabel(item: GitHubWorkItem, t: Translate = translate): string {
   if (item.state === 'merged') {
-    return 'Merged'
+    return t('tasks.options.mergedState', 'Merged')
   }
   if (item.state === 'draft') {
-    return 'Draft'
+    return t('tasks.row.draft', 'Draft')
   }
-  return item.state === 'closed' ? 'Closed' : 'Open'
+  return item.state === 'closed'
+    ? t('tasks.options.closedState', 'Closed')
+    : t('tasks.options.openState', 'Open')
 }
 
 export function gitHubTaskSubtitle(item: GitHubWorkItem): string {
@@ -168,17 +180,19 @@ export function createGitHubTask(
   }
 }
 
-export function gitLabStatusLabel(item: GitLabWorkItem): string {
+export function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate): string {
   if (item.state === 'opened') {
-    return 'Open'
+    return t('tasks.options.openState', 'Open')
   }
   if (item.state === 'merged') {
-    return 'Merged'
+    return t('tasks.options.mergedState', 'Merged')
   }
   if (item.state === 'draft') {
-    return 'Draft'
+    return t('tasks.row.draft', 'Draft')
   }
-  return item.state === 'closed' ? 'Closed' : 'Locked'
+  return item.state === 'closed'
+    ? t('tasks.options.closedState', 'Closed')
+    : t('tasks.itemMapping.status.locked', 'Locked')
 }
 
 export function createGitLabTask(
@@ -197,14 +211,47 @@ export function createGitLabTask(
   }
 }
 
-export function gitLabTodoTargetLabel(todo: Pick<GitLabTodo, 'targetType'>): string {
+export function gitLabTodoTargetLabel(
+  todo: Pick<GitLabTodo, 'targetType'>,
+  t: Translate = translate
+): string {
   if (todo.targetType === 'MergeRequest') {
-    return 'Merge request'
+    return t('sourceControl.hubTab.mergeRequest', 'Merge request')
   }
   if (todo.targetType === 'Issue') {
-    return 'Issue'
+    return t('tasks.projectDetailDrawer.issue', 'Issue')
   }
-  return 'GitLab todo'
+  return t('tasks.itemMapping.target.gitlabTodo', 'GitLab todo')
+}
+
+const GITLAB_TODO_ACTION_LABELS: Record<string, (t: Translate) => string> = {
+  assigned: (t) => t('tasks.itemMapping.gitlabTodoAction.assigned', 'assigned'),
+  mentioned: (t) => t('tasks.itemMapping.gitlabTodoAction.mentioned', 'mentioned'),
+  build_failed: (t) => t('tasks.itemMapping.gitlabTodoAction.buildFailed', 'build failed'),
+  marked: (t) => t('tasks.itemMapping.gitlabTodoAction.marked', 'marked'),
+  approval_required: (t) =>
+    t('tasks.itemMapping.gitlabTodoAction.approvalRequired', 'approval required'),
+  unmergeable: (t) => t('tasks.itemMapping.gitlabTodoAction.unmergeable', 'unmergeable'),
+  directly_addressed: (t) =>
+    t('tasks.itemMapping.gitlabTodoAction.directlyAddressed', 'directly addressed'),
+  merge_train_removed: (t) =>
+    t('tasks.itemMapping.gitlabTodoAction.mergeTrainRemoved', 'merge train removed'),
+  review_requested: (t) =>
+    t('tasks.itemMapping.gitlabTodoAction.reviewRequested', 'review requested'),
+  review_submitted: (t) =>
+    t('tasks.itemMapping.gitlabTodoAction.reviewSubmitted', 'review submitted'),
+  ok_to_merge: (t) => t('tasks.itemMapping.gitlabTodoAction.okToMerge', 'ok to merge'),
+  member_access_requested: (t) =>
+    t('tasks.itemMapping.gitlabTodoAction.memberAccessRequested', 'member access requested')
+}
+
+function gitLabTodoActionLabel(actionName: string, t: Translate = translate): string {
+  const known = Object.hasOwn(GITLAB_TODO_ACTION_LABELS, actionName)
+    ? GITLAB_TODO_ACTION_LABELS[actionName]
+    : undefined
+  return known
+    ? known(t)
+    : actionName.replace(/_/g, ' ') || t('worktree.workspaceStatus.todo', 'Todo')
 }
 
 export function gitLabTodoTargetRef(todo: Pick<GitLabTodo, 'targetType' | 'targetIid'>): string {
@@ -227,7 +274,7 @@ export function createGitLabTodoTask(todo: GitLabTodo): TaskItem {
     provider: 'gitlabTodo',
     title: todo.targetTitle || todo.targetUrl,
     subtitle: `${todo.projectPath}${targetRef ? ` ${targetRef}` : ''}`,
-    status: todo.actionName.replace(/_/g, ' ') || 'Todo',
+    status: gitLabTodoActionLabel(todo.actionName),
     updatedAt: todo.updatedAt,
     source: todo
   }

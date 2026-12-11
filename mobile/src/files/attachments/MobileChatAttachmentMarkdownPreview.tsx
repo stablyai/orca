@@ -18,6 +18,7 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
+import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { recomputeOn } from '../../hooks/recompute-on'
@@ -134,7 +135,13 @@ export function MobileChatAttachmentMarkdownPreview({
         !controller.signal.aborted &&
         setState({
           status: 'error',
-          message: error instanceof Error ? error.message : 'Unable to open attachment. Try again.'
+          message:
+            error instanceof Error
+              ? error.message
+              : translate(
+                  'chat.textAttachmentPreview.openFailed',
+                  'Unable to open attachment. Try again.'
+                )
         })
     )
     return () => {

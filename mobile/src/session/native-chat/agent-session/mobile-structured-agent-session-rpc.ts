@@ -255,6 +255,23 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
   }
 }
 
+const SHARED_AGENT_OFFLINE_PATTERN = /^(.+)’s computer is offline$/
+
+function localizeSharedHostFailure(code: string, message: string): string {
+  if (code === SHARED_BOT_HOST_ERRORS.failed) {
+    return translate('bots.sharedAgents.notSent', 'Not sent; try again.')
+  }
+  if (code === SHARED_BOT_HOST_ERRORS.offline) {
+    const match = SHARED_AGENT_OFFLINE_PATTERN.exec(message)
+    if (match) {
+      return translate('bots.sharedAgents.ownerOffline', '{{ownerName}}’s computer is offline', {
+        ownerName: match[1]
+      })
+    }
+  }
+  return message
+}
+
 /** A send to a shared agent's host that is away: held for it, or why it couldn't be. */
 function sharedHostSendAnswer(error: unknown): {
   status: 'failed'
@@ -266,7 +283,7 @@ function sharedHostSendAnswer(error: unknown): {
   return error instanceof RpcRefusedError && codes.includes(error.code)
     ? {
         status: 'failed',
-        message: error.message,
+        message: localizeSharedHostFailure(error.code, error.message),
         failure: { kind: 'failed' },
         sharedHostCode: error.code
       }

@@ -220,7 +220,13 @@ export async function fetchWorkItemDetails(
     } catch (error) {
       return {
         ok: false,
-        error: error instanceof Error ? error.message : 'Unable to load pull request details.'
+        error:
+          error instanceof Error
+            ? error.message
+            : translate(
+                'sourceControl.reviewErrors.unableToLoadPrDetails',
+                'Unable to load pull request details.'
+              )
       }
     }
   }
@@ -268,18 +274,11 @@ export function fetchPRCheckDetails(
     prRepo?: GitHubPrRepoSlug | null
   }
 ): Promise<GitHubPrReadOutcome<PRCheckRunDetails | null>> {
-  const params: Record<string, unknown> = {}
-  if (args.checkRunId !== undefined) {
-    params.checkRunId = args.checkRunId
-  }
-  if (args.workflowRunId !== undefined) {
-    params.workflowRunId = args.workflowRunId
-  }
-  if (args.checkName !== undefined) {
-    params.checkName = args.checkName
-  }
-  if (args.url !== undefined) {
-    params.url = args.url
+  const params: Record<string, unknown> = {
+    ...(args.checkRunId !== undefined ? { checkRunId: args.checkRunId } : {}),
+    ...(args.workflowRunId !== undefined ? { workflowRunId: args.workflowRunId } : {}),
+    ...(args.checkName !== undefined ? { checkName: args.checkName } : {}),
+    ...(args.url !== undefined ? { url: args.url } : {})
   }
   return settleGithubPrRead(githubPrCheckDetailsRead, () =>
     githubPrCheckDetailsRead.request(

@@ -216,7 +216,7 @@ function DetailNavBar({
                   : void model.copyTextToClipboard(copyKey, item.source.url)
             },
             {
-              label: taskExternalOpenLabel(item),
+              label: taskExternalOpenLabel(item, t),
               icon: ExternalLink,
               onPress: () => void openExternalLink(item.source.url)
             },
@@ -253,9 +253,10 @@ function PageError({ model }: { model: ConnectionPresentationModel }) {
 function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt)
+  const updated = formatUpdatedAt(item.updatedAt, t)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">

@@ -2,6 +2,7 @@ import type { DragReorderMove } from '../../../../components/reorder/drag-reorde
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileQueuedMessageComposerActions } from './use-mobile-queued-message-composer-actions'
 import { useCallback, useMemo } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type {
   AgentJournalRenderItem,
@@ -62,6 +63,15 @@ export type MobileStructuredQueuedMessageControls = {
 
 const NO_ITEMS: readonly AgentJournalRenderItem[] = []
 const NO_ROWS: readonly NativeChatMessage[] = []
+
+const alreadySentText = () =>
+  translate('chat.queuedMessages.alreadySent', 'This message was already sent.')
+
+const alreadySentInComposerText = () =>
+  translate(
+    'chat.queuedMessages.alreadySentInComposer',
+    'Already sent — your text is still in the composer.'
+  )
 
 export function useMobileStructuredQueuedMessageControls(args: {
   sessionKey: string
@@ -202,11 +212,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
       }
       if (!result.value.deleted && result.value.disposition === 'dispatched') {
         // Delete can race dispatch; after Edit’s copy, disclose that it sent so the copy is not resent.
-        onSendError(
-          copied
-            ? 'Already sent — your text is still in the composer.'
-            : 'This message was already sent.'
-        )
+        onSendError(copied ? alreadySentInComposerText() : alreadySentText())
         return false
       }
       return resolved(true)
@@ -232,22 +238,14 @@ export function useMobileStructuredQueuedMessageControls(args: {
             { messageId }
           )
       )
-      const dispatched = results.some(
-        (result) =>
-          result.status === 'fulfilled' &&
-          result.value.status === 'accepted' &&
-          !result.value.value.deleted &&
-          result.value.value.disposition === 'dispatched'
+      const accepted = results.flatMap((r) =>
+        r.status === 'fulfilled' && r.value.status === 'accepted' ? [r.value.value] : []
       )
+      const dispatched = accepted.some((v) => !v.deleted && v.disposition === 'dispatched')
       if (dispatched) {
-        onSendError('This message was already sent.')
+        onSendError(alreadySentText())
       }
-      return resolved(
-        !dispatched &&
-          results.every(
-            (result) => result.status === 'fulfilled' && result.value.status === 'accepted'
-          )
-      )
+      return resolved(!dispatched && accepted.length === results.length)
     },
     [mutate, onSendError, resolved]
   )
@@ -255,7 +253,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     async (messageId, onCopied) => {
       if (args.editCapable) {
         if (!args.enabled) {
-          onSendError('Reconnect to edit.')
+          onSendError(translate('chat.queuedMessages.reconnectToEdit', 'Reconnect to edit.'))
           return false
         }
         return beginInlineEdit(messageId)

@@ -1,4 +1,5 @@
 import { useCallback, type MutableRefObject } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   clearMobileNativeChatInput,
@@ -25,11 +26,14 @@ import {
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 import {
-  UNCONFIRMED_SEND_MESSAGE,
-  UNCONFIRMED_SEND_RESTORED_MESSAGE
+  unconfirmedSendMessage,
+  unconfirmedSendRestoredMessage
 } from '../../composer/delivery/use-mobile-native-chat-unconfirmed-sends'
 import type { MobileNativeChatLaunchDraftSeed } from '../../composer/drafts/use-mobile-native-chat-launch-draft-seed'
 import { buildNativeChatPasteBytes } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
+
+const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+const mobileClientOf = (id: string | null) => (id ? { id, type: 'mobile' as const } : undefined)
 
 export type MobileNativeChatMessageSend = {
   send: (text: string, images?: string[]) => Promise<boolean>
@@ -108,19 +112,23 @@ export function useMobileNativeChatMessageSend(args: {
       const recordCommand = commandSendRef.current
       // Connection drops precede lease collapse by one render; gate immediately to avoid waiting the whole send budget.
       if (!client || !handle || !origin || !enabled) {
-        onSendError('Message not sent (disconnected)')
+        onSendError(
+          translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
+        )
         return 'rejected'
       }
       // Heal orphaned input before clearing draft; failed heals preserve typing, and heal/text spend the same action deadline.
       const deadline = sharedDeadline ?? openMobileNativeChatSendBudget()
-      const healArgs = {
-        client,
-        terminal: handle,
-        deviceToken: deviceTokenRef.current,
-        deadline
-      }
-      if (!(await healMobileNativeChatStaleInput(healArgs))) {
-        onSendError('Message not sent')
+      const mobileClient = mobileClientOf(deviceTokenRef.current)
+      if (
+        !(await healMobileNativeChatStaleInput({
+          client,
+          terminal: handle,
+          deviceToken: deviceTokenRef.current,
+          deadline
+        }))
+      ) {
+        onSendError(notSent())
         return 'rejected'
       }
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
@@ -156,22 +164,17 @@ export function useMobileNativeChatMessageSend(args: {
           terminal: handle,
           clearInput,
           deadline,
-          ...(deviceTokenRef.current
-            ? { mobileClient: { id: deviceTokenRef.current, type: 'mobile' } }
-            : {})
+          ...(mobileClient ? { mobileClient } : {})
         })
         if (!cleared) {
           if (syncComposer) {
             restoreRejectedDraft(origin, draftText)
           }
           settleMobileNativeChatInFlightSend(inFlightId)
-          onSendError('Message not sent')
+          onSendError(notSent())
           return 'rejected'
         }
       }
-      const mobileClient = deviceTokenRef.current
-        ? { id: deviceTokenRef.current, type: 'mobile' as const }
-        : undefined
       const resolvedLaunchDraft =
         syncComposer && typeof seededLaunchDraft?.createdAt === 'number'
           ? { text: seededLaunchDraft.text, createdAt: seededLaunchDraft.createdAt }
@@ -202,18 +205,18 @@ export function useMobileNativeChatMessageSend(args: {
             () => {
               // A TUI holds a mid-turn send with no transcript row until the turn ends, so its absence proves nothing.
               if (!owner.owned || origin.queuedDuringWorkingEpoch !== undefined) {
-                onSendError(UNCONFIRMED_SEND_MESSAGE)
-                return
+                onSendError(unconfirmedSendMessage())
+              } else {
+                owner.giveBack(origin, draftText)
+                onSendError(unconfirmedSendRestoredMessage())
               }
-              owner.giveBack(origin, draftText)
-              onSendError(UNCONFIRMED_SEND_RESTORED_MESSAGE)
             },
             inFlightId
           )
         } else {
           owner.giveBack(origin, draftText, { preserveConversationCommands: true })
           settleMobileNativeChatInFlightSend(inFlightId, 'sent')
-          onSendError(UNCONFIRMED_SEND_MESSAGE)
+          onSendError(unconfirmedSendMessage())
         }
         return 'unknown'
       }
@@ -222,7 +225,7 @@ export function useMobileNativeChatMessageSend(args: {
         if (syncComposer) {
           restoreRejectedDraft(origin, draftText)
         }
-        onSendError('Message not sent')
+        onSendError(notSent())
         return 'rejected'
       }
       if (classification === 'chat') {
@@ -285,9 +288,7 @@ export function useMobileNativeChatMessageSend(args: {
             return 'rejected'
           }
           const deadline = openMobileNativeChatSendBudget()
-          const mobileClient = deviceTokenRef.current
-            ? { id: deviceTokenRef.current, type: 'mobile' as const }
-            : undefined
+          const mobileClient = mobileClientOf(deviceTokenRef.current)
           if (
             !(await healMobileNativeChatStaleInput({
               client,

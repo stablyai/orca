@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { settingsRead } from '../../../settings/mobile-settings-read-operations'
 import { createdWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
@@ -18,11 +19,7 @@ import {
 } from '../source-workspace-create'
 import { createdSetupReviewPrompt } from '../created-worktree-setup-review'
 import { saveStartupPolicy } from './setup-agent-startup-policy-save'
-import {
-  useNewWorkspaceSetupTrust,
-  type CreateOptions,
-  type SheetSetupTrustPrompt
-} from './use-new-workspace-setup-trust'
+import { useNewWorkspaceSetupTrust, type CreateOptions } from './use-new-workspace-setup-trust'
 import { normalizeWorkspaceAgent } from '../workspace-agent-selection'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { AgentLaunchSupport } from '../../../session/agent-launch/agent-launch-request'
@@ -86,14 +83,7 @@ export function useNewWorkspaceCreateSubmit(args: {
     executionHostId: ExecutionHostId
     parent: WorktreeCreateParent
   }
-}): {
-  creating: boolean
-  setupTrustPrompt: SheetSetupTrustPrompt | null
-  create: () => Promise<void>
-  approveSetupTrust: (alwaysTrust: boolean) => Promise<void>
-  closeSetupTrust: () => void
-  skipSetupTrust: () => void
-} {
+}) {
   const createInFlightRef = useRef(false)
   const [creating, setCreating] = useState(false)
   const setupTrust = useNewWorkspaceSetupTrust({
@@ -117,12 +107,10 @@ export function useNewWorkspaceCreateSubmit(args: {
     args.setError('')
     const folder = args.folderLaunch
     // Admitted for the repo actually picked, before anything is sent; the folder screen owns it until it settles.
-    const admission = folder
-      ? getRepoExecutionHostId(selectedRepo) === folder.executionHostId
-        ? folder.begin(selectedRepo)
-        : null
-      : undefined
+    const sameHost = folder && getRepoExecutionHostId(selectedRepo) === folder.executionHostId
+    const admission = !folder ? undefined : sameHost ? folder.begin(selectedRepo) : null
     const presenting = (): boolean => folder?.presenting() ?? true
+    const notify = (fn: () => void): void => (presenting() ? fn() : undefined)
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
     try {
       if (admission === null) {
@@ -130,13 +118,18 @@ export function useNewWorkspaceCreateSubmit(args: {
         return
       }
       if (args.sshGate.requiresConnection) {
-        args.setError(`Connect ${selectedRepo.displayName} before creating a workspace.`)
+        args.setError(
+          translate(
+            'newWorkspace.errors.connectBeforeCreate',
+            'Connect {{repo}} before creating a workspace.',
+            { repo: selectedRepo.displayName }
+          )
+        )
         return
       }
       let latestRuntimeSettings = args.runtimeSettings
       try {
-        const settingsReply = await settingsRead.request(client)
-        const settings = settingsRead.interpret(settingsReply)
+        const settings = settingsRead.interpret(await settingsRead.request(client))
         if (settings.accepted) {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
           latestRuntimeSettings = settings.value as NewWorktreeRuntimeSettings
@@ -145,63 +138,71 @@ export function useNewWorkspaceCreateSubmit(args: {
       } catch {
         // The runtime validates the same setting before spawning.
       }
+      const agentId = args.selectedAgent.id
       if (
-        args.selectedAgent.id !== '__blank__' &&
-        !isMobileTuiAgentEnabled(args.selectedAgent.id, latestRuntimeSettings?.disabledTuiAgents)
+        agentId !== '__blank__' &&
+        !isMobileTuiAgentEnabled(agentId, latestRuntimeSettings?.disabledTuiAgents)
       ) {
         args.setSelectedAgent(
           pickPreferredNewWorktreeAgent(latestRuntimeSettings, args.detectedAgentIds)
         )
         args.setAgentOverridden(false)
-        args.setError('Selected agent is disabled. Choose an enabled agent before creating.')
+        args.setError(
+          translate(
+            'newWorkspace.errors.selectedAgentDisabled',
+            'Selected agent is disabled. Choose an enabled agent before creating.'
+          )
+        )
         return
       }
-
       const trimmedName = args.composer.name.trim()
-      const baseName =
-        trimmedName ||
-        getSuggestedCreatureName(
-          args.existingWorktreePaths ?? [],
-          undefined,
-          args.retiredWorktreeNames
-        )
-      const composed = args.composer.createSelection
+      const repoId = selectedRepo.id
       // Resolve a PR/MR start point once, so the create checks out the source whose setup was shown.
       const selection =
         options.selection ??
-        (composed && (await resolveComposerSelectionBase(client, composed, selectedRepo.id)))
-      const createRepoId = composerCreateRepoId(selection, selectedRepo.id)
+        (args.composer.createSelection &&
+          (await resolveComposerSelectionBase(client, args.composer.createSelection, repoId)))
+      const createRepoId = composerCreateRepoId(selection, repoId)
       // Setup is checked and shown for the repo the create lands in, which a work item may not share.
       const setupRepo =
-        createRepoId === selectedRepo.id
-          ? selectedRepo
-          : args.repos.find((repo) => repo.id === createRepoId)
+        createRepoId === repoId ? selectedRepo : args.repos.find((r) => r.id === createRepoId)
       if (!setupRepo) {
-        args.setError("This item's project isn't available on this host.")
+        args.setError(
+          translate(
+            'newWorkspace.errors.projectUnavailableOnHost',
+            "This item's project isn't available on this host."
+          )
+        )
         return
       }
-      let setupDecision: WorkspaceCreateSetupDecision = 'inherit'
-      if (options.setupOverride) {
-        setupDecision = options.setupOverride
-      } else if (args.setupCommand) {
-        if (args.setupRunPolicy === 'ask') {
-          if (!args.setupDecisionChoice) {
-            args.setError('Choose whether to run the setup script.')
-            return
-          }
-          setupDecision = args.setupDecisionChoice
-        } else {
-          setupDecision = args.runSetup ? 'run' : 'skip'
-        }
+      const setupDecision: WorkspaceCreateSetupDecision | null =
+        options.setupOverride ??
+        (!args.setupCommand
+          ? 'inherit'
+          : args.setupRunPolicy === 'ask'
+            ? args.setupDecisionChoice
+            : args.runSetup
+              ? 'run'
+              : 'skip')
+      if (!setupDecision) {
+        args.setError(
+          translate(
+            'newWorkspace.errors.chooseSetupScript',
+            'Choose whether to run the setup script.'
+          )
+        )
+        return
       }
       let setupApproval = options.setupApproval
       // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.
-      const needsTrustCheck = createSetupNeedsTrustCheck({
-        sameRepo: setupRepo.id === selectedRepo.id,
-        decision: setupDecision,
-        runPolicy: args.setupRunPolicy
-      })
-      if (needsTrustCheck && !setupApproval) {
+      if (
+        !setupApproval &&
+        createSetupNeedsTrustCheck({
+          sameRepo: setupRepo.id === selectedRepo.id,
+          decision: setupDecision,
+          runPolicy: args.setupRunPolicy
+        })
+      ) {
         const resolved = await resolveCreateSetupApproval({
           client,
           trust: args.trustedOrcaHooks,
@@ -218,71 +219,62 @@ export function useNewWorkspaceCreateSubmit(args: {
       if (!(await saveStartupPolicy(client, setupRepo, args.setupWait, args.setError))) {
         return
       }
-      const createdWithAgentId =
-        args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
       const trimmedNote = args.note.trim() || undefined
+      const shared = {
+        client,
+        setupDecision,
+        approvedSetupHash: setupApproval?.approvedSetupHash,
+        worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
+        agentLaunchSupported: args.getAgentLaunchSupport(),
+        parent: folder?.parent
+      }
       const result = selection
         ? await createWorkspaceFromComposerSource({
-            client,
+            ...shared,
             hostId: args.hostId,
             selection,
             targetRepoId: selectedRepo.id,
-            setupDecision,
-            approvedSetupHash: setupApproval?.approvedSetupHash,
-            agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
+            agent: { choice: normalizeWorkspaceAgent(agentId) ?? 'blank' },
             workspaceName: trimmedName || undefined,
             note: trimmedNote,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
-            worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
             branchIntentSupported: args.getBranchIntentSupport(
               selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
-            ),
-            parent: folder?.parent
+            )
           })
         : await createBlankWorkspace({
-            client,
-            repoId: selectedRepo.id,
-            baseName,
+            ...shared,
+            repoId,
+            baseName:
+              trimmedName ||
+              getSuggestedCreatureName(
+                args.existingWorktreePaths ?? [],
+                undefined,
+                args.retiredWorktreeNames
+              ),
             nameWasGenerated: !trimmedName,
-            createdWithAgentId,
-            comment: trimmedNote,
-            setupDecision,
-            approvedSetupHash: setupApproval?.approvedSetupHash,
-            worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
-            agentLaunchSupported: args.getAgentLaunchSupport(),
-            parent: folder?.parent
+            createdWithAgentId: agentId !== '__blank__' ? agentId : undefined,
+            comment: trimmedNote
           })
       if ('error' in result) {
         // Refused on a resend after a lost reply: the first send may have created it.
         outcome = result.replayed ? 'uncertain' : 'failed'
-        if (outcome === 'uncertain') {
-          // Not a failure to retry: creating again could make a second one.
-          args.setError(uncertainCreateMessage(folder !== undefined))
-          return
+        if (outcome === 'failed') {
+          notify(triggerError)
         }
-        if (presenting()) {
-          triggerError()
-        }
-        args.setError(result.error)
+        args.setError(
+          outcome === 'uncertain' ? uncertainCreateMessage(folder !== undefined) : result.error
+        )
         return
       }
       outcome = 'created'
-      if (presenting()) {
-        triggerSuccess()
-      }
+      notify(triggerSuccess)
       const { setupTrustMismatch: mismatch, ...created } = result
       if (mismatch) {
         // The host skipped setup because the created branch's differs from what was approved.
-        setupTrust.ask({
-          ...createdSetupReviewPrompt({
-            repo: setupRepo,
-            repos: args.repos,
-            trust: args.trustedOrcaHooks,
-            mismatch
-          }),
-          created
-        })
+        const { repos, trustedOrcaHooks: trust } = args
+        const prompt = createdSetupReviewPrompt({ repo: setupRepo, repos, trust, mismatch })
+        setupTrust.ask({ ...prompt, created })
         return
       }
       args.onClose()
@@ -293,12 +285,14 @@ export function useNewWorkspaceCreateSubmit(args: {
       if (folder && outcome === 'uncertain') {
         // The folder screen refreshes and holds it until its list shows it; sending again could create a second one.
         args.setError(uncertainCreateMessage(true))
-        return
+      } else {
+        notify(triggerError)
+        args.setError(
+          error instanceof Error
+            ? error.message
+            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+        )
       }
-      if (presenting()) {
-        triggerError()
-      }
-      args.setError(error instanceof Error ? error.message : 'Failed to create workspace')
     } finally {
       admission?.settle(outcome)
       createInFlightRef.current = false

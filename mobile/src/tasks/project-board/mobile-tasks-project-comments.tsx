@@ -96,13 +96,13 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                 <Text style={styles.resolvedCommentTitle} numberOfLines={1}>
                   {group.kind === 'thread'
                     ? t('tasks.projectComments.resolvedThreadBy', 'Resolved thread by {{author}}', {
-                        author: commentAuthor(root)
+                        author: commentAuthor(root, t)
                       })
                     : t(
                         'tasks.projectComments.resolvedCommentBy',
                         'Resolved comment by {{author}}',
                         {
-                          author: commentAuthor(root)
+                          author: commentAuthor(root, t)
                         }
                       )}
                 </Text>
@@ -132,10 +132,10 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                 ]}
               >
                 <Text style={styles.commentSource} numberOfLines={1}>
-                  {commentSourceLabel(comment)}
+                  {commentSourceLabel(comment, t)}
                 </Text>
                 <Text style={styles.commentMeta}>
-                  {commentAuthor(comment)}
+                  {commentAuthor(comment, t)}
                   {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
                 </Text>
                 {isEditingComment ? (

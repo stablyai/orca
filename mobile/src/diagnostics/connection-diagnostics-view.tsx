@@ -13,7 +13,10 @@ import { PickerModal } from '../components/sheets/PickerModal'
 import { connectionDiagnosticsScreenStylesSheet } from './connection-diagnostics-screen-styles'
 import type { ConnectionLogEntry } from './connection/connection-log-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import type { ConnectionDiagnosis } from './connection-diagnostics-analysis'
+import {
+  localizeConnectionDiagnosis,
+  type ConnectionDiagnosis
+} from './connection-diagnostics-analysis'
 import type { DiagnosticsSubmissionState } from './connection-diagnostics-screen-data'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -106,6 +109,7 @@ export function ConnectionDiagnosticsView({
         )
       : stateLabel(t, state)
   const canSend = diagnosis?.reportability === 'orca-relay'
+  const localizedDiagnosis = diagnosis ? localizeConnectionDiagnosis(diagnosis, t) : null
   return (
     <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
       <SettingsNavBar
@@ -159,12 +163,12 @@ export function ConnectionDiagnosticsView({
                 }
                 subtitle={hasHost && !canPickHost ? status : undefined}
               />
-              {diagnosis ? (
+              {localizedDiagnosis ? (
                 <ListRow
                   key="diagnosis"
-                  title={diagnosis.likelyCause}
+                  title={localizedDiagnosis.likelyCause}
                   wrapTitle
-                  subtitle={diagnosis.nextStep}
+                  subtitle={localizedDiagnosis.nextStep}
                   subtitleLines={4}
                 />
               ) : null}

@@ -22,6 +22,7 @@ import {
   renderMobileTasksProjectAssigneesEditor
 } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
+import { localizeGitHubTargetError } from '../../source-control/review/github-operations/github-target-invocation'
 
 export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentationModel) {
   const {
@@ -93,7 +94,9 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                 <Text style={styles.detailMetaLabel}>
                   {t('tasks.projectDetailDrawer.status', 'Status')}
                 </Text>
-                <Text style={styles.detailMetaValue}>{projectRowStatusLabel(projectRowItem)}</Text>
+                <Text style={styles.detailMetaValue}>
+                  {projectRowStatusLabel(projectRowItem, t)}
+                </Text>
               </View>
             </View>
             {SHOW_MOBILE_DETAIL_LABEL_CHIPS &&
@@ -133,7 +136,9 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                     </Text>
                   </View>
                 ) : projectIssueTypesError ? (
-                  <Text style={styles.detailError}>{projectIssueTypesError}</Text>
+                  <Text style={styles.detailError}>
+                    {localizeGitHubTargetError(projectIssueTypesError, t) ?? projectIssueTypesError}
+                  </Text>
                 ) : projectIssueTypes.length === 0 ? (
                   <Text style={styles.detailMuted}>
                     {t(
