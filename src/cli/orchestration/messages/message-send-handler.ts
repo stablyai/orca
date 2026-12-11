@@ -8,8 +8,8 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -66,6 +66,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const threadId = getPresentStringFlag(flags, 'thread-id')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
+    const files = attachedFiles(flags, cwd)
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {
@@ -122,7 +123,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       chat,
       item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
-      ...attachedFiles(flags, cwd),
+      ...files,
       run,
       on,
       onClient,
@@ -312,6 +313,8 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
 
 /** `--file`, each by its full path from the caller's folder. */
 function attachedFiles(flags: Map<string, string | boolean>, cwd: string): { files?: string[] } {
-  const files = getRepeatedStringFlag(flags, 'file').map((path) => resolveCallerFilePath(path, cwd))
+  const files = getPresentNonBlankRepeatedStringFlag(flags, 'file').map((path) =>
+    resolveCallerFilePath(path, cwd)
+  )
   return files.length > 0 ? { files } : {}
 }

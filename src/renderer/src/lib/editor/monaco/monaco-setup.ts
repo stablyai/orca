@@ -32,6 +32,7 @@ import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
+import { installMonacoCodeNavigation } from '../navigation/monaco-code-navigation'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
 
 globalThis.MonacoEnvironment = {
@@ -56,7 +57,7 @@ globalThis.MonacoEnvironment = {
   }
 }
 
-// Sandboxed workers cannot resolve project imports, and inline diffs can concatenate invalid programs; disable diagnostics (and the DiagnosticsAdapter so opening a TS/JS file or idle-stopping does not spawn ts.worker just to run Promise.all([])) while retaining Monarch tokenization and on-demand hover/completion.
+// Sandboxed workers cannot resolve project imports (producing false diagnostics, bogus `any` hovers, and single-file-only definitions); disable those while retaining Monarch tokenization and cross-file tree-sitter navigation.
 const diagnosticsOptions = {
   noSemanticValidation: true,
   noSuggestionDiagnostics: true,
@@ -67,11 +68,25 @@ monacoTS.typescriptDefaults.setDiagnosticsOptions(diagnosticsOptions)
 monacoTS.javascriptDefaults.setDiagnosticsOptions(diagnosticsOptions)
 monacoTS.typescriptDefaults.setModeConfiguration({
   ...monacoTS.typescriptDefaults.modeConfiguration,
-  diagnostics: false
+  diagnostics: false,
+  definitions: false,
+  references: false,
+  documentSymbols: false,
+  hovers: false,
+  inlayHints: false,
+  documentHighlights: false,
+  codeActions: false
 })
 monacoTS.javascriptDefaults.setModeConfiguration({
   ...monacoTS.javascriptDefaults.modeConfiguration,
-  diagnostics: false
+  diagnostics: false,
+  definitions: false,
+  references: false,
+  documentSymbols: false,
+  hovers: false,
+  inlayHints: false,
+  documentHighlights: false,
+  codeActions: false
 })
 
 // TSX/JSX share TypeScript/JavaScript defaults; preserve JSX parsing without emission to avoid TS17004 on tags.
@@ -116,7 +131,11 @@ runMonacoSetupSteps([
 loader.config({ monaco })
 
 const unregisterEditorModelRegistry = editorModelRegistry.register(monaco)
+const disposeCodeNavigation = installMonacoCodeNavigation(monaco)
 if (import.meta.hot) {
-  import.meta.hot.dispose(unregisterEditorModelRegistry)
+  import.meta.hot.dispose(() => {
+    unregisterEditorModelRegistry()
+    disposeCodeNavigation()
+  })
 }
 export { monaco }

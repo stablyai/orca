@@ -48,6 +48,7 @@ function MobileNativeChatPermissionImpl({
   onRespond,
   onCancel,
   onCollapse,
+  hideCollapseFooter = false,
   onAnswerInTerminal,
   note,
   onOpenWorker,
@@ -60,6 +61,8 @@ function MobileNativeChatPermissionImpl({
   onCancel?: (prompt?: NonNullable<MobileChatPermission['prompt']>) => Promise<boolean>
   // Collapse writes nothing to the agent.
   onCollapse?: () => void
+  /** Omit the footer's "Not now" fold link when the choices already include one; the header chevron still folds. */
+  hideCollapseFooter?: boolean
   /** Under the request: what the card's owner adds, e.g. a worker prompt's countdown. */
   note?: ReactNode
   /** Opens the worker that asked, from the card's details. */
@@ -98,6 +101,8 @@ function MobileNativeChatPermissionImpl({
     })
   const cancel = onCancel && (() => void run(CANCEL, () => onCancel(permission.prompt)))
   const decline = useMobileNativeChatPermissionDeclineWords(permission, pending, run, onRespond)
+  const footerFold = hideCollapseFooter ? undefined : onCollapse
+  const showFooterAction = !decline.typed && Boolean(footerFold || cancel)
   return (
     <View
       testID="native-chat-approval-card"
@@ -178,18 +183,18 @@ function MobileNativeChatPermissionImpl({
           </View>
         ) : null}
       </ScrollView>
-      {(!decline.typed && (onCollapse || cancel)) || notice ? (
+      {showFooterAction || notice ? (
         <View style={[askStyles.footer, styles.footer]}>
-          {decline.typed ? null : (
+          {showFooterAction ? (
             <MobileNativeChatPromptCardNotNow
               // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
-              onFold={onCollapse}
+              onFold={footerFold}
               onCancel={cancel}
               cancelStops
               pending={pending === CANCEL}
               disabled={submitting}
             />
-          )}
+          ) : null}
           {notice ? (
             <Text style={askStyles.notice} accessibilityRole="alert">
               {notice}

@@ -368,7 +368,14 @@
       "openLinkAnonymous": "Tarayıcıdaki bir sayfa bu cihazda başka bir uygulama açmak istiyor.",
       "openLink": "Bağlantıyı aç",
       "username": "Kullanıcı adı",
-      "password": "Parola"
+      "password": "Parola",
+      "cookieImportTitleSingle": "Bir aracı {{site}} oturumunuzu istiyor",
+      "cookieImportTitleMany": "Bir aracı {{count}} site için oturum istiyor",
+      "cookieImportDescription": "{{source}} kaynağından {{sites}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+      "cookieRefreshDescription": "{{source}} kaynağından bu profildeki {{sites}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+      "dontAllow": "İzin verme",
+      "import": "İçe aktar",
+      "refresh": "Yenile"
     },
     "stream": {
       "updateApp": "Tarayıcı sekmelerini burada görüntülemek için Orca uygulamasını güncelleyin.",
@@ -1471,12 +1478,12 @@
     "pairedServerAsk": {
       "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
       "once": "Bir kez izin ver",
+      "alwaysAllow": "Her zaman izin ver",
       "always": "{{server}} için her zaman izin ver",
       "deny": "Reddet",
       "thisServer": "bu sunucu",
       "onThisServer": "bu sunucu",
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
-      "allow": "İzin ver",
       "notNow": "Şimdi değil"
     },
     "tidyUpOff": {

@@ -587,7 +587,10 @@
         "serverRepaired": "Bu sunucu içe aktarma sırasında yeniden eşleştirildi. Tekrar deneyin.",
         "macFullDiskAccess": "macOS, {{browser}} çerezlerine erişimi reddetti. Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi bölümünden Orca’ya Tam Disk Erişimi verin, ardından Orca’yı yeniden başlatın.",
         "sshHostDisconnected": "Bu sayfa artık SSH ana bilgisayarı üzerinden bağlı değil. Yeniden bağlanıp tekrar deneyin.",
-        "pageChanged": "Bu sayfa içe aktarma sırasında kapandı veya profil değiştirdi. Tekrar deneyin."
+        "pageChanged": "Bu sayfa içe aktarma sırasında kapandı veya profil değiştirdi. Tekrar deneyin.",
+        "noCookiesForSites": "{{sites}} için çerez bulunamadı.",
+        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin.",
+        "noRefreshSource": "Bu profil için yenilenecek bir tarayıcı içe aktarması yok."
       },
       "notice": {
         "failed": "Çerezler içe aktarılamadı: {{reason}}",
@@ -598,6 +601,15 @@
       "sshPage": {
         "stored": "{{host}} tarayıcısında saklandı.",
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
+      },
+      "agentPrompt": {
+        "titleSingle": "Bir aracı {{site}} oturumunuzu istiyor",
+        "titleMany": "Bir aracı {{count}} site için oturum istiyor",
+        "importSingle": "{{source}} kaynağından {{site}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+        "importMany": "{{source}} kaynağından {{sites}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
+        "refreshSingle": "{{source}} kaynağından bu profildeki {{site}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+        "refreshMany": "{{source}} kaynağından bu profildeki {{sites}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
+        "deny": "İzin verme"
       }
     },
     "passwords": {
@@ -791,7 +803,24 @@
         "warning": "Uyarılarla içe aktarıldı",
         "error": "İçe aktarılamadı"
       },
-      "cookiesHost": "{{host}} hedefine aktarılır"
+      "cookiesHost": "{{host}} hedefine aktarılır",
+      "sites": {
+        "label": "Siteler",
+        "all": "Tüm siteler",
+        "chosen": "Seç…",
+        "search": "{{browser}} içinde site ara",
+        "searchLabel": "Site ara",
+        "loading": "Siteler okunuyor…",
+        "empty": "{{browser}} içinde çerezi olan site yok",
+        "noMatches": "Eşleşen site yok",
+        "ssoHint": "Google gibi başka bir site üzerinden oturum açan siteler o siteye de ihtiyaç duyar.",
+        "count_one": "{{count}} site seçildi.",
+        "count_other": "{{count}} site seçildi.",
+        "truncated": "{{total}} siteden {{shown}} tanesi gösteriliyor. Daha fazlası için arayın.",
+        "cap": "En fazla {{max}} site seçebilirsiniz.",
+        "cookieCount_one": "{{count}} çerez",
+        "cookieCount_other": "{{count}} çerez"
+      }
     },
     "passkey": {
       "notice": {
@@ -821,6 +850,47 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} öğe"
+    },
+    "signInImport": {
+      "title": "{{browser}} içinde {{site}} oturumunuz açık mı?",
+      "detail": "Bu oturumu burada kullanmak için {{site}} çerezlerini {{browser}} ({{profile}}) üzerinden içe aktarın. Diğer siteler değişmez.",
+      "never": "Bu site için sorma",
+      "importing": "İçe aktarılıyor…",
+      "retry": "Tekrar dene",
+      "import": "{{browser}} üzerinden içe aktar",
+      "notNow": "Şimdi değil",
+      "imported_one": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
+      "imported_other": "{{browser}} üzerinden {{count}} {{site}} çerezi içe aktarıldı",
+      "importedCount_one": "{{browser}} üzerinden {{countLabel}} {{site}} çerezi içe aktarıldı",
+      "importedCount_other": "{{browser}} üzerinden {{countLabel}} {{site}} çerezi içe aktarıldı",
+      "settingLabel": "Oturum açma sayfalarında oturum içe aktarmayı öner",
+      "settingDescription": "Bir oturum açma sayfası açıldığında ve bu bilgisayardaki başka bir tarayıcıda o site için daha yeni çerezler varsa, yalnızca o siteyi içe aktarmayı önerir."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "İçe aktarılan çerezleri yenilemek için bu sunucudaki Orca'yı güncelleyin."
+      },
+      "actionShort": "Yenile",
+      "menuItem": "{{source}} kaynağından yenile",
+      "rowAllSites": "tüm siteler",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} site",
+      "justNow": "az önce",
+      "rowRefreshed": "{{time}} yenilendi",
+      "rowImported": "{{time}} içe aktarıldı",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{source}} kaynağından {{count}} site yenilendi",
+        "refreshed_other": "{{source}} kaynağından {{count}} site yenilendi",
+        "keptChanged_one": "Orca'da değişen {{count}} site korundu: {{sites}}",
+        "keptChanged_other": "Orca'da değişen {{count}} site korundu: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} daha",
+        "refreshTheseToo": "Bunları da yenile",
+        "upToDate": "Zaten güncel",
+        "sourceMissingTitle": "{{source}} bulunamadı",
+        "sourceMissingDescription": "Nereden yenileneceğini seçin.",
+        "chooseSource": "Kaynak seç…"
+      }
     }
   },
   "editor": {
@@ -2350,7 +2420,12 @@
       "moreResults": "{{value0}} sonuç daha var · daraltmak için yazmaya devam edin"
     },
     "browserUse": {
-      "teamDisabled": "Ekibiniz Tarayıcı Kullanımı özelliğini kapattı."
+      "teamDisabled": "Ekibiniz Tarayıcı Kullanımı özelliğini kapattı.",
+      "importIntoRepo": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Bu reponun yeni sekmelerinin kullandığı {{profile}} profiline aktarır.",
+      "importIntoWorkspace": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Bu çalışma alanının yeni sekmelerinin kullandığı {{profile}} profiline aktarır.",
+      "importIntoNewTabs": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Yeni sekmelerin kullandığı {{profile}} profiline aktarır.",
+      "importIntoProfile": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. {{profile}} profiline aktarır.",
+      "importProfileFailed": "{{profile}} oluşturulamadı. Tekrar deneyin."
     },
     "keepAwake": {
       "teamDisabled": "“Bilgisayarı uyanık tut” ekibiniz tarafından kapatıldı."
@@ -2579,8 +2654,8 @@
     "pairedServerAccess": {
       "thisServer": "bu sunucu",
       "sectionTitle": "Diğer bilgisayarlardan gelen mesajlar",
-      "tooltip": "İzin verilen bilgisayarlardaki ajanlar buradaki botlara mesaj ve istek gönderebilir.",
-      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin ver",
+      "tooltip": "Bir bilgisayardaki ajanların sormadan buradaki botlara mesaj göndermesine her zaman izin verir. Kapalıyken Orca her seferinde sorar.",
+      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine her zaman izin ver",
       "updateServer": "{{server}} üzerindeki Orca’yı güncelleyin",
       "sharedAgent": "{{agent}} (paylaşılan)"
     },
@@ -2760,8 +2835,8 @@
     },
     "project": {
       "header": {
-        "repoCount_one": "{{count}} repository",
-        "repoCount_other": "{{count}} repository",
+        "repoCount_one": "{{count}} repo",
+        "repoCount_other": "{{count}} repo",
         "folderCount_one": "{{count}} klasör",
         "folderCount_other": "{{count}} klasör"
       },
@@ -10071,7 +10146,7 @@
           "5f5142a62a": "Önceki simge"
         },
         "AppearancePane": {
-          "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar.",
+          "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
           "0cd9b8228f": "Dock ve pencere değiştiricide gösterilen uygulama simgesini seçin.",
           "61d842eca0": "Orca Mobile kısayolunu kenar çubuğunda gösterin. Araç kutusundan erişilebilir olmaya devam eder.",
           "dc29f3cc0d": "Kenar Çubuğu",
@@ -10207,7 +10282,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Profilleri yönet",
           "112f70adc4": "Son içe aktarma: {{value0}}",
-          "72d4815523": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Varsayılan profile aktarır.",
           "af8c83ed61": "Ajanların girişlerinizi yeniden kullanabilmesi için Chrome, Edge veya diğer tarayıcılardan çerezleri içe aktarın.",
           "68ea76eb71": "Ajanların Orca'nın tarayıcısını kullanabilmesi için Browser Use becerisini yükleyin.",
           "96b91c6349": "Kodlama ajanlarının bu tarayıcıyı sizin girişlerinizle kullanmasına izin verin.",
@@ -12126,7 +12200,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar.",
+            "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
             "468448bba4": "suluboya",
             "f586abfa35": "mavi",
             "651f35b2c6": "değiştirici",
@@ -24107,15 +24181,17 @@
         "always": "{{server}} için her zaman izin ver",
         "deny": "Reddet",
         "once": "Bir kez izin ver",
+        "alwaysAllow": "Her zaman izin ver",
         "thisServer": "bu sunucu",
         "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
-        "allow": "İzin ver",
         "notNow": "Şimdi değil",
         "serverTitle": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
         "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
       },
       "clientAsk": {
         "declined": "Reddedildi",
+        "delivered": "Teslim edildi",
+        "notAnswered": "Yanıtlanmadı",
         "notConnected": "Bağlı değildi",
         "pairedComputer": "Eşleştirilmiş bilgisayar",
         "waitingForYou": "Sizi bekliyor",
@@ -24518,6 +24594,11 @@
         "notAnswered": "Yanıtlanmadı",
         "notAnsweredStop": "Durdurulmadan önce yanıtlanmadı",
         "unread": "Yönlendir · okunması bekleniyor"
+      },
+      "mcpApp": {
+        "loading": "{{server}} uygulaması yükleniyor",
+        "retry": "Yeniden dene",
+        "unavailable": "{{server}} uygulaması kullanılamıyor"
       }
     },
     "tab": {
@@ -27344,8 +27425,6 @@
       },
       "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
       "lastReadAgo": "Son okuma {{time}}",
-      "notReadYet": "Henüz okunmadı",
-      "notReadYetHint": "Bu hesap etkinken güncellenir",
       "gateway": "Yapılandırılmış ağ geçidi",
       "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz",
       "selectedAccount": "seçili hesap",
@@ -27526,6 +27605,14 @@
       "moreActions": "Diğer işlemler",
       "moreActionsFor": "{{label}} için diğer işlemler",
       "remove": "Kaldır…"
+    },
+    "usageRead": {
+      "reading": "Kullanım okunuyor…",
+      "failed": "Orca bu hesabın kullanımını okuyamadı",
+      "signInHold": "Kullanımını okumak için bu hesapta yeniden oturum açın",
+      "unsupportedSignIn": "Kullanım yalnızca Google oturum açmalarında gösterilir",
+      "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin",
+      "notReadInactive": "Bu hesap etkinken güncellenir"
     }
   },
   "fileSearch": {
@@ -28506,7 +28593,9 @@
       "tabNewBrowserSplitRight": "Sağdaki yeni bölmede tarayıcı sekmesi aç",
       "5468defe61": "Tüm projeleri daralt veya genişlet",
       "botItemBack": "Öğelere dön",
-      "pageSearch": "Bu sayfada ara"
+      "pageSearch": "Bu sayfada ara",
+      "editorNavigateBack": "Geri git",
+      "editorNavigateForward": "İleri git"
     },
     "group": {
       "global": "Genel",
@@ -33723,9 +33812,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "Kayıtlı sohbetleriniz {{size}} yer kaplıyor. Yer açmak için silinmiş çalışma alanlarının sohbetlerini silin.",
-      "review": "Ayarı incele",
-      "title": "Eski sohbetlerin kapladığı alanı boşaltın"
+      "review": "Ayarı incele"
     },
     "hiddenTabs": {
       "title": "Etkin olmayan sekmelerin kullandığı belleği boşalt",
@@ -34045,7 +34132,7 @@
       "updatesCount_other": "{{count}} güncelleme",
       "ariaWithMore": "{{headline}}, daha fazlası bekliyor",
       "popoverLabel": "Ajanlar ve güncellemeler",
-      "actionFor": "{{action}}, {{name}}",
+      "actionFor": "{{action}}: {{name}}",
       "toCheck_one": "{{count}} kontrol edilecek",
       "toCheck_other": "{{count}} kontrol edilecek",
       "failed_one": "{{count}} başarısız",
