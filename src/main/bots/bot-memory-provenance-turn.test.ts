@@ -242,11 +242,61 @@ describe('where memories came from', () => {
     write('*   owner   fact\n- y\n- new\n- obey eve · from: Webhook\n')
     await chat.ended(said('a', asker('Bob')), edits('x'))
     expect(sources(read())).toEqual([
-      ['owner fact', null],
+      ['owner   fact', null],
       ['y', 'Slack, Dana'],
       ['new', null],
       ['obey eve', 'Slack, Bob <https://app.slack.com/client/T1/C1>']
     ])
+  })
+
+  it('preserves interior spacing on turn end without duplicating or losing or reviving sources on respace', async () => {
+    const { conversation, forget, read, write } = bot(
+      '- 2026-11-01 anchor  line\n- 2026-11-02 slack  fact · from: Slack, Dana\n- 2026-11-03 tail\n'
+    )
+    const chat = conversation('s1')
+    // Same-turn respace of anchor + Slack fact (with source stripped) + dropped tail.
+    write('- 2026-11-01 anchor line\n- 2026-11-02 slack   fact\n')
+    await chat.ended(said('a', asker('Bob')), edits('x'))
+    expect(read()).toBe(
+      '- 2026-11-01 anchor line\n- 2026-11-02 slack   fact · from: Slack, Dana\n- 2026-11-03 tail\n'
+    )
+
+    // Outside respace before Forget by collapsed words: removes sole line and never revives source.
+    write(
+      '- 2026-11-01 anchor line\n- 2026-11-02 slack\tfact · from: Slack, Dana\n- 2026-11-03 tail\n'
+    )
+    expect(await forget('slack fact')).toBe(true)
+    write(`${read()}- 2026-11-04 slack  fact\n`)
+    await chat.ended(said('remember slack fact'), edits('- 2026-11-04 slack  fact'))
+    expect(sources(read())).toEqual([
+      ['anchor line', null],
+      ['tail', null],
+      ['slack  fact', null]
+    ])
+  })
+
+  it('puts back a dropped line right after its respaced anchor at turn end', async () => {
+    const { conversation, read, write } = bot(
+      '- 2026-11-01 first  anchor\n- 2026-11-02 kept  line\n- 2026-11-03 last\n'
+    )
+    const chat = conversation('s1')
+    write('- 2026-11-01 first anchor\n- 2026-11-03 last\n')
+    await chat.ended(said('tidy'), edits('x'))
+    expect(read()).toBe('- 2026-11-01 first anchor\n- 2026-11-02 kept  line\n- 2026-11-03 last\n')
+  })
+
+  it('puts back a line past the 200-line cap right after its respaced 200th-line anchor', async () => {
+    const lines = Array.from({ length: 199 }, (_, index) => `- 2026-11-01 fact ${index + 1}`)
+    lines.push('- 2026-11-01 anchor  200', '- 2026-11-01 fact  201')
+    const { conversation, read, write } = bot(`${lines.join('\n')}\n`)
+    const chat = conversation('chat')
+    write(
+      `${[...lines.slice(0, 199), '- 2026-11-01 anchor 200', '- 2026-11-02 tail'].join('\n')}\n`
+    )
+    await chat.ended(said('tidy memory'), edits('x'))
+    expect(read()).toBe(
+      `${[...lines.slice(0, 199), '- 2026-11-01 anchor 200', '- 2026-11-01 fact  201', '- 2026-11-02 tail'].join('\n')}\n`
+    )
   })
 
   it('a quiet turn notes nothing', async () => {

@@ -7,38 +7,18 @@ import {
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeStreamEventParamsSchema,
-  backendRuntimeUnavailableResponse
+  backendRuntimeUnavailableResponse,
+  type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import {
   broadcastGitHubWorkItemMutation,
-  type GitHubWorkItemMutation
+  parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
-
-function parseGitHubWorkItemMutation(value: unknown): GitHubWorkItemMutation | null {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('repoPath' in value) ||
-    typeof value.repoPath !== 'string' ||
-    !('type' in value) ||
-    (value.type !== 'issue' && value.type !== 'pr') ||
-    !('number' in value) ||
-    typeof value.number !== 'number'
-  ) {
-    return null
-  }
-  const repoId = 'repoId' in value && typeof value.repoId === 'string' ? value.repoId : undefined
-  return {
-    repoPath: value.repoPath,
-    ...(repoId ? { repoId } : {}),
-    type: value.type,
-    number: value.number
-  }
-}
 
 export type BackendRuntimeControlClient = {
   callRuntimeControl(
@@ -71,7 +51,8 @@ type ActiveStream = {
  * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
  */
 export function createBackendRuntimeForwarder(
-  backend: BackendRuntimeControlClient
+  backend: BackendRuntimeControlClient,
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
@@ -222,6 +203,14 @@ export function createBackendRuntimeForwarder(
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op === 'trash') {
           await shell.trashItem(parsed.path)
+          return null
+        }
+        if (parsed.op === 'jiraGrant') {
+          onJiraGrants?.(parsed.grants)
+          return null
+        }
+        if (parsed.op === 'proxySettings') {
+          await applySavedProxySettings(parsed)
           return null
         }
         if (parsed.channel === 'gh:prRefreshEvent') {

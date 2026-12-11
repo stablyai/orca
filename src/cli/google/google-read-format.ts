@@ -13,6 +13,7 @@ import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fenc
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
 const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string> = {
   contacts: 'contacts',
@@ -107,7 +108,7 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-export const accountFlag = (account: string) => ` --account ${account}`
+export const accountFlag = (account: string) => ` --account ${quoteCliCommandArgument(account)}`
 
 export function formatGmailSearch(view: GmailSearchView, query: string): string {
   if (view.threads.length === 0) {
@@ -131,7 +132,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
     ),
     ...(view.nextPageToken
       ? [
-          `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: orca gmail search ${quoteCliCommandArgument(query)} --page ${quoteCliCommandArgument(view.nextPageToken)}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
@@ -165,7 +166,9 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
-      ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: orca gmail read ${quoteCliCommandArgument(ref)} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -190,7 +193,7 @@ export function formatCalendarList(view: CalendarListView): string {
     '`orca calendar get <ref>` shows one in full.',
     ...(view.nextPageToken
       ? [
-          `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: orca calendar list --calendar ${quoteCliCommandArgument(view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} --page ${quoteCliCommandArgument(view.nextPageToken)}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
