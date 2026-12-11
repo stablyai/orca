@@ -71,13 +71,13 @@ function boxAttrs(
       props.push === true && 'ml-auto',
       props.push === true &&
         props.keep === true &&
-        'group-data-[drop-host-badge]/card-body:has-[>[data-worktree-card-host-badge]:only-child]:hidden',
+        '@max-[260px]/card-body:has-[>[data-worktree-card-host-badge][data-drop-at-narrow]:only-child]:hidden',
       props.inset === 'end' && 'pr-1.5',
       props.inset === 'start' && 'pl-1',
       props.inset === 'hair' && 'pr-px',
       pick(OVERFLOW, props.overflow),
       props.hoverGroup === true && 'group/worktree-card',
-      props.marker === 'hover-trigger' && 'group/card-body'
+      props.marker === 'hover-trigger' && '@container/card-body'
     ),
     ...(marker ? { [marker]: '' } : {})
   }

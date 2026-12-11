@@ -203,6 +203,40 @@ describe('default workspace card', () => {
     expect(drawn.some(({ node }) => node.el === 'ProjectNameBadge')).toBe(true)
     expect(drawn.find(({ node }) => node.el === 'HostBadge')?.node.props.dropAtNarrow).toBe(true)
     expect(drawn.some(({ node }) => node.el === 'SshControl')).toBe(true)
+
+    const runtimeDrawn = flatten(
+      compiled.render(
+        {
+          ws: {
+            kind: 'git',
+            title: 'fix-login',
+            name: 'fix-login',
+            branch: 'ama/fix-login',
+            identity: 'ama/fix-login'
+          },
+          repo: { id: 'r1', name: 'billing-service', ssh: false },
+          links: { count: 0 },
+          ports: { count: 0 },
+          agents: { count: 1 },
+          host: { kind: 'runtime', contextLabel: 'linux-box' },
+          options: {
+            style: 'v2',
+            show: { ...allShown, inlineAgents: true, host: true },
+            detailsRow: true,
+            projectName: true,
+            agentRows: 'compact'
+          },
+          place: { showProjectNameBadge: true }
+        },
+        null
+      ).content
+    )
+    expect(runtimeDrawn.find(({ node }) => node.el === 'HostBadge')?.node.props.dropAtNarrow).toBe(
+      true
+    )
+    expect(
+      runtimeDrawn.find(({ node }) => node.el === 'RuntimeHostMark')?.node.props.narrowOnly
+    ).toBe(true)
   })
 
   it('hides only the card RepoChip when projectBadge is off in Minimal/PR focused', () => {
