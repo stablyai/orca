@@ -38,6 +38,12 @@ export function getLineageGroupKey(worktreeId: string): string {
   return `${LINEAGE_GROUP_PREFIX}${worktreeId}`
 }
 
+export const BOT_GROUP_THREADS_KEY_PREFIX = 'bot-group-threads:'
+
+export function getBotGroupThreadsKey(groupId: string): string {
+  return `${BOT_GROUP_THREADS_KEY_PREFIX}${groupId}`
+}
+
 export function getWorktreeLineageGroupKey(worktree: Pick<Worktree, 'id' | 'hostId'>): string {
   return getLineageGroupKey(worktree.hostId ? getWorktreeHostIdentity(worktree) : worktree.id)
 }

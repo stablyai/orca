@@ -31494,6 +31494,9 @@
       "newThread": "Новое обсуждение в {{name}}",
       "newThreadHint": "начинается с нуля",
       "newThreadTab": "Новое обсуждение",
+      "mainRow": "Основное",
+      "showThreads": "Показать обсуждения в {{name}}",
+      "hideThreads": "Скрыть обсуждения в {{name}}",
       "items": {
         "orNames": "{{names}} или {{last}}",
         "emptyBotsNeedsYou": "От {{names}} нет ничего, что ждёт вас",

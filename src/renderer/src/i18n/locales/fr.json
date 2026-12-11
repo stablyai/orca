@@ -31137,6 +31137,9 @@
       "newThread": "Nouveau fil dans {{name}}",
       "newThreadHint": "repart de zéro",
       "newThreadTab": "Nouveau fil",
+      "mainRow": "Principal",
+      "showThreads": "Afficher les fils dans {{name}}",
+      "hideThreads": "Masquer les fils dans {{name}}",
       "items": {
         "orNames": "{{names}} ou {{last}}",
         "emptyBotsNeedsYou": "Rien de {{names}} à traiter",

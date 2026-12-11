@@ -30704,6 +30704,9 @@
       "newThread": "{{name}} の新規スレッド",
       "newThreadHint": "新しく始まります",
       "newThreadTab": "新規スレッド",
+      "mainRow": "メイン",
+      "showThreads": "{{name}} のスレッドを表示",
+      "hideThreads": "{{name}} のスレッドを非表示",
       "items": {
         "orNames": "{{names}}、または {{last}}",
         "emptyBotsNeedsYou": "{{names}} からの項目で、対応が必要なものはありません",

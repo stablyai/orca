@@ -29991,6 +29991,9 @@
       "newThread": "{{name}} içinde yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
       "newThreadTab": "Yeni ileti dizisi",
+      "mainRow": "Ana",
+      "showThreads": "{{name}} içindeki ileti dizilerini göster",
+      "hideThreads": "{{name}} içindeki ileti dizilerini gizle",
       "items": {
         "orNames": "{{names}} veya {{last}}",
         "emptyBotsNeedsYou": "{{names}}: Sizi bekleyen öğe yok",

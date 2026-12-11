@@ -4,23 +4,35 @@ import {
   changedCollapsedGroupKeys,
   recordCollapsedGroupChanges
 } from '@/store/slices/ui/collapsed-group-toggle'
-import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  getBotGroupThreadsKey,
+  getLineageGroupKey
+} from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { hasBotSidebarChildPresence, useBotSidebarChildren } from './bot-sidebar-child-presence'
 
 export type BotCollapseAll = {
-  /** Every listed bot that can fold is folded, so the toggle unfolds them all. */
+  /** Every listed bot or group that can fold is folded, so the toggle unfolds them all. */
   allCollapsed: boolean
   toggle: () => void
 }
 
-type BotEntry = { kind: 'bot'; id: string; home: { id: string } } | { kind: 'group' }
+type BotEntry =
+  | { kind: 'bot'; id: string; home: { id: string } }
+  | { kind: 'group'; group: { id: string; threads?: readonly unknown[] } }
+
+function groupHasThreads(entry: Extract<BotEntry, { kind: 'group' }>): boolean {
+  return (entry.group.threads?.length ?? 0) > 0
+}
 
 function botFoldKeys(entries: readonly BotEntry[]): Set<string> {
   return new Set(
-    entries.flatMap((entry) =>
-      entry.kind === 'bot' ? [getLineageGroupKey(folderWorkspaceKey(entry.home.id))] : []
-    )
+    entries.flatMap((entry) => {
+      if (entry.kind === 'bot') {
+        return [getLineageGroupKey(folderWorkspaceKey(entry.home.id))]
+      }
+      return groupHasThreads(entry) ? [getBotGroupThreadsKey(entry.group.id)] : []
+    })
   )
 }
 
@@ -71,8 +83,9 @@ function createFoldState(
 }
 
 /**
- * Folds every listed bot with chats or workspaces, as each bot's own chevron does; unfolds every
- * bot folded, listed or hidden. Null when no listed bot can fold and no saved bot is folded.
+ * Folds every listed bot with chats or workspaces and every listed group with threads, as each
+ * row's own chevron does; unfolds every saved foldable entry, listed or hidden. Null when nothing
+ * listed can fold and no saved foldable entry is folded.
  */
 export function useBotCollapseAll(
   entries: readonly BotEntry[],
@@ -80,15 +93,18 @@ export function useBotCollapseAll(
 ): BotCollapseAll | null {
   const hasChildren = useBotSidebarChildren()
   const saved = useMemo(() => botFoldKeys(savedEntries), [savedEntries])
-  // Groups have nothing under their row to fold; offscreen bots haven't reported children yet.
+  // Groups without threads have nothing to fold; offscreen bots haven't reported children yet.
   const foldable = useMemo(
     () =>
       new Set(
-        entries.flatMap((entry) =>
-          entry.kind === 'bot' && (hasChildren(entry.id) || !hasBotSidebarChildPresence(entry.id))
-            ? [getLineageGroupKey(folderWorkspaceKey(entry.home.id))]
-            : []
-        )
+        entries.flatMap((entry) => {
+          if (entry.kind === 'bot') {
+            return hasChildren(entry.id) || !hasBotSidebarChildPresence(entry.id)
+              ? [getLineageGroupKey(folderWorkspaceKey(entry.home.id))]
+              : []
+          }
+          return groupHasThreads(entry) ? [getBotGroupThreadsKey(entry.group.id)] : []
+        })
       ),
     [entries, hasChildren]
   )

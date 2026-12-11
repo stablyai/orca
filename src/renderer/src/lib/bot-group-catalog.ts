@@ -13,10 +13,14 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layo
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
+import { watchChatOpenIntent } from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
+import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import type { AppState } from '../store/types'
-import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
+import {
+  selectActiveTabForWorktree,
+  selectFrontTab
+} from '../store/slices/tabs/active-tab-selection'
 
 /** The tab of one room in the group: the original room's, or a thread's. */
 function roomTab(state: AppState, group: Pick<BotGroup, 'folderWorkspaceId'>, roomId: string) {
@@ -35,11 +39,62 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Opens the group's home and focuses its room tab there, adding the tab the first time. */
+function activateBotGroupHome(group: BotGroup): void {
+  // Group homes are not sidebar rows, so there is nothing to reveal.
+  const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
+    executionHostId: group.hostId,
+    revealInSidebar: false,
+    // A group home's surface is its room tab, never a seeded terminal.
+    providesInitialSurface: true
+  })
+  if ('refused' in outcome) {
+    throw new BotGroupRoomUnavailableError(
+      translate(
+        'bots.groups.homeUnavailable',
+        'The home workspace for “{{name}}” on {{host}} is unavailable.',
+        {
+          name: group.name,
+          host: selectExecutionHostDisplayLabel(useAppStore.getState(), group.hostId)
+        }
+      ),
+      outcome.refused.failureNotified
+    )
+  }
+}
+
+/** Opens the group's home on its active tab, falling back to its original room when it has none. */
 export async function openBotGroup(group: BotGroup): Promise<void> {
   cancelPendingBotThreadOpen()
-  cancelPendingChatOpen()
-  await openBotGroupRoom(group, group.id, group.name)
+  const intent = watchChatOpenIntent()
+  try {
+    const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+    if (!useAppStore.getState().getKnownWorktreeById(workspace, group.hostId)) {
+      try {
+        await useAppStore.getState().fetchFolderWorkspaces({
+          runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group))
+        })
+      } catch (error) {
+        if (!intent.moved()) {
+          throw error
+        }
+        return
+      }
+      if (intent.moved()) {
+        return
+      }
+    }
+    intent.navigate(() => activateBotGroupHome(group))
+    const activeTab = selectActiveTabForWorktree(useAppStore.getState(), workspace)
+    if (activeTab) {
+      if (activeTab.contentType === 'room') {
+        requestNativeChatComposerFocus(activeTab.id)
+      }
+      return
+    }
+    await openBotGroupRoom(group, group.id, group.name, () => !intent.moved())
+  } finally {
+    intent.stop()
+  }
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -71,72 +126,69 @@ export async function openBotGroupRoom(
   current?: () => boolean,
   signal?: AbortSignal
 ): Promise<boolean> {
+  const ownsIntent = current === undefined && signal === undefined
+  if (ownsIntent) {
+    cancelPendingBotThreadOpen()
+  }
+  const intent = ownsIntent ? watchChatOpenIntent() : undefined
+  const isCurrent = (): boolean => current?.() !== false && !signal?.aborted && !intent?.moved()
+  const navigate = <T>(action: () => T): T => (intent ? intent.navigate(action) : action())
   try {
-    await waitForPromiseWithSignal(
-      useAppStore.getState().fetchFolderWorkspaces({
-        runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group))
-      }),
-      signal
-    )
-  } catch (error) {
-    if (current?.() !== false && !signal?.aborted) {
-      throw error
+    try {
+      await waitForPromiseWithSignal(
+        useAppStore.getState().fetchFolderWorkspaces({
+          runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group))
+        }),
+        signal
+      )
+    } catch (error) {
+      if (isCurrent()) {
+        throw error
+      }
+      return false
     }
-  }
-  if (current?.() === false || signal?.aborted) {
-    return false
-  }
-  // Group homes are not sidebar rows, so there is nothing to reveal.
-  const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
-    executionHostId: group.hostId,
-    revealInSidebar: false
-  })
-  if ('refused' in outcome) {
-    throw new BotGroupRoomUnavailableError(
-      translate(
-        'bots.groups.homeUnavailable',
-        'The home workspace for “{{name}}” on {{host}} is unavailable.',
-        {
-          name: group.name,
-          host: selectExecutionHostDisplayLabel(useAppStore.getState(), group.hostId)
-        }
-      ),
-      outcome.refused.failureNotified
-    )
-  }
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
-  const state = useAppStore.getState()
-  const existing = roomTab(state, group, roomId)
-  if (existing) {
-    showRoomTab(workspace, existing.id)
-    return true
-  }
-  const drawHere = (tabId?: string): string =>
-    state.createUnifiedTab(workspace, 'room', {
-      ...(tabId ? { id: tabId } : {}),
-      entityId: roomId,
-      executionHostId: group.hostId,
-      label
-    }).id
-  const groupId = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? (state.activeGroupIdByWorktree[workspace] ?? state.ensureWorktreeRootGroup(workspace))
-    : undefined
-  if (groupId) {
-    const tabId = createBrowserUuid()
-    const sent = openContentTabThroughLayoutOwner(state, {
-      worktreeId: workspace,
-      entityId: roomId,
-      command: { type: 'openRoomTab', tabId, botGroupId: roomId, groupId },
-      facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId),
-      drawHere: () => drawHere(tabId)
-    })
-    if (sent) {
+    if (!isCurrent()) {
+      return false
+    }
+    navigate(() => activateBotGroupHome(group))
+    const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+    const state = useAppStore.getState()
+    const existing = roomTab(state, group, roomId)
+    if (existing) {
+      navigate(() => showRoomTab(workspace, existing.id))
       return true
     }
+    const drawHere = (tabId?: string): string =>
+      state.createUnifiedTab(workspace, 'room', {
+        ...(tabId ? { id: tabId } : {}),
+        entityId: roomId,
+        executionHostId: group.hostId,
+        label
+      }).id
+    const groupId = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? (state.activeGroupIdByWorktree[workspace] ?? state.ensureWorktreeRootGroup(workspace))
+      : undefined
+    if (groupId) {
+      const tabId = createBrowserUuid()
+      const sent = navigate(() =>
+        openContentTabThroughLayoutOwner(state, {
+          worktreeId: workspace,
+          entityId: roomId,
+          command: { type: 'openRoomTab', tabId, botGroupId: roomId, groupId },
+          facts: { label },
+          shown: (shownId) => showRoomTab(workspace, shownId),
+          drawHere: () => drawHere(tabId)
+        })
+      )
+      if (sent) {
+        return true
+      }
+    }
+    navigate(() => showRoomTab(workspace, drawHere()))
+    return true
+  } finally {
+    intent?.stop()
   }
-  showRoomTab(workspace, drawHere())
-  return true
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */

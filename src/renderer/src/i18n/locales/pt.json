@@ -30956,6 +30956,9 @@
       "newThread": "Nova thread em {{name}}",
       "newThreadHint": "começa do zero",
       "newThreadTab": "Nova thread",
+      "mainRow": "Principal",
+      "showThreads": "Mostrar threads em {{name}}",
+      "hideThreads": "Ocultar threads em {{name}}",
       "items": {
         "orNames": "{{names}} ou {{last}}",
         "emptyBotsNeedsYou": "Nada de {{names}} precisa de você",

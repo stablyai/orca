@@ -31077,6 +31077,9 @@
       "newThread": "New thread in {{name}}",
       "newThreadHint": "starts fresh",
       "newThreadTab": "New thread",
+      "mainRow": "Main",
+      "showThreads": "Show threads in {{name}}",
+      "hideThreads": "Hide threads in {{name}}",
       "items": {
         "orNames": "{{names}} or {{last}}",
         "emptyBotsNeedsYou": "Nothing from {{names}} needs you",

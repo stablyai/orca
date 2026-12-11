@@ -43,11 +43,10 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
-import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { botGroupRoomUnread } from '@/lib/bot-group-room-unread'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
 import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
 import { toast } from 'sonner'
-import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
@@ -162,15 +161,7 @@ function TabBarItemRow({
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStore(
-    (s) =>
-      item.type === 'room' &&
-      botGroupRoomSessions(item.data.entityId).some((session) =>
-        terminalTabHasUnreadActivity({
-          terminalTabId: session.id,
-          unreadTerminalTabs: s.unreadTerminalTabs,
-          unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
-        })
-      )
+    (s) => item.type === 'room' && botGroupRoomUnread(item.data.entityId, s)
   )
   const terminalDisambiguation =
     displayTitleOverride !== undefined && displayTitleBase !== undefined

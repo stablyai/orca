@@ -30465,6 +30465,9 @@
       "newThread": "在 {{name}} 中建立討論串",
       "newThreadHint": "重新開始",
       "newThreadTab": "建立討論串",
+      "mainRow": "主對話",
+      "showThreads": "顯示 {{name}} 中的討論串",
+      "hideThreads": "隱藏 {{name}} 中的討論串",
       "items": {
         "orNames": "{{names}} 或 {{last}}",
         "emptyBotsNeedsYou": "{{names}} 暫無需要你的事項",

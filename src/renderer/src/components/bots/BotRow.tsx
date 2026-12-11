@@ -159,7 +159,9 @@ export function BotRow({
           fold ? (
             <BotRowFoldToggle
               botName={bot.name}
-              fold={fold}
+              folded={fold.folded}
+              counts={fold.counts}
+              onToggle={fold.onToggle}
               working={!offline && status === 'working'}
             />
           ) : null
@@ -254,25 +256,42 @@ function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
   )
 }
 
-function BotRowFoldToggle({
+// Negative margins cancel the row's padding so the strip spans its full height and right edge;
+// narrow rows slim down where a pointer can hover while keeping a 24px target.
+const BOT_ROW_FOLD_STRIP_CLASS =
+  '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch px-1.5 can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1'
+
+export type BotRowFoldToggleProps = {
+  folded: boolean
+  onToggle: () => void
+  /** Explicit accessible label; falls back to Fold/Unfold {{botName}} when omitted. */
+  label?: string
+  /** Used for the default Fold/Unfold label when `label` is not provided. */
+  botName?: string
+  /** Optional folded live counts (bot workspace fold summary). */
+  counts?: BotWorkspaceLiveCounts | null
+  /** The row itself is working: the row's working mark sits here, on the strip. */
+  working?: boolean
+}
+
+export function BotRowFoldToggle({
+  folded,
+  onToggle,
+  label,
   botName,
-  fold,
-  working
-}: {
-  botName: string
-  fold: BotRowFold
-  /** The bot itself is working: the row's working mark sits here, on the strip. */
-  working: boolean
-}): React.JSX.Element {
+  counts = null,
+  working = false
+}: BotRowFoldToggleProps): React.JSX.Element {
   const t = useTranslate()
   const statusId = useId()
-  const { folded, counts } = fold
-  const live = folded ? botFoldLiveStatus(counts) : null
+  const live = folded && counts ? botFoldLiveStatus(counts) : null
   // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest.
   const mark = live === 'permission' ? live : working ? 'working' : live
-  const label = folded
-    ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
-    : t('bots.chats.fold', 'Fold {{name}}', { name: botName })
+  const ariaLabel =
+    label ??
+    (folded
+      ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName ?? '' })
+      : t('bots.chats.fold', 'Fold {{name}}', { name: botName ?? '' }))
   return (
     // The row's whole right edge, top to bottom, so it is easy to hit; a folded summary widens it
     // leftward.
@@ -280,21 +299,16 @@ function BotRowFoldToggle({
       type="button"
       className={cn(
         FOLD_TOGGLE_CLASS,
-        // Negative margins cancel the row's padding so the strip spans its full height and right
-        // edge; the row's rounded overflow clips its corners.
-        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
-        'focus-visible:ring-2 focus-visible:ring-inset',
-        // A narrow row keeps more width for the name and time where a pointer can hover: a compact
-        // strip, still a 24px target, whose size never changes, so hover and focus never move the
-        // row's text. Touch keeps the full strip.
-        'can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1'
+        BOT_ROW_FOLD_STRIP_CLASS,
+        'rounded-none text-xs tabular-nums',
+        'focus-visible:ring-2 focus-visible:ring-inset'
       )}
-      aria-label={label}
+      aria-label={ariaLabel}
       aria-describedby={mark === 'working' ? statusId : undefined}
       aria-expanded={!folded}
       onClick={(event) => {
         event.stopPropagation()
-        fold.onToggle()
+        onToggle()
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
@@ -321,5 +335,38 @@ function BotRowFoldToggle({
         />
       </span>
     </button>
+  )
+}
+
+/** Matching width spacer for rows without a fold toggle so the time column aligns with foldable rows. */
+export function BotRowFoldSpacer({ working = false }: { working?: boolean }): React.JSX.Element {
+  if (!working) {
+    return (
+      <span
+        aria-hidden="true"
+        data-bot-row-fold-spacer=""
+        className={cn(
+          'pointer-events-none flex shrink-0 items-center justify-center',
+          BOT_ROW_FOLD_STRIP_CLASS
+        )}
+      />
+    )
+  }
+  const label = getWorktreeStatusLabel('working')
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      data-bot-row-fold-spacer=""
+      className={cn(
+        'pointer-events-none flex shrink-0 items-center justify-center',
+        BOT_ROW_FOLD_STRIP_CLASS
+      )}
+    >
+      <span className="flex items-center">
+        <StatusIndicator status="working" showTooltip={false} aria-hidden />
+      </span>
+      <span className="size-4" aria-hidden />
+    </span>
   )
 }

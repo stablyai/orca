@@ -30986,6 +30986,9 @@
       "newThread": "{{name}}의 새 스레드",
       "newThreadHint": "새로 시작",
       "newThreadTab": "새 스레드",
+      "mainRow": "메인",
+      "showThreads": "{{name}}의 스레드 표시",
+      "hideThreads": "{{name}}의 스레드 숨기기",
       "items": {
         "orNames": "{{names}} 또는 {{last}}",
         "emptyBotsNeedsYou": "{{names}}에서 확인이 필요한 항목 없음",

@@ -31578,6 +31578,9 @@
       "newThread": "Nuevo hilo en {{name}}",
       "newThreadHint": "empieza de cero",
       "newThreadTab": "Nuevo hilo",
+      "mainRow": "Principal",
+      "showThreads": "Mostrar hilos en {{name}}",
+      "hideThreads": "Ocultar hilos en {{name}}",
       "items": {
         "orNames": "{{names}} o {{last}}",
         "emptyBotsNeedsYou": "Nada de {{names}} requiere tu atención",

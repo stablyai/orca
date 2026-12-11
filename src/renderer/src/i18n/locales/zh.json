@@ -30346,6 +30346,9 @@
       "newThread": "在 {{name}} 中新建话题",
       "newThreadHint": "全新开始",
       "newThreadTab": "新话题",
+      "mainRow": "主对话",
+      "showThreads": "显示 {{name}} 中的话题",
+      "hideThreads": "隐藏 {{name}} 中的话题",
       "items": {
         "orNames": "{{names}} 或 {{last}}",
         "emptyBotsNeedsYou": "{{names}} 暂无事项需要你",
