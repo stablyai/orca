@@ -26,6 +26,26 @@ import {
 } from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
+const WINDOWS_CJK_CODE_FALLBACK = '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
+
+function appendWindowsCjkFallbackBeforeMonospace(stack: string): string {
+  const lower = stack.toLowerCase()
+  if (
+    lower.includes('microsoft yahei') ||
+    lower.includes('meiryo') ||
+    lower.includes('malgun gothic')
+  ) {
+    return stack
+  }
+  if (/(?:^|,\s*)monospace\s*$/i.test(stack)) {
+    return stack.replace(
+      /(,\s*)?monospace\s*$/i,
+      (_, sep: string | undefined) => `${sep ?? ''}${WINDOWS_CJK_CODE_FALLBACK}, monospace`
+    )
+  }
+  return `${stack}, ${WINDOWS_CJK_CODE_FALLBACK}, monospace`
+}
+
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
 // One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
@@ -213,7 +233,9 @@ export function nativeChatAppearanceStyle(
       ? lineHeightPx
       : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
-  const codeFont = matching ? font : resolveEditorFontStack(settings)
+  const baseCodeFont = matching ? font : resolveEditorFontStack(settings)
+  // Keep Windows CJK glyphs in chat code/command output off SimSun (Song serif) without changing xterm's canvas stack (#58476).
+  const codeFont = appendWindowsCjkFallbackBeforeMonospace(baseCodeFont)
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
