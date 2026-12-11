@@ -18,6 +18,7 @@ import { routeAntigravityConversationHook } from './antigravity-presence-lock'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
   ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+  activeAntigravityFeedbackToolName,
   isAntigravityConversationUuid,
   isAntigravityStopCanceled,
   isAntigravityStopFailed,
@@ -25,44 +26,10 @@ import {
   isAntigravitySubagentTool,
   isAntigravitySwarmWaitTool,
   recoverAntigravityChildSubagentParent,
-  resolveAntigravityKnownRootId
+  resolveAntigravityKnownRootId,
+  trackAntigravityBackgroundCommand,
+  trackAntigravityFeedbackTool
 } from './antigravity-event-rules'
-
-export function isAntigravityFeedbackTool(toolName: string | undefined): boolean {
-  return toolName === 'ask_question' || toolName === 'ask_permission'
-}
-
-/** agy sends a backgrounded run_command's PostToolUse only when the command ends; daemons are never expected to. */
-function trackAntigravityBackgroundCommand(
-  state: HookListenerState,
-  paneKey: string,
-  eventName: unknown,
-  conversationId: string | undefined,
-  hookPayload: Record<string, unknown>
-): void {
-  const { toolName, toolInputSource } = readAntigravityToolCall(hookPayload)
-  const stepIdx = hookPayload.stepIdx
-  if (
-    toolName !== 'run_command' ||
-    !conversationId ||
-    typeof stepIdx !== 'number' ||
-    (eventName !== 'PreToolUse' && eventName !== 'PostToolUse')
-  ) {
-    return
-  }
-  const key = `${conversationId}:${stepIdx}`
-  if (eventName === 'PostToolUse') {
-    state.antigravityChildWorkByPaneKey.get(paneKey)?.commands?.delete(key)
-    return
-  }
-  const args =
-    typeof toolInputSource === 'object' && toolInputSource !== null ? toolInputSource : {}
-  if ('IsDaemon' in args && args.IsDaemon === true) {
-    return
-  }
-  const work = antigravityChildWork(state, paneKey)
-  work.commands = (work.commands ?? new Set()).add(key)
-}
 
 function antigravityChildWork(state: HookListenerState, paneKey: string): AntigravityChildWork {
   let work = state.antigravityChildWorkByPaneKey.get(paneKey)
@@ -167,6 +134,15 @@ export function normalizeAntigravityEvent(
     delete existingWork.openSubagents
     delete existingWork.swarmWaitParked
     delete existingWork.swarmWaitParkedChildren
+    delete existingWork.openFeedbackTools
+  } else if (
+    existingWork?.openFeedbackTools &&
+    conversationId &&
+    lastStatus?.payload.agentType === 'antigravity' &&
+    lastStatus.providerSession?.id &&
+    conversationId !== lastStatus.providerSession.id
+  ) {
+    delete existingWork.openFeedbackTools
   }
   // Recover helper ownership across restarts when the restored row was held open by subagents.
   if (
@@ -206,7 +182,7 @@ export function normalizeAntigravityEvent(
     return null
   }
 
-  const toolName = readAntigravityToolCall(hookPayload).toolName
+  const { toolName, callId: toolCallId, toolInputSource } = readAntigravityToolCall(hookPayload)
   if (
     conversationId &&
     (eventName === 'PreToolUse' || eventName === 'PostToolUse') &&
@@ -229,11 +205,30 @@ export function normalizeAntigravityEvent(
       }
     }
   }
-  trackAntigravityBackgroundCommand(state, paneKey, eventName, conversationId, hookPayload)
+  trackAntigravityBackgroundCommand(
+    state,
+    paneKey,
+    eventName,
+    conversationId,
+    toolName,
+    toolInputSource,
+    hookPayload
+  )
+  trackAntigravityFeedbackTool(
+    state,
+    paneKey,
+    eventName,
+    conversationId,
+    toolName,
+    toolCallId,
+    hookPayload
+  )
 
   const stopStillBusy = eventName === 'Stop' && isAntigravityStopStillBusy(hookPayload)
   const stopFailed = eventName === 'Stop' && isAntigravityStopFailed(hookPayload)
   const childWork = state.antigravityChildWorkByPaneKey.get(paneKey)
+  const activeFeedbackTool = activeAntigravityFeedbackToolName(childWork?.openFeedbackTools)
+  const hasOpenFeedback = activeFeedbackTool !== undefined
   // swarm_wait ends the coordinator's turn via TERMINAL_CUSTOM_HOOK while waiting for swarm posts;
   // it can report fullyIdle=true even though the swarm is not finished.
   const stopParkedBySwarmWait =
@@ -251,18 +246,18 @@ export function normalizeAntigravityEvent(
   const heldOpenByCommands =
     stopStillBusy && !stopFailed && !heldOpenByHelpers && (childWork?.commands?.size ?? 0) > 0
   const stateName =
-    eventName === 'PreToolUse' && isAntigravityFeedbackTool(toolName)
-      ? 'waiting'
-      : eventName === 'Stop'
-        ? stopContinuesRun
-          ? 'working'
-          : 'done'
-        : eventName === 'PreInvocation' ||
-            eventName === 'PostInvocation' ||
-            eventName === 'PreToolUse' ||
-            eventName === 'PostToolUse'
-          ? 'working'
-          : null
+    eventName === 'Stop'
+      ? stopContinuesRun
+        ? 'working'
+        : 'done'
+      : eventName === 'PreInvocation' ||
+          eventName === 'PostInvocation' ||
+          eventName === 'PreToolUse' ||
+          eventName === 'PostToolUse'
+        ? hasOpenFeedback
+          ? 'waiting'
+          : 'working'
+        : null
 
   if (!stateName) {
     return null
@@ -284,10 +279,14 @@ export function normalizeAntigravityEvent(
         : readLastUserPromptFromTranscript(transcriptPath)
       : undefined) ||
     ''
+  const preserveOpenFeedbackTool =
+    hasOpenFeedback && !(eventName === 'PreToolUse' && toolName === activeFeedbackTool)
   const snapshot = resolveToolState(
     state,
     paneKey,
-    stopContinuesRun ? {} : extractToolFields('antigravity', eventName, hookPayload),
+    stopContinuesRun || preserveOpenFeedbackTool
+      ? {}
+      : extractToolFields('antigravity', eventName, hookPayload),
     { resetOnNewTurn: resetsTurn }
   )
 
@@ -297,6 +296,7 @@ export function normalizeAntigravityEvent(
     agentType: 'antigravity',
     ...(model ? { model } : {}),
     ...snapshot,
+    ...(activeFeedbackTool ? { toolName: activeFeedbackTool } : {}),
     ...(heldOpenByCommands ? { workingMode: 'monitoring' as const } : {}),
     mainAgent:
       failed || heldOpenByHelpers || heldOpenByCommands

@@ -113,6 +113,161 @@ export function isAntigravitySwarmWaitTool(toolName: string | undefined): boolea
   return toolName === 'swarm_wait'
 }
 
+const MAX_OPEN_FEEDBACK_TOOLS = 32
+
+export function isAntigravityFeedbackTool(toolName: string | undefined): boolean {
+  return toolName === 'ask_question' || toolName === 'ask_permission'
+}
+
+/** Prefer an open ask_question over ask_permission so bypass-mode permission auto-approval cannot hide a question. */
+export function activeAntigravityFeedbackToolName(
+  open: AntigravityChildWork['openFeedbackTools']
+): string | undefined {
+  if (!open || open.size === 0) {
+    return undefined
+  }
+  let fallback: string | undefined
+  for (const entry of open.values()) {
+    if (entry.toolName === 'ask_question') {
+      return 'ask_question'
+    }
+    fallback = entry.toolName
+  }
+  return fallback
+}
+
+function readAntigravityStepIdx(hookPayload: Record<string, unknown>): number | undefined {
+  const stepIdx = hookPayload.stepIdx ?? hookPayload.step_idx
+  return typeof stepIdx === 'number' ? stepIdx : undefined
+}
+
+function antigravityFeedbackCallKey(
+  hookPayload: Record<string, unknown>,
+  conversationId: string | undefined,
+  toolName: string,
+  toolCallId: string | undefined,
+  stepIdx: number | undefined
+): string {
+  const callId =
+    toolCallId ?? readFirstString(hookPayload, ['toolUseId', 'tool_use_id', 'callId', 'call_id'])
+  if (callId) {
+    return `${conversationId ?? ''}:id:${callId}`
+  }
+  if (stepIdx !== undefined) {
+    return `${conversationId ?? ''}:step:${stepIdx}:${toolName}`
+  }
+  return `${conversationId ?? ''}:tool:${toolName}`
+}
+
+/** Track open ask_question/ask_permission calls so unrelated background PostToolUse cannot clear waiting. */
+export function trackAntigravityFeedbackTool(
+  state: HookListenerState,
+  paneKey: string,
+  eventName: unknown,
+  conversationId: string | undefined,
+  toolName: string | undefined,
+  toolCallId: string | undefined,
+  hookPayload: Record<string, unknown>
+): void {
+  if (eventName === 'PreInvocation' || eventName === 'Stop') {
+    delete state.antigravityChildWorkByPaneKey.get(paneKey)?.openFeedbackTools
+    return
+  }
+  const stepIdx = readAntigravityStepIdx(hookPayload)
+  // A later model step starting a new tool proves earlier synchronous feedback prompts already closed.
+  if (eventName === 'PreToolUse' && stepIdx !== undefined) {
+    const work = state.antigravityChildWorkByPaneKey.get(paneKey)
+    const open = work?.openFeedbackTools
+    if (open) {
+      for (const [entryKey, entry] of open) {
+        if (entry.stepIdx !== undefined && entry.stepIdx < stepIdx) {
+          open.delete(entryKey)
+        }
+      }
+      if (open.size === 0) {
+        delete work.openFeedbackTools
+      }
+    }
+  }
+  if (!isAntigravityFeedbackTool(toolName) || !toolName) {
+    return
+  }
+  const key = antigravityFeedbackCallKey(hookPayload, conversationId, toolName, toolCallId, stepIdx)
+  if (eventName === 'PreToolUse') {
+    let work = state.antigravityChildWorkByPaneKey.get(paneKey)
+    if (!work) {
+      work = {}
+      state.antigravityChildWorkByPaneKey.set(paneKey, work)
+    }
+    const open = (work.openFeedbackTools ??= new Map())
+    open.delete(key)
+    open.set(key, { toolName, ...(stepIdx !== undefined ? { stepIdx } : {}) })
+    while (open.size > MAX_OPEN_FEEDBACK_TOOLS) {
+      const oldest = open.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      open.delete(oldest)
+    }
+    return
+  }
+  if (eventName === 'PostToolUse') {
+    const work = state.antigravityChildWorkByPaneKey.get(paneKey)
+    const open = work?.openFeedbackTools
+    if (!open) {
+      return
+    }
+    if (!open.delete(key)) {
+      for (const [entryKey, entry] of open) {
+        if (entry.toolName === toolName) {
+          open.delete(entryKey)
+          break
+        }
+      }
+    }
+    if (open.size === 0) {
+      delete work.openFeedbackTools
+    }
+  }
+}
+
+/** agy sends a backgrounded run_command's PostToolUse only when the command ends; daemons are never expected to. */
+export function trackAntigravityBackgroundCommand(
+  state: HookListenerState,
+  paneKey: string,
+  eventName: unknown,
+  conversationId: string | undefined,
+  toolName: string | undefined,
+  toolInputSource: unknown,
+  hookPayload: Record<string, unknown>
+): void {
+  const stepIdx = readAntigravityStepIdx(hookPayload)
+  if (
+    toolName !== 'run_command' ||
+    !conversationId ||
+    stepIdx === undefined ||
+    (eventName !== 'PreToolUse' && eventName !== 'PostToolUse')
+  ) {
+    return
+  }
+  const key = `${conversationId}:${stepIdx}`
+  if (eventName === 'PostToolUse') {
+    state.antigravityChildWorkByPaneKey.get(paneKey)?.commands?.delete(key)
+    return
+  }
+  const args =
+    typeof toolInputSource === 'object' && toolInputSource !== null ? toolInputSource : {}
+  if ('IsDaemon' in args && args.IsDaemon === true) {
+    return
+  }
+  let work = state.antigravityChildWorkByPaneKey.get(paneKey)
+  if (!work) {
+    work = {}
+    state.antigravityChildWorkByPaneKey.set(paneKey, work)
+  }
+  work.commands = (work.commands ?? new Set()).add(key)
+}
+
 /** Recover subagentParent from a child hook on an open run; parent-only fallback stays provisional so an unknown-origin root Stop is not misclassified as child traffic. */
 export function recoverAntigravityChildSubagentParent(
   work: AntigravityChildWork,
