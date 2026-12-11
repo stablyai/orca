@@ -77,6 +77,14 @@ export function useHostAgentLaunchEditor({
   const [loaded, setLoaded] = useState(false)
   const [picked, setPicked] = useState<TuiAgent | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
+  const openValueSheet = sheet?.kind === 'environment-value' ? sheet : null
+  // The drawer still draws its field while it closes, so keep the last value sheet (and its mask) until it's gone.
+  const [closingValueSheet, setClosingValueSheet] = useState(openValueSheet)
+  useEffect(() => {
+    if (openValueSheet) {
+      setClosingValueSheet(openValueSheet)
+    }
+  }, [openValueSheet])
 
   useEffect(() => {
     if (!client || !accepts) {
@@ -123,8 +131,10 @@ export function useHostAgentLaunchEditor({
   }
 
   async function mutateAndClose(mutation: HostAgentLaunchMutation): Promise<void> {
+    const origin = sheet
     if (await mutate(mutation)) {
-      setSheet(null)
+      // The user may have cancelled this sheet and opened another while the save was in flight.
+      setSheet((current) => (current === origin ? null : current))
     }
   }
 
@@ -148,7 +158,7 @@ export function useHostAgentLaunchEditor({
     { value: BLANK, label: defaultAgentLabel(BLANK, t) },
     ...agentOptions.filter((option) => !launch.disabledTuiAgents.includes(option.value))
   ]
-  const valueSheet = sheet?.kind === 'environment-value' ? sheet : null
+  const valueSheet = openValueSheet ?? closingValueSheet
   const actionsSheet = sheet?.kind === 'environment-actions' ? sheet : null
 
   const sections = (
@@ -268,7 +278,7 @@ export function useHostAgentLaunchEditor({
         submitLabel={t('settings.hostAgentLaunch.next', 'Next')}
       />
       <TextInputModal
-        visible={valueSheet !== null && agent !== null}
+        visible={openValueSheet !== null && agent !== null}
         title={t('settings.hostAgentLaunch.variableValueTitle', 'Value for {{name}}', {
           name: valueSheet?.name ?? ''
         })}
@@ -280,12 +290,19 @@ export function useHostAgentLaunchEditor({
         }
         secureTextEntry={valueSheet ? isSecretLookingEnvironmentName(valueSheet.name) : false}
         allowEmpty
+        keepWhitespace
         onSubmit={(value) => {
-          if (agent && valueSheet) {
-            void mutateAndClose({ type: 'environment-set', agent, name: valueSheet.name, value })
+          if (agent && openValueSheet) {
+            void mutateAndClose({
+              type: 'environment-set',
+              agent,
+              name: openValueSheet.name,
+              value
+            })
           }
         }}
         onCancel={() => setSheet(null)}
+        onAfterClose={() => setClosingValueSheet(null)}
       />
       <PickerModal<string>
         visible={actionsSheet !== null}
