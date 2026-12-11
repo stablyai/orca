@@ -19,37 +19,72 @@ import type { MobileNativeChatController } from '../../mobile-native-chat-contro
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
 
-/** The run the subagent's newest revision names, read from the conversation's subagent blocks: mobile keeps no journal. */
+/** The run the subagent's newest revision names: its subagent block sits in its parent's rows, which may be a child's, so every list is scanned. */
 function spawnRunOf(
-  conversation: readonly NativeChatMessage[],
+  lists: readonly (readonly NativeChatMessage[])[],
   agentId: string
 ): string | undefined {
   let run: string | undefined
-  for (const message of conversation) {
-    for (const block of message.blocks) {
-      if (isSubagentBlock(block) && block.id === agentId && block.run !== undefined) {
-        run = block.run
+  for (const messages of lists) {
+    for (const message of messages) {
+      for (const block of message.blocks) {
+        if (isSubagentBlock(block) && block.id === agentId && block.run !== undefined) {
+          run = block.run
+        }
       }
     }
   }
   return run
 }
 
-/** The spawn call's prompt, as desktop's handoff reads it without a journal: Claude's `Agent` call the run names, or Codex's `spawn_agent` naming the child. */
+/** A resumed subagent's launch prompt: the first run's spawn call, found through the producer linkage its rows carry. */
+function launchPromptOf(
+  conversation: readonly NativeChatMessage[],
+  rows: ReadonlyMap<string, readonly NativeChatMessage[]>,
+  agentId: string
+): string | null {
+  const first = (rows.get(agentId) ?? []).find(
+    (row) =>
+      row.producerKind !== 'background' &&
+      (row.attempt ?? 1) === 1 &&
+      row.providerParentRef !== undefined
+  )
+  const callId = first?.providerParentRef
+  if (callId === undefined) {
+    return null
+  }
+  const parent =
+    first?.parentAgentId === undefined ? conversation : (rows.get(first.parentAgentId) ?? [])
+  for (const message of parent) {
+    for (const block of message.blocks) {
+      if (isToolCallBlock(block) && block.callId === callId) {
+        return promptOf(block.input)
+      }
+    }
+  }
+  return null
+}
+
+/** The spawn call's prompt, as desktop's handoff reads it: the call the run names, or Codex's `spawn_agent` naming the child, else the launch prompt. */
 export function mobileNativeChatSubagentPrompt(
   agentId: string,
   conversation: readonly NativeChatMessage[],
   rows: ReadonlyMap<string, readonly NativeChatMessage[]>
 ): string | null {
-  const run = spawnRunOf(conversation, agentId)
-  for (const messages of [conversation, ...rows.values()]) {
+  const lists = [conversation, ...rows.values()]
+  const run = spawnRunOf(lists, agentId)
+  for (const messages of lists) {
     for (const message of messages) {
       for (const block of message.blocks) {
         if (!isToolCallBlock(block)) {
           continue
         }
         if (run !== undefined && block.callId === run) {
-          return assignmentOf(block.input) ?? promptOf(block.input)
+          return (
+            assignmentOf(block.input) ??
+            launchPromptOf(conversation, rows, agentId) ??
+            promptOf(block.input)
+          )
         }
         if (block.name === 'spawn_agent' && codexCollabRowAgentIds(block.input).includes(agentId)) {
           return promptOf(block.input)
@@ -57,7 +92,7 @@ export function mobileNativeChatSubagentPrompt(
       }
     }
   }
-  return null
+  return launchPromptOf(conversation, rows, agentId)
 }
 
 export function useMobileNativeChatSubagentPrompt(
