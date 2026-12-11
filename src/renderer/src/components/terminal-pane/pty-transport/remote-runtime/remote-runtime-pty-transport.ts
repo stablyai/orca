@@ -53,6 +53,7 @@ import type {
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TabActivationIntent } from '../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
+import { hostActivationResumeHintParams } from './attachment/host-activation-resume-hint'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -138,7 +139,7 @@ import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
@@ -908,12 +909,13 @@ export function createRemoteRuntimePtyTransport(
   }
 
   // Why: pending host surfaces materialize only through activation.
-  function activateHostSessionSurface(
+  async function activateHostSessionSurface(
     hostTabId: string,
     worktree: string,
     intent: TabActivationIntent,
     timeoutMs?: number
   ): Promise<RuntimeMobileSessionTabsResult> {
+    const hintParams = hostActivationResumeHintParams(intent, opts.resumeHintForUserOpen)
     return callRuntime<RuntimeMobileSessionTabsResult>(
       'session.tabs.activate',
       {
@@ -922,7 +924,8 @@ export function createRemoteRuntimePtyTransport(
         ...(leafId ? { leafId } : {}),
         notifyClients: false,
         navigation: 'caller',
-        intent
+        intent,
+        ...hintParams
       },
       timeoutMs
     )
@@ -3849,7 +3852,7 @@ export function createRemoteRuntimePtyTransport(
       }
       const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
       const promptStatus = freshLaunch
-        ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(createEnvironmentId))
+        ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(createEnvironmentId))
         : null
       const promptPlatform = authoritativeHostPlatform ?? promptStatus?.hostPlatform
       let promptPlan =
@@ -4342,6 +4345,14 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.clear()
       sendViewportUpdate(cols, rows, true)
       return true
+    },
+
+    isViewportClaimInFlight(): boolean {
+      return (
+        pendingViewportClaim ||
+        (unconfirmedClaim !== null &&
+          Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS)
+      )
     },
 
     setOutputPaused(paused: boolean): boolean {

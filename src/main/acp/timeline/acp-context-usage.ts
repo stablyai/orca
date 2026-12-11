@@ -8,7 +8,7 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
 
 export class AcpContextTimeline {
@@ -16,6 +16,8 @@ export class AcpContextTimeline {
   private window?: { tokens: number; capturedAt: number }
   private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
+  private responded = false
+  private reportsUsed = false
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -48,6 +50,47 @@ export class AcpContextTimeline {
   ): ProviderTimelineEvent[] {
     const tokens = dialect.contextWindow?.(models)
     return tokens === undefined ? [] : this.update({ window: { tokens, capturedAt: at } }, join)
+  }
+
+  /** The count some agents report with a prompt's result; it lands on the thread. */
+  promptResult(
+    meta: unknown,
+    at: number,
+    dialect: AcpDialect,
+    thread: string
+  ): ProviderTimelineEvent[] {
+    const usage = dialect.promptUsage?.(meta, at)
+    this.reportsUsed ||= usage?.used !== undefined
+    return this.live(usage, dialect, { thread })
+  }
+
+  notification(
+    extension: Pick<
+      Extract<AcpDialectNotification, { disposition: 'map' }>,
+      'usage' | 'responded' | 'billedUsed'
+    >,
+    dialect: AcpDialect,
+    join: ProviderTimelineJoin,
+    compacting: boolean
+  ): ProviderTimelineEvent[] {
+    const { usage } = extension
+    this.responded ||= extension.responded === true
+    this.reportsUsed ||= usage?.used !== undefined
+    if (compacting && dialect.compactionUsageIsStale) {
+      return this.update(windowUsage(usage), join)
+    }
+    const used = usage?.used ?? (this.reportsUsed ? undefined : extension.billedUsed)
+    return this.live(used ? { ...usage, used } : usage, dialect, join)
+  }
+
+  private live(
+    usage: AgentSessionContextUsage | undefined,
+    dialect: AcpDialect,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    // Only the used count is a seed before the first response; window changes still apply.
+    const seed = dialect.usageAwaitsResponse && !this.responded
+    return this.update(seed ? windowUsage(usage) : usage, join)
   }
 
   update(
@@ -136,4 +179,10 @@ export function acpUsedEstimate(tokens: number, at: number): AgentSessionContext
       outputTokens: 0
     }
   }
+}
+
+function windowUsage(
+  usage: AgentSessionContextUsage | undefined
+): AgentSessionContextUsage | undefined {
+  return usage?.window ? { window: usage.window } : undefined
 }

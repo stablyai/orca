@@ -11,12 +11,7 @@ import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import {
-  ListGroup,
-  ListRow,
-  SectionHeader,
-  LIST_LEADING_INSET
-} from '../../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
@@ -29,6 +24,7 @@ import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
 
 export type { PhoneAskOwner }
@@ -82,7 +78,7 @@ function AccessAskRow({
   )
 }
 
-/** A paired server's agent waiting to message the bot: a tap opens the Home chat, where its card
+/** A paired server's agents waiting on the owner: a tap opens the Home chat, where its prompt
  *  waits, as the desktop's Open does. */
 function PairedAskRow({
   ask,
@@ -101,16 +97,12 @@ function PairedAskRow({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const name = card.botName ?? botName
-  const title = t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
-    from: ask.title,
-    name
-  })
+  const { title, subtitle } = pairedServerAskRowText(card, ask.title, botName, t)
   return (
     <ListRow
       title={title}
       emphasis="content"
-      subtitle={[card.serverName, card.subject].filter(Boolean).join(' · ')}
+      subtitle={subtitle}
       subtitleLines={1}
       leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
       accessory={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}
@@ -228,7 +220,8 @@ export function MobileBotNeedsYouGroup({
       />
       {folded ? null : <WorkerApprovalStreams {...{ rows, shown, client, disabled }} />}
       {folded ? null : (
-        <ListGroup separatorInset={LIST_LEADING_INSET}>
+        // One card per ask: under a hairline alone, one ask's answers read as the next one's.
+        <ListGroup cards>
           {[
             ...fold.ordered
               .filter((row) => shown.has(row.key))

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import { Timer } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -16,6 +16,7 @@ import {
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
   subscribeWorkerAutoClose,
+  workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
 } from '../../../../src/shared/orchestration/workers/worker-auto-close'
 import type { MobileSessionTab } from './mobile-session-tabs'
@@ -102,18 +103,46 @@ export function useMobileWorkerAutoClose(
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
   const [nowMs, setNowMs] = useState(() => Date.now())
-  // Under another screen the countdown stops; the minute poll keeps its cadence, as a restart reads at once.
+  // Under another screen both countdown and poll pause; returning keeps the last poll's cadence.
   const shown = useRouteShown()
+  const nextPollRef = useRef<{
+    client: RpcClient
+    key: string
+    at: number
+    intervalMs: number
+  } | null>(null)
 
   useEffect(() => {
     if (!key || !client || connState !== 'connected' || !subject || !supported) {
+      nextPollRef.current = null
       return
     }
+    const scheduled = nextPollRef.current
+    if (scheduled && (scheduled.client !== client || scheduled.key !== key)) {
+      nextPollRef.current = null
+    }
+    if (!shown) {
+      return
+    }
+    const current = nextPollRef.current
+    const initialDelayMs = current
+      ? Math.min(current.intervalMs, Math.max(0, current.at - Date.now()))
+      : 0
     return pollWorkerAutoClose(
       () => readMobileWorkerAutoClose(client, subject),
-      (next) => publishWorkerAutoClose(key, next)
+      (next) => {
+        const intervalMs = workerAutoClosePollIntervalMs(next)
+        nextPollRef.current = {
+          client,
+          key,
+          at: Date.now() + intervalMs,
+          intervalMs
+        }
+        publishWorkerAutoClose(key, next)
+      },
+      initialDelayMs
     )
-  }, [client, connState, key, supported])
+  }, [client, connState, key, shown, supported])
 
   const ticking = shown && state !== null && !state.kept && state.closesAt !== null
   useEffect(() => {

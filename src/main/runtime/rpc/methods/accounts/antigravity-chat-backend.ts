@@ -26,6 +26,7 @@ import {
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
 import {
   resolveWslDefaultDistro,
@@ -182,4 +183,30 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
       })
     }
   }
+}
+
+/** Retires pooled shared servers and idle chats still pinned to a removed host account without
+ *  disturbing chats or servers already running on the selected account. */
+export function evictRemovedAgyAccount<T>(
+  target: AntigravityAccountTarget,
+  accountId: string,
+  state: T
+): T {
+  if (target.runtime !== 'host') {
+    return state
+  }
+  AGY_HOST_SELECTION.noteRemoved(accountId)
+  retireAgySharedServers({ accountKey: accountId })
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return state
+  }
+  for (const id of host.loadedSessionIds()) {
+    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+      void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
+        console.warn('[antigravity] an idle chat kept the removed account:', error)
+      })
+    }
+  }
+  return state
 }

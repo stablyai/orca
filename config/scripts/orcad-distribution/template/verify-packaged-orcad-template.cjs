@@ -15,6 +15,10 @@ const {
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
+  COMPAT_SLOT_GLIBC_FLOOR,
+  verifyLinuxGlibcFloor
+} = require('../../native-build/linux/verify-linux-glibc-floor.cjs')
+const {
   isOrcadNativeBinaryArtifact,
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
@@ -105,7 +109,32 @@ function requireContent(path, expected, label) {
   }
 }
 
-function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, standalone) {
+function readPackagedCommonPaths(manifest) {
+  const hasPackagedCommon = Object.hasOwn(manifest, 'packagedCommonPaths')
+  if (hasPackagedCommon && manifest.schemaVersion !== 5 && manifest.schemaVersion !== 6) {
+    throw new Error(
+      '[verify-packaged-orcad-template] packagedCommonPaths requires schemaVersion 5 or 6'
+    )
+  }
+  return hasPackagedCommon ? requireRecord(manifest.packagedCommonPaths, 'packagedCommonPaths') : {}
+}
+
+function resolveOrcadTemplateCommonResourcePath(filename, packagedCommonPaths) {
+  const sharedRel = Object.hasOwn(packagedCommonPaths, filename)
+    ? packagedCommonPaths[filename]
+    : undefined
+  if (sharedRel !== undefined) {
+    if (!isSafeOrcadPackagedCommonPath(sharedRel)) {
+      throw new Error(
+        `[verify-packaged-orcad-template] invalid packagedCommonPaths target for ${filename}: ${String(sharedRel)}`
+      )
+    }
+    return { resourceRelPath: sharedRel, isShared: true }
+  }
+  return { resourceRelPath: `orcad-template/${filename}`, isShared: false }
+}
+
+function parseOrcadTemplateTargetManifest(target, value, schemaVersion) {
   const targetManifest = requireRecord(value, `${target} manifest`)
   const files = requireRecord(targetManifest.files, `${target} files`)
   const packagedRipgrep = orcadTemplatePackagedRipgrep(
@@ -113,10 +142,6 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
     target,
     targetManifest.packagedRipgrep
   )
-  const expectedFiles = standalone
-    ? orcadStandaloneTemplateTargetFilenames(target)
-    : orcadTemplateTargetFilenames(target)
-  requireExactNames(Object.keys(files), expectedFiles, `${target} manifest inventory`)
   const hasBrowserName = Object.hasOwn(targetManifest, 'browserName')
   const hasBrowserSha256 = Object.hasOwn(targetManifest, 'browserSha256')
   if (hasBrowserName !== hasBrowserSha256) {
@@ -128,6 +153,72 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
   if (packagedBrowser && (targetManifest.packagedBrowser !== true || !hasBrowserName)) {
     throw new Error(`[verify-packaged-orcad-template] ${target} packagedBrowser is invalid`)
   }
+  let browserName = null
+  if (hasBrowserName) {
+    browserName = targetManifest.browserName
+    if (
+      typeof browserName !== 'string' ||
+      !BROWSER_NAME_PATTERN.test(browserName) ||
+      basename(browserName) !== browserName
+    ) {
+      throw new Error(`[verify-packaged-orcad-template] ${target} browserName is invalid`)
+    }
+  }
+  const targetPrefix = `orcad-template/${ORCAD_TEMPLATE_TARGETS_DIR}/${target}`
+  return {
+    targetManifest,
+    files,
+    packagedRipgrep,
+    hasBrowserName,
+    browserName,
+    packagedBrowser,
+    resolveFileResourcePath: (filename) =>
+      filename === packagedRipgrep ? filename : `${targetPrefix}/${filename}`,
+    browserResourcePath: hasBrowserName
+      ? packagedBrowser
+        ? browserName
+        : `${targetPrefix}/${browserName}`
+      : null
+  }
+}
+
+/** Returns every `resources/`-relative file path referenced by an `orcad-template.json` manifest. */
+function listOrcadTemplateResourcePaths(manifest) {
+  const record = requireRecord(manifest, 'manifest')
+  const packagedCommonPaths = readPackagedCommonPaths(record)
+  const commonSha256 = requireRecord(record.commonSha256, 'commonSha256')
+  const manifestTargets = requireRecord(record.targets, 'targets')
+  const paths = new Set([`orcad-template/${ORCAD_TEMPLATE_MANIFEST_FILENAME}`])
+  for (const filename of Object.keys(commonSha256)) {
+    paths.add(resolveOrcadTemplateCommonResourcePath(filename, packagedCommonPaths).resourceRelPath)
+  }
+  for (const [target, value] of Object.entries(manifestTargets)) {
+    const parsed = parseOrcadTemplateTargetManifest(target, value, record.schemaVersion)
+    for (const filename of Object.keys(parsed.files)) {
+      paths.add(parsed.resolveFileResourcePath(filename))
+    }
+    if (parsed.browserResourcePath) {
+      paths.add(parsed.browserResourcePath)
+    }
+  }
+  return [...paths].sort()
+}
+
+function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, standalone) {
+  const {
+    targetManifest,
+    files,
+    packagedRipgrep,
+    hasBrowserName,
+    browserName,
+    packagedBrowser,
+    resolveFileResourcePath,
+    browserResourcePath
+  } = parseOrcadTemplateTargetManifest(target, value, schemaVersion)
+  const expectedFiles = standalone
+    ? orcadStandaloneTemplateTargetFilenames(target)
+    : orcadTemplateTargetFilenames(target)
+  requireExactNames(Object.keys(files), expectedFiles, `${target} manifest inventory`)
   const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
   const [targetPlatform, targetArch, targetLibc] = target.split('-')
   const formatOptions =
@@ -137,10 +228,7 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
         ? { libc: 'glibc' }
         : {}
   for (const filename of expectedFiles) {
-    const filePath = join(
-      filename === packagedRipgrep ? resourcesDir : targetDir,
-      ...filename.split('/')
-    )
+    const filePath = join(resourcesDir, ...resolveFileResourcePath(filename).split('/'))
     verifyFile(
       filePath,
       requireSha256(files[filename], `${target} ${filename} checksum`),
@@ -151,7 +239,14 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
     }
   }
   requireContent(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), target, `${target} server target`)
-  if (!standalone) {
+  if (standalone) {
+    const orcadExe = targetPlatform === 'win32' ? 'orcad.exe' : 'orcad'
+    requireContent(
+      join(targetDir, '.build-hash'),
+      requireSha256(files[orcadExe], `${target} ${orcadExe} checksum`).slice(0, 16),
+      `${target} .build-hash`
+    )
+  } else {
     requireContent(
       join(targetDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME),
       pinnedNodeRuntimeAsset(target).executableSha256,
@@ -161,16 +256,8 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
 
   const inventory = expectedFiles.filter((filename) => filename !== packagedRipgrep)
   if (hasBrowserName) {
-    const browserName = targetManifest.browserName
-    if (
-      typeof browserName !== 'string' ||
-      !BROWSER_NAME_PATTERN.test(browserName) ||
-      basename(browserName) !== browserName
-    ) {
-      throw new Error(`[verify-packaged-orcad-template] ${target} browserName is invalid`)
-    }
     verifyFile(
-      join(packagedBrowser ? resourcesDir : targetDir, browserName),
+      join(resourcesDir, ...browserResourcePath.split('/')),
       requireSha256(targetManifest.browserSha256, `${target} browserSha256`),
       `${target} browser`
     )
@@ -202,34 +289,19 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
       `[verify-packaged-orcad-template] schemaVersion ${String(manifest.schemaVersion)} does not support runtime ${String(manifest.runtime)}`
     )
   }
-  const hasPackagedCommon = Object.hasOwn(manifest, 'packagedCommonPaths')
-  if (hasPackagedCommon && manifest.schemaVersion !== 5 && manifest.schemaVersion !== 6) {
-    throw new Error(
-      '[verify-packaged-orcad-template] packagedCommonPaths requires schemaVersion 5 or 6'
-    )
-  }
-  const packagedCommonPaths = hasPackagedCommon
-    ? requireRecord(manifest.packagedCommonPaths, 'packagedCommonPaths')
-    : {}
+  const packagedCommonPaths = readPackagedCommonPaths(manifest)
   const commonSha256 = requireRecord(manifest.commonSha256, 'commonSha256')
   const resolveCommonPath = (filename) => {
-    const sharedRel = Object.hasOwn(packagedCommonPaths, filename)
-      ? packagedCommonPaths[filename]
-      : undefined
-    if (sharedRel !== undefined) {
-      if (!isSafeOrcadPackagedCommonPath(sharedRel)) {
-        throw new Error(
-          `[verify-packaged-orcad-template] invalid packagedCommonPaths target for ${filename}: ${String(sharedRel)}`
-        )
-      }
-      if (existsSync(join(templateDir, ...filename.split('/')))) {
-        throw new Error(
-          `[verify-packaged-orcad-template] duplicate common file still on disk: ${filename}`
-        )
-      }
-      return join(resourcesDir, ...sharedRel.split('/'))
+    const { resourceRelPath, isShared } = resolveOrcadTemplateCommonResourcePath(
+      filename,
+      packagedCommonPaths
+    )
+    if (isShared && existsSync(join(templateDir, ...filename.split('/')))) {
+      throw new Error(
+        `[verify-packaged-orcad-template] duplicate common file still on disk: ${filename}`
+      )
     }
-    return join(templateDir, ...filename.split('/'))
+    return join(resourcesDir, ...resourceRelPath.split('/'))
   }
   const pageManifest = resolveCommonPath(ORCAD_MOBILE_WEB_MANIFEST)
   verifyFile(
@@ -280,9 +352,45 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
       standalone
     )
   }
+  if (Object.hasOwn(manifest, 'targetAliases')) {
+    if (!standalone) {
+      throw new Error(
+        '[verify-packaged-orcad-template] targetAliases requires schemaVersion 6 standalone-bun'
+      )
+    }
+    const aliases = requireRecord(manifest.targetAliases, 'targetAliases')
+    for (const [alias, canonical] of Object.entries(aliases)) {
+      if (
+        typeof canonical !== 'string' ||
+        Object.hasOwn(manifestTargets, alias) ||
+        !Object.hasOwn(manifestTargets, canonical)
+      ) {
+        throw new Error(
+          `[verify-packaged-orcad-template] invalid targetAliases entry ${alias} -> ${String(canonical)}`
+        )
+      }
+      if (alias === 'linux-x64-glibc217') {
+        if (canonical !== 'linux-x64-glibc') {
+          throw new Error(
+            `[verify-packaged-orcad-template] linux-x64-glibc217 must alias linux-x64-glibc, got ${canonical}`
+          )
+        }
+        if (process.platform === 'linux') {
+          verifyLinuxGlibcFloor(join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, canonical), {
+            targetArch: 'x64',
+            glibcFloor: COMPAT_SLOT_GLIBC_FLOOR
+          })
+        }
+      }
+    }
+  }
   console.log(
     `[verify-packaged-orcad-template] OK — verified ${expectedTargets.length} ${standalone ? 'standalone Bun' : 'Node'} targets`
   )
 }
 
-module.exports = { TEMPLATE_SCHEMA_VERSION, verifyPackagedOrcadTemplate }
+module.exports = {
+  TEMPLATE_SCHEMA_VERSION,
+  listOrcadTemplateResourcePaths,
+  verifyPackagedOrcadTemplate
+}

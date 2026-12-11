@@ -4,6 +4,7 @@ import type {
   ClaudeSignInRequest
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
+import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
@@ -17,9 +18,12 @@ import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
+import {
+  HostAccountMutationQueue,
+  markManagedAccountSignedOut
+} from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
 // Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -27,11 +31,11 @@ type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
 }
 
 export class ClaudeAccountService {
-  private readonly mutationQueue = new Map<string, Promise<void>>()
-  readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
+  private readonly mutations: HostAccountMutationQueue
+  readonly accountMutationIdle = () => this.mutations.idle()
 
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
+    return this.mutations.person(operation)
   }
   private readonly renameListeners = new Set<() => void>()
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
@@ -52,11 +56,14 @@ export class ClaudeAccountService {
 
   constructor(
     private readonly store: ClaudeAccountServiceStore,
-    rateLimits: ClaudeAccountUsage,
+    private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
-      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'>,
+      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
+        router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
+      },
     private readonly runLoginCommand = runClaudeCommandProcess
   ) {
+    this.mutations = new HostAccountMutationQueue('claude', store)
     this.selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth, (outcome) =>
       this.selectionSettled(outcome)
     )
@@ -82,6 +89,25 @@ export class ClaudeAccountService {
   }
 
   listAccounts(): ClaudeRateLimitAccountsState {
+    return this.selection.list()
+  }
+
+  /** `listAccounts` after reading, off main's thread, the state files it reads for each host
+   *  account and System default: they share readClaudeFolderLogin's per-file cache, so its sync
+   *  reads only stat them. A file it reads that this misses is still read, synchronously. */
+  async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
+    const { router } = this.runtimeAuth
+    await Promise.allSettled([
+      ...this.store
+        .getSettings()
+        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async (account) =>
+          readClaudeFolderLoginAsync(
+            await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
+          )
+        ),
+      router.systemDefaultLoginAsync()
+    ])
     return this.selection.list()
   }
 
@@ -185,15 +211,25 @@ export class ClaudeAccountService {
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    if (!this.accountMutationIdle()) {
-      return Promise.resolve(undefined)
-    }
-    const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
-    const selected = this.serializeMutation(() =>
-      this.trackSelection(() => this.selection.select(accountId, { runtime: 'host' }, check))
+    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+      this.trackSelection(() =>
+        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      )
     )
-    const tail = this.mutationQueue.get('accounts')
-    return selected
+  }
+
+  markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
+    return this.serializeMutation(async () => {
+      const next = markManagedAccountSignedOut(
+        this.store.getSettings().claudeManagedAccounts,
+        accountId,
+        signedOutAt
+      )
+      if (next) {
+        this.selection.saveSettings({ claudeManagedAccounts: next })
+        this.rateLimits.evictInactiveClaudeCache(accountId)
+      }
+    })
   }
 
   /** Called once a select, or a remove of the selected account, reaches new launches, whichever

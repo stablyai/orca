@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithStopTerminalsForProject } from '../../terminal/stop/project-terminal-stop'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { windowOwns } from '../person/person-workspace-target'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
@@ -108,6 +109,7 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
 
   protected isSessionTitlePublisher(worktreeId: string, surfaceId: string): boolean {
     return !!(
+      windowOwns(worktreeId) &&
       this.hasAuthoritativeWindow() &&
       this.currentSessionTitlePublisher(worktreeId)?.surfaceIds.has(surfaceId)
     )
@@ -195,8 +197,9 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
               mainWrites(worktreeId)
             )?.surfaceIds
             if (surfaceIdsDiffer(previous, next)) {
-              // Retained rows can stay identical while their publisher stops resolving titles.
-              this.touchMobileSessionTabsForWorktree(worktreeId)
+              // Retained rows can stay identical while their publisher stops resolving titles. Title
+              // publishers are the host's windows, whose snapshots are the host's list.
+              this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
               touched?.add(worktreeId)
             }
           }
@@ -232,8 +235,9 @@ export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWi
         !alreadyChanged.has(worktreeId) &&
         surfaceIdsDiffer(before.get(worktreeId), after.get(worktreeId))
       ) {
-        // Retained rows can stay identical while their publisher stops resolving titles.
-        this.touchMobileSessionTabsForWorktree(worktreeId)
+        // Retained rows can stay identical while their publisher stops resolving titles. Title
+        // publishers are the host's windows, whose snapshots are the host's list.
+        this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
       }
     }
   }

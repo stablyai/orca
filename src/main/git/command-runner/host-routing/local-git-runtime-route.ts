@@ -5,6 +5,7 @@
  * names its distro; a caller that must run the host's Git anyway says so with `hostGit: true`.
  */
 import { isWslDistroNotFoundFailure } from '../../../wsl/discovery/wsl-distro-unsupported'
+import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
 type RoutableGitOptions = {
@@ -15,7 +16,10 @@ type RoutableGitOptions = {
 }
 
 /** The distro a local folder's project runs Git in, or undefined for the host's Git. */
-export type LocalGitRuntimeRouter = (cwd: string) => string | undefined
+export type LocalGitRuntimeRouter = ((cwd: string) => string | undefined) & {
+  /** True for a known folder of a pre-rollout repo, whose host Git is by design. */
+  isLegacyGitFolder?: (cwd: string) => boolean
+}
 
 let router: LocalGitRuntimeRouter | null = null
 let isDistroRunning: ((distro: string) => Promise<boolean>) | null = null
@@ -49,6 +53,11 @@ export function routeLocalGitOptions<T extends RoutableGitOptions>(options: T): 
   }
   const wslDistro = router(options.cwd)
   return wslDistro ? { ...options, wslDistro } : options
+}
+
+/** The distro a local folder's Git runs in under the router, or undefined for the host's Git. */
+export function localGitRuntimeDistro(cwd: string): string | undefined {
+  return routeLocalGitOptions<RoutableGitOptions>({ cwd }).wslDistro
 }
 
 export class WslGitSkippedError extends Error {
@@ -91,10 +100,12 @@ export function admitWslGit(
   if (until !== undefined && until > now) {
     return Promise.reject(new WslGitSkippedError(distro, 'distro-missing'))
   }
+  // A pre-rollout repo's own worktree commands run as they did before WSL hosts: no waiting.
   if (
     options.admissionTier !== 'background' ||
     !isDistroRunning ||
-    !WINDOWS_DRIVE_PATH.test(options.cwd)
+    !WINDOWS_DRIVE_PATH.test(options.cwd) ||
+    router.isLegacyGitFolder?.(options.cwd) === true
   ) {
     return null
   }
@@ -119,8 +130,17 @@ export function noteWslGitFailure(
 /** `run` after admitWslGit, recording a missing distro when WSL reports one. */
 export function runAdmittedWslGit<T>(
   options: RoutableGitOptions & { admissionTier?: GitAdmissionTier },
-  run: () => Promise<T>
+  runGit: () => Promise<T>
 ): Promise<T> {
+  // A WSL read whose distro may have stopped since it began starts no wsl.exe (its env probe too).
+  const run = (): Promise<T> => {
+    try {
+      throwIfWslStopTripped()
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return runGit()
+  }
   if (!router) {
     return run()
   }

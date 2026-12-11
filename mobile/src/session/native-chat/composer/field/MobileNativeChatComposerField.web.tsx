@@ -1,5 +1,5 @@
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   StyleSheet,
   TextInput,
@@ -10,6 +10,7 @@ import {
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../../../platform/text-input/text-input-fit-height'
 import { useTextInputSelectionReveal } from '../../../../platform/text-input/text-input-selection-reveal.web'
 import {
   composerInputStylesSheet,
@@ -17,6 +18,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
+import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -49,8 +51,10 @@ export function MobileNativeChatComposerField({
   placeholder,
   ref,
   onKeyboardSubmit,
+  onAcceptSuggestion,
   onKeyPress,
   onWebPaste,
+  minHeight,
   maxHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
@@ -73,6 +77,40 @@ export function MobileNativeChatComposerField({
     field.addEventListener('paste', listener)
     return () => field.removeEventListener('paste', listener)
   }, [input])
+  // The text of the open composition, which the key handler cannot read from the field.
+  const composingText = useRef('')
+  useEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLElement)) {
+      return
+    }
+    const update = (event: CompositionEvent) => {
+      composingText.current = event.data
+    }
+    const reset = () => {
+      composingText.current = ''
+    }
+    field.addEventListener('compositionstart', reset)
+    field.addEventListener('compositionupdate', update)
+    field.addEventListener('compositionend', reset)
+    return () => {
+      field.removeEventListener('compositionstart', reset)
+      field.removeEventListener('compositionupdate', update)
+      field.removeEventListener('compositionend', reset)
+    }
+  }, [input])
+  const hasSuggestion = onAcceptSuggestion !== undefined
+  // Scroll containers reset inherited touch-action in Blink/WebKit; set it on the textarea so rightward swipes don't pointercancel.
+  useLayoutEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLElement)) {
+      return
+    }
+    field.style.touchAction = hasSuggestion ? 'pan-y' : ''
+    return () => {
+      field.style.touchAction = ''
+    }
+  }, [hasSuggestion, input])
   const shown = dictationPreview
     ? `${dictationPreview.before}${dictationPreview.text}${dictationPreview.after}`
     : value || placeholder || ''
@@ -84,13 +122,15 @@ export function MobileNativeChatComposerField({
   // RN Web already shrinks browser dimensions; shell WebViews report the keyboard separately.
   const visibleHeight = Math.min(windowHeight, window.innerHeight - keyboardHeight)
   const shareMaxHeight = Math.max(MESSAGE_MIN_HEIGHT, Math.round(visibleHeight * MAX_HEIGHT_SHARE))
+  const resolvedMaxHeight = Math.min(
+    shareMaxHeight,
+    allocation?.fieldMaxHeight ?? shareMaxHeight,
+    maxHeight ?? shareMaxHeight
+  )
+  const fitHeight = Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
   const sizing = {
-    height: Math.max(contentHeight ?? 0, placeholderHeight ?? 0) || undefined,
-    maxHeight: Math.min(
-      shareMaxHeight,
-      allocation?.fieldMaxHeight ?? shareMaxHeight,
-      maxHeight ?? shareMaxHeight
-    )
+    ...(fitHeight > 0 ? fitTextInputHeight(fitHeight, resolvedMaxHeight) : undefined),
+    maxHeight: resolvedMaxHeight
   }
   const copied = Boolean(skillToken || dictationPreview)
   // Keep one tree so adding/removing a skill or dictation cannot remount the field and drop focus.
@@ -118,24 +158,23 @@ export function MobileNativeChatComposerField({
         onKeyPress={(event) => {
           onKeyPress?.(event)
           const key = event.nativeEvent
-          if (
-            event.defaultPrevented ||
-            !onKeyboardSubmit ||
-            !(key instanceof KeyboardEvent) ||
-            key.key !== 'Enter' ||
-            key.isComposing ||
-            key.keyCode === 229 ||
-            key.shiftKey ||
-            key.altKey ||
-            !(primaryModifierKey() === 'Meta'
-              ? key.metaKey && !key.ctrlKey
-              : key.ctrlKey && !key.metaKey)
-          ) {
+          if (event.defaultPrevented || !(key instanceof KeyboardEvent)) {
+            return
+          }
+          const action = mobileNativeChatComposerFieldKeyAction(key, {
+            composingText: composingText.current,
+            primaryModifier: primaryModifierKey(),
+            canSubmit: onKeyboardSubmit !== undefined,
+            canAcceptSuggestion: onAcceptSuggestion !== undefined && value === ''
+          })
+          if (action === 'pass') {
             return
           }
           event.preventDefault()
-          if (!key.repeat) {
-            onKeyboardSubmit()
+          if (action === 'submit') {
+            onKeyboardSubmit?.()
+          } else if (action === 'accept-suggestion') {
+            onAcceptSuggestion?.()
           }
         }}
       />

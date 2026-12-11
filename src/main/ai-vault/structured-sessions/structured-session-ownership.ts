@@ -14,6 +14,7 @@ import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-sessio
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { ownedRowLastTurnPreview } from './owned-history-row-content'
+import { mergeCodexPaginatedSessionRows } from '../listing/codex-paginated-session-rows'
 import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
@@ -53,12 +54,19 @@ export function projectStructuredAiVaultSessions(
   // Older clients size Show more by row count alone, so they keep a row per conversation.
   listsChatOnce = true
 ): AiVaultListResult {
+  const listed = listsChatOnce ? mergeCodexPaginatedSessionRows(result.sessions) : result.sessions
   const owner = historyRowOwnershipLookup()
   const deleted = historyRowOfDeletedChat()
   if (!owner) {
-    return result
+    return listed === result.sessions
+      ? result
+      : {
+          ...result,
+          sessions: listed,
+          hiddenRowCount: (result.hiddenRowCount ?? 0) + result.sessions.length - listed.length
+        }
   }
-  const rows = result.sessions.flatMap(
+  const rows = listed.flatMap(
     (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
       const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
       if (local && deleted?.(session)) {

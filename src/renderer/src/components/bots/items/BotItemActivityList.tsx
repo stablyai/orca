@@ -4,6 +4,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
+import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import {
@@ -29,24 +30,52 @@ import {
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
 
-function WorkerStartIcon({ agent }: { agent: string | undefined }): React.JSX.Element {
-  const iconAgent = agentTypeToIconAgent(agent)
-  const name = iconAgent ? getAgentLabel(iconAgent) : undefined
+function workerAgentMonogram(agent: string): string {
+  const parts = agent
+    .trim()
+    .split(/[\s_-]+/)
+    .map((part) => part.replace(/[^A-Za-z0-9]/g, ''))
+    .filter(Boolean)
+  if (parts.length >= 2) {
+    return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase()
+  }
+  const word = parts[0] ?? ''
+  return word.slice(0, 2).toUpperCase() || '?'
+}
+
+function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
+  // The desktop renderer does not parse the schema, so a non-string agent must be handled here.
+  const trimmed = typeof agent === 'string' ? agent.trim() : undefined
+  const knownOrCustom = trimmed && trimmed !== 'unknown' ? trimmed : null
+  const iconAgent = agentTypeToIconAgent(knownOrCustom)
+  const name = iconAgent
+    ? getAgentLabel(iconAgent)
+    : knownOrCustom
+      ? formatAgentTypeLabel(knownOrCustom)
+      : undefined
   return (
     <span
-      className="flex size-5 shrink-0 items-center justify-center bg-sidebar group-hover/worker-start:bg-transparent"
+      className="flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent"
       role={name ? 'img' : undefined}
       title={name}
       aria-label={name}
     >
       {iconAgent ? (
-        <AgentIcon agent={iconAgent} size={14} />
+        <AgentIcon agent={iconAgent} size={14} monochrome />
+      ) : knownOrCustom ? (
+        // Two-letter 18px/8px chip for logo-less agents (intentionally distinct from the status-row letter icon).
+        <span
+          className="inline-flex size-[18px] items-center justify-center rounded-[4px] bg-foreground/[0.08] text-[8px] leading-none font-semibold tracking-normal text-current"
+          aria-hidden
+        >
+          {workerAgentMonogram(knownOrCustom)}
+        </span>
       ) : (
         <Play className="size-3" aria-hidden />
       )}
@@ -69,19 +98,18 @@ function WorkerStartRow({
     { fallbackLng: false }
   )
   return (
-    <div
-      className="group/worker-start relative flex min-h-6 items-center gap-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04]"
-      title={`${actor} ${started} ${title}`}
-    >
-      <WorkerStartIcon agent={entry.link.agent} />
-      <span className="min-w-0 flex-1 truncate">
-        <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
-        <b className={BOT_ITEM_ACTOR}>{title}</b>
-      </span>
-      <NativeChatMessageTimestamp
-        timestamp={entry.at}
-        className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
-      />
+    <div className="@container/worker-start" title={`${actor} ${started} ${title}`}>
+      <div className="group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]">
+        <WorkerStartIcon agent={entry.link.agent} />
+        <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
+          <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
+          <b className={BOT_ITEM_ACTOR}>{title}</b>
+        </span>
+        <NativeChatMessageTimestamp
+          timestamp={entry.at}
+          className="col-start-2 text-2xs leading-4 whitespace-nowrap text-muted-foreground @min-[380px]/worker-start:col-start-3 @min-[380px]/worker-start:pt-0.5 @min-[380px]/worker-start:leading-5"
+        />
+      </div>
     </div>
   )
 }
@@ -137,6 +165,7 @@ export function BotItemActivityList({
   // The waiting entry shows last, as its card.
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
+  const wait = item.status === 'waiting' ? item.wait : null
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -230,7 +259,7 @@ export function BotItemActivityList({
             </div>
           )
         })}
-        {item.status === 'waiting' && item.wait ? (
+        {wait ? (
           <BotItemWaitCard
             bot={bot}
             item={item}
@@ -240,50 +269,31 @@ export function BotItemActivityList({
                 ? waitEntry.event
                 : undefined
             }
-            text={item.wait.text}
-            at={item.wait.at}
+            text={wait.text}
+            at={wait.at}
           />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+        {pending?.shown.map((comment) => {
+          const row = botItemPendingCommentRow(comment, {
+            entries,
+            shownAnswers: quickReplies?.sent
+          })
           return (
             <BotItemCommentCard
-              key={event.id}
+              key={comment.event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
-              failed={
-                failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
-                  : undefined
-              }
+              entry={row.entry}
+              notice={row.notice}
+              onRetry={() => pending.retry(comment.event.id)}
+              onDiscard={() => pending.discard(comment.event.id)}
             />
           )
         })}
       </div>
-      {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||
-      pending?.shown.length ? null : (
+      {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
+      {shown.length > 0 || wait || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

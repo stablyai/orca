@@ -21,14 +21,17 @@ import { shallow } from 'zustand/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
   NativeChatComposerEditorView,
+  syncEditorEditable,
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
+  applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
   NativeChatImageReference,
+  pastePromptContent,
   promptLeafText,
   promptText,
   promptTextOffset,
@@ -51,8 +54,13 @@ import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
+import {
+  nativeChatAddedSliceProps,
+  stripNativeChatAddedText
+} from '../controls/native-chat-hidden-characters'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
@@ -95,6 +103,7 @@ function NativePromptEditor({
       position.pending = false
     }
   }
+  const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
@@ -135,15 +144,20 @@ function NativePromptEditor({
         }
         const text = event.clipboardData?.getData('text/plain')
         if (text == null) {
-          return false
+          return addedSlice.settlePaste(true)
         }
-        const content = editor?.schema.nodeFromJSON(promptTextContent(toLfPastedText(text)))
+        addedSlice.settlePaste(false)
+        const content = editor?.schema.nodeFromJSON(
+          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
+        )
         if (!content) {
           return false
         }
-        view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
+        pastePromptContent(view, content)
         return true
       },
+      transformPasted: addedSlice.transformPasted,
+      handleDrop: addedSlice.handleDrop,
       clipboardTextSerializer: (slice) =>
         resolveNativeChatPastedText(
           scopeKey ?? '',
@@ -243,7 +257,7 @@ function NativePromptEditor({
     return subscribeToNativeChatComposerDraft(scopeKey, capture)
   }, [editor, scopeKey, historyPaths])
 
-  useLayoutEffect(() => editor?.setEditable(!disabled, false), [disabled, editor])
+  useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
   useLayoutEffect(() => syncSideChatPill(editor, sideChat), [editor, sideChat])
 
   const input = useMemo<NativeChatComposerInput | null>(
@@ -253,12 +267,9 @@ function NativePromptEditor({
             trackTextPosition: (offset, changed) =>
               textPositions.track(editor.state.doc, offset, changed),
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
-            insertText: (text) => {
-              const content = editor.schema.nodeFromJSON(promptTextContent(text))
-              editor.view.dispatch(
-                editor.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-              )
-            },
+            // Pastes and dictation come through here; each undoes on its own.
+            insertText: (text) =>
+              pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text))),
             get value() {
               return promptText(editor.state.doc)
             },
@@ -323,9 +334,7 @@ function NativePromptEditor({
             focus: () => focusMountedNativeChatEditor(editor),
             contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
             isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
-            select: () => {
-              editor.commands.selectAll()
-            },
+            select: () => editor.commands.selectAll(),
             setSelectionRange: (from, to) => {
               const { doc } = editor.state
               editor.commands.setTextSelection({
@@ -333,6 +342,7 @@ function NativePromptEditor({
                 to: promptTextPosition(doc, to ?? 0)
               })
             },
+            applyTextEdit: (edit) => applyPromptTextChanges(editor, edit),
             insertSkill: (from, to, token, path) => {
               const { doc } = editor.state
               const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
@@ -391,12 +401,14 @@ function NativePromptEditor({
     [editor, scopeKey, applyPosition, textPositions]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
+  const languagePicker = useNativeChatComposerMarkdown(editor)
   useNativeChatComposerMount(scopeKey ?? '', input, isComposing, disabled)
 
   return (
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
       <NativeChatImageRowProvider value={imageRow}>
         <NativeChatComposerEditorView editor={editor} />
+        {languagePicker}
         <EditorContent
           editor={editor}
           {...events}

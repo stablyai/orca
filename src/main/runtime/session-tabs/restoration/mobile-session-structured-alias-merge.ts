@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoMainWorktreeId,
@@ -16,7 +17,13 @@ import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-run
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import type { MobileSessionSnapshotsByWorktree } from '../publication/mobile-session-snapshots-by-worktree'
 
-function isLocalOrUnclaimedHost(hostId: ExecutionHostId | null): boolean {
+// `kind` and the folder-upgrade root decide the main id's spelling.
+type LocalAliasRepo = Pick<
+  Repo,
+  'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath' | 'executionHostId' | 'connectionId'
+>
+
+function isLocalOrUnclaimedHost(hostId: WorkspaceSessionPartitionId | null): boolean {
   return hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
 }
 
@@ -24,11 +31,9 @@ function isLocalOrUnclaimedHost(hostId: ExecutionHostId | null): boolean {
  *  returning `null` when an existing exact snapshot is explicitly owned by another execution host. */
 export function resolveLocalStructuredSessionSnapshotDestination(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
-  tryGetHostId: (worktreeId: string) => ExecutionHostId | null,
+  tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null,
   worktreeId: string,
-  getLocalRepo?: (
-    repoId: string
-  ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+  getLocalRepo?: (repoId: string) => LocalAliasRepo | undefined
 ): string | null {
   if (snapshots.has(worktreeId)) {
     return isLocalOrUnclaimedHost(tryGetHostId(worktreeId)) ? worktreeId : null
@@ -64,11 +69,9 @@ export function resolveLocalStructuredSessionSnapshotDestination(
  *  local structured chat tabs stay unified with renderer terminal snapshots across Unicode/path aliases. */
 export function resolveLocalStructuredSessionSnapshotKey(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
-  tryGetHostId: (worktreeId: string) => ExecutionHostId | null,
+  tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null,
   worktreeId: string,
-  getLocalRepo?: (
-    repoId: string
-  ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+  getLocalRepo?: (repoId: string) => LocalAliasRepo | undefined
 ): string {
   if (snapshots.has(worktreeId)) {
     return worktreeId
@@ -85,16 +88,36 @@ export function resolveLocalStructuredSessionSnapshotKey(
 
 export function resolveRuntimeLocalStructuredSessionSnapshotDestination(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
-  workspaceSessions: { tryGetHostId: (worktreeId: string) => ExecutionHostId | null },
+  workspaceSessions: { tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null },
   store:
     | {
         getRepo: (
           repoId: string
-        ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+        ) =>
+          | Pick<
+              Repo,
+              | 'id'
+              | 'path'
+              | 'kind'
+              | 'folderUpgradeGitRootPath'
+              | 'executionHostId'
+              | 'connectionId'
+            >
+          | undefined
         getRepoForHost?: (
           repoId: string,
           hostId: ExecutionHostId
-        ) => Pick<Repo, 'id' | 'path' | 'executionHostId' | 'connectionId'> | undefined
+        ) =>
+          | Pick<
+              Repo,
+              | 'id'
+              | 'path'
+              | 'kind'
+              | 'folderUpgradeGitRootPath'
+              | 'executionHostId'
+              | 'connectionId'
+            >
+          | undefined
       }
     | null
     | undefined,
@@ -224,7 +247,7 @@ export function absorbHeadlessStructuredAliasSnapshots(args: {
   incomingWorktreeIds: ReadonlySet<string> | null
   unchangedWorktreeIds: ReadonlySet<string> | null
   hasAcceptedRendererSnapshot: (worktreeId: string) => boolean
-  tryGetHostId: (worktreeId: string) => ExecutionHostId | null
+  tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null
 }): {
   existing: RuntimeMobileSessionTabsSnapshot | undefined
   absorbedWorktreeIds: string[]

@@ -2,7 +2,11 @@ import { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { TerminalDocumentTerminal } from './document-terminal-shape'
-import type { TerminalDocumentStart, TerminalViewportChange } from './document-host-seams'
+import {
+  shouldSkipWebglRenderer,
+  type TerminalDocumentStart,
+  type TerminalViewportChange
+} from './document-host-seams'
 import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html/document-markup'
 import { TERMINAL_DOCUMENT_ELEMENT_STYLE } from '../terminal-webview-html/document-style'
 import { scopeStyleToHost } from '../../style-scoping/document-style-scoping'
@@ -19,6 +23,7 @@ import geistMonoLatinUrl from '../../../assets/fonts/GeistMono-Latin.woff2'
 import geistMonoLatinExtUrl from '../../../assets/fonts/GeistMono-LatinExt.woff2'
 import { terminalBundledFontCss, terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
 import { createTerminalDocument } from './create-terminal-document'
+import { pageTextZoom, unzoomTerminalText, unzoomedTerminalTextStyle } from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
@@ -44,7 +49,7 @@ function ensureDocumentStyle() {
   const prefix = `.${HOST_CLASS}`
   const engine = scopeStyleToHost(XTERM_ENGINE_CSS, prefix)
   const elements = scopeStyleToHost(TERMINAL_DOCUMENT_ELEMENT_STYLE, prefix)
-  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${bundledFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}`
+  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${bundledFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}\n${unzoomedTerminalTextStyle(prefix)}`
   document.head.appendChild(style)
 }
 
@@ -71,6 +76,9 @@ ${prefix} #selection-overlay, ${prefix} #scroll-indicator { position: absolute; 
 
 // Null WebGL addon selects the existing DOM fallback; log it because rendering is slower.
 function createPageWebglAddon(onFallback: (reason: string) => void) {
+  if (shouldSkipWebglRenderer()) {
+    return null
+  }
   try {
     return new WebglAddon()
   } catch (error) {
@@ -202,8 +210,12 @@ function startPageDocument(
 
     observeViewport: viewport.observe,
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
-    createTerminal: (options) => new Terminal(options) as unknown as TerminalDocumentTerminal,
+    createTerminal: (options) =>
+      unzoomTerminalText(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
+        new Terminal(options) as unknown as TerminalDocumentTerminal,
+        pageTextZoom(host.ownerDocument)
+      ),
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

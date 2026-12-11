@@ -1,8 +1,9 @@
 import * as z from 'zod'
-import { BotAgentReadSchema, BotNameSchema } from '../bot-types'
+import { BOT_AGENTS, BotNameSchema } from '../bot-types'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 // Read back through readBotFailure, which drops a code this build doesn't know.
 export const StoredBotFailureSchema = lazyZodSchema(() =>
@@ -49,7 +50,7 @@ export const BotGroupRemoteMemberSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    agent: BotAgentReadSchema
+    agent: z.enum(BOT_AGENTS)
   })
 )
 
@@ -61,7 +62,12 @@ export const BotGroupRemoteBotsSchema = lazyZodSchema(() =>
 /** Sessions of members that left a room: its history still opens there; they grant no access. */
 const FormerSessionIds = lazyZodSchema(() => z.array(z.string().min(1)).optional())
 
-export const BOT_GROUP_THREAD_TITLE_MAX_LENGTH = 80
+const BOT_GROUP_THREAD_TITLE_MAX_LENGTH = 80
+
+/** A thread title cut to its cap, never through an emoji. */
+export function cutBotGroupThreadTitle(title: string): string {
+  return sliceAtCodeUnitLimit(title, BOT_GROUP_THREAD_TITLE_MAX_LENGTH)
+}
 
 /** A thread's name given by hand: on one line and cut as its first post's name is, never empty.
  *  Bounded before the collapse so a huge title costs no more than a long one. */
@@ -69,12 +75,11 @@ export const BotGroupThreadName = lazyZodSchema(() =>
   z
     .string()
     .transform((title) =>
-      title
-        .slice(0, 4 * BOT_GROUP_THREAD_TITLE_MAX_LENGTH)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, BOT_GROUP_THREAD_TITLE_MAX_LENGTH)
-        .trimEnd()
+      cutBotGroupThreadTitle(
+        sliceAtCodeUnitLimit(title, 4 * BOT_GROUP_THREAD_TITLE_MAX_LENGTH)
+          .replace(/\s+/g, ' ')
+          .trim()
+      ).trimEnd()
     )
     .pipe(z.string().min(1, 'Missing thread name'))
 )

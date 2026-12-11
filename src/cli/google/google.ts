@@ -19,6 +19,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -28,6 +29,7 @@ import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-in
 import { findBot } from '../bots/bot'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 
 export function prepare(ctx: HandlerContext, command: string): void {
   rejectRemoteSelectionFlags(
@@ -194,15 +196,15 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
   'google client import': async (ctx) => {
     prepare(ctx, 'orca google client import')
     const path = resolveCallerFilePath(getRequiredStringFlag(ctx.flags, 'file'), ctx.cwd)
-    let file: string
+    let bytes: Buffer
     try {
-      file = readFileSync(path, 'utf-8')
+      bytes = readFileSync(path)
     } catch {
       throw new RuntimeClientError('invalid_argument', `Can't read ${path}.`)
     }
     const result = await ctx.client.call<{ client: GoogleClientView }>('google.client.import', {
       ...caller(),
-      file
+      file: decodeInputText(bytes, path)
     })
     printResult(result, ctx.json, ({ client }) =>
       [`Saved. ${clientLine(client)}`, 'Next: `orca google connect`.'].join('\n')
@@ -223,7 +225,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
   'google connect': (ctx) => runGoogleConnect(ctx),
   'google disconnect': async (ctx) => {
     prepare(ctx, 'orca google disconnect')
-    const account = getOptionalStringFlag(ctx.flags, 'account')
+    const account = getPresentStringFlag(ctx.flags, 'account')
     const revoke = ctx.flags.get('revoke') === true
     const result = await ctx.client.call<{
       removed: string

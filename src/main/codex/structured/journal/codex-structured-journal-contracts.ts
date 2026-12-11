@@ -13,6 +13,11 @@ import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
+export type CodexJournalItemNotification = Pick<
+  Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
+  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+>
+
 export type CodexActiveJournalItem = {
   threadId: string
   turnId: string | null
@@ -66,6 +71,10 @@ export type CodexJournalTranslator = {
   /** The provider turn a Stop naming `turnId` interrupts; undefined while a command has none. */
   commandProviderTurnId: (turnId: string) => string | undefined
   cancelPrompt: (journalItemId: string) => CodexJournalTranslationAdmission
+  tombstonePrompts: (
+    settlementId: string,
+    identities: readonly AgentJournalItemIdentity[]
+  ) => CodexJournalTranslationAdmission
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */

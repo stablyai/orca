@@ -3,9 +3,13 @@ import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError,
   toError
-} from './mobile-relay-director-fallback'
-import { RelayHostOfflineStreak } from './relay-host-offline-streak'
-import { RelayDirectorHttpError, RelayResolveTimeoutBudget } from './mobile-relay-resume-director'
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
+import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
+import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
+import {
+  RelayDirectorHttpError,
+  RelayResolveTimeoutBudget
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
@@ -54,7 +58,8 @@ export class MobileRelaySessionEstablisher {
       setRelayRouting: MobileEndpointSupervisorDependencies['setRelayRouting']
       bundle: () => MobileRelayCredentialBundle | null
       adoptBundle: (bundle: MobileRelayCredentialBundle) => void
-      recordMigration: () => void
+      // fromLiveDirect: Relay replaced a direct session that had connected, i.e. the direct path just failed.
+      recordMigration: (fromLiveDirect: boolean) => void
       // Owns the stopped/disconnected guard so late bookkeeping cannot arm a stale timer.
       scheduleLease: (expiry: number | null) => void
       scheduleDirectProbe: () => void
@@ -162,7 +167,8 @@ export class MobileRelaySessionEstablisher {
       resolveRelay: (input) => this.resolveRelay(input),
       // A director answer landing after a direct win is stale; direct rotation's route still goes through adoptRelay.
       persistResolvedRelay: (resolved) =>
-        directWon(this.args.logical) ? Promise.resolve() : this.adoptRelay(resolved)
+        directWon(this.args.logical) ? Promise.resolve() : this.adoptRelay(resolved),
+      isResolutionFailure: isPhoneDirectorResolutionFailure
     })
   }
 
@@ -200,6 +206,7 @@ export class MobileRelaySessionEstablisher {
       return { ok: false, error: new RelayDialAbortedError() }
     }
     let session: ReturnType<typeof args.openRelay>
+    let fromLiveDirect = false
     try {
       session = args.openRelay(
         this.relay,
@@ -248,6 +255,8 @@ export class MobileRelaySessionEstablisher {
           throw session.getFailure() ?? new Error('relay resume confirmation missing')
         }
       }
+      fromLiveDirect =
+        args.logical.getActivePath() !== 'relay' && args.logical.getLastConnectedAt() !== null
       // Why: backgrounding, a direct winner, or a proven-live retained relay withdraws this dial before cutover.
       await args.logical.migrateTo(session, 'relay', undefined, aborted, args.subscribeAbort)
     } catch (error) {
@@ -261,7 +270,7 @@ export class MobileRelaySessionEstablisher {
     if (!args.isForeground()) {
       args.controller.suspendActiveRelay(args.logical)
     }
-    args.recordMigration()
+    args.recordMigration(fromLiveDirect)
     const applyConfirmation = async (): Promise<void> => {
       const currentBundle = args.bundle() ?? bundle
       try {
