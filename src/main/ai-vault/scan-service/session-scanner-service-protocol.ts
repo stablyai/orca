@@ -17,6 +17,7 @@ import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-v
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
+import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import type { SessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
@@ -78,6 +79,7 @@ export type AiVaultServiceRequestBody =
       type: 'request'
       operation: 'titles'
       requests: AiVaultSessionTitleRequest[]
+      wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
     }
   | {
       type: 'request'

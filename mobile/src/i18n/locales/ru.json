@@ -1753,7 +1753,8 @@
       "pairingTemporarilyUnavailable": "Сопряжение временно недоступно",
       "unlockHint": "Разблокируйте телефон, затем нажмите, чтобы повторить попытку",
       "worktreeAccessibilitySummary": "{{summary}}, активных: {{activeCount}}",
-      "tapToPairAgain": "Нажмите для повторного сопряжения"
+      "tapToPairAgain": "Нажмите для повторного сопряжения",
+      "serverTooLarge": "{{name}}: слишком много рабочих пространств для списка"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "Проверка совместимости сервера"

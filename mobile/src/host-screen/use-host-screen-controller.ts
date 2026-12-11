@@ -31,6 +31,7 @@ import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
+import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
@@ -98,7 +99,7 @@ export function useHostScreenController({
   )
 
   useHostScreenIdentity({ client, hostId, state })
-  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId)
+  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !hidden)
   // The host's botsChanged re-reads its own bots; a reconnect or the foreground, every host's.
   const [botsChangeKeys, noteBotsChanged] = useReducer(
     (keys: Record<BotsChangeScope, number>, scope: BotsChangeScope) => ({
@@ -134,6 +135,7 @@ export function useHostScreenController({
     client,
     connState,
     embedded,
+    hidden,
     hostCapabilities,
     hostStatusReadable: statusReadable,
     hostStatusPending: statusPending,
@@ -143,6 +145,8 @@ export function useHostScreenController({
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop,
     onBotsChanged: noteBotsChanged
   })
+  // Opening a desktop's screen reads its too-large servers once more.
+  useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
   useHostRepoMetadata({
     client,
     hostId,
@@ -194,7 +198,8 @@ export function useHostScreenController({
     pairedChangeKey:
       botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
     pairedThreadsKey: botsChangeKeys['host-threads'],
-    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work']
+    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
+    paused: hidden
   })
   const sectionsResult = useHostListSections({
     client,
@@ -209,7 +214,8 @@ export function useHostScreenController({
     state,
     bots,
     capBots: !embedded && !isWideLayout,
-    refreshGeneration: catalog.refreshGeneration
+    refreshGeneration: catalog.refreshGeneration,
+    hidden
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos, hiddenProjects } = sectionsResult

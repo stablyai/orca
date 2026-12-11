@@ -10058,7 +10058,6 @@
           "2e3dd0bc29": "Cihaz iptal edildi",
           "711231348f": "Eşleştirme kodu kopyalanamadı",
           "e3c427e020": "QR kodu oluşturulamadı",
-          "cb9067c1c1": "WebSocket aktarımı çalışmıyor",
           "d714614dbf": "Ağ arayüzleri yenilenemedi",
           "ff865419dc": "30 dakika sonra",
           "d4ba07d914": "5 dakika sonra",
@@ -17303,7 +17302,6 @@
           "6a66e38943": "Eşleştirme kodu kopyalanamadı",
           "3c1f7168bb": "Eşleştirme kodu kopyalandı",
           "4c8bd11c1a": "Eşleştirme kodu oluşturulamadı",
-          "b353e18de1": "WebSocket aktarımı çalışmıyor",
           "4e1eb5d55c": "Cihaz iptal edilemedi",
           "255372e6e8": "Cihaz iptal edildi",
           "diagnosticsCopied": "Tanılama bilgileri kopyalandı",
@@ -24656,6 +24654,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Açık tut",
+        "badge": "Çalışan",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",
         "bannerFinished": "Tamamlandı · {{countdown}} içinde kapanır",
         "bannerFinishedStatus": "Çalışan tamamlandı · yakında kapanır",
@@ -31827,9 +31826,7 @@
       "turnOnMemorySaver": "Bellek Tasarrufu'nu aç"
     },
     "disk": {
-      "title": "Diskiniz dolmak üzere",
-      "description": "Artık ihtiyaç duymadığınız çalışma alanlarını Ayarlar > Çalışma Alanı Temizliği bölümünde bulabilirsiniz.",
-      "reviewOld": "Eski çalışma alanlarını incele"
+      "title": "Diskiniz dolmak üzere"
     },
     "dontShowAgain": "Bir daha gösterme"
   },

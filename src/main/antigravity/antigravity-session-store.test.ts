@@ -22,10 +22,10 @@ import { findAntigravitySessionTranscript } from './antigravity-transcript-impor
 import {
   antigravityCanonicalAppDataDir,
   antigravitySessionSlotDir,
-  deleteAntigravitySessionSlot,
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
+import { deleteAntigravitySessionSlot } from './antigravity-session-slot-cleanup'
 
 const dirs: string[] = []
 const makeRoot = async (prefix: string) => {

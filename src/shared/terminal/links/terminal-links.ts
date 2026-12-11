@@ -38,7 +38,8 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // filename tokens that only become links if they resolve against the cwd.
 
 // Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/]`
+const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
+const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
 const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
 const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
@@ -52,6 +53,28 @@ const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
   `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
   'gu'
 )
+
+const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
+// Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.
+const SCOPE_NAME_ROOT_REGEX = new RegExp(String.raw`^(?!\.)${RELATIVE_WORD_ROOT}`, 'u')
+
+function readScopedPackageRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const markIndex = range.startIndex - 1
+  if (lineText[markIndex] !== '@') {
+    return null
+  }
+  const before = lineText[markIndex - 1]
+  if (
+    (before !== undefined && !SCOPE_MARK_BOUNDARY_PATTERN.test(before)) ||
+    !SCOPE_NAME_ROOT_REGEX.test(range.text)
+  ) {
+    return null
+  }
+  return { text: `@${range.text}`, startIndex: markIndex, endIndex: range.endIndex }
+}
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
@@ -104,7 +127,9 @@ function detectLocalPathLinks(
     const unglued = trimGluedNonAsciiProse(range)
     // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
     const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
-    for (const reading of [unglued, proseCut]) {
+    // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
+    const scoped = readScopedPackageRange(lineText, range)
+    for (const reading of [unglued, proseCut, scoped]) {
       const readingLink = reading ? toParsedTerminalFileLink(reading) : null
       if (readingLink) {
         spacedPaths.push(readingLink)

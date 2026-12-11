@@ -221,12 +221,11 @@ export function MobilePane(): React.JSX.Element {
             void useAppStore.getState().fetchOrcaProfileAuthStatus()
           } else {
             setRelayMintFailure(null)
-            // Prefer host-provided guidance across all unavailable paths.
             toast.error(
               result.guidance ??
                 translate(
-                  'auto.components.settings.MobilePane.cb9067c1c1',
-                  'WebSocket transport is not running'
+                  'auto.components.settings.MobilePane.e3c427e020',
+                  'Failed to generate QR code'
                 )
             )
           }

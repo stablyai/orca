@@ -166,8 +166,8 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  const pause = visibleResumableQueuePause(pauses, liveCards)
-  const paused = pause?.reason === 'stopped' || pause?.reason === 'failed'
+  // Matches the publication, which shows waiting notices as cards while any pause is visible.
+  const paused = visibleResumableQueuePause(pauses, liveCards) !== null
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {

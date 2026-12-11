@@ -1635,7 +1635,8 @@
       "pairingTemporarilyUnavailable": "配对暂时不可用",
       "unlockHint": "解锁手机后，轻点重试",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 个活跃",
-      "tapToPairAgain": "轻点重新配对"
+      "tapToPairAgain": "轻点重新配对",
+      "serverTooLarge": "{{name}}：工作区过多，无法列出"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "正在检查主机兼容性"
@@ -8894,7 +8895,29 @@
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
     "headerMissing": "填写 {{header}} 后才能添加此服务器",
-    "servers": "服务器"
+    "servers": "服务器",
+    "headerTokenPlaceholder": "粘贴令牌（自动添加 {{prefix}}）",
+    "headerPrefixHint": "粘贴你的令牌（会自动添加 {{prefix}}）",
+    "envVar": "环境变量",
+    "envName": "名称",
+    "envValue": "值",
+    "commandFailed": "找不到命令",
+    "cantReach": "无法连接到 {{host}}",
+    "credentials": "凭据",
+    "unreadableCommand": "无法读取已保存的环境变量值。请在下方重新输入。",
+    "reenterHeadersNote": "保存后会替换此服务器所有已保存的请求头。保存前请输入它所需的每个请求头。",
+    "reenterEnv": "重新输入环境变量值",
+    "turnAllOff": "全部关闭",
+    "connecting": "正在连接到 {{host}}…",
+    "addedMany": "已添加 {{count}} 个服务器",
+    "workspacesAddedLater": "之后添加的工作区",
+    "appliesBusy_other": "对新会话生效 · {{count}} 个忙碌会话",
+    "appliesWithBusy": "对新会话生效 · {{count}} 个忙碌中",
+    "restartSkippedOnly_other": "无法重启 {{count}} 个会话（忙碌中或已关闭）",
+    "restartNoneLeft": "没有需要重启的会话",
+    "restartedWithSkipped_other": "已重启 {{count}} 个会话 · 已跳过 {{skipped}} 个",
+    "restarted_other": "已重启 {{count}} 个会话",
+    "workspacesCount_other": "{{count}} 个工作区"
   },
   "chats": {
     "delete": {
