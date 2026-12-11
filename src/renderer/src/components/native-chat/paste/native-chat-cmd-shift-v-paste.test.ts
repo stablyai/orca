@@ -21,12 +21,11 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function mountChatRoot(): { transcript: HTMLElement; editor: HTMLElement } {
+function mountChatRoot(): { transcript: HTMLElement; editor: HTMLTextAreaElement } {
   const root = document.createElement('div')
   const transcript = document.createElement('div')
   transcript.tabIndex = -1
-  const editor = document.createElement('div')
-  editor.contentEditable = 'true'
+  const editor = document.createElement('textarea')
   root.append(transcript, editor)
   document.body.append(root)
   root.addEventListener('keydown', (event) => routeNativeChatRootKeyToInput(event, null, editor), {

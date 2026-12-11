@@ -5,22 +5,17 @@ import type { KeybindingInput } from '../../../../../shared/keybindings/types'
 
 type PlainTextPasteChordEvent = KeybindingInput & {
   defaultPrevented: boolean
-  target: EventTarget | null
   preventDefault: () => void
 }
 
 /** Blink maps Ctrl+Shift+V to Paste and Match Style only off macOS, so on macOS nothing owns
  * Cmd+Shift+V; the web client has no native plain-text paste (#64102). */
-export function pasteNativeChatPlainTextOnMacChord(
-  event: PlainTextPasteChordEvent,
-  pastesIntoTarget: (target: EventTarget | null) => boolean = () => true
-): void {
+export function pasteNativeChatPlainTextOnMacChord(event: PlainTextPasteChordEvent): void {
   if (
     event.defaultPrevented ||
     !keybindingMatchesInput('Mod+Shift+V', event, 'darwin') ||
     getShortcutPlatform() !== 'darwin' ||
-    isWebClientLocation() ||
-    !pastesIntoTarget(event.target)
+    isWebClientLocation()
   ) {
     return
   }

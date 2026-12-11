@@ -184,7 +184,9 @@ export function useNativeChatPasteBridge({
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      pasteNativeChatPlainTextOnMacChord(event, isEditableTarget)
+      if (isEditableTarget(event.target)) {
+        pasteNativeChatPlainTextOnMacChord(event)
+      }
     }
 
     window.addEventListener('paste', onOwnedPaste, true)
