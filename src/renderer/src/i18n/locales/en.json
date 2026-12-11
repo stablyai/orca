@@ -29046,7 +29046,10 @@
     "unmeasuredTerminals": "Unmeasured terminals",
     "sharedWithTeammates": "Shared with teammates",
     "teammateTerminal": "Terminal",
-    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
+    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone.",
+    "localSystemUsage": "Local CPU {{cpu}} · RAM {{memory}}",
+    "usedOfTotalGiB": "{{used}}/{{total}} GiB ({{percent}})",
+    "systemUsagePercentages": "CPU {{cpu}} · RAM {{ram}}"
   },
   "browserExtensions": {
     "permission": {

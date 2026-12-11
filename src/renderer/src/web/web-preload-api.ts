@@ -118,6 +118,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
         }))
     },
     memory: {
+      readLocalSystemUsage: () => Promise.resolve(null),
       getSnapshot: () => Promise.resolve(null),
       // The web client reads no local host, so it has nothing to warn about.
       readPerfNoticeSignals: () => Promise.resolve(null),

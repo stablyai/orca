@@ -276,6 +276,7 @@ export function useResourceUsageStatusController() {
 
   return {
     open,
+    windowVisible,
     setOpen,
     selectedTab,
     setSelectedTab,

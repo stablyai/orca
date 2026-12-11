@@ -89,6 +89,12 @@ export type HostMemory = {
   loadAverage1m: number
 }
 
+export type LocalSystemUsage = {
+  /** Share of the whole local machine's CPU capacity used between samples. */
+  cpuPercent: number | null
+  memory: { usedKiB: number; totalKiB: number } | null
+}
+
 export type MemorySnapshot = {
   app: AppMemory
   worktrees: WorktreeMemory[]
