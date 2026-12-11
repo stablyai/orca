@@ -2,20 +2,7 @@
 // or to a later ask on the item that replaced it, settles it in the chat (bots-items-mail.ts).
 import { parseBotItemEventId } from '../../shared/bots/bot-items'
 import type SyncDatabase from '../sqlite/sync-database'
-
-/** A chat's async question (its journal row) that a bot's item ask carries. */
-export type BotItemChatQuestion = { sessionId: string; itemId: string }
-
-export function isBotItemChatQuestion(value: unknown): value is BotItemChatQuestion {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'sessionId' in value &&
-    typeof value.sessionId === 'string' &&
-    'itemId' in value &&
-    typeof value.itemId === 'string'
-  )
-}
+import { isBotItemChatQuestion, type BotItemChatQuestion } from './bot-items-input'
 
 /** For the owner's answer to ask `answers`: the chat questions that ask and the asks it replaced
  *  since the owner's previous answer carry, oldest first (skips only move forward). */

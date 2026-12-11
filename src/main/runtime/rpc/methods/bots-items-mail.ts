@@ -29,10 +29,7 @@ import {
   botItemMailWithoutExpiredImages
 } from '../../../bots/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
-import {
-  isBotItemChatQuestion,
-  type BotItemChatQuestion
-} from '../../../bots/bot-item-chat-questions'
+import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
@@ -162,6 +159,17 @@ export async function sendBotItemMail(
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
   if (!selfEcho) {
+    // Before the mail lands, so a retried send settles again; skips only move forward.
+    for (const question of answeredChatQuestions(owed.changes)) {
+      try {
+        await getStructuredAgentSessionHost()?.skipAsyncQuestions(
+          question.sessionId,
+          question.itemId
+        )
+      } catch (error) {
+        console.warn('[bots] could not settle an answered chat question', error)
+      }
+    }
     const expired = new Set<string>()
     const comment = owed.changes.find(
       ({ event }) => ownerCommentAttachmentBody(event) !== null
@@ -221,17 +229,6 @@ export async function sendBotItemMail(
       // checks it is that chat (conversation-ask-answer.ts).
       ...(asker ? { askedInConversation: asker } : {})
     })
-    // Before the mail lands, so a retried send settles again; skips only move forward.
-    for (const question of answeredChatQuestions(owed.changes)) {
-      try {
-        await getStructuredAgentSessionHost()?.skipAsyncQuestions(
-          question.sessionId,
-          question.itemId
-        )
-      } catch (error) {
-        console.warn('[bots] could not settle an answered chat question', error)
-      }
-    }
     const to = `orca_session_id:${sessionId}`
     db.insertMessage({
       id,

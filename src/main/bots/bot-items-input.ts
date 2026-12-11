@@ -11,7 +11,6 @@ import {
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
-import type { BotItemChatQuestion } from './bot-item-chat-questions'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
@@ -110,6 +109,20 @@ export type BotItemAddInput = {
   startedIn?: string
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+}
+
+/** A chat's async question (its journal row) that a bot's item ask carries. */
+export type BotItemChatQuestion = { sessionId: string; itemId: string }
+
+export function isBotItemChatQuestion(value: unknown): value is BotItemChatQuestion {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'sessionId' in value &&
+    typeof value.sessionId === 'string' &&
+    'itemId' in value &&
+    typeof value.itemId === 'string'
+  )
 }
 
 export type BotItemSetInput = {
