@@ -98,3 +98,26 @@ it('finds the original item link from a long dispatch chain and terminates on a 
     db.close()
   }
 })
+
+it('matches a transferred terminal only for links whose worker moved with it', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const start = (name: string) => {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: name })
+      return createRootDispatch(db, task.id, name).id
+    }
+    const first = start('first')
+    const second = start('second')
+    const current = start('current')
+    const resource = db.db.prepare(
+      `INSERT INTO worker_terminal_resources
+         (id, origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, terminal_handle)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    resource.run('shared', first, current, JSON.stringify([first, second]), 'term_shared')
+    resource.run('replacement', first, first, '[]', 'term_replacement')
+    expect(new Set(dispatchItemLinkRefs(db, current))).toEqual(new Set([second, current]))
+  } finally {
+    db.close()
+  }
+})
