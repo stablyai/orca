@@ -69,11 +69,18 @@ export function cloudBotsFailureCopy(failure: CloudBotsFailure, t: Translate): s
   if (code === 'unavailable' && failure.reason === 'not_available') {
     return t('cloudBots.error.notAvailableYet', 'Not available on Orca Cloud yet.')
   }
-  if (code === 'takeover_conflict' && failure.reason === 'taken_over') {
+  // C1's `taken_over` (409); older connectors say `takeover_conflict` with that reason.
+  if (code === 'taken_over' || (code === 'takeover_conflict' && failure.reason === 'taken_over')) {
     return t('cloudBots.error.takenOver', 'Someone has taken over this workspace.')
   }
   if (code === 'admission_closed' && failure.reason === 'admission_drain') {
     return t('cloudBots.error.paused', 'The bot is paused.')
+  }
+  if (code === 'invalid_request' && failure.reason === 'not_published_task') {
+    return t(
+      'cloudBots.error.notPublishedTask',
+      'Changes go to the task with the open pull request. Reload to see the latest run.'
+    )
   }
   if (code === 'invalid_params') {
     return t('cloudBots.error.invalid', 'Something went wrong. Try again.')
