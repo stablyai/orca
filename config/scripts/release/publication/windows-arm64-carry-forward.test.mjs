@@ -6,11 +6,8 @@ import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDraftRelease, MAX_RELEASE_BODY_LENGTH } from './create-draft-release.mjs'
 import {
-  getRequiredReleaseAssetNames,
-  verifyRequiredReleaseAssets
-} from './verify-release-required-assets.mjs'
-import {
   WINDOWS_ARM64_BLOCKMAP_ASSET,
+  WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
   WINDOWS_ARM64_INSTALLER_ASSET,
   WINDOWS_ARM64_MANIFEST_ASSET,
   compareDesktopVersions,
@@ -148,6 +145,7 @@ describe('windows-arm64-carry-forward', () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-arm64-triple-'))
     const triple = makeArm64Triple({ version: '1.4.304', includeBlockMapSize: true })
     writeFileSync(join(rootDir, WINDOWS_ARM64_MANIFEST_ASSET), triple.manifestBytes)
+    writeFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET), triple.manifestBytes)
     writeFileSync(join(rootDir, WINDOWS_ARM64_INSTALLER_ASSET), triple.exeBytes)
     writeFileSync(join(rootDir, WINDOWS_ARM64_BLOCKMAP_ASSET), triple.blockmapBytes)
 
@@ -168,6 +166,16 @@ describe('windows-arm64-carry-forward', () => {
       size: triple.exeBytes.length,
       chunkCount: 2
     })
+
+    // Rejects mismatched stable-arm64.yml vs latest-arm64.yml.
+    writeFileSync(
+      join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET),
+      Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
+    )
+    await expect(
+      verifyLocalWindowsArm64Triple({ dir: rootDir, targetTag: 'v1.4.306' })
+    ).rejects.toThrow(/byte-identical/)
+    writeFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET), triple.manifestBytes)
 
     // Fresh release mode rejects older carried-forward version.
     await expect(
@@ -293,9 +301,74 @@ describe('windows-arm64-carry-forward', () => {
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_INSTALLER_ASSET))).toEqual(triple.exeBytes)
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_BLOCKMAP_ASSET))).toEqual(triple.blockmapBytes)
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_MANIFEST_ASSET))).toEqual(triple.manifestBytes)
+    // Carrying forward from a pre-bridge source release synthesizes byte-identical stable-arm64.yml.
+    expect(readFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
+      triple.manifestBytes
+    )
+
+    // A bridge source release with mismatched stable-arm64.yml is skipped in favor of an earlier valid release.
+    const outDir2 = mkdtempSync(join(tmpdir(), 'orca-arm64-download-bridge-'))
+    try {
+      const mismatchedBytes = Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
+      const releasesWithBrokenNewest = [
+        {
+          tag_name: 'v1.4.306',
+          draft: false,
+          prerelease: false,
+          assets: [
+            ...releases[0].assets,
+            {
+              id: 104,
+              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+              size: mismatchedBytes.length,
+              state: 'uploaded'
+            }
+          ]
+        },
+        {
+          tag_name: 'v1.4.305',
+          draft: false,
+          prerelease: false,
+          assets: [
+            ...releases[0].assets,
+            {
+              id: 105,
+              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+              size: triple.manifestBytes.length,
+              digest: `sha256:${triple.manifestSha256}`,
+              state: 'uploaded'
+            }
+          ]
+        }
+      ]
+      assetBodies.set(104, mismatchedBytes)
+      assetBodies.set(105, triple.manifestBytes)
+      const fallbackResult = await downloadCarryForwardWindowsArm64Assets({
+        repo: 'stablyai/orca',
+        targetTag: 'v1.4.307',
+        destDir: outDir2,
+        token: 'test-token',
+        fetchImpl: async (url) => {
+          if (url.includes('/releases?')) {
+            return makeMockResponse(releasesWithBrokenNewest, { isJson: true })
+          }
+          const match = /\/releases\/assets\/(\d+)$/.exec(url)
+          if (match && assetBodies.has(Number(match[1]))) {
+            return makeMockResponse(assetBodies.get(Number(match[1])))
+          }
+          return makeMockResponse('not found', { status: 404 })
+        }
+      })
+      expect(fallbackResult.sourceTag).toBe('v1.4.305')
+      expect(readFileSync(join(outDir2, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
+        triple.manifestBytes
+      )
+    } finally {
+      rmSync(outDir2, { recursive: true, force: true })
+    }
   })
 
-  const makeArm64AssetList = (triple, baseId) => [
+  const makeArm64AssetList = (triple, baseId, { includeBridge = true } = {}) => [
     {
       id: baseId,
       name: WINDOWS_ARM64_INSTALLER_ASSET,
@@ -313,7 +386,17 @@ describe('windows-arm64-carry-forward', () => {
       name: WINDOWS_ARM64_MANIFEST_ASSET,
       size: triple.manifestBytes.length,
       state: 'uploaded'
-    }
+    },
+    ...(includeBridge
+      ? [
+          {
+            id: baseId + 3,
+            name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
+            size: triple.manifestBytes.length,
+            state: 'uploaded'
+          }
+        ]
+      : [])
   ]
 
   const matchCommonDraftUrls = (url, { commitSha, sourceSha, tagObjectSha, notesBody }) => {
@@ -373,7 +456,7 @@ describe('windows-arm64-carry-forward', () => {
           { isJson: true }
         )
       }
-      if (url.endsWith('/releases/assets/203')) {
+      if (url.endsWith('/releases/assets/203') || url.endsWith('/releases/assets/204')) {
         return makeMockResponse(triple.manifestBytes)
       }
       if (url.endsWith('/releases') && options.method === 'POST') {
@@ -426,7 +509,9 @@ describe('windows-arm64-carry-forward', () => {
         manifestStatus = 200,
         failManifestAttempts = 0,
         exeBytes = draftTriple.exeBytes,
-        blockmapBytes = draftTriple.blockmapBytes
+        blockmapBytes = draftTriple.blockmapBytes,
+        includeBridge = true,
+        bridgeManifestBytes = draftTriple.manifestBytes
       } = {}
     ) => {
       let manifestFetches = 0
@@ -436,7 +521,7 @@ describe('windows-arm64-carry-forward', () => {
         draft: true,
         prerelease: false,
         body: 'old body',
-        assets: makeArm64AssetList(draftTriple, 301)
+        assets: makeArm64AssetList(draftTriple, 301, { includeBridge })
       }
       const fetchImpl = async (url, options = {}) => {
         const common = matchCommonDraftUrls(url, {
@@ -465,6 +550,9 @@ describe('windows-arm64-carry-forward', () => {
           return manifestStatus === 200
             ? makeMockResponse(draftTriple.manifestBytes)
             : makeMockResponse('service unavailable', { status: manifestStatus })
+        }
+        if (url.endsWith('/releases/assets/304')) {
+          return makeMockResponse(bridgeManifestBytes)
         }
         if (url.endsWith('/releases/99') && options.method === 'PATCH') {
           const parsed = JSON.parse(options.body)
@@ -529,105 +617,20 @@ describe('windows-arm64-carry-forward', () => {
       version: '1.4.304',
       carriedForward: true
     })
+    expect(await verify(freshTriple, { includeBridge: false })).toMatchObject({
+      valid: false,
+      reason: expect.stringMatching(/missing required ARM64 assets/)
+    })
+    expect(
+      await verify(freshTriple, {
+        bridgeManifestBytes: Buffer.concat([freshTriple.manifestBytes, Buffer.from('\n')])
+      })
+    ).toMatchObject({
+      valid: false,
+      reason: expect.stringMatching(/byte-identical/)
+    })
     const persistent503 = runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 })
     await expect(persistent503.create()).rejects.toThrow(/GitHub request failed 503/)
     expect(persistent503.getManifestFetches()).toBe(3)
-  })
-
-  it('accepts a valid carried-forward ARM64 triple in verifyRequiredReleaseAssets and rejects mismatches', async () => {
-    const tag = 'v1.4.306'
-    const triple = makeArm64Triple({ version: '1.4.304' })
-    const requiredNames = getRequiredReleaseAssetNames(tag)
-
-    const buildMockFetch = ({
-      overrideArm64Exe,
-      overrideArm64Blockmap,
-      overrideArm64Manifest
-    } = {}) => {
-      const assets = []
-      const bodies = new Map()
-      let nextId = 1
-      for (const name of requiredNames) {
-        const id = nextId++
-        let body = Buffer.from(`dummy-${name}`)
-        if (name === 'latest-mac.yml') {
-          body = Buffer.from('version: 1.4.306\nminimumSystemVersion: 13.0.0\n')
-        } else if (
-          name === 'latest.yml' ||
-          name === 'latest-linux.yml' ||
-          name === 'latest-linux-arm64.yml'
-        ) {
-          body = Buffer.from('version: 1.4.306\n')
-        } else if (name === WINDOWS_ARM64_MANIFEST_ASSET) {
-          body = overrideArm64Manifest ?? triple.manifestBytes
-        } else if (name === WINDOWS_ARM64_INSTALLER_ASSET) {
-          body = overrideArm64Exe ?? triple.exeBytes
-        } else if (name === WINDOWS_ARM64_BLOCKMAP_ASSET) {
-          body = overrideArm64Blockmap ?? triple.blockmapBytes
-        }
-        bodies.set(id, body)
-        assets.push({ id, name, size: body.length, state: 'uploaded' })
-      }
-      return async (url) => {
-        if (url.includes('/releases?')) {
-          return makeMockResponse([{ tag_name: tag, draft: true, prerelease: false, assets }], {
-            isJson: true
-          })
-        }
-        const match = /\/releases\/assets\/(\d+)$/.exec(url)
-        if (match && bodies.has(Number(match[1]))) {
-          return makeMockResponse(bodies.get(Number(match[1])))
-        }
-        return makeMockResponse('not found', { status: 404 })
-      }
-    }
-
-    const okResult = await verifyRequiredReleaseAssets({
-      repo: 'stablyai/orca',
-      tag,
-      token: 'test-token',
-      requireFreshWindowsArm64: false,
-      fetchImpl: buildMockFetch()
-    })
-    expect(okResult.windowsArm64).toEqual({
-      version: '1.4.304',
-      carriedForward: true,
-      sha512: triple.sha512,
-      size: triple.exeBytes.length
-    })
-
-    await expect(
-      verifyRequiredReleaseAssets({
-        repo: 'stablyai/orca',
-        tag,
-        token: 'test-token',
-        requireFreshWindowsArm64: true,
-        fetchImpl: buildMockFetch()
-      })
-    ).rejects.toThrow(/does not match v1\.4\.306/)
-
-    const wrongExe = Buffer.from(triple.exeBytes)
-    wrongExe[0] ^= 0xff
-    await expect(
-      verifyRequiredReleaseAssets({
-        repo: 'stablyai/orca',
-        tag,
-        token: 'test-token',
-        requireFreshWindowsArm64: false,
-        fetchImpl: buildMockFetch({ overrideArm64Exe: wrongExe })
-      })
-    ).rejects.toThrow(/sha512/)
-
-    await expect(
-      verifyRequiredReleaseAssets({
-        repo: 'stablyai/orca',
-        tag,
-        token: 'test-token',
-        requireFreshWindowsArm64: false,
-        fetchImpl: buildMockFetch({
-          overrideArm64Blockmap: makeBlockmap(triple.exeBytes.length + 7)
-        })
-      })
-    ).rejects.toThrow(/covers/)
   })
 })

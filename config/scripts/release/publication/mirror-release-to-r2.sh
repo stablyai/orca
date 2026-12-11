@@ -171,15 +171,30 @@ ensure_downloaded_asset() {
   fi
 }
 
+X64_MANIFESTS_VERIFIED=0
+verify_windows_x64_manifests() {
+  if [[ "$X64_MANIFESTS_VERIFIED" == "1" || "$TAG" != v* ]]; then
+    return 0
+  fi
+  ensure_downloaded_asset "latest.yml"
+  ensure_downloaded_asset "stable.yml"
+  if ! cmp -s "$WORK_DIR/latest.yml" "$WORK_DIR/stable.yml"; then
+    log "stable.yml is not byte-identical to latest.yml on $TAG"
+    exit 1
+  fi
+  X64_MANIFESTS_VERIFIED=1
+}
+
 ARM64_TRIPLE_VERIFIED=0
 verify_windows_arm64_triple() {
   if [[ "$ARM64_TRIPLE_VERIFIED" == "1" || "$TAG" != v* ]]; then
     return 0
   fi
   ensure_downloaded_asset "latest-arm64.yml"
+  ensure_downloaded_asset "stable-arm64.yml"
   ensure_downloaded_asset "orca-windows-setup-arm64.exe.blockmap"
   # Accept carried-forward Windows ARM64 sets whose manifest version is older than $TAG,
-  # while proving latest-arm64.yml, installer exe, and blockmap belong together.
+  # while proving latest-arm64.yml, stable-arm64.yml, installer exe, and blockmap belong together.
   node "$SCRIPT_DIR/windows-arm64-carry-forward.mjs" verify-local "$TAG" "$WORK_DIR" >&2
   ARM64_TRIPLE_VERIFIED=1
 }
@@ -189,7 +204,9 @@ for name in "${REQUESTED_ASSETS[@]}"; do
   ensure_downloaded_asset "$name"
   out="$WORK_DIR/$name"
 
-  if [[ "$name" == "orca-windows-setup-arm64.exe" ]]; then
+  if [[ "$name" == "orca-windows-setup.exe" ]]; then
+    verify_windows_x64_manifests
+  elif [[ "$name" == "orca-windows-setup-arm64.exe" ]]; then
     verify_windows_arm64_triple
   fi
 
