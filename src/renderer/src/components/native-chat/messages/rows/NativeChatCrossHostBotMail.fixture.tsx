@@ -5,10 +5,16 @@ import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 
 const WORKSPACE = 'agent-message-fixture'
+const VISUAL_OWNER = {
+  target: { kind: 'local' as const },
+  sessionId: 'fixture-session',
+  worktreeId: WORKSPACE
+}
 const PAIRED_ENV_ID = 'env-studio-mac'
 const PAIRED_HOST_ID = toRuntimeExecutionHostId(PAIRED_ENV_ID)
 const PAIRED_INSTALL_ID = 'install-studio-mac'
@@ -193,34 +199,36 @@ export const crossMachineBotMail = defineFixture({
       target: { kind: 'local' as const }
     }
     return (
-      <div className="space-y-4 bg-chat-pane p-4">
-        <NativeChatBotUpdateFold
-          foldKey="cross-machine-fold"
-          updates={[pixelFoldMail, memoryUpdate]}
-          renderUpdate={(msg) =>
-            msg.from ? (
-              <NativeChatAgentMessageCard
-                message={msg}
-                from={msg.from}
-                runtimeContext={runtimeContext}
-                onRefolded={() => {}}
-              />
-            ) : null
-          }
-        />
-        <NativeChatAgentMessageCard
-          message={pixelExpandedMail}
-          from={pixelExpandedMail.from}
-          runtimeContext={runtimeContext}
-          onRefolded={() => {}}
-        />
-        <NativeChatAgentMessageCard
-          message={scoutExpandedMail}
-          from={scoutExpandedMail.from}
-          runtimeContext={runtimeContext}
-          onRefolded={() => {}}
-        />
-      </div>
+      <NativeChatVisualOwnerContext.Provider value={VISUAL_OWNER}>
+        <div className="space-y-4 bg-chat-pane p-4">
+          <NativeChatBotUpdateFold
+            foldKey="cross-machine-fold"
+            updates={[pixelFoldMail, memoryUpdate]}
+            renderUpdate={(msg) =>
+              msg.from ? (
+                <NativeChatAgentMessageCard
+                  message={msg}
+                  from={msg.from}
+                  runtimeContext={runtimeContext}
+                  onRefolded={() => {}}
+                />
+              ) : null
+            }
+          />
+          <NativeChatAgentMessageCard
+            message={pixelExpandedMail}
+            from={pixelExpandedMail.from}
+            runtimeContext={runtimeContext}
+            onRefolded={() => {}}
+          />
+          <NativeChatAgentMessageCard
+            message={scoutExpandedMail}
+            from={scoutExpandedMail.from}
+            runtimeContext={runtimeContext}
+            onRefolded={() => {}}
+          />
+        </div>
+      </NativeChatVisualOwnerContext.Provider>
     )
   },
   interact: async (frame) => {

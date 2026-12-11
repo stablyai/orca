@@ -124,6 +124,13 @@ it('resolves a cross-machine bot sender from the paired host catalog without sub
   expect(result.current).toBe(movedBot)
   const rendersAfterMount = renders
 
+  // Also resolves when chatWorktreeId is null (e.g. collapsed fold mark with target only).
+  const nullWorktree = renderHook(() =>
+    useAgentMessageSenderBot(crossHostSender, null, { kind: 'local' })
+  )
+  expect(nullWorktree.result.current).toBe(movedBot)
+  nullWorktree.unmount()
+
   // Unrelated host status probe update must NOT re-render the cross-host row.
   act(() => {
     const nextStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
