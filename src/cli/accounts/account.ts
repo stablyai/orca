@@ -270,13 +270,13 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   },
   'account list': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account list')
+    const usageRefresh = parseAccountListUsageRefreshFlags(ctx.flags)
     const provider = ctx.flags.get('agent')
     if (provider !== undefined) {
       await listAgentAccounts(ctx, provider)
       return
     }
     const { client, json } = ctx
-    const usageRefresh = parseAccountListUsageRefreshFlags(ctx.flags)
     // JSON carries usage: refresh stale windows within throttles; explicit --refresh-provider refreshes one provider.
     const response = await client.call<AccountsListSnapshot>(
       'accounts.list',

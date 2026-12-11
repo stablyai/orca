@@ -10,6 +10,7 @@ import {
 } from './muse-probe-policy'
 import { parseMuseUsageStdout } from './muse-usage-response'
 import { normalizeMuseQuotaProbeSettings } from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
+import { verifyMuseProbeResult } from './muse-probe-verification'
 import {
   NOW,
   HELP_WITH_USAGE,
@@ -22,6 +23,58 @@ import {
 } from './muse-probe-test-support'
 
 describe('Muse probe identity and coordination', () => {
+  it('does not attribute a different probe account to a switched-back account', async () => {
+    const key = deriveMuseAccountKey({ env: {}, accountHint: 'accountId:A' })
+    const bReading = { ...previousValidForAccount(key), usageMetadata: { observedAtMs: NOW } }
+    for (const reading of [
+      {
+        ...bReading,
+        session: bReading.session && { ...bReading.session, usedPercent: 7 },
+        usageMetadata: { observedAtMs: NOW - 1_000 }
+      },
+      { ...bReading, status: 'error' as const, session: null, weekly: null }
+    ]) {
+      const result = await verifyMuseProbeResult({
+        accountHint: 'accountId:A',
+        accountKey: key,
+        env: {},
+        probeResult: bReading,
+        verifyReadOnly: async () => ({ reading, accountHint: 'accountId:A' }),
+        now: () => NOW,
+        inactivityThresholdMinutes: 60,
+        probeIdentityVerified: false
+      })
+      if (reading.status === 'ok') {
+        expect(result.reading.session?.usedPercent).toBe(7)
+        expect(result.identityVerified).toBe(true)
+      } else {
+        expect(result.reading.session).toBeNull()
+        expect(result.identityVerified).toBe(false)
+      }
+    }
+  })
+
+  it('keeps a verified fresh probe over a newer passive reading with an expired reset', async () => {
+    const key = deriveMuseAccountKey({ env: {}, accountHint: 'accountId:A' })
+    const probe = { ...previousValidForAccount(key), usageMetadata: { observedAtMs: NOW - 2_000 } }
+    const passive = {
+      ...probe,
+      session: probe.session && { ...probe.session, resetsAt: NOW - 1 },
+      usageMetadata: { observedAtMs: NOW - 1_000 }
+    }
+    const result = await verifyMuseProbeResult({
+      accountHint: 'accountId:A',
+      accountKey: key,
+      env: {},
+      probeResult: probe,
+      verifyReadOnly: async () => ({ reading: passive, accountHint: 'accountId:A' }),
+      now: () => NOW,
+      inactivityThresholdMinutes: 60,
+      probeIdentityVerified: true
+    })
+    expect(result.reading).toBe(probe)
+  })
+
   it('probes without an identity but never reuses unverified quota, and rejects verified identity changes', async () => {
     const stateDir = makeTempDir('muse-probe-identity-')
     const key = deriveMuseAccountKey({

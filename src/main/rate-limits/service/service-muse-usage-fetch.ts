@@ -93,7 +93,8 @@ export function prepareMuseUsageFetch(
   previous: ProviderRateLimits,
   probeSettings?: MuseQuotaProbeSettings,
   previousReading?: ProviderRateLimits | null,
-  allowProbe = false
+  allowProbe = false,
+  passiveOnly = false
 ) {
   return settleSiblingProviderFetch(
     enabled
@@ -102,6 +103,7 @@ export function prepareMuseUsageFetch(
             signal,
             probeSettings,
             allowProbe,
+            passiveOnly,
             previousReading: previousReading ?? previous
           })
         )
@@ -146,7 +148,8 @@ export async function runMuseOnlyUsageCycle(
     beforeFetch,
     host.getProbeSettings(),
     previous,
-    options?.allowProbe === true
+    options?.allowProbe === true,
+    options?.force === true && options.allowProbe !== true
   )
   if (!stillValid()) {
     return

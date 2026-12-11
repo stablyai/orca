@@ -174,6 +174,7 @@ async function readRateLimits(
       // Older servers without the new refreshProvider enum value reject with invalid_argument; fall back once.
       if (
         refreshProvider &&
+        refreshProvider !== 'muse' &&
         error instanceof RuntimeRpcCallError &&
         error.code === 'invalid_argument'
       ) {
@@ -186,7 +187,10 @@ async function readRateLimits(
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
     }
-  } catch {
+  } catch (error) {
+    if (refreshProvider === 'muse') {
+      throw error
+    }
     // Why: a slow or unreachable server must not blank bars the stream already filled.
   }
   return lastState ?? createEmptyRateLimitState()

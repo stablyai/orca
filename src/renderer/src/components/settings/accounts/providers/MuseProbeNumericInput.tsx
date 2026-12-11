@@ -14,7 +14,7 @@ export function NumericProbeInput({
   max: number
   value: number
   disabled: boolean
-  onCommit: (value: number) => void
+  onCommit: (value: number) => Promise<boolean>
 }): React.JSX.Element {
   const [draft, setDraft] = useState(String(value))
   const editing = useRef(false)
@@ -43,7 +43,14 @@ export function NumericProbeInput({
           : value
         setDraft(String(next))
         if (next !== value) {
-          onCommit(next)
+          void onCommit(next).then(
+            (saved) => {
+              if (!saved) {
+                setDraft(String(value))
+              }
+            },
+            () => setDraft(String(value))
+          )
         }
       }}
       onKeyDown={(event) => {

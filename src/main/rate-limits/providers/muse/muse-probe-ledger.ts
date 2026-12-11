@@ -19,7 +19,10 @@ type StartLedgerOptions = {
   allowProbe: boolean
   env: NodeJS.ProcessEnv
   now: () => number
+  environmentOnly?: boolean
 }
+
+export const MUSE_PROBE_PENDING_ERROR = 'Muse quota probe completion was not recorded.'
 
 function startMuseProbeLedger(options: StartLedgerOptions) {
   const { stateDir, accountKey, startedAt, signal } = options
@@ -36,7 +39,7 @@ function startMuseProbeLedger(options: StartLedgerOptions) {
       settings: options.settings,
       allowProbe: options.allowProbe,
       env: options.env,
-      record,
+      record: options.environmentOnly ? { ...record, consecutiveFailures: 0 } : record,
       now: options.now()
     })
     if (!decision.allow) {
@@ -45,7 +48,9 @@ function startMuseProbeLedger(options: StartLedgerOptions) {
     const saved = await writeMuseProbeAccountRecord(stateDir, accountKey, {
       ...record,
       inFlightUntilMs: startedAt + MUSE_PROBE_TIMEOUT_MS,
-      lastProbeStartedAtMs: startedAt
+      lastProbeStartedAtMs: startedAt,
+      consecutiveFailures: record.consecutiveFailures + 1,
+      lastError: MUSE_PROBE_PENDING_ERROR
     })
     return saved ? { kind: 'started' as const, record } : { kind: 'unavailable' as const }
   })
@@ -65,24 +70,18 @@ export async function startMuseProbeLedgers(
   if (options.accountKey !== options.environmentKey) {
     const environment = await startMuseProbeLedger({
       ...options,
-      accountKey: options.environmentKey
+      accountKey: options.environmentKey,
+      environmentOnly: true
     })
     if (!environment.ok) {
-      await cancelMuseProbeLedgerStart(
-        options.stateDir,
-        options.accountKey,
-        options.startedAt,
-        account.value.record
-      )
+      await cancelMuseProbeLedgers(options.stateDir, options.startedAt, records)
       return { ok: false as const }
     }
     if (environment.value.kind !== 'started') {
-      await cancelMuseProbeLedgerStart(
-        options.stateDir,
-        options.accountKey,
-        options.startedAt,
-        account.value.record
-      )
+      const rolledBack = await cancelMuseProbeLedgers(options.stateDir, options.startedAt, records)
+      if (!rolledBack) {
+        return { ok: false as const }
+      }
       return { ok: true as const, value: environment.value }
     }
     records.push({ key: options.environmentKey, record: environment.value.record })
@@ -94,10 +93,16 @@ export async function cancelMuseProbeLedgers(
   stateDir: string,
   startedAt: number,
   records: { key: string; record: MuseProbeAccountRecord }[]
-): Promise<void> {
+): Promise<boolean> {
+  let success = true
   for (const { key, record } of records) {
-    await cancelMuseProbeLedgerStart(stateDir, key, startedAt, record)
+    let rolledBack = false
+    for (let attempt = 0; attempt < 3 && !rolledBack; attempt += 1) {
+      rolledBack = await cancelMuseProbeLedgerStart(stateDir, key, startedAt, record)
+    }
+    success &&= rolledBack
   }
+  return success
 }
 
 export async function cancelMuseProbeLedgerStart(
@@ -105,17 +110,32 @@ export async function cancelMuseProbeLedgerStart(
   accountKey: string,
   startedAt: number,
   record: MuseProbeAccountRecord
-): Promise<void> {
-  await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
+): Promise<boolean> {
+  const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
     const current = await readMuseProbeAccountRecord(stateDir, accountKey)
+    if (!current) {
+      return false
+    }
     if (current?.lastProbeStartedAtMs === startedAt) {
-      await writeMuseProbeAccountRecord(stateDir, accountKey, {
+      return writeMuseProbeAccountRecord(stateDir, accountKey, {
         ...current,
         inFlightUntilMs: record.inFlightUntilMs,
-        lastProbeStartedAtMs: record.lastProbeStartedAtMs
+        lastProbeStartedAtMs: record.lastProbeStartedAtMs,
+        ...(current.lastFailureAtMs === record.lastFailureAtMs &&
+        current.lastError === MUSE_PROBE_PENDING_ERROR
+          ? {
+              consecutiveFailures: record.consecutiveFailures,
+              lastFailureAtMs: record.lastFailureAtMs,
+              lastError: record.lastError
+            }
+          : current.lastError === MUSE_PROBE_PENDING_ERROR
+            ? { consecutiveFailures: Math.max(0, current.consecutiveFailures - 1), lastError: null }
+            : {})
       })
     }
+    return true
   })
+  return guarded.ok && guarded.value
 }
 
 async function completeMuseProbeLedger(
@@ -123,25 +143,29 @@ async function completeMuseProbeLedger(
   accountKey: string,
   completedAt: number,
   failureError: string | null
-): Promise<void> {
-  await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
+): Promise<boolean> {
+  const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
     const current = await readMuseProbeAccountRecord(stateDir, accountKey)
     if (!current) {
-      return
+      return false
     }
-    await writeMuseProbeAccountRecord(stateDir, accountKey, {
+    return writeMuseProbeAccountRecord(stateDir, accountKey, {
       ...current,
       inFlightUntilMs: null,
       lastProbeCompletedAtMs: completedAt,
       ...(failureError === null
         ? { lastProbeSucceededAtMs: completedAt, consecutiveFailures: 0, lastError: null }
         : {
-            consecutiveFailures: current.consecutiveFailures + 1,
+            consecutiveFailures:
+              current.lastError === MUSE_PROBE_PENDING_ERROR
+                ? current.consecutiveFailures
+                : current.consecutiveFailures + 1,
             lastFailureAtMs: completedAt,
             lastError: failureError
           })
     })
   })
+  return guarded.ok && guarded.value
 }
 
 export async function completeMuseProbeLedgers(
@@ -149,8 +173,12 @@ export async function completeMuseProbeLedgers(
   keys: string[],
   completedAt: number,
   failureError: string | null
-): Promise<void> {
+): Promise<string[]> {
+  const failed: string[] = []
   for (const key of keys) {
-    await completeMuseProbeLedger(stateDir, key, completedAt, failureError)
+    if (!(await completeMuseProbeLedger(stateDir, key, completedAt, failureError))) {
+      failed.push(key)
+    }
   }
+  return failed
 }

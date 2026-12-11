@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -29,13 +29,14 @@ import {
   readHostOwnedSetting
 } from '../../../../../../shared/settings/host-owned-settings'
 import { useAppStore } from '../../../../store/index'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup, SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_MUSE_SECTION_ID } from '../accounts-muse-search'
 import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-time-format'
+import { useResetCountdownClock } from '../../../status-bar/usage/useResetCountdownClock'
 import { NumericProbeInput } from './MuseProbeNumericInput'
+import { executeMuseRefresh } from './muse-accounts-refresh'
 
 const SEARCH_KEYWORDS = ['muse', 'quota', 'probe', 'usage', 'rate limit', 'inactivity', 'cooldown']
 
@@ -52,37 +53,6 @@ const readRemoteProbeSetting = (
 }
 
 type NumericField = Exclude<keyof MuseQuotaProbeSettings, 'enabled'>
-
-async function executeMuseRefresh(options: {
-  scopeEnvironmentId: string | null
-  allowProbe: boolean
-  refreshMuseRateLimits: (opts?: { allowProbe?: boolean }) => Promise<void>
-  onRemoteRefreshed?: () => void
-  onError: (error: unknown) => void
-  onDone: () => void
-}): Promise<void> {
-  try {
-    if (options.scopeEnvironmentId) {
-      await callRuntimeRpc(
-        { kind: 'environment', environmentId: options.scopeEnvironmentId },
-        'accounts.list',
-        {
-          refreshUsage: true,
-          refreshProvider: 'muse',
-          ...(options.allowProbe ? { allowMuseQuotaProbe: true } : {})
-        },
-        { timeoutMs: 120_000 }
-      )
-      options.onRemoteRefreshed?.()
-    } else {
-      await options.refreshMuseRateLimits({ allowProbe: options.allowProbe })
-    }
-  } catch (error) {
-    options.onError(error)
-  } finally {
-    options.onDone()
-  }
-}
 
 export function MuseAccountsSection({
   settings,
@@ -102,6 +72,8 @@ export function MuseAccountsSection({
   const museRateLimits = museRateLimitsProp === undefined ? storeMuseRateLimits : museRateLimitsProp
   const refreshMuseRateLimits = useAppStore((s) => s.refreshMuseRateLimits)
   const [refreshMode, setRefreshMode] = useState<'passive' | 'probe' | null>(null)
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const saveFailedMessage = t(
     'auto.components.settings.MuseAccountsSection.saveFailed',
     'Could not save Muse quota probe settings'
@@ -121,18 +93,30 @@ export function MuseAccountsSection({
         : DEFAULT_MUSE_QUOTA_PROBE_SETTINGS
       : normalizeMuseQuotaProbeSettings(settings.museQuotaProbe)
 
-  const savePolicy = (patch: Partial<MuseQuotaProbeSettings>): void => {
-    const next = normalizeMuseQuotaProbeSettings({ ...policy, ...patch })
-    if (scopeEnvironmentId) {
-      if (!canEdit) {
-        return
-      }
-      void updateRemote({ museQuotaProbe: next }, { value: next, writable: true })
-      return
+  const savePolicy = async (patch: Partial<MuseQuotaProbeSettings>): Promise<boolean> => {
+    if (savingRef.current || !canEdit) {
+      return false
     }
-    void Promise.resolve(updateSettingsOrThrow({ museQuotaProbe: next })).catch((error) => {
+    savingRef.current = true
+    setSaving(true)
+    const next = normalizeMuseQuotaProbeSettings({ ...policy, ...patch })
+    try {
+      if (scopeEnvironmentId) {
+        let failed = false
+        await updateRemote({ museQuotaProbe: next }, { value: next, writable: true }, () => {
+          failed = true
+        })
+        return !failed
+      }
+      await updateSettingsOrThrow({ museQuotaProbe: next })
+      return true
+    } catch (error) {
       toast.error(saveFailedMessage, { description: errorMessage(error) })
-    })
+      return false
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   const runRefresh = (allowProbe: boolean): void => {
@@ -154,6 +138,7 @@ export function MuseAccountsSection({
 
   const probeMode = museRateLimits?.usageMetadata?.probeMode
   const observedAtMs = museRateLimits?.usageMetadata?.observedAtMs
+  useResetCountdownClock([], true, typeof observedAtMs === 'number')
   const isStale = museRateLimits?.usageMetadata?.stale === true
   const hasWindows = Boolean(museRateLimits?.session || museRateLimits?.weekly)
 
@@ -368,9 +353,9 @@ export function MuseAccountsSection({
               'auto.components.settings.MuseAccountsSection.enableProbeTitle',
               'Allow low-cost quota refresh probe'
             )}
-            disabled={!canEdit}
+            disabled={!canEdit || saving}
             checked={policy.enabled}
-            onCheckedChange={(checked) => savePolicy({ enabled: checked })}
+            onCheckedChange={(checked) => void savePolicy({ enabled: checked })}
           />
         </SearchableSetting>
 
@@ -392,7 +377,7 @@ export function MuseAccountsSection({
                   id={`muse-probe-${row.field}`}
                   min={row.min}
                   max={row.max}
-                  disabled={!canEdit}
+                  disabled={!canEdit || saving}
                   value={policy[row.field]}
                   onCommit={(value) => savePolicy({ [row.field]: value })}
                 />

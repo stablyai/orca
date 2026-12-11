@@ -15,6 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireMuseProbeClaimLock, withMuseProbeAccountGuard } from './muse-probe-claim-lock'
+import { currentProcessStartTime } from './muse-probe-account-guard'
 
 const NOW = 1_800_000_000_000
 
@@ -179,6 +180,50 @@ describe('Muse cross-process probe claim lock', () => {
     }
   })
 
+  it('recovers an old empty guard and a claim whose PID was reused', async () => {
+    const dir = makeTempDir('muse-probe-crash-recovery-')
+    const guard = path.join(dir, 'account-empty.lock.guard')
+    mkdirSync(guard)
+    const aged = new Date(Date.now() - 20_000)
+    utimesSync(guard, aged, aged)
+    expect((await withMuseProbeAccountGuard(dir, 'empty', async () => true)).ok).toBe(true)
+    if ((await currentProcessStartTime()) === null) {
+      return
+    }
+    const lock = path.join(dir, 'account-reused.lock')
+    writeFileSync(
+      lock,
+      JSON.stringify({
+        token: 'old',
+        pid: process.pid,
+        processStartTimeMs: 1,
+        expiresAtMs: NOW - 1
+      })
+    )
+    const claim = await acquireMuseProbeClaimLock(dir, 'reused', NOW, 30_000)
+    expect(claim.acquired).toBe(true)
+    if (claim.acquired) {
+      await claim.release()
+    }
+    const staleGuard = path.join(dir, 'account-reused-guard.lock.guard')
+    mkdirSync(staleGuard)
+    const staleOwner = path.join(staleGuard, `${process.pid}-00000000-0000-4000-8000-000000000000`)
+    writeFileSync(staleOwner, JSON.stringify({ startedAt: 1 }))
+    utimesSync(staleOwner, aged, aged)
+    expect((await withMuseProbeAccountGuard(dir, 'reused-guard', async () => true)).ok).toBe(true)
+  })
+
+  it('does not rerun a guarded operation that fails with a contention-shaped error', async () => {
+    const dir = makeTempDir('muse-probe-guard-error-')
+    let calls = 0
+    const result = await withMuseProbeAccountGuard(dir, 'error', async () => {
+      calls += 1
+      throw Object.assign(new Error('write failed'), { code: 'EEXIST' })
+    })
+    expect(result.ok).toBe(false)
+    expect(calls).toBe(1)
+  })
+
   it('serializes simultaneous stale-guard recovery without removing a replacement guard', async () => {
     const dir = makeTempDir('muse-probe-guard-recovery-')
     const guard = path.join(dir, 'account-race.lock.guard')
@@ -187,16 +232,42 @@ describe('Muse cross-process probe claim lock', () => {
     writeFileSync(owner, '')
     const aged = new Date(Date.now() - 20_000)
     utimesSync(owner, aged, aged)
+    let enter!: () => void
+    let release!: () => void
+    let contend!: () => void
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve
+    })
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const contended = new Promise<void>((resolve) => {
+      contend = resolve
+    })
     let active = 0
     let peak = 0
-    const run = () =>
-      withMuseProbeAccountGuard(dir, 'race', async () => {
+    const first = withMuseProbeAccountGuard(dir, 'race', async () => {
+      active += 1
+      peak = Math.max(peak, active)
+      enter()
+      await held
+      active -= 1
+    })
+    await entered
+    const second = withMuseProbeAccountGuard(
+      dir,
+      'race',
+      async () => {
         active += 1
         peak = Math.max(peak, active)
-        await new Promise((resolve) => setTimeout(resolve, 25))
         active -= 1
-      })
-    const outcomes = await Promise.all([run(), run()])
+      },
+      contend
+    )
+    await contended
+    expect(existsSync(guard)).toBe(true)
+    release()
+    const outcomes = await Promise.all([first, second])
     expect(outcomes.map((outcome) => outcome.ok)).toEqual([true, true])
     expect(peak).toBe(1)
   })

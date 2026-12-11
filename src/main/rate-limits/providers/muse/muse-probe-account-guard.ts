@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import path from 'node:path'
+import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 const GUARD_RETRY_LIMIT = 40
 const GUARD_RETRY_DELAY_MS = 10
@@ -28,8 +39,28 @@ export function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return errorCode(error) === 'EPERM'
+    return errorCode(error) !== 'ESRCH'
   }
+}
+
+export async function isProcessInstanceAlive(
+  pid: number,
+  startedAt: number | null
+): Promise<boolean> {
+  if (!isProcessAlive(pid)) {
+    return false
+  }
+  if (startedAt === null) {
+    return true
+  }
+  const actual = await readProcessStartTimeMs(pid)
+  return actual === null || actual === startedAt
+}
+
+const processStartTime = readProcessStartTimeMs(process.pid).catch(() => null)
+
+export function currentProcessStartTime(): Promise<number | null> {
+  return processStartTime
 }
 
 function sleep(ms: number): Promise<void> {
@@ -41,57 +72,89 @@ function sleep(ms: number): Promise<void> {
 export async function withMuseProbeAccountGuard<T>(
   stateDir: string,
   accountKey: string,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
+  onContention?: () => void
 ): Promise<{ ok: true; value: T } | { ok: false }> {
   const guardDir = claimGuardDir(stateDir, accountKey)
+  const token = randomUUID()
+  const stagingDir = `${guardDir}.${process.pid}-${token}.tmp`
+  const ownerName = `${process.pid}-${token}`
   try {
     await mkdir(stateDir, { recursive: true })
+    await mkdir(stagingDir)
+    await writeFile(
+      path.join(stagingDir, ownerName),
+      JSON.stringify({ startedAt: await processStartTime }),
+      {
+        flag: 'wx'
+      }
+    )
   } catch {
+    await rm(stagingDir, { recursive: true, force: true }).catch(() => {})
     return { ok: false }
   }
-  for (let attempt = 0; attempt < GUARD_RETRY_LIMIT; attempt += 1) {
-    try {
-      await mkdir(guardDir)
-      const ownerPath = path.join(guardDir, `${process.pid}-${randomUUID()}`)
-      let published = false
+  try {
+    for (let attempt = 0; attempt < GUARD_RETRY_LIMIT; attempt += 1) {
       try {
-        await writeFile(ownerPath, '', { flag: 'wx' })
-        published = true
+        await rename(stagingDir, guardDir)
+      } catch (error) {
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(errorCode(error) ?? '')) {
+          return { ok: false }
+        }
+        const entries = await readdir(guardDir).catch(() => [])
+        onContention?.()
+        if (entries.length === 0) {
+          const info = await stat(guardDir).catch(() => null)
+          if (info && Date.now() - info.mtimeMs > GUARD_STALE_MS) {
+            await rmdir(guardDir).catch(() => {})
+          }
+        }
+        if (entries.length === 1) {
+          const match = /^(\d+)-[0-9a-f-]{36}$/.exec(entries[0])
+          const ownerPath = path.join(guardDir, entries[0])
+          const ownerStat = match ? await stat(ownerPath).catch(() => null) : null
+          const startedAt = await readFile(ownerPath, 'utf8')
+            .then((content): number | null => {
+              try {
+                const parsed: unknown = JSON.parse(content)
+                return typeof parsed === 'object' &&
+                  parsed !== null &&
+                  'startedAt' in parsed &&
+                  typeof parsed.startedAt === 'number'
+                  ? parsed.startedAt
+                  : null
+              } catch {
+                return null
+              }
+            })
+            .catch(() => null)
+          if (
+            match &&
+            ownerStat &&
+            Date.now() - ownerStat.mtimeMs > GUARD_STALE_MS &&
+            !(await isProcessInstanceAlive(Number(match[1]), startedAt)) &&
+            (await unlink(ownerPath).then(
+              () => true,
+              () => false
+            ))
+          ) {
+            await rmdir(guardDir).catch(() => {})
+            continue
+          }
+        }
+        await sleep(GUARD_RETRY_DELAY_MS)
+        continue
+      }
+      try {
         return { ok: true, value: await fn() }
-      } finally {
-        const removed = await unlink(ownerPath).then(
-          () => true,
-          () => false
-        )
-        if (removed || !published) {
-          await rmdir(guardDir).catch(() => {})
-        }
-      }
-    } catch (error) {
-      if (errorCode(error) !== 'EEXIST') {
+      } catch {
         return { ok: false }
+      } finally {
+        await rename(guardDir, stagingDir).catch(() => {})
       }
-      const entries = await readdir(guardDir).catch(() => [])
-      if (entries.length === 1) {
-        const match = /^(\d+)-[0-9a-f-]{36}$/.exec(entries[0])
-        const ownerPath = path.join(guardDir, entries[0])
-        const ownerStat = match ? await stat(ownerPath).catch(() => null) : null
-        if (
-          match &&
-          ownerStat &&
-          Date.now() - ownerStat.mtimeMs > GUARD_STALE_MS &&
-          !isProcessAlive(Number(match[1])) &&
-          (await unlink(ownerPath).then(
-            () => true,
-            () => false
-          ))
-        ) {
-          await rmdir(guardDir).catch(() => {})
-          continue
-        }
-      }
-      await sleep(GUARD_RETRY_DELAY_MS)
     }
+    return { ok: false }
+  } finally {
+    await rm(stagingDir, { recursive: true, force: true }).catch(() => {})
   }
-  return { ok: false }
 }

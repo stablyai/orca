@@ -33,6 +33,7 @@ export function coordinateMuseQuotaProbe(options: {
   now: () => number
   probeSettings: MuseQuotaProbeSettings
   allowProbe: boolean
+  passiveOnly?: boolean
   readOnly: ProviderRateLimits
   previousReading: ProviderRateLimits | null
   runServeProbe?: typeof runMuseServeQuotaProbe
@@ -74,7 +75,7 @@ export function coordinateMuseQuotaProbe(options: {
     return Promise.resolve(options.readOnly)
   }
 
-  const authorized = probeSettings.enabled || allowProbe
+  const authorized = !options.passiveOnly && (probeSettings.enabled || allowProbe)
   if (!authorized) {
     return Promise.resolve(fallback())
   }
@@ -110,6 +111,7 @@ export function coordinateMuseQuotaProbe(options: {
       )
     }
 
+    let childExitPending: Promise<void> | null = null
     try {
       if (signal?.aborted) {
         return options.readOnly
@@ -147,17 +149,22 @@ export function coordinateMuseQuotaProbe(options: {
       const { records } = start.value
       const cancelBeforeTurn = () => cancelMuseProbeLedgers(stateDir, startedAt, records)
       if (signal?.aborted) {
-        await cancelBeforeTurn()
-        return options.readOnly
+        return (await cancelBeforeTurn())
+          ? options.readOnly
+          : fallback('The Muse quota probe start could not be rolled back.')
       }
 
       // Re-verify claim ownership right before launching the turn in case this coordinator stalled.
-      if (!(await claim.isOwned())) {
+      if (!(await claim.isOwned().catch(() => false))) {
+        if (!(await cancelBeforeTurn())) {
+          return fallback('The Muse quota probe start could not be rolled back.')
+        }
         return fallback('Another Muse quota probe is already in progress for this account.')
       }
 
       const runProbe = options.runServeProbe ?? runMuseServeQuotaProbe
       let turnStarting = false
+      const probeIdentity: { accountHint: string | null } = { accountHint: null }
       let probeResult: ProviderRateLimits = await runProbe({
         program: install.program,
         cwd,
@@ -167,6 +174,12 @@ export function coordinateMuseQuotaProbe(options: {
         inactivityThresholdMinutes: probeSettings.inactivityThresholdMinutes,
         onTurnStarting: () => {
           turnStarting = true
+        },
+        onChildExitPending: (exited) => {
+          childExitPending = exited
+        },
+        onUsageAccount: (hint) => {
+          probeIdentity.accountHint = hint
         }
       }).catch((error): ProviderRateLimits => ({
         provider: 'muse',
@@ -183,8 +196,9 @@ export function coordinateMuseQuotaProbe(options: {
         }
       }))
       if (signal?.aborted && !turnStarting) {
-        await cancelBeforeTurn()
-        return options.readOnly
+        return (await cancelBeforeTurn())
+          ? options.readOnly
+          : fallback('The Muse quota probe start could not be rolled back.')
       }
 
       if (
@@ -210,7 +224,7 @@ export function coordinateMuseQuotaProbe(options: {
 
       let identityUncertain = false
       let resultAccountKey = accountKey
-      let resultIdentityVerified = options.accountHint !== null
+      let resultIdentityVerified = false
       // Confirm the login even when the MSP result itself is fresh.
       if (!signal?.aborted) {
         const verified = await verifyMuseProbeResult({
@@ -219,7 +233,10 @@ export function coordinateMuseQuotaProbe(options: {
           env,
           probeResult,
           verifyReadOnly: options.verifyReadOnly,
-          now
+          now,
+          inactivityThresholdMinutes: probeSettings.inactivityThresholdMinutes,
+          probeIdentityVerified:
+            options.accountHint !== null && options.accountHint === probeIdentity.accountHint
         })
         probeResult = verified.reading
         identityUncertain = verified.identityUncertain
@@ -230,18 +247,36 @@ export function coordinateMuseQuotaProbe(options: {
       const completedAt = now()
       // Only commit probe success when the returned observation is actually fresh, not the same stale reading.
       const isFreshObservation =
+        !signal?.aborted &&
+        !identityUncertain &&
         probeResult.status === 'ok' &&
         typeof probeResult.usageMetadata?.observedAtMs === 'number' &&
         Number.isFinite(probeResult.usageMetadata.observedAtMs) &&
         !isMuseQuotaReadingStale(probeResult, completedAt, probeSettings.inactivityThresholdMinutes)
-      const stillOwnsClaim = await claim.isOwned()
+      const stillOwnsClaim = await claim.isOwned().catch(() => false)
+      const complete = async (failure: string | null): Promise<boolean> => {
+        let failed = records.reduce<string[]>((keys, { key }) => [key, ...keys], [])
+        if (failure === null) {
+          for (const key of failed) {
+            let remaining = [key]
+            for (let attempt = 0; attempt < 3 && remaining.length; attempt += 1) {
+              remaining = await completeMuseProbeLedgers(stateDir, remaining, completedAt, null)
+            }
+            if (remaining.length) {
+              return false
+            }
+          }
+          return true
+        }
+        for (let attempt = 0; attempt < 3 && failed.length; attempt += 1) {
+          failed = await completeMuseProbeLedgers(stateDir, failed, completedAt, failure)
+        }
+        return failed.length === 0
+      }
       if (isFreshObservation && stillOwnsClaim) {
-        await completeMuseProbeLedgers(
-          stateDir,
-          records.map(({ key }) => key),
-          completedAt,
-          null
-        )
+        if (!(await complete(null))) {
+          return fallback('The Muse quota probe result could not be recorded.')
+        }
         return {
           ...probeResult,
           usageMetadata: {
@@ -260,12 +295,9 @@ export function coordinateMuseQuotaProbe(options: {
           : (probeResult.error ?? 'Muse quota refresh probe failed.')
 
       if (stillOwnsClaim) {
-        await completeMuseProbeLedgers(
-          stateDir,
-          records.map(({ key }) => key),
-          completedAt,
-          failureError
-        )
+        if (!(await complete(failureError))) {
+          return fallback('The Muse quota probe failure could not be recorded.')
+        }
       }
 
       if (identityUncertain) {
@@ -273,7 +305,16 @@ export function coordinateMuseQuotaProbe(options: {
       }
       return fallback(failureError)
     } finally {
-      await releaseMuseProbeClaims(claim)
+      if (childExitPending) {
+        await claim.renew(now(), MUSE_PROBE_TIMEOUT_MS).catch(() => false)
+        const leaseEnd = new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, MUSE_PROBE_TIMEOUT_MS)
+          timer.unref?.()
+        })
+        void Promise.race([childExitPending, leaseEnd]).then(() => releaseMuseProbeClaims(claim))
+      } else {
+        await releaseMuseProbeClaims(claim)
+      }
     }
   }
 

@@ -4,7 +4,12 @@ import path from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isMuseQuotaReadingStale } from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
-import { isRecord, newestMuseUsage, parseMuseServeUsage } from './muse-usage-response'
+import {
+  extractAccountHint,
+  isRecord,
+  newestMuseUsage,
+  parseMuseServeUsage
+} from './muse-usage-response'
 import {
   buildSanitizedMuseProbeEnv,
   MUSE_SERVE_PROBE_ARGS,
@@ -15,9 +20,9 @@ import {
   createMuseMspConnection,
   expectMuseResponseOk,
   museProbeFailure,
-  uuidV7,
   type MuseProbeChild
 } from './muse-serve-transport'
+import { uuidV7 } from './muse-probe-uuid'
 
 export type { MuseProbeChild }
 export { buildSanitizedMuseProbeEnv, MUSE_SERVE_PROBE_ARGS } from './muse-probe-environment'
@@ -39,12 +44,22 @@ export function readMuseUsageViaServe(options: {
   now?: () => number
   inactivityThresholdMinutes?: number
   onTurnStarting?: () => void
+  onChildExitPending?: (exited: Promise<void>) => void
+  onUsageAccount?: (accountHint: string | null) => void
 }): Promise<ProviderRateLimits> {
   const { child, workspaceRoot, signal } = options
   const now = options.now ?? Date.now
   return new Promise((resolve) => {
     let usage: ProviderRateLimits | null = null
     let onTurnCompleted: ((params: unknown) => void) | null = null
+    const recordUsage = (value: unknown): void => {
+      const next = parseMuseServeUsage(value, now())
+      const selected = newestMuseUsage(usage, next)
+      if (next && selected === next) {
+        options.onUsageAccount?.(isRecord(value) ? extractAccountHint(value) : null)
+      }
+      usage = selected
+    }
 
     const conn = createMuseMspConnection({
       child,
@@ -55,7 +70,7 @@ export function readMuseUsageViaServe(options: {
       now,
       onNotification: (method, params) => {
         if (method === 'usage/changed') {
-          usage = newestMuseUsage(usage, parseMuseServeUsage(params, now()))
+          recordUsage(params)
         } else if (method === 'account/changed') {
           conn.finish(
             museProbeFailure(
@@ -83,6 +98,7 @@ export function readMuseUsageViaServe(options: {
         onTurnCompleted?.(null)
         onTurnCompleted = null
       },
+      onChildExitPending: options.onChildExitPending,
       resolve
     })
 
@@ -213,14 +229,13 @@ export function readMuseUsageViaServe(options: {
           if (conn.isSettled) {
             return
           }
-          usage = newestMuseUsage(
-            usage,
-            isRecord(read.result) ? parseMuseServeUsage(read.result.usage, now()) : null
-          )
+          recordUsage(isRecord(read.result) ? read.result.usage : null)
         }
 
         conn.finish(
-          usage ??
+          (usage && !isMuseQuotaReadingStale(usage, now(), options.inactivityThresholdMinutes ?? 60)
+            ? usage
+            : null) ??
             museProbeFailure(
               'unavailable',
               'usage-unavailable',
@@ -253,6 +268,8 @@ export async function runMuseServeQuotaProbe(options: {
   now?: () => number
   inactivityThresholdMinutes?: number
   onTurnStarting?: () => void
+  onChildExitPending?: (exited: Promise<void>) => void
+  onUsageAccount?: (accountHint: string | null) => void
 }): Promise<ProviderRateLimits> {
   // Always isolate the probe in a fresh empty temp directory with minimal env and no shell/write tools.
   const isolatedCwd = await mkdtemp(path.join(os.tmpdir(), 'orca-muse-probe-'))
@@ -288,7 +305,9 @@ export async function runMuseServeQuotaProbe(options: {
       timeoutMs: options.timeoutMs,
       now: options.now,
       inactivityThresholdMinutes: options.inactivityThresholdMinutes,
-      onTurnStarting: options.onTurnStarting
+      onTurnStarting: options.onTurnStarting,
+      onChildExitPending: options.onChildExitPending,
+      onUsageAccount: options.onUsageAccount
     })
   } finally {
     await rm(isolatedCwd, { recursive: true, force: true }).catch(() => {})

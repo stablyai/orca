@@ -4,9 +4,16 @@ import {
   type MuseProbeClaimResult
 } from './muse-probe-claim-lock'
 
-export async function releaseMuseProbeClaims(claim: MuseProbeClaimHandle): Promise<void> {
-  if (!(await claim.release())) {
-    const timer = setTimeout(() => void releaseMuseProbeClaims(claim), 1_000)
+export async function releaseMuseProbeClaims(
+  claim: MuseProbeClaimHandle,
+  attempt = 0
+): Promise<void> {
+  if (!(await claim.release().catch(() => false))) {
+    if (attempt === 6) {
+      console.warn('Muse quota probe claim cleanup is still failing; retrying with backoff.')
+    }
+    const delay = Math.min(60_000, 1_000 * 2 ** Math.min(attempt, 6))
+    const timer = setTimeout(() => void releaseMuseProbeClaims(claim, attempt + 1), delay)
     timer.unref?.()
   }
 }

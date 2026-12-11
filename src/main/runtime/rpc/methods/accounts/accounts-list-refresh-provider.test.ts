@@ -159,6 +159,13 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchMuseRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchMuseRateLimits).toHaveBeenCalledWith(expect.objectContaining({ allowProbe: true }))
+    await listMethod.handler(
+      listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'muse' }),
+      context
+    )
+    expect(fetchMuseRateLimits).toHaveBeenLastCalledWith(
+      expect.objectContaining({ allowProbe: false, passiveOnly: true })
+    )
 
     const refreshClaudeSpy = vi
       .spyOn(rateLimits, 'refreshClaudeForTarget')

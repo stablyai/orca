@@ -30,6 +30,8 @@ function createFakeServeChild(options: {
   onTurnCompleted?: () => void
   pushedUsage?: Record<string, unknown>
   usageOnRead?: Record<string, unknown>
+  cachedUsage?: Record<string, unknown>
+  splitUtf8?: boolean
   accountState?: string
   experimentalApi?: boolean
   changeAccountDuringSession?: boolean
@@ -52,10 +54,14 @@ function createFakeServeChild(options: {
 
   const emit = (payload: Record<string, unknown>): void => {
     queueMicrotask(() => {
-      stdout.emit(
-        'data',
-        Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', ...payload })}\n`, 'utf8')
-      )
+      const bytes = Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', ...payload })}\n`, 'utf8')
+      const split = options.splitUtf8 ? bytes.indexOf(Buffer.from('É')) : -1
+      if (split >= 0) {
+        stdout.emit('data', bytes.subarray(0, split + 1))
+        stdout.emit('data', bytes.subarray(split + 1))
+      } else {
+        stdout.emit('data', bytes)
+      }
     })
   }
 
@@ -139,7 +145,10 @@ function createFakeServeChild(options: {
           if (options.usageOnRead) {
             emit({ method: 'usage/changed', params: options.usageOnRead })
           }
-          emit({ id: msg.id, result: { usage: options.readUsage ? usagePayload : null } })
+          emit({
+            id: msg.id,
+            result: { usage: options.cachedUsage ?? (options.readUsage ? usagePayload : null) }
+          })
         }
       },
       end() {
@@ -493,6 +502,44 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
     }
   })
 
+  it('settles after SIGKILL while exposing the pending child exit', async () => {
+    vi.useFakeTimers()
+    try {
+      const stuck = createFakeServeChild({
+        models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+        hangTurn: true,
+        ignoreSigterm: true,
+        ignoreSigkill: true
+      })
+      let childExited: Promise<void> | undefined
+      const result = readMuseUsageViaServe({
+        child: stuck.child,
+        workspaceRoot: '/tmp',
+        timeoutMs: 100,
+        sigtermGraceMs: 50,
+        sigkillGraceMs: 50,
+        now: () => NOW,
+        onChildExitPending: (exited) => {
+          childExited = exited
+        }
+      })
+      await vi.advanceTimersByTimeAsync(200)
+      expect((await result).error).toContain('did not exit')
+      expect(childExited).toBeDefined()
+      let exited = false
+      void childExited?.then(() => {
+        exited = true
+      })
+      await Promise.resolve()
+      expect(exited).toBe(false)
+      stuck.exit()
+      await childExited
+      expect(exited).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('requires an observation timestamp and keeps the newest pushed or cached usage', async () => {
     expect(isMuseSubscriptionLogin({ state: 'accountLogin', label: 'display-only' })).toBe(true)
     expect(isMuseSubscriptionLogin({ state: 'apiKey', label: 'display-only' })).toBe(false)
@@ -518,7 +565,8 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
       models: [{ modelId: 'muse-ember', providerId: 'muse' }],
       pushUsage: true,
       pushedUsage: old,
-      usageOnRead: fresh
+      usageOnRead: fresh,
+      cachedUsage: { observedAtMs: NOW - 2_000, window: { usedPercent: 55 } }
     })
     const pushed = await readMuseUsageViaServe({
       child: notification.child,
@@ -528,6 +576,32 @@ describe('Muse serve probe model selection, isolation, and transport', () => {
     })
     expect(pushed.session?.usedPercent).toBe(7)
     expect(pushed.usageMetadata?.observedAtMs).toBe(NOW - 1_000)
+
+    const staleOnly = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      pushUsage: true,
+      pushedUsage: old
+    })
+    expect(
+      (
+        await readMuseUsageViaServe({
+          child: staleOnly.child,
+          workspaceRoot: '/tmp',
+          postTurnWaitMs: 0,
+          now: () => NOW
+        })
+      ).status
+    ).not.toBe('ok')
+    const unicode = createFakeServeChild({
+      models: [{ modelId: 'muse-ember', providerId: 'muse' }],
+      pushUsage: true,
+      pushedUsage: { ...fresh, tier: 'Équipe' },
+      splitUtf8: true
+    })
+    expect(
+      (await readMuseUsageViaServe({ child: unicode.child, workspaceRoot: '/tmp', now: () => NOW }))
+        .planType
+    ).toBe('Équipe')
 
     const changedAccount = createFakeServeChild({
       models: [{ modelId: 'muse-ember', providerId: 'muse' }],

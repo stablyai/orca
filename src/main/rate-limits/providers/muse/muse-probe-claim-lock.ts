@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { link, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { errorCode, isProcessAlive, withMuseProbeAccountGuard } from './muse-probe-account-guard'
+import {
+  currentProcessStartTime,
+  errorCode,
+  isProcessInstanceAlive,
+  withMuseProbeAccountGuard
+} from './muse-probe-account-guard'
 
 export { withMuseProbeAccountGuard } from './muse-probe-account-guard'
 
@@ -18,6 +23,7 @@ export type MuseProbeClaimResult = MuseProbeClaimHandle | { acquired: false; ret
 type ClaimPayload = {
   token: string
   pid: number
+  processStartTimeMs: number | null
   createdAtMs: number
   expiresAtMs: number
 }
@@ -51,6 +57,10 @@ function parseClaimPayload(content: string): ClaimPayload | null {
     return {
       token: obj.token,
       pid: obj.pid,
+      processStartTimeMs:
+        typeof obj.processStartTimeMs === 'number' && Number.isFinite(obj.processStartTimeMs)
+          ? obj.processStartTimeMs
+          : null,
       createdAtMs,
       expiresAtMs: obj.expiresAtMs
     }
@@ -114,6 +124,7 @@ export async function acquireMuseProbeClaimLock(
   const payload: ClaimPayload = {
     token,
     pid: process.pid,
+    processStartTimeMs: await currentProcessStartTime(),
     createdAtMs: nowMs,
     expiresAtMs: nowMs + ttlMs
   }
@@ -145,7 +156,7 @@ export async function acquireMuseProbeClaimLock(
           return { acquired: false, retryAtMs: existing.expiresAtMs }
         }
         // Expiry alone does not prove a crash; never steal a claim whose owner process is still alive.
-        if (isProcessAlive(existing.pid)) {
+        if (await isProcessInstanceAlive(existing.pid, existing.processStartTimeMs)) {
           return { acquired: false }
         }
         const mode = await publishStagingFile(stagingPath, lockPath, true)
@@ -212,6 +223,7 @@ export async function acquireMuseProbeClaimLock(
         const updated: ClaimPayload = {
           token,
           pid: process.pid,
+          processStartTimeMs: payload.processStartTimeMs,
           createdAtMs: payload.createdAtMs,
           expiresAtMs: nextNowMs + nextTtlMs
         }

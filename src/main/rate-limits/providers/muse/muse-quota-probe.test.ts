@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
 import { coordinateMuseQuotaProbe } from './muse-probe-coordinator'
@@ -21,6 +23,87 @@ import {
 } from './muse-probe-test-support'
 
 describe('Muse low-cost quota refresh probe coordinator', () => {
+  it('keeps the claim until a timed-out child exits', async () => {
+    const stateDir = makeTempDir('muse-probe-stuck-child-')
+    const env = { HOME: stateDir }
+    const key = deriveMuseAccountKey({ env })
+    let exitChild!: () => void
+    const exited = new Promise<void>((resolve) => {
+      exitChild = resolve
+    })
+    const readOnly = {
+      provider: 'muse' as const,
+      session: null,
+      weekly: null,
+      updatedAt: NOW,
+      error: 'missing',
+      status: 'unavailable' as const,
+      usageMetadata: { failureKind: 'usage-unavailable' as const }
+    }
+    await coordinateMuseQuotaProbe({
+      accountKey: key,
+      environmentKey: key,
+      accountHint: null,
+      stateDir,
+      install: { kind: 'unversioned', program: 'muse', launcherPath: 'muse' },
+      cwd: stateDir,
+      env,
+      now: () => NOW,
+      probeSettings: normalizeMuseQuotaProbeSettings({ enabled: true }),
+      allowProbe: false,
+      readOnly,
+      previousReading: null,
+      verifyReadOnly: async () => ({ reading: readOnly, accountHint: null }),
+      runServeProbe: async ({ onTurnStarting, onChildExitPending }) => {
+        onTurnStarting?.()
+        onChildExitPending?.(exited)
+        return { ...readOnly, status: 'error', error: 'child did not exit' }
+      }
+    })
+    const claimPath = path.join(stateDir, `account-${key}.lock`)
+    expect(existsSync(claimPath)).toBe(true)
+    expect((await acquireMuseProbeClaimLock(stateDir, key, NOW + 1, 60_000)).acquired).toBe(false)
+    exitChild()
+    await vi.waitFor(() => expect(existsSync(claimPath)).toBe(false))
+  })
+
+  it('keeps passive refresh passive and applies the retry budget per verified account', async () => {
+    const stateDir = makeTempDir('muse-probe-account-budget-')
+    let clock = NOW
+    let accountId = 'A'
+    const runServeProbe = vi.fn(async () => ({
+      provider: 'muse' as const,
+      session: null,
+      weekly: null,
+      updatedAt: clock,
+      error: 'failed',
+      status: 'error' as const
+    }))
+    const opts = () => ({
+      runCommand: makeRunCommand((spec) =>
+        spec.args?.[0] === '--help'
+          ? okCmd(HELP_WITH_USAGE)
+          : okCmd(usageJson({ allowance: null, accountId }))
+      ),
+      resolveCommand: async () => '/usr/local/bin/muse',
+      resolveEnvironment: async () => ({ HOME: stateDir }),
+      resolveCwd: () => stateDir,
+      probeStateDir: stateDir,
+      probeSettings: { enabled: true, maxRetries: 1 },
+      runServeProbe,
+      now: () => clock
+    })
+    await fetchMuseRateLimits({ ...opts(), passiveOnly: true })
+    expect(runServeProbe).not.toHaveBeenCalled()
+    await fetchMuseRateLimits(opts())
+    clock += 31 * 60_000
+    await fetchMuseRateLimits(opts())
+    expect(runServeProbe).toHaveBeenCalledTimes(1)
+    accountId = 'B'
+    await fetchMuseRateLimits(opts())
+    expect(runServeProbe).toHaveBeenCalledTimes(2)
+  })
+
   it('stays disabled by default, preserves same-account stale readings, and scopes fallback by account', async () => {
     const stateDir = makeTempDir('muse-probe-disabled-')
     const runServeProbe = vi.fn()
@@ -166,7 +249,8 @@ describe('Muse low-cost quota refresh probe coordinator', () => {
     const probeGate = new Promise<void>((resolve) => {
       releaseProbe = resolve
     })
-    const runServeProbe = vi.fn(async () => {
+    const runServeProbe = vi.fn(async (opts: { onUsageAccount?: (hint: string) => void }) => {
+      opts.onUsageAccount?.(`accountId:${stateDir}`)
       markProbeStarted()
       await probeGate
       return {
@@ -472,7 +556,7 @@ describe('Muse low-cost quota refresh probe coordinator', () => {
     expect(runServeProbe).toHaveBeenCalledTimes(1)
 
     // After cooldown expires, maxRetries=1 still pauses automatic retries.
-    clock += 10 * 60_000
+    clock += 26 * 60_000
     await fetchMuseRateLimits(makeOpts())
     expect(runServeProbe).toHaveBeenCalledTimes(1)
 

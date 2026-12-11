@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { StringDecoder } from 'node:string_decoder'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
@@ -22,6 +22,7 @@ export type MuseProbeChild = {
 }
 
 const DEFAULT_SIGTERM_GRACE_MS = 2_000
+const DEFAULT_SIGKILL_GRACE_MS = 2_000
 
 export function museProbeFailure(
   status: 'unavailable' | 'error',
@@ -53,18 +54,6 @@ export function expectMuseResponseOk(message: JsonRpcMessage, step: string): Jso
   return message
 }
 
-export function uuidV7(nowMs: number): string {
-  const bytes = randomBytes(16)
-  const ms = BigInt(Math.max(0, Math.trunc(nowMs)))
-  for (let i = 0; i < 6; i += 1) {
-    bytes[i] = Number((ms >> BigInt(8 * (5 - i))) & 0xffn)
-  }
-  bytes[6] = (bytes[6] & 0x0f) | 0x70
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  const hex = bytes.toString('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
 export type MuseMspConnection = {
   readonly isSettled: boolean
   send: (message: Record<string, unknown>) => boolean
@@ -87,16 +76,24 @@ export function createMuseMspConnection(options: {
   now: () => number
   onNotification: (method: string, params: unknown) => void
   onSettled?: () => void
+  onChildExitPending?: (exited: Promise<void>) => void
   resolve: (value: ProviderRateLimits) => void
 }): MuseMspConnection {
   const { child, signal, timeoutMs, now, onNotification, onSettled, resolve } = options
   const sigtermGraceMs = options.sigtermGraceMs ?? DEFAULT_SIGTERM_GRACE_MS
+  const sigkillGraceMs = options.sigkillGraceMs ?? DEFAULT_SIGKILL_GRACE_MS
   let settled = false
   let resolved = false
   let childExited = false
   let pendingResult: ProviderRateLimits | null = null
   let sigtermTimer: ReturnType<typeof setTimeout> | null = null
+  let sigkillTimer: ReturnType<typeof setTimeout> | null = null
+  let resolveExit: () => void = () => {}
+  const exited = new Promise<void>((resolveChild) => {
+    resolveExit = resolveChild
+  })
   let buffer = ''
+  const decoder = new StringDecoder('utf8')
   let nextId = 1
   const pending = new Map<
     number,
@@ -109,6 +106,10 @@ export function createMuseMspConnection(options: {
     if (sigtermTimer !== null) {
       clearTimeout(sigtermTimer)
       sigtermTimer = null
+    }
+    if (sigkillTimer !== null) {
+      clearTimeout(sigkillTimer)
+      sigkillTimer = null
     }
   }
 
@@ -123,6 +124,7 @@ export function createMuseMspConnection(options: {
 
   const markChildExited = (): void => {
     childExited = true
+    resolveExit()
     if (settled) {
       settleResolution()
     }
@@ -180,6 +182,21 @@ export function createMuseMspConnection(options: {
       }
       if (childExited) {
         settleResolution()
+      } else {
+        sigkillTimer = setTimeout(() => {
+          sigkillTimer = null
+          if (childExited) {
+            return
+          }
+          pendingResult = museProbeFailure(
+            'error',
+            'server',
+            'Muse quota probe child did not exit after termination.',
+            now()
+          )
+          options.onChildExitPending?.(exited)
+          settleResolution()
+        }, sigkillGraceMs)
       }
     }, sigtermGraceMs)
   }
@@ -206,7 +223,7 @@ export function createMuseMspConnection(options: {
     if (settled) {
       return
     }
-    buffer += chunk.toString('utf8')
+    buffer += decoder.write(chunk)
     let newline = buffer.indexOf('\n')
     while (newline !== -1) {
       const line = buffer.slice(0, newline).trim()

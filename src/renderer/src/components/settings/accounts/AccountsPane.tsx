@@ -385,8 +385,8 @@ export function AccountsPane({
       usageHostSettings,
       settings,
       updateSettingsOrThrow,
-      ownerUsage,
-      onRemoteMuseRefreshed: reloadRoster,
+      ownerUsage: roster.ownerUsage,
+      onRemoteMuseRefreshed: roster.reloadRoster,
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)

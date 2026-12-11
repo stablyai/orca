@@ -13,16 +13,11 @@ import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-pat
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { resolveMuseInstall } from './muse-install-layout'
-import {
-  defaultMuseProbeStateDir,
-  deriveMuseAccountKey,
-  readMuseProbeAccountRecord,
-  writeMuseProbeAccountRecord
-} from './muse-probe-policy'
+import { defaultMuseProbeStateDir, deriveMuseAccountKey } from './muse-probe-policy'
 import { coordinateMuseQuotaProbe } from './muse-probe-coordinator'
-import { withMuseProbeAccountGuard } from './muse-probe-claim-lock'
 import { musePassiveFailure, readOnlyMuseUsage } from './muse-read-only-usage'
 import type { runMuseServeQuotaProbe } from './muse-serve-probe'
+import { resetMuseProbeFailures } from './muse-probe-reset'
 
 const MUSE_HELP_ARGS: readonly string[] = ['--help']
 const MUSE_HELP_TIMEOUT_MS = 2_000
@@ -45,6 +40,7 @@ export type FetchMuseRateLimitsOptions = {
   probeSettings?: Partial<MuseQuotaProbeSettings> | null
   /** Explicitly authorizes a low-cost probe when read-only quota is missing or stale. */
   allowProbe?: boolean
+  passiveOnly?: boolean
   /** Prior valid Muse snapshot to preserve with a stale indicator if recovery fails. */
   previousReading?: ProviderRateLimits | null
   probeStateDir?: string
@@ -189,23 +185,10 @@ export async function fetchMuseRateLimits(
       !isMuseQuotaReadingStale(taggedReadOnly, now(), probeSettings.inactivityThresholdMinutes)
     ) {
       for (const key of new Set([accountKey, environmentKey])) {
-        await withMuseProbeAccountGuard(stateDir, key, async () => {
-          const existingRecord = await readMuseProbeAccountRecord(stateDir, key)
-          const observedAt = taggedReadOnly.usageMetadata?.observedAtMs
-          if (
-            existingRecord &&
-            existingRecord.consecutiveFailures > 0 &&
-            observedAt !== undefined &&
-            (existingRecord.lastFailureAtMs === null ||
-              observedAt >= existingRecord.lastFailureAtMs)
-          ) {
-            await writeMuseProbeAccountRecord(stateDir, key, {
-              ...existingRecord,
-              consecutiveFailures: 0,
-              lastError: null
-            })
-          }
-        })
+        const observedAt = taggedReadOnly.usageMetadata?.observedAtMs
+        if (observedAt !== undefined) {
+          await resetMuseProbeFailures(stateDir, key, observedAt, now)
+        }
       }
       return {
         ...taggedReadOnly,
@@ -225,6 +208,7 @@ export async function fetchMuseRateLimits(
       now,
       probeSettings,
       allowProbe,
+      passiveOnly: options.passiveOnly === true,
       readOnly: taggedReadOnly,
       previousReading,
       runServeProbe: options.runServeProbe,

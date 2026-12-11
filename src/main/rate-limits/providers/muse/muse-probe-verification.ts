@@ -1,5 +1,6 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { deriveMuseAccountKey } from './muse-probe-policy'
+import { isMuseQuotaReadingStale } from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
 
 export async function verifyMuseProbeResult(options: {
   accountHint: string | null
@@ -8,6 +9,8 @@ export async function verifyMuseProbeResult(options: {
   probeResult: ProviderRateLimits
   verifyReadOnly: () => Promise<{ reading: ProviderRateLimits; accountHint: string | null }>
   now: () => number
+  inactivityThresholdMinutes: number
+  probeIdentityVerified: boolean
 }): Promise<{
   reading: ProviderRateLimits
   identityUncertain: boolean
@@ -40,23 +43,50 @@ export async function verifyMuseProbeResult(options: {
       identityVerified: false
     }
   }
-  if (
-    verified?.reading.status === 'ok' &&
-    (options.probeResult.status !== 'ok' ||
-      (verified.reading.usageMetadata?.observedAtMs ?? 0) >
-        (options.probeResult.usageMetadata?.observedAtMs ?? 0))
-  ) {
+  const now = options.now()
+  const usable = (reading: ProviderRateLimits | undefined): reading is ProviderRateLimits =>
+    reading?.status === 'ok' &&
+    !isMuseQuotaReadingStale(reading, now, options.inactivityThresholdMinutes)
+  const passive = verified?.reading
+  const probeUsable = options.probeIdentityVerified && usable(options.probeResult)
+  const passiveNewer =
+    (passive?.usageMetadata?.observedAtMs ?? 0) >
+    (options.probeResult.usageMetadata?.observedAtMs ?? 0)
+  if (usable(passive) && (!probeUsable || passiveNewer)) {
     return {
       reading: {
-        ...verified.reading,
-        usageMetadata: { ...verified.reading.usageMetadata, probeMode: 'active-probe' }
+        ...passive,
+        usageMetadata: { ...passive.usageMetadata, probeMode: 'active-probe' }
       },
       identityUncertain: false,
       accountKey: deriveMuseAccountKey({
         env: options.env,
-        accountHint: verified.accountHint
+        accountHint: verified?.accountHint
       }),
-      identityVerified: verified.accountHint !== null
+      identityVerified: verified?.accountHint != null
+    }
+  }
+  if (
+    options.probeResult.status === 'ok' &&
+    !options.probeIdentityVerified &&
+    (options.accountHint !== null || verified?.accountHint != null)
+  ) {
+    return {
+      reading: {
+        ...options.probeResult,
+        session: null,
+        weekly: null,
+        status: 'error',
+        error: 'Muse could not verify the account used by the quota probe.',
+        usageMetadata: {
+          ...options.probeResult.usageMetadata,
+          accountIdentityVerified: false,
+          failureKind: 'usage-unavailable'
+        }
+      },
+      identityUncertain: true,
+      accountKey: options.accountKey,
+      identityVerified: false
     }
   }
   return {

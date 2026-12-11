@@ -33,4 +33,23 @@ describe('parseAccountListUsageRefreshFlags', () => {
       parseAccountListUsageRefreshFlags(new Map([['refresh-provider', 'unknown-provider']]))
     ).toThrow('Unsupported --refresh-provider "unknown-provider".')
   })
+
+  it('rejects refresh flags when listing one agent', () => {
+    expect(() =>
+      parseAccountListUsageRefreshFlags(
+        new Map([
+          ['agent', 'claude'],
+          ['refresh-provider', 'claude']
+        ])
+      )
+    ).toThrow('cannot be combined with --agent')
+    expect(() =>
+      parseAccountListUsageRefreshFlags(
+        new Map([
+          ['agent', 'claude'],
+          ['allow-muse-probe', true]
+        ])
+      )
+    ).toThrow('cannot be combined with --agent')
+  })
 })

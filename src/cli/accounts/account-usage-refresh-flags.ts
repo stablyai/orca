@@ -15,6 +15,12 @@ export function parseAccountListUsageRefreshFlags(
 ): AccountListUsageRefreshOptions {
   const rawProvider = getOptionalStringFlag(flags, 'refresh-provider')
   const allowMuseProbe = flags.get('allow-muse-probe') === true
+  if (flags.has('agent') && (rawProvider !== undefined || flags.has('allow-muse-probe'))) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Usage refresh flags cannot be combined with --agent.'
+    )
+  }
   if (flags.has('allow-muse-probe') && flags.get('allow-muse-probe') !== true) {
     throw new RuntimeClientError('invalid_argument', '--allow-muse-probe does not take a value.')
   }

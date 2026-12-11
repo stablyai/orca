@@ -58,7 +58,7 @@ function parseWindow(
   }
 }
 
-function extractAccountHint(
+export function extractAccountHint(
   payload: Record<string, unknown>,
   allowance?: Record<string, unknown>
 ): string | null {
