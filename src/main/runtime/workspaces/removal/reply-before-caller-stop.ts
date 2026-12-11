@@ -9,6 +9,11 @@ export type CallerStopAcceptedFields = Pick<
   'archiveHookOverride' | 'archiveHookSkipped'
 > & { warning?: string }
 
+/** Fields, or a read of them that runs only when a caller is waiting for the early reply. */
+export type CallerStopAccepted =
+  | CallerStopAcceptedFields
+  | (() => Promise<CallerStopAcceptedFields>)
+
 /** Called by every removal path right before it stops the workspace's terminals and sessions. */
 export type BeforeCallerStop = (accepted?: CallerStopAcceptedFields) => Promise<void>
 

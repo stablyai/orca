@@ -42,7 +42,7 @@ import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-term
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { RemoveManagedWorktreeOptions } from '../workspaces/catalog/runtime-worktree-selection'
-import type { CallerStopAcceptedFields as CallerStopAccepted } from '../workspaces/removal/reply-before-caller-stop'
+import type { CallerStopAccepted } from '../workspaces/removal/reply-before-caller-stop'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
@@ -191,7 +191,10 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
       this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
         allowUnverifiedStop: allow,
         beforePtyStop,
-        beforeCallerStop: beforeCallerStop && (() => beforeCallerStop(accepted))
+        beforeCallerStop:
+          beforeCallerStop &&
+          (async () =>
+            beforeCallerStop(typeof accepted === 'function' ? await accepted() : accepted))
       })
   }
 
