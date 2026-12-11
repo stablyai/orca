@@ -70,8 +70,23 @@ type ReleaseTabs = { labels: string[]; pinned: string[]; count: number; panes: n
 async function releaseTabs(page: Page, terminalTitle: string): Promise<ReleaseTabs> {
   return page.evaluate((title) => {
     const tabs = [...document.querySelectorAll<HTMLElement>('[data-tab-id]')]
-    // Only the shown terminal tab mounts its panes.
-    tabs.find((node) => (node.textContent ?? '').includes(title))?.click()
+    // Only the shown terminal tab mounts its panes; tab activation uses pointerdown -> pointerup.
+    const terminalTab = tabs.find((node) => (node.textContent ?? '').includes(title))
+    if (terminalTab && terminalTab.dataset.active !== 'true') {
+      const rect = terminalTab.getBoundingClientRect()
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        isPrimary: true,
+        pointerId: 1
+      }
+      terminalTab.dispatchEvent(new PointerEvent('pointerdown', init))
+      window.dispatchEvent(new PointerEvent('pointerup', init))
+      terminalTab.click()
+    }
     return {
       labels: tabs.map((node) => (node.textContent ?? '').trim()),
       pinned: tabs
