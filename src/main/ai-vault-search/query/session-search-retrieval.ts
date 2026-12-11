@@ -29,7 +29,7 @@ const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
 const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
 
 // Keep SQL text stable for statement-cache reuse.
-const SESSION_COLUMN_LIST = (
+export const SESSION_COLUMN_LIST = (
   [
     'id',
     'agent',
@@ -54,7 +54,7 @@ export type RetrievalScope = {
   sort: 'relevance' | 'newest'
   filter: SessionRowFilter
   /** Apply the sidebar’s repo:/path: predicates after SQL filtering to preserve query semantics. */
-  matchesOperators: (session: SessionRow) => boolean
+  matchesOperators: (session: Pick<SessionRow, 'cwd' | 'file_path'>) => boolean
   /** Session candidates before final ranking and pagination. */
   candidateLimit: number
 }
@@ -71,25 +71,6 @@ export type Retrieved = {
 
 export function scopedWeights(scope: SessionSearchScope): string {
   return scope === 'all' ? FULL_WEIGHTS : CONVERSATION_WEIGHTS
-}
-
-const WORD_CHARACTER = /[\p{L}\p{N}]/u
-
-function likeContains(term: string): string {
-  return `%${term.replace(/[\\%_]/g, '\\$&')}%`
-}
-
-// Why: LIKE finds substrings, but "ai" should match "AI Elements", not "email".
-function titleHasTerms(title: string, terms: readonly string[]): boolean {
-  const lower = title.toLowerCase()
-  return terms.every((term) => {
-    for (let at = lower.indexOf(term); at !== -1; at = lower.indexOf(term, at + 1)) {
-      if (at === 0 || !WORD_CHARACTER.test(lower[at - 1]!)) {
-        return true
-      }
-    }
-    return false
-  })
 }
 
 export class SessionSearchRetrieval {
@@ -146,26 +127,6 @@ export class SessionSearchRetrieval {
       plan: successfulRepair ?? plan,
       ...(successfulRepair ? { repairedTerms: successfulRepair.body } : {})
     }
-  }
-
-  /** Sessions whose title has every body term at a word start; titles are the user's own labels. */
-  titled(plan: SessionSearchQueryPlan, scope: RetrievalScope): SessionRow[] {
-    const terms = [...new Set(plan.body.map((term) => term.toLowerCase()))]
-    if (terms.length === 0) {
-      return []
-    }
-    const { conditions, values } = scope.filter
-    const where = [...terms.map(() => `title LIKE ? ESCAPE '\\'`), ...conditions].join(' AND ')
-    const rows = this.db
-      .prepare(
-        `SELECT ${SESSION_COLUMN_LIST} FROM sessions WHERE ${where}
-         ORDER BY updated_at DESC, id DESC LIMIT ?`
-      )
-      .all(...terms.map(likeContains), ...values, scope.candidateLimit)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The selected columns match the private sessions schema defining SessionRow.
-    return (rows as SessionRow[]).filter(
-      (row) => titleHasTerms(row.title, terms) && scope.matchesOperators(row)
-    )
   }
 
   /** Page until enough JS-filtered operator matches are found, or the scan ceiling is reached. */

@@ -818,7 +818,8 @@ describe('Orca journal session scanner & search indexing', () => {
       const unredacted = searchSessionService({ query: 'snippet' }, 'relay', undefined, {
         redact: false
       })
-      const mobileProjected = await searchWithStructuredOwners(unredacted, {
+      const mobileProjected = await searchWithStructuredOwners(() => unredacted, {
+        query: 'snippet',
         transport: 'relay',
         opensChat: OPENS_EVERY_STRUCTURED_CHAT
       })
@@ -831,8 +832,9 @@ describe('Orca journal session scanner & search indexing', () => {
 
       // When ownership host installation fails or a client skips projection, journal hits stay hidden.
       const hostFailed = await searchWithStructuredOwners(
-        searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
+        () => searchSessionService({ query: 'snippet' }, 'relay', undefined, { redact: false }),
         {
+          query: 'snippet',
           ensureHost: async () => {
             throw new Error('host unavailable')
           },
