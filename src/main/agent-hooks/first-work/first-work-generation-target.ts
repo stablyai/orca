@@ -3,12 +3,13 @@ import {
   prepareLocalCommitMessageAgentEnv,
   type CommitMessageAgentEnvironmentResolvers
 } from '../../text-generation/execution/commit-message-agent-environment'
-import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import type { FirstWorkGenerationRuntime } from './first-work-generation-runtime'
 
 export type GenerationTargetDeps = {
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
-  /** The project runtime's distro for this workspace, null for the host; see firstWorkGenerationWslDistro. */
-  getGenerationWslDistro: (worktreeId: string) => string | null
+  /** The workspace's project runtime; see firstWorkGenerationRuntime. */
+  getGenerationRuntime: (worktreeId: string) => FirstWorkGenerationRuntime
 }
 
 export type GenerationTargetPreparation =
@@ -16,20 +17,24 @@ export type GenerationTargetPreparation =
   /** Background naming must not boot a distro stopped since the hook fired (E9). */
   | { kind: 'wsl-stopped'; distro: string }
   | { kind: 'env-failed' }
+  | { kind: 'runtime-repair'; error: string }
 
 export async function prepareGenerationTarget(
   workspace: { worktreeId: string; cwd: string },
   agentId: string,
   deps: GenerationTargetDeps
 ): Promise<GenerationTargetPreparation> {
-  // Route by the project runtime, as commit-message generation does: a WSL runtime runs the agent
-  // in its distro with that distro's account, a Windows runtime on the host with the host's.
-  const wslDistro = deps.getGenerationWslDistro(workspace.worktreeId)
-  if (wslDistro) {
-    const blocked = await blockedWslDistroForExec(wslDistro)
-    if (blocked) {
-      return { kind: 'wsl-stopped', distro: blocked.distro }
-    }
+  // A WSL runtime runs the agent in its distro with that distro's account; a Windows runtime on
+  // the host with the host's, even for a WSL-share path.
+  const runtime = deps.getGenerationRuntime(workspace.worktreeId)
+  if (runtime.kind === 'repair-required') {
+    return { kind: 'runtime-repair', error: runtime.error }
+  }
+  const wslDistro = runtime.kind === 'wsl' ? runtime.distro : null
+  // Covers the runtime's distro and a WSL-share cwd the host agent would open over 9P.
+  const blocked = await blockedWslDistroForPath(workspace.cwd, wslDistro)
+  if (blocked) {
+    return { kind: 'wsl-stopped', distro: blocked.distro }
   }
   const localEnv = await prepareLocalCommitMessageAgentEnv(
     agentId,

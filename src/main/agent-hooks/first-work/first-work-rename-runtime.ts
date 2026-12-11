@@ -7,7 +7,7 @@ import type { FirstWorkRetryDeps } from './first-work-rename-retry'
 import type { FirstWorkDismissDeps } from './first-work-rename-dismiss'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
-import { firstWorkGenerationWslDistro } from './first-work-generation-runtime'
+import { firstWorkGenerationRuntime } from './first-work-generation-runtime'
 import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
@@ -78,7 +78,7 @@ export function firstWorkRenameDeps(
     getSettings: () => store.getSettings(),
     getRepo: (repoId) => store.getRepo(repoId),
     getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
-    getGenerationWslDistro: (worktreeId) => firstWorkGenerationWslDistro(store, worktreeId),
+    getGenerationRuntime: (worktreeId) => firstWorkGenerationRuntime(store, worktreeId),
     getCurrentDisplayName: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       return scope?.type === 'folder'

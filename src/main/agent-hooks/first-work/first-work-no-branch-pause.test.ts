@@ -94,7 +94,7 @@ const deps: FirstWorkRetryDeps = {
     connectionId: repoConnectionId
   }),
   getAgentEnvResolvers: () => undefined,
-  getGenerationWslDistro: () => null,
+  getGenerationRuntime: () => ({ kind: 'host' }),
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},

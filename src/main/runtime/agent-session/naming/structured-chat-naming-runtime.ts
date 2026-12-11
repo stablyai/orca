@@ -181,7 +181,7 @@ export function structuredChatNamingDeps(
             // WSL sessions returned above; a host session names on the host, with the host account.
             {
               getAgentEnvResolvers: runtime.getAgentEnvResolvers,
-              getGenerationWslDistro: () => null
+              getGenerationRuntime: () => ({ kind: 'host' })
             }
           )
       if (!target) {

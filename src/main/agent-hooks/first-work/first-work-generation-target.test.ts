@@ -4,9 +4,13 @@ import { prepareGenerationTarget } from './first-work-generation-target'
 
 const gate = vi.hoisted(() => ({ stopped: new Set<string>() }))
 
-vi.mock('../../wsl/discovery/wsl-background-exec-gate', () => ({
-  blockedWslDistroForExec: async (distro: string) =>
-    gate.stopped.has(distro) ? { distro, state: 'stopped' } : null
+// The real gate refuses a stopped distro named by the runtime or by a WSL-share cwd.
+vi.mock('../../wsl/filesystem/wsl-unc-access-gate', () => ({
+  blockedWslDistroForPath: async (cwd: string, runtimeDistro: string | null) => {
+    const pathDistro = cwd.startsWith('\\\\wsl.localhost\\') ? cwd.split('\\')[3] : null
+    const distro = [pathDistro, runtimeDistro].find((name) => name && gate.stopped.has(name))
+    return distro ? { distro, state: 'stopped' } : null
+  }
 }))
 
 const originalPlatform = process.platform
@@ -28,9 +32,13 @@ function resolvers(): CommitMessageAgentEnvironmentResolvers & {
   }
 }
 
-/** The project runtime decides, never the path: see firstWorkGenerationWslDistro. */
+/** The project runtime decides, never the path: see firstWorkGenerationRuntime. */
 function deps(projectDistro: string | null, env = resolvers()) {
-  return { getAgentEnvResolvers: () => env, getGenerationWslDistro: () => projectDistro }
+  return {
+    getAgentEnvResolvers: () => env,
+    getGenerationRuntime: () =>
+      projectDistro ? { kind: 'wsl' as const, distro: projectDistro } : { kind: 'host' as const }
+  }
 }
 
 describe('prepareGenerationTarget', () => {
@@ -82,6 +90,36 @@ describe('prepareGenerationTarget', () => {
     )
 
     expect(prepared).toEqual({ kind: 'wsl-stopped', distro: 'Ubuntu' })
+    expect(env.prepareForClaudeLaunch).not.toHaveBeenCalled()
+  })
+
+  it('does not open a WSL-share cwd from the host when its distro stopped', async () => {
+    gate.stopped.add('Ubuntu')
+    const env = resolvers()
+
+    const prepared = await prepareGenerationTarget(
+      { worktreeId: `repo-1::${WSL_CWD}`, cwd: WSL_CWD },
+      'claude',
+      deps(null, env)
+    )
+
+    expect(prepared).toEqual({ kind: 'wsl-stopped', distro: 'Ubuntu' })
+    expect(env.prepareForClaudeLaunch).not.toHaveBeenCalled()
+  })
+
+  it('reports a runtime that needs repair without preparing any account', async () => {
+    const env = resolvers()
+
+    const prepared = await prepareGenerationTarget(
+      { worktreeId: 'repo-1::C:\\src\\repo', cwd: 'C:\\src\\repo' },
+      'claude',
+      {
+        getAgentEnvResolvers: () => env,
+        getGenerationRuntime: () => ({ kind: 'repair-required', error: 'needs repair' })
+      }
+    )
+
+    expect(prepared).toEqual({ kind: 'runtime-repair', error: 'needs repair' })
     expect(env.prepareForClaudeLaunch).not.toHaveBeenCalled()
   })
 })

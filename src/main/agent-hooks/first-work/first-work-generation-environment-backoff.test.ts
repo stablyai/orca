@@ -7,7 +7,7 @@ import {
 } from './first-work-rename-attempts'
 import type { BranchAutoRenameAttemptEvent } from '../../../shared/worktree/branch-auto-rename-attempt'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from './first-work-structured-session-rename'
-import type { FirstWorkRetryDeps } from './first-work-rename-retry'
+import { retryFirstWorkRename, type FirstWorkRetryDeps } from './first-work-rename-retry'
 
 const h = vi.hoisted(() => {
   const state: { preparation: GenerationTargetPreparation; generations: number } = {
@@ -52,6 +52,8 @@ vi.mock('./first-work-generation-target', () => ({
 }))
 
 const ID = 'repo-1::/orca-test/worktrees/nautilus'
+const FOLDER_ID = 'folder:folder-1'
+const renameErrors: (string | null)[] = []
 const INCARNATION = 'incarnation-1'
 
 const deps: FirstWorkRetryDeps = {
@@ -66,11 +68,15 @@ const deps: FirstWorkRetryDeps = {
     connectionId: null
   }),
   getAgentEnvResolvers: () => undefined,
-  getGenerationWslDistro: () => null,
+  getGenerationRuntime: () => ({ kind: 'host' }),
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},
-  setRenameError: () => {},
+  setRenameError: (_id, error) => {
+    renameErrors.push(error)
+  },
+  isPendingFirstAgentMessageRename: (id) => id === FOLDER_ID,
+  getFolderWorkspacePath: (id) => (id === FOLDER_ID ? '/orca-test/notes' : undefined),
   resolveWorktreeIdForTab: () => undefined,
   onRenamed: () => {},
   getWorkspaceCreatedAt: () => undefined,
@@ -83,11 +89,11 @@ const deps: FirstWorkRetryDeps = {
 
 const events: BranchAutoRenameAttemptEvent[] = []
 
-async function workingTurn(): Promise<unknown> {
+async function workingTurn(id = ID): Promise<unknown> {
   await maybeAutoRenameWorkspaceOnFirstStructuredTurn(
     {
       sessionId: 'session-1',
-      workspaceId: ID,
+      workspaceId: id,
       agent: 'claude',
       status: 'working',
       latestPrompt: 'fix the login bug',
@@ -105,24 +111,49 @@ beforeEach(() => {
   resetFirstWorkBranchRenameState()
   h.generations = 0
   events.length = 0
+  renameErrors.length = 0
   installFirstWorkAttemptNotifier((event) => events.push(event))
 })
 
-describe('first-work generation environment', () => {
+describe.each([
+  ['branch rename', ID],
+  ['folder title rename', FOLDER_ID]
+])('first-work generation environment: %s', (_name, id) => {
   it('backs off after the environment setup fails, so later working events do not re-run it', async () => {
     h.preparation = { kind: 'env-failed' }
-    const outcome = await workingTurn()
+    const outcome = await workingTurn(id)
 
     expect(outcome).toEqual({ kind: 'failed' })
-    expect(isFirstWorkGenerationBackingOff(ID, INCARNATION)).toBe(true)
+    expect(isFirstWorkGenerationBackingOff(id, INCARNATION)).toBe(true)
   })
 
   it('defers without generating or backing off when the WSL distro has stopped', async () => {
     h.preparation = { kind: 'wsl-stopped', distro: 'Ubuntu' }
-    const outcome = await workingTurn()
+    const outcome = await workingTurn(id)
 
     expect(outcome).toEqual({ kind: 'deferred', reason: 'interrupted' })
     expect(h.generations).toBe(0)
-    expect(isFirstWorkGenerationBackingOff(ID, INCARNATION)).toBe(false)
+    expect(isFirstWorkGenerationBackingOff(id, INCARNATION)).toBe(false)
+  })
+
+  it('reports a runtime needing repair and backs off; Try again reports it too', async () => {
+    h.preparation = { kind: 'runtime-repair', error: 'The runtime needs repair' }
+    expect(await workingTurn(id)).toEqual({ kind: 'failed' })
+    expect(isFirstWorkGenerationBackingOff(id, INCARNATION)).toBe(true)
+
+    renameErrors.length = 0
+    // Try again names from the chat's first message.
+    const retried = await retryFirstWorkRename(id, {
+      ...deps,
+      getWorkspaceCreatedAt: () => 0,
+      nativeReads: () => ({
+        listSessions: async () => ({ sessionIds: ['session-1'], hasUnreadable: false }),
+        readFirst: async () => ({ kind: 'found', prompt: 'fix it', submittedAt: 1, sequence: 1 })
+      })
+    })
+
+    expect(retried.outcome).toEqual({ kind: 'failed' })
+    expect(renameErrors).toContain('The runtime needs repair')
+    expect(h.generations).toBe(0)
   })
 })

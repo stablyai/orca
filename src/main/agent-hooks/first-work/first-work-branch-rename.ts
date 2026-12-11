@@ -31,7 +31,6 @@ import {
   type GitExec
 } from '../../git/worktrees/checkout/branch-rename'
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../text-generation/commit-message-text-generation'
-import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import { prepareGenerationTarget, type GenerationTargetDeps } from './first-work-generation-target'
 import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-rename'
@@ -47,6 +46,7 @@ import {
 } from './first-work-rename-attempts'
 import {
   failedGenerationVerdict,
+  unpreparedTargetVerdict,
   resolveFirstWorkContext,
   verdictBuilders,
   type FirstWorkContextSource
@@ -64,31 +64,30 @@ export {
   resetFirstWorkBranchRenameState
 } from './first-work-rename-attempts'
 
-export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps & {
-  getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
-    Parameters<typeof getConfiguredBranchPrefix>[0] &
-    Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
-  getRepo: (repoId: string) => Repo | undefined
-  getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
-  getGenerationWslDistro: GenerationTargetDeps['getGenerationWslDistro']
-  getCurrentDisplayName: (worktreeId: string) => string | undefined
-  getFolderWorkspacePath?: (worktreeId: string) => string | undefined
-  isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
-  isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
-  /** Require Orca creation provenance before renaming a branch. */
-  canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
-  setDisplayName: (worktreeId: string, displayName: string) => void
-  /** Best-effort local folder alignment after the branch rename. */
-  renameWorktreeFolder?: (worktreeId: string, newLeaf: string) => Promise<boolean>
-  /** Null clears the badge; failureOutput supplies bounded local diagnostics. */
-  setRenameError: (
-    worktreeId: string,
-    error: string | null,
-    failureOutput?: AgentGenerationFailureOutput | null
-  ) => void
-  resolveWorktreeIdForTab: (tabId: string) => string | undefined
-  onRenamed: (repoId: string) => void
-}
+export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
+  GenerationTargetDeps & {
+    getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
+      Parameters<typeof getConfiguredBranchPrefix>[0] &
+      Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
+    getRepo: (repoId: string) => Repo | undefined
+    getCurrentDisplayName: (worktreeId: string) => string | undefined
+    getFolderWorkspacePath?: (worktreeId: string) => string | undefined
+    isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
+    isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
+    /** Require Orca creation provenance before renaming a branch. */
+    canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
+    setDisplayName: (worktreeId: string, displayName: string) => void
+    /** Best-effort local folder alignment after the branch rename. */
+    renameWorktreeFolder?: (worktreeId: string, newLeaf: string) => Promise<boolean>
+    /** Null clears the badge; failureOutput supplies bounded local diagnostics. */
+    setRenameError: (
+      worktreeId: string,
+      error: string | null,
+      failureOutput?: AgentGenerationFailureOutput | null
+    ) => void
+    resolveWorktreeIdForTab: (tabId: string) => string | undefined
+    onRenamed: (repoId: string) => void
+  }
 
 export async function maybeAutoRenameBranchOnFirstWork(
   event: FirstWorkBranchRenameEvent,
@@ -227,13 +226,14 @@ async function runAutoRename(
     params.agentId,
     deps
   )
-  if (prepared.kind === 'wsl-stopped') {
-    return defer('interrupted', `WSL distro ${prepared.distro} is not running`)
-  }
-  if (prepared.kind === 'env-failed') {
-    deps.setRenameError(worktreeId, BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE)
-    // Back off like a failed generation so each later working event does not re-run the setup.
-    return { ...failed('could not prepare generation environment', false), generationFailed: true }
+  if (prepared.kind !== 'ready') {
+    return unpreparedTargetVerdict(
+      prepared,
+      worktreeId,
+      BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE,
+      deps,
+      verdicts
+    )
   }
   const { target } = prepared
 

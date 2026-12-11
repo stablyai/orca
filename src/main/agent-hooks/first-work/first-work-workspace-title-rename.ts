@@ -3,6 +3,7 @@ import { prepareGenerationTarget } from './first-work-generation-target'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import {
   failedGenerationVerdict,
+  unpreparedTargetVerdict,
   resolveFirstWorkContext,
   type FirstWorkContextSource,
   type FirstWorkVerdictBuilders
@@ -49,13 +50,14 @@ export async function runFolderWorkspaceTitleAutoRename(
     resolvedParams.params.agentId,
     deps
   )
-  if (prepared.kind === 'wsl-stopped') {
-    return defer('interrupted', `WSL distro ${prepared.distro} is not running`)
-  }
-  if (prepared.kind === 'env-failed') {
-    deps.setRenameError(worktreeId, WORKSPACE_NAME_ENVIRONMENT_FAILED_HEADLINE)
-    // Back off like a failed generation so each later working event does not re-run the setup.
-    return { ...failed('could not prepare generation environment', false), generationFailed: true }
+  if (prepared.kind !== 'ready') {
+    return unpreparedTargetVerdict(
+      prepared,
+      worktreeId,
+      WORKSPACE_NAME_ENVIRONMENT_FAILED_HEADLINE,
+      deps,
+      verdicts
+    )
   }
   const { target } = prepared
 
