@@ -25449,11 +25449,11 @@
         "copyCommand": "Copiar comando",
         "subagentResultUnavailable": "Resultado do subagente indisponível",
         "subagentsRegion": "Subagentes",
-        "workersAndSubagentsRegion": "Executores e subagentes",
+        "workersAndSubagentsRegion": "Workers e subagentes",
         "subagentCount_one": "{{count}} subagente",
         "subagentCount_other": "{{count}} subagentes",
         "subagentsAndCommandsRegion": "Subagentes e comandos em segundo plano",
-        "allMixedRegion": "Executores, subagentes e comandos em segundo plano",
+        "allMixedRegion": "Workers, subagentes e comandos em segundo plano",
         "subagentCount_many": "{{count}} subagentes"
       },
       "webhookSetup": {
@@ -31716,7 +31716,7 @@
       "readFailedStale": "Não foi possível atualizar os itens. Mostrando a última leitura.",
       "retry": "Tentar de novo",
       "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
-      "chatDeletedFallback": "O chat original foi excluído. Abre o chat principal.",
+      "chatDeletedFallback": "O chat original foi excluído. Abre o Home Chat.",
       "assignee": {
         "you": "Você",
         "pick": "Responsável: {{name}}",
