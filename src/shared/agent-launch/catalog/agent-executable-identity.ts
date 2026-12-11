@@ -101,9 +101,11 @@ export function parseAgentIdentityOverrideCommand(
   ) {
     return null
   }
+  const wrapperPrefix = resolveWrapperProbePrefixArgs(parsed.binary, parsed.prefixArgs)
   const doubleDashIndex = parsed.prefixArgs.indexOf('--')
   const prefixArgs =
-    doubleDashIndex === -1 ? parsed.prefixArgs : parsed.prefixArgs.slice(0, doubleDashIndex)
+    wrapperPrefix ??
+    (doubleDashIndex === -1 ? parsed.prefixArgs : parsed.prefixArgs.slice(0, doubleDashIndex))
   if (prefixArgs.some((arg) => CONTROL_CHAR_PATTERN.test(arg))) {
     return null
   }
@@ -129,6 +131,13 @@ function resolveScriptRuntimePrefixArgs(
     if (runtime === 'bun' && arg === 'run' && index + 1 < prefixArgs.length) {
       index += 1
       continue
+    }
+    if (arg === '--') {
+      const scriptIndex = index + 1
+      const script = prefixArgs[scriptIndex]
+      return script && script.length > 0 && script !== '--'
+        ? prefixArgs.slice(0, scriptIndex + 1)
+        : null
     }
     if (!arg.startsWith('-')) {
       return arg.length > 0 ? prefixArgs.slice(0, index + 1) : null

@@ -1,12 +1,36 @@
 import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { resolveWrapperProbePrefixArgs } from '../catalog/agent-executable-identity'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import {
+  isPosixStartupShell,
   quoteStartupArg,
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+
+const POSIX_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+function wrapperAgentOptionTokens(
+  tokens: readonly string[],
+  shell: AgentStartupShell
+): readonly string[] | null {
+  let start = 0
+  if (isPosixStartupShell(shell)) {
+    while (start < tokens.length && POSIX_ENV_ASSIGNMENT.test(tokens[start])) {
+      start += 1
+    }
+  } else if (shell === 'powershell' && tokens[0] === '&') {
+    start = 1
+  }
+  const binary = tokens[start]
+  if (!binary) {
+    return null
+  }
+  const wrapperPrefix = resolveWrapperProbePrefixArgs(binary, tokens.slice(start + 1))
+  return wrapperPrefix ? tokens.slice(start + 1 + wrapperPrefix.length) : null
+}
 
 /** Tokens the agent parses as its own options, or null when a separator must not be added. */
 function agentOptionTokens(
@@ -15,9 +39,9 @@ function agentOptionTokens(
   agentArgs: string | null | undefined,
   shell: AgentStartupShell
 ): readonly string[] | null {
-  if (agent === 'claude' || agent === 'codex') {
+  if (agent === 'claude' || agent === 'codex' || agent === 'step') {
     // Why: the launch command carries the override, agentArgs and session args, so an override
-    // that already ends options (`codex --`) gets no second `--`.
+    // that already ends options (`codex --`, `step --`) gets no second `--`.
     const launch = tokenizeStartupCommand(launchCommand, shell)
     if (launch.ok) {
       const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>
@@ -25,6 +49,12 @@ function agentOptionTokens(
       )
       if (index !== -1) {
         return launch.tokens.slice(index + 1)
+      }
+      if (agent === 'step') {
+        const wrapped = wrapperAgentOptionTokens(launch.tokens, shell)
+        if (wrapped !== null) {
+          return wrapped
+        }
       }
     }
     if (agent === 'claude') {
