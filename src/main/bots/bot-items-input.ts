@@ -11,6 +11,7 @@ import {
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
+import type { BotItemChatQuestion } from './bot-item-chat-questions'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
@@ -132,6 +133,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: the asking chat's open async question, which the owner's
+   *  answer to this ask (or to a later ask replacing it) settles in that chat. */
+  chatQuestion?: BotItemChatQuestion
   /** Set by the host, never a client: whom the chat that closes the item acts for, kept on the
    *  close so the journal says whose work it was. */
   closedFor?: readonly BotRequestAsker[]

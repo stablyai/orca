@@ -29,6 +29,11 @@ import {
   botItemMailWithoutExpiredImages
 } from '../../../bots/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
+import {
+  isBotItemChatQuestion,
+  type BotItemChatQuestion
+} from '../../../bots/bot-item-chat-questions'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A message id from the first item event it carries. */
@@ -71,6 +76,19 @@ function answerAskedIn(owed: BotItemMail): string | null {
     }
   }
   return null
+}
+
+/** The chats' async questions the owner's answers in this write settle (bot-items-owner.ts). */
+function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQuestion[] {
+  return changes.flatMap(({ event }) => {
+    const questions = event.data.chatQuestions
+    return event.kind === 'commented' &&
+      event.actor.kind === 'owner' &&
+      typeof event.data.answers === 'string' &&
+      Array.isArray(questions)
+      ? questions.filter(isBotItemChatQuestion)
+      : []
+  })
 }
 
 async function claimItemMailUploads(
@@ -203,6 +221,17 @@ export async function sendBotItemMail(
       // checks it is that chat (conversation-ask-answer.ts).
       ...(asker ? { askedInConversation: asker } : {})
     })
+    // Before the mail lands, so a retried send settles again; skips only move forward.
+    for (const question of answeredChatQuestions(owed.changes)) {
+      try {
+        await getStructuredAgentSessionHost()?.skipAsyncQuestions(
+          question.sessionId,
+          question.itemId
+        )
+      } catch (error) {
+        console.warn('[bots] could not settle an answered chat question', error)
+      }
+    }
     const to = `orca_session_id:${sessionId}`
     db.insertMessage({
       id,
