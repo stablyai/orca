@@ -12,6 +12,10 @@ import {
   type CodexPromptRegistry,
   type CodexPendingPrompt
 } from './codex-prompt-registry'
+import {
+  CODEX_USER_INPUT_LIMIT_REFUSAL,
+  codexUserInputExceedsCard
+} from './codex-prompt-registry-bounds'
 import { codexReadOnlyAnswer } from './codex-structured-read-only'
 
 export const CODEX_PERMISSIONS_APPROVAL_METHOD = 'item/permissions/requestApproval'
@@ -42,6 +46,10 @@ export function disposeCodexServerRequest(
     } else {
       connection.respond(request.id, answer.result)
     }
+    return { kind: 'responded', method: request.method }
+  }
+  if (request.method === CODEX_USER_INPUT_METHOD && codexUserInputExceedsCard(request.params)) {
+    connection.respondWithError(request.id, -32001, CODEX_USER_INPUT_LIMIT_REFUSAL)
     return { kind: 'responded', method: request.method }
   }
   const prompt = registry.register(request)

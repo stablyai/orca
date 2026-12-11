@@ -3,10 +3,12 @@ import {
   digestPayload
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { AGENT_SESSION_ID_MAX_LENGTH } from '../../../../shared/agent-session/agent-session-wire'
+import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 
 export const CODEX_JOURNAL_PROMPT_ID_COMPONENT_MAX_BYTES = 256
 export const CODEX_JOURNAL_PROMPT_OPTION_ID_MAX_BYTES = 1024
 export const CODEX_PROMPT_MAX_QUESTIONS = 64
+export const CODEX_PROMPT_MAX_QUESTION_OPTIONS = 64
 export const CODEX_PROMPT_MAX_QUESTION_BYTES = 32 * 1024
 export const CODEX_PROMPT_MAX_OPTIONS = 256
 export const CODEX_PROMPT_MAX_OPTION_BYTES = 64 * 1024
@@ -102,6 +104,40 @@ export function encodeCodexJournalQuestionOptionId(questionId: string, answer: s
     return bounded
   }
   return `#${digestPayload(questionId).slice(0, 32)}:#${digestPayload(answer).slice(0, 32)}`
+}
+
+export const CODEX_USER_INPUT_LIMIT_REFUSAL =
+  'Orca shows at most 64 questions, each with question text and at most 64 options; ask again within those limits.'
+
+/** True when the card would leave out a question or option; Codex's one reply needs every question answered. */
+export function codexUserInputExceedsCard(params: unknown): boolean {
+  const questions = readRecord(params).questions
+  if (!Array.isArray(questions)) {
+    return false
+  }
+  if (questions.length > CODEX_PROMPT_MAX_QUESTIONS) {
+    return true
+  }
+  return questions.some((entry) => {
+    const question = readRecord(entry)
+    if (!readString(question, 'id')) {
+      return false
+    }
+    if (!readString(question, 'question') && !readString(question, 'header')) {
+      return true
+    }
+    const options = Array.isArray(question.options) ? question.options : []
+    let labelled = 0
+    for (const option of options) {
+      if (
+        readString(readRecord(option), 'label') &&
+        ++labelled > CODEX_PROMPT_MAX_QUESTION_OPTIONS
+      ) {
+        return true
+      }
+    }
+    return false
+  })
 }
 
 export function readQuestionIds(params: unknown): string[] | null {
