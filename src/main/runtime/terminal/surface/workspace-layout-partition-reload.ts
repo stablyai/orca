@@ -70,14 +70,14 @@ export function loadWholePartition(
   if (hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return { loaded }
   }
-  const membership = new Map<string, number>()
-  const transientTabKeys = new Set<string>()
+  const rank = new Map(workspaceKeys(session).map((key, at) => [key, at]))
   const refs: PartitionRefs = {
     byKey: new ReverseIndexedMap((value) => value),
-    rank: new Map(workspaceKeys(session).map((key, rank) => [key, rank])),
-    membership,
+    rank,
+    membership: new Map<string, number>(),
     subsumedByKey,
-    transientTabKeys
+    transientTabKeys: new Set<string>(),
+    hasUnrankedWorkspaces: Object.keys(loaded.layout.workspaces).length > rank.size
   }
   for (const key of refs.rank.keys()) {
     const workspace = loaded.layout.workspaces[key]
@@ -86,9 +86,9 @@ export function loadWholePartition(
     }
     const stored = storedShareRefs(session, key) ?? legacyStoredShareRefs(session, key)
     refs.byKey.set(key, new Set([...stored.refs, ...loadedShareRefs(workspace)]))
-    membership.set(key, workspaceMembership(session, key))
+    refs.membership.set(key, workspaceMembership(session, key))
     if (hasTransientContentTab(workspace)) {
-      transientTabKeys.add(key)
+      refs.transientTabKeys.add(key)
     }
   }
   return { loaded, refs }
@@ -175,7 +175,7 @@ export function reloadWorkspaces(
     }
   }
   // A new workspace, or one whose map membership changed, can take another place in partition order.
-  // Deleting a workspace preserves the relative order of all remaining workspaces.
+  // Deleting a workspace, or appending new workspaces strictly at the tail, preserves all existing order.
   const membershipChanged = presentKeys.some(
     (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
   )
@@ -186,8 +186,20 @@ export function reloadWorkspaces(
     presentKeys.length > 1 || membershipChanged
       ? new Map(workspaceKeys(session).map((key, at) => [key, at]))
       : refs.rank
+  const addedCount = membershipChanged ? presentKeys.filter((key) => !refs.rank.has(key)).length : 0
+  const pureTailAppend =
+    addedCount > 0 &&
+    removedKeys.length === 0 &&
+    !refs.hasUnrankedWorkspaces &&
+    rank.size === refs.rank.size + addedCount &&
+    presentKeys.every((key) =>
+      refs.rank.has(key)
+        ? workspaceMembership(session, key) === refs.membership.get(key)
+        : !previous.pending?.byKey.has(key) && (rank.get(key) ?? -1) >= rank.size - addedCount
+    )
   const moved =
     membershipChanged &&
+    !pureTailAppend &&
     (removedKeys.length > 0 ||
       rank.size !== refs.rank.size ||
       presentKeys.some((key) => !refs.rank.has(key) || rank.get(key) !== refs.rank.get(key)))

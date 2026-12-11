@@ -107,7 +107,8 @@ export function createMainRowExternalChangeReader(
           }
           if (
             hasMetaWatcher &&
-            options?.preservesWorktreeMetaKeys === true &&
+            (options?.preservesWorktreeMetaKeys === true ||
+              options?.notifiesWorktreeMetaListeners === true) &&
             domains.every((domain) => WORKTREE_METADATA_DOMAIN_SET.has(domain))
           ) {
             return

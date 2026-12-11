@@ -42,6 +42,8 @@ export type PartitionRefs = {
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
   /** Saved workspaces holding at least one transient content tab (diff/conflict/check-details/git-graph/html-preview). */
   transientTabKeys: Set<string>
+  /** True when `loaded.layout.workspaces` carries unranked lone-chooser keys after ranked keys. */
+  hasUnrankedWorkspaces: boolean
 }
 
 export type PendingPartitionMerge = {
@@ -265,4 +267,17 @@ export function editorDraftsFromPartitionLoad(
       : load.pending.baseLoaded.desktopView.editorDrafts[key]
   }
   return load.loaded.desktopView.editorDrafts[key]
+}
+
+/** Read one workspace's saved browser tab facts without materializing pending full-partition map copies. */
+export function browserTabsFromPartitionLoad(
+  load: PartitionLoad,
+  key: string
+): LayoutContentFacts['browserTabs'][string] | undefined {
+  if (load.pending) {
+    return load.pending.byKey.has(key)
+      ? load.pending.byKey.get(key)?.browserTabs
+      : load.pending.baseLoaded.facts.browserTabs[key]
+  }
+  return load.loaded.facts.browserTabs[key]
 }

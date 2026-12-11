@@ -517,4 +517,32 @@ describe('direct commit projection and deferred partition merge', () => {
     expect(staleReloaded.load.loaded.layout.workspaces[key(2)]!.editorViews).toBeUndefined()
     expect(staleReloaded.load.loaded.layout.workspaces).toEqual(staleExpected.layout.workspaces)
   })
+
+  it('orders a newly appended ranked workspace before unranked lone-chooser workspaces', () => {
+    const before = fleet()
+    const ctx = { ...nameBasedLoadContext(), emptyGroupKeys: () => ['lone-chooser'] }
+    const previous = loadWholePartition(LOCAL_EXECUTION_HOST_ID, before, ctx)
+    const keysBefore = Object.keys(previous.loaded.layout.workspaces)
+    expect(keysBefore.at(-1)).toBe('lone-chooser')
+
+    const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, before, {
+      type: 'createTerminalTab',
+      workspace: key(40),
+      tabId: 'n-ranked',
+      leafId: leaf(805)
+    })
+    expect(change.session).not.toBeNull()
+    const reloaded = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      previous,
+      change.session!,
+      new Set(change.workspaces ?? []),
+      ctx
+    )
+    expect(reloaded).not.toBeNull()
+    const expected = loadWholePartition(LOCAL_EXECUTION_HOST_ID, change.session!, ctx).loaded
+    const actualKeys = Object.keys(reloaded!.load.loaded.layout.workspaces)
+    expect(actualKeys).toEqual(Object.keys(expected.layout.workspaces))
+    expect(actualKeys.indexOf(key(40))).toBeLessThan(actualKeys.indexOf('lone-chooser'))
+  })
 })

@@ -267,8 +267,14 @@ export function getRepoUpdateOperations(
       state: owner[repoLifecycleOperationsContext].runtime.state,
       bumpLocalWorktreeScanGeneration,
       syncProjectHostSetupCompatibilityState: () => syncProjectHostSetupCompatibilityState(owner),
-      scheduleSave: () =>
-        scheduleSave(owner[repoLifecycleOperationsContext].scheduling, REPO_CATALOG_DOMAINS),
+      scheduleSave: (options) =>
+        scheduleSave(
+          owner[repoLifecycleOperationsContext].scheduling,
+          REPO_CATALOG_DOMAINS,
+          undefined,
+          undefined,
+          options
+        ),
       hydrateRepo: (repo) => hydrateRepo(owner, repo)
     })
   return owner[repoLifecycleOperationsContext].runtime.repoUpdateOperations

@@ -4,6 +4,7 @@
 import {
   applyBucketReplacementsToBacking,
   applySlotReplacementToBacking,
+  buildInsertedBuckets,
   findKeyInBucket,
   getFromHistoryNode,
   hasInHistoryNode,
@@ -208,6 +209,17 @@ export class WorkspacePartitionedMap<V> implements ReadonlyMap<string, V> {
       }
     }
     return WorkspacePartitionedMap.fromBuckets(nextBuckets)
+  }
+
+  /** Insert one or more buckets at pre-insertion slot offsets while keeping surviving buckets' entries Maps identical. */
+  insertSlots(
+    insertions: readonly { slot: number; entries: readonly (readonly [string, V])[] }[]
+  ): WorkspacePartitionedMap<V> {
+    if (insertions.length === 0) {
+      return this
+    }
+    const source = this.node.backing?.buckets ?? this.ensureMaterialized().buckets
+    return WorkspacePartitionedMap.fromBuckets(buildInsertedBuckets(source, insertions))
   }
 
   /** Delete one key from its owning bucket in O(bucketSize), preserving all other buckets. */

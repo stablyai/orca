@@ -25,7 +25,6 @@ import {
   assembleWorkspaceSurfaces,
   sameItems,
   sessionRowInputs,
-  sameRoutes,
   terminalHoldsPane,
   WorkspaceSurfaceCache,
   type BoundTerminal,
@@ -41,11 +40,14 @@ import {
 } from './terminal-surface-whole-projection'
 import { verifyTerminalSurfaceIndexResult } from './terminal-surface-oracle'
 import {
+  invalidateScopedSurfaceRoutes,
+  resolveStaleSurfaceRoutes
+} from './terminal-surface-route-invalidation'
+import {
   buildPartitionRoutes,
   resolveHomeHost,
   serializeWholeSurfaces,
   startSurfaceWatchers,
-  worktreeRoutingChanged,
   type TerminalSurfaceIndexDeps
 } from './terminal-surface-routing'
 
@@ -71,7 +73,6 @@ export class TerminalSurfaceIndex {
   /** The loaded partitions `current` was projected from: the projection's own cached objects. */
   private projectedFrom: (LoadedWorkspaceLayoutRead | null)[] = []
   private projectedHostIds: WorkspaceSessionPartitionId[] = []
-  private projectedHomes: ReadonlyMap<string, WorkspaceSessionPartitionId | null> = new Map()
   private projectedTitles: boolean | null = null
   private projectedListingToken: unknown = undefined
   /** Workspace key → its home partition, as of the last projection. */
@@ -80,7 +81,8 @@ export class TerminalSurfaceIndex {
   private projectedWorkspaces = new Map<string, ProjectedWorkspace>()
   /** Worktree id → partition index in `projectedFrom`, so untouched entries read current desktopView/facts. */
   private projectedPartitionByWorktree = new Map<string, number>()
-  private routesStale = true
+  /** Workspace keys whose route must be re-checked on the next read, or `'all'` for a full route rebuild. */
+  private staleRouteKeys: Set<string> | 'all' = 'all'
   private readonly workspaceSurfaces = new WorkspaceSurfaceCache()
   /** The per-workspace shares and key/tab ownership indexes `current` was assembled from. */
   private incremental: IncrementalSurfaceState | null = null
@@ -109,15 +111,11 @@ export class TerminalSurfaceIndex {
 
   /** Invalidate routing only if host list, listing token, or any affected workspace's home changed. */
   invalidateRouting(worktreeIds?: Iterable<string>): boolean {
-    if (!this.current || !this.hasStateWatcher || !worktreeIds || this.routes.size === 0) {
-      this.routesStale = true
-      return true
-    }
-    if (this.routesStale) {
-      return true
-    }
-    const changed = worktreeRoutingChanged({
+    const next = invalidateScopedSurfaceRoutes({
       worktreeIds,
+      hasCurrent: this.current !== null,
+      hasStateWatcher: this.hasStateWatcher,
+      staleRouteKeys: this.staleRouteKeys,
       hostIds: this.deps.hostIds(),
       projectedHostIds: this.projectedHostIds,
       listingToken: this.deps.routeListingToken?.(),
@@ -125,10 +123,8 @@ export class TerminalSurfaceIndex {
       routes: this.routes,
       homeOf: (key) => this.homeOf(key)
     })
-    if (changed) {
-      this.routesStale = true
-    }
-    return changed
+    this.staleRouteKeys = next.staleRouteKeys
+    return next.changed
   }
 
   /** Main's surfaces now: re-projected only when a partition the projection holds was rewritten. */
@@ -166,24 +162,26 @@ export class TerminalSurfaceIndex {
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
   ): MainTerminalSurfaces {
     const listingToken = this.deps.routeListingToken?.()
-    if (listingToken !== this.projectedListingToken) {
-      this.routesStale = true
-    }
     const samePartitions =
       loaded.length === this.projectedFrom.length &&
       loaded.every((partition, index) => partition === this.projectedFrom[index])
     // The titles setting changes tab titles with no write, so it keys the cache too.
     const titles = this.deps.generatedTitlesEnabled()
-    let routesRebuilt = false
-    let routesUnchanged = true
-    if (this.routesStale) {
-      recordLayoutFallback('surface_index.routes_rebuild')
-      // Routing is read per workspace only here, as the layout stream reads it per write.
-      this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
-      this.routesStale = false
-      this.projectedListingToken = listingToken
-      routesRebuilt = true
-      routesUnchanged = sameRoutes(this.routes, this.projectedHomes)
+    const resolved = resolveStaleSurfaceRoutes({
+      staleRouteKeys: this.staleRouteKeys,
+      listingToken,
+      projectedListingToken: this.projectedListingToken,
+      loaded,
+      samePartitions,
+      canIncrementalDiff: Boolean(this.current && this.incremental),
+      routes: this.routes,
+      homeOf: (key) => this.homeOf(key)
+    })
+    this.staleRouteKeys = resolved.staleRouteKeys
+    this.projectedListingToken = resolved.projectedListingToken
+    const { rebuiltRoutes, routeChangedKeys, routesUnchanged } = resolved
+    if (rebuiltRoutes && routesUnchanged) {
+      this.routes = rebuiltRoutes
     }
     if (this.current && samePartitions && routesUnchanged && titles === this.projectedTitles) {
       return this.current
@@ -192,7 +190,7 @@ export class TerminalSurfaceIndex {
       this.workspaceSurfaces &&
       this.current &&
       this.incremental &&
-      routesUnchanged &&
+      (routesUnchanged || routeChangedKeys !== null) &&
       titles === this.projectedTitles
     ) {
       const updated = applyIncrementalSurfaceUpdate({
@@ -202,6 +200,7 @@ export class TerminalSurfaceIndex {
         projectedFrom: this.projectedFrom,
         projectedHostIds: this.projectedHostIds,
         routes: this.routes,
+        routeChangedKeys: routeChangedKeys ?? undefined,
         projectedWorkspaces: this.projectedWorkspaces,
         projectedPartitionByWorktree: this.projectedPartitionByWorktree,
         workspaceSurfaces: this.workspaceSurfaces,
@@ -211,10 +210,11 @@ export class TerminalSurfaceIndex {
       })
       if (updated) {
         this.projectedFrom = [...loaded]
-        if (updated.routes) {
+        if (rebuiltRoutes) {
+          this.routes = rebuiltRoutes
+        } else if (updated.routes) {
           this.routes = updated.routes
         }
-        this.projectedHomes = this.routes
         this.incremental.shareIndexByKey = updated.shareIndexByKey
         this.incremental.spillIndexByKey = updated.spillIndexByKey
         if (updated.current !== this.current) {
@@ -226,16 +226,18 @@ export class TerminalSurfaceIndex {
         return this.current
       }
     }
-    if (!routesRebuilt) {
+    if (rebuiltRoutes) {
+      this.routes = rebuiltRoutes
+    } else {
       recordLayoutFallback('surface_index.routes_rebuild')
       this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
+      this.staleRouteKeys = new Set()
       this.projectedListingToken = listingToken
     }
     recordLayoutFallback('surface_index.full_shares_rebuild')
     this.projectedTitles = titles
     this.projectedFrom = [...loaded]
     this.projectedHostIds = [...hostIds]
-    this.projectedHomes = this.routes
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
     this.projectedPartitionByWorktree = projectedPartitionsByWorktree(loaded, hostIds, this.routes)
     this.revisions?.recordFull()

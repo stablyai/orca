@@ -149,6 +149,7 @@ export class WorkspaceSurfaceCache {
     spillIndexByKey: Map<string, number>
     tabOwnerByTabId: Map<string, string>
     worktreeKeyCount: Map<string, number>
+    ownedCountByPartition: number[]
     spillCandidateTabIds: Set<string>
     spillCandidatePtyIds: Set<string>
     spillHeldPtyIds: Set<string>
@@ -158,6 +159,7 @@ export class WorkspaceSurfaceCache {
     const shareIndexByKey = new Map<string, number>()
     const tabOwnerByTabId = new Map<string, string>()
     const worktreeKeyCount = new Map<string, number>()
+    const ownedCountByPartition = hostIds.map(() => 0)
     const heldTabIds = candidateSpills.length > 0 ? new Set<string>() : null
     const heldPtyIds = candidateSpills.length > 0 ? new Set<string>() : null
     for (const [at, hostId] of hostIds.entries()) {
@@ -187,6 +189,7 @@ export class WorkspaceSurfaceCache {
           }
         }
         worktreeKeyCount.set(share.worktreeId, (worktreeKeyCount.get(share.worktreeId) ?? 0) + 1)
+        ownedCountByPartition[at] = (ownedCountByPartition[at] ?? 0) + 1
         shareIndexByKey.set(key, shares.length)
         shares.push(share)
       }
@@ -215,6 +218,7 @@ export class WorkspaceSurfaceCache {
       spillIndexByKey,
       tabOwnerByTabId,
       worktreeKeyCount,
+      ownedCountByPartition,
       spillCandidateTabIds,
       spillCandidatePtyIds,
       spillHeldPtyIds

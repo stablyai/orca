@@ -9,6 +9,7 @@ import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-lay
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
 import { sameSpillTerminalSignature, spillKeyOf } from './terminal-surface-spill'
+export { applyRouteChanges } from './terminal-surface-routing'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import { partialReloadKeysBetween } from './workspace-layout-partition-merge'
 
@@ -52,24 +53,6 @@ export function collectTouchedPartitions(
     touched.push({ partitionIndex: i, hostId, isRuntime, prev, partition: next, keys })
   }
   return touched
-}
-
-export function applyRouteChanges(
-  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
-  routesToDelete: ReadonlySet<string>,
-  routesToSet: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-): Map<string, WorkspaceSessionPartitionId | null> | null {
-  if (routesToDelete.size === 0 && routesToSet.size === 0) {
-    return null
-  }
-  const nextRoutes = new Map(routes)
-  for (const key of routesToDelete) {
-    nextRoutes.delete(key)
-  }
-  for (const [key, home] of routesToSet) {
-    nextRoutes.set(key, home)
-  }
-  return nextRoutes
 }
 
 export type RuntimeProjectedUpdate = {
@@ -250,28 +233,42 @@ export function applyRuntimeSpillChanges(args: {
   }
 }
 
-/** Commit incremental deletions and share replacements into tabOwnerByTabId and projectedWorkspaces. */
+/** Commit incremental deletions, additions, and share replacements into tabOwnerByTabId and projectedWorkspaces. */
 export function commitIncrementalIndexMutations(args: {
-  ownedDeletions: readonly { key: string; oldShare: WorkspaceSurfaces }[]
+  ownedDeletions: readonly {
+    key: string
+    partitionIndex: number
+    oldShare: WorkspaceSurfaces
+  }[]
+  ownedAdditions?: readonly {
+    key: string
+    partitionIndex: number
+    partition: LoadedWorkspaceLayoutRead
+    workspace: WorkspaceLayout
+    newShare: WorkspaceSurfaces
+  }[]
   replaced: readonly { key: string; oldShare: WorkspaceSurfaces; newShare: WorkspaceSurfaces }[]
   changedWorktreeIds: string[]
   tabOwnerByTabId: Map<string, string>
   projectedWorkspaces: Map<string, ProjectedWorkspace>
   projectedPartitionByWorktree: Map<string, number>
   worktreeKeyCount: Map<string, number>
+  ownedCountByPartition: number[]
   workspaceSurfaces: WorkspaceSurfaceCache
 }): void {
   const {
     ownedDeletions,
+    ownedAdditions = [],
     replaced,
     changedWorktreeIds,
     tabOwnerByTabId,
     projectedWorkspaces,
     projectedPartitionByWorktree,
     worktreeKeyCount,
+    ownedCountByPartition,
     workspaceSurfaces
   } = args
-  for (const { key, oldShare } of ownedDeletions) {
+  for (const { key, partitionIndex, oldShare } of ownedDeletions) {
     changedWorktreeIds.push(oldShare.worktreeId)
     for (const tab of oldShare.tabs) {
       if (tabOwnerByTabId.get(tab.tabId) === key) {
@@ -281,7 +278,26 @@ export function commitIncrementalIndexMutations(args: {
     projectedWorkspaces.delete(oldShare.worktreeId)
     projectedPartitionByWorktree.delete(oldShare.worktreeId)
     worktreeKeyCount.delete(oldShare.worktreeId)
+    ownedCountByPartition[partitionIndex] = Math.max(
+      0,
+      (ownedCountByPartition[partitionIndex] ?? 0) - 1
+    )
     workspaceSurfaces.delete(key)
+  }
+  for (const { key, partitionIndex, partition, workspace, newShare } of ownedAdditions) {
+    changedWorktreeIds.push(newShare.worktreeId)
+    for (const tab of newShare.tabs) {
+      tabOwnerByTabId.set(tab.tabId, key)
+    }
+    projectedWorkspaces.set(workspace.worktreeId, {
+      key,
+      workspace,
+      desktopView: partition.desktopView,
+      facts: partition.facts
+    })
+    projectedPartitionByWorktree.set(workspace.worktreeId, partitionIndex)
+    worktreeKeyCount.set(newShare.worktreeId, (worktreeKeyCount.get(newShare.worktreeId) ?? 0) + 1)
+    ownedCountByPartition[partitionIndex] = (ownedCountByPartition[partitionIndex] ?? 0) + 1
   }
   for (const { key, oldShare, newShare } of replaced) {
     for (const tab of oldShare.tabs) {

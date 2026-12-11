@@ -37,6 +37,8 @@ export type StateWriteOptions = {
   preservesUnreadState?: boolean
   /** Set only when the write neither added nor removed any key in `state.worktreeMeta`. */
   preservesWorktreeMetaKeys?: boolean
+  /** Set only when every mutated worktree metadata row is reported through `onWorktreeMetaWritten`. */
+  notifiesWorktreeMetaListeners?: boolean
   /** Set only when a worktree metadata write leaves every workspace's title fields (`displayName`, host identity) unchanged. */
   preservesWindowTitleFields?: boolean
   /** Exact worktree IDs deleted from `worktreeMeta`, so listeners can invalidate only those rows instead of every workspace. */

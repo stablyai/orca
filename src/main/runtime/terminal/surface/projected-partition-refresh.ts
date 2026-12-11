@@ -6,11 +6,13 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-l
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   ProjectedPartition,
   runtimeLayoutLoadContext,
   verifyOverlaidPartition,
   type PreviousOverlayDelta,
+  type ProjectedLayout,
   type ProjectionStore
 } from './projected-layout-partition'
 import { readSavedPartition } from './saved-partition-layout-cache'
@@ -170,4 +172,56 @@ export function refreshProjectedPartition(args: {
     written: pending && pending !== 'whole' ? pending : new Set()
   })
   return { partition: next, routeKeys }
+}
+
+/** Incrementally re-route only dirty, pending, and twin-diffed keys into `published`. */
+export function applyIncrementalProjectionRoutes(args: {
+  published: Map<string, ProjectedLayout>
+  partitions: ReadonlyMap<WorkspaceSessionPartitionId, ProjectedPartition>
+  dirtyRouteKeys: Set<string>
+  twinRouteDiff: ReadonlySet<string> | null
+  pending: ReadonlyMap<WorkspaceSessionPartitionId, Set<string> | 'whole'>
+  homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null
+}): Set<string> {
+  const { published, partitions, dirtyRouteKeys, twinRouteDiff, pending, homeOf } = args
+  const changedKeys = new Set<string>()
+  const touchedKeys = new Set<string>(dirtyRouteKeys)
+  dirtyRouteKeys.clear()
+  if (twinRouteDiff) {
+    for (const id of twinRouteDiff) {
+      touchedKeys.add(id)
+      const wsKey = worktreeWorkspaceKey(id)
+      if (wsKey !== id) {
+        touchedKeys.add(wsKey)
+      }
+    }
+  }
+  for (const keys of pending.values()) {
+    if (keys !== 'whole') {
+      for (const key of keys) {
+        touchedKeys.add(key)
+      }
+    }
+  }
+  if (touchedKeys.size > 0) {
+    const unroutable = new Set<string>()
+    for (const key of touchedKeys) {
+      const home = homeOf(key, unroutable)
+      if (unroutable.has(key)) {
+        continue
+      }
+      const workspace = home ? partitions.get(home)?.workspaces().get(key) : undefined
+      const previous = published.get(key)
+      if (workspace) {
+        if (previous !== workspace) {
+          published.set(key, workspace)
+          changedKeys.add(key)
+        }
+      } else if (previous !== undefined) {
+        published.delete(key)
+        changedKeys.add(key)
+      }
+    }
+  }
+  return changedKeys
 }
