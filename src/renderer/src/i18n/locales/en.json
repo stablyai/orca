@@ -33963,7 +33963,8 @@
     "disk": {
       "title": "Your disk is almost full",
       "descriptionWithFreeSpace": "Your disk has {{size}} left. Delete workspaces you no longer need to free up space.",
-      "reviewWorkspaces": "Review workspaces"
+      "turnOnAutoCleanup": "Turn on auto-cleanup",
+      "reviewAutoCleanup": "Review auto-cleanup"
     },
     "dontShowAgain": "Don't show again",
     "orcaChatHistory": {
@@ -34123,6 +34124,12 @@
     }
   },
   "workspaceCleanup": {
+    "setup": {
+      "matchesChanged": "Matching workspaces changed. Review the updated list and apply again.",
+      "nothingDeleted": "Nothing will be deleted now",
+      "settingsHint": "You can change these anytime in <settingsLink>Settings > Workspace Cleanup</settingsLink>.",
+      "title": "Automatic workspace cleanup"
+    },
     "removal": {
       "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"

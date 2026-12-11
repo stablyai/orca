@@ -24,7 +24,8 @@ import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-up
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
-  launchedBotTurnGiven
+  launchedBotTurnGiven,
+  rewoundBotTurnFiles
 } from './bot-turn-given'
 import { writesHomeFile } from './bot-turn-source'
 import {
@@ -98,7 +99,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
       record.started(botId, files.memory)
       given.set(
         sessionId,
@@ -113,10 +114,16 @@ export function createBotTurnContext(
             linkedSkills.launchDisabledSkills?.(sessionId)
           ),
           orcaRules,
-          prior: given.get(sessionId)
+          prior: given.get(sessionId),
+          resumed
         })
       )
-      // What memory/ held at launch is what the agent can have read; a turn before this lands takes it.
+      // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
+      // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
+      // takes it.
+      if (given.get(sessionId)?.topics) {
+        return
+      }
       void readTopics(folder).then((topics) => {
         if (given.get(sessionId)?.topics === null) {
           update(sessionId, { topics })
@@ -136,6 +143,7 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
+      update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -167,6 +175,7 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
+      update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),

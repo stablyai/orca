@@ -289,6 +289,10 @@
       "uiZoom": {
         "zoomOut": "축소",
         "zoomIn": "확대"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR 중심",
+        "minimal": "미니멀"
       }
     },
     "browser": {
@@ -7276,7 +7280,8 @@
           "optionsActiveFilters_one": "워크스페이스 옵션 (필터 {{count}}개 적용 중)",
           "optionsActiveFilters_other": "워크스페이스 옵션(필터 {{count}}개 활성)",
           "optionsFilterCount_one": "워크스페이스 옵션 (필터 {{count}}개)",
-          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)"
+          "optionsFilterCount_other": "워크스페이스 옵션(필터 {{count}}개)",
+          "clearProjectFilter": "프로젝트 필터 해제"
         },
         "SshTargetRow": {
           "4677394048": "연결 중…",
@@ -24821,10 +24826,38 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
+      "classicTitle": "미니멀 카드 사용해 보기",
+      "v1Title": "미니멀 카드 소개",
+      "minimalTitle": "카드에 표시할 항목 선택",
       "dismiss": "나중에",
+      "classicBody": "사이드바에서 미리 보고, 클래식과 비교하거나 카드에 표시할 항목을 고를 수 있습니다.",
+      "v1Body": "PR 중심 카드보다 단순한 스타일입니다. 사이드바에서 미리 보고 스타일이나 표시 항목을 고를 수 있습니다.",
+      "minimalBodyGit": "워크스페이스 카드에 표시할 에이전트 상태, PR, 브랜치 이름 등의 항목을 고를 수 있습니다.",
+      "minimalBodyFolder": "워크스페이스 카드에 표시할 에이전트 상태, 폴더 경로, 포트, 메모 등의 항목을 고를 수 있습니다.",
+      "minimalBodyMixed": "워크스페이스 카드에 표시할 에이전트 상태, PR, 경로 등의 항목을 고를 수 있습니다.",
+      "showOnCards": "카드 표시 항목",
+      "elements": {
+        "agents": "에이전트 상태",
+        "pr": "PR / MR",
+        "branch": "브랜치",
+        "folderPath": "폴더 경로",
+        "branchOrPath": "브랜치 / 경로",
+        "issues": "이슈",
+        "ports": "포트",
+        "notes": "메모"
+      },
       "switchLabel": "카드 스타일",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
+      "keepMinimal": "미니멀 유지",
+      "keepClassic": "클래식 유지",
+      "keepPrFocused": "PR 중심 유지",
+      "gotIt": "확인",
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 미니멀 카드를 사용해 볼 수 있습니다.",
+      "minimalLaterToast": "워크스페이스 옵션 › 카드 표시에서 언제든지 표시 항목을 바꿀 수 있습니다.",
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
+      "keptTitleMinimal": "미니멀 카드가 적용되었습니다",
+      "keptTitleDisplay": "언제든지 카드 표시 항목 변경 가능",
+      "keptBodyWithStyle": "여기에서 언제든지 카드 스타일이나 카드 표시 항목을 바꿀 수 있습니다.",
+      "keptBodyDisplayOnly": "이 메뉴의 카드 표시에서 표시 항목을 고를 수 있습니다."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",
@@ -25291,9 +25324,38 @@
   },
   "sourceControl": {
     "multiRepo": {
+      "heading": "워크스페이스 저장소 ({{count}}개)",
+      "updateHost": "이 작업 폴더의 모든 저장소를 보려면 {{host}} 및 해당 호스트에 연결할 때 거치는 컴퓨터의 Orca를 업데이트해야 합니다.",
+      "statusReadFailed": "이 작업 폴더의 저장소 정보를 읽지 못했습니다. 새로 고침에 성공하면 커밋과 푸시를 다시 사용할 수 있습니다.",
       "otherReposUnreadable": "이 작업 폴더의 다른 저장소를 읽지 못했습니다: {{reason}}",
-      "statusReadFailed": "이 작업 폴더의 저장소를 읽지 못했습니다. 새로 고침에 성공할 때까지 커밋과 푸시를 할 수 없습니다.",
-      "updateHost": "이 작업 폴더의 모든 저장소를 여기에서 보려면 {{host}}와 이 호스트에 연결할 때 거치는 컴퓨터에서 Orca를 업데이트하세요."
+      "clean": "작업 트리에 변경 사항 없음",
+      "emptyDiff": "표시할 텍스트 변경 사항 없음",
+      "includeRepo": "일괄 작업에 {{name}} 포함",
+      "excluded": "제외됨",
+      "pushPr": "푸시 및 PR",
+      "loadingDiff": "변경 사항을 불러오는 중…",
+      "allRepos": "모든 저장소",
+      "refresh": "저장소 새로 고침",
+      "prSummaryTooltip": "저장소 전체의 PR",
+      "prCountSummary": "PR {{open}}/{{total}}",
+      "prPopoverTitle": "풀 리퀘스트",
+      "refreshPrs": "PR 새로 고침",
+      "createPrShort": "PR 만들기",
+      "noPr": "PR 없음",
+      "prRefreshFailed": "PR 상태를 새로 고치지 못했습니다.",
+      "committed": "{{name}}에 커밋했습니다({{hash}}).",
+      "pushed": "{{name}}에서 {{remote}}의 {{branch}} 브랜치로 푸시했습니다.",
+      "batchCommitted": "커밋 완료 ({{summary}})",
+      "batchPushed": "푸시 완료 ({{repos}})",
+      "batchCommitStaged": "스테이징된 변경 커밋 ({{count}})",
+      "batchStageAllAndCommit": "모두 스테이징 후 커밋 ({{count}})",
+      "commitStaged": "스테이징된 변경 커밋",
+      "stageAllAndCommit": "모두 스테이징 후 커밋",
+      "commitPlaceholder": "커밋 메시지…",
+      "batchCommitPlaceholder": "선택한 저장소 {{count}}개의 커밋 메시지…",
+      "batchPushPr": "푸시 및 PR ({{count}})",
+      "includedSummary": "저장소 {{total}}개 중 {{included}}개 포함",
+      "includeAll": "모두 포함"
     },
     "sectionAgentStarted": "{{value0}}에서 시작했습니다",
     "actionSaveFailed": "이 작업을 저장하지 못했습니다. 설정에서 다시 저장해 보세요.",
@@ -26415,13 +26477,27 @@
       }
     },
     "archiveTrust": {
-      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠어요?",
-      "deletedApproveBody": "스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 제거할 때 이 스크립트를 실행할 수 있습니다. <repo/> 저장소를 신뢰하는 경우에만 승인하세요.",
+      "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",
+      "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
-      "inspectionFailedDescription": "저장소의 호스트에 연결할 수 있는지, orca.yaml이 유효한지 확인한 후 다시 시도하세요."
+      "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도할 수 있습니다."
     },
     "archiveWarning": {
+      "failedExited": "삭제 전에 아카이브 스크립트 실행이 실패했습니다(종료 코드 {{exitCode}}).",
+      "failedHowToRun": "워크트리 삭제는 계속 진행되었습니다. 저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "failedToStart": "삭제 전에 아카이브 스크립트를 시작하지 못했거나 실행을 완료하지 못했습니다.",
+      "manualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행하거나 프로젝트 설정 › 훅을 확인할 수 있습니다.",
+      "checkoutMissing": "워크트리 체크아웃이 이미 없어 아카이브 스크립트가 실행되지 않았습니다.",
+      "checkoutMissingHowToRun": "정리가 더 필요하다면 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "hostUnsupported": "워크스페이스 호스트에 업데이트가 필요해 아카이브 스크립트를 실행하지 않았습니다.",
+      "hostUnsupportedHowToRun": "워크스페이스 호스트의 Orca를 업데이트하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
+      "unapproved": "orca.yaml 승인이 없어 아카이브 스크립트를 실행하지 않았습니다.",
+      "reviewHowToRun": "프로젝트 설정 › 훅에서 검토하거나 저장소에서 아카이브 스크립트를 직접 실행할 수 있습니다.",
       "orManualHowToRun": "저장소에서 아카이브 스크립트를 직접 실행할 수도 있습니다.",
+      "trustCheckFailed": "삭제 전에 orca.yaml의 신뢰 여부를 확인하지 못해 아카이브 스크립트가 실행되지 않았습니다.",
+      "undecided": "삭제 전에 훅 승인 절차가 끝나지 않아 아카이브 스크립트가 실행되지 않았습니다.",
+      "notAttempted": "워크트리를 삭제하는 동안 아카이브 스크립트 실행을 시도하지 않았습니다.",
+      "openSettings": "프로젝트 설정",
       "reviewAndApprove": "검토 및 승인"
     }
   },
@@ -27446,6 +27522,19 @@
     },
     "messageTime": {
       "yesterday": "어제 {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "유니코드 태그",
+        "zeroWidth": "너비가 0인 문자",
+        "direction": "텍스트 방향 제어 문자",
+        "variationSelector": "불필요한 변형 선택자",
+        "control": "제어 문자",
+        "other": "기타 보이지 않는 문자"
+      },
+      "removedOne": "보이지 않는 문자 1개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "removedMany": "보이지 않는 문자 {{count}}개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "listSeparator": ", "
     }
   },
   "runtime": {
