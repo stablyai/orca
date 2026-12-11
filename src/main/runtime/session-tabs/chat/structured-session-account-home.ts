@@ -3,7 +3,7 @@ import { structuredAgentRuntimeMetadata } from '../../agent-session/installation
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
-import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -42,12 +42,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           readCodexLaunchHome: this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
           workspaceTrustRepoDecision: (launchLocation) =>
-            launchLocation?.workspaceKind === 'folder'
-              ? undefined
-              : agentWorkspaceTrustDecisionForWorkspace(
-                  launchLocation?.workspaceId,
-                  this.requireStore()
-                ),
+            structuredChatWorkspaceTrustDecision(launchLocation, this.requireStore()),
           // The chat host's own state root (ensureStructuredAgentSessionHost).
           stateDirectory: getProfileUserDataPath(),
           hostLaunchEnvironment: (agent) =>

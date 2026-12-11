@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
 import {
@@ -43,7 +44,13 @@ export type WorkspaceTrustHost = {
 export function launchedAgentHome(
   launchEnv: Record<string, string | undefined> | undefined
 ): string {
-  return (process.platform === 'win32' ? launchEnv?.USERPROFILE : launchEnv?.HOME) || homedir()
+  return (
+    readEnvironmentVariable(
+      launchEnv ?? {},
+      process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
+      process.platform
+    ) || homedir()
+  )
 }
 
 /** Never prewrite home/root trust for agents whose trust lookup includes descendants. */
