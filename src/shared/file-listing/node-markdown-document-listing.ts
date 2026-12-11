@@ -1,10 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type { MarkdownDocument } from './file-document'
 import { RipgrepFilenameDecoder } from '../ripgrep/ripgrep-filename-decoder'
-import {
-  isRipgrepMissingCwdExit,
-  ripgrepMissingCwdError
-} from '../ripgrep/ripgrep-process-availability'
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
 import { joinSearchRoot } from '../file-search/text-search-paths'
@@ -40,12 +36,11 @@ export const MARKDOWN_DOCUMENT_LISTING_ARGS = [
 export function collectMarkdownDocuments(
   child: ChildProcess,
   rootPath: string,
-  windowsOutput = false,
   signal?: AbortSignal,
   options: { allowPartialListing?: boolean; stopProcess?: () => void } = {}
 ): Promise<MarkdownDocument[]> {
   return new Promise((resolveListing, reject) => {
-    const filenameDecoder = new RipgrepFilenameDecoder((error) => finish(error), windowsOutput)
+    const filenameDecoder = new RipgrepFilenameDecoder((error) => finish(error))
     const documents: MarkdownDocument[] = []
     const budget = createMarkdownDocumentListingBudget()
     let stderr = ''
@@ -126,9 +121,7 @@ export function collectMarkdownDocuments(
       }
     }
     const onClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(ripgrepMissingCwdError(rootPath))
-      } else if (
+      if (
         signal ||
         (code !== 0 &&
           code !== 1 &&

@@ -1,7 +1,4 @@
-import {
-  assertBundledRipgrepRootOnHost,
-  spawnBundledRipgrep
-} from '../../../ripgrep/bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import {
   collectMarkdownDocuments,
@@ -16,19 +13,19 @@ export async function listMarkdownDocuments(
 ): Promise<MarkdownDocument[]> {
   options.signal?.throwIfAborted()
   // Before the try: its missing-root probe would stat the share and boot a stopped distro.
-  assertBundledRipgrepRootOnHost(rootPath)
+  const hostRootPath = bundledRipgrepHostRoot(rootPath)
   try {
     const child = spawnBundledRipgrep(MARKDOWN_DOCUMENT_LISTING_ARGS, {
-      cwd: rootPath,
+      cwd: hostRootPath,
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    return await collectMarkdownDocuments(child, rootPath, false, options.signal, {
+    return await collectMarkdownDocuments(child, rootPath, options.signal, {
       allowPartialListing: true,
       stopProcess: () => stopBundledRipgrep(child)
     })
   } catch (error) {
     // Why: a missing root has no documents, however rg reported it (spawn ENOENT, exit 2, or a mid-walk delete).
-    if (!(await isRipgrepSpawnCwdUsable(rootPath))) {
+    if (!(await isRipgrepSpawnCwdUsable(hostRootPath))) {
       return []
     }
     throw error

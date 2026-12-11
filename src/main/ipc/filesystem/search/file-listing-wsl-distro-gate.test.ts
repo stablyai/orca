@@ -4,6 +4,7 @@ import type * as UncAccessGate from '../../../wsl/filesystem/wsl-unc-access-gate
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import type { IpcHandleListener } from '../../lazy-ipc-handle-group'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import { runBundledRipgrepTextSearch } from '../../../ripgrep/bundled-ripgrep-text-search'
 import { listMarkdownDocuments } from './markdown-documents'
@@ -12,14 +13,18 @@ import { listQuickOpenFiles } from './filesystem-list-files'
 import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
 import { registerFilesystemContentSearchHandler } from './filesystem-content-search-handler'
 
-// The leased running-distro read: W: maps into Ubuntu, which is stopped. Project runtimes are
-// never consulted: rg runs on the host, so only the root's own share can touch a distro.
+const mappedShare = vi.hoisted(() => ({ current: '' }))
+
+// The leased running-distro read: Ubuntu is stopped, and its share and W: (mapped into it) touch
+// it. Project runtimes are never consulted: rg runs on the host, so only the root can touch a distro.
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
   const actual = await importOriginal<typeof UncAccessGate>()
   return {
     ...actual,
     blockedWslDistroForPath: vi.fn(async (path: string) =>
-      path.startsWith('W:\\') ? { distro: 'Ubuntu', state: 'stopped' as const } : null
+      /^(?:W:|\\\\wsl\.localhost\\ubuntu)\\/i.test(path)
+        ? { distro: 'Ubuntu', state: 'stopped' as const }
+        : null
     )
   }
 })
@@ -27,8 +32,11 @@ vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) =>
 vi.mock('../../worktrees/local-worktree-runtime-options', () => ({
   getLocalGitOptionsForRegisteredWorktree: () => ({ wslDistro: 'Ubuntu' })
 }))
+// realpath of a drive letter mapped to a share answers in the share's spelling.
 vi.mock('../access/filesystem-auth', () => ({
-  resolveAuthorizedPath: vi.fn(async (path: string) => path)
+  resolveAuthorizedPath: vi.fn(async (path: string) =>
+    path.replace(/^W:\\/, `${mappedShare.current}\\`)
+  )
 }))
 vi.mock('../access/local-file-access-resolution', () => ({
   resolveDesktopAuthorizedPath: vi.fn(async (path: string) => path)
@@ -47,7 +55,8 @@ vi.mock('./markdown-documents', () => ({ listMarkdownDocuments: vi.fn(async () =
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads no store field once project options are mocked.
 const store = {} as RuntimeStore
 const bridgeProject = '\\\\wsl.localhost\\Ubuntu\\home\\qa\\src\\proj'
-const mappedProject = 'W:\\home\\qa\\src\\proj'
+const mappedProject = 'W:\\src\\proj'
+const driveMountProject = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\proj'
 const driveProject = 'C:\\src\\proj'
 const offlineCode = 'WSL_BRIDGE_OFFLINE'
 const stoppedHint = "WSL distro 'Ubuntu' is not running. Open a terminal in it to start it."
@@ -59,8 +68,16 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
+  lastKnownWslMappedDrives.clear()
   vi.clearAllMocks()
 })
+
+function mapW(share: string, known: boolean): void {
+  mappedShare.current = share
+  if (known) {
+    lastKnownWslMappedDrives.set('W', { share, at: 1, lookup: 'read' })
+  }
+}
 
 describe('rg in a project opened through the WSL bridge', () => {
   it('refuses Quick Open listing and path search as offline, asking WSL nothing', async () => {
@@ -122,7 +139,36 @@ describe('rg in a Windows-drive project', () => {
     }
   })
 
-  it('still waits on a stopped distro behind a mapped drive, without running rg', async () => {
+  it("reads a distro's drive mount through its drive, never asking about the stopped distro", async () => {
+    await listQuickOpenFiles(driveMountProject, store).catch(() => {})
+    expect(spawnBundledRipgrep).toHaveBeenCalledWith(expect.any(Array), {
+      cwd: 'C:\\src\\proj',
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    expect(blockedWslDistroForPath).toHaveBeenCalledWith('C:\\src\\proj')
+  })
+})
+
+describe('rg in a project on a drive letter mapped into a distro', () => {
+  it('says offline, not "start it", when the distro is stopped', async () => {
+    mapW('\\\\wsl.localhost\\Ubuntu\\home\\qa', true)
+    await expect(listQuickOpenFiles(mappedProject, store)).rejects.toThrow(offlineCode)
+    expect(blockedWslDistroForPath).not.toHaveBeenCalled()
+    expect(spawnBundledRipgrep).not.toHaveBeenCalled()
+  })
+
+  it('says offline when the drive is not yet known and realpath lands on the running share', async () => {
+    mapW('\\\\wsl.localhost\\Ubuntu\\home\\qa', false)
+    vi.mocked(blockedWslDistroForPath).mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+    await expect(listQuickOpenFiles(mappedProject, store)).rejects.toThrow(offlineCode)
+    await expect(
+      searchQuickOpenFilePaths(mappedProject, store, { query: 'readme', limit: 20 })
+    ).rejects.toThrow(offlineCode)
+    expect(spawnBundledRipgrep).not.toHaveBeenCalled()
+  })
+
+  it('still waits on a stopped distro behind a drive mapped to its drive mount', async () => {
+    mapW('\\\\wsl.localhost\\Ubuntu\\mnt\\d', true)
     await expect(listQuickOpenFiles(mappedProject, store)).rejects.toThrow(stoppedHint)
     expect(spawnBundledRipgrep).not.toHaveBeenCalled()
   })
