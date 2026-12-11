@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -81,6 +81,43 @@ describe('PiAtRestCommandCatalog', () => {
     expect(launches[0].args).not.toContain('--approve')
     expect(requests).toEqual(['get_commands'])
     expect(closed()).toBe(1)
+    await catalog.closeAll()
+  })
+
+  it.each([
+    { name: 'stock Pi 1.7.0', version: '1.7.0', command: undefined, noMcp: 1, noTools: true },
+    { name: 'Pi 1.0.3', version: '1.0.3', command: undefined, noMcp: 0, noTools: false },
+    { name: 'an unknown Pi version', version: null, command: undefined, noMcp: 0, noTools: false },
+    {
+      name: 'a Command with --tools',
+      version: '1.7.0',
+      command: 'pi --tools read',
+      noMcp: 0,
+      noTools: false
+    },
+    {
+      name: 'a Command with --no-mcp',
+      version: '1.7.0',
+      command: 'pi --no-mcp',
+      noMcp: 1,
+      noTools: false
+    }
+  ])('lists commands with $name without starting MCP servers it can skip', async (input) => {
+    // A Command resolves its program on PATH, so it must find this stub, never a host install.
+    const executable = join(workspace, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+    await writeFile(executable, '', { mode: 0o755 })
+    const { catalog, launches } = rig({
+      resolveEnvironment: async () => ({ PATH: workspace }),
+      probeVersion: async () => ({ version: input.version }),
+      ...(input.command
+        ? { resolveCommandSettings: () => ({ agentCmdOverrides: { pi: input.command } }) }
+        : {})
+    })
+    const commands = await catalog.settled(piRecord(), 5_000, true)
+    expect(commands?.map((command) => command.name)).toEqual(['picker-probe'])
+    expect(launches[0].args).toContain('--no-session')
+    expect(launches[0].args.filter((arg) => arg === '--no-mcp')).toHaveLength(input.noMcp)
+    expect(launches[0].args.includes('--no-tools')).toBe(input.noTools)
     await catalog.closeAll()
   })
 
