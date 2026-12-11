@@ -143,28 +143,24 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   prompt: Conn['prompt'] = (p, m, r, rej) =>
     leaseRpc.sendLeasePrompt(this.prompts, this.invoke, this.sessionId(), p, m, r, rej)
-  cancel: Conn['cancel'] = (options = {}) => {
-    if (!this.started || this.leaseClosed) {
-      return Promise.reject(
-        this.started ? new AcpConnectionClosedError() : new Error('ACP session has not started')
-      )
-    }
-    return leaseRpc.sendLeaseCancel(
+  cancel: Conn['cancel'] = (options = {}) =>
+    leaseRpc.sendLeaseCancelForLease(
       this.prompts,
       (m, p) => this.host.notify(m, p),
-      this.started.sessionId,
+      this.started,
+      this.leaseClosed,
       options
     )
-  }
   setModel: Conn['setModel'] = (id, m, t = null, r) =>
     leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, r, t)
+  setMode: Conn['setMode'] = (modeId, meta) =>
+    leaseRpc.sendLeaseSetMode(this.invoke, this.sessionId(), modeId, meta)
   setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
     leaseRpc.sendLeaseSetConfigOption(this.invoke, this.sessionId(), id, v, m, r, t)
   requestExtension: Conn['requestExtension'] = (m, p, t = 30_000) => (
     this.sessionId(),
     leaseRpc.sendLeaseExtension(this.rawRequest, m, p, t)
   )
-
   // Pause only this lease's delivery queue; never stall shared stdout for sibling chats.
   pauseReading = (): void => this.events.pause()
   resumeReading = (): void => this.events.resume(() => this.leaseClosed)
@@ -172,7 +168,6 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     this.events.deliverNotification(this.leaseClosed, method, params, this.handleServerLost)
   handleRequest = (method: string, params: unknown, context: AcpRequestContext): unknown =>
     this.events.handleRequest(this.leaseClosed, this.started?.sessionId, method, params, context)
-
   close(error: Error = new AcpConnectionClosedError()): Promise<boolean> {
     if (this.closingPromise) {
       return this.closingPromise

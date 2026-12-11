@@ -5,17 +5,22 @@ import {
   PromptResponseSchema,
   SessionIdSchema,
   SetSessionConfigOptionResponseSchema,
+  SetSessionModeResponseSchema,
   SetSessionModelResponseSchema,
   type CancelNotification,
   type PromptRequest,
   type PromptResponse,
   type SetSessionConfigOptionRequest,
   type SetSessionConfigOptionResponse,
+  type SetSessionModeRequest,
+  type SetSessionModeResponse,
   type SetSessionModelRequest,
   type SetSessionModelResponse
 } from '../generated/acp-protocol.generated'
 import type { AcpPromptRequest } from '../protocol/acp-prompt-request'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
+import type { AcpSessionStarted } from '../protocol/acp-session-setup'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 
 export type AcpMeta = PromptRequest['_meta']
 const withAcpMeta = (meta: AcpMeta): { _meta?: AcpMeta } => (meta ? { _meta: meta } : {})
@@ -76,6 +81,22 @@ export function sendLeaseCancel(
   return notify('session/cancel', { sessionId, ...withAcpMeta(options.meta) })
 }
 
+/** Refuses a cancel before the lease opens a session, then sends it to that session. */
+export function sendLeaseCancelForLease(
+  prompts: AcpPromptRequest,
+  notify: (method: string, params: unknown) => Promise<void>,
+  started: AcpSessionStarted | undefined,
+  leaseClosed: boolean,
+  options: { meta?: CancelNotification['_meta'] }
+): Promise<void> {
+  if (!started || leaseClosed) {
+    return Promise.reject(
+      started ? new AcpConnectionClosedError() : new Error('ACP session has not started')
+    )
+  }
+  return sendLeaseCancel(prompts, notify, started.sessionId, options)
+}
+
 export function sendLeasePrompt(
   prompts: AcpPromptRequest,
   invoke: LeaseInvoker,
@@ -106,6 +127,16 @@ export function sendLeasePrompt(
       }
     )
   )
+}
+
+export function sendLeaseSetMode(
+  invoke: LeaseInvoker,
+  sessionId: string,
+  modeId: SetSessionModeRequest['modeId'],
+  meta: AcpMeta
+): Promise<SetSessionModeResponse> {
+  const params: SetSessionModeRequest = { sessionId, modeId, ...withAcpMeta(meta) }
+  return invoke('session/set_mode', params, SetSessionModeResponseSchema)
 }
 
 export function sendLeaseSetModel(

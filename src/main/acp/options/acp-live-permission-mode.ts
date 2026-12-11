@@ -81,7 +81,7 @@ export function syncDeferredAcpCommandPermission(
 /** Applies the chat's permission mode during session handshake; returns a mode deferred on busy. */
 export async function applyAcpHandshakePermissionMode(input: {
   child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'>
-  connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption'>
+  connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption' | 'setMode'>
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
@@ -111,7 +111,9 @@ export async function applyAcpHandshakePermissionMode(input: {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
   const configId = options.permissionConfigId()
-  if (mode.checkAutoOffered && wanted === 'auto') {
+  const usesConfig = options.hasPermissionConfigOption()
+  const usesSessionModes = !usesConfig && options.sessionModes.has()
+  if (mode.checkAutoOffered && wanted === 'auto' && usesConfig) {
     assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
   }
   const current = (configOptions: typeof options.configOptions) =>
@@ -120,18 +122,27 @@ export async function applyAcpHandshakePermissionMode(input: {
   if (
     reopen &&
     mode.reopenReportsEnforcedMode === true &&
-    current(options.configOptions) === requested
+    (usesSessionModes
+      ? options.sessionModes.currentModeId() === requested
+      : current(options.configOptions) === requested)
   ) {
     return undefined
   }
   try {
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+    if (usesSessionModes) {
       assertStarting()
-      if (current(configOptions) !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
+      await connection.setMode(requested)
+      assertStarting()
+      options.adoptCurrentMode(requested)
+    } else {
+      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+        assertStarting()
+        if (current(configOptions) !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptConfigOptions(configOptions)
+      })
+    }
   } catch (error) {
     assertStarting()
     if (
@@ -264,6 +275,25 @@ async function writeAcpSessionMode(
   }
   session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
+    applyConfirmedCommandPermission(session, mode, expectedVersion)
+    return
+  }
+  const usesConfig = session.options.hasPermissionConfigOption()
+  if (!usesConfig && session.options.sessionModes.has()) {
+    try {
+      await session.connection.setMode(value)
+    } catch (error: unknown) {
+      if (!(error instanceof AcpAgentError)) {
+        unansweredModes.add(session)
+        if (session.permission === 'full-access') {
+          session.permission = 'ask'
+        }
+      } else if (session.connection.kept && !isAcpPermissionModeBusy(session, error)) {
+        refusedModes.add(session)
+      }
+      throw error
+    }
+    session.options.adoptCurrentMode(value)
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }

@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { COMMAND_CODE_LAUNCH_SPEC } from '../../../command-code/command-code-acp-launch-spec'
 import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../../kimi/kimi-acp-launch-spec'
@@ -16,6 +17,7 @@ import {
 import { applyAcpPermissionModeWithDeferral } from '../../options/acp-deferred-permission-mode'
 import {
   acpModeTakesLive,
+  acpRunningPermission,
   type LivePermissionSession
 } from '../../options/acp-live-permission-mode'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
@@ -38,6 +40,7 @@ async function openChat(
     failure = new AcpAgentError(-32603, BUSY),
     modeOptions = [],
     omitPermissionConfigOption = false,
+    sessionModes,
     launchVersion,
     agentVersion,
     kept = false
@@ -47,17 +50,29 @@ async function openChat(
     failure?: Error | null
     modeOptions?: { value: string; name: string }[]
     omitPermissionConfigOption?: boolean
+    sessionModes?: { currentModeId: string; availableModes: { id: string; name: string }[] }
     launchVersion?: string
     agentVersion?: string
     kept?: boolean
   } = {}
 ) {
   const writes: { configId: string; value: string }[] = []
+  const modeWrites: string[] = []
   const permissionCategory = spec.dialect.permissionConfig?.category ?? 'mode'
   const permissionId =
     spec.dialect.permissionConfig?.defaultId ??
     (spec.agent === 'antigravity' ? 'mode' : 'edit_approval_policy')
-  const response = {
+  const response: {
+    configOptions: {
+      id: string
+      name: string
+      category: string
+      type: 'select'
+      currentValue: string
+      options: { value: string; name: string }[]
+    }[]
+    modes?: { currentModeId: string; availableModes: { id: string; name: string }[] }
+  } = {
     configOptions: omitPermissionConfigOption
       ? []
       : [
@@ -69,7 +84,8 @@ async function openChat(
             currentValue: running,
             options: modeOptions
           }
-        ]
+        ],
+    ...(sessionModes ? { modes: sessionModes } : {})
   }
   const connection = {
     exited: false,
@@ -106,6 +122,16 @@ async function openChat(
       }
       received?.(reply)
       return reply
+    },
+    setMode: async (modeId: string) => {
+      modeWrites.push(modeId)
+      if (failure) {
+        throw failure
+      }
+      if (response.modes) {
+        response.modes = { ...response.modes, currentModeId: modeId }
+      }
+      return {}
     }
   }
   const launch = {
@@ -158,6 +184,7 @@ async function openChat(
   )
   return {
     writes: writes.map((entry) => entry.value),
+    modeWrites,
     ...(spec.dialect.permissionConfig
       ? { writeConfigIds: writes.map((entry) => entry.configId) }
       : {}),
@@ -218,6 +245,94 @@ describe('a chat open while the agent runs a turn', () => {
       writes: ['default'],
       error: BUSY
     })
+  })
+
+  it('writes a session mode through set_mode and overrides a saved bypass default', async () => {
+    expect(
+      await openChat(false, 'bypass', {
+        spec: COMMAND_CODE_LAUNCH_SPEC,
+        wanted: 'ask',
+        failure: null,
+        omitPermissionConfigOption: true,
+        sessionModes: {
+          currentModeId: 'bypass',
+          availableModes: [
+            { id: 'default', name: 'Standard' },
+            { id: 'auto-accept', name: 'Accept Edits' },
+            { id: 'plan', name: 'Plan' },
+            { id: 'dont-ask', name: "Don't Ask" },
+            { id: 'bypass', name: 'Bypass Permissions' }
+          ]
+        }
+      })
+    ).toMatchObject({
+      writes: [],
+      modeWrites: ['default'],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask'
+    })
+  })
+
+  it('skips a session-mode write on a reopen already enforcing the wanted mode', async () => {
+    expect(
+      await openChat(true, 'default', {
+        spec: COMMAND_CODE_LAUNCH_SPEC,
+        wanted: 'ask',
+        failure: null,
+        omitPermissionConfigOption: true,
+        sessionModes: {
+          currentModeId: 'default',
+          availableModes: [
+            { id: 'default', name: 'Standard' },
+            { id: 'bypass', name: 'Bypass Permissions' }
+          ]
+        }
+      })
+    ).toMatchObject({
+      writes: [],
+      modeWrites: [],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask'
+    })
+  })
+
+  it('switches a session-mode agent live through set_mode', async () => {
+    const modes = {
+      currentModeId: 'default',
+      availableModes: [
+        { id: 'default', name: 'Standard' },
+        { id: 'bypass', name: 'Bypass Permissions' }
+      ]
+    }
+    const options = new AcpStructuredOptions(COMMAND_CODE_LAUNCH_SPEC.dialect)
+    options.adoptSession({ modes }, 'new')
+    const modeWrites: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the live write reads only kept and setMode on this branch.
+    const connection = {
+      kept: { agentExited: false },
+      setMode: async (modeId: string) => {
+        modeWrites.push(modeId)
+        options.adoptCurrentMode(modeId)
+        return {}
+      },
+      setConfigOption: async () => {
+        throw new Error('a session-mode chat never writes a mode config option')
+      }
+    } as unknown as LivePermissionSession['connection']
+    const session: LivePermissionSession = {
+      spec: COMMAND_CODE_LAUNCH_SPEC,
+      connection,
+      options,
+      permissionModes: COMMAND_CODE_LAUNCH_SPEC.permissionModeConfig?.values,
+      permission: 'ask',
+      launchArgsGrantFullAccess: false
+    }
+    expect(acpModeTakesLive(session, 'full-access')).toBe(true)
+    await applyAcpPermissionModeWithDeferral(session, 'full-access', { timeoutMs: 1_000 })
+    expect(modeWrites).toEqual(['bypass'])
+    expect(acpRunningPermission(session)).toBe('full-access')
   })
 
   it('treats Hermes busy-session refusals as temporary rather than permanent or session-replacing', async () => {
