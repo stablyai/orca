@@ -10,6 +10,7 @@ export type RuntimeFileOpenResult = {
 export type RuntimeFileOpenPosition = {
   line: number
   column?: number
+  endLine?: number
 }
 
 /** A file main opened itself, which a window shows: layout-owner builds, local window only. */

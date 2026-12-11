@@ -9,12 +9,24 @@ export function computeMonacoRevealRange(params: {
   line: number
   column: number
   matchLength: number
+  /** Selects through the end of this line instead of matchLength columns. */
+  endLine?: number
   maxLine: number
-  lineMaxColumn: number
+  getLineMaxColumn: (line: number) => number
 }): MonacoRevealRange {
-  const { line, column, matchLength, maxLine, lineMaxColumn } = params
+  const { line, column, matchLength, endLine, maxLine, getLineMaxColumn } = params
   const safeLine = Math.min(Math.max(1, line), Math.max(1, maxLine))
+  const lineMaxColumn = getLineMaxColumn(safeLine)
   const safeStartColumn = Math.min(Math.max(1, column), Math.max(1, lineMaxColumn))
+  if (endLine !== undefined) {
+    const safeEndLine = Math.min(Math.max(safeLine, endLine), Math.max(1, maxLine))
+    return {
+      startLineNumber: safeLine,
+      startColumn: safeStartColumn,
+      endLineNumber: safeEndLine,
+      endColumn: getLineMaxColumn(safeEndLine)
+    }
+  }
 
   // Stale or malformed lengths still need a valid one-column reveal range.
   const safeLength = Math.max(1, matchLength)

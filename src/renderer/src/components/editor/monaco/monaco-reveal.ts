@@ -4,7 +4,7 @@ import { computeMonacoRevealRange } from './monaco-reveal-range'
 
 export const MAX_REVEAL_CONTENT_WAIT_FRAMES = 120
 
-/** Share mount/live reveal behavior: select and center the match, then briefly highlight it. */
+/** Share mount/live reveal behavior: select and center the match or line range; briefly highlight a match. */
 export function performReveal(
   ed: editor.IStandaloneCodeEditor,
   line: number,
@@ -12,7 +12,8 @@ export function performReveal(
   matchLength: number,
   clearTransientRevealHighlight: () => void,
   revealDecorationRef: React.RefObject<editor.IEditorDecorationsCollection | null>,
-  revealHighlightTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>
+  revealHighlightTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>,
+  endLine?: number
 ): void {
   const model = ed.getModel()
   if (!model) {
@@ -24,13 +25,15 @@ export function performReveal(
     line,
     column,
     matchLength,
+    endLine,
     maxLine: model.getLineCount(),
-    lineMaxColumn: model.getLineMaxColumn(Math.min(Math.max(1, line), model.getLineCount()))
+    getLineMaxColumn: (lineNumber) => model.getLineMaxColumn(lineNumber)
   })
   const shouldHighlight = matchLength > 0
 
   ed.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn })
-  if (shouldHighlight) {
+  // Why: a line range stays selected as the highlight until the user moves the cursor.
+  if (shouldHighlight || endLine !== undefined) {
     ed.setSelection(range)
     ed.revealRangeInCenter(range)
   } else {

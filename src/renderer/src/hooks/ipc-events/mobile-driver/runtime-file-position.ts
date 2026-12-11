@@ -59,6 +59,7 @@ export function createRuntimeFilePositionQueue(
       fileId,
       {
         viewStateId: tab.id,
+        endLine: position.endLine,
         canApply,
         beforePublish: () => {
           if (file.language === 'markdown') {

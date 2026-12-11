@@ -6,6 +6,8 @@ export type PendingEditorReveal = {
   matchLength: number
   /** Line and column come from ripgrep, which breaks lines at LF only. */
   lfPosition?: boolean
+  /** Selects from line through the end of this line. */
+  endLine?: number
   viewStateId?: string
   canApply?: () => boolean
   onApplied?: () => void
