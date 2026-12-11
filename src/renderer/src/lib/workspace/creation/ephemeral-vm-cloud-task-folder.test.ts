@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { cloudTaskFolderMembers, cloudTaskFolderSetupArgs } from './ephemeral-vm-cloud-task-folder'
+import {
+  cloudTaskFolderMemberBaseBranches,
+  cloudTaskFolderMembers,
+  cloudTaskFolderSetupArgs
+} from './ephemeral-vm-cloud-task-folder'
 
 const plan = {
   sandboxProjectId: 'orca-cloud:p1',
   checkouts: [
-    { url: 'https://github.com/acme/api', fullName: 'acme/api', dir: 'api', ref: 'develop' },
-    { url: 'https://github.com/acme/web', fullName: 'acme/web', dir: 'web' }
+    {
+      url: 'https://github.com/acme/api',
+      fullName: 'acme/api',
+      dir: 'api',
+      memberId: 'm-api',
+      ref: 'develop'
+    },
+    { url: 'https://github.com/acme/web', fullName: 'acme/web', dir: 'web', memberId: 'm-web' }
   ]
 }
 
@@ -47,5 +57,17 @@ describe('Cloud task folder on the sandbox', () => {
         relativePath: 'web'
       }
     ])
+  })
+
+  it('carries the composer’s per-repo base branches to the sandbox’s member ids', () => {
+    expect(
+      cloudTaskFolderMemberBaseBranches(plan, {
+        'm-web': ' feature/x ',
+        'm-api': ' ',
+        other: 'main'
+      })
+    ).toEqual({ member_web: 'feature/x' })
+    expect(cloudTaskFolderMemberBaseBranches(plan, undefined)).toBeUndefined()
+    expect(cloudTaskFolderMemberBaseBranches(plan, { other: 'main' })).toBeUndefined()
   })
 })

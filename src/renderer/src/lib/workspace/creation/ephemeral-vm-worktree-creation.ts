@@ -15,6 +15,7 @@ import {
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
 import {
+  cloudTaskFolderMemberBaseBranches,
   cloudTaskFolderPlan,
   cloudTaskFolderSetupArgs,
   registerCloudTaskFolderMembers
@@ -142,6 +143,7 @@ async function prepareEphemeralVmRecipeRequest(
     ...(preparedTarget.checkoutMode === 'provisioned-root'
       ? { baseBranch: request.baseBranch, compareBaseRef: request.compareBaseRef }
       : getEphemeralVmPortableBaseSelection(request)),
+    ...(taskFolder ? taskFolderBaseBranches(taskFolder, request) : {}),
     ephemeralVmRuntimeId: preparedTarget.runtimeId,
     ephemeralVmCheckoutMode: preparedTarget.checkoutMode,
     ...(preparedTarget.expectedRefHead
@@ -187,6 +189,14 @@ async function prepareEphemeralVmRecipeRequest(
   })
   notePhase(creationId, 'workspace-create-start')
   return preparedRequest
+}
+
+/** The composer's per-repo base branches under the sandbox's member ids (none chosen: each repo's default). */
+function taskFolderBaseBranches(
+  plan: NonNullable<ReturnType<typeof cloudTaskFolderPlan>>,
+  request: WorktreeCreationRequest
+): Pick<WorktreeCreationRequest, 'memberBaseBranches'> {
+  return { memberBaseBranches: cloudTaskFolderMemberBaseBranches(plan, request.memberBaseBranches) }
 }
 
 function getEphemeralVmPortableBaseSelection(

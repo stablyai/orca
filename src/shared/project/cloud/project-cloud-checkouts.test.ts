@@ -43,9 +43,10 @@ describe('orcaCloudProjectCheckouts', () => {
         url: 'https://github.com/acme/api',
         fullName: 'acme/api',
         dir: 'API-service',
+        memberId: 'a',
         ref: 'develop'
       },
-      { url: 'https://github.com/acme/web', fullName: 'acme/web', dir: 'apps-web' }
+      { url: 'https://github.com/acme/web', fullName: 'acme/web', dir: 'apps-web', memberId: 'w' }
     ])
   })
 
