@@ -137,6 +137,14 @@ export function readCodexStateThreadInfoFromWorker(
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
+export function readCodexThreadGoalStatusFromWorker(
+  codexHomePath: string,
+  sqliteHomeEnv: string | null,
+  threadId: string
+): Promise<string | null> {
+  return sharedClient.readCodexThreadGoalStatus(codexHomePath, sqliteHomeEnv, threadId)
+}
+
 /** Never falls back to a main-thread read: a worker that does not answer resolves null. */
 export function readCodexStateDbBackfillFromWorker(
   request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
