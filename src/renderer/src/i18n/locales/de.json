@@ -25406,7 +25406,7 @@
         "protection": {
           "title": "Schutz",
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
-          "keepIgnoredFilesDescription": "Gilt für deine Arbeitsbereiche, nicht für Bot-Arbeitsbereiche. Dateien wie .env und lokale Konfigurationen lassen sich nicht wiederherstellen. node_modules und Build-Ausgaben zählen nicht.",
+          "keepIgnoredFilesDescription": "Gilt nicht für die Regel „Abgeschlossene Bot-Arbeitsbereiche löschen“. Dateien wie .env und lokale Konfigurationen lassen sich nicht wiederherstellen. node_modules und Build-Ausgaben zählen nicht.",
           "alwaysKeptLabel": "Immer behalten",
           "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits."
         },
