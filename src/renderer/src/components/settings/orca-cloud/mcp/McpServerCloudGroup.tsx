@@ -109,7 +109,10 @@ export function McpServerCloudGroup({
         </p>
       ) : (
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-3">
-          <Select value={owner} onValueChange={(value) => setOwner(value as CloudMcpServerOwner)}>
+          <Select
+            value={owner}
+            onValueChange={(value) => setOwner(value === 'org' ? 'org' : 'you')}
+          >
             <SelectTrigger
               size="sm"
               className="w-36"

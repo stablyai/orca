@@ -11,8 +11,7 @@ import {
 import {
   CLOUD_MCP_HEADER_NAME,
   CLOUD_MCP_SERVER_ID,
-  CLOUD_MCP_SERVER_NAME,
-  type CloudMcpServerUpdateInput
+  CLOUD_MCP_SERVER_NAME
 } from '../../../shared/hosted-sandbox/cloud-mcp-server-wire'
 import { CLOUD_PROJECT_ID } from '../../../shared/hosted-sandbox/cloud-project-wire'
 import { installHostedEnvironmentService } from '../../hosted-sandbox/environments/hosted-environment-install'
@@ -150,7 +149,7 @@ export function registerOrcaCloudMcpHandlers(): void {
     if (!id.success || !body.success) {
       return invalid('update')
     }
-    return result(() => client().update(id.data, body.data as CloudMcpServerUpdateInput))
+    return result(() => client().update(id.data, body.data))
   })
   ipcMain.handle('orcaCloudMcp:remove', (_event, serverId: unknown) => {
     const id = ServerId.safeParse(serverId)
