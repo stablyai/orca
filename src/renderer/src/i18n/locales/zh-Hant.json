@@ -23576,7 +23576,10 @@
         "mainNeedsYou": "主代理程式需要你",
         "show": "查看",
         "started_one": "已啟動 {{count}} 個子代理程式",
-        "ran_one": "已執行 {{count}} 個子代理程式"
+        "ran_one": "已執行 {{count}} 個子代理程式",
+        "role": {
+          "generalPurpose": "一般用途"
+        }
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -24218,7 +24221,17 @@
         "removed": "已移除",
         "noteChanged": "筆記已變更",
         "indexChanged": "MEMORY.md 已變更",
-        "openMemory": "開啟記憶"
+        "openMemory": "開啟記憶",
+        "title": "記憶已更新",
+        "summaryChanges_one": "{{count}} 項變更",
+        "summaryChanges_other": "{{count}} 項變更",
+        "summaryAdded_one": "已新增 {{count}} 項",
+        "summaryAdded_other": "已新增 {{count}} 項",
+        "summaryRemoved_one": "已移除 {{count}} 項",
+        "summaryRemoved_other": "已移除 {{count}} 項",
+        "summaryNotesChanged_one": "{{count}} 則筆記已變更",
+        "summaryNotesChanged_other": "{{count}} 則筆記已變更",
+        "summarySeparator": "、"
       },
       "automationRun": {
         "waitOver": "等待結束",
@@ -24551,7 +24564,8 @@
         "allMixedRegion": "工作者、子代理程式與背景指令",
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
-        "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行"
+        "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
+        "unknownAgent": "代理程式"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -24886,6 +24900,11 @@
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
         "unread": "引導 · 等待讀取"
+      },
+      "duration": {
+        "seconds": "{{seconds}} 秒",
+        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
       }
     },
     "tab": {
@@ -27202,6 +27221,10 @@
     "startupRegistration": {
       "title": "Orca 已準備好傳送通知",
       "body": "允許通知後，Orca 就能在代理程式完成工作或終端機有待處理的狀況時發出提醒。"
+    },
+    "agentFallback": "代理程式",
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}。"
     }
   },
   "sessionSearch": {
@@ -34597,6 +34620,17 @@
   "web": {
     "runtime": {
       "pairServerFirst": "請先將此網頁用戶端與 Orca 伺服器配對。"
+    }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "能力最強，適合最艱難、耗時最長的任務",
+      "claudeOpus": "最適合日常複雜任務",
+      "claudeSonnet": "適合日常例行任務，效率高",
+      "claudeHaiku": "速度最快，適合快速解答",
+      "grok47": "xAI 最新的尖端模型",
+      "grok46": "xAI 上一代尖端模型",
+      "grok45": "較早期的 xAI 尖端模型"
     }
   }
 }

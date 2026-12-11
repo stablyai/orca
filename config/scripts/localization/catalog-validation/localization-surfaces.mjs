@@ -17,6 +17,34 @@ const REPORTED_SKILL_COPY = path.join(
   'composer',
   'native-chat-reported-skill.ts'
 )
+const NATIVE_CHAT_SHARED_FORMATTERS = [
+  path.join('src', 'shared', 'bots', 'bot-memory-updated-note.ts'),
+  path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
+  path.join(
+    'src',
+    'shared',
+    'native-chat',
+    'transcript',
+    'subagents',
+    'native-chat-subagent-entry-detail.ts'
+  ),
+  path.join(
+    'src',
+    'shared',
+    'agent-session',
+    'options',
+    'catalog-providers',
+    'agent-session-option-catalog-claude-codex.ts'
+  ),
+  path.join(
+    'src',
+    'shared',
+    'agent-session',
+    'options',
+    'catalog-providers',
+    'agent-session-option-catalog-grok.ts'
+  )
+]
 
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
@@ -54,7 +82,8 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
@@ -102,7 +131,8 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English, which

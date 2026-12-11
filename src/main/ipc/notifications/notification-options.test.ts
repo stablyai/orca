@@ -65,4 +65,21 @@ describe('buildNotificationOptions', () => {
     }
     expect(build(fail).body).not.toContain('ignored')
   })
+
+  it('translates unknown agent fallback label and fallback body when a translator is supplied', () => {
+    const zhHant: Record<string, string> = {
+      'notifications.agentFallback': '代理程式',
+      'notifications.agentStatus.finished': '已完成',
+      'notifications.agentTaskComplete.fallbackBody': '{{agentLabel}} {{statusText}}。',
+      'notifications.workspaceFallback': '工作區'
+    }
+    const result = buildNotificationOptions(
+      { source: 'agent-task-complete', agentType: 'unknown', agentState: 'done' },
+      (key, fallback) => zhHant[key] ?? fallback
+    )
+    expect(result).toEqual({
+      title: '工作區 - 代理程式 已完成',
+      body: '代理程式 已完成。'
+    })
+  })
 })

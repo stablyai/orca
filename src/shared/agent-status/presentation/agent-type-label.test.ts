@@ -7,4 +7,11 @@ describe('formatAgentTypeLabel', () => {
     expect(formatAgentTypeLabel('constructor')).toBe('constructor')
     expect(formatAgentTypeLabel('claude')).toBe('Claude')
   })
+
+  it('uses the optional fallback label only when agentType is empty or unknown', () => {
+    expect(formatAgentTypeLabel(undefined)).toBe('Agent')
+    expect(formatAgentTypeLabel(null, '代理程式')).toBe('代理程式')
+    expect(formatAgentTypeLabel('unknown', '代理程式')).toBe('代理程式')
+    expect(formatAgentTypeLabel('claude', '代理程式')).toBe('Claude')
+  })
 })

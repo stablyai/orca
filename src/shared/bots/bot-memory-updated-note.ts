@@ -5,6 +5,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../agent-session/journal/agent-session-journal-types'
 import { redactSecretLike } from '../crash-reporting/crash-report-redaction'
+import { englishTranslate, type CopyTranslate } from '../i18n/english-translate'
 
 export const BOT_MEMORY_UPDATED_NOTE = 'Memory updated'
 const PRESENTATION = 'bot-memory-updated'
@@ -26,19 +27,53 @@ export function botMemoryReceiptValue(value: string): string {
     : value
 }
 
-export function botMemoryUpdatedSummary(note: BotMemoryUpdatedNote): string {
-  const counts = [
-    [note.added.length, 'added'],
-    [note.removed.length, 'removed'],
-    [note.topics.length, note.topics.length === 1 ? 'note changed' : 'notes changed']
-  ] as const
-  const parts = counts.filter(([count]) => count > 0)
-  const count = counts.reduce((total, [n]) => total + n, note.otherChanges)
-  const summary =
-    note.otherChanges > 0 || parts.length > 2
-      ? `${count} ${count === 1 ? 'change' : 'changes'}`
-      : parts.map(([n, word]) => `${n} ${word}`).join(', ')
-  return summary ? `${BOT_MEMORY_UPDATED_NOTE} · ${summary}` : BOT_MEMORY_UPDATED_NOTE
+export function botMemoryUpdatedSummary(
+  note: BotMemoryUpdatedNote,
+  t: CopyTranslate = englishTranslate
+): string {
+  const title = t('components.native-chat.memoryUpdated.title', 'Memory updated')
+  const count = note.added.length + note.removed.length + note.topics.length + note.otherChanges
+  if (count === 0) {
+    return title
+  }
+  const categoryCount =
+    (note.added.length > 0 ? 1 : 0) +
+    (note.removed.length > 0 ? 1 : 0) +
+    (note.topics.length > 0 ? 1 : 0)
+  if (note.otherChanges > 0 || categoryCount > 2) {
+    const summary = t('components.native-chat.memoryUpdated.summaryChanges', '{{count}} changes', {
+      count,
+      defaultValue_one: '{{count}} change'
+    })
+    return `${title} · ${summary}`
+  }
+  const parts: string[] = []
+  if (note.added.length > 0) {
+    parts.push(
+      t('components.native-chat.memoryUpdated.summaryAdded', '{{count}} added', {
+        count: note.added.length,
+        defaultValue_one: '{{count}} added'
+      })
+    )
+  }
+  if (note.removed.length > 0) {
+    parts.push(
+      t('components.native-chat.memoryUpdated.summaryRemoved', '{{count}} removed', {
+        count: note.removed.length,
+        defaultValue_one: '{{count}} removed'
+      })
+    )
+  }
+  if (note.topics.length > 0) {
+    parts.push(
+      t('components.native-chat.memoryUpdated.summaryNotesChanged', '{{count}} notes changed', {
+        count: note.topics.length,
+        defaultValue_one: '{{count}} note changed'
+      })
+    )
+  }
+  const summary = parts.join(t('components.native-chat.memoryUpdated.summarySeparator', ', '))
+  return `${title} · ${summary}`
 }
 
 export function botMemoryUpdatedNoteBody(
