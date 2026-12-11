@@ -28,7 +28,6 @@ import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
-import { registerBrowserBookmarkHandlers } from '../browser/browser-bookmarks-ipc'
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
@@ -163,7 +162,6 @@ export async function registerCoreHandlers(
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
     registerBrowserHandlers(store)
-    registerBrowserBookmarkHandlers()
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store, { isDashboardPopoutRenderer })
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))

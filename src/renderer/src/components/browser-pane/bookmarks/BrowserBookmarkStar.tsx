@@ -11,7 +11,7 @@ export function BrowserBookmarkStar({ pageId }: { pageId: string }): React.JSX.E
   const t = useTranslate()
   const { page, scope, key, entries } = useBrowserBookmarks(pageId)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
-  const url = page && normalizeBrowserBookmarkUrl(page.url)
+  const url = page && !page.docLocation ? normalizeBrowserBookmarkUrl(page.url) : null
   const api = window.api?.browser?.bookmarks
   if (!api || !page || !scope || !entries || !url) {
     return null
@@ -27,6 +27,7 @@ export function BrowserBookmarkStar({ pageId }: { pageId: string }): React.JSX.E
       <TooltipTrigger asChild>
         <Button
           type="button"
+          className="ml-1 self-center"
           variant="muted-field-icon"
           size="icon-xs"
           aria-label={t('browser.bookmarks.toggle', 'Bookmark this page')}
