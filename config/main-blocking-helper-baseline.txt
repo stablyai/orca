@@ -345,6 +345,8 @@
 3 src/main/connector-cloud/connector-host-install.ts
 7 src/main/connector-cloud/connector-token-mint.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
+1 src/main/copilot-usage/copilot-usage-provider.ts # scanCopilotUsageDatabasesViaWorker; existsSync at worker spawn only
+1 src/main/copilot-usage/store.ts # splitUsageCacheFileViaWorker; matches other usage stores
 6 src/main/copilot/hook-service.ts
 3 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
@@ -1372,7 +1374,7 @@
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+7 src/main/usage/scan-worker/usage-scan-worker-spawn.ts # Copilot provider entry: same lazy shared-client lookup; existsSync runs once at worker spawn
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts

@@ -2863,7 +2863,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -6897,10 +6898,11 @@
           "c760c481c5": "Nutzungsübersicht",
           "55c910f4f1": "- einige Modellpreise sind nicht verfügbar",
           "enableMuse": "Muse aktivieren",
-          "noLocalUsageYet": "Bisher wurde keine lokale Nutzung von Claude, Codex, OpenCode oder Muse gefunden. Die Übersicht wird gefüllt, sobald die nächste Agentensitzung Token-Protokolle schreibt.",
           "providersEnabledWithData": "{{enabled}} aktiviert - {{withData}} mit Daten",
           "sessionCount_one": "{{formatted}} Sitzung",
-          "sessionCount_other": "{{formatted}} Sitzungen"
+          "sessionCount_other": "{{formatted}} Sitzungen",
+          "enableCopilot": "Copilot aktivieren",
+          "noLocalUsageYet": "Bisher wurde keine lokale Nutzung von {{providers}} gefunden. Die Übersicht wird gefüllt, sobald die nächste Agentensitzung Token-Protokolle schreibt."
         },
         "share": {
           "card": {
@@ -6931,14 +6933,15 @@
             "0bba8ca244": "Statistiken",
             "0e2a0b6431": "Nutzung",
             "372debfac0": "Statistiken",
-            "26bb901fcd": "Orca-Statistiken, Token-Analysen für Claude, Codex, OpenCode und Muse sowie Nutzung des Grok-Abonnements.",
+            "26bb901fcd": "Orca-Statistiken, Token-Analysen für Claude, Codex, OpenCode, Muse und Copilot sowie Nutzung des Grok-Abonnements.",
             "cb2430ae6a": "Statistiken & Nutzung",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "Abonnement",
             "d6e9f0a1b2": "Credits",
             "a3b6c7d8e9": "grok-Nutzung",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -6967,7 +6970,6 @@
               "statusScanning": "Wird durchsucht",
               "statusEnabled": "Aktiviert",
               "statusOff": "Aus",
-              "recentCombinedActivity": "Jüngste gemeinsame Token-Aktivität von Claude, Codex, OpenCode und Muse.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} Token",
               "sessionCount_one": "{{formatted}} Sitzung",
@@ -6975,7 +6977,8 @@
               "turnCount_one": "{{formatted}} Dialogschritt",
               "turnCount_other": "{{formatted}} Dialogschritte",
               "eventCount_one": "{{formatted}} Ereignis",
-              "eventCount_other": "{{formatted}} Ereignisse"
+              "eventCount_other": "{{formatted}} Ereignisse",
+              "recentCombinedActivityWithCopilot": "Jüngste gemeinsame Token-Aktivität von Claude, Codex, OpenCode, Muse und Copilot."
             }
           }
         },
@@ -7014,6 +7017,18 @@
           "remoteCaption": "Statistiken und Nutzung erfasst auf {{value0}}. Aktivieren und Aktualisieren wirken auf {{value0}}.",
           "tooOldTitle": "{{value0}} kann noch keine Nutzung melden",
           "tooOldBody": "Dort läuft eine ältere Orca-Version. Aktualisiere Orca auf {{value0}}, um die Token-Nutzung hier zu sehen."
+        },
+        "CopilotUsagePane": {
+          "title": "Erfassung der Copilot-Nutzung",
+          "enableLabel": "Nutzungsanalyse für Copilot aktivieren",
+          "disabledDescription": "Liest die lokale Copilot-CLI-Sitzungsspeicher-Datenbank (nur lesend) für Token- und Sitzungsanalysen. Kein Netzwerkzugriff.",
+          "emptyMessage": "Bisher wurde keine lokale Copilot-Nutzung in diesem Geltungsbereich gefunden.",
+          "costNote": "Die geschätzten Kosten basieren auf öffentlichen API-Listenpreisen für das von Copilot verwendete Modell; GitHub-Premium-Anfragen und Abonnementabrechnung sind getrennt.",
+          "hostUnsupported": "Dieser Host nutzt eine ältere Orca-Version ohne Copilot-Nutzungsanalyse. Aktualisiere Orca auf dem Host, um die Copilot-Nutzung hier zu sehen.",
+          "optionsLabel": "Optionen zur Copilot-Nutzung",
+          "recentSessionsDescription": "Neueste lokale Copilot-Sitzungen in diesem Geltungsbereich.",
+          "refreshAriaLabel": "Copilot-Nutzungsdaten aktualisieren",
+          "scopeAll": "Gesamte lokale Copilot-Nutzung"
         }
       },
       "sparse": {

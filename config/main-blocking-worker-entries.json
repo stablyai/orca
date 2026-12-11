@@ -26,6 +26,7 @@
   "src/main/computer/computer-sidecar.ts": "Dedicated utility/child-process entry; blocking work stays off Electron main.",
   "src/main/ai-vault/scan-service/session-scanner-service-entry.ts": "Dedicated utility/child-process entry; blocking work stays off Electron main.",
   "src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts": "Dedicated utility/child-process entry; blocking work stays off Electron main.",
+  "src/main/copilot-usage/copilot-usage-wsl-sqlite-process-entry.ts": "Dedicated utility/child-process entry; WSL Copilot session-store SQLite stays off the usage scan worker.",
   "src/main/codex/configuration/settings/codex-config-sync-wsl-entry.ts": "WSL guest program (build-wsl-guest.mjs) run on Orca's pinned Node inside the distro; never loaded by Electron main.",
   "src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts": "Dedicated utility/child-process entry; blocking work stays off Electron main.",
   "src/main/orcad/orcad-local-serve-selection-entry.ts": "Dedicated utility/child-process entry; blocking work stays off Electron main.",

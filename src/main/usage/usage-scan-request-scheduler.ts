@@ -1,6 +1,7 @@
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import {
+  isUsageScanWorkerOwnedChild,
   isUsageScanWorkerProgress,
   type UsageScanWorkerMessage,
   type UsageScanWorkerRequest,
@@ -165,6 +166,9 @@ export class UsageScanRequestScheduler {
   }
 
   private onMessage(response: UsageScanWorkerMessage): void {
+    if (isUsageScanWorkerOwnedChild(response)) {
+      return
+    }
     const call = this.active.get(response.id)
     if (!call) {
       return

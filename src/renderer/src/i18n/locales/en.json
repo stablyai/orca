@@ -3492,7 +3492,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -7617,10 +7618,11 @@
           "c760c481c5": "Usage Overview",
           "55c910f4f1": "- some model prices are unavailable",
           "enableMuse": "Enable Muse",
-          "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
-          "sessionCount_other": "{{formatted}} sessions"
+          "sessionCount_other": "{{formatted}} sessions",
+          "enableCopilot": "Enable Copilot",
+          "noLocalUsageYet": "No local {{providers}} usage found yet. The overview will populate after the next agent session writes token logs."
         },
         "share": {
           "card": {
@@ -7658,7 +7660,8 @@
             "d6e9f0a1b2": "credits",
             "a3b6c7d8e9": "grok usage",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -7687,7 +7690,6 @@
               "statusScanning": "Scanning",
               "statusEnabled": "Enabled",
               "statusOff": "Off",
-              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
               "turnCount_one": "{{formatted}} turn",
@@ -7695,7 +7697,9 @@
               "eventCount_one": "{{formatted}} event",
               "eventCount_other": "{{formatted}} events",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
-              "tokenTotal": "{{tokens}} tokens"
+              "tokenTotal": "{{tokens}} tokens",
+              "recentCombinedActivityWithCopilot": "Recent combined Claude, Codex, OpenCode, Muse, and Copilot token activity.",
+              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity."
             }
           }
         },
@@ -7734,6 +7738,18 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "CopilotUsagePane": {
+          "costNote": "Estimated cost uses public API list prices for the model Copilot routed; GitHub premium-request and subscription billing are separate.",
+          "disabledDescription": "Reads the local Copilot CLI session-store database (read-only) for token and session analytics. No network access.",
+          "emptyMessage": "No local Copilot usage found yet for this scope.",
+          "enableLabel": "Enable Copilot usage analytics",
+          "hostUnsupported": "This host runs an older Orca version without Copilot usage analytics. Update Orca on the host to see Copilot usage here.",
+          "optionsLabel": "Copilot usage options",
+          "recentSessionsDescription": "Most recent local Copilot sessions in this scope.",
+          "refreshAriaLabel": "Refresh Copilot usage",
+          "scopeAll": "All local Copilot usage",
+          "title": "Copilot Usage Tracking"
         }
       },
       "sparse": {

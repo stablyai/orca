@@ -170,10 +170,13 @@ export function TokenMixBar({ overview }: { overview: UsageOverviewModel }): Rea
 
 export function DailyIntensityGrid({
   days,
-  bestDay
+  bestDay,
+  includeCopilotInActivityLabel = true
 }: {
   days: UsageOverviewDailyPoint[]
   bestDay: UsageOverviewDailyPoint | null
+  /** Master baseline omits Copilot from Overview when the host does not expose it. */
+  includeCopilotInActivityLabel?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -185,10 +188,15 @@ export function DailyIntensityGrid({
             {t('auto.components.stats.usage.overview.sections.69e2b50427', 'Daily intensity')}
           </h4>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
-            )}
+            {includeCopilotInActivityLabel
+              ? t(
+                  'auto.components.stats.usage.overview.sections.recentCombinedActivityWithCopilot',
+                  'Recent combined Claude, Codex, OpenCode, Muse, and Copilot token activity.'
+                )
+              : t(
+                  'auto.components.stats.usage.overview.sections.recentCombinedActivity',
+                  'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
+                )}
           </p>
         </div>
         {bestDay && bestDay.totalTokens > 0 ? (

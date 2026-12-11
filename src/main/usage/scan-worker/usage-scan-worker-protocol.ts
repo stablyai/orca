@@ -2,6 +2,7 @@ import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
+import type { CopilotUsageDailyAggregate, CopilotUsageSession } from '../../copilot-usage/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageCacheSplitRequest,
@@ -12,7 +13,7 @@ import type {
 // #20940: synchronous history/SQLite scans share one worker. Keep this boundary Electron-free and structured-cloneable plain data.
 
 /** Plugin providers supply their own scan functions and cannot be named in this bundled-worker protocol. */
-export type UsageScanWorkerProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageScanWorkerProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'copilot'
 
 /** Worker-owned sourceCache records never cross to main. */
 export type UsageScanWorkerScanBody =
@@ -39,6 +40,14 @@ export type UsageScanWorkerScanBody =
   | {
       operation: 'scan'
       providerId: 'muse'
+      worktrees: UsageScanWorktreeRef[]
+      sourceCache: UsageSourceCacheRef
+    }
+  | {
+      operation: 'scan'
+      providerId: 'copilot'
+      /** Confirmed-running WSL homes resolved by the desktop; the worker never probes WSL itself. */
+      wslHomeDirs: string[]
       worktrees: UsageScanWorktreeRef[]
       sourceCache: UsageSourceCacheRef
     }
@@ -75,6 +84,12 @@ export type UsageScanWorkerScanValue =
       sessions: MuseUsageSession[]
       dailyAggregates: MuseUsageDailyAggregate[]
     }
+  | {
+      operation: 'scan'
+      providerId: 'copilot'
+      sessions: CopilotUsageSession[]
+      dailyAggregates: CopilotUsageDailyAggregate[]
+    }
 
 export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue
@@ -87,7 +102,19 @@ export type UsageScanWorkerResponse =
 /** Files/databases finished for one request; reset the no-progress deadline so slow advancing scans survive while wedged threads time out. */
 export type UsageScanWorkerProgress = { id: number; filesScanned: number }
 
-export type UsageScanWorkerMessage = UsageScanWorkerResponse | UsageScanWorkerProgress
+/** A helper process the worker forked; its owner kills it if the thread is terminated mid-read. */
+export type UsageScanWorkerOwnedChild = { ownedChildPid: number; owned: boolean }
+
+export type UsageScanWorkerMessage =
+  | UsageScanWorkerResponse
+  | UsageScanWorkerProgress
+  | UsageScanWorkerOwnedChild
+
+export function isUsageScanWorkerOwnedChild(
+  message: unknown
+): message is UsageScanWorkerOwnedChild {
+  return typeof message === 'object' && message !== null && 'ownedChildPid' in message
+}
 
 export function isUsageScanWorkerProgress(message: {
   id: number

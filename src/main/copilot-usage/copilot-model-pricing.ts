@@ -1,0 +1,199 @@
+// Why: Copilot routes the same OpenAI and Anthropic models as Codex/Claude; reuse their list-price tables.
+import {
+  LONG_CONTEXT_THRESHOLD_TOKENS,
+  MODEL_PRICING as CODEX_MODEL_PRICING,
+  type CodexModelPricing
+} from '../codex-usage/codex-model-pricing'
+import {
+  MODEL_PRICING as CLAUDE_MODEL_PRICING,
+  normalizeModelForPricing as normalizeClaudeModel
+} from '../claude-usage/claude-model-pricing'
+
+export type CopilotTokenRates = {
+  input: number
+  cachedInput: number
+  output: number
+  cacheWrite: number
+  /** Present when the model bills a higher tier above `longContextThresholdTokens`. */
+  longContext?: Omit<CopilotTokenRates, 'longContext' | 'longContextThresholdTokens'>
+  /** Prompt-size gate for `longContext` rates; null/undefined means base rates only. */
+  longContextThresholdTokens?: number
+}
+
+const GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS = 200_000
+
+const GEMINI_31_PRO_LONG_CONTEXT_RATES: Omit<
+  CopilotTokenRates,
+  'longContext' | 'longContextThresholdTokens'
+> = { input: 4, cachedInput: 0.4, output: 18, cacheWrite: 4 }
+
+// Why: OpenAI API list prices (USD per 1M tokens), platform.openai.com/docs/pricing — checked 2026-12-06.
+const COPILOT_OPENAI_PRICING: Record<string, CopilotTokenRates> = {
+  'gpt-4.1': { input: 2, cachedInput: 0.5, output: 8, cacheWrite: 2 },
+  'gpt-4.1-mini': { input: 0.4, cachedInput: 0.1, output: 1.6, cacheWrite: 0.4 },
+  'gpt-4.1-nano': { input: 0.1, cachedInput: 0.025, output: 0.4, cacheWrite: 0.1 },
+  'gpt-4o': { input: 2.5, cachedInput: 1.25, output: 10, cacheWrite: 2.5 },
+  'gpt-4o-mini': { input: 0.15, cachedInput: 0.075, output: 0.6, cacheWrite: 0.15 },
+  'gpt-5-mini': { input: 0.25, cachedInput: 0.025, output: 2, cacheWrite: 0.25 },
+  'gpt-5.1-codex-mini': { input: 0.25, cachedInput: 0.025, output: 2, cacheWrite: 0.25 },
+  o3: { input: 2, cachedInput: 0.5, output: 8, cacheWrite: 2 },
+  'o3-mini': { input: 1.1, cachedInput: 0.55, output: 4.4, cacheWrite: 1.1 },
+  'o3-pro': { input: 20, cachedInput: 20, output: 80, cacheWrite: 20 },
+  'o4-mini': { input: 1.1, cachedInput: 0.275, output: 4.4, cacheWrite: 1.1 }
+}
+
+// Why: Google AI Gemini API list prices (USD per 1M tokens), ai.google.dev/gemini-api/docs/pricing — checked 2026-12-06.
+const GEMINI_MODEL_PRICING: Record<string, CopilotTokenRates> = {
+  'gemini-2.5-pro': {
+    input: 1.25,
+    cachedInput: 0.31,
+    output: 10,
+    cacheWrite: 1.25,
+    longContextThresholdTokens: GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS,
+    longContext: { input: 2.5, cachedInput: 0.25, output: 15, cacheWrite: 2.5 }
+  },
+  'gemini-2.5-flash': { input: 0.3, cachedInput: 0.075, output: 2.5, cacheWrite: 0.3 },
+  'gemini-2.5-flash-lite': { input: 0.1, cachedInput: 0.01, output: 0.4, cacheWrite: 0.1 },
+  'gemini-2.0-flash': { input: 0.1, cachedInput: 0.025, output: 0.4, cacheWrite: 0.1 },
+  'gemini-2.0-flash-lite': { input: 0.075, cachedInput: 0.01875, output: 0.3, cacheWrite: 0.075 },
+  'gemini-1.5-pro': { input: 1.25, cachedInput: 0.3125, output: 5, cacheWrite: 1.25 },
+  'gemini-1.5-flash': { input: 0.075, cachedInput: 0.01875, output: 0.3, cacheWrite: 0.075 },
+  'gemini-3-pro-preview': {
+    input: 2,
+    cachedInput: 0.2,
+    output: 12,
+    cacheWrite: 2,
+    longContextThresholdTokens: GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS,
+    longContext: GEMINI_31_PRO_LONG_CONTEXT_RATES
+  },
+  'gemini-3.1-pro': {
+    input: 2,
+    cachedInput: 0.2,
+    output: 12,
+    cacheWrite: 2,
+    longContextThresholdTokens: GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS,
+    longContext: GEMINI_31_PRO_LONG_CONTEXT_RATES
+  }
+}
+
+// Why: xAI public API list prices (USD per 1M tokens), docs.x.ai/docs/models — checked 2026-12-06.
+const GROK_MODEL_PRICING: Record<string, CopilotTokenRates> = {
+  'grok-4': { input: 3, cachedInput: 0.75, output: 15, cacheWrite: 3 },
+  'grok-3': { input: 3, cachedInput: 0.75, output: 15, cacheWrite: 3 },
+  'grok-3-fast': { input: 5, cachedInput: 1.25, output: 25, cacheWrite: 5 },
+  'grok-3-mini': { input: 0.3, cachedInput: 0.075, output: 0.5, cacheWrite: 0.3 },
+  'grok-4-1-fast-reasoning': { input: 0.2, cachedInput: 0.05, output: 0.5, cacheWrite: 0.2 },
+  'grok-code-fast-1': { input: 0.2, cachedInput: 0.02, output: 1.5, cacheWrite: 0.2 }
+}
+
+function fromCodexPricing(pricing: CodexModelPricing): CopilotTokenRates {
+  return {
+    input: pricing.input,
+    cachedInput: pricing.cachedInput,
+    output: pricing.output,
+    cacheWrite: pricing.input,
+    // Codex long-context applies to the whole request once prompt tokens clear the shared gate.
+    ...(pricing.longContext
+      ? {
+          longContext: {
+            input: pricing.longContext.input,
+            cachedInput: pricing.longContext.cachedInput,
+            output: pricing.longContext.output,
+            cacheWrite: pricing.longContext.input
+          },
+          longContextThresholdTokens: LONG_CONTEXT_THRESHOLD_TOKENS
+        }
+      : {})
+  }
+}
+
+function fromClaudePricing(pricing: (typeof CLAUDE_MODEL_PRICING)[string]): CopilotTokenRates {
+  return {
+    input: pricing.input,
+    cachedInput: pricing.cacheRead,
+    output: pricing.output,
+    cacheWrite: pricing.cacheWrite,
+    ...(pricing.longContext
+      ? {
+          longContext: {
+            input: pricing.longContext.input,
+            cachedInput: pricing.longContext.cacheRead,
+            output: pricing.longContext.output,
+            cacheWrite: pricing.longContext.cacheWrite
+          },
+          longContextThresholdTokens: pricing.longContext.thresholdTokens
+        }
+      : {})
+  }
+}
+
+// Why: one table so every listed key resolves the same way (exact or dated snapshot), with no prefix guessing.
+const PRICING = new Map<string, CopilotTokenRates>([
+  ...Object.entries(CODEX_MODEL_PRICING).map(
+    ([key, pricing]) => [key, fromCodexPricing(pricing)] as const
+  ),
+  ...Object.entries(COPILOT_OPENAI_PRICING),
+  ...Object.entries(GEMINI_MODEL_PRICING),
+  ...Object.entries(GROK_MODEL_PRICING)
+])
+
+// Why: explicit sibling names billed at another key; unlisted siblings (e.g. gpt-5.2-mini) stay unpriced.
+const PRICING_ALIASES: Record<string, string> = {
+  'gpt-5-codex': 'gpt-5',
+  'gpt-5.6': 'gpt-5.6-sol',
+  'grok-4-0709': 'grok-4',
+  'grok-4-fast': 'grok-4-1-fast-reasoning',
+  'grok-4-fast-reasoning': 'grok-4-1-fast-reasoning',
+  'grok-4-fast-non-reasoning': 'grok-4-1-fast-reasoning',
+  'grok-4-1-fast': 'grok-4-1-fast-reasoning',
+  'grok-4-1-fast-non-reasoning': 'grok-4-1-fast-reasoning'
+}
+
+const TIER_SUFFIX = /-(?:minimal|low|medium|high|xhigh|max|none|build)$/
+const PARENTHESIZED_TIER = /\s*\((?:minimal|low|medium|high|xhigh|max|ultra|auto|none)\)$/
+const DATED_SNAPSHOT_SUFFIX = /-\d{4}-\d{2}-\d{2}$/
+const MAX_TIER_SUFFIXES = 4
+
+function lookupPricingKey(name: string): string | null {
+  for (const candidate of [name, name.replace(DATED_SNAPSHOT_SUFFIX, '')]) {
+    const key = PRICING_ALIASES[candidate] ?? candidate
+    if (PRICING.has(key)) {
+      return key
+    }
+  }
+  return null
+}
+
+export function normalizeModelForPricing(model: string | null): string | null {
+  if (!model?.trim()) {
+    return null
+  }
+  let name = model.toLowerCase().trim().replace(PARENTHESIZED_TIER, '')
+  // Why: look up before each strip so keys ending in a tier word (gpt-5.1-codex-max) keep their own rates.
+  for (let stripped = 0; stripped <= MAX_TIER_SUFFIXES; stripped++) {
+    const key = lookupPricingKey(name)
+    if (key) {
+      return key
+    }
+    const next = name.replace(TIER_SUFFIX, '')
+    if (next === name) {
+      break
+    }
+    name = next
+  }
+  return normalizeClaudeModel(model)
+}
+
+export function resolveCopilotTokenRates(model: string | null): CopilotTokenRates | null {
+  const key = normalizeModelForPricing(model)
+  if (!key) {
+    return null
+  }
+  const rates = PRICING.get(key)
+  if (rates) {
+    return rates
+  }
+  return Object.hasOwn(CLAUDE_MODEL_PRICING, key)
+    ? fromClaudePricing(CLAUDE_MODEL_PRICING[key])
+    : null
+}

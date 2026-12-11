@@ -1,0 +1,131 @@
+import { createUsageProviderApi } from '../../../../preload/usage/usage-provider-api'
+import type { PreloadApi } from '../../../../preload/api-types'
+import type { ClaudeUsageScanState } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type { CodexUsageScanState } from '../../../../shared/agent-usage/analytics/codex-usage-types'
+import type { CopilotUsageSnapshot } from '../../../../shared/agent-usage/analytics/copilot-usage-types'
+import type { MuseUsageSnapshot } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type { OpenCodeUsageSnapshot } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+
+type UsageApiKey = keyof Pick<
+  PreloadApi,
+  'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage' | 'copilotUsage'
+>
+
+type IdleScanState = {
+  enabled: boolean
+  isScanning: boolean
+  lastScanStartedAt: number | null
+  lastScanCompletedAt: number | null
+  lastScanError: string | null
+}
+
+// Why: the pane anchors its 42-day heatmap at the real today, so every fixture date derives from one now.
+const fixtureNow = Date.now()
+const USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS = fixtureNow - 5 * 60_000
+
+export function fixtureUsageScanState(flags: {
+  enabled: boolean
+  hasData: boolean
+}): IdleScanState {
+  return {
+    enabled: flags.enabled,
+    isScanning: false,
+    lastScanStartedAt: flags.hasData ? USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS - 4_000 : null,
+    lastScanCompletedAt: flags.hasData ? USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS : null,
+    lastScanError: null
+  }
+}
+
+/** Local YYYY-MM-DD for fixture heatmap rows (matches overview recent-day keys). */
+function formatFixtureLocalDay(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/** Daily rows ending `startDayOffset - 1` days before today; offsets stagger providers. */
+export function fixtureUsageDailyTokens(startDayOffset: number, count: number, scale: number) {
+  const newest = new Date(fixtureNow)
+  newest.setHours(12, 0, 0, 0)
+  newest.setDate(newest.getDate() - Math.max(0, startDayOffset - 1))
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(newest)
+    date.setDate(newest.getDate() - (count - 1 - index))
+    const day = formatFixtureLocalDay(date)
+    const inputTokens = scale + index * 9_500
+    const cachedInputTokens = Math.round(inputTokens * 0.25)
+    const outputTokens = Math.round(scale * 0.4) + index * 4_800
+    const reasoningOutputTokens = index % 4 === 0 ? 1_800 : 0
+    return {
+      day,
+      inputTokens,
+      cachedInputTokens,
+      outputTokens,
+      reasoningOutputTokens,
+      totalTokens: inputTokens + outputTokens
+    }
+  })
+}
+
+function noopUsageApi(prefix: UsageApiKey, scanState: IdleScanState): PreloadApi[UsageApiKey] {
+  return createUsageProviderApi(
+    {
+      invoke: async (method) => {
+        if (method.endsWith(':getScanState')) {
+          return scanState
+        }
+        if (method.endsWith(':setEnabled')) {
+          return { ...scanState, enabled: true, isScanning: false }
+        }
+        if (method.endsWith(':refresh')) {
+          return scanState
+        }
+        return null
+      }
+    },
+    prefix
+  )
+}
+
+function snapshotUsageApi(
+  prefix: UsageApiKey,
+  snapshot: OpenCodeUsageSnapshot | MuseUsageSnapshot | CopilotUsageSnapshot
+): PreloadApi[UsageApiKey] {
+  return createUsageProviderApi(
+    {
+      invoke: async (method) => {
+        if (method.endsWith(':getScanState')) {
+          return snapshot.scanState
+        }
+        if (method.endsWith(':getSnapshot')) {
+          return snapshot
+        }
+        if (method.endsWith(':setEnabled')) {
+          return { ...snapshot.scanState, enabled: true, isScanning: false }
+        }
+        if (method.endsWith(':refresh')) {
+          return snapshot.scanState
+        }
+        return null
+      }
+    },
+    prefix
+  )
+}
+
+/** Stub usage RPCs so UsageOverviewPane fixtures keep seeded store data without a runtime host. */
+export function installUsageOverviewFixtureApis(args: {
+  openCode: OpenCodeUsageSnapshot
+  muse: MuseUsageSnapshot
+  copilot: CopilotUsageSnapshot
+}): void {
+  const idle = fixtureUsageScanState({ enabled: false, hasData: false })
+  const idleClaude: ClaudeUsageScanState = { ...idle, hasAnyClaudeData: false }
+  const idleCodex: CodexUsageScanState = { ...idle, hasAnyCodexData: false }
+  Reflect.set(window.api, 'claudeUsage', noopUsageApi('claudeUsage', idleClaude))
+  Reflect.set(window.api, 'codexUsage', noopUsageApi('codexUsage', idleCodex))
+  Reflect.set(window.api, 'openCodeUsage', snapshotUsageApi('openCodeUsage', args.openCode))
+  Reflect.set(window.api, 'museUsage', snapshotUsageApi('museUsage', args.muse))
+  Reflect.set(window.api, 'copilotUsage', snapshotUsageApi('copilotUsage', args.copilot))
+}

@@ -14,6 +14,7 @@ export function createTestUsageStoreHost(options: {
     readCatalog: async () => options.catalog ?? { repoIds: [], worktreesByRepo: [] },
     claudeProfileDirs: async () => options.profileDirs ?? [],
     openCodeAccountDataDirs: async () => [],
+    wslHomeDirs: async () => [],
     telemetry: {
       isEnabled: async () => options.telemetryEnabled ?? false,
       capture: options.capture ?? (async () => true)

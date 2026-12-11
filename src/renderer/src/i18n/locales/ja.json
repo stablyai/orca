@@ -2095,7 +2095,8 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -6068,9 +6069,10 @@
           "c760c481c5": "使用方法の概要",
           "55c910f4f1": "- 一部のモデルの価格は利用できません",
           "enableMuse": "Muse を有効にする",
-          "noLocalUsageYet": "ローカルの Claude、Codex、OpenCode、Muse の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。",
           "providersEnabledWithData": "{{enabled}} 件が有効 - {{withData}} 件にデータあり",
-          "sessionCount_other": "{{formatted}} セッション"
+          "sessionCount_other": "{{formatted}} セッション",
+          "enableCopilot": "Copilot を有効化",
+          "noLocalUsageYet": "ローカルの {{providers}} の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。"
         },
         "share": {
           "card": {
@@ -6101,14 +6103,15 @@
             "0bba8ca244": "統計",
             "0e2a0b6431": "使用量",
             "372debfac0": "統計",
-            "26bb901fcd": "Orca の統計に加え、Claude、Codex、OpenCode、Muse のトークン分析と Grok サブスクリプション使用状況。",
+            "26bb901fcd": "Orca 統計と Claude、Codex、OpenCode、Muse、Copilot のトークン分析、および Grok サブスクリプションの使用状況。",
             "cb2430ae6a": "統計と使用状況",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "サブスクリプション",
             "d6e9f0a1b2": "クレジット",
             "a3b6c7d8e9": "grok の使用状況",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -6134,7 +6137,6 @@
               "7f270458af": "出力",
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
-              "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
               "statusOff": "オフ",
@@ -6142,7 +6144,8 @@
               "tokenTotal": "{{tokens}} トークン",
               "sessionCount_other": "{{formatted}} セッション",
               "turnCount_other": "{{formatted}} ターン",
-              "eventCount_other": "{{formatted}} イベント"
+              "eventCount_other": "{{formatted}} イベント",
+              "recentCombinedActivityWithCopilot": "最近の Claude、Codex、OpenCode、Muse、Copilot のトークンアクティビティの組み合わせ。"
             }
           }
         },
@@ -6181,6 +6184,18 @@
           "remoteCaption": "{{value0}} で記録された統計と使用量です。有効化と更新は {{value0}} に対して行われます。",
           "tooOldTitle": "{{value0}} はまだ使用量を報告できません",
           "tooOldBody": "古いバージョンの Orca が動作しています。ここでトークン使用量を確認するには、{{value0}} の Orca を更新してください。"
+        },
+        "CopilotUsagePane": {
+          "title": "Copilot 使用状況の追跡",
+          "enableLabel": "Copilot 使用状況分析を有効化",
+          "disabledDescription": "ローカルの Copilot CLI session-store データベースを読み取り専用で読み、トークンとセッションの分析を行います。ネットワークアクセスはありません。",
+          "emptyMessage": "このスコープでは、まだローカルの Copilot 使用状況が見つかりません。",
+          "costNote": "推定コストは Copilot がルーティングしたモデルの公開 API 価格に基づきます。GitHub のプレミアムリクエストとサブスクリプション課金は別です。",
+          "hostUnsupported": "このホストは Copilot 使用状況分析のない古い Orca バージョンを実行しています。Copilot の使用状況を表示するにはホストの Orca を更新してください。",
+          "optionsLabel": "Copilot 使用状況オプション",
+          "recentSessionsDescription": "このスコープで最も最近のローカル Copilot セッション。",
+          "refreshAriaLabel": "Copilot 使用状況を更新",
+          "scopeAll": "すべてのローカル Copilot 使用状況"
         }
       },
       "sparse": {

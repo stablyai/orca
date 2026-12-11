@@ -18,8 +18,13 @@ import type {
   MuseUsageScanState,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type {
+  CopilotUsageDailyPoint,
+  CopilotUsageScanState,
+  CopilotUsageSummary
+} from '../../../../shared/agent-usage/analytics/copilot-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'copilot'
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -40,6 +45,8 @@ export type UsageProviderOverview = {
   estimatedCostUsd: number | null
   /** The provider priced some of its tokens but not all, so `estimatedCostUsd` understates the bill. */
   hasPartialCost: boolean
+  /** The provider never records USD cost by design, so a null cost is not a missing price. */
+  isUnpriced?: boolean
   topModel: string | null
   topProject: string | null
   activeDays: number
@@ -52,6 +59,7 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
+  copilotTokens: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
@@ -97,5 +105,10 @@ export type UsageOverviewInput = {
     scanState: MuseUsageScanState | null
     summary: MuseUsageSummary | null
     daily: MuseUsageDailyPoint[]
+  }
+  copilot: {
+    scanState: CopilotUsageScanState | null
+    summary: CopilotUsageSummary | null
+    daily: CopilotUsageDailyPoint[]
   }
 }
