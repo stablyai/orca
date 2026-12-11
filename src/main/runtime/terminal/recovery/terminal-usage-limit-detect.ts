@@ -101,22 +101,19 @@ export function detectTerminalUsageLimit(
   if (!row.mainAgent?.failure) {
     return null
   }
-  switch (row.agentType) {
-    case 'claude': {
-      const limit = detectClaudeTerminalUsageLimit(row, now)
-      return limit ? { provider: 'claude', limit } : null
-    }
-    case 'codex': {
-      const limit = detectCodexTerminalUsageLimit(row, now)
-      return limit ? { provider: 'codex', limit } : null
-    }
-    case 'antigravity': {
-      const limit = detectAntigravityTerminalUsageLimit(row, now)
-      return limit ? { provider: 'antigravity', limit } : null
-    }
-    default:
-      return null
+  if (row.agentType === 'claude') {
+    const limit = detectClaudeTerminalUsageLimit(row, now)
+    return limit ? { provider: 'claude', limit } : null
   }
+  if (row.agentType === 'codex') {
+    const limit = detectCodexTerminalUsageLimit(row, now)
+    return limit ? { provider: 'codex', limit } : null
+  }
+  if (row.agentType === 'antigravity') {
+    const limit = detectAntigravityTerminalUsageLimit(row, now)
+    return limit ? { provider: 'antigravity', limit } : null
+  }
+  return null
 }
 
 export function noteTerminalLimitReached(args: {
