@@ -14,6 +14,7 @@ import {
   abortStagedUploadRequests,
   adjustTrackedPath,
   hasTrackedStagedPath,
+  notifyNativeChatStagedPath,
   resolveRestoredRemoteClientFiles,
   restoredDraftPaths
 } from './native-chat-staged-upload-queue'
@@ -59,6 +60,7 @@ export const isNativeChatStagedUploadPath = (path: string): boolean =>
   getNativeChatStagedUploadState(path) !== undefined || hasTrackedStagedPath(path)
 
 export const hasNativeChatStagedFiles = (s: string): boolean => (staged.get(s)?.paths.size ?? 0) > 0
+export const getNativeChatStagedDraftPaths = (s: string) => [...(staged.get(s)?.draftPaths ?? [])]
 
 export function stageNativeChatDraftFile(scope: string, path: string, inDraft = true): void {
   let files = staged.get(scope)
@@ -78,6 +80,7 @@ export function stageNativeChatDraftFile(scope: string, path: string, inDraft = 
   adjustTrackedPath(files.paths, path, true)
   if (inDraft) {
     files.draftPaths.add(path)
+    notifyNativeChatStagedPath(scope, path)
   }
 }
 

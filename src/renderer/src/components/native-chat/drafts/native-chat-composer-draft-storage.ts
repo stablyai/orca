@@ -8,6 +8,11 @@ import {
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  isAbsoluteChatPath,
+  nativeChatTextAttachmentParts
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export type NativeChatComposerDraftImage = {
@@ -29,6 +34,8 @@ export type NativeChatComposerTargetSelection = StructuredAgentSessionTargetSele
 export type NativeChatComposerDraft = {
   readonly text: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
+  /** Durable client-local files staged as text/pasted-text references so restart still uploads them on send. */
+  readonly stagedPaths?: readonly string[]
   /** The editor's document for exactly `text`; dropped when the text changes without one. */
   readonly document?: JSONContent
   readonly images: readonly NativeChatComposerDraftImage[]
@@ -179,6 +186,40 @@ function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
     : undefined
 }
 
+/** Keep only durable client-local staged paths still referenced in `text` or `pastedTextFiles`. */
+export function pruneNativeChatDraftStagedPaths(
+  paths: readonly unknown[] | undefined,
+  text: string,
+  pastedTextFiles?: Readonly<Record<string, string>>
+): string[] | undefined {
+  if (!paths?.length) {
+    return undefined
+  }
+  const candidates = new Set<string>()
+  for (const path of paths) {
+    if (
+      typeof path === 'string' &&
+      isAbsoluteChatPath(path) &&
+      !isAgentSessionAttachmentStorePath(path)
+    ) {
+      candidates.add(path)
+    }
+  }
+  if (!candidates.size) {
+    return undefined
+  }
+  const referenced = new Set<string>(Object.values(pastedTextFiles ?? {}))
+  if (text.includes('@')) {
+    for (const part of nativeChatTextAttachmentParts(text, true, (path) => candidates.has(path))) {
+      if (part.path) {
+        referenced.add(part.path)
+      }
+    }
+  }
+  const kept = [...candidates].filter((path) => referenced.has(path))
+  return kept.length ? kept : undefined
+}
+
 /** A stored value as a draft, or null when it isn't one (a newer or damaged record). */
 export function parseStoredNativeChatComposerDraft(
   value: unknown
@@ -202,6 +243,11 @@ export function parseStoredNativeChatComposerDraft(
         )
       )
     : undefined
+  const stagedPaths = pruneNativeChatDraftStagedPaths(
+    Array.isArray(value.stagedPaths) ? value.stagedPaths : undefined,
+    text,
+    pastedTextFiles
+  )
   const owner = parseOwner(value.owner)
   // Unreleased, a pick saved by a build with switching on is dropped, as builds before picks did.
   const targetSelection = isAgentSessionProviderSwitchReleased()
@@ -210,6 +256,7 @@ export function parseStoredNativeChatComposerDraft(
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
+    ...(stagedPaths ? { stagedPaths } : {}),
     ...(isEditorDocument(document) ? { document } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
@@ -241,6 +288,7 @@ export function removeLegacyLocalStorageNativeChatComposerDrafts(): void {
 export type NativeChatComposerDraftChange = {
   text?: string
   pastedTextFiles?: Readonly<Record<string, string>>
+  stagedPaths?: readonly string[]
   /** Present, even as undefined, to replace the document. */
   document?: JSONContent
   images?: readonly NativeChatComposerDraftImage[]

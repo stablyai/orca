@@ -5,6 +5,7 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import {
   captureNativeChatStagedInput,
+  hasRestoredNativeChatDraftPaths,
   isNativeChatStagedUploadPath,
   noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
@@ -20,6 +21,19 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
+import { clearDraftMemoryForTests } from './native-chat-composer-draft-memory'
+import {
+  hydrateNativeChatComposerDrafts,
+  resetNativeChatComposerDraftLoadForTests
+} from './native-chat-composer-draft-load'
+import {
+  nativeChatComposerDraftWritesSettled,
+  resetNativeChatComposerDraftPersistenceForTests
+} from './native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from './native-chat-composer-draft-storage'
 import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
 import { FILE_REFERENCE_NODE } from '../composer/editor/native-chat-prompt-document-text'
 import {
@@ -228,6 +242,67 @@ describe('native-chat staged remote uploads', () => {
     expect(isNativeChatStagedUploadPath('/tmp/old.png')).toBe(false)
     releaseNativeChatStagedFiles(scope)
     expect(isNativeChatStagedUploadPath('/tmp/new.mov')).toBe(false)
+  })
+
+  it('persists and re-uploads restored text-only staged files (acceptsImages=false paste + dropped file) without uploading typed paths', async () => {
+    const storage = createMemoryNativeChatComposerDraftStorage()
+    setNativeChatComposerDraftStorageForTests(storage)
+    clearDraftMemoryForTests()
+    resetNativeChatComposerDraftLoadForTests()
+    resetNativeChatComposerDraftPersistenceForTests()
+    try {
+      await hydrateNativeChatComposerDrafts()
+      const pastePath = '/tmp/native-chat-pastes/paste-1.png'
+      const dropPath = '/tmp/dropped-report.pdf'
+      const browserToken = 'orca-browser-file:00000000-0000-0000-0000-000000000001/web.png'
+      const text = `@${pastePath} @${dropPath} @${browserToken} @/etc/hosts`
+
+      // Runtime order: composer settles @path into draft.text (images: []), then stages the file.
+      updateNativeChatComposerDraft(scope, { text, images: [] }, 'immediate')
+      stageNativeChatDraftFile(scope, pastePath)
+      stageNativeChatDraftFile(scope, dropPath)
+      stageNativeChatDraftFile(scope, browserToken)
+      await nativeChatComposerDraftWritesSettled()
+
+      // Simulate an app restart: drop in-memory staging and draft state, then rehydrate from storage.
+      releaseNativeChatStagedFiles(scope)
+      clearDraftMemoryForTests()
+      resetNativeChatComposerDraftLoadForTests()
+      resetNativeChatComposerDraftPersistenceForTests()
+      await hydrateNativeChatComposerDrafts()
+
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(true)
+
+      const uploadedPaths: string[] = []
+      uploadMocks.upload.mockImplementation(async (paths: string[]) => {
+        uploadedPaths.push(...paths)
+        return {
+          uploaded: paths.map((sourcePath) => ({
+            sourcePath,
+            path: `/host/agent-session-attachments/u/${sourcePath.split('/').pop()}`
+          })),
+          skipped: [],
+          failed: []
+        }
+      })
+
+      const captured = captureNativeChatStagedInput(scope, { text, attachments: [] })
+      const result = await captured.prepare(
+        { text, attachments: [] },
+        { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+      )
+      expect(result.text).toBe(
+        `@/host/agent-session-attachments/u/paste-1.png @/host/agent-session-attachments/u/dropped-report.pdf @${browserToken} @/etc/hosts`
+      )
+      expect(uploadedPaths.sort()).toEqual([dropPath, pastePath])
+      captured.release()
+    } finally {
+      releaseNativeChatStagedFiles(scope)
+      clearDraftMemoryForTests()
+      resetNativeChatComposerDraftLoadForTests()
+      resetNativeChatComposerDraftPersistenceForTests()
+      setNativeChatComposerDraftStorageForTests(null)
+    }
   })
 
   it('caps concurrent per-environment uploads at 3 and cancels queued chips without dispatching', async () => {

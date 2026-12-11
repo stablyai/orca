@@ -17,6 +17,7 @@ export type NativeChatComposerDraftAddition = {
   readonly text?: string
   readonly document?: JSONContent
   readonly pastedTextFiles?: Readonly<Record<string, string>>
+  readonly stagedPaths?: readonly string[]
   readonly images?: readonly NativeChatComposerDraftImage[]
   /** Only an image the user attaches takes the place of a placeholder with its file name. */
   readonly fromUser?: boolean
@@ -48,11 +49,22 @@ export function placeNativeChatComposerDraftAddition(
   return fills.length === 0 ? addition : { ...addition, images, fills }
 }
 
+function mergeStagedPaths(
+  left?: readonly string[],
+  right?: readonly string[]
+): string[] | undefined {
+  const merged = [...new Set([...(left ?? []), ...(right ?? [])])]
+  return merged.length ? merged : undefined
+}
+
 /** Deduplicate returned text and image identities so replay after a crash applies the addition once. */
 export function withNativeChatComposerDraftAddition(
   draft: NativeChatComposerDraft,
   addition: NativeChatComposerDraftAddition
-): Pick<NativeChatComposerDraft, 'text' | 'images' | 'document' | 'pastedTextFiles'> {
+): Pick<
+  NativeChatComposerDraft,
+  'text' | 'images' | 'document' | 'pastedTextFiles' | 'stagedPaths'
+> {
   const fills = new Set(addition.fills)
   // An existing unique image id proves the addition already landed, regardless of later typing.
   if (
@@ -62,7 +74,8 @@ export function withNativeChatComposerDraftAddition(
       text: draft.text,
       images: draft.images,
       document: draft.document,
-      pastedTextFiles: draft.pastedTextFiles
+      pastedTextFiles: draft.pastedTextFiles,
+      stagedPaths: draft.stagedPaths
     }
   }
   const returned = addition.text ?? ''
@@ -116,11 +129,13 @@ export function withNativeChatComposerDraftAddition(
         : replaces
           ? promptTextContent(text)
           : appendPromptDocumentText(draft.document, draft.text, text)
+  const stagedPaths = mergeStagedPaths(draft.stagedPaths, addition.stagedPaths)
   return {
     text,
     images,
     document,
-    pastedTextFiles: { ...draft.pastedTextFiles, ...addition.pastedTextFiles }
+    pastedTextFiles: { ...draft.pastedTextFiles, ...addition.pastedTextFiles },
+    ...(stagedPaths ? { stagedPaths } : {})
   }
 }
 
@@ -151,10 +166,12 @@ export function withIndependentNativeChatComposerDraft(
               ...((contribution.document ?? promptTextContent(returned)).content ?? [])
             ]
           }
+  const stagedPaths = mergeStagedPaths(base.stagedPaths, contribution.stagedPaths)
   return {
     text,
     document,
     images: [...base.images, ...(contribution.images ?? []).filter((image) => !held.has(image.id))],
-    pastedTextFiles: { ...base.pastedTextFiles, ...contribution.pastedTextFiles }
+    pastedTextFiles: { ...base.pastedTextFiles, ...contribution.pastedTextFiles },
+    ...(stagedPaths ? { stagedPaths } : {})
   }
 }

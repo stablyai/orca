@@ -1,6 +1,9 @@
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  isAbsoluteChatPath,
+  nativeChatTextAttachmentParts
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -9,6 +12,13 @@ const envQueues = new Map<
 >()
 export const restoredDraftPaths = new Map<string, Set<string>>()
 const stagedPathCounts = new Map<string, number>()
+
+let stagedPathListener: ((scope: string, path: string) => void) | null = null
+export const setNativeChatStagedPathListener = (
+  listener: (scope: string, path: string) => void
+): void => void (stagedPathListener = listener)
+export const notifyNativeChatStagedPath = (scope: string, path: string): void =>
+  stagedPathListener?.(scope, path)
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
   if (!(add ? !paths.has(p) : paths.delete(p))) {
@@ -88,10 +98,11 @@ const pickImages = (
 ]
 
 export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatComposerDraft): void {
-  const list = pickImages(
-    draft?.images,
-    (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
-  )
+  const valid = (p: string): boolean =>
+    isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
+  const list = [
+    ...new Set([...pickImages(draft?.images, valid), ...(draft?.stagedPaths ?? []).filter(valid)])
+  ]
   void (list.length
     ? restoredDraftPaths.set(scope, new Set(list))
     : restoredDraftPaths.delete(scope))
@@ -125,10 +136,14 @@ export async function resolveRestoredRemoteClientFiles(
         .find((w) => w.id === worktreeId)?.path
     : undefined
   const dir = root ? norm(root) : ''
-  const candidates = pickImages(
-    input.attachments,
-    (p) => restored.has(p) && !alreadyStaged.has(p) && !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
-  )
+  const eligible = (p: string): boolean =>
+    restored.has(p) && !alreadyStaged.has(p) && !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
+  const textCandidates = input.text.includes('@')
+    ? nativeChatTextAttachmentParts(input.text, true, eligible).flatMap((part) =>
+        part.path ? [part.path] : []
+      )
+    : []
+  const candidates = [...new Set([...pickImages(input.attachments, eligible), ...textCandidates])]
   return (
     await Promise.all(
       candidates.map((filePath) =>
