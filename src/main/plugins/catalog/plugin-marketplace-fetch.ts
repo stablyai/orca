@@ -69,6 +69,8 @@ export type FetchPluginMarketplaceOptions = {
   cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
   /** Local verified image cache; lets refreshes reuse unchanged catalog images without fetching them. */
   imageCache?: PluginImageCache | null
+  /** Skip eager image blob reads on blobless catalogs; images load on demand when shown. */
+  deferImages?: boolean
 }
 
 /** System Git retains private-repo SSH agent and credential-helper support. */
@@ -110,7 +112,8 @@ export async function fetchPluginMarketplace(
         commit,
         url,
         blobFetcher,
-        options.imageCache ?? null
+        options.imageCache ?? null,
+        options.deferImages === true
       )
     }
   )
@@ -125,7 +128,8 @@ async function readMarketplaceAtCommit(
   commit: string,
   catalogUrl: string,
   blobFetcher: PluginGitObjectFetcher | undefined,
-  imageCache: PluginImageCache | null
+  imageCache: PluginImageCache | null,
+  deferImages: boolean
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const options = catalogGitOptions(repository)
   const indexes = await listCatalogObjects(repository, commit, CATALOG_INDEX_FILENAMES)
@@ -161,7 +165,8 @@ async function readMarketplaceAtCommit(
     repository,
     commit,
     catalogUrl,
-    loaded
+    loaded,
+    deferImages
   )
   if (batched) {
     return {
@@ -209,8 +214,10 @@ async function extractBatchedMarketplaceImages(
   repository: string,
   commit: string,
   catalogUrl: string,
-  state: CatalogLoadState
+  state: CatalogLoadState,
+  deferImages: boolean
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] } | null> {
+  const imageBudgetBytes = deferImages && state.blobFetcher !== undefined ? 0 : undefined
   // Rerun extraction until every file it asks for is loaded, so each round's misses share a few Git calls.
   for (;;) {
     const missing = new Map<string, number>()
@@ -236,7 +243,8 @@ async function extractBatchedMarketplaceImages(
       (entry, read, remainingBudget) =>
         fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
       state.memo,
-      state.blobFetcher !== undefined
+      state.blobFetcher !== undefined,
+      imageBudgetBytes
     )
     if (missing.size === 0) {
       return extracted

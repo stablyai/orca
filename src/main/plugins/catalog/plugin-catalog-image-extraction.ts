@@ -53,12 +53,13 @@ export async function extractCatalogImages(
   readBlob: CatalogBlobReader,
   fill?: CatalogEntryImageFill,
   memo?: CatalogBufferMemo,
-  keepOverBudget = false
+  keepOverBudget = false,
+  imageBudgetBytes = CATALOG_IMAGES_MAX_BYTES
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
   const deferred = new Set<string>()
-  let budget = CATALOG_IMAGES_MAX_BYTES
+  let budget = imageBudgetBytes
   const check = async (
     image: CatalogImage,
     kind: PluginImageKind,

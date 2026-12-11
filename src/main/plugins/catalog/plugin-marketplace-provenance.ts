@@ -14,6 +14,25 @@ import type {
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { forgetRemovedCatalogs } from './plugin-catalog-read-state'
 
+export type MarketplaceFetchOptions = { deferImages?: boolean }
+
+export type MarketplaceFetcher = (
+  source: PluginMarketplaceRegisteredSource,
+  cachedSnapshot?: PluginMarketplaceCachedSnapshot | null,
+  options?: MarketplaceFetchOptions
+) => Promise<PluginMarketplaceFetchResult>
+
+export function createDefaultMarketplaceFetcher(
+  imageCache: PluginImageCache | null
+): MarketplaceFetcher {
+  return async (source, cachedSnapshot, fetchOptions) =>
+    (await import('./plugin-marketplace-fetch')).fetchPluginMarketplace(source, {
+      cachedSnapshot: cachedSnapshot ?? null,
+      imageCache,
+      ...(fetchOptions?.deferImages ? { deferImages: true } : {})
+    })
+}
+
 export async function saveMarketplaceSnapshot(
   store: PluginMarketplaceStore,
   source: PluginMarketplaceRegisteredSource,
