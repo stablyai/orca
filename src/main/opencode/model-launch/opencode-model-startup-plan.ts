@@ -30,7 +30,8 @@ import {
   OPENCODE_MODEL_CONFIG_REFUSAL,
   OPENCODE_MODEL_NOT_FOUND_REFUSAL,
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
-  OPENCODE_MODEL_VERSION_REFUSAL
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
 type StartupScope = {
@@ -82,8 +83,12 @@ export async function resolveOpenCodeModelLaunchRoute(
     cwd: options.cwd,
     hostIdentity: options.hostIdentity
   }).catch(() => null)
-  const legacy = isVerifiedOpenCodeLegacyModelVersion(capabilities?.version)
-  if (!legacy && !isVerifiedOpenCodeConfigModelVersion(capabilities?.version)) {
+  const version = capabilities?.version
+  if (!version) {
+    refuseModel(OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL)
+  }
+  const legacy = isVerifiedOpenCodeLegacyModelVersion(version)
+  if (!legacy && !isVerifiedOpenCodeConfigModelVersion(version)) {
     refuseModel(OPENCODE_MODEL_VERSION_REFUSAL)
   }
   return { command, env, legacy }

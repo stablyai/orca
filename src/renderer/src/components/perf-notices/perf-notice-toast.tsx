@@ -12,7 +12,7 @@ import { setPerfNoticeOff } from './perf-notice-opt-out'
 
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
-  | { id: 'disk-almost-full' }
+  | { id: 'disk-almost-full'; freeBytes: number }
   | { id: 'orca-chat-history'; bytes: number }
 
 type Copy = {
@@ -67,27 +67,13 @@ function copyFor(notice: PerfNotice): Copy {
       return {
         title: translate('perfNotices.disk.title', 'Your disk is almost full'),
         description: translate(
-          'perfNotices.disk.description',
-          'Find workspaces you no longer need in Settings > Workspace Cleanup.'
+          'perfNotices.disk.descriptionWithFreeSpace',
+          'Your disk has {{size}} left. Delete workspaces you no longer need to free up space.',
+          { size: formatBytes(notice.freeBytes) }
         ),
         action: {
-          // Why: the arrow marks a button that opens another page, as Orca's other "go to" buttons do.
-          label: (
-            <span className="inline-flex items-center gap-1.5">
-              {translate('perfNotices.disk.reviewOld', 'Review old workspaces')}
-              <ArrowRight className="size-3.5" aria-hidden />
-            </span>
-          ),
-          onClick: () => {
-            const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-            // Why: the full disk is this machine's, even when Settings last showed a remote host.
-            openSettingsTarget({
-              pane: 'workspace-cleanup',
-              repoId: null,
-              hostScope: { kind: 'local' }
-            })
-            openSettingsPage()
-          }
+          label: translate('perfNotices.disk.reviewWorkspaces', 'Review workspaces'),
+          onClick: () => useAppStore.getState().openModal('workspace-cleanup')
         }
       }
     case 'orca-chat-history':

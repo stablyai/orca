@@ -299,6 +299,19 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
+## Bots
+
+Bot commands run against the host selected by the current runtime. See [Bots quickstart](/docs/bots) for the app flow.
+
+```bash
+orca bot list --json
+orca bot set --bot <name> --model <provider/model-id> --effort high --json
+orca bot chats --bot <name> --json
+orca bot chats open <chat-id> --bot <name> --json
+```
+
+`orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+
 ## Chats
 
 ```bash
@@ -540,7 +553,7 @@ orca automations create --name "Daily review" --trigger daily --time 09:00 --pro
 orca automations run <automationId> --json
 ```
 
-`--extra-agent-args` sets a model or effort for one automation's fresh runs without changing the host's defaults; see [Scheduled automations](/docs/cli/automations#extra-agent-args).
+`--extra-agent-args` sets a model or effort for one automation's fresh runs without changing the host's defaults; see [Scheduled automations](/docs/cli/automations#extra-agent-arguments).
 
 Managed SSH servers:
 
