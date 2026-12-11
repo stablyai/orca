@@ -299,15 +299,9 @@ export type AcpLaunchSpec = {
   observeChildSessions?: AcpChildSessionObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
-  prepareSessionStore?(input: {
-    sessionId: string
-    dataDirectory: string
-    accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
-    antigravityChatAuth?: AntigravityChatAuthConfig
-    resumeNativeId?: string
-    assertCurrent: () => void
-  }): Promise<
+  prepareSessionStore?(
+    input: AcpSessionStoreHookContext & { sessionId: string; resumeNativeId?: string }
+  ): Promise<
     | {
         args?: readonly string[]
         commitMigration?: () => Promise<void>
@@ -316,20 +310,26 @@ export type AcpLaunchSpec = {
     | undefined
   >
   /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
-  prepareCopyStore?(input: {
-    dataDirectory: string
-    sourceSessionId: string
-    targetSessionId?: string
-    providerSessionId: string
-    accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
-    antigravityChatAuth?: AntigravityChatAuthConfig
-    assertCurrent: () => void
-  }): Promise<{
+  prepareCopyStore?(
+    input: AcpSessionStoreHookContext & {
+      sourceSessionId: string
+      targetSessionId?: string
+      providerSessionId: string
+    }
+  ): Promise<{
     args: readonly string[]
     finalize: (copiedSessionId: string) => Promise<void>
+    discard?: () => Promise<void>
     cleanup: () => Promise<void>
   }>
+}
+
+type AcpSessionStoreHookContext = {
+  dataDirectory: string
+  accountHome?: AgentSessionAccountHome
+  env: Readonly<Record<string, string>>
+  antigravityChatAuth?: AntigravityChatAuthConfig
+  assertCurrent: () => void
 }
 
 export type AcpChildSessionObserver = {

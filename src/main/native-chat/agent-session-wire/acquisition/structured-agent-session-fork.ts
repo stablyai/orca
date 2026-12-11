@@ -8,7 +8,9 @@ import { normalizeAgentSessionConversationName } from '../../../../shared/agent-
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { AgentConversationCopyError } from '../../conversation-adoption/agent-conversation-copy-error'
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
+import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
+import { AcpRpcError } from '../../../acp/transport/acp-errors'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
@@ -75,21 +77,37 @@ export async function prepareStructuredAgentSessionFork(
   if (!sourceHead || !metadata || !transcriptImport || !providerSessionId) {
     throw new Error('a native fork requires the source conversation')
   }
-  const copy = await host.deps.adapter.copyConversation!({
-    record,
-    checkpoint: selected.checkpoint,
-    title,
-    identity: {
-      sessionId: record.sessionId,
-      workspaceId: record.location.workspaceId,
-      hostId: record.location.executionHostId,
-      agent: input.agent,
-      providerHandle: sourceHead.handle
-    },
-    targetSessionId: input.envelope.sessionId,
-    providerSessionId,
-    accountHome: record.accountHome
-  }).catch((error: unknown) => {
+  const supportBeforeCopy = readAcpForkSupport(input.agent)
+  let copy: Awaited<ReturnType<NonNullable<typeof host.deps.adapter.copyConversation>>>
+  try {
+    copy = await host.deps.adapter.copyConversation!({
+      record,
+      checkpoint: selected.checkpoint,
+      title,
+      identity: {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: input.agent,
+        providerHandle: sourceHead.handle
+      },
+      targetSessionId: input.envelope.sessionId,
+      providerSessionId,
+      accountHome: record.accountHome
+    })
+  } catch (error: unknown) {
+    // Require the preserved -32601 cause so a copy child whose stop failed (`close()` -> false)
+    // never proceeds to portable fallback while still holding its spawn window.
+    const unsupportedFork =
+      error instanceof Error && error.cause instanceof AcpRpcError && error.cause.code === -32601
+    if (
+      !input.forcePortable &&
+      supportBeforeCopy === 'unknown' &&
+      host.deps.agents.capabilities(input.agent)?.portableFork &&
+      unsupportedFork
+    ) {
+      return prepareStructuredAgentSessionFork({ ...input, forcePortable: true })
+    }
     if (isAgentSessionRefusalError(error)) {
       return fail(error)
     }
@@ -108,33 +126,60 @@ export async function prepareStructuredAgentSessionFork(
           : `${name} could not copy this conversation. Try again.`,
       'providerRejected'
     )
-  })
-  await requireCurrent()
-  if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
-    fail(`${name} did not save an independent chat copy. Try again.`)
   }
-  requireUnownedStructuredAgentSessionAdoption({
-    host,
-    agent: input.agent,
-    providerSessionId: copy.sessionId,
-    selfSessionId: input.envelope.sessionId
-  })
-  const providerHandle = {
-    transport: metadata.definition.handleTransport,
-    agent: input.agent,
-    nativeId: transcriptImport.handleNamesTranscript ? copy.filePath! : copy.sessionId,
-    ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
+  let providerHandle: {
+    transport: string
+    agent: typeof input.agent
+    nativeId: string
+    resumeCursor?: string
   }
-  const prepared = await host.deps.journalDatabase.prepareForkCopy({
-    source: proof,
-    ...(input.agent === 'codex'
-      ? { sourceThreadId: providerSessionId, childThreadId: copy.sessionId }
-      : {})
-  })
+  let prepared: JournalSqlForkCopy
+  try {
+    await requireCurrent()
+    if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
+      fail(`${name} did not save an independent chat copy. Try again.`)
+    }
+    requireUnownedStructuredAgentSessionAdoption({
+      host,
+      agent: input.agent,
+      providerSessionId: copy.sessionId,
+      selfSessionId: input.envelope.sessionId
+    })
+    providerHandle = {
+      transport: metadata.definition.handleTransport,
+      agent: input.agent,
+      nativeId: transcriptImport.handleNamesTranscript ? copy.filePath! : copy.sessionId,
+      ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
+    }
+    prepared = await host.deps.journalDatabase.prepareForkCopy({
+      source: proof,
+      ...(input.agent === 'codex'
+        ? { sourceThreadId: providerSessionId, childThreadId: copy.sessionId }
+        : {})
+    })
+  } catch (error) {
+    await copy.discard?.().catch(() => undefined)
+    throw error
+  }
+  let discarded = false
+  const discardCopy = copy.discard
+  const discardUncommitted = discardCopy
+    ? async () => {
+        const committed = host.deps.store.getRecord(input.envelope.sessionId)
+        const committedThisCopy = committed?.providerHandleChain.some(
+          (entry) => entry.handle.nativeId === providerHandle.nativeId
+        )
+        if (!discarded && !committedThisCopy) {
+          discarded = true
+          await discardCopy().catch(() => undefined)
+        }
+      }
+    : undefined
   return {
     envelope: input.envelope,
     fork: {
       ...fork(prepared),
+      ...(discardUncommitted ? { discardUncommitted } : {}),
       ...(copy.coverage
         ? {
             historyOrigin: {

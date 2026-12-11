@@ -57,6 +57,7 @@ export type AgentSessionAttachParams = {
     itemId: string
     revalidate: () => Promise<void>
     prepared: JournalSqlForkCopy
+    discardUncommitted?: () => Promise<void>
     withAdmission: <T>(run: () => Promise<T>) => Promise<T>
     historyOrigin?: NativeCopyOrigin
     /** A portable fork's name; a native one names the chat through `adopt`. */
