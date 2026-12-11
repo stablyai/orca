@@ -1,0 +1,45 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, expect, it, vi } from 'vitest'
+import { localBotHomeFilesystem } from './bot-home'
+import { botMemoryEditorSave } from './bot-memory-editor-save'
+
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bots-root-')))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+const host = (botsRoot: string) => {
+  const change = vi.fn(async () => ({ added: [], removed: [] }))
+  return {
+    change,
+    host: {
+      bots: () => [{ id: 'bot-1', folder: 'scout' }],
+      botsRoot: () => botsRoot,
+      fs: localBotHomeFilesystem,
+      record: { change }
+    }
+  }
+}
+
+it('knows a bot home through a symlinked bots root by its resolved path', async () => {
+  mkdirSync(join(dir, 'real', 'scout'), { recursive: true })
+  writeFileSync(join(dir, 'real', 'scout', 'MEMORY.md'), '- old\n')
+  symlinkSync(join(dir, 'real'), join(dir, 'link'), 'junction')
+  const { change, host: linked } = host(join(dir, 'link'))
+
+  const saved = await botMemoryEditorSave(join(dir, 'real', 'scout', 'MEMORY.md'), linked)
+  saved?.('- new\n')
+
+  expect(change).toHaveBeenCalledWith(
+    'bot-1',
+    join(dir, 'link', 'scout'),
+    { kind: 'owner' },
+    expect.any(Function)
+  )
+})
+
+it('records nothing when the file it replaces cannot be read', async () => {
+  const { host: missing } = host(join(dir, 'none'))
+
+  expect(await botMemoryEditorSave(join(dir, 'none', 'scout', 'MEMORY.md'), missing)).toBeNull()
+})

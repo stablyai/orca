@@ -1,14 +1,15 @@
 // An owner's save of a bot's MEMORY.md from an editor tab (Open as file, the file explorer) is a
 // change like a Settings edit: recorded as theirs, so no turn end puts back a line it took out.
+import { realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { botMemoryChange } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 
-/** What records a local editor write of `path` once it lands: for a bot's MEMORY.md, what the save
- *  changed from the file it replaces, as the owner's change. Null for any other file, or when the
- *  file can't be read. */
+/** What records a local editor write of `path` (as given, or with symlinks resolved) once it lands:
+ *  for a bot's MEMORY.md, what the save changed from the file it replaces, as the owner's change.
+ *  Null for any other file, or when that file can't be read. */
 export async function botMemoryEditorSave(
   path: string,
   host: {
@@ -23,17 +24,18 @@ export async function botMemoryEditorSave(
   }
   const { fs, record } = host
   const botsRoot = host.botsRoot()
+  const roots = [botsRoot, await realpath(botsRoot).catch(() => botsRoot)]
   const bot = host
     .bots()
-    .find((entry) => join(botHomeFolder(entry, botsRoot), 'MEMORY.md') === path)
-  const replaced = bot ? await fs.readText(path).catch(() => undefined) : undefined
-  if (!bot || replaced === undefined) {
+    .find((entry) => roots.some((root) => join(botHomeFolder(entry, root), 'MEMORY.md') === path))
+  const replaced = bot ? await fs.readText(path).catch(() => null) : null
+  if (!bot || replaced === null) {
     return null
   }
   return (saved) => {
     void record
       .change(bot.id, botHomeFolder(bot, botsRoot), { kind: 'owner' }, () =>
-        botMemoryChange(replaced ?? '', saved)
+        botMemoryChange(replaced, saved)
       )
       .catch((error: unknown) => {
         console.warn('[bots] MEMORY.md save not recorded', error)
