@@ -21,6 +21,7 @@ import { shallow } from 'zustand/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
   NativeChatComposerEditorView,
+  resetNativeChatEditorState,
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -189,11 +190,7 @@ function NativePromptEditor({
         )
       }
     },
-    onUpdate: () => {
-      if (inputRef.current) {
-        onChange(inputRef.current)
-      }
-    },
+    onUpdate: () => inputRef.current && onChange(inputRef.current),
     onSelectionUpdate: () => {
       if (inputRef.current) {
         onSelect(inputRef.current)
@@ -269,6 +266,7 @@ function NativePromptEditor({
             // Pastes and dictation come through here; each undoes on its own.
             insertText: (text) =>
               pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text))),
+            resetUndoHistory: () => resetNativeChatEditorState(editor.view),
             get value() {
               return promptText(editor.state.doc)
             },

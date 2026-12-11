@@ -1,6 +1,7 @@
 import { Editor, type EditorOptions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   readNativeChatComposerDraft,
@@ -16,6 +17,14 @@ import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
 
 const MAIN_COMPOSER_SLOT_KEY = '__main__'
+
+export function resetNativeChatEditorState(
+  view: EditorView,
+  doc = view.state.doc,
+  selection = view.state.selection
+): void {
+  view.updateState(EditorState.create({ doc, selection, plugins: view.state.plugins }))
+}
 
 type HistoryPaths = ReturnType<typeof createNativeChatPastedTextHistory>
 type Options = Omit<Partial<EditorOptions>, 'onTransaction'> & {
@@ -129,14 +138,7 @@ class ComposerEditors {
         try {
           if (view && options.content && typeof options.content === 'object') {
             const nextDoc = existing.editor.schema.nodeFromJSON(options.content)
-            view.updateState(
-              EditorState.create({
-                schema: existing.editor.schema,
-                doc: nextDoc,
-                plugins: existing.editor.state.plugins,
-                selection: restoredSelection(nextDoc, saved)
-              })
-            )
+            resetNativeChatEditorState(view, nextDoc, restoredSelection(nextDoc, saved))
           } else {
             existing.editor.commands.setContent(options.content ?? '', { emitUpdate: false })
             selectRestored(existing.editor, saved)

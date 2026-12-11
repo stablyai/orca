@@ -153,7 +153,7 @@ export function useBotItemQuestionSteps(
     answer: BotItemHeldAnswer,
     fromBox = false,
     holdOnly = false
-  ): BotItemHeldAnswersLimit | null => {
+  ): BotItemHeldAnswersLimit | 'held' | null => {
     const next = picks.map((pick, at) => (at === index ? answer : pick))
     const drafting = boxEmpty || target.hidden ? null : target.line?.id
     const settled = (at: number): boolean =>
@@ -168,8 +168,9 @@ export function useBotItemQuestionSteps(
     setSkipped(index, false)
     if (comment && lines.every((at) => next[at] && settled(at))) {
       post(comment)
+      return null
     }
-    return null
+    return 'held'
   }
   const pick = useLatestHandler(
     (index: number, words: string, holdOnly?: boolean): BotItemHeldAnswersLimit | null => {
@@ -177,17 +178,17 @@ export function useBotItemQuestionSteps(
         return null
       }
       // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
-      const over =
+      const result =
         words && (!botItemHeldAnswerIsReply(held[index], words) || index === reopened)
           ? holdOrSend(index, botItemHeldAnswer(words), false, holdOnly === true)
           : null
-      if (!over && index === reopened) {
+      if ((result === null || result === 'held') && index === reopened) {
         setReopenedAt(null)
       }
       if (!words && held[index]) {
         hold(stored(index, null))
       }
-      return over
+      return result === 'held' ? null : result
     }
   )
   const reopen = useLatestHandler((index: number) => {
@@ -244,7 +245,7 @@ export function useBotItemQuestionSteps(
       paths: readonly string[],
       replyingTo: string | null,
       skills?: readonly BotItemCommentSkill[]
-    ): BotItemHeldAnswersLimit | null => {
+    ): BotItemHeldAnswersLimit | { heldAskId: string } | null => {
       if (!waiting) {
         const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
@@ -266,19 +267,19 @@ export function useBotItemQuestionSteps(
       const answer = botItemHeldAnswer(text, paths, skills)
       const line = shape.decisions.findIndex((_, index) => replyingTo === `${askId}:${index}`)
       // The reply target decides which line the box names; it names only open lines.
-      const answering = line !== -1 && lines.includes(line)
-      if (answering) {
+      if (lines.includes(line)) {
         // Words, files and skills alike count as a pick: the line folds to them and the box names the
         // next open line, or, on the last open line, they all go.
-        const over = holdOrSend(line, answer, true)
-        if (over) {
-          return over
+        const result = holdOrSend(line, answer, true)
+        if (result !== null && result !== 'held') {
+          return result
         }
         target.release()
         // Another line reopened still waits for its own new answer.
         if (line === reopened) {
           setReopenedAt(null)
         }
+        return result === 'held' ? { heldAskId: askId } : null
       } else if (picks.some(Boolean)) {
         // The picks name their lines; the words ride along answering none.
         const comment = botItemHeldAnswersComment(shape, picks, answer)
