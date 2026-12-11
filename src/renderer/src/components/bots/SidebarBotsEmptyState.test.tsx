@@ -63,8 +63,8 @@ function renderEnableBots(): HTMLElement {
       <BotsSettingsPane
         settings={settings}
         updateSettings={(updates) => void useAppStore.getState().updateSettings(updates)}
-        updateCleanupSettings={() => {}}
-        cleanupHostScope={LOCAL_SETTINGS_HOST_SCOPE}
+        updateHostSettings={() => {}}
+        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
       />
     </TooltipProvider>
   )

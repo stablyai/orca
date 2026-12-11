@@ -1355,6 +1355,8 @@
       },
       "askNewHomeChat": "开始新的主聊天前询问",
       "askNewHomeChatDescription": "在“新的主聊天”替换 bot 当前的对话之前进行确认",
+      "groupCliAccess": "允许 CLI 访问群聊",
+      "groupCliAccessDescription": "允许 Orca CLI 在 {{host}} 上读取群聊记录、管理群聊和成员，并以你的身份发消息。",
       "notifyCouldNotFinishOnHostDescription": "当自动化运行或工作者失败时。只有与 {{host}} 配对的手机会收到通知",
       "group": {
         "noAccount": "Orca 账户",

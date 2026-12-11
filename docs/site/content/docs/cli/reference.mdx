@@ -312,6 +312,36 @@ orca bot chats open <chat-id> --bot <name> --json
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
+### Bot group chats
+
+```bash
+orca bot group list --json
+orca bot group create --name "Release" --bot Builder --bot Reviewer --json
+orca bot group show "Release" --json
+orca bot group send "Release" --text "@Reviewer check the release notes" --json
+orca bot group read "Release" --json
+orca bot group remove-member "Release" --bot Reviewer --json
+```
+
+In the Orca desktop app, choose the host in **Settings → Bots** and turn on **Allow CLI access to group chats** to read conversations, send messages, or manage groups from the CLI. The setting is off by default and applies to CLI calls targeting that host, including calls through `--environment`. Listing groups and showing their members and threads are available with the setting off.
+
+Select a group by ID or by a unique name. Use `--thread <id>` to read or send in a thread from `orca bot group show`. Read older messages by passing the previous page's `result.nextBeforeSequence` as `--before`. To retry a send after a lost response, use the same `--message-id` and text in the same conversation.
+
+`add-member` and `remove-member` change membership in one group. Removing a member removes its soft link. The Bot's main entry, own chats, and other memberships stay available.
+
+### Bot sidebar folders
+
+```bash
+orca bot folder list --json
+orca bot folder create --name "Work" --json
+orca bot folder create --name "Engineering" --parent <folder-id> --json
+orca bot folder place <bot-or-group-id> --folder <folder-id> --json
+orca bot folder place <bot-or-group-id> --root --json
+orca bot folder place <bot-or-group-id> --automatic --json
+```
+
+Folders can contain other folders. Use folder IDs from `orca bot folder list` and entry IDs from `orca bot list` or `orca bot group list`. `--root` pins the entry at the sidebar root. `--automatic` clears its explicit placement. `orca bot folder delete <folder-id>` moves the folder's contents up one level.
+
 ## Chats
 
 ```bash

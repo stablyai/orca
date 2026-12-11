@@ -2044,6 +2044,8 @@
       },
       "askNewHomeChat": "Ask before a new Home Chat",
       "askNewHomeChatDescription": "Confirm before New Home Chat replaces the conversation a bot carries.",
+      "groupCliAccess": "Allow CLI access to group chats",
+      "groupCliAccessDescription": "Lets Orca CLI commands targeting {{host}} read group conversations, manage groups and members, and send messages as you.",
       "tidyUp": {
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats",

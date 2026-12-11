@@ -6,6 +6,7 @@ import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../..
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
+import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -14,8 +15,10 @@ import {
 } from '../../../../persistence/persistence-test-harness'
 import { SkillCloudService } from '../../../../skills/cloud/skill-cloud-package-service'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
+import { BOT_GROUP_METHODS } from '../bot-groups'
 import { CLIENT_UI_METHODS } from './client-ui'
 
 vi.mock('electron', () => ({
@@ -43,14 +46,16 @@ const before = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false,
+  botGroupCliAccessEnabled: false
 }
 const after = {
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  botGroupCliAccessEnabled: true
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -125,6 +130,74 @@ it('lets only a person at a paired desktop app change the settings that limit ag
     })
   }
   expect(persisted()).toEqual(after)
+})
+
+it('withholds group conversation content from the CLI until the host opts in', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const db = new OrchestrationDb(':memory:')
+  try {
+    runtime.setOrchestrationDb(db)
+    const groups = runtimeBotGroups(runtime).store
+    const members = [{ botId: 'reviewer', sessionId: 'bot-group-member-reviewer' }]
+    const text = 'Private conversation'
+    groups.put({
+      id: 'release',
+      name: 'Release',
+      hostId: 'local',
+      revision: 1,
+      folder: directory,
+      folderWorkspaceId: 'folder:release',
+      createdAt: 1,
+      members,
+      threads: [{ id: 'thread', createdAt: 1, title: text, members }],
+      replyMode: { kind: 'mentions' }
+    })
+    groups.append({
+      id: 'post',
+      groupId: 'release',
+      author: { kind: 'owner' },
+      text,
+      createdAt: 1,
+      turns: []
+    })
+    groups.setLatest('release', { authorName: null, text, at: 1 }, { post: 1 })
+    const dispatcher = new RpcDispatcher({
+      runtime,
+      methods: [...BOT_GROUP_METHODS, ...CLIENT_UI_METHODS]
+    })
+    const call = (options: RpcDispatchStreamingOptions, method: string, params?: unknown) =>
+      dispatcher.dispatch({ id: 'groups', authToken: 'test', method, params }, options)
+    const localCli = refused["this host's own orca CLI"]
+    const pairedCli = refused['the orca CLI over a desktop pairing']
+    for (const cli of [localCli, pairedCli]) {
+      const listing = await call(cli, 'bots.groups.list')
+      expect(listing).toMatchObject({ ok: true, result: { groups: [{ id: 'release' }] } })
+      expect(JSON.stringify(listing)).not.toContain(text)
+      await expect(call(cli, 'bots.groups.read', { groupId: 'release' })).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
+    }
+    const readAs = (options: RpcDispatchStreamingOptions) =>
+      expect(call(options, 'bots.groups.read', { groupId: 'release' })).resolves.toMatchObject({
+        ok: true,
+        result: { messages: [{ text }] }
+      })
+    await readAs({ caller: { kind: 'desktop' } })
+    await readAs(refused['a phone'])
+    await expect(
+      call(
+        { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person },
+        'settings.update',
+        { botGroupCliAccessEnabled: true }
+      )
+    ).resolves.toMatchObject({ ok: true })
+    await readAs(localCli)
+    await readAs(pairedCli)
+  } finally {
+    db.close()
+  }
 })
 
 it('lets an agent approve worker prompts only after a person at a paired desktop app allows it', async () => {

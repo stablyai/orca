@@ -27,8 +27,8 @@ function Pane(): React.JSX.Element | null {
         <BotsSettingsPane
           settings={settings}
           updateSettings={updateSettings}
-          updateCleanupSettings={updateSettings}
-          cleanupHostScope={LOCAL_SETTINGS_HOST_SCOPE}
+          updateHostSettings={updateSettings}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
         />
       </SettingsSection>
     </div>

@@ -57,21 +57,25 @@ export type HostBot = Bot &
     threadReplies: boolean
   }
 
+export function selectBot(bots: readonly Bot[], selector: string): Bot {
+  const key = selector.toLowerCase()
+  const bot =
+    bots.find((entry) => entry.id === selector) ??
+    bots.find((entry) => entry.name.toLowerCase() === key)
+  if (!bot) {
+    throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
+  }
+  return bot
+}
+
 /** The bot named by id or name (any case), with what its host's Orca Cloud takes. */
 export async function findBot(
   client: HandlerContext['client'],
   selector: string
 ): Promise<HostBot> {
   const { result } = await callBots<BotsListResult>(client, 'bots.list')
-  const key = selector.toLowerCase()
-  const bot =
-    result.bots.find((entry) => entry.id === selector) ??
-    result.bots.find((entry) => entry.name.toLowerCase() === key)
-  if (!bot) {
-    throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
-  }
   return {
-    ...bot,
+    ...selectBot(result.bots, selector),
     webhooks: result.webhooks,
     threadReplies: result.threadReplies,
     githubEvents2: result.githubEvents2 === true,
