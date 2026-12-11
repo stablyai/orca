@@ -216,6 +216,8 @@ const ProfileSchema = lazyZodSchema(() =>
   z
     .object({
       hooks: z.enum(HOOK_AUTHORITIES).optional(),
+      /** Whether `turn-end` hooks also preserve `permission`/`blockedReason` blocks (#61854). */
+      hookBlocks: z.boolean().optional(),
       /** Text whose presence in a pane's tail makes a tui-idle wait read its visible screen once. */
       screenProbeBanner: TailLiteral.optional(),
       /** Preserve the recorded screen source; the PTY grid is trusted only at its current size. */

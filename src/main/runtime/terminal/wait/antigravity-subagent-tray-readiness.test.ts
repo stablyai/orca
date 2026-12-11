@@ -4,6 +4,7 @@ import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
+import { evaluateHookTurn } from './tui-idle-hook-lane'
 
 const FIXED_NOW = 1_700_000_000_000
 const RULE = '─'.repeat(80)
@@ -245,5 +246,50 @@ describe('Antigravity subagent tray and turn-end hook readiness (#54976)', () =>
         )
       )
     ).toEqual({ kind: 'ready-strong' })
+
+    // PreToolUse permission/blockedReason must not be discarded by turn-end authority (#61854).
+    expect(
+      evaluateHookTurn('antigravity', () => ({
+        state: 'permission',
+        blockedReason: 'agent-interactive-prompt'
+      }))
+    ).toEqual({ kind: 'blocked', reason: 'agent-interactive-prompt' })
+    expect(
+      evaluateHookTurn('antigravity', () => ({
+        state: 'working',
+        blockedReason: 'agent-permission'
+      }))
+    ).toEqual({ kind: 'blocked', reason: 'agent-permission' })
+    expect(
+      evaluateHookTurn('antigravity', () => ({ state: 'permission', blockedReason: null }))
+    ).toEqual({ kind: 'pending', quietForeground: 'closed' })
+    expect(
+      evaluateHookTurn('antigravity', () => ({ state: 'working', blockedReason: null }))
+    ).toBeNull()
+    expect(
+      evaluateTuiIdle(
+        ptyTuiIdleEvidence(
+          makeSource({
+            readRuledScreen: () => ({ lines: idleTwoSubagents, alternateScreen: false }),
+            getHookTurn: () => ({
+              state: 'permission',
+              blockedReason: 'agent-interactive-prompt'
+            })
+          }),
+          makePty(),
+          () => ''
+        )
+      )
+    ).toEqual({ kind: 'blocked', reason: 'agent-interactive-prompt' })
+
+    // Non-Antigravity turn-end profiles (Codex, dsh) keep done-only hook authority.
+    for (const agent of ['codex', 'dsh'] as const) {
+      expect(
+        evaluateHookTurn(agent, () => ({
+          state: 'permission',
+          blockedReason: 'agent-interactive-prompt'
+        }))
+      ).toBeNull()
+    }
   })
 })

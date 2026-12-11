@@ -107,7 +107,12 @@ export function compileAgentRules(file: AgentStateRulesFile): CompiledRule[] {
 
 type RulesKey = TuiAgent | typeof UNKNOWN_PANE_RULES_ID
 
-type CompiledFile = { rules: CompiledRule[]; readsTrustedScreen: boolean; hooks: HookAuthority }
+type CompiledFile = {
+  rules: CompiledRule[]
+  readsTrustedScreen: boolean
+  hooks: HookAuthority
+  hookBlocks: boolean
+}
 
 const filesByKey = compiledFromActiveAgentStateRules(
   (files): ReadonlyMap<RulesKey, CompiledFile> =>
@@ -117,7 +122,8 @@ const filesByKey = compiledFromActiveAgentStateRules(
         {
           rules: compileAgentRules(file),
           readsTrustedScreen: file.profile?.screenSource === 'trusted',
-          hooks: file.profile?.hooks ?? 'identity-only'
+          hooks: file.profile?.hooks ?? 'identity-only',
+          hookBlocks: file.profile?.hookBlocks === true
         }
       ])
     )
@@ -135,6 +141,10 @@ export function readsTrustedScreen(agent: TuiAgent | null | undefined): boolean 
 
 export function hookAuthority(agent: TuiAgent | null | undefined): HookAuthority {
   return compiledFileFor(agent)?.hooks ?? 'identity-only'
+}
+
+export function preservesTurnEndHookBlocks(agent: TuiAgent | null | undefined): boolean {
+  return compiledFileFor(agent)?.hookBlocks ?? false
 }
 
 function someRule(

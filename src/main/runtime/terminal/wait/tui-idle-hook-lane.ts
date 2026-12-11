@@ -1,7 +1,10 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { hookAuthority } from '../../agent-state-rules/agent-state-rules-engine'
+import {
+  hookAuthority,
+  preservesTurnEndHookBlocks
+} from '../../agent-state-rules/agent-state-rules-engine'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { terminalHostConnectionMatches } from '../../orchestration/workers/transcripts/worker-provider-session'
 import {
@@ -136,12 +139,16 @@ export function evaluateHookTurn(
     return null
   }
   const turn = readHookTurn()
-  // Why only a done for `turn-end`: an end that posts nothing leaves the row working forever.
-  if (authority === 'turn-end' && turn?.state !== 'done') {
+  // Why only done unless `hookBlocks` is opted in: Codex/dsh approvals may already be answered elsewhere.
+  if (authority === 'turn-end' && !preservesTurnEndHookBlocks(agent) && turn?.state !== 'done') {
     return null
   }
   if (turn?.blockedReason) {
     return { kind: 'blocked', reason: turn.blockedReason }
+  }
+  // Why ignore non-blocking `working` for `turn-end`: an end that posts nothing leaves the row working forever.
+  if (authority === 'turn-end' && turn?.state !== 'done' && turn?.state !== 'permission') {
+    return null
   }
   switch (turn?.state) {
     case undefined:

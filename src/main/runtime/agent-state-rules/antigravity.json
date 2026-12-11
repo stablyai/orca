@@ -4,7 +4,8 @@
   "profile": {
     "screenProbeBanner": "antigravity cli",
     "screenSource": "trusted",
-    "hooks": "turn-end"
+    "hooks": "turn-end",
+    "hookBlocks": true
   },
   "anchors": [
     {
