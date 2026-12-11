@@ -1,51 +1,59 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
-// Why: Gureum commits on Enter with the syllable still selected, then passes that Enter on, which would replace it.
+// Why: Gureum commits on Enter with the syllable still selected, then passes that Enter on; every Enter path would replace it.
 export const NativeChatImeCommitSelection = Extension.create({
   name: 'nativeChatImeCommitSelection',
   addProseMirrorPlugins() {
     // True only between an IME's Enter keydown and the commit that same key press makes.
     let enterCommits = false
-    // The text that Enter committed, until the next key press: the Enter the IME passes on.
-    let enterCommittedText: string | null = null
+    // The text that Enter committed, until the next key: the selection it left may reach the state late.
+    let committedText: string | null = null
     const reset = (): boolean => {
       enterCommits = false
-      enterCommittedText = null
+      committedText = null
       return false
+    }
+    const collapse = (state: EditorState): Transaction | null => {
+      const { doc, selection } = state
+      if (
+        !committedText ||
+        selection.empty ||
+        doc.textBetween(selection.from, selection.to) !== committedText
+      ) {
+        return null
+      }
+      // Once: a later selection of the same text is the user's.
+      committedText = null
+      return state.tr.setSelection(TextSelection.create(doc, selection.to))
     }
     return [
       new Plugin({
+        // A selection read from the DOM after the commit is collapsed as it enters the state.
+        appendTransaction: (_transactions, _oldState, state) => collapse(state),
         props: {
-          // Runs after ProseMirror reads the DOM for this key, so this is the selection the Enter would replace.
-          handleKeyDown: (view, event) => {
-            const committedText = enterCommittedText
-            enterCommittedText = null
-            const { doc, selection } = view.state
-            if (
-              event.key === 'Enter' &&
-              committedText &&
-              !selection.empty &&
-              doc.textBetween(selection.from, selection.to) === committedText
-            ) {
-              view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, selection.to)))
-            }
-            return false
-          },
           handleDOMEvents: {
             keydown: (_view, event) => {
-              if (event.key !== 'Enter') {
-                enterCommittedText = null
-              }
+              committedText = null
               enterCommits = event.key === 'Enter' && isImeOwnedKeyboardEvent(event)
               return false
             },
             pointerdown: reset,
             blur: reset,
-            compositionend: (_view, event) => {
-              enterCommittedText = enterCommits ? event.data : null
+            compositionend: (view, event) => {
+              committedText = enterCommits ? event.data : null
               enterCommits = false
+              if (committedText) {
+                // After ProseMirror ends the composition and before the passed-on Enter's keydown task,
+                // so the composer's own key handlers see a caret too.
+                queueMicrotask(() => {
+                  const collapsed = view.isDestroyed ? null : collapse(view.state)
+                  if (collapsed) {
+                    view.dispatch(collapsed)
+                  }
+                })
+              }
               return false
             }
           }
