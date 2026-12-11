@@ -3,6 +3,7 @@ import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-la
 import { OMP_ACP_DIALECT } from '../../../acp/acp-dialects/omp-dialect'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
+import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import { parseAgyModelListing } from '../../../antigravity/antigravity-model-listing'
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
@@ -13,8 +14,22 @@ import { structuredAgentSessionOptionSnapshot } from '../../../../shared/agent-s
 import { structuredAgentSessionMessageSelection } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
+import { commitAgentSessionProviderSwitch } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-session-options'
-import { hostTestCatalogReadOperation } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  hostTestCatalogReadOperation,
+  hostTestOptionsReadStore,
+  hostTestRestingOptionsJournal,
+  hostTestRestingOptionsRecord
+} from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+import { openJournalDomainDatabase } from '../../agent-session-journal/database/journal-domain-database'
+import { runJournalTransaction } from '../../agent-session-journal/database/journal-database'
+import { writeJournalDomainCurrentItem } from '../../agent-session-journal/journal-domain-current-item'
+import { readJournalDomainItems } from '../../agent-session-journal/journal-sql-item-reads'
+import { readStructuredAgentSessionOptions } from './structured-agent-session-options-read'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { AgentJournalThreadGoal } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 // `agy models` 1.5.15 lists each level as its own id.
 const LISTED = parseAgyModelListing(
@@ -291,4 +306,121 @@ it("keeps a live Claude alias model's reported effort with no saved effort", asy
     current: { model: 'claude-opus-5-5', effort: 'max', confirmed: ['model', 'effort'] }
   }
   expect((await host.read()).current).toMatchObject({ model: 'opus', effort: 'max' })
+})
+
+it('hides a pre-switch Codex goal after switching to Claude and restores it on switch-back before sending', async () => {
+  const sessionId = 'session-1'
+  const target = { sessionId, epoch: 'epoch-1' }
+  const goal: AgentJournalThreadGoal = {
+    objective: 'Ship the fix cleanly',
+    status: 'active',
+    tokenBudget: null,
+    tokensUsed: 50,
+    timeUsedSeconds: 10,
+    createdAt: 1000,
+    updatedAt: 1000
+  }
+  const { db } = openJournalDomainDatabase(':memory:')
+  try {
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, {
+        item: {
+          itemId: 'codex:goal-1',
+          sequence: 1,
+          revision: 1,
+          observedAt: 1000,
+          body: {
+            kind: 'status',
+            text: goal.objective,
+            threadGoal: { state: 'set', goal }
+          }
+        },
+        hidden: false,
+        ownerFence: 2
+      })
+    })
+
+    const codexHome = { variable: 'CODEX_HOME', path: '/homes/codex' } as const
+    const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/claude' } as const
+    let record: AgentSessionRecord = {
+      ...hostTestRestingOptionsRecord(sessionId),
+      provider: 'codex',
+      accountHome: codexHome,
+      lease: { ...hostTestRestingOptionsRecord(sessionId).lease, runtimeFence: 2 }
+    }
+    const definitionFor = (agent: string) =>
+      agent === 'codex' ? CODEX_STRUCTURED_AGENT : CLAUDE_STRUCTURED_AGENT
+
+    const read = async () => {
+      const baseJournal = hostTestRestingOptionsJournal()
+      const journal = {
+        ...baseJournal,
+        reads: {
+          ...baseJournal.reads,
+          threadGoalSource: async () => {
+            const result = readJournalDomainItems(db, target, { kind: 'thread-goal-source' })
+            if (result.kind !== 'thread-goal-source') {
+              throw new Error('unexpected read result')
+            }
+            return result.source
+          }
+        }
+      }
+      const conversation = { child: null, params: { provider: record.provider }, journal }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readStructuredAgentSessionOptions only reads these ports.
+      const context = {
+        deps: {
+          adapter: {},
+          agents: {
+            definition: definitionFor,
+            capabilities: (agent: string) => definitionFor(agent).capabilities
+          },
+          store: hostTestOptionsReadStore(() => record),
+          modelCatalog: {
+            captureRead: hostTestCatalogReadOperation,
+            read: async () => ({ origin: 'probe' as const, fetchedAt: 1, models: [] })
+          }
+        },
+        serialize: (_id: string, task: () => Promise<unknown>) => task(),
+        openConversation: async () => conversation,
+        conversation: async () => conversation
+      } as unknown as StructuredAgentSessionMutationContext
+      return readStructuredAgentSessionOptions(context, sessionId, { readsWithoutModel: true })
+    }
+
+    // Before switch, Codex owns the active goal.
+    expect((await read()).threadGoal?.current).toEqual(goal)
+
+    // Switch Codex -> Claude: boundary fence advances past the goal's owner_fence.
+    record = commitAgentSessionProviderSwitch(record, {
+      provider: 'claude',
+      accountHome: claudeHome,
+      switchBoundaryOperationId: 'switch-op-1',
+      handoff: {
+        fromProvider: 'codex',
+        toProvider: 'claude',
+        contextRequired: true,
+        switchedAt: 2000,
+        switchBoundaryOperationId: 'switch-op-1',
+        previousHandleChain: [],
+        previousAccountHome: codexHome,
+        previousContextBoundary: record.providerContextBoundary
+      },
+      now: 2000
+    })
+    expect(record.providerContextBoundary?.afterFence).toBe(3)
+    expect((await read()).reportedThreadGoal?.current).toBeNull()
+
+    // Switch back Claude -> Codex before sending: restores previous boundary, goal returns.
+    record = commitAgentSessionProviderSwitch(record, {
+      provider: 'codex',
+      accountHome: codexHome,
+      restorePrevious: true,
+      now: 2500
+    })
+    expect(record.providerContextBoundary).toBeUndefined()
+    expect((await read()).threadGoal?.current).toEqual(goal)
+  } finally {
+    db.close()
+  }
 })
