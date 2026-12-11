@@ -165,6 +165,7 @@ export async function prepareInboundTelegramText(
     await client
       .sendMessage({
         chatId: target.chatId,
+        chatType: msg.chat.type,
         text: notice,
         messageThreadId: threadId,
         replyToMessageId: msg.message_id
