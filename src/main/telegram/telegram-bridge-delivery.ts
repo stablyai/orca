@@ -1,16 +1,9 @@
-// Outbound Telegram delivery (HTML chunking, reply.md, inline buttons), prompt & callback helpers, and outbox drain.
+// Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and prompt & callback helpers.
 import { randomBytes } from 'node:crypto'
-import type { Bot } from '../../shared/bot-types'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
-import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import {
-  parseTelegramConversationExternalId,
-  type TelegramConversationTarget,
-  type TelegramRoutedCallback
-} from './telegram-addressing'
+import type { TelegramConversationTarget, TelegramRoutedCallback } from './telegram-addressing'
 import {
   TelegramApiError,
   type TelegramInlineKeyboardMarkup,
@@ -25,7 +18,6 @@ import {
   stripTelegramHtml,
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
-import type { TurnSlot } from './telegram-bridge-slots'
 import { sendReplyDocument } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -185,6 +177,33 @@ export async function resolveTelegramCallback(params: {
     .catch(() => undefined)
 }
 
+/** A prompt answered in Orca: its Telegram message loses its buttons and says so. */
+export async function retireTelegramPrompt(
+  client: TelegramBotApiClient,
+  prompts: Map<string, PendingTelegramPrompt>,
+  answered: { externalId: string; promptId: string; answeredWith?: string }
+): Promise<void> {
+  for (const [token, entry] of prompts) {
+    if (entry.externalId !== answered.externalId || entry.promptId !== answered.promptId) {
+      continue
+    }
+    prompts.delete(token)
+    const how = answered.answeredWith
+      ? `${entry.isApproval ? '' : 'Selected: '}${answered.answeredWith} in Orca`
+      : 'Answered in Orca'
+    await client
+      .editMessageText({
+        chatId: entry.chatId,
+        messageId: entry.messageId,
+        text: `${escapeTelegramHtml(entry.promptText)}
+
+✓ ${escapeTelegramHtml(how)}`,
+        parseMode: 'HTML'
+      })
+      .catch(() => undefined)
+  }
+}
+
 export async function deliverTelegramAnswer(p: {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
@@ -194,109 +213,64 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  /** Chunks a failed earlier try already posted; they are not sent again. */
+  fromChunk?: number
+  onChunkSent?: () => void
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
-  const footer = p.target.kind === 'dm' ? '' : `\n\n<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
+  const footer =
+    p.target.kind === 'dm'
+      ? ''
+      : `
+
+<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
   const chunks = chunkTelegramHtml(
     `${markdownToTelegramHtml(p.markdown)}${footer}`,
     TELEGRAM_MAX_MESSAGE_CHARS
   )
   const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
-  const replyId =
+  let chatId = p.target.chatId
+  let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)
+  // A group that became a supergroup answers 400 with its new id; the old chat's message ids
+  // mean nothing there, so the answer goes to the new chat without a reply target.
+  const send = async (post: (chatId: number, replyId?: number) => Promise<TelegramMessage>) => {
+    try {
+      return await post(chatId, replyId)
+    } catch (error) {
+      const moved = error instanceof TelegramApiError ? error.migrateToChatId : undefined
+      if (moved === undefined || moved === chatId) {
+        throw error
+      }
+      chatId = moved
+      replyId = undefined
+      return await post(chatId, undefined)
+    }
+  }
   if (shouldAttachReplyDocument(p.markdown, chunks)) {
-    const docMsg = await sendReplyDocument(p, footer, messageThreadId, replyId)
+    const docMsg = await send((id, reply) =>
+      sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
+    )
+    p.onChunkSent?.()
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
     return [docMsg]
   }
   const sent: TelegramMessage[] = []
-  for (let i = 0; i < chunks.length; i += 1) {
+  for (let i = p.fromChunk ?? 0; i < chunks.length; i += 1) {
     const html = chunks[i]!
-    const msg = await p.client.sendMessageWithHtmlFallback({
-      chatId: p.target.chatId,
-      html,
-      plainFallback: stripTelegramHtml(html),
-      disableWebPagePreview: true,
-      messageThreadId,
-      replyToMessageId: i === 0 ? replyId : undefined
-    })
+    const msg = await send((id, reply) =>
+      p.client.sendMessageWithHtmlFallback({
+        chatId: id,
+        html,
+        plainFallback: stripTelegramHtml(html),
+        disableWebPagePreview: true,
+        messageThreadId,
+        replyToMessageId: i === 0 ? reply : undefined
+      })
+    )
+    p.onChunkSent?.()
     sent.push(msg)
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
   }
   return sent
-}
-
-function isPermanentSendFailure(err: unknown): boolean {
-  return (
-    err instanceof TelegramApiError &&
-    err.kind !== 'entity_parse' &&
-    err.kind !== 'rate_limit' &&
-    err.kind !== 'network' &&
-    (err.httpStatus === 400 || err.httpStatus === 403 || err.httpStatus === 404)
-  )
-}
-
-export async function drainTelegramOutboxForBot(p: {
-  journal: ConnectorReplyJournal
-  telegramBotId: string
-  client: TelegramBotApiClient
-  stateStore: TelegramStateStore
-  getBot: () => Bot | null
-  finishSlot: (id: string, count: number) => Promise<TurnSlot | undefined>
-  onRetryAfter?: (delayMs: number) => void
-  now: () => number
-}): Promise<void> {
-  const rows = await p.journal
-    .readOwed(telegramReplyAccount(p.telegramBotId), null, 50)
-    .catch(() => {
-      p.onRetryAfter?.(15_000)
-      return []
-    })
-  const groups = new Map<string, typeof rows>()
-  for (const row of rows) {
-    if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
-      const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
-      groups.set(key, [...(groups.get(key) ?? []), row])
-    }
-  }
-  for (const group of groups.values()) {
-    const first = group[0]!
-    const target = parseTelegramConversationExternalId(first.conversation.externalId)!
-    const ack = () =>
-      p.journal
-        .sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
-        .catch(() => undefined)
-    const slot = await p.finishSlot(first.conversation.externalId, group.length)
-    const botName = p.getBot()?.name ?? 'Orca'
-    const fill = first.fill!
-    const durationSec =
-      fill.tookMs !== undefined
-        ? Math.max(1, Math.round(fill.tookMs / 1000))
-        : slot
-          ? Math.max(1, Math.round((p.now() - slot.startedAt) / 1000))
-          : undefined
-    try {
-      await deliverTelegramAnswer({
-        client: p.client,
-        stateStore: p.stateStore,
-        externalId: first.conversation.externalId,
-        target,
-        markdown: fill.prose?.trim() || outcomeSentence(fill.outcome, botName),
-        botName,
-        replyToMessageId: slot?.replyToMessageId,
-        durationSec
-      })
-      await ack()
-    } catch (error) {
-      if (isPermanentSendFailure(error)) {
-        await ack()
-      } else if (error instanceof TelegramApiError && error.kind === 'rate_limit') {
-        p.onRetryAfter?.(Math.max(1000, (error.retryAfterSec ?? 1) * 1000))
-        break
-      } else {
-        p.onRetryAfter?.(15_000)
-      }
-      console.warn('[telegram-bridge] reply delivery failed', error)
-    }
-  }
 }
