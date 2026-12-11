@@ -14,14 +14,20 @@ const ACCOUNT_BACKED_PROJECT_ID = 'account-backed-task-source'
 const PENDING_TOAST_DELAY_MS = 300
 
 /** Opens a clicked Jira issue address in Tasks; when it is not a connected site's issue or the read
- *  fails, `fallback` opens it where the click would have gone anyway. */
-export async function openJiraIssueLinkInTasks(url: string, fallback: () => void): Promise<void> {
-  if (!(await openInTasks(url))) {
+ *  fails, `fallback` opens it where the click would have gone anyway. `isCurrentRequest` says whether
+ *  this click is still the latest one; a click that a newer one replaced while the issue was being
+ *  read opens nothing, as the same click would not open a browser tab either. */
+export async function openJiraIssueLinkInTasks(
+  url: string,
+  fallback: () => void,
+  isCurrentRequest: () => boolean = () => true
+): Promise<void> {
+  if (!(await openInTasks(url, isCurrentRequest))) {
     fallback()
   }
 }
 
-async function openInTasks(url: string): Promise<boolean> {
+async function openInTasks(url: string, isCurrentRequest: () => boolean): Promise<boolean> {
   const parsed = parseJiraIssueUrl(url)
   if (!parsed) {
     return false
@@ -55,6 +61,9 @@ async function openInTasks(url: string): Promise<boolean> {
         getPreferredSite(matches, null, status.selectedSiteId, status.activeSiteId)
     })
     if (resolution.kind === 'resolved' && resolution.boundSourceContext) {
+      if (!isCurrentRequest()) {
+        return true
+      }
       useAppStore.getState().openTaskPage(
         {
           taskSource: 'jira',

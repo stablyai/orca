@@ -174,7 +174,7 @@ function executeHttpLink(
       executeHttpLink(url, { ...opts, explicitBrowser: true }, remoteRuntimeActive)
     }
     void import('@/lib/work-items/jira/open-jira-issue-link').then((m) =>
-      m.openJiraIssueLinkInTasks(url, fallback)
+      m.openJiraIssueLinkInTasks(url, fallback, opts.linkContext?.isCurrentRequest)
     )
     return 'none'
   }

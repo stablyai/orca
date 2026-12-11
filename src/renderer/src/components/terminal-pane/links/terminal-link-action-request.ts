@@ -52,7 +52,8 @@ export function requestTerminalLinkAction(
   const middleClick = isTerminalMiddleClickActivation(event)
   if ((middleClick ? context.middleClickBehavior : context.plainClickBehavior) === 'open') {
     context.focusTerminal()
-    details.primary?.run()
+    // No list was shown, so no destination was chosen: the unprompted open follows the setting.
+    void (details.primary?.runUnprompted ?? details.primary?.run)?.()
     return true
   }
   if (middleClick && context.middleClickBehavior !== 'actions') {

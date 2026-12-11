@@ -82,12 +82,13 @@ export function handleTerminalHttpLink(
     kind: 'url',
     ...buildHttpLinkActions(
       deps.actionDestinations,
-      (destination) =>
+      // Picked from the list: explicit. The unprompted primary open (click behavior "open") is not.
+      (destination, explicitBrowser = true) =>
         openRoutedHttpLink(url, {
           ...deps,
           modifierHeld: false,
           forceDestination: destination,
-          explicitBrowser: true
+          explicitBrowser
         }),
       {
         ...deps,
