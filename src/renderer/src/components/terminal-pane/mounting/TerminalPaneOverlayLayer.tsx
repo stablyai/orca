@@ -12,7 +12,6 @@ import {
   shouldMountBackgroundWorktreeTab,
   withUnadmittedMountTabIds
 } from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
-import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
@@ -30,6 +29,11 @@ const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_ACTIVITY_PORTALS: ActivityTerminalPortalTarget[] = []
 
+// Warm the WebGL renderer and addon once the first terminal overlay chunk loads, not on 0-terminal boot.
+void import('../../../lib/pane-manager/terminal-rendering/pane-webgl-renderer')
+  .then(() => import('../../../lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'))
+  .then(({ primeTerminalWebglAddon }) => primeTerminalWebglAddon())
+
 const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   worktreeId,
   worktreePath,
@@ -40,8 +44,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   hiddenTerminalPrewarm = null,
   activityTerminalPortals = EMPTY_ACTIVITY_PORTALS,
   backgroundMountTabIds = null,
-  activationDeferredMountTabIds = null,
-  ownsNativeChatToggleShortcut = true
+  activationDeferredMountTabIds = null
 }: {
   worktreeId: string
   worktreePath: string
@@ -57,8 +60,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   backgroundMountTabIds?: ReadonlySet<string> | null
   /** Activation-deferred or startup-held tabs; they have no pane, so parked watchers observe them at once. */
   activationDeferredMountTabIds?: ReadonlySet<string> | null
-  /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
-  ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
   const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
     useShallow((state) => ({
@@ -70,8 +71,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   )
   const focusGroup = useAppStore((state) => state.focusGroup)
   const consumeSuppressedPtyExit = useAppStore((state) => state.consumeSuppressedPtyExit)
-
-  useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 
   const captureEmptiedReaction = useCallback(
     () => captureWorkspaceEmptiedReaction(worktreeId),

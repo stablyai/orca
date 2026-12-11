@@ -4,9 +4,13 @@ import { useAppStore } from '@/store'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
-import TerminalPaneOverlayLayer from '../../terminal-pane/mounting/TerminalPaneOverlayLayer'
+import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import AiVaultSessionDropLayer from '../../tab-group/drag/AiVaultSessionDropLayer'
 import type { HiddenTerminalPrewarm } from '../../terminal-pane/controller/terminal-pane-types'
+
+const LazyTerminalPaneOverlayLayer = lazy(
+  () => import('../../terminal-pane/mounting/TerminalPaneOverlayLayer')
+)
 
 const LazyRetainedBrowserPaneOverlayLayer = lazy(() =>
   import('../../browser-pane/assemble-chrome/BrowserPaneOverlayLayer').then((module) => ({
@@ -57,6 +61,9 @@ export function WorkspacePaneOverlayLayers({
   /** Main window workspaces delegate structured chat surfaces to the window-level NativeChatSurfaceHost. */
   useWindowChatSurface?: boolean
 }): React.JSX.Element {
+  const hasTerminalTabs = useAppStore(
+    (state) => (state.tabsByWorktree[worktreeId]?.length ?? 0) > 0
+  )
   const hasBrowserTabs = useAppStore(
     (state) => (state.browserTabsByWorktree[worktreeId]?.length ?? 0) > 0
   )
@@ -73,21 +80,26 @@ export function WorkspacePaneOverlayLayers({
       ) ?? false
   )
 
+  useNativeChatToggleShortcut(worktreeId, isVisible && ownsNativeChatToggleShortcut)
+
   return (
     <>
-      <TerminalPaneOverlayLayer
-        worktreeId={worktreeId}
-        worktreePath={worktreePath}
-        isWorktreeActive={isVisible}
-        coldParkTerminalPanes={shouldColdParkTerminalPanes}
-        isForceParked={isForceParked}
-        shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
-        hiddenTerminalPrewarm={hiddenTerminalPrewarm}
-        activityTerminalPortals={activityTerminalPortals}
-        backgroundMountTabIds={backgroundMountTabIds}
-        activationDeferredMountTabIds={activationDeferredMountTabIds}
-        ownsNativeChatToggleShortcut={ownsNativeChatToggleShortcut}
-      />
+      {hasTerminalTabs ? (
+        <Suspense fallback={null}>
+          <LazyTerminalPaneOverlayLayer
+            worktreeId={worktreeId}
+            worktreePath={worktreePath}
+            isWorktreeActive={isVisible}
+            coldParkTerminalPanes={shouldColdParkTerminalPanes}
+            isForceParked={isForceParked}
+            shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
+            hiddenTerminalPrewarm={hiddenTerminalPrewarm}
+            activityTerminalPortals={activityTerminalPortals}
+            backgroundMountTabIds={backgroundMountTabIds}
+            activationDeferredMountTabIds={activationDeferredMountTabIds}
+          />
+        </Suspense>
+      ) : null}
       {hasBrowserTabs || hasClientHostedBrowserRows ? (
         <Suspense fallback={null}>
           <LazyRetainedBrowserPaneOverlayLayer
