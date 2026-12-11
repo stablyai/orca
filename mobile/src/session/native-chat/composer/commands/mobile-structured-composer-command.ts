@@ -90,6 +90,7 @@ export async function dispatchMobileStructuredCommand(input: {
   timeoutMs: number
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
+  requireConfirmed?: boolean
 }): Promise<MobileNativeChatSendOutcome | null> {
   if (
     !isStructuredAgentSessionHostCommand(
@@ -112,7 +113,7 @@ export async function dispatchMobileStructuredCommand(input: {
     return 'rejected'
   }
   let unknown = false
-  const outcome = await dispatchStructuredAgentSessionComposerCommand(input.text, {
+  const controller: StructuredAgentSessionComposerOptions = {
     ...input.controller,
     runConversationCommand: async (command, instructions) => {
       const held = (hold: Parameters<typeof heldConversationCommandParts>[1]) =>
@@ -203,7 +204,13 @@ export async function dispatchMobileStructuredCommand(input: {
         }
       }
     }
-  })
+  }
+  const outcome = await dispatchStructuredAgentSessionComposerCommand(
+    input.text,
+    controller,
+    undefined,
+    input.requireConfirmed ? { requireConfirmed: true } : undefined
+  )
   if (outcome.error) {
     input.onError(
       outcome.error,

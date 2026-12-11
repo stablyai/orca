@@ -9,6 +9,8 @@ import {
 } from '../../drafts/native-chat-composer-draft-storage'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
 import { deleteNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-removal'
+import { createStructuredAgentSessionOptionState } from '../../../../../../shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import { useNativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
@@ -41,24 +43,10 @@ const target = {
  *  `/plan` is listed too, as a catalog that names the plan-mode skill does. */
 const AGENT_COMMANDS = [{ name: 'compact' }, { name: 'ship' }, { name: 'plan' }]
 
-const INTERACTION_MODE_SNAPSHOT = [
-  {
-    id: 'interactionMode',
-    label: 'Mode',
-    category: 'mode' as const,
-    kind: {
-      type: 'select' as const,
-      currentValue: 'default',
-      choices: [
-        { value: 'default', label: 'Build' },
-        { value: 'plan', label: 'Plan' }
-      ]
-    },
-    valueSource: 'default' as const,
-    transport: 'agent-session' as const,
-    settable: true
-  }
-]
+const INTERACTION_MODE_SNAPSHOT = structuredAgentSessionOptionSnapshot({
+  ...createStructuredAgentSessionOptionState('codex', null),
+  interactionModeSupported: true
+})
 
 function fixture(
   accept: boolean | (() => Promise<boolean>),
@@ -72,13 +60,18 @@ function fixture(
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
     send: vi.fn(() => (typeof accept === 'function' ? accept() : accept)),
-    dispatchCommand: vi.fn((text) =>
-      dispatchStructuredAgentSessionComposerCommand(text, {
-        agent: 'codex',
-        snapshot,
-        invokeAction: async () => true,
-        setOption
-      })
+    dispatchCommand: vi.fn((text, onSent, cmdOptions) =>
+      dispatchStructuredAgentSessionComposerCommand(
+        text,
+        {
+          agent: 'codex',
+          snapshot,
+          invokeAction: async () => true,
+          setOption
+        },
+        onSent,
+        cmdOptions
+      )
     ),
     optionsSurface: {
       getSnapshot: () => snapshot,
@@ -327,7 +320,9 @@ describe('replying to a message from a structured chat', () => {
     await act(async () => {
       expect(await first.send('/plan why blue?', image)).toBe(true)
     })
-    expect(first.setOption).toHaveBeenCalledWith('interactionMode', 'plan')
+    expect(first.setOption).toHaveBeenCalledWith('interactionMode', 'plan', {
+      requireConfirmed: true
+    })
     expect(vi.mocked(first.transport.send).mock.calls[0]?.slice(0, 2)).toEqual([
       quoted('why blue?'),
       image
@@ -340,7 +335,9 @@ describe('replying to a message from a structured chat', () => {
     await act(async () => {
       expect(await second.send('/plan /ship')).toBe(true)
     })
-    expect(second.setOption).toHaveBeenCalledWith('interactionMode', 'plan')
+    expect(second.setOption).toHaveBeenCalledWith('interactionMode', 'plan', {
+      requireConfirmed: true
+    })
     expect(vi.mocked(second.transport.send).mock.calls.map((call) => call[0])).toEqual(['/ship'])
     expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
   })
@@ -354,7 +351,7 @@ describe('replying to a message from a structured chat', () => {
     await act(async () => {
       expect(await send('/plan why blue?')).toBe(false)
     })
-    expect(setOption).toHaveBeenCalledWith('interactionMode', 'plan')
+    expect(setOption).toHaveBeenCalledWith('interactionMode', 'plan', { requireConfirmed: true })
     expect(transport.send).not.toHaveBeenCalled()
     expect(readNativeChatReplyTarget(scope)?.id).toBe('reply-1')
   })

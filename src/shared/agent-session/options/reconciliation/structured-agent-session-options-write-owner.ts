@@ -140,11 +140,19 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       context.flush(() => issuedAttachment === attachment && context.isCurrentContext(), true)
     },
-    async setOption(id: string, value: SessionOptionValue): Promise<boolean> {
+    async setOption(
+      id: string,
+      value: SessionOptionValue,
+      options?: { requireConfirmed?: boolean }
+    ): Promise<boolean> {
       const context = read()
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
-      if (!admitsStructuredAgentSessionOption(context, id, value) || encoded === null) {
+      if (
+        !admitsStructuredAgentSessionOption(context, id, value) ||
+        encoded === null ||
+        (options?.requireConfirmed && context.queues)
+      ) {
         return false
       }
       const issuedAttachment = attachment
@@ -204,7 +212,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       const outcome = await operation.result
       settled(outcome, presents?.() ?? true)
-      return outcome.kind !== 'refused'
+      return options?.requireConfirmed ? outcome.kind === 'accepted' : outcome.kind !== 'refused'
     }
   }
 }

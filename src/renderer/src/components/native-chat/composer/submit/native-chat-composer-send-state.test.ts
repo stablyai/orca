@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SkillRefLimitError } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatComposerSendState } from './native-chat-composer-send-state'
 import { dispatchNativeChatStructuredComposerText } from './native-chat-structured-composer-dispatch'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
@@ -183,5 +184,22 @@ describe('dispatchNativeChatStructuredComposerText', () => {
     expect(oversized.accepted).toBe(false)
     expect(oversizedTransport.dispatchCommand).not.toHaveBeenCalled()
     expect(oversizedTransport.send).not.toHaveBeenCalled()
+
+    const tooManySkillsTransport = makeTransport({})
+    const skills = Array.from({ length: 17 }, (_, index) => ({
+      name: `s${index + 1}`,
+      path: `/skills/s${index + 1}/SKILL.md`
+    }))
+    await expect(
+      dispatchNativeChatStructuredComposerText(
+        tooManySkillsTransport,
+        skills.map((skill) => `$${skill.name}`).join(' '),
+        [],
+        skills,
+        { interactionModeCommand: '/plan' }
+      )
+    ).rejects.toThrow(SkillRefLimitError)
+    expect(tooManySkillsTransport.dispatchCommand).not.toHaveBeenCalled()
+    expect(tooManySkillsTransport.send).not.toHaveBeenCalled()
   })
 })

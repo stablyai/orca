@@ -165,8 +165,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
         ) === true
       const interactionModePrefix =
-        parsedInteraction !== null &&
-        parsedInteraction.prompt !== '' &&
+        parsedInteraction?.prompt &&
         !pickedModeSkill &&
         controller.snapshot.some((entry) => entry.id === 'interactionMode')
           ? parsedInteraction
@@ -174,7 +173,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       const dispatchCommand = (
         commandText: string,
         commandHasAttachments: boolean,
-        fence: number
+        fence: number,
+        requireConfirmed?: boolean
       ) =>
         dispatchMobileStructuredCommand({
           text: commandText,
@@ -193,20 +193,18 @@ export function useMobileStructuredSendWithOutcome(args: {
           onError: onSendError,
           onClearSent,
           timeoutMs,
-          hostUpdate
+          hostUpdate,
+          ...(requireConfirmed ? { requireConfirmed } : {})
         })
       // A command needs the chat's fence; without one (its host away) the words go as a message.
       const commandOutcome =
-        pickedModeSkill ||
-        intent?.message ||
-        currentFence === null ||
-        interactionModePrefix !== null
+        pickedModeSkill || intent?.message || currentFence === null || interactionModePrefix
           ? null
           : await dispatchCommand(messageText, hasAttachments, currentFence)
       if (commandOutcome !== null) {
         return commandOutcome
       }
-      if (interactionModePrefix !== null && commandPending.current) {
+      if (interactionModePrefix && commandPending.current) {
         return 'rejected'
       }
       const skills = takesSkills ? (pickedSkills ?? []) : []
@@ -220,15 +218,19 @@ export function useMobileStructuredSendWithOutcome(args: {
           onSendError(
             `Message not sent. Keep at most ${MAX_SKILL_REFS} selected skill files and try again.`
           )
+        } else if (prepared.reason === 'too-large') {
+          onSendError(prepared.error)
         }
         return 'rejected'
       }
       const { wireText, imageAttachments, body } = prepared
-      if (interactionModePrefix !== null && currentFence !== null) {
-        const modeOutcome = await dispatchCommand(interactionModePrefix.token, false, currentFence)
-        if (modeOutcome !== 'accepted') {
-          return 'rejected'
-        }
+      if (
+        interactionModePrefix &&
+        currentFence !== null &&
+        (await dispatchCommand(interactionModePrefix.token, false, currentFence, true)) !==
+          'accepted'
+      ) {
+        return 'rejected'
       }
       // Capture selection after any mode switch so the outgoing send carries the updated mode.
       const captured = sendSelection?.() ?? { options: sendOptions?.() }

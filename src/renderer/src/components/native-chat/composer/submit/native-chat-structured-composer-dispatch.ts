@@ -123,7 +123,8 @@ export async function dispatchNativeChatStructuredComposerText(
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
     prompt,
-    attachments.map(({ path }) => ({ path, previewUri: '' }))
+    attachments.map(({ path }) => ({ path, previewUri: '' })),
+    skills
   )
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
     return {
@@ -133,7 +134,9 @@ export async function dispatchNativeChatStructuredComposerText(
     }
   }
   if (interactionModeCommand) {
-    const modeCommand = await transport.dispatchCommand(interactionModeCommand)
+    const modeCommand = await transport.dispatchCommand(interactionModeCommand, undefined, {
+      requireConfirmed: true
+    })
     if (!modeCommand.handled || !modeCommand.accepted) {
       return {
         accepted: false,

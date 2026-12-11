@@ -4,6 +4,8 @@ import type { AgentSessionConversationCommand } from '../conversation-context/ag
 import { nativeChatPickerCommands } from '../../native-chat/input/commands/native-chat-skill-visibility'
 import { buildNativeChatPickerItems } from '../../native-chat/input/composer/native-chat-picker-items'
 import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
+import { createStructuredAgentSessionOptionState } from '../options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../options/view/structured-agent-session-option-snapshot'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand
@@ -162,24 +164,10 @@ describe('/new alias for clear', () => {
 })
 
 describe('interaction mode prefix parsing', () => {
-  const interactionSnapshot = [
-    {
-      id: 'interactionMode',
-      label: 'Mode',
-      category: 'mode' as const,
-      kind: {
-        type: 'select' as const,
-        currentValue: 'default',
-        choices: [
-          { value: 'default', label: 'Build' },
-          { value: 'plan', label: 'Plan' }
-        ]
-      },
-      valueSource: 'default' as const,
-      transport: 'agent-session' as const,
-      settable: true
-    }
-  ]
+  const interactionSnapshot = structuredAgentSessionOptionSnapshot({
+    ...createStructuredAgentSessionOptionState('claude', null),
+    interactionModeSupported: true
+  })
 
   it('parses line-leading /plan and Codex /default with optional multiline prompts', () => {
     expect(parseAgentSessionInteractionCommand('claude', '/plan')).toEqual({
