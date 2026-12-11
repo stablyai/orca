@@ -158,18 +158,43 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
   )
 }
 
-// Local State maps profile directories to display names.
-export function discoverProfiles(browserRoot: string): BrowserProfile[] {
+export type DiscoveredChromiumProfiles = {
+  profiles: BrowserProfile[]
+  preferredDirectories: string[]
+}
+
+function readPreferredProfileDirectories(profileSection: Record<string, unknown>): string[] {
+  const preferred: string[] = []
+  const seen = new Set<string>()
+  const add = (value: unknown): void => {
+    if (typeof value !== 'string' || !isSafeBrowserProfileDirectory(value) || seen.has(value)) {
+      return
+    }
+    seen.add(value)
+    preferred.push(value)
+  }
+  add(profileSection.last_used)
+  if (Array.isArray(profileSection.last_active_profiles)) {
+    for (const dir of profileSection.last_active_profiles) {
+      add(dir)
+    }
+  }
+  return preferred
+}
+
+// Local State maps profile directories to display names and recency hints.
+export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
   try {
     const localStatePath = join(browserRoot, 'Local State')
     const raw = readFileSync(localStatePath, 'utf-8')
-    const localState = JSON.parse(raw)
-    const infoCache = localState?.profile?.info_cache
-    if (!infoCache || typeof infoCache !== 'object') {
-      return [{ name: 'Default', directory: 'Default' }]
+    const localState: unknown = JSON.parse(raw)
+    const profileSection =
+      isRecord(localState) && isRecord(localState.profile) ? localState.profile : null
+    if (!profileSection || !isRecord(profileSection.info_cache)) {
+      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
     }
     const profiles: BrowserProfile[] = []
-    for (const [dir, info] of Object.entries(infoCache)) {
+    for (const [dir, info] of Object.entries(profileSection.info_cache)) {
       // External profile metadata becomes a filesystem path segment.
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
@@ -187,9 +212,15 @@ export function discoverProfiles(browserRoot: string): BrowserProfile[] {
           : { name: profileName, directory: dir }
       )
     }
-    return profiles.length > 0 ? profiles : [{ name: 'Default', directory: 'Default' }]
+    if (profiles.length === 0) {
+      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+    }
+    return {
+      profiles,
+      preferredDirectories: readPreferredProfileDirectories(profileSection)
+    }
   } catch {
-    return [{ name: 'Default', directory: 'Default' }]
+    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
   }
 }
 

@@ -15,7 +15,10 @@ import {
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
 } from '../../drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import {
+  BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
+  structuredAgentSessionDraftScopeKey
+} from '../../drafts/native-chat-draft-scope'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   isCommittedAgentSessionAttachmentPath
@@ -26,9 +29,10 @@ import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions
 } from '../uploads/native-chat-resolved-path-ownership'
-import type {
-  NativeChatPendingAttachmentChips,
-  NativeChatReservedAttachment
+import {
+  attachNativeChatSessionAttachmentPaths,
+  type NativeChatPendingAttachmentChips,
+  type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
 
 export async function attachNativeChatLocalAttachmentPaths(args: {
@@ -59,6 +63,31 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     attachResolvedPaths,
     setNotice
   } = args
+  // Remote bot item comments stage images in the background and keep non-image docs on eager upload.
+  if (
+    owner.kind === 'runtime-session' &&
+    draftScopeKey?.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
+  ) {
+    const fileReserved = reserved.filter(({ path }) => !isAgentInlineImagePath(path))
+    if (fileReserved.length > 0) {
+      const imageReserved = reserved.filter(({ path }) => isAgentInlineImagePath(path))
+      await Promise.all([
+        imageReserved.length > 0
+          ? attachNativeChatLocalAttachmentPaths({ ...args, reserved: imageReserved })
+          : undefined,
+        attachNativeChatSessionAttachmentPaths({
+          pending: fileReserved,
+          owner,
+          chips,
+          options,
+          isAbandoned,
+          ownerStillCurrent,
+          setNotice
+        })
+      ])
+      return
+    }
+  }
   const pending = [...reserved]
   try {
     if (pending.length === 0) {

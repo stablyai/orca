@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { getBitbucketPullRequestForBranchOrThrow } from './client'
 import type * as RepositoryRef from './repository-ref'
 
@@ -24,24 +25,27 @@ const review = (id: number, sourceRepo: string | null, baseRepo = 'team/repo', s
 
 // Newest first. Like Bitbucket, `=` is case-sensitive and `~` is a case-insensitive substring match.
 function servePulls(...pulls: ReturnType<typeof review>[]): void {
-  vi.stubGlobal('fetch', async (input: string | URL) => {
-    const url = new URL(input)
-    const query = url.searchParams.get('q') ?? ''
-    const clauses = [...query.matchAll(/source\.repository\.full_name (=|~) "([^"]+)"/g)]
-    const openOnly = query.split(' AND ').includes('state = "OPEN"')
-    const values = pulls.filter((pull) => {
-      const name = pull.source.repository?.full_name ?? ''
-      if (openOnly && pull.state !== 'OPEN') {
-        return false
-      }
-      return (
-        clauses.length === 0 ||
-        clauses.some(([, op, value]) =>
-          op === '=' ? name === value : name.toLowerCase().includes(value.toLowerCase())
+  setMainHttpClient({
+    fetch: async (input: string | URL) => {
+      const url = new URL(input)
+      const query = url.searchParams.get('q') ?? ''
+      const clauses = [...query.matchAll(/source\.repository\.full_name (=|~) "([^"]+)"/g)]
+      const openOnly = query.split(' AND ').includes('state = "OPEN"')
+      const values = pulls.filter((pull) => {
+        const name = pull.source.repository?.full_name ?? ''
+        if (openOnly && pull.state !== 'OPEN') {
+          return false
+        }
+        return (
+          clauses.length === 0 ||
+          clauses.some(([, op, value]) =>
+            op === '=' ? name === value : name.toLowerCase().includes(value.toLowerCase())
+          )
         )
-      )
-    })
-    return Response.json({ values: values.slice(0, Number(url.searchParams.get('pagelen'))) })
+      })
+      return Response.json({ values: values.slice(0, Number(url.searchParams.get('pagelen'))) })
+    },
+    proxySession: () => null
   })
 }
 
@@ -53,7 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
