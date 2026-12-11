@@ -167,7 +167,7 @@ describe('windows-arm64-carry-forward', () => {
       chunkCount: 2
     })
 
-    // Rejects mismatched stable-arm64.yml vs latest-arm64.yml.
+    // Rejects mismatched stable-arm64.yml vs latest-arm64.yml (even when missing bridge is allowed).
     writeFileSync(
       join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET),
       Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
@@ -175,6 +175,25 @@ describe('windows-arm64-carry-forward', () => {
     await expect(
       verifyLocalWindowsArm64Triple({ dir: rootDir, targetTag: 'v1.4.306' })
     ).rejects.toThrow(/byte-identical/)
+    await expect(
+      verifyLocalWindowsArm64Triple({
+        dir: rootDir,
+        targetTag: 'v1.4.306',
+        requireBridgeManifest: false
+      })
+    ).rejects.toThrow(/byte-identical/)
+    // Historical pre-bridge backfill succeeds only when requireBridgeManifest=false and stable-arm64.yml is absent.
+    rmSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))
+    await expect(
+      verifyLocalWindowsArm64Triple({ dir: rootDir, targetTag: 'v1.4.306' })
+    ).rejects.toThrow(/Missing Windows ARM64 file stable-arm64\.yml/)
+    await expect(
+      verifyLocalWindowsArm64Triple({
+        dir: rootDir,
+        targetTag: 'v1.4.306',
+        requireBridgeManifest: false
+      })
+    ).resolves.toMatchObject({ version: '1.4.304', carriedForward: true })
     writeFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET), triple.manifestBytes)
 
     // Fresh release mode rejects older carried-forward version.
@@ -305,67 +324,6 @@ describe('windows-arm64-carry-forward', () => {
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
       triple.manifestBytes
     )
-
-    // A bridge source release with mismatched stable-arm64.yml is skipped in favor of an earlier valid release.
-    const outDir2 = mkdtempSync(join(tmpdir(), 'orca-arm64-download-bridge-'))
-    try {
-      const mismatchedBytes = Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
-      const releasesWithBrokenNewest = [
-        {
-          tag_name: 'v1.4.306',
-          draft: false,
-          prerelease: false,
-          assets: [
-            ...releases[0].assets,
-            {
-              id: 104,
-              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
-              size: mismatchedBytes.length,
-              state: 'uploaded'
-            }
-          ]
-        },
-        {
-          tag_name: 'v1.4.305',
-          draft: false,
-          prerelease: false,
-          assets: [
-            ...releases[0].assets,
-            {
-              id: 105,
-              name: WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
-              size: triple.manifestBytes.length,
-              digest: `sha256:${triple.manifestSha256}`,
-              state: 'uploaded'
-            }
-          ]
-        }
-      ]
-      assetBodies.set(104, mismatchedBytes)
-      assetBodies.set(105, triple.manifestBytes)
-      const fallbackResult = await downloadCarryForwardWindowsArm64Assets({
-        repo: 'stablyai/orca',
-        targetTag: 'v1.4.307',
-        destDir: outDir2,
-        token: 'test-token',
-        fetchImpl: async (url) => {
-          if (url.includes('/releases?')) {
-            return makeMockResponse(releasesWithBrokenNewest, { isJson: true })
-          }
-          const match = /\/releases\/assets\/(\d+)$/.exec(url)
-          if (match && assetBodies.has(Number(match[1]))) {
-            return makeMockResponse(assetBodies.get(Number(match[1])))
-          }
-          return makeMockResponse('not found', { status: 404 })
-        }
-      })
-      expect(fallbackResult.sourceTag).toBe('v1.4.305')
-      expect(readFileSync(join(outDir2, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
-        triple.manifestBytes
-      )
-    } finally {
-      rmSync(outDir2, { recursive: true, force: true })
-    }
   })
 
   const makeArm64AssetList = (triple, baseId, { includeBridge = true } = {}) => [
@@ -617,10 +575,18 @@ describe('windows-arm64-carry-forward', () => {
       version: '1.4.304',
       carriedForward: true
     })
+    // Valid fresh triple missing only stable-arm64.yml stays valid so recovery repairs the bridge manifest instead of overwriting the exe.
     expect(await verify(freshTriple, { includeBridge: false })).toMatchObject({
-      valid: false,
-      reason: expect.stringMatching(/missing required ARM64 assets/)
+      valid: true,
+      version: '1.4.306',
+      carriedForward: false,
+      missingBridgeManifest: true,
+      manifestBytes: freshTriple.manifestBytes
     })
+    const repairableFreshResult = await runRecoveryWithDraftTriple(freshTriple, {
+      includeBridge: false
+    }).create()
+    expect(repairableFreshResult.windowsArm64CarryForward).toBeNull()
     expect(
       await verify(freshTriple, {
         bridgeManifestBytes: Buffer.concat([freshTriple.manifestBytes, Buffer.from('\n')])

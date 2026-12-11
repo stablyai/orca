@@ -60,13 +60,19 @@ describe('Windows bridge update manifests', () => {
     ])
   })
 
-  it('requires stable*.yml for Windows stable/RC installability and latest.yml for dev channels', () => {
-    expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], 'x64', 'stable')).toBe(false)
+  it('accepts stable*.yml and pre-bridge latest*.yml for Windows main-repo installability and latest.yml for dev channels', () => {
+    expect(hasInstallableArtifactForPlatform('win32', ['latest-mac.yml'], 'x64', 'stable')).toBe(
+      false
+    )
+    expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], 'x64', 'stable')).toBe(true)
     expect(hasInstallableArtifactForPlatform('win32', ['stable.yml'], 'x64', 'stable')).toBe(true)
     expect(hasInstallableArtifactForPlatform('win32', ['stable.yml'], 'x64', 'rc')).toBe(true)
+    expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], 'arm64', 'stable')).toBe(
+      false
+    )
     expect(
       hasInstallableArtifactForPlatform('win32', ['latest-arm64.yml'], 'arm64', 'stable')
-    ).toBe(false)
+    ).toBe(true)
     expect(
       hasInstallableArtifactForPlatform('win32', ['stable-arm64.yml'], 'arm64', 'stable')
     ).toBe(true)

@@ -19,7 +19,7 @@ export function getReleaseDownloadUrl(tag: string): string {
   return `${RELEASES_DOWNLOAD_BASE}/${encodeURIComponent(tag)}`
 }
 
-function getPlatformManifestName(): string {
+export function getPlatformManifestName(): string {
   if (process.platform === 'darwin') {
     return 'latest-mac.yml'
   }

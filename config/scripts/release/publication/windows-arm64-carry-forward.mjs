@@ -208,7 +208,7 @@ export async function verifyDraftWindowsArm64Triple({
 }) {
   const draftRelease = release ?? (await findReleaseByTag(repo, targetTag, token, fetchImpl))
   const assets = extractArm64Assets(draftRelease)
-  if (!assets || !assets.bridgeManifest) {
+  if (!assets) {
     return { valid: false, reason: 'missing required ARM64 assets on draft' }
   }
   // Propagate GitHub transport errors so a transient 5xx cannot misclassify or clobber valid draft assets.
@@ -219,17 +219,20 @@ export async function verifyDraftWindowsArm64Triple({
     'application/octet-stream'
   )
   const manifestBytes = Buffer.from(await manifestRes.arrayBuffer())
-  const bridgeManifestRes = await githubFetch(
-    fetchImpl,
-    `https://api.github.com/repos/${repo}/releases/assets/${assets.bridgeManifest.id}`,
-    token,
-    'application/octet-stream'
-  )
-  const bridgeManifestBytes = Buffer.from(await bridgeManifestRes.arrayBuffer())
-  if (!manifestBytes.equals(bridgeManifestBytes)) {
-    return {
-      valid: false,
-      reason: `${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_ARM64_MANIFEST_ASSET} on draft`
+  const missingBridgeManifest = !assets.bridgeManifest
+  if (assets.bridgeManifest) {
+    const bridgeManifestRes = await githubFetch(
+      fetchImpl,
+      `https://api.github.com/repos/${repo}/releases/assets/${assets.bridgeManifest.id}`,
+      token,
+      'application/octet-stream'
+    )
+    const bridgeManifestBytes = Buffer.from(await bridgeManifestRes.arrayBuffer())
+    if (!manifestBytes.equals(bridgeManifestBytes)) {
+      return {
+        valid: false,
+        reason: `${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_ARM64_MANIFEST_ASSET} on draft`
+      }
     }
   }
   const manifestText = manifestBytes.toString('utf8')
@@ -278,6 +281,8 @@ export async function verifyDraftWindowsArm64Triple({
     valid: true,
     version: manifest.version,
     carriedForward: manifest.carriedForward,
+    missingBridgeManifest,
+    manifestBytes,
     size: manifest.size,
     sha512: manifest.sha512,
     chunkCount: blockmap.chunkCount
@@ -516,16 +521,20 @@ async function main() {
 
   if (command === 'verify-local') {
     const requireFresh = rest.includes('--require-fresh')
-    const [targetTag, dir] = rest.filter((arg) => arg !== '--require-fresh')
+    const allowMissingBridgeManifest = rest.includes('--allow-missing-bridge-manifest')
+    const [targetTag, dir] = rest.filter(
+      (arg) => arg !== '--require-fresh' && arg !== '--allow-missing-bridge-manifest'
+    )
     if (!targetTag || !dir) {
       throw new Error(
-        'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs verify-local <targetTag> <dir> [--require-fresh]'
+        'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs verify-local <targetTag> <dir> [--require-fresh] [--allow-missing-bridge-manifest]'
       )
     }
     const result = await verifyLocalWindowsArm64Triple({
       dir: resolve(dir),
       targetTag,
-      requireFresh
+      requireFresh,
+      requireBridgeManifest: !allowMissingBridgeManifest
     })
     const mode = result.carriedForward ? `carried forward on ${targetTag}` : `matches ${targetTag}`
     console.log(
@@ -535,10 +544,19 @@ async function main() {
   }
 
   if (command === 'verify-draft') {
-    const [targetTag] = rest
+    const positional = []
+    let repairBridgeDir = ''
+    for (let i = 0; i < rest.length; i += 1) {
+      if (rest[i] === '--repair-bridge-manifest-dir') {
+        repairBridgeDir = rest[++i] ?? ''
+        continue
+      }
+      positional.push(rest[i])
+    }
+    const [targetTag] = positional
     if (!targetTag) {
       throw new Error(
-        'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs verify-draft <targetTag>'
+        'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs verify-draft <targetTag> [--repair-bridge-manifest-dir <dir>]'
       )
     }
     const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
@@ -552,6 +570,31 @@ async function main() {
       process.exitCode = 2
       return
     }
+    if (result.missingBridgeManifest) {
+      if (!repairBridgeDir) {
+        console.error(
+          `Existing draft ${targetTag} Windows ARM64 triple is missing ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET}`
+        )
+        process.exitCode = 2
+        return
+      }
+      const absRepairDir = resolve(repairBridgeDir)
+      mkdirSync(absRepairDir, { recursive: true })
+      writeFileSync(join(absRepairDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET), result.manifestBytes)
+      const mode = result.carriedForward
+        ? `carried forward on ${targetTag}`
+        : `matches ${targetTag}`
+      console.log(
+        `Verified existing draft Windows ARM64 triple (version ${result.version}, ${mode}); materialized missing ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} in ${absRepairDir}`
+      )
+      if (process.env.GITHUB_OUTPUT) {
+        appendFileSync(
+          process.env.GITHUB_OUTPUT,
+          `arm64_status=${result.carriedForward ? 'reused-carried' : 'reused-fresh'}\nrepair_bridge_manifest=true\n`
+        )
+      }
+      return
+    }
     const mode = result.carriedForward ? `carried forward on ${targetTag}` : `matches ${targetTag}`
     console.log(
       `Verified existing draft Windows ARM64 triple (version ${result.version}, ${mode}, ${result.size} bytes, ${result.chunkCount} blockmap chunks)`
@@ -559,7 +602,7 @@ async function main() {
     if (process.env.GITHUB_OUTPUT) {
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `arm64_status=${result.carriedForward ? 'reused-carried' : 'reused-fresh'}\n`
+        `arm64_status=${result.carriedForward ? 'reused-carried' : 'reused-fresh'}\nrepair_bridge_manifest=false\n`
       )
     }
     return

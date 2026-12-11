@@ -50,6 +50,8 @@ jobs:
           REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
           ASSETS: ${{ inputs.assets }}
+          # Enforce bridge manifests on automated release-cut mirrors; manual backfills auto-detect pre-bridge tags.
+          REQUIRE_BRIDGE_MANIFESTS: ${{ github.event_name == 'workflow_call' && '1' || '0' }}
           # R2 S3 API keys with Object Read & Write on the orca-downloads bucket.
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

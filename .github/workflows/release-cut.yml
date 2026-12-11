@@ -1854,10 +1854,13 @@ jobs:
             latest.yml
             stable.yml
           )
-          arm64_required=(
+          arm64_core_required=(
             orca-windows-setup-arm64.exe
             orca-windows-setup-arm64.exe.blockmap
             latest-arm64.yml
+          )
+          arm64_required=(
+            "${arm64_core_required[@]}"
             stable-arm64.yml
           )
           releases_json="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
@@ -1932,6 +1935,13 @@ jobs:
             fi
           fi
 
+          missing_arm64_core=()
+          for asset in "${arm64_core_required[@]}"; do
+            if ! grep -Fxq "$asset" <<<"$release_assets"; then
+              missing_arm64_core+=("$asset")
+            fi
+          done
+
           missing_arm64=()
           for asset in "${arm64_required[@]}"; do
             if ! grep -Fxq "$asset" <<<"$release_assets"; then
@@ -1973,11 +1983,12 @@ jobs:
           else
             sign_arm64="false"
             missing_signed=("${missing_x64[@]}")
-            if [ "${#missing_arm64[@]}" -gt 0 ]; then
+            if [ "${#missing_arm64_core[@]}" -gt 0 ]; then
               carry_forward="true"
               verify_draft_arm64="false"
             else
-              # Validate the full existing triple (manifest, blockmap, streamed exe SHA-512) before reusing it.
+              # Validate the full existing triple (manifest, blockmap, streamed exe SHA-512) before reusing it;
+              # if only stable-arm64.yml is absent on a valid fresh/carried triple, repair it without overwriting the exe.
               carry_forward="false"
               verify_draft_arm64="true"
             fi
@@ -2052,7 +2063,10 @@ jobs:
           VERIFY_DRAFT_ARM64: ${{ steps.rerun-gate.outputs.verify_draft_arm64 }}
         run: |
           if ($env:VERIFY_DRAFT_ARM64 -eq 'true') {
-            $verifyArgs = @('config/scripts/release/publication/windows-arm64-carry-forward.mjs', 'verify-draft', $env:TAG)
+            if (Test-Path -LiteralPath 'repaired-arm64-manifest') {
+              Remove-Item -LiteralPath 'repaired-arm64-manifest' -Recurse -Force
+            }
+            $verifyArgs = @('config/scripts/release/publication/windows-arm64-carry-forward.mjs', 'verify-draft', $env:TAG, '--repair-bridge-manifest-dir', 'repaired-arm64-manifest')
             $verifyState = 'error'
             for ($attempt = 1; $attempt -le 3; $attempt++) {
               & node @verifyArgs
@@ -3340,8 +3354,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Publish repaired Windows ARM64 bridge manifest
+        if: steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true'
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 5
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: gh release upload "${{ needs.cut.outputs.tag }}" "repaired-arm64-manifest/stable-arm64.yml" --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Verify release remains draft after artifact upload
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true' || steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
