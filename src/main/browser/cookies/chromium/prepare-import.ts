@@ -51,9 +51,12 @@ export async function prepareChromiumCookieImport(
       string,
       unknown
     >[]
+    const sourceSchemaVersion = readCookieSchemaVersion(sourceDb)
     sourceDb.close()
     sourceDb = null
-    diag(`  source has ${sourceRows.length} cookies`)
+    diag(
+      `  source has ${sourceRows.length} cookies, schema version ${sourceSchemaVersion ?? 'unknown'}`
+    )
     if (sourceRows.length === 0) {
       return { result: browserCookieImportFailure('noCookies', { browser: browser.label }) }
     }
@@ -102,6 +105,7 @@ export async function prepareChromiumCookieImport(
       plannedSourceRows,
       partitionBySourceRow,
       sourceKey,
+      sourceSchemaVersion,
       skipped: 0,
       decryptFailed: 0,
       appBoundFailed: 0,
@@ -114,6 +118,7 @@ export async function prepareChromiumCookieImport(
       memoryFailed: 0,
       domainSet: new Set<string>(),
       decryptedCookies: [],
+      protectedSlots: [],
       sourceDomainValidity: new Map<string, boolean>()
     }
 
@@ -132,5 +137,15 @@ export async function prepareChromiumCookieImport(
         diag(`  Chromium snapshot cleanup failed: ${String(err)}`)
       }
     }
+  }
+}
+
+// Decryption depends on the schema: version 24 added the host-key hash prefix.
+function readCookieSchemaVersion(db: InstanceType<typeof DatabaseSync>): number | null {
+  try {
+    const version = Number(db.prepare("SELECT value FROM meta WHERE key = 'version'").get()?.value)
+    return Number.isInteger(version) && version > 0 ? version : null
+  } catch {
+    return null
   }
 }

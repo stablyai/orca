@@ -609,21 +609,9 @@
         "importedCount_other": "Imported {{countLabel}} cookies",
         "reload": "Reload"
       },
-      "routedPage": {
-        "label": "Browsers on this device",
-        "destination": "Imports into the browser for {{host}}.",
-        "hostAgents": "Agents on {{host}} can use these sign-ins, but can’t read the cookies."
-      },
       "sshPage": {
         "stored": "Stored in the browser for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
-      },
-      "picker": {
-        "menuItem": "Import Cookies…",
-        "search": "Search profiles",
-        "lastUsed": "Last used",
-        "noMatches": "No matches",
-        "googleNote": "Google logins aren’t imported"
       }
     },
     "passwords": {
@@ -1527,12 +1515,9 @@
         "effort": "Effort",
         "agentDefault": "Agent default",
         "effortDefault": "Default",
-        "savedModel": "Model from Settings: {{value0}}",
         "chatsOnly": "Applies to chats only",
         "terminalsOnly": "Applies to terminals only",
-        "extraArgs": "Extra CLI arguments",
-        "launchOptions": "Model and permissions",
-        "savedLaunchOptions": "Saved options: {{value0}}. Older servers use their own permission settings."
+        "launchOptions": "Model and permissions"
       }
     },
     "ssh": {
@@ -2264,6 +2249,10 @@
         "terminalDaemon": "Terminal background process"
       },
       "retry": "Retry",
+      "backgroundService": {
+        "unitsNotFound": "Planned service units could not be found again; not reporting them removed",
+        "directoryChanged": "Service unit directory changed since planning ({{expectedDirectory}} -> {{actualDirectory}}); nothing was removed"
+      },
       "hookTargets": {
         "agents_one": "1 agent",
         "agents_other": "{{count}} agents",
@@ -3512,6 +3501,12 @@
       },
       "remotePairingCopy": {
         "invalidInput": "Enter an Orca access link or bare pairing code.",
+        "extraTextOrQuotes": "Remove surrounding quotes or extra text around the orca://pair?... link.",
+        "whitespaceInCode": "This pairing code contains spaces or line breaks. Copy it as a single unbroken line.",
+        "incompleteCode": "This pairing code looks incomplete or cut off. Copy the full link and try again.",
+        "expiredLink": "This access link has expired. Generate a new link on the other host.",
+        "unsupportedVersion": "This access link uses an unsupported version. Update Orca on both devices and generate a new link.",
+        "incompatiblePayload": "This access link is invalid or incompatible with this version of Orca. Generate a new link on the other host.",
         "mobileOnly": "This link grants mobile-only access. Generate a link for another Orca client.",
         "invalidDestination": "This access link contains an invalid destination.",
         "unsupportedDestination": "This access link contains an unsupported destination.",
@@ -4084,10 +4079,6 @@
         "serverSshUpdateRequired": "Update the server to see ports on its SSH hosts.",
         "hostMismatch": "The server scanned a different host than this workspace runs on."
       },
-      "emulator": {
-        "androidSdkNotFound": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
-        "xcodeSimulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`."
-      },
       "rateLimits": {
         "errors": {
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
@@ -4371,10 +4362,6 @@
         "noHostsMatch": "No hosts match.",
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
-      },
-      "BrowserCookieImportDisclosure": {
-        "title": "Google logins aren't imported",
-        "description": "Sign in to Google directly in Orca."
       },
       "CodexRestartChip": {
         "a4c8e1b2f7": "Codex is still signed in as {{value0}}",
@@ -6121,16 +6108,6 @@
         "dialog": {
           "f26c4baeda": "Close",
           "minimize": "Minimize"
-        },
-        "repo": {
-          "multi": {
-            "combobox": {
-              "4471d4a1c0": "No projects match your search.",
-              "bfd8ce21c6": "All projects",
-              "a58a0cd100": "Search projects...",
-              "65a3dae41d": "No projects"
-            }
-          }
         },
         "sheet": {
           "1189e9fe0a": "Close"
@@ -20277,7 +20254,6 @@
             "a771c2b6c8": "Browser Settings…",
             "ed8f54509d": "Default",
             "e5d31de1a9": "Viewport Size",
-            "56f94f4ffa": "From File…",
             "cf7cdc67ef": "New Profile…",
             "7b838540c7": "Browser menu",
             "a7a86702b3": "Created and switched to {{value0}} profile",
@@ -21641,10 +21617,6 @@
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
         }
-      },
-      "BrowserCookieImportMachineNotice": {
-        "remoteLabel": "Browsers on {{value0}}",
-        "remoteNoteRemoteStorage": "Imports read browsers on {{value0}}. Cookies are stored on that machine, and a permission prompt may appear on its screen."
       },
       "native": {
         "chat": {
@@ -23631,15 +23603,6 @@
         "renameSessionTerminal": "Rename the session in Terminal",
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal"
-      },
-      "modelDescriptions": {
-        "grok_4_7": "xAI's latest frontier model",
-        "grok_4_6": "xAI's previous frontier model",
-        "grok_4_5": "An earlier xAI frontier model",
-        "fable": "Most capable for the hardest, longest-running tasks",
-        "opus": "Best for everyday, complex tasks",
-        "sonnet": "Efficient for routine tasks",
-        "haiku": "Fastest for quick answers"
       },
       "transcript": {
         "imageFallback": "Image"

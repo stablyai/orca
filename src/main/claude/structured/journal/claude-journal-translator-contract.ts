@@ -35,6 +35,8 @@ export type ClaudeJournalTranslatorDeps = {
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
   model?: () => string | undefined
+  /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
+  externalAuth?: () => boolean
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean
@@ -77,6 +79,8 @@ export type ClaudeJournalTranslator = {
   readonly contextActivity: number
   /** The Claude CLI version named by the latest root init, if any. */
   readonly cliVersion: string | null
+  /** True when the session or its root init uses non-first-party/external auth. */
+  usesExternalAuth?: () => boolean
   markContextActivity: () => void
   subscribeContextActivity: (listener: () => void) => () => void
   /** Every final snapshot and turn settlement this acquisition tried was admitted. */

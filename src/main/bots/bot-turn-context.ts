@@ -38,7 +38,7 @@ import {
 import { readBotHomeFiles } from './bot-preamble'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
-import { readdGuard } from './bot-memory-readd-guard'
+import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -63,7 +63,7 @@ export function createBotTurnContext(
   /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates. */
   record: Pick<
     BotMemoryRecord,
-    'started' | 'version' | 'changedBesides' | 'after' | 'noted' | 'history'
+    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   > = createBotMemoryRecord(fs),
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
   /** What the bot's other chats did lately, as this turn's message may hear of it. */
@@ -99,7 +99,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
       record.started(botId, files.memory)
       given.set(
         sessionId,
@@ -114,10 +114,16 @@ export function createBotTurnContext(
             linkedSkills.launchDisabledSkills?.(sessionId)
           ),
           orcaRules,
-          prior: given.get(sessionId)
+          prior: given.get(sessionId),
+          resumed
         })
       )
-      // What memory/ held at launch is what the agent can have read; a turn before this lands takes it.
+      // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
+      // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
+      // takes it.
+      if (given.get(sessionId)?.topics) {
+        return
+      }
       void readTopics(folder).then((topics) => {
         if (given.get(sessionId)?.topics === null) {
           update(sessionId, { topics })
@@ -256,7 +262,10 @@ export function createBotTurnContext(
             }
             // Not known yet: everything in the file is new.
             const before = recorded ?? ''
-            const keepOut = await readdGuard(fs, entry, record, turn)
+            const from = receiptAtStart?.version ?? entry.memoryRecord
+            const guard = await readdGuard(fs, entry, record, turn)
+            const keepOut =
+              recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
             const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
             await writeBotTurnMemoryReceipt(
               {

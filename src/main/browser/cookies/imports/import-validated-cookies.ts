@@ -11,10 +11,12 @@ import { normalizeCookieImportDomain } from '../policy/cookie-domain'
 import { acquireCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import {
   emptyImportWritePhase,
+  isExpiredImportRow,
   planImportWrites,
   writeImportedCookies,
   type ImportWritePhase
 } from '../browser-cookie-import-write'
+import type { ProtectedCookieSlot } from '../browser-cookie-coordinate'
 import { diag } from '../browser-cookie-import-diagnostics'
 import {
   chromiumRejectsCookiePair,
@@ -67,9 +69,22 @@ export async function importValidatedCookies(
   const partitionSkipped = plan.skips.length
   let skipped = totalInput - importableCookies.length + partitionSkipped
   // Rewriting a value would import a different cookie; refuse what Chromium itself refuses.
-  const writable = plan.writes.filter(
-    (cookie) => !chromiumRejectsCookiePair(cookie.name, cookie.value)
-  )
+  const writable: ValidatedCookie[] = []
+  const protectedSlots: ProtectedCookieSlot[] = []
+  for (const cookie of plan.writes) {
+    if (chromiumRejectsCookiePair(cookie.name, cookie.value)) {
+      if (!isExpiredImportRow(cookie)) {
+        protectedSlots.push({
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path,
+          partition: cookie.partition
+        })
+      }
+      continue
+    }
+    writable.push(cookie)
+  }
   const invalidPairRejected = plan.writes.length - writable.length
   skipped += invalidPairRejected
   let phase: ImportWritePhase = emptyImportWritePhase()
@@ -78,8 +93,11 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
-      phase = await writeImportedCookies(cookieClearStore, writable, { log: diag })
-      skipped += phase.writeRejected + phase.expired
+      phase = await writeImportedCookies(cookieClearStore, writable, {
+        log: diag,
+        protectedSlots
+      })
+      skipped += phase.writeRejected + phase.expired + phase.slotCollisions
     } finally {
       try {
         cookieClearStore.dispose()
