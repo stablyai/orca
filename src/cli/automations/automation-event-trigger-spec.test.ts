@@ -24,6 +24,17 @@ describe('--on trigger specs', () => {
     })
   })
 
+  it('reads item rules and formats them back to the same rule', () => {
+    const trigger = parseAutomationEventTrigger('item.needs_you bot="Ops Bot,nora"')
+    expect(trigger).toMatchObject({ source: 'item', event: 'needs_you', bots: ['Ops Bot', 'nora'] })
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
+    expect(
+      formatAutomationEventTrigger({ id: 'x', source: 'item', event: 'needs_you', bots: [] })
+    ).toBe('item.needs_you')
+    expect(() => parseAutomationEventTrigger('item.needs_you to=done')).toThrow('Unknown filter')
+    expect(() => parseAutomationEventTrigger('item.commented')).toThrow('Unknown event')
+  })
+
   it('formats a trigger back to the spec it was read from', () => {
     const trigger = parseAutomationEventTrigger('slack.message subject=T:C:1 contains="a b"')
     expect(formatAutomationEventTrigger(trigger)).toBe('slack.message contains="a b" subject=T:C:1')
