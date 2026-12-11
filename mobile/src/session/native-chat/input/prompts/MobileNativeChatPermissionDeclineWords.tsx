@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { readPromptDeclineWords, savePromptDeclineWords } from './mobile-native-chat-prompt-drafts'
 import { StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native'
 import { ComposerSendButton } from '../../../../components/composer-input/ComposerSendButton'
 import {
@@ -37,7 +38,13 @@ export function useMobileNativeChatPermissionDeclineWords(
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const inputRef = useRef<TextInputInstance>(null)
-  const [words, setWords] = useState('')
+  // The same identity the card is keyed by, so words survive a remount of one approval.
+  const draftKey = JSON.stringify({ ...permission, options: undefined })
+  const [words, setWordsState] = useState(() => readPromptDeclineWords(draftKey))
+  const setWords = (next: string): void => {
+    setWordsState(next)
+    savePromptDeclineWords(draftKey, next)
+  }
   const contentHeight = useTextInputContentHeight(inputRef, words)
   const decline = permission.declineWords
   const declineOption = permission.options.find(

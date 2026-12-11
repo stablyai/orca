@@ -40,6 +40,7 @@ export function MobileNativeChatPromptCard({
   onCollapseAsk,
   onCollapsePrompt,
   collapsedPrompt,
+  autoFocus = true,
   permission,
   onRespondPermission,
   question,
@@ -68,6 +69,8 @@ export function MobileNativeChatPromptCard({
   onCollapseAsk?: () => void
   onCollapsePrompt?: () => void
   collapsedPrompt?: MobileNativeChatCollapsedPrompt | null
+  /** False when the card returns from the drawer, so the keyboard doesn't rise over the chat. */
+  autoFocus?: boolean
   permission?: MobileChatPermission | null
   onRespondPermission?: (send: string, words?: string) => Promise<boolean>
   question?: MobileChatQuestion | null
@@ -77,6 +80,7 @@ export function MobileNativeChatPromptCard({
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const permissionKey = permission ? JSON.stringify({ ...permission, options: undefined }) : ''
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
@@ -103,13 +107,13 @@ export function MobileNativeChatPromptCard({
         }}
         // The agent isn't waiting on an async question, so Not now skips it rather than folding.
         onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
-        autoFocus={!collapsedPrompt}
+        autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
       <MobileNativeChatPermission
         // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
-        key={JSON.stringify({ ...permission, options: undefined })}
+        key={permissionKey}
         permission={permission}
         onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}
@@ -125,7 +129,7 @@ export function MobileNativeChatPromptCard({
         attachTo={questionAttachTo}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
-        autoFocus={!collapsedPrompt}
+        autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : null
