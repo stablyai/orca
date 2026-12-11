@@ -53,11 +53,13 @@ it('lets a raw HTML heading take its slug first without an outline entry', () =>
 })
 
 it('titles read as written, without footnote numbers or rendered math', () => {
-  const markdown = '## Setup[^note]\n\n## Energy $E = mc^2$\n\n## A <em>B</em>\n\n[^note]: Note.\n'
+  const markdown =
+    '## Setup[^note]\n\n## Energy $E = mc^2$\n\n## A <em>B</em>\n\n## Line<br>break\n\n[^note]: Note.\n'
 
   expect(buildMarkdownPreviewTableOfContents(markdown).map(({ title }) => title)).toEqual([
     'Setup',
     'Energy $E = mc^2$',
-    'A B'
+    'A B',
+    'Line break'
   ])
 })
