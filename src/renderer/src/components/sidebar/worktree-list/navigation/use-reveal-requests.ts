@@ -40,7 +40,8 @@ export function useSidebarRevealRequests(args: {
   groupBy: WorktreeGroupBy
   sectionRows: readonly HostSectionRow[]
   visibleWorktrees: readonly Worktree[]
-  visibleFolderWorkspaces: readonly FolderWorkspace[]
+  botListedWorktreeIdentities: ReadonlySet<string>
+  visibleFolderWorkspacesForRows: readonly FolderWorkspace[]
   currentSidebarWorktreeId: string | null
   currentSidebarExecutionHostId: ExecutionHostId | null
   worktreeMap: Map<string, Worktree>
@@ -55,7 +56,8 @@ export function useSidebarRevealRequests(args: {
     groupBy,
     sectionRows,
     visibleWorktrees,
-    visibleFolderWorkspaces,
+    botListedWorktreeIdentities,
+    visibleFolderWorkspacesForRows,
     currentSidebarWorktreeId,
     currentSidebarExecutionHostId,
     worktreeMap,
@@ -106,7 +108,10 @@ export function useSidebarRevealRequests(args: {
     }
     if (hasFilters && !hasRenderedSidebarRowKey(sectionRows, rowKey)) {
       if (isProjectHeaderTarget) {
-        if (approvedProjectReveal.current === pendingRevealSidebarRow) {
+        if (
+          confirmationPending.current ||
+          approvedProjectReveal.current === pendingRevealSidebarRow
+        ) {
           return
         }
         if (
@@ -114,12 +119,10 @@ export function useSidebarRevealRequests(args: {
             repoMap,
             projectGrouping,
             visibleWorktrees,
+            botListedWorktreeIdentities,
             worktrees
           })
         ) {
-          return
-        }
-        if (confirmationPending.current) {
           return
         }
         // Stop the missing-row retries while the user decides whether to widen the filters.
@@ -189,6 +192,7 @@ export function useSidebarRevealRequests(args: {
     repoMap,
     projectGrouping,
     visibleWorktrees,
+    botListedWorktreeIdentities,
     worktrees,
     revealWorkspaceFilters
   ])
@@ -231,7 +235,7 @@ export function useSidebarRevealRequests(args: {
       // Collapsed groups hide rows without excluding their workspaces from the filter results.
       if (
         hasFilters &&
-        !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspaces)
+        !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspacesForRows)
       ) {
         if (confirmationPending.current) {
           return
@@ -264,7 +268,7 @@ export function useSidebarRevealRequests(args: {
           !workspacePassesFilters(
             activeWorktree,
             latest.visibleWorktrees,
-            latest.visibleFolderWorkspaces
+            latest.visibleFolderWorkspacesForRows
           )
         ) {
           revealWorkspaceFilters(activeWorktree)
@@ -285,7 +289,7 @@ export function useSidebarRevealRequests(args: {
       folderWorkspaces,
       revealSidebarRow,
       visibleWorktrees,
-      visibleFolderWorkspaces,
+      visibleFolderWorkspacesForRows,
       revealWorktreeInSidebar,
       worktreeMap,
       worktrees,

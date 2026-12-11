@@ -256,7 +256,7 @@ const WorktreeList = React.memo(function WorktreeList({
     groupBy,
     sectionRows: rowModel.sectionRows,
     visibleWorktrees,
-    visibleFolderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
+    ...visibleScope,
     currentSidebarWorktreeId,
     currentSidebarExecutionHostId: activeWorkspaceExecutionHostId,
     worktreeMap,

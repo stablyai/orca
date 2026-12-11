@@ -259,6 +259,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   return {
     visibleWorktrees,
     visibleScope: {
+      botListedWorktreeIdentities,
       visibleReposForRows,
       visibleProjectGroupsForRows: planned.visibleProjectGroups,
       visibleFolderWorkspacesForRows

@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/components/worktree-jump/worktree-jump-palette-test-fixtures'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getProjectCheckoutKey } from '../../../../../../shared/project/grouping/project-grouping-settings'
+import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import {
-  indexHiddenProjects,
-  NO_HIDDEN_PROJECTS
-} from '../../../../../../shared/project/catalog/hidden-projects'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getFilterHiddenProjectRevealWorkspace } from './filter-hidden-project-reveal'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { readFilterHiddenProjectRevealWorkspace } from './filter-hidden-project-reveal'
 import {
   allWorkspaces,
   alphaWorkspace,
@@ -23,13 +23,12 @@ const initialState = useAppStore.getState()
 
 function resolve(
   rowKey: string,
-  overrides: Partial<Parameters<typeof getFilterHiddenProjectRevealWorkspace>[0]> = {}
+  overrides: Partial<Parameters<typeof readFilterHiddenProjectRevealWorkspace>[1]> = {}
 ): Worktree | null {
-  return getFilterHiddenProjectRevealWorkspace({
-    rowKey,
+  return readFilterHiddenProjectRevealWorkspace(rowKey, {
     repoMap,
     projectGrouping,
-    hiddenProjects: NO_HIDDEN_PROJECTS,
+    botListedWorktreeIdentities: new Set(),
     visibleWorktrees: [alphaWorkspace],
     worktrees: allWorkspaces,
     ...overrides
@@ -72,8 +71,14 @@ describe('getFilterHiddenProjectRevealWorkspace', () => {
 
   it('maps project and repo header keys to a filter-hidden workspace', () => {
     expect(resolve('project:beta')).toBe(betaWorkspace)
-    expect(resolve('repo:repo-beta')).toBe(betaWorkspace)
-    expect(resolve('project:beta::setup:repo-beta')).toBe(betaWorkspace)
+    expect(
+      resolve('repo:repo-beta', { projectGrouping: { ...projectGrouping, projectHostSetups: [] } })
+    ).toBe(betaWorkspace)
+    expect(
+      resolve('project:beta::setup:repo-beta', {
+        projectGrouping: { ...projectGrouping, groupingSettings: { mode: 'separate' } }
+      })
+    ).toBe(betaWorkspace)
   })
 
   it('leaves projects with a visible workspace to the collapsed-ancestor reveal', () => {
@@ -125,6 +130,58 @@ describe('getFilterHiddenProjectRevealWorkspace', () => {
     ).toBe(betaWorkspace)
   })
 
+  it('falls back to the hidden default checkout, not bot-listed or unregistered runtime rows', () => {
+    const runtimeWorkspace = makeWorktree('repo-beta::/tmp/runtime', 'runtime', {
+      repoId: 'repo-beta',
+      hostId: toRuntimeExecutionHostId('unregistered')
+    })
+    const worktrees = [alphaWorkspace, featureBetaWorkspace, runtimeWorkspace, defaultBetaWorkspace]
+    seedAlphaFilteredStore(worktrees)
+
+    expect(
+      resolve('project:beta', {
+        worktrees,
+        botListedWorktreeIdentities: new Set([getWorktreeHostIdentity(featureBetaWorkspace)])
+      })
+    ).toBe(defaultBetaWorkspace)
+  })
+
+  it('resolves a merged header independently of a visible separate checkout of its project', () => {
+    const separateRepo = makeProjectRepo('repo-beta-separate')
+    const separate = makeWorktree('repo-beta-separate::/tmp/extra', 'local', {
+      repoId: separateRepo.id
+    })
+    const setup: ProjectHostSetup = {
+      id: 'separate',
+      projectId: 'beta',
+      hostId: 'local',
+      repoId: separateRepo.id,
+      path: separateRepo.path,
+      displayName: separateRepo.displayName,
+      setupState: 'ready',
+      setupMethod: 'cloned',
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const mergedSetup = { ...setup, id: 'merged', repoId: 'repo-beta', path: '/repos/repo-beta' }
+    const grouping = {
+      ...projectGrouping,
+      projectHostSetups: [setup, mergedSetup],
+      groupingSettings: {
+        mode: 'repository' as const,
+        overrides: { [getProjectCheckoutKey(setup)]: 'separate' as const }
+      }
+    }
+    expect(
+      resolve('project:beta', {
+        repoMap: new Map([...repoMap, [separateRepo.id, separateRepo]]),
+        projectGrouping: grouping,
+        worktrees: [separate, defaultBetaWorkspace],
+        visibleWorktrees: [separate]
+      })
+    ).toBe(defaultBetaWorkspace)
+  })
+
   it('skips workspaces whose own host copy of the project is hidden', () => {
     const remoteHostId = toRuntimeExecutionHostId('box')
     const repos = [
@@ -137,9 +194,10 @@ describe('getFilterHiddenProjectRevealWorkspace', () => {
       hostId: remoteHostId
     })
 
+    useAppStore.setState({ repos })
     expect(
       resolve('project:beta', {
-        hiddenProjects: indexHiddenProjects(repos, 'local'),
+        repoMap: getIndexedRepoMap(repos),
         worktrees: [alphaWorkspace, localBeta, remoteBeta]
       })
     ).toBe(remoteBeta)

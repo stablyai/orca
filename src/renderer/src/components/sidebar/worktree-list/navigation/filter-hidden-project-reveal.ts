@@ -1,73 +1,66 @@
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
-  indexHiddenProjects,
-  type HiddenProjects
-} from '../../../../../../shared/project/catalog/hidden-projects'
-import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+  buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
+  type ProjectGroupingModel
+} from '../../../../../../shared/sidebar-list/sections/project-grouping-index'
+import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { useAppStore } from '@/store'
-import { computeScopeWidenedVisibleWorktrees } from '../listing/worktree-filter-visibility'
-import { getRepoIdsFromHeaderRowKey } from './reveal-ancestors'
+import {
+  computeVisibleWorktrees,
+  getStructurallyListedProjectWorktrees
+} from '../listing/compute-visible-worktrees'
+import { buildVisibleWorktreeOptionsFromState } from '../listing/visible-worktree-options-from-state'
 
-/** The workspace whose filters must widen for a filter-hidden project header to render, picked to
- *  change the fewest filters: one only the project or host filters hide, else the project's first
- *  eligible workspace. Null when a project workspace already passes the filters (only collapsed
- *  ancestors hide it) or when no workspace qualifies. */
-export function getFilterHiddenProjectRevealWorkspace(args: {
-  rowKey: string
-  repoMap: Map<string, Repo>
-  projectGrouping: ProjectGroupingModel
-  hiddenProjects: HiddenProjects
-  visibleWorktrees: readonly Worktree[]
-  worktrees: readonly Worktree[]
-}): Worktree | null {
-  const repoIds = getRepoIdsFromHeaderRowKey(args.rowKey, args.repoMap, args.projectGrouping)
-  if (
-    repoIds.length === 0 ||
-    args.visibleWorktrees.some((worktree) => repoIds.includes(worktree.repoId))
-  ) {
-    return null
-  }
-  const eligible = args.worktrees.filter(
-    (candidate) =>
-      !candidate.isArchived &&
-      repoIds.includes(candidate.repoId) &&
-      !args.hiddenProjects.isRowHidden({ repoId: candidate.repoId, hostId: candidate.hostId })
-  )
-  if (eligible.length === 0) {
-    return null
-  }
-  const scopeWidenedIdentities = new Set(
-    computeScopeWidenedVisibleWorktrees().map(getWorktreeHostIdentity)
-  )
-  return (
-    eligible.find((candidate) => scopeWidenedIdentities.has(getWorktreeHostIdentity(candidate))) ??
-    eligible[0]
-  )
-}
-
-/** Resolves the reveal workspace against the live store's hidden projects and filters. */
+/** Prefer a workspace hidden only by project or host filters; fall back to a listable row. */
 export function readFilterHiddenProjectRevealWorkspace(
   rowKey: string,
   sidebar: {
     repoMap: Map<string, Repo>
     projectGrouping: ProjectGroupingModel
     visibleWorktrees: readonly Worktree[]
+    botListedWorktreeIdentities: ReadonlySet<string>
     worktrees: readonly Worktree[]
   }
 ): Worktree | null {
+  const { repoMap, projectGrouping, visibleWorktrees, worktrees, botListedWorktreeIdentities } =
+    sidebar
+  const projectIndex = buildProjectGroupingIndex(projectGrouping)
+  const matchesHeader = (worktree: Worktree) =>
+    getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex).key === rowKey
+  if (visibleWorktrees.some(matchesHeader)) {
+    return null
+  }
   const state = useAppStore.getState()
-  return getFilterHiddenProjectRevealWorkspace({
-    rowKey,
-    repoMap: sidebar.repoMap,
-    projectGrouping: sidebar.projectGrouping,
-    hiddenProjects: indexHiddenProjects(
-      state.repos,
-      getSettingsFocusedExecutionHostId(state.settings)
-    ),
-    visibleWorktrees: sidebar.visibleWorktrees,
-    worktrees: sidebar.worktrees
-  })
+  const opts = buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap)
+  const eligible = getStructurallyListedProjectWorktrees(worktrees, {
+    repoMap,
+    botListedWorktreeIdentities
+  }).filter(
+    (candidate) =>
+      !candidate.isArchived &&
+      matchesHeader(candidate) &&
+      !opts.hiddenProjects.isRowHidden({ repoId: candidate.repoId, hostId: candidate.hostId })
+  )
+  if (eligible.length === 0) {
+    return null
+  }
+  const scopeWidenedIdentities = new Set(
+    computeVisibleWorktrees(selectWorktreesByRepo(state), [], {
+      ...opts,
+      filterRepoIds: [],
+      workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
+      visibleWorkspaceHostIds: null,
+      injectLineageAncestors: false,
+      botListedWorktreeIdentities
+    }).map(getWorktreeHostIdentity)
+  )
+  return (
+    eligible.find((candidate) => scopeWidenedIdentities.has(getWorktreeHostIdentity(candidate))) ??
+    eligible[0]
+  )
 }
