@@ -1,6 +1,6 @@
 // Antigravity lifecycle predicates shared by normalization, prefetch and result discovery.
 import { readFirstString } from '../../interactive-tool'
-import type { AntigravityChildWork } from '../../listener-event'
+import type { AntigravityChildWork, ToolSnapshot } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import type { AntigravityTranscriptOrigin } from './antigravity-transcript-prefetch-scope'
 
@@ -120,20 +120,26 @@ export function isAntigravityFeedbackTool(toolName: string | undefined): boolean
 }
 
 /** Prefer an open ask_question over ask_permission so bypass-mode permission auto-approval cannot hide a question. */
-export function activeAntigravityFeedbackToolName(
+export function activeAntigravityFeedbackTool(
   open: AntigravityChildWork['openFeedbackTools']
-): string | undefined {
+): ToolSnapshot | undefined {
   if (!open || open.size === 0) {
     return undefined
   }
-  let fallback: string | undefined
+  let chosen: { toolName: string; toolInput?: string } | undefined
   for (const entry of open.values()) {
-    if (entry.toolName === 'ask_question') {
-      return 'ask_question'
+    if (entry.toolName === 'ask_question' || chosen?.toolName !== 'ask_question') {
+      chosen = entry
     }
-    fallback = entry.toolName
   }
-  return fallback
+  return (
+    chosen && {
+      toolName: chosen.toolName,
+      toolInput: chosen.toolInput,
+      hasToolUpdate: true,
+      hasToolInputField: true
+    }
+  )
 }
 
 function readAntigravityStepIdx(hookPayload: Record<string, unknown>): number | undefined {
@@ -167,6 +173,7 @@ export function trackAntigravityFeedbackTool(
   conversationId: string | undefined,
   toolName: string | undefined,
   toolCallId: string | undefined,
+  toolInput: string | undefined,
   hookPayload: Record<string, unknown>
 ): void {
   if (eventName === 'PreInvocation' || eventName === 'Stop') {
@@ -201,7 +208,11 @@ export function trackAntigravityFeedbackTool(
     }
     const open = (work.openFeedbackTools ??= new Map())
     open.delete(key)
-    open.set(key, { toolName, ...(stepIdx !== undefined ? { stepIdx } : {}) })
+    open.set(key, {
+      toolName,
+      ...(stepIdx !== undefined ? { stepIdx } : {}),
+      ...(toolInput !== undefined ? { toolInput } : {})
+    })
     while (open.size > MAX_OPEN_FEEDBACK_TOOLS) {
       const oldest = open.keys().next().value
       if (oldest === undefined) {

@@ -668,29 +668,29 @@ it('keeps ask_question/ask_permission waiting across unrelated background tool P
     })
   ).toMatchObject({ state: 'working' })
 
-  // Overlapping ask_question + ask_permission on the same stepIdx (even without callId) keeps ask_question active.
+  // Overlapping ask_question + ask_permission on the same stepIdx (even without callId) keeps each call's preview paired with its toolName.
   expect(
     send('PreToolUse', {
       stepIdx: 4,
       toolCall: { name: 'ask_question', args: { question: 'Pick?' } }
     })
-  ).toMatchObject({ state: 'waiting', toolName: 'ask_question' })
+  ).toMatchObject({ state: 'waiting', toolName: 'ask_question', toolInput: 'Pick?' })
   expect(
     send('PreToolUse', {
       stepIdx: 4,
       toolCall: { name: 'ask_permission', args: { Action: 'Run' } }
     })
-  ).toMatchObject({ state: 'waiting', toolName: 'ask_question' })
-  expect(
-    send('PostToolUse', {
-      stepIdx: 4,
-      toolCall: { name: 'ask_permission', args: { Action: 'Run' } }
-    })
-  ).toMatchObject({ state: 'waiting', toolName: 'ask_question' })
+  ).toMatchObject({ state: 'waiting', toolName: 'ask_question', toolInput: 'Pick?' })
   expect(
     send('PostToolUse', {
       stepIdx: 4,
       toolCall: { name: 'ask_question', args: { question: 'Pick?' } }
+    })
+  ).toMatchObject({ state: 'waiting', toolName: 'ask_permission', toolInput: 'Run' })
+  expect(
+    send('PostToolUse', {
+      stepIdx: 4,
+      toolCall: { name: 'ask_permission', args: { Action: 'Run' } }
     })
   ).toMatchObject({ state: 'working' })
 

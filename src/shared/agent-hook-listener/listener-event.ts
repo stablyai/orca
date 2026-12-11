@@ -121,5 +121,5 @@ export type AntigravityChildWork = {
   /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
   swarmWaitParkedChildren?: Set<string>
   /** Open feedback tool calls (`ask_question` / `ask_permission`) awaiting their own PostToolUse. */
-  openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number }>
+  openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number; toolInput?: string }>
 }
