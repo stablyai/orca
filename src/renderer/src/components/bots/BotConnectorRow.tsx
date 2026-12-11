@@ -82,11 +82,7 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
           <p className="truncate text-xs text-muted-foreground">{props.description}</p>
         </div>
         {props.notice}
-        <RowFixOrStatus
-          props={props}
-          onOpen={() => setOpen(true)}
-          fallbackFocusRef={rowButton}
-        />
+        <RowFixOrStatus props={props} onOpen={() => setOpen(true)} fallbackFocusRef={rowButton} />
         {props.trailing}
         {actions ? (
           <BotConnectorMenu

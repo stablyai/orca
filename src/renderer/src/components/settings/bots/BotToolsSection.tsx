@@ -51,8 +51,7 @@ function OwnToolRow(props: {
   }
   const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
-  const other =
-    !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const checkAgainFocused = useRef(false)
