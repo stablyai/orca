@@ -26,6 +26,12 @@ afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup())
 })
 
+type ConnectedHelperServer = {
+  started: StartedMacOSProviderSocket
+  methods: string[]
+  dropPeer: () => void
+}
+
 async function connectToHelperServer(providerVersion: string): Promise<ConnectedHelperServer> {
   const socketDirectory = mkdtempSync(join(tmpdir(), 'orca-computer-use-test-'))
   const socketPath = join(socketDirectory, 'provider.sock')
@@ -127,7 +133,7 @@ describe.skipIf(process.platform === 'win32')('MacOSNativeProviderClient', () =>
     },
     {
       disconnect: 'transport error',
-      drop: async (helper: ConnectedHelperServer): Promise<void> => {
+      drop: (helper: ConnectedHelperServer): void => {
         helper.started.socket.emit('error', new Error('connection reset by peer'))
       }
     }
