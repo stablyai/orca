@@ -127,22 +127,35 @@ function lease(messageId: string) {
   )
 }
 
-/** A current attempt of a card, sent at `submitted` and accepted at `accepted` if given. */
-function attempt(messageId: string, submitted: number, personal: boolean, accepted?: number) {
+/** Whose a send is, as its admission recorded it: the person's own card, mail a person edited (no
+ *  sender, the editor's stamp), mail as sent, or a host send such as a continuation. */
+type Sent = 'person' | 'edited' | 'mail' | 'host'
+
+/** A current attempt, sent at `submitted` and accepted at `settled` if a number, else refused. */
+function attempt(messageId: string, submitted: number, sent: Sent, settled?: number | 'rejected') {
+  const body = {
+    kind: 'message',
+    role: 'user',
+    blocks: [],
+    ...(sent === 'mail' ? { from: MAIL } : {}),
+    ...(sent === 'edited' || sent === 'person' ? { typedBy: { by: 'host' } } : {})
+  }
   db.prepare(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,
     attempt_index,current,item_id,ordinal,submitted_at,fingerprint,dispatch_state,payload_json,
-    submitted_sequence,accepted_sequence,admitted_personal)
-    VALUES(?,?,?,?,0,1,?,?,0,'',?,'{}',?,?,?)`).run(
+    submitted_sequence,accepted_sequence,admitted_personal,admission_body_json,admission_family_id)
+    VALUES(?,?,?,?,0,1,?,?,0,'',?,'{}',?,?,?,?,?)`).run(
     target.sessionId,
     target.epoch,
     messageId,
     submitted,
     `item-${messageId}`,
     submitted,
-    accepted === undefined ? 'pending' : 'accepted',
+    settled === undefined ? 'pending' : settled === 'rejected' ? 'rejected' : 'accepted',
     submitted,
-    accepted ?? null,
-    personal ? 1 : 0
+    typeof settled === 'number' ? settled : null,
+    sent === 'person' ? 1 : 0,
+    JSON.stringify(body),
+    sent === 'host' ? null : messageId
   )
 }
 
@@ -282,7 +295,7 @@ describe('a clear of the context', () => {
 
   it('that held nothing does not keep a restart’s hold', () => {
     clear(11, [])
-    attempt('after-clear', 12, true, 12)
+    attempt('after-clear', 12, 'person', 12)
     advance(12)
     card('a', 1, 13)
     advance(13)
@@ -309,11 +322,11 @@ describe('the loop bound', () => {
     reopen('restart')
     expect(release({ automatic: true })).toEqual({ released: true })
     const released = head().released
-    attempt('sent', released + 1, true)
+    attempt('sent', released + 1, 'person')
     card('b', 2, 5)
     reopen('restart')
     // Another agent's turn between launches does not count as the person's.
-    attempt('mail-turn', released + 3, false, released + 4)
+    attempt('mail-turn', released + 3, 'mail', released + 4)
 
     expect(release({ automatic: true })).toEqual({ released: false, refusal: 'loop' })
     expect(release()).toEqual({ released: true })
@@ -323,8 +336,8 @@ describe('the loop bound', () => {
     card('a', 1, 5)
     reopen('restart')
     expect(release({ automatic: true })).toEqual({ released: true })
-    // Edited mail is admitted as not the person's, so only its missing acceptance shows the loop.
-    attempt('edited-mail', head().released + 1, false)
+    // Edited mail is admitted as not the person's; its lost sender and the editor's stamp show it.
+    attempt('edited-mail', head().released + 1, 'edited')
     card('b', 2, 5)
     reopen('restart')
 
@@ -336,7 +349,46 @@ describe('the loop bound', () => {
     reopen('restart')
     expect(release({ automatic: true })).toEqual({ released: true })
     const released = head().released
-    attempt('mail-turn', released + 1, false, released + 2)
+    attempt('mail-turn', released + 1, 'mail', released + 2)
+    card('b', 2, 5)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: true })
+  })
+
+  it('releases a worker chat again after mail or a continuation sent since was not accepted', () => {
+    card('a', 1, 5)
+    reopen('restart')
+    expect(release({ automatic: true })).toEqual({ released: true })
+    const released = head().released
+    attempt('mail', released + 1, 'mail', 'rejected')
+    attempt('continue', released + 2, 'host')
+    card('b', 2, 5)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: true })
+  })
+
+  it('counts a refused send of the person’s, and none is reset by mail that was accepted', () => {
+    card('a', 1, 5)
+    reopen('restart')
+    expect(release({ automatic: true })).toEqual({ released: true })
+    const released = head().released
+    attempt('sent', released + 1, 'person', 'rejected')
+    attempt('mail-turn', released + 2, 'mail', released + 3)
+    card('b', 2, 5)
+    reopen('restart')
+
+    expect(release({ automatic: true })).toEqual({ released: false, refusal: 'loop' })
+  })
+
+  it('is reset by edited mail that was accepted since the release', () => {
+    card('a', 1, 5)
+    reopen('restart')
+    expect(release({ automatic: true })).toEqual({ released: true })
+    const released = head().released
+    attempt('edited-mail', released + 1, 'edited', released + 2)
+    attempt('sent', released + 3, 'person')
     card('b', 2, 5)
     reopen('restart')
 
