@@ -65,6 +65,8 @@ export function useMobileNativeChatAgentPresence(args: {
     let appliedRead = 0
     const read = async (): Promise<void> => {
       const sequence = ++issuedReads
+      // The exit names the session this read covered, not one the chat switched to meanwhile.
+      const sessionId = sessionIdRef.current
       let running: boolean
       let chatAgent: MobileChatAgentWatchdog | null
       try {
@@ -101,7 +103,7 @@ export function useMobileNativeChatAgentPresence(args: {
           agentGone,
           agentRunning: running && !hostSawExit,
           ...(chatAgent?.exit ? { exitCode: chatAgent.exit.exitCode } : {}),
-          sessionId: sessionIdRef.current,
+          sessionId,
           now: Date.now()
         })
       )

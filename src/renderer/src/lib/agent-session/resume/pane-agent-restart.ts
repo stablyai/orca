@@ -167,18 +167,20 @@ function resolveRestartSource(
     request.sessionId,
     named
   )
-  // The recipe goes with the session it launched; a named fallback borrows no other session's.
-  const launchConfig =
-    candidates.find((candidate) => candidate?.session && candidate.session === providerSession)
-      ?.launchConfig ??
-    // A fresh start names no session: the agent's own sessionless status row still holds its recipe.
-    (request.mode === 'fresh' && !providerSession
-      ? candidates[0] && !candidates[0].session
+  // A fresh start runs the pane's latest sessionless launch again, not a retained session's recipe.
+  const sessionlessLaunchConfig =
+    request.mode !== 'fresh'
+      ? undefined
+      : candidates[0] && !candidates[0].session
         ? candidates[0].launchConfig
         : remembered?.agent === agent
           ? remembered.sessionlessLaunchConfig
           : undefined
-      : undefined) ??
+  // The recipe goes with the session it launched; a named fallback borrows no other session's.
+  const launchConfig =
+    sessionlessLaunchConfig ??
+    candidates.find((candidate) => candidate?.session && candidate.session === providerSession)
+      ?.launchConfig ??
     // After an Orca restart the pane knows no recipe; the host's saved one launched this same session.
     (providerSession && providerSession.id === request.sessionId ? request.launchConfig : undefined)
   return { agent, providerSession, ...(launchConfig ? { launchConfig } : {}) }

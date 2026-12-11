@@ -41,7 +41,12 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     share: 'not-shared',
     params: TerminalRestartAgent,
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      // A pane its window keeps after the shell's verified exit still restarts there.
+      const paneKey =
+        runtime.getLiveTerminalPaneKey(params.terminal) ??
+        (runtime.getTerminalLivenessVerdict(params.terminal)?.status === 'exited'
+          ? runtime.getTerminalPaneKey(params.terminal)
+          : null)
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
       runtime.cancelChatAgentAutoRestart(params.terminal)
       if (!paneKey) {

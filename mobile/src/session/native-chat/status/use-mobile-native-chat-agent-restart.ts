@@ -98,6 +98,12 @@ export function useMobileNativeChatAgentRestart(args: {
           setPhase(next)
         }
       }
+      // Why: a late refusal must not undo a recovery presence already saw.
+      const reportReply = (next: MobileNativeChatAgentRestartPhase): void => {
+        if (operationRef.current === operation) {
+          setPhase((current) => (current.kind === 'restarting' ? next : current))
+        }
+      }
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
@@ -105,7 +111,7 @@ export function useMobileNativeChatAgentRestart(args: {
         kind: 'failed',
         mode,
         reason,
-        ...(retried ? { sessionId: retried } : {})
+        ...(mode === 'resume' && target ? { sessionId: target } : {})
       })
       if (!client || !terminal || !agent) {
         report(failed('pane_unavailable'))
@@ -129,10 +135,10 @@ export function useMobileNativeChatAgentRestart(args: {
             ? verdict.value
             : { ok: false as const, reason: 'failed' as const }
           if (!result.ok) {
-            report(failed(result.reason))
+            reportReply(failed(result.reason))
           }
         })
-        .catch(() => report(failed('failed')))
+        .catch(() => reportReply(failed('failed')))
     },
     [client, terminal, agent, sessionId, phase]
   )
