@@ -26,9 +26,20 @@ export class JournalStartupInstallCache {
     return cached ?? null
   }
 
-  invalidateWrites(): void {
+  onEffects(effects: readonly { kind: string }[]): void {
+    if (effects.some((effect) => effect.kind === 'pr-watch')) {
+      this.prWatchEmpty = false
+    }
+  }
+
+  onSerialize(sessionId: string): void {
+    if (sessionId === 'journal.connector-replies') {
+      this.connectorRepliesEmpty = false
+    }
+  }
+
+  invalidatePrWatch(): void {
     this.prWatchEmpty = false
-    this.connectorRepliesEmpty = false
   }
 }
 

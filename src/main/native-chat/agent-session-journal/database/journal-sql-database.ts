@@ -282,12 +282,13 @@ export class JournalSqlDatabase {
   }
 
   write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+    this.startupCache.invalidatePrWatch()
     return this.serialize(command.target.sessionId, () => this.writer.write(command))
   }
 
   effects(effects: readonly JournalWriterEffect[]): Promise<JournalWriterEffectResult[]> {
     this.assertOpen()
-    this.startupCache.invalidateWrites()
+    this.startupCache.onEffects(effects)
     const release = this.activity.hold()
     return this.writer.effects(effects).finally(release)
   }
@@ -298,7 +299,7 @@ export class JournalSqlDatabase {
     run: (writer: Pick<JournalSqlOwner, 'write' | 'effects' | 'maintain'>) => T | Promise<T>
   ): Promise<T> {
     this.assertOpen()
-    this.startupCache.invalidateWrites()
+    this.startupCache.onSerialize(sessionId)
     const release = this.activity.hold()
     const result = (this.sessions.get(sessionId) ?? Promise.resolve()).then(() => run(this.writer))
     const settled = result
