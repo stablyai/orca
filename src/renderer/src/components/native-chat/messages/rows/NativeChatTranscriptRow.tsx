@@ -1,4 +1,5 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
+import type { BotRef } from '@/lib/bot-hosts'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
@@ -32,6 +33,7 @@ import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYo
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
+  groupTurnMember?: BotRef
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
   hostAgentName?: string
@@ -215,6 +217,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         <NativeChatBotNeedsYouCards
           items={needsYou}
           ownerBotId={message.botItemNote?.owner?.botId}
+          turnMember={message.botItemNote?.by === 'bot' ? context.groupTurnMember : undefined}
         />
       ) : itemNotes ? (
         <div className="flex flex-col gap-1.5">

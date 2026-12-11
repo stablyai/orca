@@ -1,15 +1,25 @@
 // @vitest-environment happy-dom
 import { createRef } from 'react'
-import { cleanup, render } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { BotGroupTurn as Turn } from '../../../../shared/bots/bot-group'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { useAppStore } from '@/store'
+import type { BotGroup, BotGroupTurn as Turn } from '../../../../shared/bots/bot-group'
+import { botItemsChangeScope } from '../../../../shared/bots/bot-change-scope'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../shared/bots/bot-items'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupTranscriptRows } from './bot-group-transcript-rows'
+import { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 
 afterEach(cleanup)
 
@@ -88,7 +98,7 @@ it("draws a member's quiet result as its bot chat does, never its marker", () =>
   )
 })
 
-it('hides item comments and status moves in a group room while keeping Needs you asks', () => {
+it('resolves a member-authored ask through failure and reassignment on its original host', async () => {
   const item = { uid: 'item-1', number: 1, title: 'Release gate' }
   const turn: Turn = {
     operationId: 'item-op',
@@ -134,12 +144,83 @@ it('hides item comments and status moves in a group room while keeping Needs you
       })
     ]
   }
-  const { container } = render(
-    <TooltipProvider>
+  const member = makeTestBot({ id: turn.botId, folderWorkspaceId: 'member' })
+  const newOwner = makeTestBot({ id: 'bot-2', folderWorkspaceId: 'backup' })
+  const group: BotGroup = {
+    id: 'room-app',
+    name: 'Release crew',
+    hostId: 'local',
+    revision: 1,
+    createdAt: 1,
+    folder: 'room',
+    folderWorkspaceId: 'room-home',
+    replyMode: { kind: 'mentions' },
+    members: [
+      { botId: member.id, sessionId: turn.sessionId },
+      { botId: newOwner.id, sessionId: 'backup-chat' }
+    ]
+  }
+  const ask: BotItemEvent = {
+    id: 'e2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: member.id, chatId: turn.sessionId },
+    data: { ask: { questions: [{ prompt: 'Proceed with rollout?', options: [] }] } },
+    at: 2
+  }
+  let shown = makeTestBotItem(1, {
+    ...item,
+    owner: { botId: member.id, name: member.name },
+    status: 'needs_you',
+    waitingAsk: 'e2'
+  })
+  let events = [ask]
+  let offline = false
+  const before = useAppStore.getState().folderWorkspaces
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+  publishBots([member, newOwner])
+  publishBotGroups([group])
+  useAppStore.setState({
+    folderWorkspaces: [group.folderWorkspaceId, member.folderWorkspaceId].map((id) =>
+      makeFolderWorkspace({ id, folderPath: `/fixture/${id}` })
+    )
+  })
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtime: {
+      ...window.api?.runtime,
+      subscribe: async () => ({ unsubscribe: () => {} }),
+      call: async ({
+        method,
+        params
+      }: {
+        method: string
+        params?: { item?: string; botId?: string }
+      }) => {
+        if (method === 'bots.list') {
+          return { ok: true, result: { bots: [member, newOwner] } }
+        }
+        if (method === 'bots.groups.list') {
+          return { ok: true, result: { groups: [group] } }
+        }
+        if (
+          method === 'bots.items.owner.show' &&
+          !offline &&
+          params?.item === item.uid &&
+          (!params.botId || params.botId === shown.owner.botId)
+        ) {
+          return { ok: true, result: { item: shown, events } }
+        }
+        return { ok: false, error: { code: 'not_found', message: 'Fixture item unavailable' } }
+      }
+    }
+  })
+  function MemberTranscript() {
+    const files = useBotGroupFileContexts([member], group, 'room-tab')
+    return (
       <BotGroupTurn
         hostId="local"
         turn={turn}
-        files={null}
+        files={files.get(member.id) ?? null}
         roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
         roomRows={new BotGroupTranscriptRows()}
         tabId="room-tab"
@@ -148,10 +229,53 @@ it('hides item comments and status moves in a group room while keeping Needs you
         onReply={() => {}}
         scrollMessageToTop={() => {}}
       />
-    </TooltipProvider>
-  )
-  expect(container.textContent).not.toContain('Secret teammate reply')
-  expect(container.textContent).not.toContain('You moved')
-  expect(container.textContent).toContain('Needs you')
-  expect(container.textContent).toContain('Proceed with rollout?')
+    )
+  }
+  try {
+    const { container } = render(
+      <TooltipProvider>
+        <MemberTranscript />
+      </TooltipProvider>
+    )
+    await screen.findByText('Needs you')
+    expect(container.textContent).not.toContain('Secret teammate reply')
+    expect(container.textContent).not.toContain('You moved')
+    const notify = () =>
+      emitBotsChangedWindowEvent(
+        'local',
+        botItemsChangeScope([
+          { uid: item.uid, ownerBotId: member.id },
+          { uid: item.uid, ownerBotId: newOwner.id }
+        ]) ?? undefined
+      )
+    offline = true
+    await act(async () => notify())
+    expect(screen.queryByText('Needs you')).toBeNull()
+    expect(screen.getByText('Proceed with rollout?')).toBeTruthy()
+    offline = false
+    shown = {
+      ...shown,
+      owner: { botId: newOwner.id, name: newOwner.name },
+      status: 'working',
+      waitingAsk: undefined
+    }
+    events = [
+      ask,
+      {
+        id: 'e3',
+        kind: 'commented',
+        actor: { kind: 'owner' },
+        data: { answers: 'e2', text: 'Proceed with rollout? → Yes' },
+        at: 3
+      }
+    ]
+    await act(async () => notify())
+    await screen.findByText('Answered')
+  } finally {
+    cleanup()
+    vi.unstubAllGlobals()
+    publishBotGroups([])
+    publishBots([])
+    useAppStore.setState({ folderWorkspaces: before })
+  }
 })

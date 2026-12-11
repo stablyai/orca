@@ -257,6 +257,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [openFileLink, roomLinks.onLinkClick]
   )
   const context: NativeChatTranscriptRowContext = {
+    groupTurnMember: !subagentOpen && !turn.revoked ? bot : undefined,
     runtimeContext: files?.runtimeContext,
     expandSignal: false,
     revealedDiff: null,

@@ -3,7 +3,7 @@
 // A group's open item reopened as the panel remounts, through the real member readers, merge and walk
 // memory. Only each member's item read is faked: a kept list is the read cache's hit, a missing one its
 // eviction, and the host listing says which computers are online.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -14,6 +14,7 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
+import { openBotItem } from './items/bot-item-open'
 
 type Read = {
   read: BotItemsListRead | null
@@ -195,6 +196,18 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
+
+it('opens an exact reassigned UID under its loaded owner while the historical owner is still a member', async () => {
+  const successor: TestBot = { ...local, id: 'b', name: 'Docs bot' }
+  const group = makeGroup()
+  group.members.push({ botId: 'b', sessionId: 'room-b' })
+  store.bots = [local, successor, paired]
+  read(local, landed([]))
+  read(successor, landed([{ ...localItem, owner: { botId: 'b', name: 'Docs bot' } }]))
+  mount(group)
+  await act(async () => openBotItem(group, localItem.uid, { ownerBotId: 'a' }))
+  expect(pane()?.dataset.bot).toBe('b')
+})
 
 it('reopens a paired member’s item from its kept list while its computer is offline', () => {
   const group = makeGroup()

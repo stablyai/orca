@@ -16,6 +16,7 @@ import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { findBotGroupMemberRef } from './bot-group-members-dialog-roster'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
+import { openBotItemNumber } from './items/bot-item-open'
 
 const group: BotGroup = {
   id: 'group',
@@ -42,9 +43,9 @@ let members = [first, second]
 let outside = 0
 let capturedFilter: BotItemFilter | undefined
 let capturedMembers: readonly { id: string; hostId: string }[] = []
-let paneBot: { id: string } | null = null
+let paneBot: { id: string; hostId: string } | null = null
 // A function read keeps TS from narrowing paneBot after the test resets it.
-const currentPaneBot = (): { id: string } | null => paneBot
+const currentPaneBot = (): { id: string; hostId: string } | null => paneBot
 
 let callBotRpcImpl: (
   host: { hostId: string },
@@ -70,7 +71,7 @@ vi.mock('@/lib/bot-catalog', async (importOriginal) => {
 })
 vi.mock('./BotGroupPanelHeader', () => ({ BotGroupPanelHeader: () => null }))
 vi.mock('./items/BotItemPane', () => ({
-  BotItemPane: ({ bot }: { bot: { id: string } }) => {
+  BotItemPane: ({ bot }: { bot: { id: string; hostId: string } }) => {
     paneBot = bot
     return null
   }
@@ -218,12 +219,25 @@ it("opens a group chat's item chip on the owning member's item", () => {
   expect(currentPaneBot()?.id).toBe('p')
 })
 
-it('opens an older closed item outside loaded pages using the note owner without dropping back to the list', () => {
+it('queries the note owner’s host for an older item outside the loaded pages', async () => {
   pairedHost('live')
   members = [paired, first, second]
   const room = { ...group, id: 'room-closed-chip', remoteMembers: [remote] }
   publishBotGroups([room])
   useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
+  callBotRpcImpl = async (host, _method, params) =>
+    host.hostId === 'local' &&
+    params &&
+    typeof params === 'object' &&
+    'item' in params &&
+    params.item === 'older-closed-uid'
+      ? {
+          item: makeTestBotItem(99, {
+            uid: 'older-closed-uid',
+            owner: { botId: 'b', name: 'Docs bot' }
+          })
+        }
+      : null
   paneBot = null
   render(
     <>
@@ -249,7 +263,32 @@ it('opens an older closed item outside loaded pages using the note owner without
   )
   expect(currentPaneBot()).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /Older closed item/ }))
-  expect(currentPaneBot()?.id).toBe('b')
+  await waitFor(() => expect(currentPaneBot()?.id).toBe('b'))
+})
+
+it('keeps the item-number lookup’s host when two members share the returned bot ID', async () => {
+  pairedHost('live')
+  members = [paired, { ...first, id: 'p' }, second]
+  const room = {
+    ...group,
+    id: 'room-number',
+    members: [{ botId: 'p', sessionId: 'local-p' }],
+    remoteMembers: [remote]
+  }
+  paneBot = null
+  callBotRpcImpl = async (host) =>
+    host.hostId === 'local'
+      ? {
+          item: makeTestBotItem(99, { uid: 'number-uid', owner: { botId: 'p', name: 'Local bot' } })
+        }
+      : null
+  render(<BotGroupItemsPanel group={room} />, { wrapper: TooltipProvider })
+  await act(async () => {
+    await expect(openBotItemNumber({ bot: room, group: true }, 99, () => false)).resolves.toBe(
+      'opened'
+    )
+  })
+  expect(currentPaneBot()?.hostId).toBe('local')
 })
 
 it('resolves an unowned closed item via on-demand RPC in parallel without blocking on a hanging remote host', async () => {
