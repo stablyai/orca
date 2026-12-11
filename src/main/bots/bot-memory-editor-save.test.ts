@@ -18,11 +18,12 @@ import { botMemoryEditorSave, heldBotMemorySaves } from './bot-memory-editor-sav
 import { NO_BOT_MEMORY_HISTORY } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 
-const { realpath } = vi.hoisted(() => ({ realpath: vi.fn() }))
+const { readdir, realpath } = vi.hoisted(() => ({ readdir: vi.fn(), realpath: vi.fn() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
+  readdir.mockImplementation(actual.readdir)
   realpath.mockImplementation(actual.realpath)
-  return { ...actual, realpath }
+  return { ...actual, readdir, realpath }
 })
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bots-root-')))
@@ -211,4 +212,18 @@ it('holds no saved text once the latest save of a MEMORY.md is recorded', async 
   await record.after('bot-1', async () => undefined)
 
   expect(heldBotMemorySaves()).toBe(0)
+})
+
+it('still knows a symlinked bot home when the bots root cannot be listed', async () => {
+  mkdirSync(join(dir, 'unlisted', 'storage', 'scout'), { recursive: true })
+  writeFileSync(join(dir, 'unlisted', 'storage', 'scout', 'MEMORY.md'), '- old\n')
+  symlinkSync(join(dir, 'unlisted', 'storage', 'scout'), join(dir, 'unlisted', 'scout'), 'junction')
+  readdir.mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }))
+
+  const saved = await botMemoryEditorSave(
+    join(dir, 'unlisted', 'storage', 'scout', 'MEMORY.md'),
+    host(join(dir, 'unlisted')).host
+  )
+
+  expect(saved).not.toBeNull()
 })

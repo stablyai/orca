@@ -32,11 +32,12 @@ async function botForMemoryFile<T extends Pick<Bot, 'folder'>>(
   if (found) {
     return found
   }
-  const entries = await readdir(botsRoot, { withFileTypes: true }).catch(() => [])
-  const linked = new Set(entries.filter((entry) => entry.isSymbolicLink()).map(({ name }) => name))
+  // A bots root that can't be listed still has homes to resolve: then every one is a candidate.
+  const entries = await readdir(botsRoot, { withFileTypes: true }).catch(() => null)
+  const linked = entries && new Set(entries.filter((e) => e.isSymbolicLink()).map((e) => e.name))
   const homes = await Promise.all(
     bots
-      .filter((entry) => linked.has(entry.folder))
+      .filter((entry) => !linked || linked.has(entry.folder))
       .map(async (entry) => {
         const home = await realpath(botHomeFolder(entry, botsRoot)).catch(() => null)
         return home !== null && join(home, 'MEMORY.md') === path ? entry : undefined
