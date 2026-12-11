@@ -395,6 +395,32 @@ describe('explicit actions on a copy the updater cannot replace', () => {
     })
   })
 
+  it.each<[string, string, FetchNewerReleaseTagsResult]>([
+    ['finds no newer release', 'v1.4.260', { state: 'no-newer', tags: [] }],
+    ['offers the same version', 'v1.4.275', { state: 'ready', tags: ['v1.4.275'] }]
+  ])(
+    'clears a chosen build after a background check that %s',
+    async (_label, chosenTag, releaseResult) => {
+      const updater = await createUpdater(extracted)
+      updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: chosenTag })
+      await settle()
+      // The background check still pins a release feed: the running 1.4.261 or the chosen tag.
+      feed.newer.mockResolvedValue(releaseResult)
+      feed.stable.mockResolvedValue('v1.4.261')
+
+      updater.checkForUpdates()
+      await settle()
+      expect(updater.getUpdateStatus()).toMatchObject({
+        state: 'available',
+        version: chosenTag.slice(1),
+        externallyManagedReason: 'appimage-not-replaceable'
+      })
+
+      updater.dismissAvailableUpdate()
+      expect(updater.getUpdateStatus()).toEqual({ state: 'idle' })
+    }
+  )
+
   it('refuses a download requested over IPC with install-it-yourself guidance', async () => {
     const updater = await createUpdater(extracted)
     updater.checkForUpdatesFromMenu()

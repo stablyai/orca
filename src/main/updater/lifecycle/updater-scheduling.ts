@@ -207,8 +207,14 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     tags: readonly string[]
   ): void {
     super.pinTeamApprovedReleaseFeed(url, policy, tags)
-    // A release check replaces any chosen build's manual offer.
-    this.manualPinnedOfferVersion = null
+    // A menu check has already replaced a chosen build's manual offer with "checking"; a
+    // background check leaves it shown, so it stays dismissable until something replaces it.
+    if (
+      this.currentStatus.state !== 'available' ||
+      this.currentStatus.version !== this.manualPinnedOfferVersion
+    ) {
+      this.manualPinnedOfferVersion = null
+    }
     const attemptId = this.activeUpdateCheckAttemptId
     this.pinnedReleaseFeed =
       attemptId === null || tags[0] === undefined ? null : { attemptId, tag: tags[0] }
