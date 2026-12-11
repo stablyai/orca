@@ -8,7 +8,7 @@ export function makeRouteBot() {
     bot: {
       id: 'bot-1',
       name: 'Helper',
-      agent: 'claude' as const,
+      agent: 'claude' as string,
       chatSessionId: 'chat-1',
       paused: false
     },

@@ -22,6 +22,7 @@ import { botHomeChatReset, botSessionStart } from '../bots/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
 import { readHostNewChatAgents } from '../bots/new-bot-host-reads'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import {
   hostBotSideChatAgents,
@@ -276,24 +277,36 @@ export function useMobileSessionBot(
   }, [routeBot, visibleTabs, now, t])
 
   // The agents enabled on the host, as its + menu lists them, read as + opens; only the bot's own
-  // until then, or when the host can't say.
-  const [agentChoices, setAgentChoices] = useState<
-    readonly BotNewChatAgent<string, string>[] | null
-  >(null)
+  // until then, or when the host can't say. A list read for another bot, agent, host or connection
+  // is never shown.
+  const routeBotAgent = routeBot?.bot.agent
+  const sideChatsKey =
+    routeBotId && routeBotsKey && routeBotAgent
+      ? `${routeBotsKey}\n${routeBotId}\n${routeBotAgent}`
+      : null
+  const [agentChoices, setAgentChoices] = useState<{
+    client: RpcClient
+    key: string
+    agents: readonly BotNewChatAgent<string, string>[] | null
+  } | null>(null)
   useEffect(() => {
-    if (!showCreateTabDrawer || !client || !routeBotId) {
+    if (!showCreateTabDrawer || !client || !sideChatsKey || !routeBotAgent) {
       return
     }
     let live = true
-    void readHostNewChatAgents(client).then((agents) => {
+    void readHostNewChatAgents(client, routeBotAgent).then((agents) => {
       if (live) {
-        setAgentChoices(agents)
+        setAgentChoices({ client, key: sideChatsKey, agents })
       }
     })
     return () => {
       live = false
     }
-  }, [showCreateTabDrawer, client, routeBotId])
+  }, [showCreateTabDrawer, client, sideChatsKey, routeBotAgent])
+  const hostAgents =
+    agentChoices?.client === client && agentChoices.key === sideChatsKey
+      ? agentChoices.agents
+      : null
   const [confirmingHomeChat, setConfirmingHomeChat] = useState(false)
 
   // Opens the chat the host made, armed before asking so a tab picked meanwhile wins over it.
@@ -357,11 +370,12 @@ export function useMobileSessionBot(
         }),
         // An agent this build can't name is left out, but for the bot's own: a chat on that names
         // none, so the host starts its own. Another the host can't start a chat on now stays listed,
-        // as on desktop, but can't be tapped; the own one always can, as before, and a refusal says
-        // why (a host still checking its agents calls every one unavailable).
+        // as on desktop, but can't be tapped. The bot's own stays tappable when listed, as before (a
+        // host still checking its agents calls every one unavailable); if it can't start, the host's
+        // refusal says why.
         sideChats: hostBotSideChatAgents(
           routeBot.bot,
-          agentChoices?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ??
+          hostAgents?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ??
             null
         ).map(({ agent, unavailable }) => ({
           id: agent,
