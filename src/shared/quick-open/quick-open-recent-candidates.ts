@@ -1,5 +1,6 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
+import { composeQuickOpenText, NON_ASCII } from './quick-open-path-search'
 
 export const QUICK_OPEN_RECENT_CANDIDATE_LIMIT = 100
 const MAX_CANDIDATE_BYTES = 64 * 1024
@@ -25,4 +26,22 @@ export function quickOpenRecentCandidateSet(paths: readonly string[]): ReadonlyS
     candidates.add(path)
   }
   return candidates
+}
+
+/** Matches exact recent candidates first, falling back to NFC composition for non-ASCII paths. */
+export function quickOpenRecentCandidateMatcher(
+  paths: readonly string[]
+): (path: string) => boolean {
+  const exact = quickOpenRecentCandidateSet(paths)
+  let composed: Set<string> | undefined
+  for (const path of exact) {
+    if (NON_ASCII.test(path)) {
+      ;(composed ??= new Set()).add(composeQuickOpenText(path))
+    }
+  }
+  if (!composed) {
+    return (path) => exact.has(path)
+  }
+  return (path) =>
+    exact.has(path) || (NON_ASCII.test(path) && composed.has(composeQuickOpenText(path)))
 }

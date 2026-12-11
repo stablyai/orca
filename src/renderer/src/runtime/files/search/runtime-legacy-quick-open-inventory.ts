@@ -2,7 +2,7 @@ import {
   decodeLegacyQuickOpenInventory,
   pruneLegacyInventoryCache
 } from './runtime-legacy-inventory-budget'
-import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
+import { quickOpenRecentCandidateMatcher } from '../../../../../shared/quick-open/quick-open-recent-candidates'
 import type { RuntimeFileListResult } from '../../../../../shared/file-listing/runtime-file-list'
 import {
   buildExcludePathPrefixes,
@@ -259,12 +259,12 @@ export async function validateLegacyQuickOpenRecentCandidates(args: {
   if (result.truncated) {
     throw new Error('Update the remote host to check recent files beyond its inventory limit.')
   }
-  const candidates = quickOpenRecentCandidateSet(args.candidatePaths)
+  const matchesCandidate = quickOpenRecentCandidateMatcher(args.candidatePaths)
   const excluded = buildExcludePathPrefixes(args.worktreePath ?? result.rootPath, args.excludePaths)
   return result.files
     .filter(
       (entry) =>
-        candidates.has(entry.relativePath) &&
+        matchesCandidate(entry.relativePath) &&
         !shouldExcludeQuickOpenRelPath(entry.relativePath, excluded)
     )
     .map((entry) => entry.relativePath)

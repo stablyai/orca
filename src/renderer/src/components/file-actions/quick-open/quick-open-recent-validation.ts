@@ -1,6 +1,9 @@
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import { useEffect, useRef } from 'react'
-import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
+import {
+  quickOpenRecentCandidateMatcher,
+  quickOpenRecentCandidateSet
+} from '../../../../../shared/quick-open/quick-open-recent-candidates'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles
@@ -47,7 +50,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
     clearQuickOpenRecentCache(args.cache)
     const controller = new AbortController()
     const requestToken = createBrowserUuid()
-    const requested = new Set(candidates)
+    const matchesCandidate = quickOpenRecentCandidateMatcher(candidates)
     let settled = false
     let started = false
     const load = debounceRuntimeFileRequest(200, controller.signal, () => {
@@ -60,7 +63,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
         maxResults: candidates.length
       })
     })
-      .then((paths) => ({ paths: paths.filter((path) => requested.has(path)) }))
+      .then((paths) => ({ paths: paths.filter(matchesCandidate) }))
       .catch((error: unknown) => ({
         paths: [],
         error: translate(
@@ -93,6 +96,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
   if (args.cancelled() || args.cache.current !== request) {
     return
   }
+  // Keep exact membership here so an older exact-only host cannot drop an already-listed NFD file.
   const requested = new Set(candidates)
   const allowed = new Set(eligible.paths)
   return {
