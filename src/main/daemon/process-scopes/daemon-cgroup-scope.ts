@@ -124,6 +124,13 @@ export type DurableDaemonScopeCommand = {
   env: NodeJS.ProcessEnv
 }
 
+export function isDaemonScopeUnit(unit: string): boolean {
+  return (
+    (unit.startsWith(DAEMON_SCOPE_UNIT_PREFIX) && unit.endsWith('.scope')) ||
+    isLegacyDaemonScopeUnit(unit)
+  )
+}
+
 export function isLegacyDaemonScopeUnit(unit: string | null): boolean {
   return unit?.startsWith(LEGACY_SCOPE_PREFIX) === true && unit.endsWith('.scope')
 }
