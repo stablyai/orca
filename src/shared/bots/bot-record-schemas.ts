@@ -177,6 +177,13 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    /** On Default, the Settings default its Home chats last took; a Home on another mode was picked
+     *  in that chat and keeps it (a pick equal to it reads as following). Absent, its Homes take the
+     *  default once. Older hosts drop it. */
+    homePermissionFollowed: z
+      .enum(['own', ...AGENT_CHAT_PERMISSION_MODES])
+      .optional()
+      .catch(undefined),
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),

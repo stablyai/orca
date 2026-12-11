@@ -5,6 +5,7 @@ import {
   type BotStore,
   persistBotStore,
   requireBotStore,
+  saveHomePermissionFollowed,
   requireStoredBot,
   saveBotHomeChange
 } from './bot-controller-store'
@@ -297,6 +298,11 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Not a user edit: the Settings default a Default bot's Home chats now follow. */
+  setHomePermissionFollowed(botId: string, mode: Bot['homePermissionFollowed']): Promise<void> {
+    return this.serialize(async () => saveHomePermissionFollowed(this.deps, botId, mode))
   }
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
