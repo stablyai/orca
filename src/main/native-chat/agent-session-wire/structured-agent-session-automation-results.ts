@@ -46,7 +46,10 @@ export async function carriedAutomationResults(
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): Promise<AutomationResultNote[]> {
-  if (!sendCarriesRideAlong(turnScope, submission, body)) {
+  if (
+    !sendCarriesRideAlong(turnScope, submission, body) ||
+    Boolean(body.automationRun || body.origin === 'automation-run')
+  ) {
     return []
   }
   // Results from before a context clear belong to the conversation the agent no longer has.
