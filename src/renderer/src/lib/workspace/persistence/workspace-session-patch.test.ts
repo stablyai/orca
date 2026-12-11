@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -9,10 +9,6 @@ import {
   type WorkspaceSessionSnapshot
 } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
-
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 type EditorOutputKey = keyof Pick<
   WorkspaceSessionState,

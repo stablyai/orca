@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID as WORKTREE_A
@@ -61,7 +60,7 @@ function readFirstPaneSize(
   return runtime['firstPaneSize'](pane)
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('multi-window graph merge (M1)', () => {
+describe('multi-window graph merge (M1)', () => {
   it('merges mounted leaves, grid sizes, and active groups per window into one graph for phones and clients', async () => {
     const { runtime } = setupTwoWorkspaces()
     runtime.attachWindow(1)

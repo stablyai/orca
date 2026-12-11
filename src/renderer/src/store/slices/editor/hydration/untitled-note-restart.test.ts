@@ -6,7 +6,6 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
 import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayout } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { saveWorkspaceLayout } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-save'
@@ -104,7 +103,7 @@ describe('an untitled note across a restart', () => {
   })
 })
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-owned layout untitled note round trip', () => {
+describe('main-owned layout untitled note round trip', () => {
   let main: TabsDrawnFromMain | undefined
   afterEach(() => {
     main?.close()

@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import {
@@ -38,10 +38,6 @@ import {
   reopenTopologyStore
 } from '../testing/terminal-topology-profile-fixture'
 import { applyCommandToSession } from './terminal-pane-admission'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const leafId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 

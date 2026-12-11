@@ -3,7 +3,6 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isClosedPaneFenced } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
@@ -20,7 +19,7 @@ class LayoutCommandRunProbe extends OrcaRuntimeService {
 }
 
 // Only main stops a restarted pane's terminal before its write; the switch-off build has no such stop.
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('a pane restarted in place', () => {
+describe('a pane restarted in place', () => {
   it('keeps its pane when the old terminal exits after the restart stopped it', async () => {
     let session: WorkspaceSessionState = {
       ...getDefaultWorkspaceSession(),

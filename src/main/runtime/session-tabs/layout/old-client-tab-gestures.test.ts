@@ -1,5 +1,5 @@
 // COMPAT(layout-owner): v1.4.280 clients' tab gestures, as recorded, through the code main runs for them; remove with session.tabs.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import samples from '../../../../shared/workspace-layout/wire-samples/old-client-requests/v1.4.280.json'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -38,10 +38,6 @@ import { projectSessionTabsForClient } from '../../rpc/methods/session-tabs/sess
 import { translateProjectedSessionTabMove } from '../../rpc/methods/session-tabs/session-tab-browser-placement-projection'
 import { allocateTerminalPaneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
 import { closeInMainLayout } from './main-layout-close-command'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 type Sample = keyof typeof samples
 const leaf = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`

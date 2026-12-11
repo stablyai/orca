@@ -16,10 +16,6 @@ import { TerminalSurfaceIndex } from './terminal-surface-index'
 
 const work = vi.hoisted(() => ({ surfaceProjections: 0, workspaceProjections: 0, routingReads: 0 }))
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 vi.mock('../records/runtime-leaf-record-projection', async (importOriginal) => {
   const actual = await importOriginal<typeof RecordProjection>()
   return {

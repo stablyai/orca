@@ -7,7 +7,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
@@ -30,7 +29,7 @@ function createNoopSessionApi(): SessionApi {
   }
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('keyed session write oracle parity', () => {
+describe('keyed session write oracle parity', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     setWindowOwnership({ windowKey: MAIN_WINDOW_KEY, windowKind: 'main' })

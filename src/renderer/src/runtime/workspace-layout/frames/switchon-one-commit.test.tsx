@@ -4,7 +4,6 @@ import { Profiler } from 'react'
 import { unstable_batchedUpdates } from 'react-dom'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { CreateTerminalTabCommand } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -106,7 +105,7 @@ vi.mock('@/store/index', async () => {
 
 const { useAppStore: store } = await import('@/store/index')
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout action', () => {
+describe('switch-on one commit per layout action', () => {
   let main: TabsDrawnFromMain | undefined
   let oracle: ReturnType<typeof installLayoutFrameApplyCheck> | undefined
 

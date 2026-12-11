@@ -1,7 +1,7 @@
 // Scale cache oracle: exercises incremental persistence, partial reload, stream frames, surface index,
 // and owned session rows above MAX_LAYOUT_CACHE_ORACLE_WORKSPACES (64), where the e2e oracle skips.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -56,10 +56,6 @@ import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
 import { mainTerminalSurfaces } from './main-terminal-surfaces'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream, type WorkspaceLayoutReads } from './workspace-layout-stream'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const WORKSPACE_COUNT = 220
 

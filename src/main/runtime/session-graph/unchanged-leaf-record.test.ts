@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../orca-runtime'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 
@@ -23,22 +22,19 @@ function installedLeaf(runtime: OrcaRuntimeService): RuntimeLeafRecord | undefin
 }
 
 // Only the main-owned path keeps records across syncs.
-it.skipIf(!ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'a record replaced under its key in a sync is never kept for the leaf it replaced',
-  async () => {
-    const runtime = new OrcaRuntimeService()
-    runtime.attachWindow(1)
-    const first = leafWith(1)
-    const second = leafWith(2)
-    const tabs = [
-      { tabId: TAB_ID, worktreeId: WORKTREE_ID, title: 'T', activeLeafId: LEAF_ID, layout: null }
-    ]
-    await runtime.syncWindowGraph(1, { tabs, leaves: [first] })
-    // The same pane twice: `second` builds a record, then `first` keeps its own over it.
-    await runtime.syncWindowGraph(1, { tabs, leaves: [second, first] })
-    expect(installedLeaf(runtime)?.paneRuntimeId).toBe(1)
-    // A sync of `second` alone must show `second`, not the record `first` kept.
-    await runtime.syncWindowGraph(1, { tabs, leaves: [second] })
-    expect(installedLeaf(runtime)?.paneRuntimeId).toBe(2)
-  }
-)
+it('a record replaced under its key in a sync is never kept for the leaf it replaced', async () => {
+  const runtime = new OrcaRuntimeService()
+  runtime.attachWindow(1)
+  const first = leafWith(1)
+  const second = leafWith(2)
+  const tabs = [
+    { tabId: TAB_ID, worktreeId: WORKTREE_ID, title: 'T', activeLeafId: LEAF_ID, layout: null }
+  ]
+  await runtime.syncWindowGraph(1, { tabs, leaves: [first] })
+  // The same pane twice: `second` builds a record, then `first` keeps its own over it.
+  await runtime.syncWindowGraph(1, { tabs, leaves: [second, first] })
+  expect(installedLeaf(runtime)?.paneRuntimeId).toBe(1)
+  // A sync of `second` alone must show `second`, not the record `first` kept.
+  await runtime.syncWindowGraph(1, { tabs, leaves: [second] })
+  expect(installedLeaf(runtime)?.paneRuntimeId).toBe(2)
+})

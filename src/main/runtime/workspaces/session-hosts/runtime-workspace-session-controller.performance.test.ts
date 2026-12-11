@@ -2,7 +2,7 @@
 // before calling store.getWorkspaceSessionHostIds(), and getHydrationTargets twin-repo lookups
 // must read keyed store.getRepoRegistrations(repoId) instead of scanning the full repos array.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -13,10 +13,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { RuntimeWorkspaceSessionController } from './runtime-workspace-session-controller'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const SSH_BOX: ExecutionHostId = 'ssh:box'
 const RUNTIME_OLD: ExecutionHostId = 'runtime:env-old'

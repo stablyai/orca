@@ -8,7 +8,6 @@ import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/s
 import { localStructuredSessionVersionByWorktree } from '@/runtime/local-structured-session-tabs-sync/inventory-generation-fence'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
@@ -198,7 +197,7 @@ function publishedHomeLayout(sessionIds: string[]): PublishedWorkspaceLayout {
   }
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-owned layout frames', () => {
+describe('main-owned layout frames', () => {
   let frameSync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
   let lastPublished: PublishedWorkspaceLayout | null = null
   let seq = 0

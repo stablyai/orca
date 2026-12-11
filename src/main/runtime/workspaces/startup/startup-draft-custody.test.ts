@@ -6,24 +6,14 @@ import {
 } from '../../terminal/wait/launched-agent-foreground'
 import { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { pasteStartupDraftInCustody, type StartupDraftCustodyHost } from './startup-draft-custody'
 
 function expectedDraftWrites(text: string, submit = false) {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return [
-      { ptyId: 'pty-1', data: '\x1b[200~', inputKind: 'launch' },
-      { ptyId: 'pty-1', data: text, inputKind: 'launch' },
-      { ptyId: 'pty-1', data: '\x1b[201~', inputKind: 'launch' },
-      ...(submit ? [{ ptyId: 'pty-1', data: '\r', inputKind: 'launch' }] : [])
-    ]
-  }
   return [
-    {
-      ptyId: 'pty-1',
-      data: `\x1b[200~${text}\x1b[201~${submit ? '\r' : ''}`,
-      inputKind: 'launch'
-    }
+    { ptyId: 'pty-1', data: '\x1b[200~', inputKind: 'launch' },
+    { ptyId: 'pty-1', data: text, inputKind: 'launch' },
+    { ptyId: 'pty-1', data: '\x1b[201~', inputKind: 'launch' },
+    ...(submit ? [{ ptyId: 'pty-1', data: '\r', inputKind: 'launch' }] : [])
   ]
 }
 

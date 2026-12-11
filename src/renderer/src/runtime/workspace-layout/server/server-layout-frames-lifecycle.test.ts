@@ -3,9 +3,6 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type {

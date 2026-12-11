@@ -31,10 +31,6 @@ import {
   WORKSPACE_LAYOUT_METHODS
 } from './workspace-layout'
 
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const WS = WORKTREE_ID
 const WS_OTHER = 'repo-1::/workspace-other'
 

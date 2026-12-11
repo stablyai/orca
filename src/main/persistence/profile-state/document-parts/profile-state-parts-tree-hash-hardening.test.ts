@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import {
   prepareProfileStateDomainPatches,
@@ -328,8 +327,6 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
     expect(reorderOps).toBeGreaterThan(20)
     expect(tailRemoveOps).toBeGreaterThan(20)
     expect(interiorRemoveOps).toBeGreaterThan(20)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      expect(totalReusedChunks).toBeGreaterThan(500)
-    }
+    expect(totalReusedChunks).toBeGreaterThan(500)
   })
 })

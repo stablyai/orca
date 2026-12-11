@@ -27,10 +27,6 @@ import {
   LOCAL_WS
 } from './durable-mutation-group-commit-adversarial.test-fixture'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 afterEach(async () => {
   vi.useRealTimers()
   await cleanupMultiPartitionStores()

@@ -1,6 +1,5 @@
-// With main layout ownership, emulate command replies and frames; install runtimeRpcClientWithLayoutApply/runtimeLayoutClientWithTestFrames mocks first. Inert for window-owned layouts.
+// Emulate main command replies and frames; install runtimeRpcClientWithLayoutApply/runtimeLayoutClientWithTestFrames mocks first.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { _resetLayoutFramePositionForTests } from '@/runtime/workspace-layout/frames/layout-frame-position'
@@ -22,8 +21,6 @@ export type TabsDrawnFromMain = {
   settle: () => Promise<void>
   close: () => void
 }
-
-const INERT: TabsDrawnFromMain = { settle: async () => {}, close: () => {} }
 
 async function drain(): Promise<void> {
   for (let turn = 0; turn < 3; turn += 1) {
@@ -56,11 +53,8 @@ function missingFrameSlices(state: AppState): Partial<AppState> {
   return Object.fromEntries(Object.entries(FRAME_SLICES).filter(([key]) => !(key in state)))
 }
 
-/** Main takes the store's current layout and draws it from here on; a no-op with the switch off. */
+/** Main takes the store's current layout and draws it from here on. */
 export async function drawTabsFromMain(store: DrawnStore): Promise<TabsDrawnFromMain> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return INERT
-  }
   layoutApplyTestTransport.reset()
   _resetLayoutFramePositionForTests()
   _resetPendingTabsForTests()

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
@@ -80,27 +79,20 @@ describe('workspace layout Loader and Serializer', () => {
     }
   )
 
-  it('round-trips untitled note flags when main owns layout, and keeps switch-off stripping them', () => {
+  it('round-trips untitled note flags', () => {
     const stored = localDesktopSession()
     const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
     Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
     const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      expect(loaded.changes).toEqual([])
-      expect(loaded.layout.workspaces['repo-1::/Users/dev/orca']?.editorFiles?.[0]).toMatchObject({
-        isUntitled: true,
-        deleteUntouchedOnClose: false
-      })
-      expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).toMatchObject({
-        isUntitled: true,
-        deleteUntouchedOnClose: false
-      })
-    } else {
-      expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
-      expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
-        'isUntitled'
-      )
-    }
+    expect(loaded.changes).toEqual([])
+    expect(loaded.layout.workspaces['repo-1::/Users/dev/orca']?.editorFiles?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
     expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
 
     const legacy = localDesktopSession()
