@@ -311,3 +311,52 @@ it('re-checks a re-paired server on its own store’s track, not on another stor
   releaseList()
   await rcCheck
 })
+
+it('settles a re-paired server’s row when the client version read fails', async () => {
+  const { state, publish, getVersion } = setup()
+  publish(paired(1))
+  await state().refreshRemoteServerUpdates()
+  getVersion.mockRejectedValueOnce(new Error('Fixture version unavailable'))
+
+  publish(paired(2))
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('checking')
+  await vi.waitFor(() =>
+    expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+      phase: 'offline',
+      error: 'Fixture version unavailable'
+    })
+  )
+})
+
+it('runs a re-check requested during an update once the update ends, with no surface waiting', async () => {
+  const { state, list, call } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  list.mockClear()
+  call.mockImplementationOnce(async () => {
+    state().requestRemoteServerUpdatesRecheck()
+    expect(list).not.toHaveBeenCalled()
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  await vi.waitFor(() => expect(state().remoteServerUpdatesChecking).toBe(false))
+  expect(list).toHaveBeenCalledTimes(1)
+  expect(state().remoteServerUpdatesRecheckOwed).toBe(false)
+})
+
+it('keeps a running update’s result when an out-of-order list briefly reverts its pairing', async () => {
+  const { state, publish, call } = setup()
+  publish(paired(2))
+  const check = await state().refreshRemoteServerUpdates()
+  call.mockImplementationOnce(async () => {
+    publish(paired(1))
+    publish(paired(2))
+    throw new Error('Fixture download unavailable')
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'failed',
+    error: 'Fixture download unavailable'
+  })
+})
