@@ -200,15 +200,24 @@ export class HostTerminalLedger {
   }
 
   readOthers(): OtherDaemonsShare {
+    return this.readShares(false) ?? NO_OTHER_DAEMONS
+  }
+
+  /** Status must distinguish an unreadable share from zero occupancy. */
+  readOthersForStatus(): OtherDaemonsShare | null {
+    return this.readShares(true)
+  }
+
+  private readShares(requireComplete: boolean): OtherDaemonsShare | null {
     const dir = this.usableDir()
     if (dir === null) {
-      return NO_OTHER_DAEMONS
+      return null
     }
     let names: string[]
     try {
       names = readdirSync(dir)
     } catch {
-      return NO_OTHER_DAEMONS
+      return null
     }
     const now = this.now()
     const admits: number[] = []
@@ -221,10 +230,20 @@ export class HostTerminalLedger {
       let entry: HostTerminalLedgerEntry | null
       try {
         entry = parseHostTerminalLedgerEntry(readFileSync(join(dir, name), 'utf8'))
-      } catch {
+      } catch (error) {
+        // A service can remove its own entry after the directory was listed.
+        if (
+          requireComplete &&
+          !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+        ) {
+          return null
+        }
         continue
       }
       if (!entry || entry.pid !== Number(match[1])) {
+        if (requireComplete) {
+          return null
+        }
         continue
       }
       if (!this.isAlive(entry.pid)) {
