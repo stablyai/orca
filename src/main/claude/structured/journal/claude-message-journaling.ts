@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
-import { isOrcaWorkerStartTool } from '../../background-tasks/claude-background-task-row-writer'
+import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -140,7 +140,7 @@ export function journalClaudeMessage(
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, ctx.turn)
+  const usageLimit = ctx.usageLimits.assistant(message, observedAt, ctx.turn)
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
@@ -168,6 +168,9 @@ export function journalClaudeMessage(
       writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body)
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
+      if (producerRef === null) {
+        ctx.assistantFailures.noteRootWritten(ctx.turn.id, identity, body)
+      }
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
         ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
           ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })

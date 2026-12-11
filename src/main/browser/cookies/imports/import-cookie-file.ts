@@ -2,16 +2,30 @@ import { browserCookieImportFailure } from '../../../../shared/browser/cookies/b
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { readFile } from 'node:fs/promises'
 import {
+  chromiumRejectsCookiePair,
   validateCookieEntry,
   type RawCookieEntry,
   type ValidatedCookie
 } from '../sources/browser-cookie-validation'
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import { importValidatedCookies } from './import-validated-cookies'
+import { saveSessionCookiesAfterImport } from '../session-restore/browser-session-cookie-save-now'
+
+// Playwright's storageState wraps the list as {cookies: [...]}.
+function cookieFileEntries(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed
+  }
+  if (typeof parsed === 'object' && parsed !== null && 'cookies' in parsed) {
+    return Array.isArray(parsed.cookies) ? parsed.cookies : null
+  }
+  return null
+}
 
 export async function importCookiesFromFile(
   filePath: string,
-  targetPartition: string
+  targetPartition: string,
+  options: { saveSessionCookies?: boolean } = {}
 ): Promise<BrowserCookieImportResult> {
   let rawContent: string
   try {
@@ -27,32 +41,38 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileInvalidJson')
   }
 
-  if (!Array.isArray(parsed)) {
+  const entries = cookieFileEntries(parsed)
+  if (!entries) {
     return browserCookieImportFailure('fileNotArray')
   }
 
-  if (parsed.length === 0) {
+  if (entries.length === 0) {
     return browserCookieImportFailure('fileEmpty')
   }
 
   const validated: ValidatedCookie[] = []
-  let skipped = 0
-  for (const entry of parsed) {
+  for (const entry of entries) {
     if (typeof entry !== 'object' || entry === null) {
-      skipped++
       continue
     }
     const cookie = validateCookieEntry(entry as RawCookieEntry)
     if (cookie) {
       validated.push(cookie)
-    } else {
-      skipped++
     }
   }
 
-  if (validated.length === 0) {
-    return browserCookieImportFailure('fileNoValidCookies', { count: skipped })
+  // A file whose every pair Chromium refuses imported nothing; report it as invalid, not as an empty success.
+  if (validated.every((cookie) => chromiumRejectsCookiePair(cookie.name, cookie.value))) {
+    return browserCookieImportFailure('fileNoValidCookies', { count: entries.length })
   }
 
-  return importValidatedCookies(validated, parsed.length, cookieImportTarget(targetPartition))
+  const result = await importValidatedCookies(
+    validated,
+    entries.length,
+    cookieImportTarget(targetPartition)
+  )
+  if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
+    await saveSessionCookiesAfterImport(targetPartition)
+  }
+  return result
 }

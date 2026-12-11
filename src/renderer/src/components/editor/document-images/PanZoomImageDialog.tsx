@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import { ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -18,6 +19,7 @@ import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoo
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
+import { useImagePreviewCloseShortcut } from '../viewer-viewport/use-image-preview-close-shortcut'
 
 type PanZoomImageDialogProps = Omit<
   React.ComponentProps<typeof DialogContent>,
@@ -56,7 +58,7 @@ type PanZoomImageDialogProps = Omit<
   onImageLoad?: () => void
 }
 
-async function copyImageAsPng(
+export async function copyImageAsPng(
   src: string,
   size: PanZoomSize,
   background: string | undefined
@@ -114,14 +116,18 @@ export function PanZoomImageDialog({
   onCloseAutoFocus,
   onKeyDown,
   busy,
+  ref: forwardedRef,
   ...contentProps
 }: PanZoomImageDialogProps): React.JSX.Element {
   const openerRef = useRef<Element | null>(null)
+  const close = () => onOpenChange(false)
+  const ref = useComposedRefs(useImagePreviewCloseShortcut(close, open, busy), forwardedRef)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
         {...contentProps}
+        ref={ref}
         busy={busy}
         onKeyDown={(event) => {
           onKeyDown?.(event)
@@ -184,7 +190,7 @@ export function PanZoomImageDialog({
           gallery={gallery}
           onImageError={onImageError}
           onImageLoad={onImageLoad}
-          onClose={() => onOpenChange(false)}
+          onClose={close}
           closeOnBackdrop={!busy}
         />
         {liveContent}

@@ -10,6 +10,11 @@ import {
   type InternalRateLimitState
 } from './service-types'
 
+type AutomatedFetchSkipCheck = (
+  provider: ActiveRateLimitProvider,
+  limits: ProviderRateLimits | null
+) => boolean
+
 export function collectActiveProviderStates(
   state: InternalRateLimitState,
   isProviderActive: (provider: ActiveRateLimitProvider) => boolean,
@@ -41,10 +46,7 @@ export function planActiveWindowRefresh(args: {
   activeProviders: readonly ActiveProviderState[]
   codexGateIsRecent: (limits: ProviderRateLimits | null) => boolean
   isAntigravityLaneBusy: boolean
-  shouldSkipAutomatedFetch: (
-    provider: ActiveRateLimitProvider,
-    limits: ProviderRateLimits | null
-  ) => boolean
+  shouldSkipAutomatedFetch: AutomatedFetchSkipCheck
   providerCheckedAt: (
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits
@@ -76,6 +78,9 @@ export function planActiveWindowRefresh(args: {
     if (
       limits.status === 'error' &&
       !args.isRetryAfterActive(limits) &&
+      !(
+        provider === 'kimi' && limits.usageMetadata?.failureKind === 'delegated-refresh-required'
+      ) &&
       args.failureRetryDue(provider)
     ) {
       if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)) {
@@ -102,10 +107,7 @@ function isEligibleScheduledFailureRetry(
   provider: ActiveRateLimitProvider,
   limits: ProviderRateLimits | null,
   isRetryAfterActive: (limits: ProviderRateLimits | null) => boolean,
-  shouldSkipAutomatedFetch: (
-    provider: ActiveRateLimitProvider,
-    limits: ProviderRateLimits | null
-  ) => boolean
+  shouldSkipAutomatedFetch: AutomatedFetchSkipCheck
 ): limits is ProviderRateLimits {
   if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider) || limits?.status !== 'error') {
     return false
@@ -114,16 +116,18 @@ function isEligibleScheduledFailureRetry(
     return false
   }
   const kind = limits.usageMetadata?.failureKind
-  return kind !== 'missing-scope' && kind !== 'no-subscription' && kind !== 'usage-unavailable'
+  return (
+    kind !== 'missing-scope' &&
+    kind !== 'no-subscription' &&
+    kind !== 'usage-unavailable' &&
+    !(provider === 'kimi' && kind === 'delegated-refresh-required')
+  )
 }
 
 export function dueScheduledFailureRetryProviders(args: {
   activeProviders: readonly ActiveProviderState[]
   isRetryAfterActive: (limits: ProviderRateLimits | null) => boolean
-  shouldSkipAutomatedFetch: (
-    provider: ActiveRateLimitProvider,
-    limits: ProviderRateLimits | null
-  ) => boolean
+  shouldSkipAutomatedFetch: AutomatedFetchSkipCheck
   failureRetryDue: (provider: ActiveRateLimitProvider) => boolean
 }): ActiveRateLimitProvider[] {
   return args.activeProviders

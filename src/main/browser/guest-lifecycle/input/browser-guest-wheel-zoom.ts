@@ -65,6 +65,27 @@ export function resolveGuestMouseWheelZoomDirection(
   return deltaY < 0 ? 'in' : 'out'
 }
 
+export function forwardGuestWheelZoom(
+  event: Electron.Event,
+  guest: Electron.WebContents,
+  mouse: Electron.MouseInputEvent,
+  browserPageId: string,
+  resolveRenderer: ResolveRenderer
+): boolean {
+  const direction = resolveGuestMouseWheelZoomDirection(mouse)
+  if (!direction) {
+    return false
+  }
+  // Focused guest wheel events do not reach renderer DOM handlers.
+  event.preventDefault()
+  markGuestWheelZoom(guest, direction)
+  resolveRenderer(browserPageId)?.send('ui:zoomBrowserPage', {
+    browserPageId,
+    direction
+  })
+  return true
+}
+
 export function setupGuestMouseWheelZoomForwarding(args: {
   browserTabId: string
   guest: Electron.WebContents
@@ -86,15 +107,7 @@ export function setupGuestMouseWheelZoomForwarding(args: {
     if (forwardGuestMousePress(guest, browserTabId, resolveRenderer, mouse)) {
       return
     }
-    const direction = resolveGuestMouseWheelZoomDirection(mouse)
-    if (direction) {
-      // Focused guest wheel events do not reach renderer DOM handlers.
-      event.preventDefault()
-      markGuestWheelZoom(guest, direction)
-      resolveRenderer(browserTabId)?.send('ui:zoomBrowserPage', {
-        browserPageId: browserTabId,
-        direction
-      })
+    if (forwardGuestWheelZoom(event, guest, mouse, browserTabId, resolveRenderer)) {
       return
     }
     if (

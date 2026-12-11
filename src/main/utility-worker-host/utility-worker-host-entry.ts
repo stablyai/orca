@@ -1,6 +1,9 @@
+import { basename } from 'node:path'
 import type { Worker } from 'node:worker_threads'
+import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
@@ -21,6 +24,7 @@ import {
 
 installFatalSignalListenerGuard()
 stripElectronJsFlagsFromExecArgv()
+stripInternalCompileCacheEnv()
 
 type WorkerPort = UtilityWorkerPort<UtilityWorkerPortRequest>
 
@@ -31,10 +35,41 @@ type UtilityParentPort = {
   ): unknown
   postMessage(message: UtilityWorkerHostEvent): void
 }
-// Electron types it as always set, but only a utility process has one.
-const parent: UtilityParentPort | undefined = process.parentPort
+// Electron sets process.parentPort; Bun AOT (`orca-runtime`) talks over child_process IPC.
+const isIpcParent = !process.parentPort
+const parent: UtilityParentPort | undefined =
+  process.parentPort ??
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendChildIpcParent implements UtilityParentPort over multiplexed IPC.
+  (createBackendChildIpcParent() as UtilityParentPort | undefined)
 if (!parent) {
-  throw new Error('The worker host must run as an Electron utility process')
+  throw new Error('The worker host must run as an Electron utility process or IPC child')
+}
+
+function resolveBundledAotWorkerUrl(filename: string): URL | null {
+  switch (basename(filename)) {
+    case 'journal-sql-reader-entry.js':
+      return new URL(
+        '../native-chat/agent-session-journal/journal-sql-reader-entry.ts',
+        import.meta.url
+      )
+    case 'worktree-catalog-worker-entry.js':
+      return new URL(
+        '../workspaces/catalog/worker/worktree-catalog-worker-entry.ts',
+        import.meta.url
+      )
+    case 'workspace-space-scan-worker-entry.js':
+      return new URL(
+        '../workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
+        import.meta.url
+      )
+    case 'claude-conversation-fork-worker-entry.js':
+      return new URL(
+        '../claude/transcripts/claude-conversation-fork-worker-entry.ts',
+        import.meta.url
+      )
+    default:
+      return null
+  }
 }
 
 const LOADED = 'orca-hosted-worker-loaded'
@@ -78,6 +113,20 @@ function relay(id: number, bytes: Uint8Array, seq?: number): void {
   if (!port) {
     return
   }
+  if (isIpcParent) {
+    const json = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
+    for (let start = 0; start < json.length; start += UTILITY_WORKER_MESSAGE_CHUNK_BYTES) {
+      const end = Math.min(start + UTILITY_WORKER_MESSAGE_CHUNK_BYTES, json.length)
+      const more = end < json.length
+      send(port, {
+        type: 'json-message',
+        json: json.slice(start, end),
+        more,
+        ...(seq === undefined ? {} : { seq })
+      })
+    }
+    return
+  }
   for (let start = 0; start < bytes.byteLength; start += UTILITY_WORKER_MESSAGE_CHUNK_BYTES) {
     const end = Math.min(start + UTILITY_WORKER_MESSAGE_CHUNK_BYTES, bytes.byteLength)
     const view = bytes.subarray(start, end)
@@ -109,16 +158,28 @@ function host(
   port: WorkerPort
 ): void {
   let worker: ReturnType<typeof spawnWorkerThread>
+  const bundledUrl = isIpcParent ? resolveBundledAotWorkerUrl(request.filename) : null
   try {
     if (request.largeSendLog) {
       setWorkerLargeSendLog(request.largeSendLog)
     }
-    worker = spawnWorkerThread(hostedEntrySource(request.filename), {
-      eval: true,
-      name: request.name,
-      workerData: request.workerData,
-      execArgv: []
-    })
+    if (isIpcParent) {
+      if (!bundledUrl) {
+        throw new Error(`Unsupported Bun AOT utility worker entry: ${basename(request.filename)}`)
+      }
+      worker = spawnWorkerThread(bundledUrl, {
+        name: request.name,
+        workerData: request.workerData,
+        execArgv: []
+      })
+    } else {
+      worker = spawnWorkerThread(hostedEntrySource(request.filename), {
+        eval: true,
+        name: request.name,
+        workerData: request.workerData,
+        execArgv: []
+      })
+    }
   } catch (error) {
     send(port, { type: 'error', error: failure(error) })
     send(port, { type: 'exit', code: 1 })
@@ -129,12 +190,20 @@ function host(
     budget.setWorkerLimit(id, request.relayBudgetBytes)
   }
   ports.set(id, port)
-  // Everything but replies waits behind this worker's own held replies, never another worker's.
-  worker.on('message', (bytes: Uint8Array | typeof LOADED) =>
-    bytes === LOADED
-      ? budget.after(id, () => send(port, { type: 'loaded' }))
-      : budget.offer(id, bytes)
-  )
+  if (isIpcParent) {
+    worker.once('online', () => budget.after(id, () => send(port, { type: 'loaded' })))
+    worker.on('message', (message: unknown) => {
+      const encoded = Buffer.from(JSON.stringify(message), 'utf8')
+      budget.offer(id, encoded)
+    })
+  } else {
+    // Everything but replies waits behind this worker's own held replies, never another worker's.
+    worker.on('message', (bytes: Uint8Array | typeof LOADED) =>
+      bytes === LOADED
+        ? budget.after(id, () => send(port, { type: 'loaded' }))
+        : budget.offer(id, bytes)
+    )
+  }
   workers.set(id, worker)
   heaps.workersChanged()
   worker.on('error', (error) =>

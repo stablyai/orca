@@ -9,12 +9,11 @@ import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
 import { PiRpcPromptDelivery, piRpcFailureFact } from './prompts/rpc-prompt-delivery'
 import { PiRpcIdleCheck } from './rpc-idle-check'
-import { piRpcRetryActivity } from './rpc-retry-activity'
-import { piRpcMessageSchema, piRpcSkippedEvent } from './rpc-protocol'
+import { piRpcRetryActivity, piRpcRetryFailure } from './rpc-retry-activity'
+import { piRpcSkippedEvent, type PiRpcMessage } from './rpc-protocol'
+import { placePiRpcIdleRows, showPiRpcIdleRows } from './rpc-idle-rows'
 import type { PiRpcTurnDeps } from './rpc-session-contracts'
 import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-relay-reattach'
-
-export type { PiRpcTurnDeps } from './rpc-session-contracts'
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
@@ -52,10 +51,11 @@ export class PiRpcTurns {
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       settled: deps.settled,
       failed: deps.failed,
-      accepted: (id, at) => {
+      accepted: (id, at, held) => {
         deps.accepting?.(id, this.opening)
         this.open(at)
         this.deps.lane.apply([{ type: 'input.accepted', clientMessageId: id, requestedAt: at }])
+        this.deps.lane.apply(held)
       },
       commandOnly: () => {
         this.awaitingRunTrigger = false
@@ -65,7 +65,8 @@ export class PiRpcTurns {
         this.failure = fact
       },
       beforeWrite: () => this.touch(),
-      refused: () => {
+      refused: (held) => {
+        showPiRpcIdleRows(held, deps)
         if (this.active) {
           this.settling = true
           this.turnSettling = false
@@ -135,28 +136,16 @@ export class PiRpcTurns {
       case 'message_start':
       case 'message_update':
       case 'message_end': {
-        this.touch()
-        const message = piRpcMessageSchema.safeParse(frame.message)
-        if (message.success && frame.type === 'message_end') {
-          const { role } = message.data
-          if (role !== 'system') {
-            // A run's first message is the prompt that started it; later user echoes consume queued inputs.
-            if (role === 'user' && !this.awaitingRunTrigger) {
-              this.delivery.consumeNext()
-            }
-            this.awaitingRunTrigger = false
-          }
-          if (role === 'assistant') {
-            this.failure =
-              message.data.stopReason === 'error'
-                ? piRpcFailureFact(
-                    message.data.errorMessage || 'Pi request failed',
-                    'providerResponseFailed'
-                  )
-                : undefined
-          }
+        const { message, events } = this.messages.message(frame, at)
+        if (!this.active && message?.role === 'custom') {
+          placePiRpcIdleRows(events, this.delivery, this.deps)
+          return
         }
-        this.deps.lane.apply(this.messages.message(frame, at))
+        this.touch()
+        if (message && frame.type === 'message_end') {
+          this.messageEnded(message)
+        }
+        this.deps.lane.apply(events)
         return
       }
       case 'tool_execution_start':
@@ -198,14 +187,7 @@ export class PiRpcTurns {
         return
       case 'auto_retry_end':
         this.deps.lane.apply([piRpcRetryActivity(frame)])
-        this.failure =
-          frame.success === true
-            ? undefined
-            : piRpcFailureFact(
-                (typeof frame.finalError === 'string' && frame.finalError) ||
-                  'Pi auto-retry failed',
-                'providerResponseFailed'
-              )
+        this.failure = piRpcRetryFailure(frame)
         break
     }
   }
@@ -299,7 +281,23 @@ export class PiRpcTurns {
     this.settling = false
     this.messages.reset()
     this.deps.idle()
-    this.deps.turnEnded?.()
+    this.deps.claimHistory?.()
+  }
+
+  private messageEnded({ role, stopReason, errorMessage }: PiRpcMessage): void {
+    if (role !== 'system') {
+      // A run's first message is the prompt that started it; later user echoes consume queued inputs.
+      if (role === 'user' && !this.awaitingRunTrigger) {
+        this.delivery.consumeNext()
+      }
+      this.awaitingRunTrigger = false
+    }
+    if (role === 'assistant') {
+      this.failure =
+        stopReason === 'error'
+          ? piRpcFailureFact(errorMessage || 'Pi request failed', 'providerResponseFailed')
+          : undefined
+    }
   }
 
   private refreshUsage(): void {

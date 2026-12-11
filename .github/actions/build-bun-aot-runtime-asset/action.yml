@@ -1,0 +1,48 @@
+name: Build Bun AOT Desktop Runtime Asset
+description: Build optional standalone Bun AOT orca-runtime release asset and SHA-256 checksum for the current runner platform/arch.
+
+inputs:
+  out-dir:
+    description: Output directory for orca-runtime-<platform>-<arch>[.exe] and .sha256
+    required: false
+    default: .build/bun-aot-runtime
+
+runs:
+  using: composite
+  steps:
+    - name: Check Bun AOT builder availability
+      id: check
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -f config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs ]]; then
+          echo "available=true" >>"$GITHUB_OUTPUT"
+        else
+          echo "available=false" >>"$GITHUB_OUTPUT"
+          echo "::notice::Branch predates build-desktop-bun-aot-runtime.mjs; skipping Bun AOT runtime asset."
+        fi
+
+    - name: Setup Bun canary for AOT runtime asset
+      if: steps.check.outputs.available == 'true'
+      continue-on-error: true
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: canary
+
+    - name: Build Bun AOT desktop runtime release asset
+      if: steps.check.outputs.available == 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        OUT_DIR: ${{ inputs.out-dir }}
+      run: |
+        set -euo pipefail
+        if ! command -v bun >/dev/null 2>&1; then
+          echo "::warning::bun canary unavailable; skipping optional Bun AOT runtime asset."
+          exit 0
+        fi
+        pnpm run build:packages
+        node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+          config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
+          --release-asset \
+          --out-dir "$OUT_DIR"

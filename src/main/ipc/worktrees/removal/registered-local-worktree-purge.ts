@@ -1,7 +1,11 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
-import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupStoredWorktreeCompanions
+} from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
@@ -60,4 +64,37 @@ export async function removeNestedMembers(
     hostId: removalHostId,
     nestedOnly: true
   })
+}
+
+/** Refuses removal while a companion checkout has uncommitted changes, unless forced. */
+export async function assertCompanionsCleanForRemoval(
+  context: WorktreeIpcContext,
+  args: RemoveWorktreeArgs,
+  canonicalWorktreePath: string,
+  removalHostId: ExecutionHostId
+): Promise<void> {
+  await assertStoredWorktreeCompanionsClean(
+    context.store,
+    args.worktreeId,
+    canonicalWorktreePath,
+    args.force,
+    removalHostId
+  )
+}
+
+/** Removes a stale anchor registration after its nested members, for the same reason as removeNestedMembers. */
+export async function removeStaleAfterNestedMembers(
+  context: WorktreeIpcContext,
+  args: RemoveWorktreeArgs,
+  removalHostId: ExecutionHostId,
+  input: Parameters<typeof removeStaleLocalWorktreeRegistration>[0]
+): ReturnType<typeof removeStaleLocalWorktreeRegistration> {
+  await removeNestedMembers(
+    context,
+    args,
+    input.canonicalWorktreePath,
+    removalHostId,
+    input.deleteBranch
+  )
+  return removeStaleLocalWorktreeRegistration(input)
 }

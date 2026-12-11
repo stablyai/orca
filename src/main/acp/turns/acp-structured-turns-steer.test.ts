@@ -423,6 +423,25 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     )
   })
 
+  it('ends the session when a steer is refused because the session is lost', async () => {
+    const h = await createHarness({ promptSteers: true })
+    h.send('m1', 'first')
+    h.send('m2', 'steer')
+    await tick()
+
+    h.agent.fail(h.prompts[1], -32002, `Session not found: ${PROVIDER_SESSION_ID}`)
+    await tick()
+
+    expect(h.settlements).toContainEqual(
+      expect.objectContaining({ clientMessageId: 'm2', state: 'rejected' })
+    )
+    expect(h.sessionLosses).toHaveLength(1)
+    // A message sent now must not reach the lost session.
+    h.send('m3', 'after the loss')
+    await tick()
+    expect(h.prompts).toHaveLength(2)
+  })
+
   it('settles a refused steer before active end_turn when both frames arrive in one stdout chunk', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')
