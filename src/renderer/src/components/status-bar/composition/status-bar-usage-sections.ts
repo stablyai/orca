@@ -15,6 +15,7 @@ import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-hea
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
+import { overageCarriesTurns } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
 export type StatusBarUsageSection = {
   key: string
@@ -117,7 +118,11 @@ function dropBlockedPoolWindows(buckets: RateLimitBucket[], now: number): RateLi
   return hidden.size > 0 ? buckets.filter((bucket) => !hidden.has(bucket)) : buckets
 }
 
+// Overage keeps turns running past a spent window, so nothing blocks then.
 function getStackedWindows(p: ProviderRateLimits): RateLimitWindow[] {
+  if (overageCarriesTurns(p.extraUsage)) {
+    return []
+  }
   return [p.session, p.weekly, p.monthly].filter(
     (window): window is RateLimitWindow => window != null && !isScopedUsageWindow(p, window)
   )
@@ -189,7 +194,10 @@ export function getStatusBarUsageSections(
   }
   if (p.buckets?.length) {
     const rendered = getRenderedStatusBarBuckets(p)
-    const buckets = collapseBlocked ? dropBlockedPoolWindows(rendered, now) : rendered
+    const buckets =
+      collapseBlocked && !overageCarriesTurns(p.extraUsage)
+        ? dropBlockedPoolWindows(rendered, now)
+        : rendered
     if (buckets.length > 0) {
       return buckets.map((bucket) => ({
         key: bucket.name,
