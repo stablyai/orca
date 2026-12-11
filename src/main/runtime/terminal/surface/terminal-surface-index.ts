@@ -17,9 +17,9 @@ import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-cl
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 import {
-  projectedPartitionsByWorktree,
   projectedWorkspacesByWorktree,
-  type ProjectedWorkspace
+  type ProjectedWorkspace,
+  type ProjectedWorkspaceEntry
 } from './projected-workspaces-by-worktree'
 import {
   assembleWorkspaceSurfaces,
@@ -77,10 +77,8 @@ export class TerminalSurfaceIndex {
   private projectedListingToken: unknown = undefined
   /** Workspace key → its home partition, as of the last projection. */
   private routes = new Map<string, WorkspaceSessionPartitionId | null>()
-  /** Worktree id → the first workspace its home partition holds for it in the last projection. */
-  private projectedWorkspaces = new Map<string, ProjectedWorkspace>()
-  /** Worktree id → partition index in `projectedFrom`, so untouched entries read current desktopView/facts. */
-  private projectedPartitionByWorktree = new Map<string, number>()
+  /** Worktree id → the first workspace its home partition holds in the last projection; view/facts come from `projectedFrom`. */
+  private projectedWorkspaces = new Map<string, ProjectedWorkspaceEntry>()
   /** Workspace keys whose route must be re-checked on the next read, or `'all'` for a full route rebuild. */
   private staleRouteKeys: Set<string> | 'all' = 'all'
   private readonly workspaceSurfaces = new WorkspaceSurfaceCache()
@@ -201,7 +199,6 @@ export class TerminalSurfaceIndex {
         routes: this.routes,
         routeChangedKeys: routeChangedKeys ?? undefined,
         projectedWorkspaces: this.projectedWorkspaces,
-        projectedPartitionByWorktree: this.projectedPartitionByWorktree,
         workspaceSurfaces: this.workspaceSurfaces,
         state: this.incremental,
         current: this.current,
@@ -238,7 +235,6 @@ export class TerminalSurfaceIndex {
     this.projectedFrom = [...loaded]
     this.projectedHostIds = [...hostIds]
     this.projectedWorkspaces = projectedWorkspacesByWorktree(loaded, hostIds, this.routes)
-    this.projectedPartitionByWorktree = projectedPartitionsByWorktree(loaded, hostIds, this.routes)
     this.revisions.recordFull()
     const sharesResult = this.workspaceSurfaces.sharesWithIndex(
       hostIds,
@@ -279,12 +275,15 @@ export class TerminalSurfaceIndex {
     const found = this.current?.worktreeIds.has(worktreeId)
       ? this.projectedWorkspaces.get(worktreeId)
       : undefined
-    const p = found
-      ? this.projectedFrom[this.projectedPartitionByWorktree.get(worktreeId) ?? -1]
+    const partition = found ? this.projectedFrom[found.partitionIndex] : undefined
+    return found && partition
+      ? {
+          key: found.key,
+          workspace: found.workspace,
+          desktopView: partition.desktopView,
+          facts: partition.facts
+        }
       : undefined
-    return found && p && (found.desktopView !== p.desktopView || found.facts !== p.facts)
-      ? { ...found, desktopView: p.desktopView, facts: p.facts }
-      : found
   }
 
   /** Any tab main's last owned projection holds, named by tab id or published session row id. */

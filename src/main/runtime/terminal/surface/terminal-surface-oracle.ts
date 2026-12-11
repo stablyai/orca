@@ -18,7 +18,7 @@ import {
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import {
   projectedWorkspacesByWorktree,
-  type ProjectedWorkspace
+  type ProjectedWorkspaceEntry
 } from './projected-workspaces-by-worktree'
 import type { MainTerminalSurfaces, TerminalSurfaceIndex } from './terminal-surface-index'
 
@@ -32,14 +32,13 @@ function totalWorkspaceCount(loaded: readonly (LoadedWorkspaceLayoutRead | null)
   return count
 }
 
-function summarizeProjectedWorkspaces(
-  map: ReadonlyMap<string, ProjectedWorkspace>
-): Record<string, { key: string; workspace: ProjectedWorkspace['workspace'] }> {
-  const out: Record<string, { key: string; workspace: ProjectedWorkspace['workspace'] }> = {}
-  for (const [worktreeId, entry] of map) {
-    out[worktreeId] = { key: entry.key, workspace: entry.workspace }
-  }
-  return out
+function summarizeProjectedWorkspaces(map: ReadonlyMap<string, ProjectedWorkspaceEntry>) {
+  return Object.fromEntries(
+    Array.from(map, ([id, { key, workspace, partitionIndex }]) => [
+      id,
+      { key, workspace, partitionIndex }
+    ])
+  )
 }
 
 function summarizePaneFacts(paneFacts: MainTerminalSurfaces['paneFacts']): Record<string, unknown> {
@@ -49,7 +48,7 @@ function summarizePaneFacts(paneFacts: MainTerminalSurfaces['paneFacts']): Recor
 /** Verify TerminalSurfaceIndex + WorkspaceSurfaceCache matches a full recompute with fresh routes. */
 export function verifyTerminalSurfaceIndexResult(
   actual: MainTerminalSurfaces,
-  actualProjectedWorkspaces: ReadonlyMap<string, ProjectedWorkspace>,
+  actualProjectedWorkspaces: ReadonlyMap<string, ProjectedWorkspaceEntry>,
   actualRoutes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
   hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],

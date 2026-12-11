@@ -55,6 +55,51 @@ export function editorTabNamesFile<F extends FileOwner>(
   return editorTabFile(workspace, entityId) === file
 }
 
+/** Index a workspace's editor files once so resolving many tab entityIds stays O(tabs + files). */
+export function createEditorTabFileResolver<F extends FileOwner>(
+  workspace: EditorWorkspace<F>
+): (entityId: string) => F | undefined {
+  const files = workspace.editorFiles
+  if (!files || files.length === 0) {
+    return () => undefined
+  }
+  const byEntityId = new Map<string, F[]>()
+  const ownedIdByFile = new Map<F, string>()
+  const add = (key: string, file: F): void => {
+    const existing = byEntityId.get(key)
+    if (existing) {
+      existing.push(file)
+    } else {
+      byEntityId.set(key, [file])
+    }
+  }
+  for (const file of files) {
+    add(file.filePath, file)
+    const owned = ownedEditorFileId(file.filePath, workspace.worktreeId, file.runtimeEnvironmentId)
+    ownedIdByFile.set(file, owned)
+    if (owned !== file.filePath) {
+      add(owned, file)
+    }
+  }
+  let tabIds: Set<string> | null = null
+  return (entityId: string): F | undefined => {
+    const shown = byEntityId.get(entityId)
+    if (!shown || shown.length === 0) {
+      return undefined
+    }
+    if (shown.length < 2) {
+      return shown[0]
+    }
+    tabIds ??= new Set(workspace.tabs.map((tab) => tab.entityId))
+    for (const file of shown) {
+      if (!tabIds.has(ownedIdByFile.get(file)!)) {
+        return file
+      }
+    }
+    return shown[0]
+  }
+}
+
 /** A bare path belongs to only one owner; among matching records, skip those already claimed by an owned-ID tab. */
 function editorTabFiles<F extends FileOwner>(workspace: EditorWorkspace<F>, entityId: string): F[] {
   const shown = (workspace.editorFiles ?? []).filter((file) =>

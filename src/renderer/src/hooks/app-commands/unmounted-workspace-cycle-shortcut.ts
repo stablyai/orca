@@ -21,7 +21,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     if (event.defaultPrevented || textInputOwnsComposition(event)) {
       return
     }
-    if (getPublishedVisibleWorktreeShortcutTargets() !== null || hasVisibleOverlay()) {
+    if (getPublishedVisibleWorktreeShortcutTargets() !== null) {
       return
     }
     const store = useAppStore.getState()
@@ -44,7 +44,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       return
     }
     const cycleAction = cycleDirection === 'up' ? 'worktree.navigateUp' : 'worktree.navigateDown'
-    if (textFieldClaimsActionKey(event, cycleAction)) {
+    if (textFieldClaimsActionKey(event, cycleAction) || hasVisibleOverlay()) {
       return
     }
     const target = resolveCycledSidebarTarget({

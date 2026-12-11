@@ -36,12 +36,10 @@ function addChangedWorkspaceKeys(
   return true
 }
 
-function addChangedTabOwners(
+function collectChangedTabIds(
   before: Readonly<Record<string, unknown>> | undefined,
   after: Readonly<Record<string, unknown>> | undefined,
-  prevTabsByWorktree: AppState['tabsByWorktree'],
-  tabsByWorktree: AppState['tabsByWorktree'],
-  dirty: Set<string>
+  changedTabIds: Set<string>
 ): boolean {
   if (before === after) {
     return true
@@ -51,12 +49,7 @@ function addChangedTabOwners(
     return false
   }
   for (const tabId of changes.keys) {
-    for (const worktreeId of getTerminalTabOwnerWorktreeIds(prevTabsByWorktree, tabId)) {
-      dirty.add(worktreeId)
-    }
-    for (const worktreeId of getTerminalTabOwnerWorktreeIds(tabsByWorktree, tabId)) {
-      dirty.add(worktreeId)
-    }
+    changedTabIds.add(tabId)
   }
   return true
 }
@@ -144,20 +137,35 @@ export function addressedDirtyViewWorkspaces(
       dirty.add(worktreeId)
     }
   }
+  const changedTabIds = new Set<string>()
   const tabsAddressed =
-    addChangedTabOwners(
+    collectChangedTabIds(
       prevState.terminalLayoutsByTabId,
       state.terminalLayoutsByTabId,
-      prevState.tabsByWorktree,
-      state.tabsByWorktree,
-      dirty
+      changedTabIds
     ) &&
-    addChangedTabOwners(
+    collectChangedTabIds(
       prevState.nativeChatLaunchDraftByTabId,
       state.nativeChatLaunchDraftByTabId,
-      prevState.tabsByWorktree,
-      state.tabsByWorktree,
-      dirty
+      changedTabIds
     )
-  return tabsAddressed ? dirty : null
+  if (!tabsAddressed) {
+    return null
+  }
+  if (changedTabIds.size > 0) {
+    // Resolve all ids against prev before switching the shared owner index to current once.
+    for (const tabId of changedTabIds) {
+      for (const worktreeId of getTerminalTabOwnerWorktreeIds(prevState.tabsByWorktree, tabId)) {
+        dirty.add(worktreeId)
+      }
+    }
+    if (state.tabsByWorktree !== prevState.tabsByWorktree) {
+      for (const tabId of changedTabIds) {
+        for (const worktreeId of getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)) {
+          dirty.add(worktreeId)
+        }
+      }
+    }
+  }
+  return dirty
 }

@@ -83,8 +83,15 @@ export async function executeWindowClaimBatch(params: {
   let expectedKind: 'workspace' | 'bot' | null = null
   const validatedClaims: BatchableClaim[] = []
   let firstRefusal: ClaimRefusalCode | null = null
+  const findWorkspaceRow = ports.catalog.createWorkspaceRowLookup?.()
   for (const item of items) {
-    const checked = validateWindowClaimRequest(state.claimsByWindow, ports, item, target)
+    const checked = validateWindowClaimRequest(
+      state.claimsByWindow,
+      ports,
+      item,
+      target,
+      findWorkspaceRow
+    )
     if (!checked.ok) {
       firstRefusal ??= checked.code
       continue
