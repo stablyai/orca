@@ -32,6 +32,13 @@ import {
   steadyPollJudgesByJobMembership,
   type PtyProcessInspectionOptions
 } from '../../providers/pty/process-inspection'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import {
+  buildUnverifiableEvidence,
+  observeTerminalHostForegroundOnly,
+  resolveTerminalHostVerifiedPosixForeground,
+  resolveTerminalHostVerifiedWindowsForeground
+} from './terminal-host-verified-foreground'
 
 const WINDOWS_FOREGROUND_REFRESH_SETTLE_MS = 1_000
 /** Longer than a cached census can lag: its 500 ms reuse window plus a slow scan. */
@@ -146,6 +153,7 @@ export async function inspectTerminalHostProcess(args: {
     ? 'unverifiable'
     : undefined
   let evidence: RemoteForegroundEvidence
+  let verifiedForegroundAgent: TuiAgent | null | undefined
   let idleShellProven = false
   let foregroundCommandLines: readonly string[] | undefined
   if (!incarnationMatches) {
@@ -220,6 +228,11 @@ export async function inspectTerminalHostProcess(args: {
         proofEligible &&
         !session.startupInputQueued() &&
         paneActivity(session) === activity
+      verifiedForegroundAgent = await resolveTerminalHostVerifiedWindowsForeground(
+        session,
+        foregroundProcess,
+        args.steadyState !== true
+      )
     }
     // Windows cannot provide this POSIX evidence; avoid spawning an MSYS ps.exe console.
     evidence = unverifiableRemoteForegroundEvidence(
@@ -286,6 +299,15 @@ export async function inspectTerminalHostProcess(args: {
         snapshot.rows
       )
       if (!args.signal?.aborted) {
+        const posixForeground =
+          evidence.verdict === 'live'
+            ? (evidence.processName ?? foregroundProcess)
+            : foregroundProcess
+        verifiedForegroundAgent = await resolveTerminalHostVerifiedPosixForeground(
+          snapshot.rows,
+          session.pid,
+          posixForeground
+        )
         await rememberSteadyStateAnchor(session, evidence, snapshot.rows)
       }
       idleShellProven &&= paneActivity(session) === activity
@@ -303,6 +325,7 @@ export async function inspectTerminalHostProcess(args: {
   if (!session.isAlive || (args.currentSession && args.currentSession() !== session)) {
     childProcessEvidence = 'unverifiable'
     evidence = unverifiableRemoteForegroundEvidence(args, session.incarnationId, 'session_changed')
+    verifiedForegroundAgent = undefined
     idleShellProven = false
     foregroundCommandLines = undefined
   }
@@ -315,6 +338,7 @@ export async function inspectTerminalHostProcess(args: {
       evidence.verdict === 'live'
         ? (evidence.processName ?? ordinaryForeground)
         : foregroundProcess,
+    ...(verifiedForegroundAgent !== undefined ? { verifiedForegroundAgent } : {}),
     hasChildProcesses:
       childProcessEvidence === undefined
         ? nonShellForeground

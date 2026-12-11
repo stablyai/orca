@@ -1,6 +1,7 @@
 import {
   GENERIC_PROCESS_NAME_AGENTS,
-  recognizeAgentProcess
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
 } from '#shared/agent-status/process/agent-process-recognition'
 import type { AgentMailDeps } from './agent-mail-contract'
 
@@ -23,8 +24,11 @@ export async function isRunningSettledPromptAgent(
       agent = recognizeAgentProcess(foregroundProcess)?.agent
     }
     // Why every agent: unframed keystrokes can open Pi's `#` completion or answer a trust menu; Dispatch already frames them all.
-    // A generic process name alone could be an ordinary tool, so those agents need title or hook evidence.
-    const proof = agent && GENERIC_PROCESS_NAME_AGENTS.has(agent) ? null : foregroundProcess
+    // A generic process name alone could be an ordinary tool; agents with executable probes verify inside terminalAgentPresence.
+    const proof =
+      agent && GENERIC_PROCESS_NAME_AGENTS.has(agent) && !requiresVerifiedForegroundAgent(agent)
+        ? null
+        : foregroundProcess
     const presence = { retryForegroundWrappers: false, foregroundProcess: proof }
     if (agent === undefined || !(await agents.isTerminalRunningAgent(handle, presence))) {
       return false

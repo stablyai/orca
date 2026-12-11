@@ -43,6 +43,9 @@ export async function observeForegroundOnlyInspection(args: {
     args.session.isAlive && (!args.currentSession || args.currentSession() === args.session)
   return {
     foregroundProcess: current && sample.verdict === 'observed' ? sample.processName : null,
+    ...(current && sample.verdict === 'observed' && sample.verifiedForegroundAgent !== undefined
+      ? { verifiedForegroundAgent: sample.verifiedForegroundAgent }
+      : {}),
     hasChildProcesses: true,
     childProcessEvidence: 'unverifiable',
     foregroundObservation: {

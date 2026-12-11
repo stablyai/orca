@@ -147,7 +147,10 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
     try {
       const process = await inspectRuntimeTerminalProcess(ptyId)
       const foreground = process.foregroundProcess?.toLowerCase() ?? ''
-      if (getStartupDraftPtyId() === ptyId && isAgentForegroundProcess(foreground, agent)) {
+      if (
+        getStartupDraftPtyId() === ptyId &&
+        isAgentForegroundProcess(foreground, agent, process)
+      ) {
         sendStartupDraftPaste()
       }
     } catch {

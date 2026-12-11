@@ -3,7 +3,8 @@ import { pasteDraftToAgentPtyWhenReady } from '@/lib/agent-session/messaging/pas
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isAgentForegroundProcess,
-  isAgentForegroundWrapperProcess
+  isAgentForegroundWrapperProcess,
+  requiresVerifiedForegroundAgent
 } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
 
@@ -55,8 +56,9 @@ async function agentHoldsPty(
     const foreground = process.foregroundProcess?.toLowerCase() ?? ''
     // Wrapped agents may expose only python/node comm locally or over SSH; require a known wrapper plus a live non-shell child.
     return (
-      isAgentForegroundProcess(foreground, agent) ||
+      isAgentForegroundProcess(foreground, agent, process) ||
       (acceptWrapper &&
+        !requiresVerifiedForegroundAgent(agent) &&
         isAgentForegroundWrapperProcess(foreground) &&
         !isShellProcess(foreground) &&
         process.hasChildProcesses === true)
