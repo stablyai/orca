@@ -156,6 +156,13 @@ export async function resolveRestoredRemoteClientFiles(
   if ((!restoredDraft?.size && !restoredHeld?.size) || !stat) {
     return []
   }
+  let candidates = pickImages(
+    input.attachments,
+    (p) => Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) && !alreadyStaged.has(p)
+  )
+  if (!candidates.length) {
+    return []
+  }
   const [{ userNamedFileAccess }, { useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
     import('@/lib/files/access/local-file-access'),
     import('@/store/index'),
@@ -167,13 +174,12 @@ export async function resolveRestoredRemoteClientFiles(
         .find((w) => w.id === worktreeId)?.path
     : undefined
   const dir = root ? norm(root) : ''
-  const candidates = pickImages(
-    input.attachments,
-    (p) =>
-      Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) &&
-      !alreadyStaged.has(p) &&
-      !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
-  )
+  if (dir) {
+    candidates = candidates.filter((p) => !`${norm(p)}/`.startsWith(`${dir}/`))
+    if (!candidates.length) {
+      return []
+    }
+  }
   return (
     await Promise.all(
       candidates.map((filePath) =>
