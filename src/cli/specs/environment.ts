@@ -55,7 +55,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
       'orca host add --host <host-or-ssh-config-alias> [--user <user>] [--port <port>] [--name <name>] [--connect] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'host', 'user', 'port', 'name', 'connect'],
     notes: [
-      'Saves the target the same way Settings → SSH → Add Target does, then prints its --host ssh:<target-id> flag.',
+      'Saves the target the same way Settings → SSH → Add Target does. Text output names the new target as ssh:<target-id>; --json output also carries a selector field with the ready-to-use --host ssh:<target-id> flag.',
       '--host is the ssh destination: a hostname, an IP address, or a Host alias from ~/.ssh/config. An alias keeps its HostName, User, Port, ProxyCommand and ProxyJump, because ssh resolves it at connect time.',
       '--user overrides the alias User. --port overrides the alias Port with any value other than 22: a saved port 22 yields to the alias Port at connect time, as in Settings, so --port 22 is the same as omitting it. --name sets the label `orca host list` prints and defaults to [user@]host[:port].',
       '--connect connects right after saving, like `orca host connect`. If connecting fails, the target stays saved.',

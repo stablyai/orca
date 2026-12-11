@@ -84,7 +84,7 @@ orca host add --host build-box --connect --json
 orca host connect --host ssh:<target-id> --json
 ```
 
-`host add` saves the target the same way **Settings → SSH → Add Target** does and prints its `--host ssh:<target-id>` flag. `--host` is the ssh destination: a hostname, an IP address, or a `Host` alias from `~/.ssh/config`, whose `HostName`, `User`, `Port`, `ProxyCommand` and `ProxyJump` still apply. `--user`, `--port` and `--name` override the user, port and label, except that port 22 yields to the alias `Port` at connect time, as it does for targets added in Settings; `--connect` connects right after saving, and the target stays saved if that connect fails. `host connect` takes the `ssh:<target-id>` form or a unique name from `orca host list`, and deploys the Orca relay on first connect. Both need the Orca desktop app running on this machine.
+`host add` saves the target the same way **Settings → SSH → Add Target** does. Text output names the new target as `ssh:<target-id>`; with `--json`, the result also has a `selector` field holding the ready-to-use `--host ssh:<target-id>` flag. `--host` is the ssh destination: a hostname, an IP address, or a `Host` alias from `~/.ssh/config`, whose `HostName`, `User`, `Port`, `ProxyCommand` and `ProxyJump` still apply. `--user`, `--port` and `--name` override the user, port and label, except that port 22 yields to the alias `Port` at connect time, as it does for targets added in Settings; `--connect` connects right after saving, and the target stays saved if that connect fails. `host connect` takes the `ssh:<target-id>` form or a unique name from `orca host list`, and deploys the Orca relay on first connect. Both need the Orca desktop app running on this machine.
 
 ## Runtime commands
 
