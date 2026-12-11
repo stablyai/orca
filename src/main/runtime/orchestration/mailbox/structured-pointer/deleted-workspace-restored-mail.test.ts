@@ -26,8 +26,8 @@ const store = (repos: { id: string; kind?: string }[], meta: Record<string, obje
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: serves every store read the lookup makes.
   ({
     getRepos: () => repos,
-    getFolderWorkspaces: () => [],
-    getProjectGroups: () => [],
+    getFolderWorkspace: () => undefined,
+    getAllWorktreeMeta: () => meta,
     getWorktreeMeta: (id: string) => meta[id],
     getWorktreeMetaForHost: (id: string) => meta[id]
   }) as never
@@ -139,6 +139,11 @@ it('restart resumes an idle-evicted chat only while its workspace exists', () =>
   expect(workspaceRecordGone(store([{ id: 'repo-1' }], {}), WORKTREE, 'local')).toBe(true)
   expect(workspaceRecordGone(store([], {}), WORKTREE, 'local')).toBe(true)
   expect(workspaceRecordGone(store([], {}), 'folder:gone', 'local')).toBe(true)
+  // Twin-host repos don't stamp every checkout; a path-spelling variant still has its metadata.
+  const twins = store([{ id: 'repo-1' }, { id: 'repo-1' }], {})
+  expect(workspaceRecordGone(twins, WORKTREE, 'local')).toBe(false)
+  const variant = store([{ id: 'repo-1' }], { 'repo-1::/work/feature/': {} })
+  expect(workspaceRecordGone(variant, WORKTREE, 'local')).toBe(false)
 
   const chat = (catalog: ReturnType<typeof store>) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: serves every host member the gate reads.
