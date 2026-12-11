@@ -155,6 +155,10 @@ export async function scanOpenCodeUsageDatabases(
       previous.size === databaseInfo.size &&
       previous.walMtimeMs === databaseInfo.walMtimeMs &&
       previous.walSize === databaseInfo.walSize &&
+      // mtime+size survive a same-size replacement, so also require the file identity to match.
+      previous.dev === databaseInfo.dev &&
+      previous.ino === databaseInfo.ino &&
+      previous.ctimeMs === databaseInfo.ctimeMs &&
       Array.isArray(previous.ownedSessionIds) &&
       typeof previous.hasDeferredClaims === 'boolean'
     if (canReuse) {

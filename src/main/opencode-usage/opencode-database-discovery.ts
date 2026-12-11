@@ -119,6 +119,10 @@ export async function getProcessedDatabaseInfo(
     mtimeMs: dbStat.mtimeMs,
     size: dbStat.size,
     walMtimeMs: wal?.mtimeMs ?? null,
-    walSize: wal?.size ?? null
+    walSize: wal?.size ?? null,
+    // Identity of the file so a same-size replacement (new inode, or ctime-only rewrite) is reread.
+    dev: dbStat.dev,
+    ino: dbStat.ino,
+    ctimeMs: dbStat.ctimeMs
   }
 }

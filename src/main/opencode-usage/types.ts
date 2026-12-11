@@ -5,6 +5,10 @@ export type OpenCodeUsageProcessedDatabase = {
   /** Null when the -wal is missing or empty; absent on caches written before WAL tracking. */
   walMtimeMs?: number | null
   walSize?: number | null
+  /** File identity: mtime+size alone miss a same-size restore, so it is reread; absent = reread once. */
+  dev?: number | null
+  ino?: number | null
+  ctimeMs?: number | null
 }
 
 export type OpenCodeUsageLocationBreakdown = {

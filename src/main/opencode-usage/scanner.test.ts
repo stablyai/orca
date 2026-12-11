@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
@@ -220,5 +228,38 @@ describe('scanOpenCodeUsageDatabases', () => {
     } finally {
       writer.close()
     }
+  })
+
+  it('rereads a database replaced by a same-size copy that keeps its mtime', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const dataDir = join(root, 'data', 'opencode')
+    const dbPath = join(dataDir, 'opencode.db')
+    writeStore(dataDir, 'ses_restore', worktreePath, 10)
+    const worktrees = [
+      { repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }
+    ]
+    // A fixed whole-second mtime, so the replacement can reproduce it exactly (not a clock read).
+    const pinnedMtimeSeconds = 1_700_000_000
+    utimesSync(dbPath, pinnedMtimeSeconds, pinnedMtimeSeconds)
+    const first = await scanOpenCodeUsageDatabases(worktrees, [])
+    expect(first.sessions.map((session) => session.totalInputTokens)).toEqual([10])
+    const before = statSync(dbPath)
+
+    // A timestamp-preserving same-size restore: swap in new data (new inode), then restore the mtime.
+    const staged = join(root, 'staged.db')
+    writeOpenCodeUsageDatabase(staged, {
+      generation: 'v2-only',
+      v2Sessions: [{ id: 'ses_restore', directory: worktreePath, tokensInput: 70 }]
+    })
+    renameSync(staged, dbPath)
+    utimesSync(dbPath, pinnedMtimeSeconds, pinnedMtimeSeconds)
+    const after = statSync(dbPath)
+    expect([after.mtimeMs, after.size]).toEqual([before.mtimeMs, before.size])
+
+    const rescanned = await scanOpenCodeUsageDatabases(worktrees, first.processedDatabases)
+    expect(rescanned.sessions.map((session) => session.totalInputTokens)).toEqual([70])
   })
 })
