@@ -1,5 +1,4 @@
 // The body of a message Orca sends a bot's session, and the run fields an automation run adds to it.
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { BotRunSend } from './bot-run-turn-watch'
@@ -53,13 +52,6 @@ export function botRunAdmission(
         }
       : {})
   }
-}
-
-/** Whether a turn's message is an automation run rather than a person's message. */
-export function isBotAutomationRunMessage(
-  message?: Pick<AgentJournalMessageItem, 'origin' | 'automationRun'>
-): boolean {
-  return message?.origin === 'automation-run' || Boolean(message?.automationRun)
 }
 
 /** A message to a bot's session, as native chat sends it. */

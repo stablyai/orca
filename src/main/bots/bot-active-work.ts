@@ -65,7 +65,10 @@ const IDLE_MEMO_MAX = 500
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = { text: string; given: () => void }
 
-export { isBotAutomationRunMessage } from './bot-run-message-body'
+/** Whether a turn's message is an automation run rather than a person's message. */
+export const isBotAutomationRunMessage = (
+  message?: Pick<AgentJournalMessageItem, 'origin' | 'automationRun'>
+): boolean => message?.origin === 'automation-run' || Boolean(message?.automationRun)
 
 /** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
@@ -332,9 +335,7 @@ export function joinedTurnSections(
   fresh: readonly (BotActiveWorkSection | null | undefined)[]
 ): BotActiveWorkSection | null {
   const before = memo.get(sessionId) ?? []
-  const slots = fresh.map((section, index) =>
-    section === undefined ? (before[index] ?? null) : section
-  )
+  const slots = fresh.map((s, i) => (s === undefined ? (before[i] ?? null) : s))
   memo.delete(sessionId)
   memo.set(sessionId, slots)
   if (memo.size > FEEDS_MEMO_MAX) {

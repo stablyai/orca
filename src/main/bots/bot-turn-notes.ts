@@ -6,10 +6,10 @@ import {
   type BotActiveWorkSection,
   botIdleItemsNote,
   type BotTurnNoteRead,
+  isBotAutomationRunMessage,
   joinedTurnSections,
   type TurnSectionsMemo
 } from './bot-active-work'
-import { isBotAutomationRunMessage } from './bot-run-message-body'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
