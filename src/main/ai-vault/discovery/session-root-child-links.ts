@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
+import { lstat, readdir, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -7,7 +7,7 @@ import { needsWslHostResolution } from '../../native-chat/transcript-discovery/h
 import { isMissingTranscriptPathError } from './session-path-absence'
 
 // Claude project folders can be directory links directly under a session root (a NAS share, a
-// synced folder). Links deeper in the tree and links to files are not followed.
+// synced folder). Links deeper in the tree are not followed, and a link to a file lists nothing.
 
 // Keeps an unreachable network mount from stalling a scan. The filesystem call itself cannot be
 // cancelled and may keep running after callers stop waiting.
@@ -22,7 +22,7 @@ export type LinkedSessionFolder =
 // the link's own text, so a link replaced while its old target hangs gets a fresh probe.
 const pendingProbes = new Map<string, { probe: Promise<LinkedSessionFolder>; startedAt: number }>()
 
-/** Real path of the directory `linkPath` points at; dangling links and links to files are skipped. */
+/** Real path `linkPath` points at; dangling links are skipped. */
 export async function resolveLinkedSessionFolder(
   linkPath: string,
   signal?: AbortSignal
@@ -64,8 +64,8 @@ export async function resolveLinkedSessionFolder(
 
 async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder> {
   try {
-    const target = await realpath(linkPath)
-    return (await stat(target)).isDirectory() ? { kind: 'folder', target } : { kind: 'skip' }
+    // One call on the target: a link to a file fails its listing with ENOTDIR, which reads as absent.
+    return { kind: 'folder', target: await realpath(linkPath) }
   } catch (error) {
     return isMissingTranscriptPathError(error) ? { kind: 'skip' } : { kind: 'unreadable', error }
   }

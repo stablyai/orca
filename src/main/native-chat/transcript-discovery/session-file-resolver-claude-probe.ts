@@ -23,28 +23,29 @@ function isAbsentForUserError(error: unknown): boolean {
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
 // lstat, like the discovery walk's Dirent checks: symlinked files and deeper links can point outside this account.
-async function isEntry(
+async function entryKind(
   path: string,
-  kind: 'file' | 'directory' | 'link',
   options: ProbeOptions
-): Promise<boolean> {
+): Promise<'file' | 'directory' | 'link' | null> {
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
   try {
     const info = await lstat(path)
     options.signal?.throwIfAborted()
     options.assertCurrent?.()
-    return kind === 'file'
-      ? info.isFile()
-      : kind === 'link'
-        ? info.isSymbolicLink()
-        : info.isDirectory()
+    return info.isFile()
+      ? 'file'
+      : info.isDirectory()
+        ? 'directory'
+        : info.isSymbolicLink()
+          ? 'link'
+          : null
   } catch (error) {
     options.signal?.throwIfAborted()
     if (options.strictErrors && !isAbsentForUserError(error)) {
       throw error
     }
-    return false
+    return null
   }
 }
 
@@ -79,11 +80,11 @@ export async function findClaudeSessionFile(
   const hintOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
+    const kind = await entryKind(bucketDir, hintOptions)
     if (
-      ((await isEntry(bucketDir, 'directory', hintOptions)) ||
-        ((await isEntry(bucketDir, 'link', hintOptions)) &&
-          (await isLinkedBucket(bucketDir, hintOptions)))) &&
-      (await isEntry(join(bucketDir, fileName), 'file', hintOptions))
+      (kind === 'directory' ||
+        (kind === 'link' && (await isLinkedBucket(bucketDir, hintOptions)))) &&
+      (await entryKind(join(bucketDir, fileName), hintOptions)) === 'file'
     ) {
       return join(bucketDir, fileName)
     }
@@ -106,14 +107,14 @@ export async function findClaudeSessionFile(
     const bucketDir = join(projectsDir, bucket.name)
     const candidate = join(bucketDir, fileName)
     // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
-    if (bucket.isDirectory() && (await isEntry(candidate, 'file', options))) {
+    if (bucket.isDirectory() && (await entryKind(candidate, options)) === 'file') {
       return candidate
     }
     // A linked folder is read without strictErrors, like the hinted buckets above.
     if (
       bucket.isSymbolicLink() &&
       (await isLinkedBucket(bucketDir, options)) &&
-      (await isEntry(candidate, 'file', hintOptions))
+      (await entryKind(candidate, hintOptions)) === 'file'
     ) {
       return candidate
     }
