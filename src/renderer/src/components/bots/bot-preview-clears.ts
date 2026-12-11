@@ -1,9 +1,11 @@
 // Where each bot row's line stops saying finished activity: a new Home Chat, or the owner's Clear
-// preview. Kept by bot in this window's storage with the Home it was set under, so a Home started from
-// the CLI, by the bot itself or while Orca was closed clears the line too.
+// preview. Kept by bot in this window's storage with the Home it was set under. Home changes are read
+// from the bot catalog as each host's list arrives, so a Home started from the CLI or by the bot itself
+// counts from then, whether or not its row is on screen.
 import { useEffect, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import type { Bot } from '../../../../shared/bot-types'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 const STORAGE_KEY = 'orca.bots.previewCleared'
@@ -12,10 +14,10 @@ const previewClearSchema = z.object({ home: z.string().nullable(), at: z.number(
 const storedClearsSchema = z.record(z.string(), previewClearSchema)
 
 type PreviewClear = z.infer<typeof previewClearSchema>
-type ClearableBot = Pick<Bot, 'id' | 'hostId' | 'chatSessionId'>
 
 let clears: ReadonlyMap<string, PreviewClear> | null = null
 const listeners = new Set<() => void>()
+let watching = false
 
 function readClears(): ReadonlyMap<string, PreviewClear> {
   if (clears) {
@@ -33,14 +35,12 @@ function readClears(): ReadonlyMap<string, PreviewClear> {
   return clears
 }
 
-function writeClear(key: string, clear: PreviewClear): void {
-  const next = new Map(readClears())
-  next.set(key, clear)
+function commitClears(next: ReadonlyMap<string, PreviewClear>): void {
   clears = next
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(next)))
   } catch (error) {
-    console.warn('[bots] cleared preview could not be saved:', error)
+    console.warn('[bots] cleared previews could not be saved:', error)
   }
   for (const listener of listeners) {
     listener()
@@ -52,25 +52,50 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** The row's Clear preview: what the bot finished up to now leaves its line. */
-export function clearBotPreview(bot: ClearableBot): void {
-  writeClear(botSidebarEntryKey(bot), { home: bot.chatSessionId, at: Date.now() })
+/** Each listed bot's Home against the one kept: a different Home is a new Home Chat, cleared from now.
+ *  A bot seen for the first time, or its first Home, clears nothing. */
+function noteBotHomes(): void {
+  const kept = readClears()
+  const now = Date.now()
+  let next: Map<string, PreviewClear> | null = null
+  for (const bot of readBots()) {
+    const key = botSidebarEntryKey(bot)
+    const clear = kept.get(key)
+    const home = bot.chatSessionId
+    if (clear?.home === home) {
+      continue
+    }
+    const at = clear && clear.home !== null && home !== null ? now : (clear?.at ?? 0)
+    next ??= new Map(kept)
+    next.set(key, { home, at })
+  }
+  if (next) {
+    commitClears(next)
+  }
 }
 
-/** When the bot's line was last cleared; a Home Chat other than the one kept moves it to now. */
-export function useBotPreviewClearedAt(bot: ClearableBot): number {
+function watchBotHomes(): void {
+  if (watching) {
+    return
+  }
+  watching = true
+  noteBotHomes()
+  // Lives as long as the window: rows unmount when Bots folds, and a Home can change meanwhile.
+  subscribeToBotChanges(noteBotHomes)
+}
+
+/** The row's Clear preview: what the bot finished up to now leaves its line. */
+export function clearBotPreview(bot: Pick<Bot, 'id' | 'hostId' | 'chatSessionId'>): void {
   const key = botSidebarEntryKey(bot)
-  const clear = useSyncExternalStore(subscribe, () => readClears().get(key))
-  const home = bot.chatSessionId
-  const newHome = clear !== undefined && clear.home !== null && home !== null && clear.home !== home
-  useEffect(() => {
-    if (newHome) {
-      writeClear(key, { home, at: Date.now() })
-    } else if (!clear || (clear.home === null && home !== null)) {
-      // First sight of the bot, or of its first Home: nothing it said before is cleared.
-      writeClear(key, { home, at: clear?.at ?? 0 })
-    }
-  }, [key, home, clear, newHome])
-  // Until the new Home's moment is kept, nothing finished is said, so the old line never flashes.
-  return newHome ? Number.POSITIVE_INFINITY : (clear?.at ?? 0)
+  const kept = readClears()
+  const next = new Map(kept)
+  next.set(key, { home: kept.get(key)?.home ?? bot.chatSessionId, at: Date.now() })
+  commitClears(next)
+}
+
+/** When the bot's line was last cleared, by a new Home Chat or Clear preview; 0 when never. */
+export function useBotPreviewClearedAt(bot: Pick<Bot, 'id' | 'hostId'>): number {
+  useEffect(watchBotHomes, [])
+  const key = botSidebarEntryKey(bot)
+  return useSyncExternalStore(subscribe, () => readClears().get(key)?.at ?? 0)
 }
