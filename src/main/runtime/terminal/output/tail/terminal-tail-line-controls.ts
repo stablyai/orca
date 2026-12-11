@@ -100,6 +100,44 @@ export function processTerminalTailCompleteSegments(segments: string[]): string[
   return processed
 }
 
+/** Single backward pass: slices and applies line controls only for retained tail rows within line and char caps. */
+export function extractRetainedTerminalTailLines(value: string): {
+  pieces: string[]
+  partialSegment: string
+  completeLineCount: number
+} {
+  const lastNewline = value.lastIndexOf('\n')
+  if (lastNewline === -1) {
+    return { pieces: [], partialSegment: value, completeLineCount: 0 }
+  }
+  const partialSegment = lastNewline + 1 === value.length ? '' : value.slice(lastNewline + 1)
+  const pieces: string[] = []
+  let totalChars = 0
+  let end = lastNewline
+  let start = 0
+  while (true) {
+    const prevNewline = end > 0 ? value.lastIndexOf('\n', end - 1) : -1
+    start = prevNewline + 1
+    const line = applyTerminalLineControls(value.slice(start, end)).text
+    pieces.push(line)
+    totalChars += line.length
+    if (prevNewline === -1 || pieces.length >= MAX_TAIL_LINES || totalChars > MAX_TAIL_CHARS) {
+      break
+    }
+    end = prevNewline
+  }
+  pieces.reverse()
+  let completeLineCount = pieces.length
+  if (start > 0) {
+    let pos = value.indexOf('\n')
+    while (pos !== -1 && pos < start) {
+      completeLineCount += 1
+      pos = value.indexOf('\n', pos + 1)
+    }
+  }
+  return { pieces, partialSegment, completeLineCount }
+}
+
 /** Length of a leading ESC[K / ESC[0K / ESC[1K / ESC[2K sequence at index 0, or 0 if not one. */
 function leadingEraseLineSkip(value: string): number {
   if (value.charCodeAt(1) !== 0x5b) {

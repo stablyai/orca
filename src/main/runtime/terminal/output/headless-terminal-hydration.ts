@@ -19,7 +19,7 @@ import {
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
 import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
-import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { consumeHeadlessLiveBatch, enqueueHeadlessLiveBatch } from './headless-terminal-live-batch'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
   protected abstract getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal
@@ -235,34 +235,37 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   ): void {
     const state = this.getOrCreateHeadlessTerminal(ptyId)
     const outputObservedAt = Date.now()
+    const batch = enqueueHeadlessLiveBatch(
+      state,
+      data,
+      outputSequence,
+      outputObservedAt,
+      forwardQueryReplies,
+      preScanned
+    )
+    if (!batch) {
+      return
+    }
     const completion = state.writeChain.then(async () => {
-      // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
-      state.ownership.scan(data)
-      if (state.rendererSeedSeq !== undefined) {
-        if (outputSequence <= state.rendererSeedSeq) {
-          state.rendererSeedEscapeTail = advancePartialEscapeTail(
-            state.rendererSeedEscapeTail ?? '',
-            data
-          )
-          state.outputSequence = outputSequence
-          return
-        }
-        const escapeTail = state.rendererSeedEscapeTail
-        state.rendererSeedSeq = undefined
-        state.rendererSeedEscapeTail = undefined
-        if (escapeTail) {
-          await state.emulator.write(escapeTail)
-        }
+      if (state.pendingLiveBatch === batch) {
+        state.pendingLiveBatch = undefined
       }
-      const chunks = splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)
-      const isWholeChunk = chunks.length === 1 && chunks[0] === data
+      const consumed = await consumeHeadlessLiveBatch(state, batch)
+      if (!consumed) {
+        return
+      }
+      const { mergedData, finalOutputSequence, preScanned: activePreScanned } = consumed
+      // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
+      state.ownership.scan(mergedData)
+      const chunks = splitFreebuffScreenUpdates(mergedData, state.emulator.partialEscapeTailAnsi)
+      const isWholeChunk = chunks.length === 1 && chunks[0] === mergedData
       const wholeWriteOpts = isWholeChunk
         ? {
-            forwardQueryReplies,
-            preScannedEscapeTail: preScanned?.escapeTail,
-            preScannedOscTitle: preScanned?.oscTitle
+            forwardQueryReplies: batch.forwardQueryReplies,
+            preScannedEscapeTail: activePreScanned?.escapeTail,
+            preScannedOscTitle: activePreScanned?.oscTitle
           }
-        : { forwardQueryReplies }
+        : { forwardQueryReplies: batch.forwardQueryReplies }
       for (const chunk of chunks) {
         await state.emulator.write(chunk, wholeWriteOpts)
         const pty = this.ptysById.get(ptyId)
@@ -286,15 +289,15 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
               command,
               pty.launchAgent,
               readStatus,
-              outputObservedAt
+              batch.outputObservedAt
             ) ??
             observeFreebuffTerminalStatus(
               state.emulator,
               chunk,
               command,
               pty.launchAgent,
-              isWholeChunk && preScanned?.oscTitle?.completeInChunk
-                ? preScanned.oscTitle.title
+              isWholeChunk && activePreScanned?.oscTitle?.completeInChunk
+                ? activePreScanned.oscTitle.title
                 : undefined
             )
           if (payload) {
@@ -311,9 +314,12 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           }
         }
       }
-      state.outputSequence = outputSequence
+      state.outputSequence = finalOutputSequence
     })
-    state.writeChain = completion.catch(() => {})
+    const settled = completion.catch(() => {})
+    batch.chain = settled
+    state.writeChain = settled
+    state.pendingLiveBatch = batch
   }
 
   private readPtyAgentStatusRow(

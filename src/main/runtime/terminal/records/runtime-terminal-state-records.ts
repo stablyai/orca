@@ -15,6 +15,7 @@ import type { TerminalTitleTracker } from '../../../../shared/terminal/output/te
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import type { HeadlessTerminalPendingLiveBatch } from '../output/headless-terminal-live-batch'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
@@ -238,6 +239,7 @@ export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
   outputSequence: number
   writeChain: Promise<void>
+  pendingLiveBatch?: HeadlessTerminalPendingLiveBatch
   ownership: PtyShellOwnershipMirror
   /** True when the owning daemon holds authoritative scrollback, so main mirrors only the viewport. */
   providerOwnsScrollback?: boolean
