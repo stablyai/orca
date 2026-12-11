@@ -116,6 +116,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       visibleWorkspaceHostIds: filterState.visibleWorkspaceHostIds,
       workspaceStatuses: args.workspaceStatuses,
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+      pinDefaultBranchToProject: settings?.pinDefaultBranchToProject === true,
       defaultHostId,
       hostLabelOverrides: getHostDisplayLabelOverrides(settings),
       localHostLabel: getLocalExecutionHostLabel(),

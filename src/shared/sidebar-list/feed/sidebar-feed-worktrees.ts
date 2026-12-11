@@ -53,6 +53,7 @@ type FeedRowFields = Pick<
       | 'removalRecorded'
       | 'removalError'
       | 'isUnread'
+      | 'isPinnedInProject'
       | 'instanceId'
       | 'lineage'
       | 'crossStoreParent'
@@ -113,6 +114,7 @@ function readFeedRow(
     ...(row.removalRecorded ? { removalRecorded: true } : {}),
     ...(row.removalError ? { removalError: row.removalError } : {}),
     isPinned: row.isPinned,
+    ...(row.isPinnedInProject ? { isPinnedInProject: true } : {}),
     isUnread: row.isUnread ?? false,
     workspaceStatus: row.workspaceStatus,
     sortOrder: row.sortOrder ?? 0,

@@ -69,6 +69,7 @@ export type SidebarFeedView = {
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+  pinDefaultBranchToProject?: boolean
   /** The host the desktop has focused (its settings' active runtime), where unowned rows land. */
   defaultHostId: ExecutionHostId
   hostLabelOverrides: ReadonlyMap<ExecutionHostId, string>
@@ -240,6 +241,7 @@ export function planSidebarFeedRows(
     hostLabelById: new Map(hostOptions.map((host) => [host.id, host.label])),
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
+    pinDefaultBranchToProject: view.pinDefaultBranchToProject,
     filterRepoIds: view.filters.filterRepoIds,
     hiddenProjects
   })

@@ -295,6 +295,20 @@ function filterSwitch(
   }
 }
 
+const pinDefaultBranchSwitch: WorkspaceOptionControl = {
+  kind: 'inline',
+  framed: true,
+  Row: function PinDefaultBranchSwitch({ controller, label }: WorkspaceOptionProps) {
+    return (
+      <SwitchRow
+        label={label}
+        value={controller.state.view.pinDefaultBranchToProject}
+        onChange={controller.settings.setPinDefaultBranchToProject}
+      />
+    )
+  }
+}
+
 export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, WorkspaceOptionControl> = {
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
@@ -303,6 +317,7 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (controller) => controller.state.view.groupBy,
     (controller) => controller.settings.handleGroupChange
   ),
+  pinDefaultBranchToProject: pinDefaultBranchSwitch,
   sortBy: choicePage(
     sortByChoices,
     (controller) => controller.state.view.sortBy,

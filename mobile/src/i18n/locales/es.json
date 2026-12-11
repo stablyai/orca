@@ -2984,7 +2984,11 @@
       "status": "Estado",
       "handOff": "Delegar",
       "handOffToAgent": "A un agente",
-      "handOffToBot": "A un bot"
+      "handOffToBot": "A un bot",
+      "pinToSidebar": "Fijar en la barra lateral",
+      "unpinFromSidebar": "Desanclar de la barra lateral",
+      "pinToProject": "Fijar en el proyecto",
+      "unpinFromProject": "Desanclar del proyecto"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fallidos",
@@ -3066,6 +3070,7 @@
       "stillSaving": "Aún guardando…",
       "thisComputer": "Este equipo",
       "workspaceOptions": "Opciones de espacio de trabajo",
+      "pinDefaultBranchToProject": "Fijar la rama predeterminada en el proyecto",
       "clearProjectFilter": "Borrar filtro de proyecto"
     },
     "hostBottomBar": {

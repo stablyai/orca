@@ -1038,7 +1038,11 @@
       "status": "Status",
       "handOff": "Hand off",
       "handOffToAgent": "To an agent",
-      "handOffToBot": "To a bot"
+      "handOffToBot": "To a bot",
+      "pinToSidebar": "Pin to sidebar",
+      "unpinFromSidebar": "Unpin from sidebar",
+      "pinToProject": "Pin to project",
+      "unpinFromProject": "Unpin from project"
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1126,6 +1130,7 @@
       "showNoBranch": "No branch",
       "saving": "Saving…",
       "stillSaving": "Still saving…",
+      "pinDefaultBranchToProject": "Pin default branch to project",
       "clearProjectFilter": "Clear project filter"
     },
     "hostBottomBar": {
