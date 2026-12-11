@@ -32,6 +32,8 @@ it('routes single-provider explicit refreshes with refreshProvider instead of gl
   await api.refreshCursor()
   await api.refreshOpenCodeGo()
   await api.refreshZcode()
+  await api.refreshMuse({ allowProbe: false })
+  await api.refreshMuse({ allowProbe: true })
   await api.refreshAntigravity()
   await api.fetchInactiveAntigravityAccounts()
   await api.fetchInactiveAntigravityAccounts(true)
@@ -42,7 +44,18 @@ it('routes single-provider explicit refreshes with refreshProvider instead of gl
     ['accounts.list', { refreshUsage: true, refreshProvider: 'cursor' }, 30_000],
     ['accounts.list', { refreshUsage: true, refreshProvider: 'opencode-go' }, 30_000],
     ['accounts.list', { refreshUsage: true, refreshProvider: 'zcode' }, 30_000],
+    ['accounts.list', { refreshUsage: true, refreshProvider: 'muse' }, 120_000],
+    [
+      'accounts.list',
+      { refreshUsage: true, refreshProvider: 'muse', allowMuseQuotaProbe: true },
+      120_000
+    ],
     ['accounts.list', { refreshUsage: true, refreshProvider: 'antigravity' }, 30_000],
-    ['accounts.list', { refreshUsage: true }, 30_000]
+    ['accounts.list', { refreshUsage: true }, 120_000]
   ])
+})
+
+it('rejects a failed manual Muse refresh', async () => {
+  vi.mocked(callRuntimeResult).mockRejectedValueOnce(new Error('offline'))
+  await expect(createRateLimitsApi().refreshMuse()).rejects.toThrow('offline')
 })

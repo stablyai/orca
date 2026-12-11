@@ -21,21 +21,26 @@ import {
 // Paired server accounts snapshots already carry usage; share that stream instead of polling providers here.
 
 const ACCOUNTS_REFRESH_TIMEOUT_MS = 30_000
+const MUSE_PROBE_REFRESH_TIMEOUT_MS = 120_000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
 export function fetchAccountsSnapshot(
   refreshUsage: boolean,
   refreshProvider?: ExplicitUsageRefreshProvider,
-  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+  allowMuseQuotaProbe?: boolean
 ): Promise<ProviderAccountsSnapshot> {
   return callRuntimeResult<ProviderAccountsSnapshot>(
     'accounts.list',
     {
       refreshUsage,
       ...(refreshProvider ? { refreshProvider } : {}),
-      ...(displayedAccounts?.length ? { displayedAccounts } : {})
+      ...(displayedAccounts?.length ? { displayedAccounts } : {}),
+      ...(allowMuseQuotaProbe ? { allowMuseQuotaProbe: true } : {})
     },
-    ACCOUNTS_REFRESH_TIMEOUT_MS
+    allowMuseQuotaProbe || refreshProvider === 'muse' || (refreshUsage && !refreshProvider)
+      ? MUSE_PROBE_REFRESH_TIMEOUT_MS
+      : ACCOUNTS_REFRESH_TIMEOUT_MS
   )
 }
 
@@ -153,16 +158,23 @@ function stopStream(): void {
 async function readRateLimits(
   refreshUsage: boolean,
   refreshProvider?: ExplicitUsageRefreshProvider,
-  displayedAccounts?: readonly RuntimeTargetUsageProvider[]
+  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+  allowMuseQuotaProbe?: boolean
 ): Promise<RateLimitState> {
   try {
     let snapshot: ProviderAccountsSnapshot
     try {
-      snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider, displayedAccounts)
+      snapshot = await fetchAccountsSnapshot(
+        refreshUsage,
+        refreshProvider,
+        displayedAccounts,
+        allowMuseQuotaProbe
+      )
     } catch (error) {
       // Older servers without the new refreshProvider enum value reject with invalid_argument; fall back once.
       if (
         refreshProvider &&
+        refreshProvider !== 'muse' &&
         error instanceof RuntimeRpcCallError &&
         error.code === 'invalid_argument'
       ) {
@@ -175,7 +187,10 @@ async function readRateLimits(
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
     }
-  } catch {
+  } catch (error) {
+    if (refreshProvider === 'muse') {
+      throw error
+    }
     // Why: a slow or unreachable server must not blank bars the stream already filled.
   }
   return lastState ?? createEmptyRateLimitState()
@@ -228,6 +243,8 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshCopilot: () => readRateLimits(true, 'copilot'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
+    refreshMuse: (options?: { allowProbe?: boolean }) =>
+      readRateLimits(true, 'muse', undefined, options?.allowProbe === true),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
     refreshAntigravity: () => readRateLimits(true, 'antigravity'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).

@@ -90,6 +90,7 @@ export type RateLimitsApi = {
   refreshCopilot: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>
   refreshZcode: () => Promise<RateLimitState>
+  refreshMuse: (options?: { allowProbe?: boolean }) => Promise<RateLimitState>
   refreshDeepSeek: () => Promise<RateLimitState>
   refreshAntigravity: () => Promise<RateLimitState>
   /** Null when this client cannot read another runtime's accounts (web). */

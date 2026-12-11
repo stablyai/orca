@@ -48,6 +48,7 @@ import {
 } from './account-list-format'
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
+import { parseAccountListUsageRefreshFlags } from './account-usage-refresh-flags'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
@@ -269,17 +270,29 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   },
   'account list': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account list')
+    const usageRefresh = parseAccountListUsageRefreshFlags(ctx.flags)
     const provider = ctx.flags.get('agent')
     if (provider !== undefined) {
       await listAgentAccounts(ctx, provider)
       return
     }
     const { client, json } = ctx
-    // JSON carries usage: refresh stale windows within throttles; a forced refresh bypasses Retry-After.
-    const response = await client.call<AccountsListSnapshot>('accounts.list', {
-      refreshUsage: false,
-      ...(json ? { refreshStaleUsage: true } : {})
-    })
+    // JSON carries usage: refresh stale windows within throttles; explicit --refresh-provider refreshes one provider.
+    const response = await client.call<AccountsListSnapshot>(
+      'accounts.list',
+      {
+        refreshUsage: false,
+        ...(usageRefresh.refreshProvider
+          ? {
+              refreshProvider: usageRefresh.refreshProvider,
+              ...(usageRefresh.allowMuseQuotaProbe ? { allowMuseQuotaProbe: true } : {})
+            }
+          : json
+            ? { refreshStaleUsage: true }
+            : {})
+      },
+      usageRefresh.refreshProvider === 'muse' ? { timeoutMs: 120_000 } : undefined
+    )
     // Why separate: Antigravity accounts live in their own native vault, not in the
     // accounts.list snapshot, and an older host simply has none to show.
     const antigravity = await readAntigravityAccountsForList(ctx)

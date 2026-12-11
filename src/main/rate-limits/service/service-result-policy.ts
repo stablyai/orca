@@ -210,6 +210,17 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
+    if (
+      fresh.provider === 'muse' &&
+      (fresh.usageMetadata?.stale === true ||
+        fresh.usageMetadata?.accountIdentityVerified !== true ||
+        previous?.usageMetadata?.accountIdentityVerified !== true ||
+        !fresh.usageMetadata?.accountKey ||
+        fresh.usageMetadata.accountKey !== previous?.usageMetadata?.accountKey)
+    ) {
+      return fresh
+    }
+
     // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
     if (
       fresh.status === 'unavailable' ||

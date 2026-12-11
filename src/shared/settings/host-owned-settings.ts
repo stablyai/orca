@@ -10,6 +10,7 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
+import * as museQuotaProbe from './muse-host-owned-settings'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT,
@@ -145,7 +146,7 @@ export function nextAutomaticAccountSwitchState(
 }
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
-const HostOwnedSettingsSchema = z.object({
+const HostOwnedSettingsSchema = museQuotaProbe.withMuseProbeHostSchema({
   branchPrefix: z.enum(['git-username', 'custom', 'none']),
   branchPrefixCustom: z.string(),
   nestWorkspaces: z.boolean(),
@@ -217,7 +218,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
-  giteaApiBaseUrl: null
+  giteaApiBaseUrl: null,
+  museQuotaProbe: { ...museQuotaProbe.DEFAULT_MUSE_QUOTA_PROBE_SETTINGS }
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
@@ -286,7 +288,7 @@ export function hostAcceptsSettingWrite(
   const accepted = settings.hostSettingWrites
   return Array.isArray(accepted)
     ? accepted.includes(key)
-    : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
+    : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key) || key === 'museQuotaProbe'
 }
 
 /** Optional fields for the strict settings.update schema. */

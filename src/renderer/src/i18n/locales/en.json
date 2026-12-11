@@ -7156,6 +7156,11 @@
             "hoursAgo": "{{hours}}h ago",
             "updatedAgo": "Updated {{time}}",
             "notYetUpdated": "Not yet updated",
+            "probeRefresh": "Probe refresh",
+            "passiveCheck": "Passive check",
+            "observedAgo": "Observed {{time}}",
+            "staleQuotaLabel": "Stale quota — showing last valid reading",
+            "staleQuotaDetail": "Refresh or enable the low-cost probe in Settings to recover.",
             "unsupportedOwner": "Usage unavailable for {{server}}",
             "deepseek": {
               "expired": {
@@ -12040,6 +12045,15 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
+            },
+            "muse": {
+              "title": "Muse usage & quota probe",
+              "description": "Reads Muse subscription quota via read-only muse usage --json, with an opt-in low-cost refresh probe after inactivity.",
+              "kw": {
+                "muse": "muse",
+                "probe": "probe",
+                "quota": "quota"
+              }
             }
           }
         },
@@ -16200,6 +16214,33 @@
           "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
           "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
           "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
+        },
+        "MuseAccountsSection": {
+          "title": "Muse",
+          "subtitle": "Reads subscription quota with read-only muse usage --json first. Optional low-cost probes stay off by default and never use metered API billing or Contributor Mode.",
+          "saveFailed": "Could not save Muse quota probe settings",
+          "refreshFailed": "Muse refresh failed",
+          "quotaAvailable": "Subscription quota",
+          "quotaUnavailable": "Quota not yet loaded",
+          "probeBadge": "Probe refresh",
+          "passiveBadge": "Passive check",
+          "staleBadge": "Stale",
+          "sessionUsed": "5h: {{pct}}% used",
+          "weeklyUsed": "Weekly: {{pct}}% used",
+          "observedAgo": "Observed {{when}}",
+          "emptyHelp": "Sign in with muse login, then refresh usage to read your subscription allowance.",
+          "refreshUsage": "Refresh usage",
+          "probeQuota": "Probe quota",
+          "enableProbeTitle": "Allow low-cost quota refresh probe",
+          "enableProbeDescription": "When muse usage --json is unavailable or stale after inactivity, send a minimal subscription request (\"Reply only OK\") using the lowest-consumption model with minimum reasoning effort and --no-session-log.",
+          "inactivityThreshold": "Inactivity threshold (minutes)",
+          "inactivityThresholdHelp": "Treat a cached observation as stale once it is older than this window.",
+          "probeInterval": "Minimum probe interval (minutes)",
+          "probeIntervalHelp": "Wait at least this long between automatic probe attempts for the same account.",
+          "cooldown": "Probe cooldown (minutes)",
+          "cooldownHelp": "Minimum wait after any probe attempt before another probe may start.",
+          "maxRetries": "Maximum retries",
+          "maxRetriesHelp": "Stop automatic probing after this many consecutive failed attempts until passive usage recovers."
         }
       },
       "right": {

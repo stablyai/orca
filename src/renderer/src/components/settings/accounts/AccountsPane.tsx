@@ -368,7 +368,6 @@ export function AccountsPane({
     ...renderAccountsUsageSections({
       searchQuery,
       accountOwnerKey,
-      isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
       remoteCliUsage:
         !readsOwnerLocalAccounts && scopeEnvironmentId
@@ -384,6 +383,14 @@ export function AccountsPane({
       usageCredentialHost,
       usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
       usageHostSettings,
+      settings,
+      updateSettingsOrThrow,
+      ownerUsage: roster.ownerUsage,
+      onRemoteMuseRefreshed: (next) => {
+        if (scopeEnvironmentId) {
+          roster.applyRemoteUsageSnapshot(scopeEnvironmentId, 'muse', next)
+        }
+      },
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)

@@ -17,7 +17,8 @@ function parseResetTimesKey(key: string): number[] {
 /** Advance now at the soonest resetsAt label boundary; pauses while disabled or document is hidden. */
 export function useResetCountdownClock(
   resetTimes: readonly (number | null | undefined)[],
-  enabled = true
+  enabled = true,
+  elapsed = false
 ): number {
   const [scheduledNow, setScheduledNow] = useState(() => Date.now())
   const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
@@ -33,7 +34,7 @@ export function useResetCountdownClock(
   }, [key, enabled])
 
   useEffect(() => {
-    if (!enabled || times.length === 0) {
+    if (!enabled || (times.length === 0 && !elapsed)) {
       return
     }
     const isHidden = (): boolean => typeof document !== 'undefined' && document.hidden
@@ -46,7 +47,8 @@ export function useResetCountdownClock(
       if (isHidden()) {
         return
       }
-      const delayMs = getResetCountdownNextTickDelay(now, times)
+      const resetDelay = getResetCountdownNextTickDelay(now, times)
+      const delayMs = elapsed ? Math.min(resetDelay ?? 60_000, 60_000) : resetDelay
       if (delayMs !== null) {
         timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
       }
@@ -72,7 +74,18 @@ export function useResetCountdownClock(
       }
       doc?.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [enabled, scheduledNow, times])
+  }, [enabled, elapsed, scheduledNow, times])
 
   return scheduledNow
+}
+
+export function useUsagePanelClock(options: {
+  windows: readonly { window?: { resetsAt?: number | null } | null }[]
+  elapsed: boolean
+}): number {
+  return useResetCountdownClock(
+    options.windows.map((section) => section.window?.resetsAt),
+    true,
+    options.elapsed
+  )
 }

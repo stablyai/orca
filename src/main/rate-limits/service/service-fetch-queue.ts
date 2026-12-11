@@ -241,7 +241,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
   }
 
-  private async runFetchQueue(first: FetchCycle): Promise<void> {
+  protected async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
       let cycle: FetchCycle | null = first
@@ -316,6 +316,6 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.deepseekOnlyFetchQueued = false
       return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
     }
-    return null
+    return this.takeQueuedMuseFetch()
   }
 }

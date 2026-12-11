@@ -1,4 +1,4 @@
-import { RateLimitServiceFetchQueue } from './service-fetch-queue'
+import { RateLimitServiceMuseFetchQueue } from './service-muse-fetch-queue'
 import {
   collectActiveProviderStates,
   computeNextFailureRetryAt,
@@ -22,7 +22,7 @@ import {
 } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
+export abstract class RateLimitServicePolling extends RateLimitServiceMuseFetchQueue {
   setPollingInterval(ms: number): void {
     this.pollInterval = normalizePollingInterval(ms)
     this.pollScheduler.clear()
