@@ -27462,6 +27462,7 @@
       "windowsGitTooOld": "Git for Windows’i 2.31 veya daha yeni bir sürüme güncelleyin (yüklü sürüm: {{version}}), ardından yeniden “Onar”ı seçin.",
       "blockedTitle": "Onarım hiçbir şeyi değiştirmedi",
       "blockedMissing": "{{path}} (klasörü artık yok)",
+      "blockedUnreadable": "{{path}} (Orca klasörüne erişemiyor)",
       "blockedOutOfReach": "{{path}} (bu Git kurulumu bu yola erişemiyor)",
       "blockedOtherRepo": "{{path}} (klasöründe artık başka bir deponun worktree'si var)",
       "blockedWindowsGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için proje dizininde Git for Windows ile git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
@@ -27678,9 +27679,6 @@
       "move": "{{distro}} ana bilgisayarına taşı…",
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca klasörüne erişemiyor)"
     }
   },
   "automations": {

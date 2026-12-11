@@ -27529,6 +27529,7 @@
       "windowsGitTooOld": "Git for Windows을 2.31 이상으로 업데이트한 후(현재 버전: {{version}}) ‘복구’를 다시 선택하세요.",
       "blockedTitle": "복구로 변경된 항목 없음",
       "blockedMissing": "{{path}} (폴더가 없어짐)",
+      "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)",
       "blockedOutOfReach": "{{path}} (이 Git에서 접근할 수 없는 경로)",
       "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
       "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows을 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
@@ -27745,9 +27746,6 @@
       "move": "{{distro}} 호스트로 이동…",
       "remove": "Orca에서 제거…",
       "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요."
-    },
-    "repair": {
-      "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)"
     }
   },
   "automations": {
