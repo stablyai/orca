@@ -57,7 +57,7 @@ function createCatalogTranslator(catalog: Record<string, unknown>): Translate {
 const enT = createCatalogTranslator({})
 const zhT = createCatalogTranslator(zhHant)
 
-describe('phone task formatters (P1a-1)', () => {
+describe('phone task formatters', () => {
   it('formats hosted review labels in English and zh-Hant', () => {
     expect(getLinearPriorityLabel(enT, 1)).toBe('Urgent')
     expect(getLinearPriorityLabel(zhT, 1)).toBe('緊急')
@@ -66,7 +66,7 @@ describe('phone task formatters (P1a-1)', () => {
     expect(formatGitHubReviewState('CHANGES_REQUESTED', enT)).toBe('Changes requested')
     expect(formatGitHubReviewState('CHANGES_REQUESTED', zhT)).toBe('要求變更')
     expect(getGitHubReviewSummary({}, enT)).toBe('No reviewers')
-    expect(getGitHubReviewSummary({}, zhT)).toBe('無審查者')
+    expect(getGitHubReviewSummary({}, zhT)).toBe('無審查人')
     expect(
       getGitHubReviewSummary(
         { reviewRequests: [{ login: 'octocat', name: null, avatarUrl: null }] },
@@ -134,7 +134,7 @@ describe('phone task formatters (P1a-1)', () => {
 
   it('formats Jira filters and repository presentation copy', () => {
     expect(jiraFilterLabel(enT, 'reported')).toBe('Reported')
-    expect(jiraFilterLabel(zhT, 'reported')).toBe('已報告')
+    expect(jiraFilterLabel(zhT, 'reported')).toBe('已回報')
 
     expect(repositoryCount(1, enT)).toBe('1 repository')
     expect(repositoryCount(3, enT)).toBe('3 repositories')

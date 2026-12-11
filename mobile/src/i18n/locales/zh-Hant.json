@@ -6032,7 +6032,7 @@
     },
     "hostedReview": {
       "priorityUrgent": "緊急",
-      "noReviewers": "無審查者",
+      "noReviewers": "無審查人",
       "unknownHead": "未知來源分支",
       "base": "基底分支",
       "closePullRequestTitle": "關閉 PR",
@@ -6053,7 +6053,7 @@
       "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
     },
     "jiraFilters": {
-      "reported": "已報告"
+      "reported": "已回報"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
