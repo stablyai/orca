@@ -22,7 +22,11 @@ beforeEach(() => {
 })
 
 /** The model a chat's status row shows, from a ready child reporting `reported` and a record saving `saved`. */
-function rowModel(reported: string | undefined, saved: string | undefined): string | undefined {
+function rowModel(
+  reported: string | undefined,
+  saved: string | undefined,
+  withFallback = false
+): string | undefined {
   const lease = agentSessionLeaseFixture({ sessionId: SESSION })
   const base = agentSessionRecordFixture(lease)
   const record = agentSessionConversationView({
@@ -31,7 +35,14 @@ function rowModel(reported: string | undefined, saved: string | undefined): stri
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the summary reads only the child's phase and report
   const child = { phase: 'ready', fence: 1, generation: 1 } as never
-  noteStructuredAgentSessionRuntimeOptions(child, reported ? { model: reported } : {}, true)
+  noteStructuredAgentSessionRuntimeOptions(
+    child,
+    {
+      ...(reported ? { model: reported } : {}),
+      ...(withFallback ? { fallbackModel: undefined } : {})
+    },
+    true
+  )
   const summary = structuredAgentSessionStatusSummary({
     sessionId: SESSION,
     session: {
@@ -58,6 +69,10 @@ function rowModel(reported: string | undefined, saved: string | undefined): stri
 describe('a chat status row model', () => {
   it('shows the model the session reports when nothing is saved', () => {
     expect(rowModel('claude-opus-4', undefined)).toBe('claude-opus-4')
+  })
+
+  it('keeps the reported model when the report also carries fallbackModel', () => {
+    expect(rowModel('claude-opus-4', undefined, true)).toBe('claude-opus-4')
   })
 
   it('keeps the saved selection over a different reported model', () => {
