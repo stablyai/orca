@@ -265,8 +265,8 @@ export function createAccountSwitchVerdicts(
   }
   const releaseSwitched = (id: string, cut: NonNullable<CutRef>, result?: ContResult) =>
     abandonSwitched([cutKeyOf(id, cut)], undefined, result)
-  const failSwitched = (id: string, cut: NonNullable<CutRef>) =>
-    releaseSwitched(id, cut, 'failed_other')
+  const failSwitched = (id: string, cut: NonNullable<CutRef>, reason: 'superseded' | 'failed') =>
+    releaseSwitched(id, cut, reason === 'failed' ? 'failed_other' : 'not_continued')
   const releaseSwitchedExcept = (id: string, keepCut: KeptCut) => {
     const keys = pending.size ? bySession.get(id) : undefined
     return keys?.size

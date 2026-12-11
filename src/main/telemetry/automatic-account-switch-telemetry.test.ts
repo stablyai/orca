@@ -136,16 +136,37 @@ describe('automatic account switch telemetry schemas', () => {
     }
 
     for (const result of AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_RESULTS) {
-      for (const recover_ms_bucket of AUTOMATIC_ACCOUNT_SWITCH_RECOVER_MS_BUCKETS) {
+      const needsRecover = result === 'turn_started' || result === 'turn_completed'
+      if (needsRecover) {
+        for (const recover_ms_bucket of AUTOMATIC_ACCOUNT_SWITCH_RECOVER_MS_BUCKETS) {
+          expect(
+            automaticAccountSwitchContinuedSchema.safeParse({
+              provider: 'antigravity',
+              surface: 'chat',
+              hop: 1,
+              result,
+              recover_ms_bucket
+            }).success
+          ).toBe(true)
+        }
+      } else {
+        expect(
+          automaticAccountSwitchContinuedSchema.safeParse({
+            provider: 'antigravity',
+            surface: 'chat',
+            hop: 1,
+            result
+          }).success
+        ).toBe(true)
         expect(
           automaticAccountSwitchContinuedSchema.safeParse({
             provider: 'antigravity',
             surface: 'chat',
             hop: 1,
             result,
-            recover_ms_bucket
+            recover_ms_bucket: '<10s'
           }).success
-        ).toBe(true)
+        ).toBe(false)
       }
     }
 

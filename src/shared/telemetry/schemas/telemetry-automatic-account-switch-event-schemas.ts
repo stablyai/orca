@@ -143,9 +143,10 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       (payload) =>
         payload.result === 'turn_started' || payload.result === 'turn_completed'
           ? payload.recover_ms_bucket !== undefined
-          : true,
+          : payload.recover_ms_bucket === undefined,
       {
-        message: 'recover_ms_bucket is required when the continued turn started or completed',
+        message:
+          'recover_ms_bucket is required if and only if the continued turn started or completed',
         path: ['recover_ms_bucket']
       }
     )

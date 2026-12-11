@@ -188,7 +188,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       surface: args.surface,
       hop: clampAutomaticSwitchHop(args.hop),
       result: args.result,
-      ...(needsRecover || args.recoverMs !== undefined
+      ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
         : {})
     })
