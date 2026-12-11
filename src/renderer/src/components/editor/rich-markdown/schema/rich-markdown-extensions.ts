@@ -5,6 +5,7 @@ import {
   type AnyExtension,
   type Editor
 } from '@tiptap/core'
+import { TextDirectionDecorations } from '@/lib/editor/text-direction-decorations'
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
@@ -300,6 +301,8 @@ export function createRichMarkdownExtensions({
     }),
     createRichMarkdownAnnotationHighlightExtension()
   ]
+
+  extensions.push(TextDirectionDecorations)
 
   if (includePlaceholder) {
     extensions.push(
