@@ -23,6 +23,7 @@ import { CloudBotRepoPicker } from './CloudBotRepoPicker'
 import { CloudBotAgentLoginConsent } from './CloudBotAgentLoginConsent'
 import { CloudBotPublishPolicyFields, cloudBotPublishSummary } from './CloudBotPublishPolicyFields'
 import type { CloudBotNewBotForm } from './use-cloud-bot-new-bot-form'
+import { useLinkedCloudProjects } from './use-linked-cloud-projects'
 import { NEW_CLOUD_BOT_AGENT } from './cloud-bot-login-provider'
 
 function openEnvironments(): void {
@@ -104,13 +105,14 @@ function RepoField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element {
 
 function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Element | null {
   const t = useTranslate()
+  const linked = useLinkedCloudProjects()
   const { repo, environment } = form
   if (!repo) {
     return null
   }
   const label = (
     <Label variant="settings" htmlFor="cloud-bot-environment">
-      {t('cloudBots.new.environment', 'Environment')}
+      {t('cloudBots.new.projectOrEnvironment', 'Project')}
     </Label>
   )
   if (repo.environments.length === 0) {
@@ -143,15 +145,21 @@ function EnvironmentField({ form }: { form: CloudBotNewBotForm }): React.JSX.Ele
           <SelectValue placeholder={t('cloudBots.new.pickEnvironment', 'Pick one')} />
         </SelectTrigger>
         <SelectContent>
-          {repo.environments.map((env) => (
-            <SelectItem key={env.environmentId} value={env.environmentId} disabled={env.hasSecrets}>
-              {env.hasSecrets
-                ? t('cloudBots.new.environmentHasSecrets', '{{name}} (has secrets)', {
-                    name: env.name
-                  })
-                : env.name}
-            </SelectItem>
-          ))}
+          {repo.environments.map((env) => {
+            // A Cloud project reads as the desktop project linked to it.
+            const name = linked.byCloudId.get(env.environmentId)?.displayName ?? env.name
+            return (
+              <SelectItem
+                key={env.environmentId}
+                value={env.environmentId}
+                disabled={env.hasSecrets}
+              >
+                {env.hasSecrets
+                  ? t('cloudBots.new.environmentHasSecrets', '{{name}} (has secrets)', { name })
+                  : name}
+              </SelectItem>
+            )
+          })}
         </SelectContent>
       </Select>
       {repo.environments.some((env) => env.hasSecrets) ? (
