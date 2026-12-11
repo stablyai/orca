@@ -241,8 +241,19 @@ export class RemoteServerPureClientPartitions {
     )
 
   dispose = (): void => {
-    this.lastSeen.dispose()
-    this.overlay.dispose()
+    try {
+      this.lastSeen.dispose()
+    } catch (error) {
+      console.warn('[pure-client-partitions] failed to flush last-seen store on dispose:', error)
+    }
+    try {
+      this.overlay.dispose()
+    } catch (error) {
+      console.warn(
+        '[pure-client-partitions] failed to flush desktop overlay store on dispose:',
+        error
+      )
+    }
     this.exclusionListeners.clear()
   }
 

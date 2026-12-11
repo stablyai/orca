@@ -74,8 +74,11 @@ export class PerServerJsonFile<Entry> {
 
   dispose(): void {
     this.loadGeneration += 1
-    this.flushSync()
-    this.writer?.close()
+    try {
+      this.flushSync()
+    } finally {
+      this.writer?.close()
+    }
   }
 
   scheduleSave(): void {

@@ -1,39 +1,72 @@
 import type * as NodeFsPromises from 'node:fs/promises'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fsMock = vi.hoisted(() => {
-  let actual: typeof NodeFsPromises.writeFile | undefined
+  let actualWrite: typeof NodeFsPromises.writeFile | undefined
+  let actualRename: typeof NodeFsPromises.rename | undefined
+  let actualRm: typeof NodeFsPromises.rm | undefined
+  let onAsyncFinish: (() => void) | undefined
   const mock = vi.fn<typeof NodeFsPromises.writeFile>()
+  const rename: typeof NodeFsPromises.rename = async (...args) => {
+    try {
+      if (!actualRename) {
+        throw new Error('node:fs/promises mock not initialized')
+      }
+      return await actualRename(...args)
+    } finally {
+      onAsyncFinish?.()
+    }
+  }
+  const rm: typeof NodeFsPromises.rm = async (...args) => {
+    try {
+      if (!actualRm) {
+        throw new Error('node:fs/promises mock not initialized')
+      }
+      return await actualRm(...args)
+    } finally {
+      onAsyncFinish?.()
+    }
+  }
   return {
     mock,
-    setActual(fn: typeof NodeFsPromises.writeFile): void {
-      actual = fn
-      mock.mockImplementation(fn)
+    rename,
+    rm,
+    setActual(actual: typeof NodeFsPromises): void {
+      actualWrite = actual.writeFile
+      actualRename = actual.rename
+      actualRm = actual.rm
+      mock.mockImplementation(actualWrite)
     },
     resetToActual(): void {
+      onAsyncFinish = undefined
       mock.mockReset()
-      if (actual) {
-        mock.mockImplementation(actual)
+      if (actualWrite) {
+        mock.mockImplementation(actualWrite)
       }
+    },
+    waitForFinish(): Promise<void> {
+      return new Promise<void>((resolve) => {
+        onAsyncFinish = resolve
+      })
     },
     callActual(
       ...args: Parameters<typeof NodeFsPromises.writeFile>
     ): ReturnType<typeof NodeFsPromises.writeFile> {
-      if (!actual) {
+      if (!actualWrite) {
         throw new Error('node:fs/promises mock not initialized')
       }
-      return actual(...args)
+      return actualWrite(...args)
     }
   }
 })
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
-  fsMock.setActual(actual.writeFile)
-  return { ...actual, writeFile: fsMock.mock }
+  fsMock.setActual(actual)
+  return { ...actual, writeFile: fsMock.mock, rename: fsMock.rename, rm: fsMock.rm }
 })
 
 import { PerServerJsonFile } from './per-server-json-file'
@@ -128,5 +161,45 @@ describe('PerServerJsonFile write durability', () => {
       servers: { 'env-1': { value: 7 } }
     })
     file.dispose()
+  })
+
+  it('dispose closes the writer in finally even when flushSync throws', async () => {
+    const targetPath = join(dir, FILE_NAME)
+    mkdirSync(targetPath)
+
+    const file = new PerServerJsonFile(FILE_NAME, 1, parseEntries, 10)
+    file.initialize(dir)
+    await file.ready()
+
+    let markEntered = (): void => {}
+    const writeEntered = new Promise<void>((resolve) => {
+      markEntered = resolve
+    })
+    let releaseAsyncWrite = (): Promise<void> => Promise.resolve()
+    fsMock.mock.mockImplementationOnce(
+      (...args) =>
+        new Promise<void>((resolve, reject) => {
+          markEntered()
+          releaseAsyncWrite = () => {
+            const p = fsMock.callActual(...args)
+            void p.then(resolve, reject)
+            return p
+          }
+        })
+    )
+
+    file.entries.set('env-1', { value: 9 })
+    file.scheduleSave()
+    await writeEntered
+
+    // flushSync fails with EISDIR because targetPath is a directory; dispose must still close the writer.
+    expect(() => file.dispose()).toThrow()
+
+    // Even if the blocking directory is removed before the in-flight async write finishes, it must not publish.
+    rmSync(targetPath, { recursive: true, force: true })
+    const finished = fsMock.waitForFinish()
+    await releaseAsyncWrite()
+    await finished
+    expect(existsSync(targetPath)).toBe(false)
   })
 })
