@@ -1,5 +1,9 @@
 import { StringDecoder } from 'node:string_decoder'
-import { detachInheritedReadable, type ProviderChild } from './provider-child'
+import {
+  detachInheritedReadable,
+  ignoreProviderTransportError,
+  type ProviderChild
+} from './provider-child'
 
 export const STDERR_TAIL_MAX_CHARS = 8192
 
@@ -29,6 +33,7 @@ export class ProviderStderrTail {
     this.lineMaxChars = options.stderrLineMaxChars ?? STDERR_TAIL_MAX_CHARS
     // Use a local decoder (never setEncoding) so detaching stops UTF-8 decoding too.
     child.stderr.on('data', this.onData)
+    child.stderr.on('error', ignoreProviderTransportError)
     child.stderr.once('end', this.onEnd)
     this.detachStdoutOutput = options.onOutput
       ? observeReaderOutput(child.stdout, options.onOutput)
