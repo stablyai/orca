@@ -28,6 +28,7 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
+import { readSystemBootId } from '../system/system-boot'
 import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
@@ -61,7 +62,11 @@ async function main(): Promise<void> {
   configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
-  const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId()
+  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
@@ -208,6 +213,7 @@ async function main(): Promise<void> {
             const rebound = Boolean(pidPath && effectivePidPath !== pidPath)
             publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
+              ...(bootId ? { bootId } : {}),
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),

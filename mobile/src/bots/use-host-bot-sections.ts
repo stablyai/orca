@@ -41,6 +41,7 @@ export function useHostBotSections(args: {
   showPaused: boolean
   lastVisited: LastVisitedWorktreeOnHost | null
   lineageStores: MobileLineageStores
+  paused?: boolean
 }): HostBotSections {
   const {
     listings,
@@ -50,7 +51,8 @@ export function useHostBotSections(args: {
     repoHostIdByRepoId,
     search,
     showPaused,
-    lastVisited
+    lastVisited,
+    paused = false
   } = args
   const opens = useHostBotListOpens(args.hostId)
   const pausedOpen = opens.has(HOST_BOTS_PAUSED_OPEN_KEY)
@@ -64,7 +66,9 @@ export function useHostBotSections(args: {
     pairedHostId: args.hostId,
     hostCapabilities: args.hostCapabilities,
     listings,
-    pausedOpen
+    opens,
+    pausedOpen,
+    paused
   })
   const t = useMobileTranslation()
   // A quiet home agent leaves Needs you on its own. The list redraws when that freshness ends.
@@ -87,7 +91,7 @@ export function useHostBotSections(args: {
         listing.hostId === LOCAL_EXECUTION_HOST_ID &&
         listing.bots.length > 0
     )
-  const purposes = useBotPurposes(searchesOwnBots && args.connected ? args.client : null)
+  const purposes = useBotPurposes(searchesOwnBots && args.connected && !paused ? args.client : null)
   const sections = useMemo(
     () =>
       buildHostBotSections(
@@ -125,7 +129,7 @@ export function useHostBotSections(args: {
       now
     ]
   )
-  usePublishedBotStatuses(args.hostId, listings, sections.sections)
+  usePublishedBotStatuses(args.hostId, listings, sections.sections, paused)
   return sections
 }
 
