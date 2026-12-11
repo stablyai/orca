@@ -186,8 +186,7 @@ export function buildNextAssembledShares(args: {
       addedTabs.push(...newShare.tabs)
       addedLeaves.push(...newShare.leaves)
     }
-    recordSurfaceDelta(nextCurrent, {
-      from: current,
+    recordSurfaceDelta(current, nextCurrent, {
       removedTabs,
       addedTabs,
       removedLeaves,

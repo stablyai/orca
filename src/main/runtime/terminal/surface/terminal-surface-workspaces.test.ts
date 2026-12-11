@@ -19,6 +19,7 @@ import {
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
+import { surfaceDeltaBetween } from './terminal-surface-splice'
 import { projectWholePartitionSurfaces } from './terminal-surface-whole-projection'
 import { assembleWorkspaceSurfaces, WorkspaceSurfaceCache } from './terminal-surface-workspaces'
 import {
@@ -98,6 +99,43 @@ describe('main surfaces kept per workspace', () => {
       nameBasedLoadContext()
     )!.load
     expect(kept.surfaces()).toBe(before)
+  })
+
+  it('tracks consecutive incremental surface deltas', () => {
+    let session = fleet()
+    let load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
+    const kept = indexOver(() => load)
+    const s0 = kept.surfaces()
+
+    const step1 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, WRITES[0]!)
+    session = step1.session!
+    load = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      load,
+      session,
+      new Set(step1.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    const s1 = kept.surfaces()
+
+    const step2 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, WRITES[1]!)
+    session = step2.session!
+    load = reloadWorkspaces(
+      LOCAL_EXECUTION_HOST_ID,
+      load,
+      session,
+      new Set(step2.workspaces ?? []),
+      nameBasedLoadContext()
+    )!.load
+    const s2 = kept.surfaces()
+
+    const delta01 = surfaceDeltaBetween(s0, s1)
+    const delta12 = surfaceDeltaBetween(s1, s2)
+    expect(delta01).not.toBeNull()
+    expect(delta12).not.toBeNull()
+    expect(surfaceDeltaBetween(s0, s2)).toBeNull()
+    expect(delta01?.changedWorktreeId).toBe(key(3))
+    expect(delta12?.changedWorktreeId).toBe(key(4))
   })
 })
 

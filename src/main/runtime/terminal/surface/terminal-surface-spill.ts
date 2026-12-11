@@ -1,5 +1,6 @@
 // Cached projection of legacy spilled local terminal tabs inside runtime:* partitions.
 
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -79,8 +80,6 @@ export function projectWorkspaceSurfaces(
 
 export type CachedSurfaceEntry = {
   inputs: unknown[]
-  /** Lazily serialized only when a cache miss compares against a prior entry. */
-  json: string | null
   surfaces: WorkspaceSurfaces
 }
 
@@ -274,15 +273,10 @@ export function cachedSpillShare(args: {
     spilledWorkspace,
     generatedTitlesEnabled
   )
-  let json: string | null = null
-  let surfaces = projected
-  if (cached) {
-    cached.json ??= JSON.stringify(cached.surfaces)
-    json = JSON.stringify(projected)
-    if (cached.json === json) {
-      surfaces = cached.surfaces
-    }
-  }
-  spillByKey.set(spillKey, { inputs, json, surfaces })
+  const surfaces =
+    cached && structuralValuesEqualIgnoringUndefined(cached.surfaces, projected)
+      ? cached.surfaces
+      : projected
+  spillByKey.set(spillKey, { inputs, surfaces })
   return surfaces
 }

@@ -23,7 +23,6 @@ export type AssembledSurfaces = {
 }
 
 export type MainSurfacesDelta = {
-  from: AssembledSurfaces
   removedTabs: readonly RuntimeSyncedTab[]
   addedTabs: readonly RuntimeSyncedTab[]
   removedLeaves: readonly RuntimeSyncedLeaf[]
@@ -32,11 +31,25 @@ export type MainSurfacesDelta = {
   changedWorktreeId?: string | null
 }
 
-const surfaceDeltas = new WeakMap<AssembledSurfaces, MainSurfacesDelta>()
+const surfaceTokens = new WeakMap<AssembledSurfaces, symbol>()
+const surfaceDeltas = new WeakMap<
+  AssembledSurfaces,
+  { fromToken: symbol; delta: MainSurfacesDelta }
+>()
 
 /** Record an incremental tab/leaf delta for downstream graph composition. */
-export function recordSurfaceDelta(next: AssembledSurfaces, delta: MainSurfacesDelta): void {
-  surfaceDeltas.set(next, delta)
+export function recordSurfaceDelta(
+  previous: AssembledSurfaces,
+  next: AssembledSurfaces,
+  delta: MainSurfacesDelta
+): void {
+  // Key predecessor identity by symbol so consecutive splices never pin older snapshots in a chain.
+  let fromToken = surfaceTokens.get(previous)
+  if (!fromToken) {
+    fromToken = Symbol('assembled-surfaces')
+    surfaceTokens.set(previous, fromToken)
+  }
+  surfaceDeltas.set(next, { fromToken, delta })
 }
 
 /** Exact tab/leaf diff between two consecutive incrementally spliced MainTerminalSurfaces snapshots. */
@@ -44,8 +57,11 @@ export function surfaceDeltaBetween(
   previous: AssembledSurfaces,
   next: AssembledSurfaces
 ): MainSurfacesDelta | null {
-  const delta = surfaceDeltas.get(next)
-  return delta && delta.from === previous ? delta : null
+  const recorded = surfaceDeltas.get(next)
+  const previousToken = recorded ? surfaceTokens.get(previous) : undefined
+  return previousToken !== undefined && recorded!.fromToken === previousToken
+    ? recorded!.delta
+    : null
 }
 
 /** Splice one replaced workspace's share into the assembled surfaces without flattening untouched workspaces. */
@@ -61,6 +77,13 @@ export function replaceWorkspaceSurfaces(
     oldShare.worktreeId === newShare.worktreeId
       ? previous.worktreeIds
       : new Set(nextShares.map((share) => share.worktreeId))
+  const delta: MainSurfacesDelta = {
+    removedTabs: oldShare.tabs,
+    addedTabs: newShare.tabs,
+    removedLeaves: oldShare.leaves,
+    addedLeaves: newShare.leaves,
+    changedWorktreeId: oldShare.worktreeId === newShare.worktreeId ? newShare.worktreeId : null
+  }
   const structural = replaceWorkspaceSurfacesStructural(
     previous,
     nextShares,
@@ -69,16 +92,8 @@ export function replaceWorkspaceSurfaces(
     newShare,
     worktreeIds
   )
-  const changedWorktreeId = oldShare.worktreeId === newShare.worktreeId ? newShare.worktreeId : null
   if (structural) {
-    surfaceDeltas.set(structural, {
-      from: previous,
-      removedTabs: oldShare.tabs,
-      addedTabs: newShare.tabs,
-      removedLeaves: oldShare.leaves,
-      addedLeaves: newShare.leaves,
-      changedWorktreeId
-    })
+    recordSurfaceDelta(previous, structural, delta)
     return structural
   }
   let tabOffset = 0
@@ -107,14 +122,7 @@ export function replaceWorkspaceSurfaces(
     }
   }
   const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
-  surfaceDeltas.set(next, {
-    from: previous,
-    removedTabs: oldShare.tabs,
-    addedTabs: newShare.tabs,
-    removedLeaves: oldShare.leaves,
-    addedLeaves: newShare.leaves,
-    changedWorktreeId
-  })
+  recordSurfaceDelta(previous, next, delta)
   return next
 }
 
@@ -125,16 +133,16 @@ export function removeWorkspaceSurfaces(
   nextShares: readonly WorkspaceSurfaces[],
   deletions: readonly { slot: number; oldShare: WorkspaceSurfaces }[]
 ): AssembledSurfaces {
+  const delta: MainSurfacesDelta = {
+    removedTabs: deletions.flatMap(({ oldShare }) => oldShare.tabs),
+    addedTabs: [],
+    removedLeaves: deletions.flatMap(({ oldShare }) => oldShare.leaves),
+    addedLeaves: [],
+    changedWorktreeId: null
+  }
   const structural = removeWorkspaceSurfacesStructural(previous, nextShares, deletions)
   if (structural) {
-    surfaceDeltas.set(structural, {
-      from: previous,
-      removedTabs: deletions.flatMap(({ oldShare }) => oldShare.tabs),
-      addedTabs: [],
-      removedLeaves: deletions.flatMap(({ oldShare }) => oldShare.leaves),
-      addedLeaves: [],
-      changedWorktreeId: null
-    })
+    recordSurfaceDelta(previous, structural, delta)
     return structural
   }
   let anyTabsOrLeaves = false
@@ -186,13 +194,7 @@ export function removeWorkspaceSurfaces(
     worktreeIds.delete(oldShare.worktreeId)
   }
   const next: AssembledSurfaces = { tabs, leaves, worktreeIds, paneFacts }
-  surfaceDeltas.set(next, {
-    from: previous,
-    removedTabs: deletions.flatMap(({ oldShare }) => oldShare.tabs),
-    addedTabs: [],
-    removedLeaves: deletions.flatMap(({ oldShare }) => oldShare.leaves),
-    addedLeaves: []
-  })
+  recordSurfaceDelta(previous, next, delta)
   return next
 }
 
@@ -202,26 +204,19 @@ export function insertWorkspaceSurfaces(
   nextShares: readonly WorkspaceSurfaces[],
   insertions: readonly { slot: number; newShare: WorkspaceSurfaces }[]
 ): AssembledSurfaces {
-  const structural = insertWorkspaceSurfacesStructural(previous, nextShares, insertions)
-  if (structural) {
-    surfaceDeltas.set(structural, {
-      from: previous,
-      removedTabs: [],
-      addedTabs: insertions.flatMap(({ newShare }) => newShare.tabs),
-      removedLeaves: [],
-      addedLeaves: insertions.flatMap(({ newShare }) => newShare.leaves),
-      changedWorktreeId: null
-    })
-    return structural
-  }
-  const next = assembleWorkspaceSurfaces(nextShares)
-  surfaceDeltas.set(next, {
-    from: previous,
+  const delta: MainSurfacesDelta = {
     removedTabs: [],
     addedTabs: insertions.flatMap(({ newShare }) => newShare.tabs),
     removedLeaves: [],
     addedLeaves: insertions.flatMap(({ newShare }) => newShare.leaves),
     changedWorktreeId: null
-  })
+  }
+  const structural = insertWorkspaceSurfacesStructural(previous, nextShares, insertions)
+  if (structural) {
+    recordSurfaceDelta(previous, structural, delta)
+    return structural
+  }
+  const next = assembleWorkspaceSurfaces(nextShares)
+  recordSurfaceDelta(previous, next, delta)
   return next
 }

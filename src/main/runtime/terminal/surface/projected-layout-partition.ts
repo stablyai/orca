@@ -80,7 +80,7 @@ export class ProjectedPartition {
     readonly bindingVersion: number | undefined = undefined,
     readonly held: PartitionHeldLayout | undefined = undefined,
     private published: Map<string, ProjectedLayout> | null = null,
-    private readonly previousDelta?: PreviousOverlayDelta
+    private previousDelta?: PreviousOverlayDelta
   ) {}
 
   matchesRuntime(
@@ -109,6 +109,7 @@ export class ProjectedPartition {
       return this.baseLoad?.loaded ?? null
     }
     this.materialized = this.overlay.materializeLoaded(this.previousDelta)
+    this.previousDelta = undefined
     return this.materialized
   }
 
