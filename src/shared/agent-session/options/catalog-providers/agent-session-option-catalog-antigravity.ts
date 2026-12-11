@@ -99,3 +99,19 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   unknownModelOptions: [ANTIGRAVITY_EFFORT],
   composeModelValue: (modelId, values) => composeAntigravityLaunchModel(modelId, values.effort)
 }
+
+const LEVELS: readonly string[] = ANTIGRAVITY_EFFORT_LEVELS
+
+/** The level agy runs after a model switch (probed on agy 1.5.28): the current one where the new
+ *  model offers it, else the nearest lower offered level; undefined when none is lower. */
+export function antigravityCarriedLevel(
+  level: string,
+  offered: readonly string[]
+): string | undefined {
+  if (offered.includes(level)) {
+    return level
+  }
+  return LEVELS.slice(0, Math.max(0, LEVELS.indexOf(level))).findLast((entry) =>
+    offered.includes(entry)
+  )
+}

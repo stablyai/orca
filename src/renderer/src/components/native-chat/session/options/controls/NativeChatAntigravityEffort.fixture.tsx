@@ -10,6 +10,7 @@ import {
   structuredAgentSessionCarriedEffort,
   structuredAgentSessionShownSnapshot
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import { antigravityCarriedLevel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 
 type Current = AgentSessionOptionsResult['current']
@@ -52,11 +53,18 @@ const levelsOf = (model: string) =>
   MODELS.find((row) => row.id === model)?.efforts.map((choice) => choice.value) ?? []
 
 /** The host's answer, as its resting read gives it: a saved level where the model offers it, else
- *  the cursor's level while the chat is on the model it ran, shown and not sent. */
+ *  the cursor's level as agy carries it to a saved model on resume, shown and not sent. */
 function answer({ saved, cursor }: Chat): Current {
   const model = saved.model ?? 'gemini-4-carbon'
   const own = saved.effort && levelsOf(model).includes(saved.effort) ? saved.effort : undefined
-  const effort = own ?? (cursor?.model === model ? cursor.effort : undefined)
+  const carried = !cursor
+    ? undefined
+    : cursor.model === model
+      ? cursor.effort
+      : saved.model
+        ? antigravityCarriedLevel(cursor.effort, levelsOf(model))
+        : undefined
+  const effort = own ?? carried
   return {
     model,
     ...(effort ? { effort } : {}),
@@ -156,6 +164,19 @@ export const restingAfterRun = picker({
   cursor: { model: 'gemini-4-neon', effort: 'medium' },
   newLaunch: false
 })
+
+/** A chat that ran Neon at Extra high, then picked Flash while idle: it resumes on Flash at High. */
+export const restingSwitchedWithoutLevel = picker(
+  picked(
+    {
+      saved: { model: 'gemini-4-neon' },
+      cursor: { model: 'gemini-4-neon', effort: 'xhigh' },
+      newLaunch: false
+    },
+    'model',
+    'gemini-3.8-flash'
+  )
+)
 
 /** A model picked before this change, with no level: agy chooses it when it opens. */
 export const pickedNotStarted = picker({ saved: { model: 'gemini-4-neon' }, newLaunch: true })

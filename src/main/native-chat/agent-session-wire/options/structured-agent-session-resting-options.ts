@@ -5,11 +5,16 @@ import { finishedListingIds } from '../../../../shared/agent-session/options/mod
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { savedEffectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import {
+  appliesConfiguredEffortUnpicked,
   independentAgentModelCatalog,
   unpickedFastModeIsOff
 } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import {
+  antigravityCarriedLevel,
+  parseAntigravityLevelModelId
+} from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   structuredAgentSessionOptionModels,
@@ -125,7 +130,8 @@ export async function readStructuredAgentSessionOptionsAtRest(
     saved.model ??
     (catalog.origin === 'unknown' ? undefined : models.find((entry) => entry.isDefault)?.id)
   // A chat that ran resumes on the model its cursor names; with no saved level, that level is shown,
-  // not sent. Only saved effort is input; model recommendations remain catalog context.
+  // not sent. Resume restores that model before a model picked since, and agy carries its level
+  // across the switch. Only saved effort is input; model recommendations remain catalog context.
   const recorded =
     saved.effort === undefined
       ? rules?.recordedModel?.(
@@ -133,11 +139,29 @@ export async function readStructuredAgentSessionOptionsAtRest(
         )
       : undefined
   const ran = recorded ? rules?.listedSelection?.({ model: recorded }, listed ?? []) : null
+  // Only from a built-in "-<level>" cursor onto a saved model: a gateway's ":<level>" ids are
+  // separate models, and an unsaved model may differ from the one resume runs.
+  const switchedTo =
+    saved.model !== undefined &&
+    appliesConfiguredEffortUnpicked(record.provider) &&
+    parseAntigravityLevelModelId(recorded ?? '')?.separator === '-'
+      ? listed?.find((row) => row.id === model)
+      : undefined
   const effort =
     savedEffectiveEffort({ model, effort: saved.effort }, record.provider, {
       inventory: catalog,
       listedModelIds
-    }) ?? (ran && ran.model === model ? ran.effort : undefined)
+    }) ??
+    (!ran?.effort || !model
+      ? undefined
+      : ran.model === model
+        ? ran.effort
+        : switchedTo && switchedTo.levelVariants !== true
+          ? antigravityCarriedLevel(
+              ran.effort,
+              switchedTo.efforts.map((choice) => choice.value)
+            )
+          : undefined)
   const defaulted = (['model', 'effort'] as const).filter(
     (key) => saved[key] === undefined && Boolean(key === 'model' ? model : effort)
   )

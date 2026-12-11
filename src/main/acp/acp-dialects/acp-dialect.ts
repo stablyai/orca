@@ -44,6 +44,7 @@ export type AcpAdvertisedEfforts = {
   efforts: AgentSessionOptionChoice[]
   defaultEffort?: string
   declaredDefaultEffort?: string | null
+  levelVariants?: true
 }
 
 export type AcpListedModelChoice = { id: string; label: string; description?: string }

@@ -159,27 +159,30 @@ it('narrows live steering from declared capability and never widens it', async (
   expect((await omp.read()).steering).toBe('queue')
 })
 
-const AGY_FAMILY_CATALOG = parseAgyModelListing(
-  [
-    'gemini-4-neon-xhigh\tGemini 4 Neon (Extra high)',
-    'gemini-4-neon-high\tGemini 4 Neon (High)',
-    'gemini-4-neon-medium\tGemini 4 Neon (Medium)',
-    'gemini-4-neon-low\tGemini 4 Neon (Low)',
-    'gemini-4-carbon-high\tGemini 4 Carbon (High)',
-    'gemini-4-carbon-medium\tGemini 4 Carbon (Medium)',
-    'gemini-4-carbon-low\tGemini 4 Carbon (Low)',
-    'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (Extra high)',
-    'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
-    'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
-    'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'
-  ].join('\n')
-)
+const AGY_FAMILY_LINES = [
+  'gemini-4-neon-xhigh\tGemini 4 Neon (Extra high)',
+  'gemini-4-neon-high\tGemini 4 Neon (High)',
+  'gemini-4-neon-medium\tGemini 4 Neon (Medium)',
+  'gemini-4-neon-low\tGemini 4 Neon (Low)',
+  'gemini-4-carbon-high\tGemini 4 Carbon (High)',
+  'gemini-4-carbon-medium\tGemini 4 Carbon (Medium)',
+  'gemini-4-carbon-low\tGemini 4 Carbon (Low)',
+  'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (Extra high)',
+  'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
+  'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
+  'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'
+]
+const AGY_FAMILY_CATALOG = parseAgyModelListing(AGY_FAMILY_LINES.join('\n'))
 
 it('shows the level a resting Antigravity chat resumes on, without sending it', async () => {
   const seed = getAgentSessionOptionCatalog('antigravity')!
-  const resting = async (options: Record<string, string>, cursorModel: string) => {
+  const resting = async (
+    options: Record<string, string>,
+    cursorModel: string,
+    models = AGY_FAMILY_CATALOG
+  ) => {
     const host = antigravityHost(options)
-    host.models = AGY_FAMILY_CATALOG
+    host.models = models
     host.record.providerHandleChain = [
       {
         origin: 'created',
@@ -222,10 +225,36 @@ it('shows the level a resting Antigravity chat resumes on, without sending it', 
     effort: 'high',
     defaulted: []
   })
-  // A model picked since it last ran will not resume on the cursor's level.
+  // A model picked since it last ran resumes on the cursor's level as agy carries it: as is where
+  // offered, else rounded down (Carbon has no Extra high). Still shown, not sent.
+  expect(await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-medium')).toEqual({
+    effort: 'medium',
+    defaulted: ['effort'],
+    sent: { model: 'gemini-4-carbon' }
+  })
+  expect((await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-xhigh')).effort).toBe('high')
+  // An unsaved model may not be the one resume runs, so nothing is carried onto it.
+  const carbonDefault = AGY_FAMILY_CATALOG.map((row) => ({
+    ...row,
+    isDefault: row.id === 'gemini-4-carbon'
+  }))
+  expect((await resting({}, 'gemini-4-neon-xhigh', carbonDefault)).effort).toBeUndefined()
+  const more = parseAgyModelListing(
+    [
+      ...AGY_FAMILY_LINES,
+      'acme-9:low\tAcme 9 (Low)',
+      'acme-9:high\tAcme 9 (High)',
+      'gemini-4-ion-xhigh\tGemini 4 Ion (Extra high)',
+      'gemini-4-ion-high\tGemini 4 Ion (High)'
+    ].join('\n')
+  )
+  // With no lower level offered, which one agy runs is unprobed, so none is shown.
   expect(
-    (await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-medium')).effort
+    (await resting({ model: 'gemini-4-ion' }, 'gemini-4-neon-low', more)).effort
   ).toBeUndefined()
+  // A gateway's ":<level>" ids are separate models: no level carries onto or off them.
+  expect((await resting({ model: 'acme-9' }, 'gemini-4-neon-high', more)).effort).toBeUndefined()
+  expect((await resting({ model: 'gemini-4-carbon' }, 'acme-9:high', more)).effort).toBeUndefined()
 })
 
 // The catalog's saved settings facts: a new unpicked chat starts on `row` at `level`. A declaration

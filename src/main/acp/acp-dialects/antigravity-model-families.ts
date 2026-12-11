@@ -89,7 +89,9 @@ function colonVariantEfforts(family: string, models: readonly { id: string; labe
       levels.set(parsed.level, effortLabel(model.label, parsed.level))
     }
   }
-  return levels.size > 1 ? { efforts: collectOrderedEfforts(levels) } : undefined
+  return levels.size > 1
+    ? { efforts: collectOrderedEfforts(levels), levelVariants: true as const }
+    : undefined
 }
 
 function indexColonVariantEfforts(
@@ -113,7 +115,7 @@ function indexColonVariantEfforts(
   const result = new Map<string, AcpAdvertisedEfforts>()
   for (const [family, levels] of byFamily) {
     if (levels.size > 1) {
-      result.set(family, { efforts: collectOrderedEfforts(levels) })
+      result.set(family, { efforts: collectOrderedEfforts(levels), levelVariants: true })
     }
   }
   return result
@@ -154,7 +156,7 @@ export function antigravityFamilyEfforts(
   // Colon variants outrank hyphen variants for the same family.
   for (const [family, levels] of colonByFamily) {
     if (levels.size > 1) {
-      result.set(family, { efforts: collectOrderedEfforts(levels) })
+      result.set(family, { efforts: collectOrderedEfforts(levels), levelVariants: true })
     }
   }
   if (!modelOption) {

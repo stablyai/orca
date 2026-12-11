@@ -2,10 +2,32 @@ import { describe, expect, it } from 'vitest'
 import {
   decodeCatalogRowJson,
   encodeCatalogRowJson,
-  needsCatalogRowCompression
+  needsCatalogRowCompression,
+  parseCatalogEntry
 } from './agent-model-catalog-row-codec'
+import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 
 describe('agent-model-catalog-row-codec', () => {
+  it('keeps the mark of a family whose levels are separate model ids', () => {
+    const efforts = [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' }
+    ]
+    const live = {
+      origin: 'live-session',
+      at: 1,
+      models: [
+        { id: 'acme-9', label: 'Acme 9', isDefault: false, efforts, levelVariants: true },
+        { id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: false, efforts }
+      ]
+    }
+    const entry = parseCatalogEntry(
+      { agent: 'antigravity', fingerprint: 'fp-1', live },
+      new AgentModelCatalogInternPool()
+    )
+    expect(entry?.models.map((model) => model.levelVariants)).toEqual([true, undefined])
+  })
+
   it('round-trips large JSON rows compressed with zstd and passes through legacy plain JSON', async () => {
     const models = Array.from({ length: 80 }, (_, index) => ({
       id: `provider/model-${index}`,

@@ -16,7 +16,10 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { appliesConfiguredEffortUnpicked } from '../model-catalog/agent-model-catalog-ownership'
-import { ANTIGRAVITY_EFFORT_LEVELS } from '../catalog-providers/agent-session-option-catalog-antigravity'
+import {
+  ANTIGRAVITY_EFFORT_LEVELS,
+  antigravityCarriedLevel
+} from '../catalog-providers/agent-session-option-catalog-antigravity'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -128,9 +131,6 @@ function notStarted(view: StructuredAgentSessionOptionState): boolean {
   )
 }
 
-const AGY_LEVELS: readonly string[] = ANTIGRAVITY_EFFORT_LEVELS
-const levelRank = (level: string) => AGY_LEVELS.indexOf(level)
-
 /** agy keeps its level across a model switch and rounds down to one the new model offers (probed on
  *  agy 1.5.28). An unstarted chat's model pick makes that level its own pick, so the level shown is
  *  the one sent and run; undefined when its pick already applies or no level is known. */
@@ -156,14 +156,11 @@ export function structuredAgentSessionCarriedEffort(
   if (!level || offered.length === 0) {
     return undefined
   }
-  const carried = offered.includes(level) ? level : roundDown(level, offered)
+  // With nothing lower offered, the pin takes the lowest, so the level shown is the one sent.
+  const carried =
+    antigravityCarriedLevel(level, offered) ??
+    ANTIGRAVITY_EFFORT_LEVELS.find((entry) => offered.includes(entry))
   return carried === picked ? undefined : carried
-}
-
-/** The nearest offered level below; with none below, the lowest offered. */
-function roundDown(level: string, offered: readonly string[]): string | undefined {
-  const highestFirst = [...offered].sort((a, b) => levelRank(b) - levelRank(a))
-  return highestFirst.find((entry) => levelRank(entry) < levelRank(level)) ?? highestFirst.at(-1)
 }
 
 const MODEL_SCOPED_OPTION_IDS: readonly string[] = ['effort', 'fastMode', 'serviceTier']
