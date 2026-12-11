@@ -44,6 +44,7 @@ export type RuntimeStore = {
   getProfileStorageDirectory?: Store['getProfileStorageDirectory']
   getWorktreeMeta: Store['getWorktreeMeta']
   setWorktreeMeta: Store['setWorktreeMeta']
+  onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
   getWorktreeMetaForHost?: Store['getWorktreeMetaForHost']
   peekWorktreeMetaForHost?: Store['peekWorktreeMetaForHost']
   removeWorktreeMeta: Store['removeWorktreeMeta']

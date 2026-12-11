@@ -111,6 +111,10 @@ const chatSchema = lazyZodSchema(() =>
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
   workspaceChats: salvagingRecord(z.string(), z.string()),
+  workspaceLinkScope: salvagedOptional(
+    'workspaceLinkScope',
+    z.object({ repoId: z.string(), origin: z.string(), sitePath: z.string() })
+  ),
   workspaceLinks: salvagedOptional(
     'workspaceLinks',
     salvagingArray(z.object({ chatId: z.string(), instanceId: z.string() }))

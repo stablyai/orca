@@ -1,12 +1,14 @@
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { join } from 'node:path'
-import { getJiraSiteIdentity, parseJiraIssueUrl } from '../../shared/jira/jira-issue-url'
+import { getJiraSiteIdentity } from '../../shared/jira/jira-issue-url'
 import type { Bot } from '../../shared/bot-types'
 import type { BotChatWorkspaceLink } from '../../shared/bots/bot-chat-tree'
 import type { BotChatHostChat, BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { isWorktreeRetiredByRemoval } from '../../shared/worktree/removal/removal-visibility'
+import { jiraWorkspaceRoots, ticketChatIssue } from '../../shared/bots/bot-jira-workspace-roots'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import type { Worktree } from '../../shared/worktree/types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import * as z from 'zod'
@@ -24,20 +26,28 @@ export async function withBotJiraWorkspaceLinks(
     join(botHomeFolder(bot), 'jira-workspaces.json')
   )
   if (!raw) {
+    runtime.botJiraProjects.delete(bot.id)
+    return tree
+  }
+  let config
+  try {
+    config = configSchema.parse(JSON.parse(raw))
+  } catch {
+    runtime.botJiraProjects.delete(bot.id)
     return tree
   }
   try {
-    const config = configSchema.parse(JSON.parse(raw))
     const site = getJiraSiteIdentity(config.jiraSiteUrl)
     if (!site) {
+      runtime.botJiraProjects.delete(bot.id)
       return tree
     }
-    const { worktrees } = await runtime.listManagedWorktrees(
-      `id:${config.repoId}`,
-      Number.MAX_SAFE_INTEGER
-    )
+    runtime.botJiraProjects.set(bot.id, config.repoId)
+    const worktrees = await runtime.listLocalProjectWorktrees(config.repoId)
     const links = linkJiraWorkspaces(tree.chats, worktrees, site)
-    return links.length ? { ...tree, workspaceLinks: links } : tree
+    return links.length
+      ? { ...tree, workspaceLinks: links, workspaceLinkScope: { repoId: config.repoId, ...site } }
+      : tree
   } catch (error) {
     console.error('[bots] failed to read Jira workspace links:', error)
     return tree
@@ -46,46 +56,37 @@ export async function withBotJiraWorkspaceLinks(
 
 export function linkJiraWorkspaces(
   chats: readonly BotChatHostChat[],
-  worktrees: readonly RuntimeWorktreeRecord[],
+  worktrees: readonly (Worktree &
+    Partial<
+      Pick<RuntimeWorktreeRecord, 'workspaceLineage' | 'parentWorktreeId' | 'crossStoreLineage'>
+    >)[],
   site: { origin: string; sitePath: string }
 ): BotChatWorkspaceLink[] {
   const chatsByIssue = new Map<string, BotChatHostChat | null>()
   for (const chat of chats) {
-    const issue = chat.title.match(/^([A-Z][A-Z0-9_]*-\d+): /)?.[1]
-    if (issue && chat.origin === 'side' && !chat.whoseHome && !chat.closed) {
+    const issue = ticketChatIssue(chat.title)
+    if (
+      issue &&
+      chat.origin === 'side' &&
+      !chat.whoseHome &&
+      !chat.closed &&
+      !isBotGroupMemberSession(chat.chatId)
+    ) {
       chatsByIssue.set(issue, chatsByIssue.has(issue) ? null : chat)
     }
   }
-  const rootsByIssue = new Map<string, RuntimeWorktreeRecord | null>()
-  for (const worktree of worktrees) {
-    if (
-      !worktree.instanceId ||
-      worktree.hostId !== LOCAL_EXECUTION_HOST_ID ||
-      worktree.isArchived ||
-      worktree.isMainWorktree ||
-      (worktree.botOwner && !worktree.botOwner.released) ||
-      worktree.parentWorktreeId ||
-      worktree.workspaceLineage ||
-      worktree.crossStoreLineage ||
-      isWorktreeRetiredByRemoval(worktree)
-    ) {
-      continue
-    }
-    const issues = new Set(
-      (worktree.linkedItems ?? []).flatMap((item) => {
-        const url =
-          item.provider === 'jira' && item.type === 'issue' && item.url
-            ? parseJiraIssueUrl(item.url)
-            : null
-        return url?.origin === site.origin && url.sitePath === site.sitePath ? [url.issueKey] : []
-      })
-    )
-    for (const issue of issues) {
-      rootsByIssue.set(issue, issues.size > 1 || rootsByIssue.has(issue) ? null : worktree)
-    }
-  }
+  const rootsByIssue = jiraWorkspaceRoots(
+    worktrees.filter(
+      (row) =>
+        row.hostId === LOCAL_EXECUTION_HOST_ID &&
+        !row.parentWorktreeId &&
+        !row.workspaceLineage &&
+        !row.crossStoreLineage
+    ),
+    site
+  )
   return [...chatsByIssue].flatMap(([issue, chat]) => {
-    const root = rootsByIssue.get(issue)
-    return chat && root?.instanceId ? [{ chatId: chat.chatId, instanceId: root.instanceId }] : []
+    const instanceId = rootsByIssue.get(issue)
+    return chat && instanceId ? [{ chatId: chat.chatId, instanceId }] : []
   })
 }

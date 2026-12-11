@@ -33,6 +33,22 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   true
 )
 
+/** Follow accepted reads from open surfaces without starting a chat read for a folded row. */
+export function useKeptBotChatTree(bot: Bot | null) {
+  const id = bot?.id
+  const hostId = bot?.hostId
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      id && hostId ? chatTreeRead.subscribe({ id, hostId }, listener) : () => {},
+    [id, hostId]
+  )
+  const snapshot = useCallback(
+    () => (id && hostId ? chatTreeRead.snapshot(botRefKey({ id, hostId })) : null),
+    [id, hostId]
+  )
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
 export type BotChatTree = {
   /** Home first, then waiting on you, replying, newest; closed last. */
   chats: BotChatTreeChat[]

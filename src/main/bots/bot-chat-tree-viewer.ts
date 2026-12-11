@@ -138,7 +138,10 @@ export function botChatTreeForViewer(
     chats: withHome,
     // These are project workspaces outside the shared agent's workspace scope.
     ...(viewer.person === 'owner' && !viewer.teammateReads && tree.workspaceLinks
-      ? { workspaceLinks: tree.workspaceLinks }
+      ? {
+          workspaceLinks: tree.workspaceLinks,
+          ...(tree.workspaceLinkScope ? { workspaceLinkScope: tree.workspaceLinkScope } : {})
+        }
       : {}),
     workspaceChats: Object.fromEntries(
       Object.entries(tree.workspaceChats).flatMap(([workspace, chatId]) => {

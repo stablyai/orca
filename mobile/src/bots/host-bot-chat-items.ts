@@ -30,7 +30,14 @@ export function placeHostBotChatTree(
     return { tree }
   }
   const placement = placeLinkedWorkspaces(tree.workspaceLinks, rows, tree.workspaceChats, (row) =>
-    hostOf(row) === hostId && !row.isArchived && !isWorktreeRetiredByRemoval(row)
+    hostOf(row) === hostId &&
+    !row.isArchived &&
+    !row.isMainWorktree &&
+    !row.parentWorktreeId &&
+    !row.workspaceLineage &&
+    !row.crossStoreParent &&
+    (!row.botOwner || row.botOwner.released) &&
+    !isWorktreeRetiredByRemoval(row)
       ? { id: row.worktreeId, instanceId: row.worktreeInstanceId }
       : undefined
   )

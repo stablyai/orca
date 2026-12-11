@@ -23,7 +23,10 @@ import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
-import { useBotOwnChatTree } from './use-bot-chat-tree'
+import { keptJiraWorkspaceLinks } from '../../../../shared/bots/bot-jira-workspace-roots'
+import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useBotOwnChatTree, useKeptBotChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
@@ -94,25 +97,46 @@ export function BotSidebarEntry({
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const tree = useBotOwnChatTree(botListsUnderRow({ folded, hostDown: offline }) ? bot : null)
-  const catalog = useAppStore((s) => (tree.workspaceLinks ? selectWorktreesByRepo(s) : undefined))
-  const { workspaceLinks, workspaceChats } = tree
+  const kept = useKeptBotChatTree(folded && !offline ? bot : null)
+  const { workspaceChats } = tree
+  const links = kept?.workspaceLinks ?? tree.workspaceLinks
+  const catalog = useAppStore((s) => (links?.length ? selectWorktreesByRepo(s) : undefined))
+  const parents = useAppStoreWithHostStatuses((s, statuses) =>
+    kept?.workspaceLinkScope ? selectSidebarChildrenByParentIdentity(s, statuses) : undefined
+  )
+
   const placement = useMemo(() => {
-    if (!catalog || !workspaceLinks?.length) {
+    if (!catalog || !links?.length) {
       return { roots: NO_LINKED_ROOTS, workspaceChats, linkedChats: undefined }
     }
-    return placeLinkedWorkspaces(
-      workspaceLinks,
-      getIndexedAllWorktrees(catalog),
-      workspaceChats,
+    const scope = kept?.workspaceLinkScope
+    const rows = scope
+      ? (catalog[scope.repoId] ?? NO_LINKED_ROOTS)
+      : getIndexedAllWorktrees(catalog)
+    const eligible = rows.filter(
       (worktree) =>
         !worktree.isArchived &&
+        !worktree.isMainWorktree &&
+        (!worktree.botOwner || worktree.botOwner.released) &&
         !isWorktreeRetiredByRemoval(worktree) &&
         parseExecutionHostId(worktree.hostId)?.kind !== 'ssh' &&
         worktreeOwnerHostIds(worktree).includes(bot.hostId)
-          ? worktree
-          : undefined
     )
-  }, [bot.hostId, catalog, workspaceLinks, workspaceChats])
+    let accepted = links
+    if (kept) {
+      const children = new Set<string>()
+      for (const siblings of parents?.values() ?? []) {
+        for (const child of siblings) {
+          children.add(getWorktreeHostIdentity(child))
+        }
+      }
+      accepted = keptJiraWorkspaceLinks(
+        kept,
+        eligible.filter((row) => !children.has(getWorktreeHostIdentity(row)))
+      )
+    }
+    return placeLinkedWorkspaces(accepted, eligible, workspaceChats, (worktree) => worktree)
+  }, [bot.hostId, catalog, kept, links, parents, workspaceChats])
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(
     bot,
     home,

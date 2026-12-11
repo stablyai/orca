@@ -201,7 +201,8 @@ export function drawHostBotEntries(
     const placement = placeHostBotChatTree(tree, hostRows, hostId, hostOf)
     // Its fold lists every worker; its status counts the reader's own work alone.
     const othersWork = listing.othersWork?.[bot.id]
-    const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
+    const { statusWorkers, allLines, projectHiddenLines, lines, branches } = hostBotWorkerLines({
+      bot,
       listing,
       homeRow: home.row,
       lineage: lineageOf(),
@@ -211,7 +212,7 @@ export function drawHostBotEntries(
       ...(othersWork ? { others: othersWork } : {})
     })
     if (listing.hideBotCreated) {
-      allLines.forEach((line) => listed.add(identity(line.row)))
+      projectHiddenLines.forEach((line) => listed.add(identity(line.row)))
     }
 
     const groupKey = hostBotFoldKey(hostId, home.id)

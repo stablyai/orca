@@ -11,6 +11,7 @@ import { installRuntimeLinearCommandSurface } from './integrations/linear/runtim
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
+import { watchBotJiraProjects } from '../bots/bot-jira-project-changes'
 import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
@@ -68,6 +69,10 @@ import { publishEveryonesActivityMarkChanges } from './client/activity-marks/tea
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
+  readonly botJiraProjects = watchBotJiraProjects(this.store, (botIds) =>
+    this.notifyBotsChanged({ kinds: ['workers'], botIds })
+  )
+
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }

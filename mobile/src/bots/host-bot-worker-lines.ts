@@ -1,3 +1,4 @@
+import { getBotWorkerWorktrees } from '../../../src/shared/bots/bot-homes'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { getFolderWorkspaceChildWorktrees } from '../../../src/shared/folder-workspace-child-worktrees'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
@@ -112,7 +113,8 @@ export type HostBotWorkerBranch = { id: string; lines: WorkspaceListItem[] }
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
-  listing: { view: BotSidebarView }
+  listing: { view: BotSidebarView; installationId?: string }
+  bot: { id: string; folderWorkspaceId: string }
   homeRow: Worktree
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
@@ -125,18 +127,25 @@ export function hostBotWorkerLines(args: {
   workers: Worktree[]
   /** Those its status counts: the reader's own work alone. */
   statusWorkers: readonly Worktree[]
-  /** Every line, shown or not, which the project list leaves out. */
   allLines: WorkspaceListItem[]
+  projectHiddenLines: WorkspaceListItem[]
   lines: WorkspaceListItem[]
   /** The shown workers, each with its line and its children's, which a chat lists together. */
   branches: HostBotWorkerBranch[]
 } {
   const { listing, lineage } = args
   const { rowByIdentity, hostOf } = lineage
-  const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
-    composeWorktreeHostIdentity(hostOf(args.homeRow), args.homeRow.worktreeId),
+  const hostId = hostOf(args.homeRow)
+  const { childWorktrees, lineageChildrenByParentIdentity } = getBotWorkerWorktrees(
+    { id: args.bot.folderWorkspaceId, connectionId: null, executionHostId: hostId },
     lineage.childrenByParentIdentity,
-    args.linkedRoots
+    args.linkedRoots?.length
+      ? {
+          linkedRoots: args.linkedRoots,
+          rows: [],
+          owner: { botId: args.bot.id, hostId, installationId: listing.installationId }
+        }
+      : undefined
   )
   // The phone keeps an older host's lineage loops; a line is drawn once.
   const seen = new Set<string>()
@@ -203,7 +212,8 @@ export function hostBotWorkerLines(args: {
       hostOf(args.homeRow),
       botOthersWorkScope(args.others)
     ),
-    allLines: byRoot.flatMap(({ lines, linked }) => (linked ? [] : lines)),
+    allLines: byRoot.flatMap(({ lines }) => lines),
+    projectHiddenLines: byRoot.flatMap(({ lines, linked }) => (linked ? [] : lines)),
     lines: shown.flatMap(({ lines }) => lines),
     branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
   }
