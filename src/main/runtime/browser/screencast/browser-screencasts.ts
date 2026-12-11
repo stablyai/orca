@@ -168,13 +168,8 @@ export class RuntimeBrowserScreencasts {
         onError: failStream,
         noFrameMessage: windowHost.noFrameMessage
       })
-      pendingRecord.lanes.push(
-        createScreencastLane(
-          started.then((session) => session.firstLane),
-          firstLaneViewers,
-          budget
-        )
-      )
+      const firstLane = started.then((session) => session.firstLane)
+      pendingRecord.lanes.push(createScreencastLane(firstLane, firstLaneViewers, budget))
       const record: ActiveBrowserScreencastPage = Object.assign(pendingRecord, { started })
       active = record
       this.activeScreencastsByPageId.set(browserPageId, record)
