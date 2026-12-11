@@ -755,7 +755,7 @@ describe('relayed bot groups across Home and Host lists', () => {
 })
 
 describe('copies of one store on Home', () => {
-  const clone = (desk: string, runtimeId: string, room: string): HomeComputerBots => {
+  const clone = (desk: string, runtimeId: string | undefined, room: string): HomeComputerBots => {
     const key = hostBotsKey(desk, SERVER)
     return {
       answers: [
@@ -765,32 +765,32 @@ describe('copies of one store on Home', () => {
           executionHost: SERVER,
           serverLabel: `Clone via ${desk}`,
           installationId: 'inst-clone',
-          runtimeId,
+          ...(runtimeId ? { runtimeId } : {}),
           answer: botsAnswer([makeBot('b-1', 'Builder', 'fw-b-1')])
         }
       ],
       groupsByKey: { [key]: [makeGroup('g-1', room, 'fw-g-1', ['b-1'])] },
       accessRequests: {},
       epoch: `epoch-${desk}`,
-      readAt: desk === 'desk-a' ? 1000 : 1001
+      readAt: { 'desk-a': 1000, 'desk-b': 1001 }[desk] ?? 1002
     }
   }
 
+  // Desk C is an older desktop naming no process; its newer rooms could be either copy's.
   it('lists two running copies apart, each with its own rows and rooms', () => {
+    const desks = ['desk-a', 'desk-b', 'desk-c']
     const rows = homeBotRows({
-      hosts: [
-        { id: 'desk-a', name: 'Desk A' },
-        { id: 'desk-b', name: 'Desk B' }
-      ],
-      hostStates: { 'desk-a': 'connected', 'desk-b': 'connected' },
+      hosts: desks.map((id) => ({ id, name: id })),
+      hostStates: Object.fromEntries(desks.map((id) => [id, 'connected' as const])),
       unreachableHosts: new Set(),
       botsByHost: {
         'desk-a': clone('desk-a', 'rt-1', 'Room A'),
-        'desk-b': clone('desk-b', 'rt-2', 'Room B')
+        'desk-b': clone('desk-b', 'rt-2', 'Room B'),
+        'desk-c': clone('desk-c', undefined, 'Room C')
       },
-      freshHosts: new Set(['desk-a', 'desk-b']),
+      freshHosts: new Set(desks),
       kept: {},
-      hydrated: new Set(['desk-a', 'desk-b']),
+      hydrated: new Set(desks),
       worktreeInfo: {},
       now: 2000,
       t
