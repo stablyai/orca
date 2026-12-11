@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
-import { shouldShowClearFilters } from './sidebar-empty-state-gate'
+import { selectHasListedWorkspaces } from './sidebar-empty-state-gate'
 
 export function SidebarWorktreeListEmptyState({
   hasFilters,
@@ -16,7 +16,7 @@ export function SidebarWorktreeListEmptyState({
   const t = useTranslate()
   const discoveryCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
   const repos = useAppStore((s) => s.repos)
-  const listedRepoCount = useAppStore((s) => Object.keys(s.worktreesByRepo).length)
+  const hasListedWorkspaces = useAppStore(selectHasListedWorkspaces)
   const everyProjectHidden = useMemo(() => everyUserProjectHidden(repos), [repos])
   return (
     <div
@@ -39,11 +39,7 @@ export function SidebarWorktreeListEmptyState({
               )}
             </span>
           )}
-          {shouldShowClearFilters({
-            hasFilters,
-            startupListingCompleted: discoveryCompleted,
-            listedRepoCount
-          }) && (
+          {hasFilters && hasListedWorkspaces && (
             <Button
               variant="secondary"
               size="xs"

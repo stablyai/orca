@@ -1,3 +1,8 @@
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '../../../../store/workspaces/catalog/workspace-record-fields'
+
 /** Count folder workspaces too; active filters must not replace surviving rows with an empty state. */
 export function shouldFiltersHideAllRows(counts: {
   hasFilters: boolean
@@ -16,10 +21,14 @@ export function shouldFiltersHideAllRows(counts: {
 }
 
 /** Why: before anything is listed, zero rows means "still loading", not "filters hid everything". */
-export function shouldShowClearFilters(state: {
-  hasFilters: boolean
-  startupListingCompleted: boolean
-  listedRepoCount: number
+export function selectHasListedWorkspaces(state: {
+  startupWorktreeRefreshCompleted: boolean
+  folderWorkspaces: readonly unknown[]
+  worktreesByRepo: Readonly<Record<string, unknown>>
 }): boolean {
-  return state.hasFilters && (state.startupListingCompleted || state.listedRepoCount > 0)
+  return (
+    state.startupWorktreeRefreshCompleted ||
+    selectFolderWorkspaces(state).length > 0 ||
+    Object.keys(selectWorktreesByRepo(state)).length > 0
+  )
 }
