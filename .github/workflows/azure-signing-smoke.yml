@@ -76,6 +76,7 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+          cache-dependencies: false
           exclude-environment-credential: true
           exclude-azure-cli-credential: false
 
@@ -134,7 +135,9 @@ jobs:
               Select-Object -First 1
           }
           $failures = New-Object System.Collections.Generic.List[string]
-          if ($null -ne $signtool) {
+          if ($null -eq $signtool) {
+            $failures.Add('Could not locate signtool.exe in Windows Kits or ArtifactSigning BuildTools')
+          } else {
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = 'Continue'
             $verifyOut = & $signtool.FullName verify /pa /v $env:EXE_PATH 2>&1
@@ -198,7 +201,41 @@ jobs:
           const fs = require("fs");
           const path = require("path");
 
-          // Mirrored verbatim from builder-util-runtime@9.7.0 (used by electron-updater@6.8.12).
+          // Mirrored verbatim from builder-util-runtime@9.7.1 (used by electron-updater@6.8.12).
+          const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+          function utf8SequenceLength(leadByte) {
+            if (leadByte < 0x80) return 1;
+            if (leadByte >= 0xc2 && leadByte <= 0xdf) return 2;
+            if (leadByte >= 0xe0 && leadByte <= 0xef) return 3;
+            if (leadByte >= 0xf0 && leadByte <= 0xf4) return 4;
+            return 0;
+          }
+          function tryDecodeUtf8(bytes) {
+            try {
+              return strictUtf8Decoder.decode(bytes);
+            } catch {
+              return null;
+            }
+          }
+          function decodeEscapedBytes(bytes) {
+            let result = "";
+            let i = 0;
+            while (i < bytes.length) {
+              const length = utf8SequenceLength(bytes[i]);
+              const decoded =
+                length === 0 || i + length > bytes.length
+                  ? null
+                  : tryDecodeUtf8(bytes.subarray(i, i + length));
+              if (decoded == null) {
+                result += String.fromCharCode(bytes[i]);
+                i++;
+              } else {
+                result += decoded;
+                i += length;
+              }
+            }
+            return result;
+          }
           function parseDn(seq) {
             let quoted = false;
             let key = null;
@@ -223,13 +260,13 @@ jobs:
                   continue;
                 }
                 if (ch === "\\") {
-                  i++;
-                  const ord = parseInt(seq.slice(i, i + 2), 16);
-                  if (Number.isNaN(ord)) {
+                  const hexPairs = /^(?:\\[0-9a-fA-F]{2})+/.exec(seq.slice(i));
+                  if (hexPairs == null) {
+                    i++;
                     token += seq[i];
                   } else {
-                    i++;
-                    token += String.fromCharCode(ord);
+                    i += hexPairs[0].length - 1;
+                    token += decodeEscapedBytes(Buffer.from(hexPairs[0].replace(/\\/g, ""), "hex"));
                   }
                   continue;
                 }
