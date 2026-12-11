@@ -1,9 +1,12 @@
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { RemoteServerUpdateSupport } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateStatus } from '../../../shared/updater/update-status-types'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import {
+  updaterCodedMessage,
+  updaterFailureText
+} from '../../../shared/updater/updater-failure-copy'
 import {
   getActiveTeamCapabilities,
   onTeamCapabilitiesInvalidated
@@ -13,7 +16,11 @@ import {
   getEmergencyUpdateFloor,
   watchEmergencyUpdateFloor
 } from '../../updater/releases/updater-emergency-policy'
-import { compareVersions, isPrereleaseVersion } from '../../updater/releases/updater-fallback'
+import {
+  compareVersions,
+  isPrereleaseVersion,
+  isValidVersion
+} from '../../updater/releases/updater-fallback'
 import {
   applyEmergencyUpdateFloor,
   isTeamUpdatesDisabled,
@@ -22,13 +29,19 @@ import {
   validatePinnedInstallPolicy,
   type TeamUpdatePolicy
 } from '../../updater/releases/updater-release-policy'
-import { resolveOrcadReleaseBaseUrl } from './orcad-release-source'
+import {
+  fetchOrcadReleasePublishedAtMs,
+  fetchQualifyingOrcadReleases,
+  isLowestMinimumReleaseExemption,
+  type OrcadUpdatePolicyFetch
+} from './orcad-release-age-policy'
+
+export type { OrcadUpdatePolicyFetch } from './orcad-release-age-policy'
 
 export const REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE = 'remote_update_server_policy_blocked'
 
-const RELEASE_AGE_FETCH_TIMEOUT_MS = 8_000
-
-export type OrcadUpdatePolicyFetch = (input: string, init?: RequestInit) => Promise<Response>
+const POLICY_BLOCKED_STATUS_MESSAGE =
+  "This server's administrator policy does not allow this update."
 
 export type OrcadPinnedVersionVerdict =
   | 'allow'
@@ -61,13 +74,18 @@ export function watchOrcadEmergencyFloor(): () => void {
   }
 }
 
-const POLICY_BLOCKED_STATUS_MESSAGE =
-  "This server's administrator policy does not allow this update."
-
-export function orcadPolicyErrorStatus(message: string): { message: string; retryable: boolean } {
-  return message === REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE
-    ? { message: POLICY_BLOCKED_STATUS_MESSAGE, retryable: false }
-    : { message, retryable: true }
+export function orcadPolicyErrorStatus(message: string): {
+  message: string
+  messageCode?: string
+  retryable: boolean
+} {
+  if (message === REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE) {
+    return { message: POLICY_BLOCKED_STATUS_MESSAGE, retryable: false }
+  }
+  if (message === updaterFailureText('updateServerUnreachable')) {
+    return { ...updaterCodedMessage('updateServerUnreachable'), retryable: true }
+  }
+  return { message, retryable: true }
 }
 
 export function orcadRemoteUpdateSupport(
@@ -83,12 +101,25 @@ export function orcadRemoteUpdateSupport(
     : availableSupport
 }
 
+function isNotNewerWhenEnabled(appVersion: string, normalized: string | undefined): boolean {
+  return (
+    !isTeamUpdatesDisabled(orcadTeamUpdatePolicy(appVersion), appVersion) &&
+    normalized !== undefined &&
+    isValidVersion(normalized) &&
+    isValidVersion(appVersion) &&
+    compareVersions(normalized, appVersion) <= 0
+  )
+}
+
 export async function resolveOrcadPolicyCheckStatus(
   appVersion: string,
   targetTag: string,
   fetchFn: OrcadUpdatePolicyFetch | undefined,
   signal: AbortSignal
 ): Promise<UpdateStatus | null> {
+  if (isNotNewerWhenEnabled(appVersion, normalizeTagToVersion(targetTag.trim()))) {
+    return { state: 'not-available', userInitiated: true }
+  }
   const verdict = await checkOrcadPinnedVersion(appVersion, targetTag, { fetch: fetchFn, signal })
   signal.throwIfAborted()
   if (verdict === 'allow') {
@@ -112,8 +143,10 @@ export function assertOrcadPinnedVersionAllowed(
   appVersion: string,
   version: string | undefined
 ): void {
-  const trimmed = version?.trim()
-  const normalized = trimmed ? normalizeTagToVersion(trimmed) : undefined
+  const normalized = version?.trim() ? normalizeTagToVersion(version.trim()) : undefined
+  if (isNotNewerWhenEnabled(appVersion, normalized)) {
+    return
+  }
   if (
     validatePinnedInstallPolicy(appVersion, normalized, {
       teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
@@ -132,57 +165,18 @@ export async function assertOrcadInstallAllowed(
 ): Promise<void> {
   const verdict = await checkOrcadPinnedVersion(appVersion, version, { fetch: fetchFn, signal })
   signal.throwIfAborted()
+  if (verdict === 'age-unknown') {
+    throw new Error(updaterFailureText('updateServerUnreachable'))
+  }
   if (verdict !== 'allow') {
     throw new Error(REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE)
-  }
-}
-
-async function fetchReleasePublishedAtMs(
-  tag: string,
-  fetchFn: OrcadUpdatePolicyFetch,
-  signal?: AbortSignal
-): Promise<number | null> {
-  const { fixtureOrigin } = resolveOrcadReleaseBaseUrl()
-  const base = fixtureOrigin ?? 'https://api.github.com'
-  const url = `${base}/repos/${MAIN_RELEASE_REPO}/releases/tags/${encodeURIComponent(tag)}`
-  try {
-    const timeout = AbortSignal.timeout(RELEASE_AGE_FETCH_TIMEOUT_MS)
-    const response = await fetchFn(url, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'Orca'
-      },
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-    })
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      return null
-    }
-    const body: unknown = await response.json()
-    if (
-      typeof body !== 'object' ||
-      body === null ||
-      ('draft' in body && body.draft === true) ||
-      !('published_at' in body) ||
-      typeof body.published_at !== 'string'
-    ) {
-      return null
-    }
-    const publishedAtMs = Date.parse(body.published_at)
-    return Number.isFinite(publishedAtMs) ? publishedAtMs : null
-  } catch {
-    return null
   }
 }
 
 export async function checkOrcadPinnedVersion(
   appVersion: string,
   version: string | undefined,
-  options?: {
-    fetch?: OrcadUpdatePolicyFetch
-    now?: () => number
-    signal?: AbortSignal
-  }
+  options?: { fetch?: OrcadUpdatePolicyFetch; now?: () => number; signal?: AbortSignal }
 ): Promise<OrcadPinnedVersionVerdict> {
   const teamPolicy = getActiveTeamCapabilities()?.teamPolicy
   const emergencyFloor = getEmergencyUpdateFloor()
@@ -190,8 +184,7 @@ export async function checkOrcadPinnedVersion(
   if (!managesUpdates(effectiveTeam)) {
     return 'allow'
   }
-  const trimmed = version?.trim()
-  const normalized = trimmed ? normalizeTagToVersion(trimmed) : undefined
+  const normalized = version?.trim() ? normalizeTagToVersion(version.trim()) : undefined
   if (
     validatePinnedInstallPolicy(appVersion, normalized, { teamPolicy, emergencyFloor }) !==
       'allow' ||
@@ -208,22 +201,38 @@ export async function checkOrcadPinnedVersion(
     ignoreDelay: false,
     getUpdateDelayDays: null
   })
-  if (
-    selection.delayDays <= 0 ||
-    (selection.minimumVersion !== undefined &&
-      compareVersions(normalized, selection.minimumVersion) === 0)
-  ) {
+  if (selection.delayDays <= 0) {
     return 'allow'
   }
   const fetchFn: OrcadUpdatePolicyFetch =
     options?.fetch ?? ((url, init) => getMainHttpClient().fetch(url, init))
-  const publishedAtMs = await fetchReleasePublishedAtMs(`v${normalized}`, fetchFn, options?.signal)
+  const delayMs = updateDelayDaysToMs(selection.delayDays)
+  const cutoffMs = (options?.now ?? Date.now)() - delayMs
+  const releases =
+    selection.minimumVersion !== undefined
+      ? await fetchQualifyingOrcadReleases(selection.includePrerelease, fetchFn, options?.signal)
+      : undefined
+  if (releases === null) {
+    return 'age-unknown'
+  }
+  const publishedAtMs =
+    releases?.find((entry) => compareVersions(entry.version, normalized) === 0)?.publishedAtMs ??
+    (await fetchOrcadReleasePublishedAtMs(`v${normalized}`, fetchFn, options?.signal))
   if (publishedAtMs === null) {
     return 'age-unknown'
   }
-  const delayMs = updateDelayDaysToMs(selection.delayDays)
-  const nowMs = (options?.now ?? Date.now)()
-  if (publishedAtMs <= nowMs - delayMs) {
+  if (
+    publishedAtMs <= cutoffMs ||
+    (releases !== undefined &&
+      selection.minimumVersion !== undefined &&
+      isLowestMinimumReleaseExemption(
+        releases,
+        appVersion,
+        selection.minimumVersion,
+        normalized,
+        cutoffMs
+      ))
+  ) {
     return 'allow'
   }
   return {
