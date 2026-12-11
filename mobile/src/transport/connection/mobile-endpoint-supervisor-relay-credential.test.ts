@@ -232,6 +232,40 @@ describe('Relay credential recovery', () => {
     }
   })
 
+  // The director refuses both tokens and the cell knows neither: attempts alternate the director's 401 and
+  // pending's cell answer, and the pair still counts as a refusal that falls to the slow reprobe.
+  it('backs a director refusal off to the slow reprobe when a pending credential is held', async () => {
+    vi.useFakeTimers()
+    const withPending: MobileRelayCredentialBundle = {
+      ...bundle,
+      pending: { token: 'C'.repeat(43), hash: 'D'.repeat(43), reqId: 'rotate-lost' }
+    }
+    const resolveRelay = vi.fn(async () => {
+      throw new RelayDirectorHttpError(401, null)
+    })
+    const supervisor = new MobileEndpointSupervisor(
+      new FakeLogicalClient('disconnected', 'relay'),
+      host.id,
+      relay,
+      dependencies({
+        openRelay: vi.fn(() => new FakeRelaySession('disconnected', new RelayOuterError(4409))),
+        readBundle: vi.fn(async () => withPending),
+        resolveRelay,
+        directUnavailable: true
+      })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      const before = resolveRelay.mock.calls.length
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      // Slow reprobe waits of at least 45, 90, 180 and 360 s: four attempts at most, not one every few seconds.
+      expect(resolveRelay.mock.calls.length - before).toBeLessThanOrEqual(4)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   // A refused pending may still commit, so it stays dialable, but only on the slow credential reprobe.
   it('backs a refused pending off to the slow credential reprobe', async () => {
     vi.useFakeTimers()

@@ -14,9 +14,14 @@ export type RelayRecoveryReporter = Pick<
 export class RelayRecoveryEvidence {
   private readonly pairingRejection = new RelayPairingRejectionLatch()
   private readonly hostReachability = new RelayHostReachabilityLatch()
-  private readonly directorRefusals = new RelayDirectorRefusalStreak()
+  private readonly directorRefusals: RelayDirectorRefusalStreak
 
-  constructor(private readonly delays: RelayRetryDelays) {}
+  constructor(
+    private readonly delays: RelayRetryDelays,
+    now: () => number
+  ) {
+    this.directorRefusals = new RelayDirectorRefusalStreak(now)
+  }
 
   reportTo(
     logical: Pick<RelayRecoveryReporter, 'setPairingRejected' | 'setRelayHostReachability'>

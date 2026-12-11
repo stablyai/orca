@@ -86,7 +86,7 @@ export class MobileRelaySessionEstablisher {
   > {
     let lastError: Error | null = null
     let refusal: Error | undefined
-    let directorRefused = false
+    let directorRefusal: Error | undefined
     const pendingToken = this.args.bundle()?.pending?.token
     const pendingFirst = this.pendingLookupNext
     this.pendingLookupNext = false
@@ -100,7 +100,7 @@ export class MobileRelaySessionEstablisher {
     for (const credential of ordered) {
       // After a director 401 the rest only redial the cell that sent us there, which can know only the newer
       // pending install; redialing current or grace would just repeat its wrong-assignment answer.
-      if (directorRefused && credential.token !== pendingToken) {
+      if (directorRefusal && credential.token !== pendingToken) {
         continue
       }
       // The director admits one resolve per host per window, so after any lookup the rest only dial the cell.
@@ -134,13 +134,17 @@ export class MobileRelaySessionEstablisher {
         break
       }
       this.pendingLookupNext ||= pendingToken !== undefined && credential.token !== pendingToken
-      directorRefused = true
+      directorRefusal = result.error
     }
     return {
       outcome: 'failed',
       error: lastError,
-      // A verdict-less last failure (say, a director 503 for pending) must not reopen the refused verdict.
-      evidence: relayHostReachabilityForFailure(lastError) === 'connecting' ? refusal : undefined
+      // A verdict-less last failure (say, a director 503 for pending) must not reopen the refused verdict. Pending's
+      // cell answer after a director 401 names no verdict, so the 401 stands and pending attempts still count.
+      evidence:
+        relayHostReachabilityForFailure(lastError) === 'connecting'
+          ? (refusal ?? directorRefusal)
+          : undefined
     }
   }
 
