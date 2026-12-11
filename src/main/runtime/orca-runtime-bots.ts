@@ -100,15 +100,16 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       deleteAutomationsOfBot(this.store?.listAutomations?.() ?? [], botId, (id) =>
         this.deleteAutomation(id)
       ),
-    botAgentChanged: (bot, previousAgent) =>
+    botAgentChanged: (bot, previousAgents) =>
       syncBotAutomationAgents(
         this.store?.listAutomations?.() ?? [],
         bot,
-        previousAgent,
-        (id, patch, since) => this.updateAutomation(id, patch, since && { unchangedSince: since })
+        previousAgents,
+        (id, patch, since) => this.updateAutomation(id, patch, since && { unchangedSince: since }),
+        (id) => this.store?.listAutomations?.().find((entry) => entry.id === id)
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
-        return 0
+        return { moved: 0, failed: 1 }
       }),
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
     botsRoot: () => botsRootFolder(),

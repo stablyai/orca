@@ -1,6 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { hostOffersNewChatAgent } from './bots-agent-choices'
+import { hostBotAgentChoices } from './bots-agent-choices'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -49,29 +49,31 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
-  if (
-    u.agent !== undefined &&
-    u.agent !== context.runtime.bots.list().find((entry) => entry.id === params.botId)?.agent
-  ) {
-    // Settings only offers agents this computer can start; a command line asks the same list.
-    if (!(await hostOffersNewChatAgent(context.runtime, u.agent))) {
-      throw new InvalidArgumentError(`${u.agent} isn't installed or can't start on this computer.`)
-    }
-  }
+  const listed = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+  // Held to what Settings offers (`botAgentChoices`), install-first agents included.
+  const offeredAgents =
+    u.agent !== undefined && u.agent !== listed?.agent
+      ? (await hostBotAgentChoices(context.runtime)).agents
+      : null
   let projectChanged = false
   let movedAutomations = 0
+  let failedAutomations = 0
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(
     params.botId,
     (current) => {
+      if (u.agent !== undefined && u.agent !== current.agent && !offeredAgents?.includes(u.agent)) {
+        throw new InvalidArgumentError(`${u.agent} isn't available for bots on this computer.`)
+      }
       prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
       const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
       projectChanged =
         params.updates.projectId !== undefined && current.projectId !== normalized.projectId
       return normalized
     },
-    (moved) => {
+    ({ moved, failed }) => {
       movedAutomations = moved
+      failedAutomations = failed
     }
   )
   const launchChanged =
@@ -135,6 +137,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   // A teammate's copy, as their list has it: never the share list, and their own Home.
   return {
     bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot,
-    ...(movedAutomations ? { movedAutomations } : {})
+    ...(movedAutomations ? { movedAutomations } : {}),
+    ...(failedAutomations ? { failedAutomations } : {})
   }
 }

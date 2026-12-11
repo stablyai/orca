@@ -16,13 +16,20 @@ it('changes only the requested launch choices and preserves them when an edit is
     ? `\\\\.\\pipe\\orca-bot-set-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-set-test-runtime'
-  const bot = {
+  const bot: {
+    id: string
+    name: string
+    agent: string
+    launch?: { model?: string; options?: Record<string, string> }
+    migratingAutomationsFrom?: string[]
+  } = {
     id: 'bot:fixture',
     name: 'Fixture bot',
     agent: 'pi',
     launch: { model: 'fixture/old-model', options: { effort: 'low' } }
   }
   let updateRefused = false
+  let nextFailedAutomations = 0
   const agentUpdates: { agent?: string; launch?: unknown }[] = []
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
@@ -47,9 +54,32 @@ it('changes only the requested launch choices and preserves them when an edit is
         !updateRefused
       ) {
         agentUpdates.push({ agent, launch })
-        Object.assign(bot, { ...(agent ? { agent } : {}), launch })
+        const previousAgent = bot.agent
+        Object.assign(bot, {
+          ...(agent ? { agent } : {}),
+          ...(launch !== undefined
+            ? { launch }
+            : agent && agent !== previousAgent
+              ? { launch: undefined }
+              : {})
+        })
+        if (nextFailedAutomations > 0) {
+          bot.migratingAutomationsFrom = [previousAgent]
+        } else {
+          delete bot.migratingAutomationsFrom
+        }
+        const failedAutomations = nextFailedAutomations
+        nextFailedAutomations = 0
         socket.end(
-          `${JSON.stringify({ ...meta, ok: true, result: { bot, movedAutomations: 2 } })}\n`
+          `${JSON.stringify({
+            ...meta,
+            ok: true,
+            result: {
+              bot,
+              movedAutomations: 2,
+              ...(failedAutomations ? { failedAutomations } : {})
+            }
+          })}\n`
         )
         return
       }
@@ -84,6 +114,14 @@ it('changes only the requested launch choices and preserves them when an edit is
         profile
       )
       return JSON.parse(output.mock.lastCall![0])
+    }
+    const setText = async (...args: string[]) => {
+      process.exitCode = undefined
+      await runCliMain(
+        ['bot', 'set', '--bot', bot.name, '--environment', 'local', ...args],
+        profile
+      )
+      return String(output.mock.lastCall![0])
     }
 
     await set('--model', 'fixture/new-model')
@@ -123,12 +161,27 @@ it('changes only the requested launch choices and preserves them when an edit is
       result: { movedAutomations: 2 }
     })
     expect(agentUpdates).toEqual([{ agent: 'codex' }])
-    expect(await set('--agent', 'pi', '--model', 'fixture/new-model')).toMatchObject({ ok: true })
+    expect(
+      await set('--agent', 'pi', '--model', 'fixture/new-model', '--effort', 'high')
+    ).toMatchObject({ ok: true })
     expect(agentUpdates[1]).toEqual({
       agent: 'pi',
-      launch: { model: 'fixture/new-model' }
+      launch: { model: 'fixture/new-model', options: { effort: 'high' } }
     })
-    Object.assign(bot, { launch: { model: 'fixture/new-model', options: { effort: 'high' } } })
+
+    // Partial failure tells the user to rerun, and rerunning with the same agent finishes the move.
+    nextFailedAutomations = 1
+    expect(await setText('--agent', 'codex')).toContain(
+      '1 automation could not move; rerun the command to finish.'
+    )
+    expect(bot.migratingAutomationsFrom).toEqual(['pi'])
+    expect(await setText('--agent', 'codex')).toBe('Finished moving 2 pinned automations to codex.')
+    expect(bot.migratingAutomationsFrom).toBeUndefined()
+
+    Object.assign(bot, {
+      agent: 'pi',
+      launch: { model: 'fixture/new-model', options: { effort: 'high' } }
+    })
     updateRefused = true
     expect(await set('--effort', 'medium')).toMatchObject({
       ok: false,
