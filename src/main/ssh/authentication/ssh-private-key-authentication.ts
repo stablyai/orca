@@ -1,6 +1,7 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
 import type { PrivateKeyFile } from './ssh-auth-resolution'
 import { observeAgentSigning } from './ssh-agent-sign-observer'
+import { isGssapiOnlyMethodList } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const advertisedAuthMethods = new WeakMap<ConnectConfig, readonly string[]>()
@@ -162,14 +163,10 @@ export function serverAdvertisesAuthMethod(
   if (advertised === undefined) {
     return true
   }
-  return advertised.includes(method === 'agent' ? 'publickey' : method)
+  return advertised.includes(authMethodName(method))
 }
 
 export function serverAdvertisesOnlyGssapi(config: ConnectConfig): boolean {
   const advertised = advertisedAuthMethods.get(config)
-  return (
-    advertised !== undefined &&
-    advertised.length > 0 &&
-    advertised.every((method) => method.trim().toLowerCase().startsWith('gssapi'))
-  )
+  return advertised !== undefined && isGssapiOnlyMethodList(advertised)
 }

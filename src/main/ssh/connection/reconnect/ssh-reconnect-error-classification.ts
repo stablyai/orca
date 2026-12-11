@@ -69,18 +69,42 @@ export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
   return err.message.startsWith('Handshake failed: no matching ')
 }
 
-const TERMINAL_PERMISSION_DENIED_METHODS = /(?:^|[\r\n:]\s*)permission denied \(([^)]+)\)\.?\s*$/i
+export function isGssapiOnlyMethodList(methods: readonly string[]): boolean {
+  return methods.length > 0 && methods.every((method) => method.startsWith('gssapi'))
+}
+
+const PERMISSION_DENIED_PREFIX = 'permission denied ('
+
+// Scans linearly: the message carries server-controlled stderr, which a backtracking regex could stall on.
+function terminalPermissionDeniedMethods(message: string): string[] | null {
+  const text = message.trimEnd().toLowerCase()
+  const listEnd = text.endsWith(').') ? text.length - 2 : text.endsWith(')') ? text.length - 1 : -1
+  const prefixStart = text.lastIndexOf(PERMISSION_DENIED_PREFIX)
+  if (listEnd === -1 || prefixStart === -1) {
+    return null
+  }
+  let separator = prefixStart - 1
+  while (separator >= 0 && (text[separator] === ' ' || text[separator] === '\t')) {
+    separator -= 1
+  }
+  if (
+    separator >= 0 &&
+    text[separator] !== '\n' &&
+    text[separator] !== '\r' &&
+    text[separator] !== ':'
+  ) {
+    return null
+  }
+  const methodList = text.slice(prefixStart + PERMISSION_DENIED_PREFIX.length, listEnd)
+  return methodList.length > 0 && !methodList.includes(')') ? methodList.split(',') : null
+}
 
 export function isGssapiOnlyPermissionDenied(err: unknown): boolean {
   if (!(err instanceof Error)) {
     return false
   }
-  const match = TERMINAL_PERMISSION_DENIED_METHODS.exec(err.message)
-  if (!match) {
-    return false
-  }
-  const methods = match[1].split(',').map((method) => method.trim().toLowerCase())
-  return methods.length > 0 && methods.every((method) => method.startsWith('gssapi'))
+  const methods = terminalPermissionDeniedMethods(err.message)
+  return methods !== null && isGssapiOnlyMethodList(methods)
 }
 
 export function isGssapiAuthError(err: unknown): boolean {
