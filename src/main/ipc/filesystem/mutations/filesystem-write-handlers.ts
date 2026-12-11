@@ -63,7 +63,16 @@ export function registerFilesystemWriteHandlers(
           throw error
         }
       }
-      return writeLocalTextFileWithDiskPrecondition(filePath, args.content, args.diskPrecondition)
+      const saved = await context.beforeEditorSave?.(filePath)
+      const result = await writeLocalTextFileWithDiskPrecondition(
+        filePath,
+        args.content,
+        args.diskPrecondition
+      )
+      if (result.ok) {
+        saved?.(args.content)
+      }
+      return result
     }
   )
 

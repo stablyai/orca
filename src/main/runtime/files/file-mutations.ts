@@ -21,7 +21,7 @@ import type {
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
 >
 
 export class RuntimeFileMutations {
@@ -65,11 +65,20 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    return requireRuntimeFileProvider(target, this.host).writeFileWithDiskPrecondition(
+    const provider = requireRuntimeFileProvider(target, this.host)
+    const saved =
+      runtimeFileRouteForTarget(target).kind === 'local'
+        ? await this.host.beforeEditorSave?.(target.path)
+        : null
+    const result = await provider.writeFileWithDiskPrecondition(
       target.path,
       content,
       diskPrecondition
     )
+    if (result.ok) {
+      saved?.(content)
+    }
+    return result
   }
 
   async writeFileExplorerFileBase64(
