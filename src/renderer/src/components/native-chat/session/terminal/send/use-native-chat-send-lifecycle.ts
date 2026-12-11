@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { NativeChatSendHandle } from './native-chat-runtime-send'
+import type { NativeChatOptimisticSendOutcome } from '../delivery/native-chat-optimistic-send-outcome'
 
 export type NativeChatSendLifecycle = {
   cancelPendingSends: () => void
@@ -14,7 +15,7 @@ export function useNativeChatSendLifecycle(
     /** A prompt card owns the agent's input while the composer stays mounted. */
     inputOwnedByCard: boolean
     /** Settles the echo of a send the card retired; it keeps the user's text visible. */
-    onPendingSendRetired?: (pendingId: string) => void
+    sendOutcome?: NativeChatOptimisticSendOutcome
   }
 ): NativeChatSendLifecycle {
   const pendingSendHandlesRef = useRef(
@@ -24,7 +25,7 @@ export function useNativeChatSendLifecycle(
     >()
   )
   const settlePendingSends = useCallback(
-    (onSettled?: (pendingId: string) => void, keepInput = false) => {
+    (onSettled?: (pendingId: string, handle: NativeChatSendHandle) => void, keepInput = false) => {
       for (const [handle, entry] of pendingSendHandlesRef.current) {
         const { cleanupTimer, pendingId } = entry
         if (cleanupTimer !== null) {
@@ -32,7 +33,7 @@ export function useNativeChatSendLifecycle(
         }
         handle.cancel(keepInput)
         if (pendingId) {
-          onSettled?.(pendingId)
+          onSettled?.(pendingId, handle)
         }
       }
       pendingSendHandlesRef.current.clear()
@@ -40,7 +41,7 @@ export function useNativeChatSendLifecycle(
     []
   )
   const cancelPendingSends = useCallback(
-    () => settlePendingSends(onPendingSendCanceled),
+    () => settlePendingSends(onPendingSendCanceled && ((id) => onPendingSendCanceled(id))),
     [settlePendingSends, onPendingSendCanceled]
   )
   const trackPendingSend = useCallback((handle: NativeChatSendHandle, pendingId?: string) => {
@@ -66,13 +67,19 @@ export function useNativeChatSendLifecycle(
   useLayoutEffect(() => cancelPendingSends, [cancelPendingSends, targetPtyId, terminalTabId])
 
   const inputOwnedByCard = cardOwnership?.inputOwnedByCard === true
-  const onPendingSendRetired = cardOwnership?.onPendingSendRetired ?? onPendingSendCanceled
+  const onPendingSendRetired = cardOwnership?.sendOutcome?.reject ?? onPendingSendCanceled
   // Card ownership makes a pending Enter an answer; retire it without typing a line-clear under the dialog.
+  const onPendingSendUncertain = cardOwnership?.sendOutcome?.holdUnconfirmed
   useLayoutEffect(() => {
     if (inputOwnedByCard) {
-      settlePendingSends(onPendingSendRetired, true)
+      // The cancelled send's own outcome says whether anything was written; "not sent" only if nothing was.
+      settlePendingSends((id, handle) => {
+        void (handle.outcome ?? Promise.resolve('not-submitted')).then((outcome) =>
+          outcome === 'not-submitted' ? onPendingSendRetired?.(id) : onPendingSendUncertain?.(id)
+        )
+      }, true)
     }
-  }, [inputOwnedByCard, onPendingSendRetired, settlePendingSends])
+  }, [inputOwnedByCard, onPendingSendRetired, onPendingSendUncertain, settlePendingSends])
 
   return { cancelPendingSends, trackPendingSend }
 }
