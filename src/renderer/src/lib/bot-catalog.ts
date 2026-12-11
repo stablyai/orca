@@ -5,13 +5,11 @@ import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-histo
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
   applyBotUpdates,
-  type BotCreateParams,
   type BotDeleteParams,
   type BotSessionStartParams,
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -42,7 +40,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -57,6 +55,7 @@ export {
 } from './bot-home-open'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { createBot } from './bot-catalog-create'
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -197,20 +196,6 @@ export function readBotsEnabled(): boolean {
 
 function botsEnabled(state: AppState): boolean {
   return selectBotsEnabled(state)
-}
-
-type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
-
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(
-  hostId: ExecutionHostId,
-  params: BotCreateParams,
-  options?: BotRpcOptions
-): Promise<Bot> {
-  const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */

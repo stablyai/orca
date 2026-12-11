@@ -14,13 +14,27 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function toggleHostBotListOpen(hostId: string, key: string): void {
-  const next = new Set(opens.get(hostId))
-  if (!next.delete(key)) {
+function setHostBotListOpen(hostId: string, key: string, open: boolean): void {
+  const current = opens.get(hostId) ?? NONE
+  if (current.has(key) === open) {
+    return
+  }
+  const next = new Set(current)
+  if (open) {
     next.add(key)
+  } else {
+    next.delete(key)
   }
   opens = new Map(opens).set(hostId, next)
   listeners.forEach((listener) => listener())
+}
+
+export function toggleHostBotListOpen(hostId: string, key: string): void {
+  setHostBotListOpen(hostId, key, !opens.get(hostId)?.has(key))
+}
+
+export function openHostBotsPaused(hostId: string): void {
+  setHostBotListOpen(hostId, HOST_BOTS_PAUSED_OPEN_KEY, true)
 }
 
 export function useHostBotListOpens(hostId: string | undefined): ReadonlySet<string> {

@@ -38,6 +38,7 @@ import {
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationWorkerServer } from '../../orchestration/federation/environment-transport'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { requireBotOfferSquad } from './bots-squads'
 
 const OfferDestinationStatus = lazyZodSchema(() =>
   z.object({
@@ -210,6 +211,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
+    // A squad id names a squad only on its own host.
+    if (on !== undefined && proposal.squadId !== undefined) {
+      throw new InvalidArgumentError('--on cannot be combined with --squad.')
+    }
     // A session id names a chat only on its own host.
     const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
     if (!bot) {
@@ -235,6 +240,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (!host || !chat) {
       throw new InvalidArgumentError('Run this from your chat in Orca.')
     }
+    const targetSquad = proposal.squadId ? requireBotOfferSquad(runtime, proposal.squadId) : null
     const agent = proposal.agent ?? bot.agent
     const model = proposal.launch?.model
     const refusal = agent === 'pi' && model ? piModelOptionIdRefusal(model) : undefined
@@ -257,6 +263,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       offerId,
       proposal: {
         ...proposal,
+        ...(targetSquad ? { squadId: targetSquad.id } : {}),
         ...(proposal.launch ? { agent } : {}),
         ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
       },
@@ -288,7 +295,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const agentLabel = setup ? ` on ${setup}` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}${targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''}.`
     }
   }
 })

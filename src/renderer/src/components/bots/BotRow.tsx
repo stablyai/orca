@@ -62,6 +62,7 @@ type BotRowProps = {
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onCreateSquadWithBot?: (botKey: string) => void
 }
 
 export function BotRow({
@@ -72,7 +73,8 @@ export function BotRow({
   fold = null,
   dragHandle = false,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  onCreateSquadWithBot
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -179,6 +181,7 @@ export function BotRow({
               home={home}
               offline={offline}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
+              onCreateSquadWithBot={onCreateSquadWithBot}
             />
           )
         }

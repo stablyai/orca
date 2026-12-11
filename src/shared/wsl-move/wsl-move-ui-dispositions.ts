@@ -116,6 +116,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'botSidebarView',
   'botsVisibleHostIds',
   'botChatFolds',
+  'botSquads',
+  'botSquadFolds',
   'botItemActivityMarks',
   'activityMarkSeeds',
   'agentsShowChildAgents',

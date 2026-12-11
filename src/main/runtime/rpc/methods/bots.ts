@@ -5,20 +5,18 @@ import {
   BotActivityRead,
   BotAvatarRead,
   BotAvatarUpload,
-  BotChatReset,
   BotDelete,
   BotRoster,
   BotSessionStart,
   BotSkillProjectsScan,
-  BotUpdate,
-  type BotChatResetParams
+  BotUpdate
 } from '../../../../shared/rpc-contract/bots-params'
 import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
-import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
+import { startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
@@ -30,40 +28,24 @@ import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
+import { BOT_CHAT_RESET_METHOD } from './bots-caller-home'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
-import { newHomeChatOf } from './bots-caller-home'
-import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { namedOrCallerBot } from './bots-caller-bot'
 import { deleteBotHandler } from './bots-delete-cleanup'
-import { defineMethod, type RpcContext, notShared } from '../core'
+import { defineMethod, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
+import { squadForBotKey } from '../../../../shared/bots/bot-squads'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
+import { readRuntimeBotSquads } from './bots-squads'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
-
-/** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
-async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
-  const { runtime } = context
-  runtime.bots.assertEnabled()
-  const { bot, caller, callerBot } = namedOrCallerBot(params, context)
-  const of = newHomeChatOf({
-    scope: botShareScopeOf(context),
-    bot,
-    caller,
-    callerBot,
-    rootOf: createChatOrcaSessionIdResolver()
-  })
-  // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
-  return { sessionId }
-}
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
@@ -99,6 +81,7 @@ export const BOT_METHODS = [
       }
       const webhooks = runtime.getWebhooks()
       const signInServer = orcaSignInServer(runtime)
+      const ui = typeof runtime.getUIState === 'function' ? runtime.getUIState() : undefined
       return {
         ...listing,
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
@@ -106,8 +89,9 @@ export const BOT_METHODS = [
           ...bot,
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
-        // The host's Bot options, so a phone lists its bots as this sidebar does.
-        botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
+        // The host's Bot options and Squads, so a phone lists its bots as this sidebar does.
+        botSidebarView: normalizeBotSidebarView(ui?.botSidebarView),
+        botSquads: readRuntimeBotSquads(runtime),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
@@ -143,6 +127,7 @@ export const BOT_METHODS = [
               return rosters
             })
           : null
+      const squads = readRuntimeBotSquads(runtime)
       const roster = await runtime.bots.roster()
       if (
         !params.withoutChats &&
@@ -163,7 +148,12 @@ export const BOT_METHODS = [
             chats = null
           }
         }
-        const entry = chats ? { ...rosterEntry, chats } : rosterEntry
+        const squad = squadForBotKey(squads, `${LOCAL_EXECUTION_HOST_ID}/${rosterEntry.id}`)
+        const entry = {
+          ...rosterEntry,
+          ...(chats ? { chats } : {}),
+          ...(squad ? { squad: { id: squad.id, name: squad.name } } : {})
+        }
         own.push(entry.id === caller?.id ? { ...entry, self: true as const } : entry)
       }
       const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
@@ -260,13 +250,7 @@ export const BOT_METHODS = [
     handler: (params, { runtime }) => deleteBotHandler(params, runtime)
   }),
   ...BOT_KICKOFF_METHODS,
-  defineMethod({
-    name: 'bots.chat.reset',
-    permission: 'workspace',
-    share: SHARE_BY_BOT,
-    params: BotChatReset,
-    handler: newHomeChat
-  }),
+  BOT_CHAT_RESET_METHOD,
   defineMethod({
     // A new conversation beside the Chat, started the way the bot's thread sessions are.
     name: 'bots.session.start',

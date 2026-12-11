@@ -3,6 +3,7 @@ import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
 } from '../../../src/shared/bots/bot-sidebar-view'
+import { buildMobileBotEntryRows } from './host-bot-squad-rows'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -194,17 +195,36 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   const paused = searching ? [] : arranged.filter(isPaused)
   const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
   const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
-  const entryRows = sectionFolded ? [] : withBotDividers(active)
+  const now = Date.now()
+  const hostSquads = local?.kind === 'listed' ? (local.squads ?? []) : []
+  const entryRows = sectionFolded
+    ? []
+    : buildMobileBotEntryRows(
+        active,
+        searching ? [] : hostSquads,
+        view,
+        inputs.pairedHostId,
+        inputs.squadFolds ?? {},
+        now,
+        searching ? hostSquads : []
+      )
   const pausedOpen = inputs.pausedOpen === true
-  const pausedItems =
-    sectionFolded || paused.length === 0
-      ? []
-      : [
-          pausedHeader(paused, pausedOpen),
-          ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
-        ]
+  const pausedItems = sectionFolded || paused.length === 0 ? [] : [pausedHeader(paused, pausedOpen)]
+  if (pausedItems.length > 0 && pausedOpen) {
+    const pausedRows = buildMobileBotEntryRows(
+      paused,
+      hostSquads,
+      view,
+      inputs.pairedHostId,
+      inputs.squadFolds ?? {},
+      now,
+      [],
+      'paused'
+    )
+    pausedItems.push(...pausedRows.flatMap(({ items }) => items))
+  }
   // A search shows every match.
-  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const cap = searching ? null : capHostBotEntries(entryRows, now)
   const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [
@@ -222,20 +242,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     listedIdentities,
     ...(capped ? { capped } : {})
   }
-}
-
-/** Each bot or group after the first draws the divider above it. */
-function withBotDividers(
-  entries: readonly DrawnBotEntry[]
-): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
-  return entries.map((entry, index) => ({
-    entry,
-    items: entry.items.map((item, at) =>
-      index > 0 && at === 0
-        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-        : item
-    )
-  }))
 }
 
 /** The Paused section's header: how many, the first few faces, and what they need. */

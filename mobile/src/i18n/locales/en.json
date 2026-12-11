@@ -8556,6 +8556,11 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
+    },
+    "squads": {
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}",
+      "unreadCount": "{{count}} unread"
     }
   },
   "mobileWebShell": {

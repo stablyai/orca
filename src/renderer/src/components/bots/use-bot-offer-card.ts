@@ -31,6 +31,7 @@ import {
   type BotOfferRoute
 } from './bot-offer-acceptance'
 import { botErrorMessage } from './bot-presentation'
+import { notifyBotSquadAssignmentSkipped } from '@/lib/bot-squad-assignment-notice'
 import { useOwnInstallation } from './use-paired-server-client-mentions'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 
@@ -184,11 +185,26 @@ export function useBotOfferCard({
       if (!source || !target || source.blocked || target.blocked) {
         throw botOfferHostError(target?.label ?? explicit?.label ?? proposer.name)
       }
-      const accepted = await acceptBotOffer(source, target, fromOffer, params)
+      // A squad can't follow a bot to another computer: drop it, and say so once creation is confirmed.
+      const crossHost = target.hostId !== proposer.hostId
+      const crossHostSquadDropped = Boolean(offer.proposal.squadId) && crossHost
+      // Delete rather than set undefined: the remote params schema is strict about extra keys.
+      const cleanParams = { ...params }
+      if (crossHost) {
+        delete cleanParams.squadId
+      }
+      const accepted = await acceptBotOffer(source, target, fromOffer, cleanParams)
       if (accepted && 'id' in accepted) {
+        if (crossHostSquadDropped) {
+          notifyBotSquadAssignmentSkipped('ui_unavailable')
+        }
         return accepted
       }
       acceptance.save(accepted)
+      // Confirmed remote creation warns even when the Bot can't be read back to open it.
+      if (crossHostSquadDropped && accepted?.result?.state === 'created') {
+        notifyBotSquadAssignmentSkipped('ui_unavailable')
+      }
       const ref = botOfferReceiptRef(target, accepted)
       const bot = ref ? await readCreatedOfferBot(target, ref).catch(() => null) : null
       if (accepted && !bot) {
@@ -249,7 +265,17 @@ export function useBotOfferCard({
         setEditing(true)
       }
     },
-    accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
+    accept: () =>
+      submit(
+        createTarget,
+        proposalCreateParams(
+          explicit && createTarget && createTarget.hostId !== proposer.hostId
+            ? { ...offer.proposal, squadId: undefined }
+            : offer.proposal,
+          createAgent,
+          options
+        )
+      ),
     createBlocked:
       teammate || Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:

@@ -1,5 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -28,14 +28,15 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 import {
   botPreviewFacts,
   botPreviewSignal,
+  type BotPreviewFacts,
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
-  withoutSharedBots
+  type BotSidebarEntryActivity
 } from '../../../../shared/bots/bot-sidebar-view'
-import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { filterBotSidebarEntriesForHostsAndSharing } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
   isSharedBotHost,
   useSharedBotHosts
@@ -43,6 +44,7 @@ import {
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export type BotHomeWorkersEntry = {
@@ -110,8 +112,46 @@ export function useBotHomeWorkers(
   )
 }
 
-type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
+/** Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace. */
+export function useBotAsleepIds(
+  savedFacts: readonly (BotPreviewFacts & { bot: Bot; home: FolderWorkspace })[],
+  activeWorkspaceId: string | null,
+  homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
+): Set<string> {
+  return useMemo(
+    () =>
+      new Set(
+        savedFacts
+          .filter(
+            (fact) =>
+              botPreviewSignal(fact) === null &&
+              activeWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              !homeWorkersByHostIdentity
+                .get(getFolderWorkspaceHostIdentity(fact.home))
+                ?.workers.some((worker) => worker.id === activeWorkspaceId)
+          )
+          .map((fact) => botSidebarEntryKey(fact.bot))
+      ),
+    [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
+  )
+}
+
+export type DesktopBotSidebarEntry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
+type Entry = DesktopBotSidebarEntry
 type GroupEntry = Extract<Entry, { kind: 'group' }>
+
+/** The Hosts filter picks among this account's own computers; a shared agent's host is exempt. */
+export function useSharedBotHostCheck() {
+  // Key off the whole list, not just "any": a share joining or leaving re-arranges the list even
+  // while another shared host keeps anyShared true.
+  const sharedHosts = useSharedBotHosts()
+  const anyShared = sharedHosts.length > 0
+  const isShared = useCallback(
+    (hostId: ExecutionHostId) => sharedHosts.length > 0 && isSharedBotHost(hostId),
+    [sharedHosts]
+  )
+  return { anyShared, isShared }
+}
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
 const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
@@ -128,22 +168,17 @@ const createRoomStatusesSelector = () =>
     return statuses
   })
 
-/** The Bots section's entries as Bot options list them, held still while the pointer is on the list.
- *  `sortSignals` is each bot's Agent Activity rank: what its row shows, so a down host ranks quiet. */
-export function useBotSidebarArrangement(
+export type BotSidebarActivityOf = (entry: Entry) => BotSidebarEntryActivity
+
+export function useBotSidebarActivity(
   entries: readonly Entry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
   asleepIds: ReadonlySet<string>,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>
-): Entry[] {
-  const view = useAppStore((s) => s.botSidebarView)
-  // Read so a share coming or going re-arranges the list.
-  const anyShared = useSharedBotHosts().length > 0
-  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
-  // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
-  const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
+): BotSidebarActivityOf {
+  const sortBy = useAppStore((s) => s.botSidebarView.sortBy)
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
-  const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const readsActivity = sortBy !== 'manual' && sortBy !== 'name'
   const worktreeActivityStamps = useAppStore((s) =>
     readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
   )
@@ -159,26 +194,18 @@ export function useBotSidebarArrangement(
   const [selectRoomStatuses] = useState(createRoomStatusesSelector)
   const roomStatuses = useAppStore(
     useShallow((s) =>
-      view.sortBy === 'smart' && groups.length > 0
-        ? selectRoomStatuses(s, groups)
-        : NO_ROOM_STATUSES
+      sortBy === 'smart' && groups.length > 0 ? selectRoomStatuses(s, groups) : NO_ROOM_STATUSES
     )
   )
-  const activityStamps = { worktreeActivityStamps, folderActivityStamps }
-  const ranked = arrangeBotSidebarEntries(
-    withoutSharedBots(
-      filterBotSidebarEntriesByHost(
-        entries.map((entry, index) => ({ ...entry, index })),
-        visibleHostIds,
-        isShared
-      ),
-      view,
-      (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
-    ),
-    view,
-    ({ index, ...entry }) => {
-      const { own, workers, workerStatuses } = homeWorkers[index]!
+  const indexById = useMemo(
+    () => new Map(entries.map((entry, index) => [entry.id, index])),
+    [entries]
+  )
+  return useCallback(
+    (entry) => {
+      const { own, workers, workerStatuses } = homeWorkers[indexById.get(entry.id)!]!
       const room = roomStatuses.get(entry.id)
+      const activityStamps = { worktreeActivityStamps, folderActivityStamps }
       return {
         asleep: asleepIds.has(entry.id),
         signal:
@@ -207,7 +234,31 @@ export function useBotSidebarArrangement(
           )
         )
       }
-    }
+    },
+    [
+      homeWorkers,
+      indexById,
+      roomStatuses,
+      asleepIds,
+      sortSignals,
+      worktreeActivityStamps,
+      folderActivityStamps
+    ]
+  )
+}
+
+/** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
+export function useBotSidebarArrangement(
+  entries: readonly Entry[],
+  activityOf: BotSidebarActivityOf
+): Entry[] {
+  const view = useAppStore((s) => s.botSidebarView)
+  const { isShared } = useSharedBotHostCheck()
+  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const ranked = arrangeBotSidebarEntries(
+    filterBotSidebarEntriesForHostsAndSharing(entries, visibleHostIds, view, isShared),
+    view,
+    activityOf
   ).map(({ id }) => id)
   const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
   return useMemo(() => {

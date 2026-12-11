@@ -307,6 +307,12 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
+import {
+  BotSquadAssignParams,
+  BotSquadCreateParams,
+  BotSquadDeleteParams,
+  BotSquadRenameParams
+} from './bots-squads-params'
 import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1569,6 +1575,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.setUpApp': BotSlackSetUp,
   'bots.slack.setUpAppForAccount': BotSlackSetUpForAccount,
   'bots.slack.state': BotSlackBot,
+  'bots.squads.assign': BotSquadAssignParams,
+  'bots.squads.create': BotSquadCreateParams,
+  'bots.squads.delete': BotSquadDeleteParams,
+  'bots.squads.list': null,
+  'bots.squads.rename': BotSquadRenameParams,
   'bots.suggest': BotSuggest,
   'bots.suggestions.dismiss': BotSuggestionAct,
   'bots.suggestions.start': BotSuggestionAct,

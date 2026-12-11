@@ -89,6 +89,7 @@ export async function readHostBotListing(
     bots: bots.bots,
     hideBotCreated: bots.hideBotCreated,
     view: bots.view,
+    squads: bots.squads,
     workspaceLineage: links.workspaceLineage,
     worktreeLineage: links.lineage,
     ...(createRefusal ? { createRefusal } : {}),

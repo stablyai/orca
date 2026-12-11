@@ -16,6 +16,7 @@ import {
 import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './use-bot-purposes'
 import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
+import { useMobileBotSquadFolds } from './bot-squad-fold-store'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
@@ -63,6 +64,7 @@ export function useHostBotSections(args: {
     pausedOpen,
     paused
   })
+  const squadFolds = useMobileBotSquadFolds()
   const t = useMobileTranslation()
   // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
@@ -88,6 +90,7 @@ export function useHostBotSections(args: {
         drawRow: drawBotRow(lastVisited),
         lineageStores: args.lineageStores,
         ...chatInputs,
+        squadFolds,
         t
       }),
     [
@@ -102,6 +105,7 @@ export function useHostBotSections(args: {
       lastVisited,
       args.lineageStores,
       chatInputs,
+      squadFolds,
       t
     ]
   )

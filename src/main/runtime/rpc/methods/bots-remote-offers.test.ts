@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import {
+  BotRemoteOfferCreateParams,
+  BotRemoteOfferReservation
+} from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../bots/bot-controller'
 import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
 import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
@@ -135,6 +138,13 @@ async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
     ).reservation
   return { source, destination, reserve }
 }
+
+describe('BotRemoteOfferCreateParams', () => {
+  it('never accepts squadId on remote offer creation', () => {
+    expect(BotRemoteOfferCreateParams.safeParse(create).success).toBe(true)
+    expect(BotRemoteOfferCreateParams.safeParse({ ...create, squadId: 'sq-1' }).success).toBe(false)
+  })
+})
 
 describe('paired bot offer acceptance', () => {
   it('keeps the prior Home available after a remote-offer first-run checkpoint fails', async () => {

@@ -2,8 +2,8 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { normalizeBotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeBotChatFolds } from '../../../../../shared/bots/bot-chat-tree'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 import { hydrateBotItemActivityMarks } from './bot-item-activity-marks-write'
+import { hydrateBotSquadFolds, hydrateBotSquads } from './bot-squads-write'
 import type { UISlice } from './ui-slice-contract'
 import { hydrateAgentReadState } from './ui-slice-hydration-values'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
@@ -11,14 +11,22 @@ import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activi
 // Why re-exported: hydration actions import both on one line, keeping that file within max-lines.
 export { hydrateOneShotNoticesSeen, sanitizeTaskResumeState } from './ui-slice-hydration-values'
 
+type LocalBotHydrationState = Pick<
+  UISlice,
+  'botItemActivityMarks' | 'activityMarkSeeds' | 'botSquads' | 'botSquadFolds'
+>
+
 export function hydrateBotSidebarState(
   ui: PersistedUIState,
-  localMarks: Record<string, BotItemActivityMark>
+  local: Pick<UISlice, 'botItemActivityMarks' | 'botSquads' | 'botSquadFolds'>,
+  source?: 'startup' | 'startup-fallback' | 'sync'
 ): Pick<
   UISlice,
   | 'hideBotCreatedWorkspaces'
   | 'botSidebarView'
   | 'botChatFolds'
+  | 'botSquads'
+  | 'botSquadFolds'
   | 'botItemActivityMarks'
   | 'sidebarBotsHeight'
   | 'sidebarProjectsFirst'
@@ -27,7 +35,12 @@ export function hydrateBotSidebarState(
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
     botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
-    botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
+    botSquads: hydrateBotSquads(ui.botSquads, local.botSquads, source),
+    botSquadFolds: hydrateBotSquadFolds(ui.botSquadFolds, local.botSquadFolds, source),
+    botItemActivityMarks: hydrateBotItemActivityMarks(
+      ui.botItemActivityMarks,
+      local.botItemActivityMarks
+    ),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
     sidebarProjectsFirst: ui.sidebarProjectsFirst === true
   }
@@ -36,13 +49,13 @@ export function hydrateBotSidebarState(
 /** Agents' read state with the bots sidebar's, so hydration stays one spread. */
 export function hydrateReadAndBotState(
   ui: PersistedUIState,
-  localMarks: Record<string, BotItemActivityMark>,
-  localSeeds: readonly string[]
+  local: LocalBotHydrationState,
+  source?: 'startup' | 'startup-fallback' | 'sync'
 ) {
   return {
     ...hydrateAgentReadState(ui),
-    ...hydrateBotSidebarState(ui, localMarks),
+    ...hydrateBotSidebarState(ui, local, source),
     // Seeds only grow: a broadcast from before this window's last seed write must not take it back.
-    activityMarkSeeds: withActivityMarkSeeds(localSeeds, ui.activityMarkSeeds)
+    activityMarkSeeds: withActivityMarkSeeds(local.activityMarkSeeds, ui.activityMarkSeeds)
   }
 }
