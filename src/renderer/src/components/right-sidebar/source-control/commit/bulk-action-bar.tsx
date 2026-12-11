@@ -1,6 +1,7 @@
 import { Plus, Minus, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 export function BulkActionBar({
   selectedCount,
@@ -9,7 +10,8 @@ export function BulkActionBar({
   onStage,
   onUnstage,
   onClear,
-  isExecuting
+  isExecuting,
+  position = 'floating'
 }: {
   selectedCount: number
   stageableCount: number
@@ -18,10 +20,17 @@ export function BulkActionBar({
   onUnstage: () => void
   onClear: () => void
   isExecuting: boolean
+  /** Floating pins to the panel's bottom edge; inline sits in the section that owns the selection. */
+  position?: 'floating' | 'inline'
 }) {
   const t = useTranslate()
   return (
-    <div className="absolute bottom-0 left-0 right-0 p-2 bg-background/95 backdrop-blur-sm border-t border-border shadow-lg animate-in slide-in-from-bottom-2 z-10">
+    <div
+      className={cn(
+        'p-2 bg-background/95 backdrop-blur-sm border-t border-border shadow-lg animate-in slide-in-from-bottom-2 z-10',
+        position === 'floating' ? 'absolute bottom-0 left-0 right-0' : 'relative'
+      )}
+    >
       <div className="flex items-center gap-2 justify-between bg-accent/30 p-1.5 pr-2 rounded-md border border-border/50">
         <div className="flex items-center gap-2 text-xs font-medium text-foreground ml-1">
           {isExecuting ? (

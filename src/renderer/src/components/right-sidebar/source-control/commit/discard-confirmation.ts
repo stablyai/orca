@@ -69,6 +69,46 @@ export function getDiscardEntryConfirmationCopy(
   }
 }
 
+/** One folder of a nested repository's working tree; staged rows are out of scope by construction. */
+export function getDiscardFolderConfirmationCopy(
+  label: string,
+  t: Translate = translate
+): DiscardConfirmationCopy {
+  return {
+    title: t(
+      'auto.components.right.sidebar.SourceControl.nestedRepositoryDiscardFolderConfirmTitle',
+      'Discard changes in "{{value0}}"?',
+      { value0: label }
+    ),
+    description: t(
+      'auto.components.right.sidebar.SourceControl.nestedRepositoryDiscardFolderConfirmDescription',
+      'This will revert unstaged changes and permanently delete untracked files in this folder. Staged changes are left alone. This cannot be undone.'
+    ),
+    deleteAction: false,
+    confirmLabel: t('sourceControl.discard.discard', 'Discard')
+  }
+}
+
+/** A whole nested repository: unstaging first, so staged deltas cannot survive the discard. */
+export function getDiscardRepositoryConfirmationCopy(
+  label: string,
+  t: Translate = translate
+): DiscardConfirmationCopy {
+  return {
+    title: t(
+      'auto.components.right.sidebar.SourceControl.nestedRepositoryDiscardAllConfirmTitle',
+      'Discard all changes in "{{value0}}"?',
+      { value0: label }
+    ),
+    description: t(
+      'auto.components.right.sidebar.SourceControl.nestedRepositoryDiscardAllConfirmDescription',
+      'This will unstage and revert every discardable change in this repository, and permanently delete untracked files. Unresolved conflicts and locally resolved files are left as they are. This cannot be undone.'
+    ),
+    deleteAction: true,
+    confirmLabel: t('sourceControl.discard.discardAll', 'Discard all')
+  }
+}
+
 export function getDiscardAreaConfirmationCopy(
   area: DiscardAllArea,
   count: number,

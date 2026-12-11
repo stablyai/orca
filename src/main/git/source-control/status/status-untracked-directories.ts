@@ -1,6 +1,11 @@
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
-import { readStampedGitConfig, type StampedGitConfigKey } from '../input-stamps/stamped-git-config'
+import {
+  isGitConfigFalse,
+  isGitConfigTrue,
+  type StampedGitConfigKey
+} from '../input-stamps/stamped-git-config-parser'
+import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
 import type { GetStatusOptions } from './get-status-options'
 import { bulkPathspecCommands } from '../git-pathspec'
 
@@ -15,10 +20,12 @@ const LIST_OTHER_FILES_ARGS = ['ls-files', '--others', '--exclude-standard', '-z
 /** Git's untracked cache only serves scans in its stored mode, which follows `status.showUntrackedFiles`. */
 export async function readUntrackedScan(
   worktreePath: string,
-  options: GetStatusOptions
+  options: GetStatusOptions,
+  readConfig: () => Promise<StampedGitConfig | null> = () =>
+    readStampedGitConfig(worktreePath, options)
 ): Promise<UntrackedScan> {
   // Network-share mtimes cannot vouch for the cache; unstampable (WSL) config would cost a read per poll.
-  const config = isUncPath(worktreePath) ? null : await readStampedGitConfig(worktreePath, options)
+  const config = isUncPath(worktreePath) ? null : await readConfig()
   if (!config) {
     return 'uall'
   }
@@ -27,31 +34,21 @@ export async function readUntrackedScan(
     return 'configured-all'
   }
   // Without a cache the configured scan costs as much as -uall, so the extra listing would be pure overhead.
-  return !isGitFalse(mode) && isUntrackedCacheEnabled(config.values) ? 'expand' : 'uall'
+  return !isGitConfigFalse(mode) && isUntrackedCacheEnabled(config.values) ? 'expand' : 'uall'
 }
 
 /** Git's default `keep` only reuses a cache someone already built, so count only an explicit opt-in. */
 function isUntrackedCacheEnabled(values: ReadonlyMap<StampedGitConfigKey, string>): boolean {
-  const cache = values.get('core.untrackedcache')?.trim().toLowerCase()
-  if (cache !== undefined && cache !== 'keep') {
-    return isGitTrue(cache)
+  const cache = values.get('core.untrackedcache')
+  if (cache !== undefined && cache.trim().toLowerCase() !== 'keep') {
+    return isGitConfigTrue(cache)
   }
   // feature.manyFiles turns the cache on unless core.untrackedCache says otherwise.
-  const manyFiles = values.get('feature.manyfiles')?.trim().toLowerCase()
-  return manyFiles !== undefined && isGitTrue(manyFiles)
-}
-
-function isGitTrue(value: string): boolean {
-  return ['yes', 'true', 'on'].includes(value) || (/^[+-]?\d+$/.test(value) && Number(value) !== 0)
+  return isGitConfigTrue(values.get('feature.manyfiles'))
 }
 
 function isUncPath(worktreePath: string): boolean {
   return worktreePath.startsWith('\\\\') || worktreePath.startsWith('//')
-}
-
-/** Git's boolean false spellings; newer Git also accepts them for `status.showUntrackedFiles` (= `no`). */
-function isGitFalse(value: string): boolean {
-  return ['no', 'false', 'off'].includes(value) || (/^[+-]?\d+$/.test(value) && Number(value) === 0)
 }
 
 /**

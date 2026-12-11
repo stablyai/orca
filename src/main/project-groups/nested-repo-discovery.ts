@@ -7,6 +7,7 @@ import type {
 import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
+import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
@@ -23,7 +24,8 @@ async function probeGitMarkers(dirPath: string): Promise<{
 }> {
   let possibleGitMarker = false
   const readMarker = async (name: string) => {
-    const path = join(dirPath, name)
+    // WSL drive-mount UNC paths refuse Windows file access; their drive spelling opens.
+    const path = windowsFsPath(join(dirPath, name))
     try {
       const entry = await lstat(path)
       // Entry presence includes broken links and incomplete metadata; Git remains authoritative.
@@ -105,7 +107,7 @@ async function mayNeedGitDiscovery(path: string, signal?: AbortSignal): Promise<
 
 async function readLocalDirectory(dirPath: string): Promise<NestedRepoDirectoryEntry[]> {
   // Dirents avoid per-child stat and prevent symlink traversal outside the selected folder.
-  const entries = await readdir(dirPath, { withFileTypes: true })
+  const entries = await readdir(windowsFsPath(dirPath), { withFileTypes: true })
   return entries.map((entry) => ({
     name: entry.name,
     isDirectory: entry.isDirectory(),
@@ -128,7 +130,7 @@ export async function scanNestedRepos(args: {
   let stopped = false
   const filesystem = args.filesystem ?? {
     readDirectory: readLocalDirectory,
-    readTextFile: (path: string) => readFile(path, 'utf8'),
+    readTextFile: (path: string) => readFile(windowsFsPath(path), 'utf8'),
     joinPath: join,
     basename,
     hasGitMarker,
@@ -160,7 +162,9 @@ export async function scanNestedRepos(args: {
     args.onProgress?.(buildResult('non_git_folder'))
   }
 
-  if (await filesystem.isSelectedPathGitRepo(args.path)) {
+  // The Source Control panel asks for repositories nested inside a Git root; the import flow still
+  // answers a Git root on its own without scanning it.
+  if (!options.includeGitRoot && (await filesystem.isSelectedPathGitRepo(args.path))) {
     return buildResult('git_repo')
   }
   if (noteAbort()) {
@@ -204,19 +208,42 @@ export async function scanNestedRepos(args: {
     if (noteAbort()) {
       break
     }
-    const currentIgnoreRules = [
-      ...currentFolder.ignoreRules,
-      ...(await readNestedRepoGitignoreRules({
-        folderPath: currentFolder.path,
-        entries,
-        filesystem,
-        baseSegments: currentFolder.segments
-      }))
-    ]
+    const currentIgnoreRules = options.ignoreGitignoreRules
+      ? currentFolder.ignoreRules
+      : [
+          ...currentFolder.ignoreRules,
+          ...(await readNestedRepoGitignoreRules({
+            folderPath: currentFolder.path,
+            entries,
+            filesystem,
+            baseSegments: currentFolder.segments
+          }))
+        ]
 
     const dirs = entries
       .filter((entry) => entry.isDirectory && !entry.isSymlink)
       .sort((left, right) => left.name.localeCompare(right.name))
+    // Source Control reads each folder's own `.git` entry: one listing instead of a marker probe
+    // per directory, at the cost of not reporting bare repositories.
+    const currentIsRepository =
+      options.worktreeRepositoriesOnly &&
+      currentFolder.depth > 0 &&
+      entries.some((entry) => entry.name === '.git')
+    if (currentIsRepository) {
+      if (repos.length >= options.maxRepos) {
+        truncated = true
+        break
+      }
+      repos.push({
+        path: currentFolder.path,
+        displayName: filesystem.basename(currentFolder.path),
+        depth: currentFolder.depth
+      })
+      emitProgress()
+      if (!options.includeNestedRepos) {
+        continue
+      }
+    }
     for (const entry of dirs) {
       const name = entry.name
       if (repos.length >= options.maxRepos) {
@@ -231,13 +258,20 @@ export async function scanNestedRepos(args: {
         break
       }
       const childSegments = [...currentFolder.segments, name]
-      const isIgnored = isIgnoredNestedRepoDirectory(name, childSegments, currentIgnoreRules)
+      const isIgnored = isIgnoredNestedRepoDirectory(
+        name,
+        childSegments,
+        currentIgnoreRules,
+        options.ignoreGitignoreRules
+      )
       if (isIgnored && (currentFolder.depth > 0 || shouldSkipNestedRepoDirectory(name, 0))) {
         continue
       }
       const childPath = filesystem.joinPath(currentFolder.path, name)
       // Filesystem markers avoid per-directory Git spawns; depth-0 repos survive root .gitignore `/*` rules.
-      const childHasGitMarker = await filesystem.hasGitMarker(childPath)
+      const childHasGitMarker = options.worktreeRepositoriesOnly
+        ? false
+        : await filesystem.hasGitMarker(childPath)
       if (noteAbort()) {
         break
       }
@@ -248,8 +282,11 @@ export async function scanNestedRepos(args: {
           depth: currentFolder.depth + 1
         })
         emitProgress()
-        // Hide submodule-style descendants until the group UI supports selecting them.
-        continue
+        // Hide submodule-style descendants until the group UI supports selecting them; Source Control
+        // opts in because nested repositories can each have their own working-tree changes.
+        if (!options.includeNestedRepos) {
+          continue
+        }
       }
       if (isIgnored) {
         continue

@@ -67,6 +67,23 @@ export async function getRuntimeGitDiff(
   options?: GitDiffReadOptions & { taskFolderWorktreeId?: string }
 ): Promise<GitDiffResult> {
   const target = context.target
+  if (context.nestedRepositoryRootPath) {
+    if (target.kind !== 'local' || context.connectionId) {
+      throw new Error('Nested repository diffs are only available on a local workspace')
+    }
+    return orTooLargeForConnection(
+      window.api.git.nestedDiff({
+        rootPath: context.nestedRepositoryRootPath,
+        repositoryPath: context.worktreePath,
+        filePath: args.filePath,
+        staged: args.staged,
+        compareAgainstHead: args.compareAgainstHead,
+        ...(args.oldPath ? { oldPath: args.oldPath } : {}),
+        ...encodingArgs(options),
+        ...localWakeArgs(context, options)
+      })
+    )
+  }
   if (target.kind === 'local' || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.diff({

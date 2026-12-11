@@ -126,7 +126,8 @@ async function readNumstatThroughSettledCache(
 export async function attachLineStats(
   worktreePath: string,
   entries: GitStatusEntry[],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  readConfig?: () => Promise<StampedGitConfig | null>
 ): Promise<boolean> {
   if (entries.length === 0) {
     return true
@@ -137,7 +138,7 @@ export async function attachLineStats(
   // One config read serves both passes.
   const configRead =
     (hasStaged || hasUnstaged) && isNumstatReuseEnabled()
-      ? readStampedGitConfig(worktreePath, options)
+      ? (readConfig?.() ?? readStampedGitConfig(worktreePath, options))
       : Promise.resolve(null)
   // Approximates status's rename policy: -M only for areas where status reported a rename.
   const [stagedStats, unstagedStats, untrackedStats] = await Promise.all([

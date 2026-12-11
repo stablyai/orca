@@ -230,6 +230,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   showGitIgnoredFiles?: boolean
   /** Preferred Source Control changes layout. Per-user, not per-workspace. */
   sourceControlViewMode: SourceControlViewMode
+  /** Show repositories nested inside the worktree below the changes list. Per-user; off by default. */
+  sourceControlNestedRepositories: boolean
   /** Preferred Source Control group order. Per-user, not per-workspace. */
   sourceControlGroupOrder: SourceControlGroupOrder
   /** Compare base defaults to the branch upstream instead of the repo default; affects only the compare/diff view, not the PR/rebase target. Per-user. */

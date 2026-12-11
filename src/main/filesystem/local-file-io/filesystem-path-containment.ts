@@ -1,5 +1,6 @@
-import { resolve, relative, isAbsolute, sep, dirname } from 'node:path'
+import { resolve, relative, isAbsolute, sep, dirname, basename } from 'node:path'
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
@@ -61,6 +62,28 @@ function isSameFilesystemObject(pathA: string, pathB: string): boolean {
   }
 }
 
+/** Async twin for IPC handlers, whose identity probes must not block the main process. */
+async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promise<boolean> {
+  try {
+    const [statA, statB] = await Promise.all([stat(pathA), stat(pathB)])
+    return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino
+  } catch {
+    return false
+  }
+}
+
+/** Async containment check; the synchronous twin stays for callers that cannot await. */
+export async function isDescendantOrEqualAsync(
+  resolvedTarget: string,
+  resolvedBase: string
+): Promise<boolean> {
+  if (isDescendantOrEqualExact(resolvedTarget, resolvedBase)) {
+    return true
+  }
+  const ancestor = foldedContainmentAncestor(resolvedTarget, resolvedBase)
+  return ancestor !== null && (await isSameFilesystemObjectAsync(ancestor, resolvedBase))
+}
+
 // Match the full Node phrase so unrelated ENOENT mentions cannot imply absence.
 const ENOENT_MESSAGE = /\bENOENT: no such file or directory\b/
 
@@ -91,6 +114,31 @@ export async function normalizeExistingPath(resolvedPath: string): Promise<strin
   }
 }
 
+/**
+ * Canonical path for containment checks. Symlinked/junctioned ancestors are resolved even when the
+ * leaf is missing, so `repo/link/new.txt` cannot authorize a write through `link` to the outside.
+ */
+export async function canonicalizePathForContainment(resolvedPath: string): Promise<string> {
+  let existingAncestor = resolvedPath
+  const missingSegments: string[] = []
+  while (true) {
+    try {
+      const realAncestor = await realpathAcrossWslDriveMount(existingAncestor)
+      return resolve(realAncestor, ...missingSegments)
+    } catch (error) {
+      if (!isPathAbsentError(error)) {
+        throw error
+      }
+      const parent = dirname(existingAncestor)
+      if (parent === existingAncestor) {
+        return resolvedPath
+      }
+      missingSegments.unshift(basename(existingAncestor))
+      existingAncestor = parent
+    }
+  }
+}
+
 export function validateGitRelativeFilePath(worktreePath: string, filePath: string): string {
   if (!filePath || filePath.includes('\0') || resolve(filePath) === filePath) {
     throw new Error('Access denied: invalid git file path')
@@ -102,6 +150,40 @@ export function validateGitRelativeFilePath(worktreePath: string, filePath: stri
   }
 
   const normalizedRelativePath = relative(worktreePath, resolvedFilePath)
+  if (!normalizedRelativePath) {
+    throw new Error('Access denied: invalid git file path')
+  }
+
+  return normalizedRelativePath
+}
+
+/**
+ * Async twin of validateGitRelativeFilePath for IPC handlers that must not block the main process.
+ * `preserveSymlink` keeps the leaf so staging/discarding a symlink acts on the link, not its target;
+ * symlinked ancestors are still resolved and must stay inside the worktree.
+ */
+export async function validateGitRelativeFilePathAsync(
+  worktreePath: string,
+  filePath: string,
+  options: { preserveSymlink?: boolean } = {}
+): Promise<string> {
+  if (!filePath || filePath.includes('\0') || resolve(filePath) === filePath) {
+    throw new Error('Access denied: invalid git file path')
+  }
+
+  const resolvedFilePath = resolve(worktreePath, filePath)
+  const canonicalWorktree = await canonicalizePathForContainment(resolve(worktreePath))
+  const canonicalFilePath = options.preserveSymlink
+    ? resolve(
+        await canonicalizePathForContainment(dirname(resolvedFilePath)),
+        basename(resolvedFilePath)
+      )
+    : await canonicalizePathForContainment(resolvedFilePath)
+  if (!(await isDescendantOrEqualAsync(canonicalFilePath, canonicalWorktree))) {
+    throw new Error('Access denied: git file path escapes the selected worktree')
+  }
+
+  const normalizedRelativePath = relative(canonicalWorktree, canonicalFilePath)
   if (!normalizedRelativePath) {
     throw new Error('Access denied: invalid git file path')
   }

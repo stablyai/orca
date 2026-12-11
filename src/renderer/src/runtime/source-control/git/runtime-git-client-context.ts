@@ -66,6 +66,8 @@ export type RuntimeGitContext = {
   worktreeId: string | null | undefined
   worktreePath: string
   connectionId?: string
+  /** The registered worktree that authorizes reading a repository nested under `worktreePath`. */
+  nestedRepositoryRootPath?: string
 }
 
 export type RuntimeGenerateCommitMessageOverrides = {
