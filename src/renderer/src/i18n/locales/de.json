@@ -7919,7 +7919,13 @@
           "attachWhileSending": "Vor dem Anhängen weiterer Bilder warten, bis das aktuelle Feedback vollständig gesendet wurde.",
           "imagesNotDelivered": "Feedback gesendet, aber die Zustellung der Bilder konnte nicht bestätigt werden.",
           "imagesRejected": "Feedback gesendet. Die Screenshots waren für den Upload zu groß und wurden nicht beigefügt.",
-          "imagesNotIncluded": "Feedback gesendet. Die Screenshots konnten nicht hochgeladen werden und wurden nicht beigefügt."
+          "imagesNotIncluded": "Feedback gesendet. Die Screenshots konnten nicht hochgeladen werden und wurden nicht beigefügt.",
+          "updateFirstTitle": "Orca zuerst aktualisieren?",
+          "updateFirstDescription": "Neue Version {{version}} ist verfügbar und behebt das vielleicht schon.",
+          "updateFirstScreenshotsLost": "Screenshots gehen beim Neustart verloren.",
+          "sendAnyway": "Trotzdem senden",
+          "updateFirstStopped": "Das Update wurde nicht abgeschlossen.",
+          "updateFirstTextKept": "Dein Text ist wieder da, wenn du das nächste Mal Feedback sendest."
         },
         "SidebarFilter": {
           "e3b3898218": "Projekt hinzufügen",
@@ -26988,7 +26994,7 @@
       "titleOne": "1 Projekt auf den Host {{distro}} verschieben",
       "titleMany": "{{n}} Projekte auf den Host {{distro}} verschieben",
       "why": "Git und Terminals werden schneller und zuverlässiger.",
-      "waits": "Projekte mit laufender Arbeit können erst verschoben werden, wenn sie beendet ist. Orca beendet sie nicht für dich.",
+      "waits": "Solange in einem Projekt noch etwas läuft, lässt es sich nicht verschieben. Orca beendet laufende Vorgänge nicht für dich.",
       "move": "Verschieben…",
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
@@ -31095,7 +31101,7 @@
     },
     "tools": {
       "pasteInvalid": "Die Eingabe ist ungültig.",
-      "checkUnfinished": "Die native Prüfung wurde nicht abgeschlossen. Prüfe erneut, um es noch einmal zu versuchen.",
+      "checkUnfinished": "Die Prüfung wurde nicht abgeschlossen. Prüfe erneut, um es noch einmal zu versuchen.",
       "signIn": {
         "notThisSignIn": "Diese Adresse gehört nicht zu dieser Anmeldung. Füge die Adresse der Seite ein, auf der du gelandet bist."
       },

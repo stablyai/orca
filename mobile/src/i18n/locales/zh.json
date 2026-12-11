@@ -5666,6 +5666,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "你的电脑",
+      "distroHost": "WSL 发行版 {{distro}}",
+      "stopped": "发行版已停止，无法使用 {{host}} 上的项目。请在 {{computer}} 上打开 Orca 并启动该发行版。",
+      "updateNeeded": "Orca 服务器需要更新，无法使用 {{host}} 上的项目。请在 {{computer}} 上打开 Orca 并更新服务器。",
+      "notConnected": "{{computer}} 尚未连接到主机，无法使用 {{host}} 上的项目。请在 {{computer}} 上打开 Orca 并连接。"
+    },
     "agentRowDisplay": {
       "blocked": "已阻塞",
       "days_one": "{{count}} 天",
@@ -7699,7 +7706,7 @@
       "hide": "隐藏",
       "nameTaken": "名为 {{name}} 的工具已存在。请换一个名称",
       "useName": "使用 {{name}}",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signedInTo": "已登录 {{app}}",
       "back": "返回工具",
       "problem": "问题",

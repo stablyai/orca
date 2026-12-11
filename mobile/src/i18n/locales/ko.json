@@ -5701,6 +5701,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "내 컴퓨터",
+      "distroHost": "WSL 배포판 {{distro}}",
+      "stopped": "배포판이 중지되어 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 배포판을 시작하세요.",
+      "updateNeeded": "Orca 서버를 업데이트해야 하므로 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 서버를 업데이트하세요.",
+      "notConnected": "{{computer}}에서 호스트에 연결되어 있지 않아 {{host}}의 프로젝트를 사용할 수 없습니다. {{computer}}에서 Orca를 열어 연결하세요."
+    },
     "agentRowDisplay": {
       "blocked": "차단됨",
       "days_one": "{{count}}일",

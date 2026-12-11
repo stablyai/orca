@@ -7829,7 +7829,13 @@
           "attachWhileSending": "請等待目前回饋傳送完成，再附加更多圖片。",
           "imagesNotDelivered": "回饋已傳送，但無法確認圖片已送達。",
           "imagesRejected": "回饋已傳送。你的截圖過大，無法上傳，未包含在內。",
-          "imagesNotIncluded": "回饋已傳送。你的截圖無法上傳，未包含在內。"
+          "imagesNotIncluded": "回饋已傳送。你的截圖無法上傳，未包含在內。",
+          "updateFirstTitle": "先更新 Orca？",
+          "updateFirstDescription": "新版本 {{version}} 已推出，可能已修正此問題。",
+          "updateFirstScreenshotsLost": "重新啟動後不會保留螢幕截圖。",
+          "sendAnyway": "仍要傳送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次傳送回饋時，你輸入的內容仍會保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "新增專案",
@@ -27372,7 +27378,7 @@
       "titleOne": "將 1 個專案移至 {{distro}} 主機",
       "titleMany": "將 {{n}} 個專案移至 {{distro}} 主機",
       "why": "Git 和終端機會更快、更可靠。",
-      "waits": "有工作正在執行的專案在結束前無法移動。Orca 不會替你停止。",
+      "waits": "專案中有工作正在執行時，無法移動該專案。Orca 不會替你停止這些工作。",
       "move": "移動…",
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
@@ -30750,7 +30756,7 @@
     },
     "tools": {
       "pasteInvalid": "貼上的內容無效。",
-      "checkUnfinished": "原生檢查未完成。請再檢查一次以重試。",
+      "checkUnfinished": "檢查未完成。請再檢查一次以重試。",
       "signIn": {
         "notThisSignIn": "這個網址不屬於此次登入。請貼上你最後停留的頁面網址。"
       },

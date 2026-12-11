@@ -166,7 +166,12 @@ export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
-    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'itemsCleared'
+    | 'itemActivityMarks'
+    | 'shares'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

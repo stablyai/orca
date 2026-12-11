@@ -108,7 +108,10 @@ export function SettingsSidebar({
     () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
     [searchCandidates, deferredSearchQuery]
   )
-  const searchResults = rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT)
+  const searchResults = useMemo(
+    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
+    [rankedResults]
+  )
   const hiddenResultCount = rankedResults.length - searchResults.length
   const isSearching = searchQuery.trim() !== ''
   // The first result is highlighted until the user moves or picks, so Enter opens it.

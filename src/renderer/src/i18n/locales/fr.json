@@ -7711,7 +7711,13 @@
           "attachWhileSending": "Attendez la fin de l'envoi du commentaire en cours avant de joindre d'autres images.",
           "imagesNotDelivered": "Commentaire envoyé, mais la livraison des images n'a pas pu être confirmée.",
           "imagesNotIncluded": "Commentaire envoyé. Vos captures d'écran n'ont pas pu être téléversées et n'ont pas été incluses.",
-          "imagesRejected": "Commentaire envoyé. Vos captures d'écran étaient trop volumineuses pour être téléversées et n'ont pas été incluses."
+          "imagesRejected": "Commentaire envoyé. Vos captures d'écran étaient trop volumineuses pour être téléversées et n'ont pas été incluses.",
+          "updateFirstTitle": "Mettre à jour Orca d'abord ?",
+          "updateFirstDescription": "La nouvelle version {{version}} est disponible et corrige peut-être déjà ce problème.",
+          "updateFirstScreenshotsLost": "Les captures d'écran ne seront pas conservées après le redémarrage.",
+          "sendAnyway": "Envoyer quand même",
+          "updateFirstStopped": "La mise à jour n'a pas abouti.",
+          "updateFirstTextKept": "Votre texte sera là la prochaine fois que vous enverrez un commentaire."
         },
         "SidebarFilter": {
           "e3b3898218": "Ajouter un projet",
@@ -28184,7 +28190,7 @@
       "titleOne": "Déplacer 1 projet vers l'hôte {{distro}}",
       "titleMany": "Déplacer {{n}} projets vers l'hôte {{distro}}",
       "why": "Git et les terminaux deviennent plus rapides et plus fiables.",
-      "waits": "Les projets ayant des tâches en cours ne peuvent pas être déplacés avant qu’elles ne se terminent. Orca ne les arrêtera pas à votre place.",
+      "waits": "Impossible de déplacer un projet tant que du travail y est en cours. Orca n'interrompra pas ce travail à votre place.",
       "move": "Déplacer…",
       "notNow": "Pas maintenant",
       "dontAskAgain": "Ne plus demander",
@@ -31151,7 +31157,7 @@
     },
     "tools": {
       "pasteInvalid": "Le contenu collé n’est pas valide.",
-      "checkUnfinished": "La vérification native ne s’est pas terminée. Vérifiez à nouveau pour réessayer.",
+      "checkUnfinished": "La vérification ne s’est pas terminée. Vérifiez à nouveau pour réessayer.",
       "signIn": {
         "notThisSignIn": "Cette adresse ne correspond pas à cette connexion. Collez l’adresse sur laquelle vous avez abouti."
       },

@@ -7112,7 +7112,13 @@
           "attachWhileSending": "더 많은 이미지를 첨부하기 전에 현재 피드백 전송이 완료될 때까지 기다리세요.",
           "imagesNotDelivered": "피드백이 전송되었으나 이미지 전송을 확인할 수 없습니다.",
           "imagesNotIncluded": "피드백을 보냈습니다. 스크린샷을 업로드하지 못해 포함되지 않았습니다.",
-          "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다."
+          "imagesRejected": "피드백을 보냈습니다. 스크린샷이 너무 커서 업로드하지 못해 포함되지 않았습니다.",
+          "updateFirstTitle": "Orca를 먼저 업데이트할까요?",
+          "updateFirstDescription": "새 버전 {{version}}이(가) 출시되었으며 이미 해결되었을 수 있습니다.",
+          "updateFirstScreenshotsLost": "다시 시작하면 스크린샷은 유지되지 않습니다.",
+          "sendAnyway": "그래도 보내기",
+          "updateFirstStopped": "업데이트를 완료하지 못했습니다.",
+          "updateFirstTextKept": "다음에 피드백을 보낼 때 작성한 내용이 그대로 있습니다."
         },
         "SidebarFilter": {
           "e3b3898218": "프로젝트 추가",
@@ -27686,7 +27692,7 @@
       "titleOne": "프로젝트 1개를 {{distro}} 호스트로 이동",
       "titleMany": "프로젝트 {{n}}개를 {{distro}} 호스트로 이동",
       "why": "Git과 터미널이 더 빠르고 안정적으로 작동합니다.",
-      "waits": "진행 중인 작업이 있는 프로젝트는 작업이 끝날 때까지 이동할 수 없습니다. Orca가 대신 중지하지 않습니다.",
+      "waits": "실행 중인 작업이 있는 프로젝트는 해당 작업이 끝날 때까지 이동할 수 없습니다. Orca가 작업을 대신 중지하지 않습니다.",
       "move": "이동…",
       "notNow": "나중에",
       "dontAskAgain": "다시 묻지 않기",
@@ -31580,7 +31586,7 @@
     },
     "tools": {
       "pasteInvalid": "붙여 넣은 내용이 올바르지 않습니다.",
-      "checkUnfinished": "기본 확인이 끝나지 않았습니다. 다시 확인해 다시 시도하세요.",
+      "checkUnfinished": "확인이 끝나지 않았습니다. 다시 확인해 다시 시도하세요.",
       "signIn": {
         "notThisSignIn": "이 로그인에서 나온 주소가 아닙니다. 마지막으로 열린 페이지의 주소를 붙여 넣으세요."
       },

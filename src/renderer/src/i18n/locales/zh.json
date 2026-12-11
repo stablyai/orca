@@ -7055,7 +7055,13 @@
           "attachWhileSending": "请等待当前反馈发送完成，再附加更多图片",
           "imagesNotDelivered": "反馈已发送，但无法确认图片已送达",
           "imagesNotIncluded": "反馈已发送，你的截图无法上传，未包含在内",
-          "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内"
+          "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内",
+          "updateFirstTitle": "先更新 Orca？",
+          "updateFirstDescription": "新版本 {{version}} 已发布，可能已修复此问题。",
+          "updateFirstScreenshotsLost": "重启后截图不会保留。",
+          "sendAnyway": "仍然发送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次发送反馈时，你输入的内容仍会保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "添加项目",
@@ -27396,7 +27402,7 @@
       "titleOne": "将 1 个项目移至 {{distro}} 主机",
       "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
       "why": "Git 和终端会更快、更可靠。",
-      "waits": "有工作正在运行的项目在结束前无法移动。Orca 不会替你停止。",
+      "waits": "项目中仍有工作在运行时，无法移动该项目。Orca 不会替你停止正在运行的工作。",
       "move": "移动…",
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
@@ -31315,7 +31321,7 @@
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",
-      "checkUnfinished": "原生检查没有完成。请重新检查",
+      "checkUnfinished": "检查没有完成。请重新检查",
       "signIn": {
         "notThisSignIn": "该地址不是来自此次登录。请粘贴你最终到达的页面地址"
       },

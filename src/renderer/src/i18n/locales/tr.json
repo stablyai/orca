@@ -7923,7 +7923,13 @@
           "attachWhileSending": "Daha fazla görsel eklemeden önce mevcut geri bildirimin gönderilmesinin tamamlanmasını bekleyin.",
           "imagesNotDelivered": "Geri bildirim gönderildi, ancak görsellerin iletildiği doğrulanamadı.",
           "imagesRejected": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemeyecek kadar büyük olduğundan eklenmedi.",
-          "imagesNotIncluded": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemediği için eklenmedi."
+          "imagesNotIncluded": "Geri bildirim gönderildi. Ekran görüntüleriniz yüklenemediği için eklenmedi.",
+          "updateFirstTitle": "Önce Orca güncellensin mi?",
+          "updateFirstDescription": "Yeni sürüm {{version}} çıktı ve bu sorunu zaten düzeltmiş olabilir.",
+          "updateFirstScreenshotsLost": "Ekran görüntüleri yeniden başlatmadan sonra korunmaz.",
+          "sendAnyway": "Yine de gönder",
+          "updateFirstStopped": "Güncelleme tamamlanamadı.",
+          "updateFirstTextKept": "Bir sonraki geri bildiriminizde metniniz yerinde olacak."
         },
         "SidebarFilter": {
           "e3b3898218": "Proje ekle",
@@ -27619,7 +27625,7 @@
       "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
       "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
       "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
-      "waits": "Devam eden işi olan projeler, iş bitene kadar taşınamaz. Orca bunu sizin yerinize durdurmaz.",
+      "waits": "Bir projede devam eden bir iş varsa, o iş bitene kadar projeyi taşıyamazsınız. Orca bu işi sizin yerinize durdurmaz.",
       "move": "Taşı…",
       "notNow": "Şimdi değil",
       "dontAskAgain": "Bir daha sorma",
@@ -30584,7 +30590,7 @@
     },
     "tools": {
       "pasteInvalid": "Yapıştırılan içerik geçersiz.",
-      "checkUnfinished": "Yerel denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
+      "checkUnfinished": "Denetim tamamlanmadı. Yeniden denemek için tekrar denetleyin.",
       "signIn": {
         "notThisSignIn": "Bu adres bu oturum açma işlemine ait değil. Yönlendirildiğiniz sayfanın adresini yapıştırın."
       },
