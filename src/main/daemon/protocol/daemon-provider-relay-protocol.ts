@@ -26,6 +26,7 @@ export type ProviderRelayCapability =
   | 'toolRelayFront'
   | 'providerRelayFlowControl'
   | 'providerRelayTypedDialogs'
+  | 'providerRelayUnendableCap'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -46,6 +47,14 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
     'providerRelayAcks',
     'toolRelayFront',
     'providerRelayTypedDialogs'
+  ],
+  74: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs',
+    'providerRelayUnendableCap'
   ]
 }
 
@@ -344,6 +353,8 @@ export type ProviderRelayAttachResult = {
    * view starts empty, so it keeps these until it sees them end, and hands them back at its detach.
    */
   openWork?: Record<string, string[][]>
+  /** Set when `openWork` came from a tracked detach (v73+); absent on untracked fallbacks and older daemons. */
+  openWorkTracked?: true
   /** Tasks the daemon saw end while detached, which the app may still show running: restate them. */
   endedWork?: Record<string, string[][]>
   /**
@@ -388,6 +399,11 @@ export type ProviderRelayInfo = {
   exitDelivered?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
+  /**
+   * With `treeCloseUnproven`: this daemon can still prove it by a retried close, so it decides
+   * alone. Absent on an older daemon, or one whose agent's tree can never be observed again.
+   */
+  treeCloseRetryable?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**

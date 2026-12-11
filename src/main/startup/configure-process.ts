@@ -12,7 +12,7 @@ import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { isLinuxWaylandSession } from '../../shared/app-lifecycle/launch/linux-wayland-session'
+import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId,
@@ -169,7 +169,8 @@ export function patchPackagedProcessPath(): void {
         // GUI PATH omits agent-specific install directories (#829).
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin'),
-        join(home, '.grok/bin')
+        join(home, '.grok/bin'),
+        join(home, '.minimax-code/bin')
       )
     }
 
@@ -327,8 +328,12 @@ export function installDevParentSignalQuit(isDev: boolean): void {
 }
 
 export function enableMainProcessGpuFeatures(): void {
-  if (process.platform === 'linux' && getMainE2EConfig().userDataDir) {
-    // Ubuntu/Xvfb E2E needs software rendering to avoid GPU-process startup failure.
+  const gpuDisabled =
+    app.commandLine.hasSwitch('disable-gpu') ||
+    process.env.ORCA_DISABLE_GPU === '1' ||
+    (process.platform === 'linux' && Boolean(getMainE2EConfig().userDataDir))
+  if (gpuDisabled) {
+    // Software rendering avoids GPU-process startup failures on Ubuntu/Xvfb E2E and affected GPUs (#21336).
     app.disableHardwareAcceleration()
     app.commandLine.appendSwitch('disable-gpu')
     return
@@ -339,11 +344,7 @@ export function enableMainProcessGpuFeatures(): void {
   // Each terminal consumes WebGL context capacity; raise the default 16 limit while keeping leaks bounded.
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
-  const waylandSession = isLinuxWaylandSession({
-    platform: process.platform,
-    env: process.env,
-    ozonePlatform: app.commandLine.getSwitchValue('ozone-platform')
-  })
+  const waylandSession = isCurrentLinuxWaylandSession()
   if (waylandSession) {
     // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
     app.commandLine.appendSwitch('disable-gpu-sandbox')

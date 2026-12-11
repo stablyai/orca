@@ -15,7 +15,7 @@ import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
-import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
+import { attachSidewaysWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
 import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
@@ -38,18 +38,6 @@ const SshStatusSegment = lazyWithRetry(() =>
     default: module.SshStatusSegment
   }))
 )
-
-/** Vertical wheel scrolls the segments sideways, as the tab strip does; React's onWheel is passive. */
-function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | undefined {
-  if (!el) {
-    return undefined
-  }
-  const onWheel = (event: WheelEvent): void => {
-    scrollStripSidewaysOnWheel(el, event)
-  }
-  el.addEventListener('wheel', onWheel, { passive: false })
-  return () => el.removeEventListener('wheel', onWheel)
-}
 
 export type StatusBarProps = {
   floatingTerminalOpen: boolean
@@ -96,6 +84,7 @@ export function StatusBarSurface({
         setMenuOpen(true)
       }}
     >
+      {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="left" /> : null}
       <StatusBarUsageArea controller={controller} />
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
@@ -107,7 +96,7 @@ export function StatusBarSurface({
         <div className="flex w-max items-center gap-3 px-1">
           {!isPairedWebClientWindow() ? (
             <>
-              <PluginStatusBarItems />
+              <PluginStatusBarItems alignment="right" />
               <CaffeinateStatusSegment />
             </>
           ) : null}

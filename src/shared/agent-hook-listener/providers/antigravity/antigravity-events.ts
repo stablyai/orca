@@ -14,15 +14,18 @@ import {
   antigravityTranscriptReadsPrefetched,
   prefetchedAntigravityUserPrompt
 } from './antigravity-transcript-prefetch-scope'
+import { routeAntigravityConversationHook } from './antigravity-presence-lock'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
-  isAntigravityChildConversationHook,
+  ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+  isAntigravityConversationUuid,
   isAntigravityStopCanceled,
   isAntigravityStopFailed,
   isAntigravityStopStillBusy,
   isAntigravitySubagentTool,
   isAntigravitySwarmWaitTool,
-  recoverAntigravityChildSubagentParent
+  recoverAntigravityChildSubagentParent,
+  resolveAntigravityKnownRootId
 } from './antigravity-event-rules'
 
 export function isAntigravityFeedbackTool(toolName: string | undefined): boolean {
@@ -82,20 +85,34 @@ export function normalizeAntigravityEvent(
   const conversationId = readFirstString(hookPayload, ['conversationId', 'conversation_id'])
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
   const lastStatus = state.lastStatusByPaneKey.get(paneKey)
-  const knownRootId =
-    (!existingWork?.subagentParentProvisional ? existingWork?.subagentParent : undefined) ??
-    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
-
-  if (
-    isAntigravityChildConversationHook(
-      hookPayload,
-      conversationId,
-      knownRootId,
-      existingWork,
-      transcriptOrigin
-    )
-  ) {
-    if (conversationId) {
+  if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+    const agentState = readFirstString(hookPayload, ['agent_state', 'agentState'])
+    if (
+      agentState !== 'idle' ||
+      !isAntigravityConversationUuid(conversationId) ||
+      (lastStatus?.source === 'antigravity' && lastStatus.providerSession?.id === conversationId)
+    ) {
+      return null
+    }
+    state.antigravityChildWorkByPaneKey.delete(paneKey)
+    state.lastPromptByPaneKey.delete(paneKey)
+    return normalizeAgentStatusPayload({
+      agentType: 'antigravity',
+      state: 'done',
+      prompt: '',
+      sessionBoundary: true
+    })
+  }
+  const knownRootId = resolveAntigravityKnownRootId(state, paneKey)
+  const role = routeAntigravityConversationHook(
+    hookPayload,
+    conversationId,
+    knownRootId,
+    existingWork,
+    transcriptOrigin
+  )
+  if (role !== 'root') {
+    if (role === 'child' && conversationId) {
       const work = antigravityChildWork(state, paneKey)
       if (lastStatus?.payload.state !== 'done') {
         recoverAntigravityChildSubagentParent(work, hookPayload, knownRootId)
@@ -252,12 +269,15 @@ export function normalizeAntigravityEvent(
   }
 
   const failed = stateName === 'done' && stopFailed
+  const stopError = failed ? readFirstString(hookPayload, ['error']) : undefined
+  const model =
+    readFirstString(hookPayload, ['model', 'modelId', 'model_id', 'modelName']) ??
+    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.payload.model : undefined)
   const resetsTurn = isNewTurnEvent('antigravity', eventName)
   // Cache prompts per turn instead of rescanning large transcripts per hook.
-  const cachedPrompt = resetsTurn ? undefined : state.lastPromptByPaneKey.get(paneKey)
   const effectivePrompt =
     promptText ||
-    cachedPrompt ||
+    (resetsTurn ? undefined : state.lastPromptByPaneKey.get(paneKey)) ||
     (transcriptPath
       ? antigravityTranscriptReadsPrefetched()
         ? prefetchedAntigravityUserPrompt(transcriptPath)?.prompt
@@ -273,19 +293,19 @@ export function normalizeAntigravityEvent(
 
   const payload = normalizeAgentStatusPayload({
     state: stateName,
-    prompt: resolvePrompt(state, paneKey, effectivePrompt, {
-      resetOnNewTurn: resetsTurn
-    }),
+    prompt: resolvePrompt(state, paneKey, effectivePrompt, { resetOnNewTurn: resetsTurn }),
     agentType: 'antigravity',
-    toolName: snapshot.toolName,
-    toolInput: snapshot.toolInput,
-    interactivePrompt: snapshot.interactivePrompt,
-    lastAssistantMessage: snapshot.lastAssistantMessage,
-    lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
+    ...(model ? { model } : {}),
+    ...snapshot,
     ...(heldOpenByCommands ? { workingMode: 'monitoring' as const } : {}),
     mainAgent:
       failed || heldOpenByHelpers || heldOpenByCommands
-        ? { state: 'done', stateStartedAt: Date.now(), outcome: failed ? 'failure' : undefined }
+        ? {
+            state: 'done',
+            stateStartedAt: Date.now(),
+            outcome: failed ? 'failure' : undefined,
+            ...(stopError ? { failure: { error: 'error', message: stopError } } : {})
+          }
         : undefined
   })
   // Stop between tools or after swarm_wait keeps the run open; only a non-parked idle Stop is terminal.

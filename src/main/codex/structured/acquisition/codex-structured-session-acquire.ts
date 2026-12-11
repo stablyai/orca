@@ -12,6 +12,7 @@ import { launchPreparationFailure } from '../../../native-chat/agent-session-wir
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
+  codexAcquisitionOutcomeLost,
   stopSupersededCodexAcquisition
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -206,6 +207,7 @@ export async function acquireCodexStructuredSession(input: {
                     ? 'requested-close'
                     : 'unexpected-exit',
                 failure: codexAcquisitionExitFailure(error, attempt.cancelled),
+                ...codexAcquisitionOutcomeLost(error, acquisition.connection),
                 observedAt: deps.now?.() ?? Date.now()
               })
             }
@@ -231,14 +233,13 @@ export async function acquireCodexStructuredSession(input: {
       }
     )
     acquisition.connection = connection
+    if (connection.relay?.relayId) {
+      acquisition.prompts.useRelayFence(connection.relay.relayId)
+    }
     if (connection.pauseReading && connection.resumeReading) {
-      unbindReadingControl = acquireInput.events?.bindReadingControl?.({
-        pauseReading: connection.pauseReading,
-        resumeReading: () => {
-          connection.resumeReading?.()
-          notificationRetries.retry(sessionId, connection)
-        }
-      })
+      unbindReadingControl = acquireInput.events?.bindReadingControl?.(
+        notificationRetries.readingControl(sessionId, connection)
+      )
     }
     acquisitions.assertCurrent(sessionId, attempt)
     const process = await spawnIdentity.read(connection.pid)

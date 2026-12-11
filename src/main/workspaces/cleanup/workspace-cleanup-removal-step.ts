@@ -22,7 +22,11 @@ import {
   readPairedFolderChildren,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
+import {
+  readWorkspaceCleanupTerminalActivity,
+  TERMINAL_ACTIVITY_BLOCKER
+} from './workspace-cleanup-terminal-activity'
+import { evaluateWithCleanupBlocker } from './workspace-cleanup-host-evidence'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
 import {
   createBotUsageLimitHoldChecker,
@@ -61,14 +65,10 @@ async function decideWorkspaceCleanup(
     workspace.ref.worktreeId,
     workspace.paneAgentStates
   )
-  if (terminals !== 'idle') {
+  const terminalBlocker = TERMINAL_ACTIVITY_BLOCKER[terminals]
+  if (terminalBlocker) {
     // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
-    const blocker = terminals === 'running' ? 'running-terminal' : 'terminal-liveness-unknown'
-    return evaluateWorkspaceCleanup(
-      { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
-      workspace.policy,
-      now
-    )
+    return evaluateWithCleanupBlocker(workspace.input, terminalBlocker, workspace.policy, now)
   }
   // Cold usage-limit reads run ONLY after every cheaper blocker and live terminal check passed.
   if (usageLimitChecker) {
@@ -78,9 +78,9 @@ async function decideWorkspaceCleanup(
       repo: workspace.repo
     })
     if (waitOutcome !== 'none') {
-      const blocker = waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified'
-      return evaluateWorkspaceCleanup(
-        { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
+      return evaluateWithCleanupBlocker(
+        workspace.input,
+        waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified',
         workspace.policy,
         now
       )
@@ -192,7 +192,11 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
+    const expectedMissingCheckoutIds = new Set<string>()
     for (const { workspace } of removals) {
+      if (workspace.input.git.missingCheckout === true) {
+        expectedMissingCheckoutIds.add(workspace.ref.worktreeId)
+      }
       const folderKey = workspace.localFolderKey
       if (folderKey) {
         const ids = expectedIdsByFolder.get(folderKey) ?? []
@@ -246,8 +250,13 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
             fresh.length > 0 &&
             evaluations.every((entry) => entry.action !== 'keep') &&
             expectedIds.every((id) => {
-              const entry = byId.get(id)?.evaluation
-              return entry !== undefined && entry.action !== 'keep'
+              const entry = byId.get(id)
+              return (
+                entry !== undefined &&
+                entry.evaluation.action !== 'keep' &&
+                (!expectedMissingCheckoutIds.has(id) ||
+                  entry.workspace.input.git.missingCheckout === true)
+              )
             })
           check = { kind: 'checked', allGoing, byId }
         } catch (error) {
@@ -262,12 +271,16 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         continue
       }
       const entry = check.byId.get(workspace.ref.worktreeId)
-      if (!check.allGoing || !entry || entry.evaluation.action === 'keep') {
-        const outcome: RemovalOutcome = !entry
-          ? { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
-          : entry.evaluation.action === 'keep'
-            ? { ...keptRunOutcome(entry.evaluation), keptOnRecheck: true }
-            : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
+      const reappeared =
+        workspace.input.git.missingCheckout === true &&
+        entry?.workspace.input.git.missingCheckout !== true
+      if (!check.allGoing || !entry || entry.evaluation.action === 'keep' || reappeared) {
+        const outcome: RemovalOutcome =
+          !entry || reappeared
+            ? { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
+            : entry.evaluation.action === 'keep'
+              ? { ...keptRunOutcome(entry.evaluation), keptOnRecheck: true }
+              : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
         results.push({ ref, reason, outcome })
         continue
       }
@@ -277,8 +290,12 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         workspace: entry.workspace,
         recheck: entry.evaluation,
         readAutomationIndex,
+        now: args.now,
         signal
       })
+      if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
+        folderRechecks.delete(folderKey)
+      }
       results.push({ ref, reason, outcome })
     }
     return results

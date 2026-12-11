@@ -1,0 +1,97 @@
+// Synchronous reads of the moved-chat record for runtime paths that once found a moved project by its retained row.
+import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import {
+  isLocalWslMoveRow,
+  isWslMoveFenceReadable,
+  wslMoveHostDistro,
+  wslMoveProjectRefForWorkspace,
+  type WslMoveProjectRef
+} from '../quiescence/wsl-move-scope-guard'
+
+// The record as last read or written; empty until the startup load or the first listing.
+let known: readonly WslMovedProject[] = []
+
+export function rememberWslMovedChatRecord(projects: readonly WslMovedProject[]): void {
+  known = projects
+}
+
+type HostedRow = { id: string; connectionId?: string | null; executionHostId?: string | null }
+type RowStore = {
+  getRepos: () => readonly HostedRow[]
+  getFolderWorkspaces?: () => readonly HostedRow[]
+}
+
+/** The recorded project `ref` names while a readable journal still calls it host-owned (fail closed otherwise). */
+function recordedWslMovedProject(ref: WslMoveProjectRef): WslMovedProject | null {
+  const kind = 'repoId' in ref ? 'repo' : 'folder'
+  const id = 'repoId' in ref ? ref.repoId : ref.folderWorkspaceId
+  const project = known.find((entry) => entry.kind === kind && entry.id === id)
+  return project && (!isWslMoveFenceReadable() || wslMoveHostDistro(ref) !== null) ? project : null
+}
+
+/** A moved repo whose local session state no cleanup may treat as a deregistered project's. */
+export function isRecordedWslMovedRepo(repoId: string): boolean {
+  return recordedWslMovedProject({ repoId }) !== null
+}
+
+export function addRecordedWslMovedRepoIds(ids: Set<string>): void {
+  for (const project of known) {
+    if (project.kind === 'repo' && isRecordedWslMovedRepo(project.id)) {
+      ids.add(project.id)
+    }
+  }
+}
+
+/**
+ * The recorded moved project `ref` names once its retained local row is gone; null while that row
+ * exists, so every reader keeps resolving through the row exactly as before.
+ */
+export function rowlessWslMovedProject(
+  store: RowStore | null | undefined,
+  ref: WslMoveProjectRef | null
+): WslMovedProject | null {
+  const project = ref ? recordedWslMovedProject(ref) : null
+  if (!project) {
+    return null
+  }
+  const rows =
+    project.kind === 'repo' ? (store?.getRepos() ?? []) : (store?.getFolderWorkspaces?.() ?? [])
+  return rows.some((row) => row.id === project.id && isLocalWslMoveRow(row)) ? null : project
+}
+
+/**
+ * `rowlessWslMovedProject` for a workspace key or worktree id, as session readers hold them. A
+ * worktree must sit at a path this computer reached the project by (UNC on the recorded distro):
+ * the host's own workspaces share the repo id but carry its Linux paths.
+ */
+export function rowlessWslMovedProjectForWorkspace(
+  store: RowStore | null | undefined,
+  workspaceId: string
+): WslMovedProject | null {
+  const project = rowlessWslMovedProject(store, wslMoveProjectRefForWorkspace(workspaceId))
+  if (!project || project.kind === 'folder') {
+    return project
+  }
+  const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  const distro = worktreePath ? parseWslUncPath(worktreePath)?.distro : undefined
+  return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
+}
+
+/** The live repo ids a headless rebuild keeps: the store's rows plus recorded moved repos without one. */
+export function liveRepoIdsWithRowlessWslMoved(
+  store: RowStore | null | undefined
+): Set<string> | null {
+  const repos = store?.getRepos?.()
+  if (!repos) {
+    return null
+  }
+  const ids = new Set(repos.map((repo) => repo.id))
+  for (const project of known) {
+    if (project.kind === 'repo' && rowlessWslMovedProject(store, { repoId: project.id })) {
+      ids.add(project.id)
+    }
+  }
+  return ids
+}

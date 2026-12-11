@@ -25,7 +25,9 @@ import {
   wslHostsGateState
 } from '../wsl/host-lifecycle/wsl-host-gate'
 import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/worktree-prune-guard'
+import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
+import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
@@ -54,7 +56,7 @@ function readWslPackageVersion(): string | null {
 }
 
 export type WslUsageStore = Pick<Store, 'getRepos' | 'getProjects'> & {
-  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>
+  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
 }
 
 export function collectWslProjects(
@@ -176,11 +178,14 @@ export async function gatherWslUsageSnapshotInput(
       return { status: 'confirmed', distros: running ?? [] }
     }
   })
+  // An unread sidecar may hide a decline, so its records count only once read.
+  const orchestrator = currentWslMoveOrchestrator()
   return {
     registeredDistroCount: registrations?.length ?? null,
     distrosRunningKnown,
     // A confirmed read never yields 'unverifiable'; the snapshot's schema keeps its two states.
-    userDistros: userDistros.map(({ version, state }) => ({
+    userDistros: userDistros.map(({ name, version, state }) => ({
+      distro: name,
       version,
       state: state === 'running' ? 'running' : 'stopped'
     })),
@@ -191,7 +196,9 @@ export async function gatherWslUsageSnapshotInput(
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),
     wslHostsPolicy: wslHostsAppliedPolicyState(),
-    wslHostsMovedProjects: wslHostsAppliedMovedProjects()
+    wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
+    moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
+    autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId)
   }
 }
 
