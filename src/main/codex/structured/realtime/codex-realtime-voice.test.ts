@@ -169,6 +169,23 @@ it('starts with the preferred voice only when this Codex lists it for v3', async
   expect(await voice.listVoices({ connection, ended: false })).toEqual(['juniper', 'cove', 'maple'])
 })
 
+it('releases a stopped attempt when its connection closes before the requested close frame', async () => {
+  const voice = new CodexRealtimeVoice()
+  const { connection, exit } = fakeConnection()
+  const call = attempt(voice, connection)
+  await settle()
+  call.handle.stop()
+  await settle()
+
+  voice.connectionClosed('session-1', fakeConnection().connection)
+  await expect(voice.confirmIdle('session-1')).resolves.toBe('busy')
+
+  exit()
+  voice.connectionClosed('session-1', connection)
+  expect(voice.confirmIdle('session-1')).toBeUndefined()
+  expect(call.events).toEqual([{ type: 'ended', reason: 'requested' }])
+})
+
 it('asks again when Codex refuses a stop, and lets the idle sweep retire that child', async () => {
   let refuseStop = true
   const voice = new CodexRealtimeVoice()

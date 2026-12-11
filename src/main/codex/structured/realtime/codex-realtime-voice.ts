@@ -223,9 +223,14 @@ export class CodexRealtimeVoice {
   /** No later request can run on this connection, so its voice session can no longer end by frame. */
   connectionClosed = (sessionId: string, connection: CodexAppServerConnection | null): void => {
     const slot = this.slots.get(sessionId)
-    if (slot && slot.connection === connection) {
-      this.finish(sessionId, slot, 'transport-closed')
+    if (!slot || slot.connection !== connection) {
+      return
     }
+    if (slot.phase === 'stopping') {
+      this.slots.delete(sessionId)
+      return
+    }
+    this.finish(sessionId, slot, 'transport-closed')
   }
 
   /** A child ended: its voice session went with it, but a newer child's attempt stays. */
