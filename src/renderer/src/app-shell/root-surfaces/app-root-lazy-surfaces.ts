@@ -16,6 +16,9 @@ export const AddRepoDialog = lazy(
 export const NonGitFolderDialog = lazy(
   () => import('../../components/sidebar/project-admission/dialog/NonGitFolderDialog')
 )
+export const FileHistoryDialog = lazy(
+  () => import('../../components/right-sidebar/file-explorer/file-history/FileHistoryDialog')
+)
 export const AddProjectFromFolderDialog = lazy(
   () => import('../../components/sidebar/project-admission/dialog/AddProjectFromFolderDialog')
 )

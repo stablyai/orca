@@ -16324,7 +16324,8 @@
             "clipboardStagingUnavailable": "Could not copy the file because Orca's temporary storage is unavailable",
             "revealInFinder": "Reveal in Finder",
             "openContainingFolder": "Open Containing Folder",
-            "revealInFileExplorer": "Reveal in File Explorer"
+            "revealInFileExplorer": "Reveal in File Explorer",
+            "showFileHistory": "Show File History"
           },
           "FileExplorerToolbar": {
             "d238264654": "Show Git Ignored Files",
@@ -17799,6 +17800,13 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "FileHistoryDialog": {
+            "title": "File History",
+            "empty": "No commits have changed this file.",
+            "truncated": "Showing the latest 100 commits.",
+            "notInRepo": "This file is not in a Git repository.",
+            "description": "Commits that changed this file. Select one to open its diff."
           }
         }
       },

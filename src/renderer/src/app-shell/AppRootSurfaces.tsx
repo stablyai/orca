@@ -57,6 +57,7 @@ import {
   DictationController,
   FeatureTipsModal,
   FeatureWallModal,
+  FileHistoryDialog,
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NodeDistMirrorDialog,
@@ -154,6 +155,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {activeModal === 'confirm-non-git-folder' ? (
           <ModalBoundary boundaryId="modal.confirm-non-git-folder" resetKey>
             <NonGitFolderDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'file-git-history' ? (
+          <ModalBoundary boundaryId="modal.file-git-history" resetKey>
+            <FileHistoryDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'confirm-add-project-from-folder' ? (
