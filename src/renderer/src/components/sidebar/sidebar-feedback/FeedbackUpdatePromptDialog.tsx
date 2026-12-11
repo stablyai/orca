@@ -17,6 +17,8 @@ import {
   takeFeedbackTextSavedForRestart
 } from './feedback-update-prompt'
 
+const FOCUS_RING_REVEAL_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
+
 type FeedbackUpdatePromptDialogProps = {
   hasImages: boolean
   onSendAnyway: () => void
@@ -35,6 +37,8 @@ export function FeedbackUpdatePromptDialog({
   const [shownVersion, setShownVersion] = useState(update?.version ?? '')
   // Promise the text comes back only if the parent's save actually landed.
   const [textSaved] = useState(hasFeedbackTextSavedForRestart)
+  // Keep real focus on Cancel on open, but hide its focus ring until keyboard navigation.
+  const [suppressInitialFocusRing, setSuppressInitialFocusRing] = useState(true)
   // No Radix trigger here, so closing would otherwise drop focus to the body.
   const [returnFocusTo] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -84,10 +88,10 @@ export function FeedbackUpdatePromptDialog({
     >
       <DialogContent
         size="confirm"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          if (event.target instanceof HTMLElement) {
-            event.target.focus({ preventScroll: true })
+        initialFocus="cancel"
+        onKeyDownCapture={(event) => {
+          if (suppressInitialFocusRing && FOCUS_RING_REVEAL_KEYS.has(event.key)) {
+            setSuppressInitialFocusRing(false)
           }
         }}
         onCloseAutoFocus={(event) => {
@@ -141,7 +145,14 @@ export function FeedbackUpdatePromptDialog({
             </Button>
           }
         >
-          <DialogCancel>
+          <DialogCancel
+            className={
+              suppressInitialFocusRing
+                ? 'focus-visible:border-border focus-visible:ring-0 dark:focus-visible:border-input [&:focus-visible:not(:hover)]:outline-none!'
+                : undefined
+            }
+            onBlur={suppressInitialFocusRing ? () => setSuppressInitialFocusRing(false) : undefined}
+          >
             {t('auto.components.sidebar.SidebarFeedbackDialog.8bf619e4cf', 'Cancel')}
           </DialogCancel>
           {primaryButton}
