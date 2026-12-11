@@ -175,6 +175,7 @@ export function handleMockGitRequest(
           summary: {
             baseRef: 'origin/main',
             headRef: 'feature/auth-refactor',
+            changedFiles: 0,
             status: 'ready',
             commitsAhead: fakeAhead
           },

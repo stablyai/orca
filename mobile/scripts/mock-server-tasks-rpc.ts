@@ -85,7 +85,7 @@ export function handleMockTasksRequest(
 
     case 'github.repoSlug':
     case 'github.repoIssueSource':
-      respond(success(request.id, 'example-org/orca'))
+      respond(success(request.id, { owner: 'example-org', repo: 'orca' }))
       return true
 
     case 'github.listWorkItems': {

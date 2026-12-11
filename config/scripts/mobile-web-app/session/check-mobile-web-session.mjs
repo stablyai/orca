@@ -287,8 +287,10 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
             result: nativeResult,
             _meta: { runtimeId: 'mock-shell' }
           }
-        }).then(touch, () => undefined)
-        calls.emit(frame.method)
+        }).then(
+          () => calls.emit(frame.method),
+          () => undefined
+        )
         return
       }
     }
@@ -331,12 +333,14 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
           }
         }
         // A stream's last events can land after the scenario closes the page.
-        post({ id: frame.id, ...reply }).then(touch, () => undefined)
+        post({ id: frame.id, ...reply }).then(
+          () => calls.emit(frame.method),
+          () => undefined
+        )
       },
       mockSocket,
       mockOptions
     )
-    calls.emit(frame.method)
   }
 
   await page.exposeBinding('postToMockShell', (_source, json) => {
