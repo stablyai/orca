@@ -59,6 +59,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,
       repoMap: sortRepoMap,
+      // oxlint-disable-next-line react/purity -- smart-sort intentionally snapshots wall time on each recompute.
       now: Date.now(),
       sources: {
         tabsByWorktree: state.tabsByWorktree,

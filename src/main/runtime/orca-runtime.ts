@@ -349,7 +349,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     peekOpenedAgentSessionRecordStore()
 }
 // Linear installs these methods on the final runtime prototype below.
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the installed Linear API.
+// oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: This merge models the installed Linear API.
 interface OrcaRuntimeService extends RuntimeLinearCommandSurface {}
 
 type OrcaRuntimeServiceExport = RuntimeCommandSurfaceHost<OrcaRuntimeService>
