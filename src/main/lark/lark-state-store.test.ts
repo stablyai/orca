@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LARK_SEEN_MESSAGE_TTL_MS, LarkStateStore } from './lark-state-store'
 
 describe('LarkStateStore', () => {
@@ -187,8 +187,11 @@ describe('LarkStateStore', () => {
       }
       await store.flush()
       await rm(filePath)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_last', 1_700_000_000_000)
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      vi.advanceTimersByTime(5)
+      vi.useRealTimers()
+      await store.flush()
       expect(await readFile(filePath, 'utf8')).toContain('om_last')
     } finally {
       await rm(dir, { recursive: true, force: true })
