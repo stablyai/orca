@@ -2925,7 +2925,7 @@
       "agent": "Agente",
       "agentModelDescription": "Usado para conversas e automações de bots. As alterações de modelo e opções são aplicadas aos Home Chats existentes na próxima mensagem.",
       "permissions": "Permissões",
-      "permissionsDescription": "A permissão inicial para novas sessões. O que for além disso pergunta na sessão.",
+      "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
       "memoryFact": "Memória",
       "cancel": "Cancelar",
@@ -8821,7 +8821,6 @@
           "2e3dd0bc29": "Dispositivo revogado",
           "711231348f": "Falha ao copiar o código de pareamento",
           "e3c427e020": "Falha ao gerar o código QR",
-          "cb9067c1c1": "O transporte WebSocket não está em execução",
           "d714614dbf": "Falha ao atualizar as interfaces de rede",
           "ff865419dc": "Após 30 minutos",
           "d4ba07d914": "Após 5 minutos",
@@ -13784,7 +13783,13 @@
           "attachWhileSending": "Aguarde o envio do feedback atual terminar antes de anexar mais imagens.",
           "imagesNotDelivered": "Feedback enviado, mas não foi possível confirmar o envio das imagens.",
           "imagesRejected": "Feedback enviado. Suas capturas de tela eram grandes demais para enviar e não foram incluídas.",
-          "imagesNotIncluded": "Feedback enviado. Não foi possível enviar suas capturas de tela e elas não foram incluídas."
+          "imagesNotIncluded": "Feedback enviado. Não foi possível enviar suas capturas de tela e elas não foram incluídas.",
+          "updateFirstTitle": "Atualizar o Orca primeiro?",
+          "updateFirstDescription": "A nova versão {{version}} já está disponível e pode já corrigir isso.",
+          "updateFirstScreenshotsLost": "As capturas de tela não serão mantidas após reiniciar.",
+          "sendAnyway": "Enviar mesmo assim",
+          "updateFirstStopped": "A atualização não foi concluída.",
+          "updateFirstTextKept": "Seu texto estará de volta na próxima vez que você enviar feedback."
         },
         "AddRepoServerStartStep": {
           "ae990c86a0": "Voltar às opções de adição",
@@ -18989,7 +18994,6 @@
           "6a66e38943": "Falha ao copiar o código de pareamento",
           "3c1f7168bb": "Código de pareamento copiado",
           "4c8bd11c1a": "Falha ao gerar o código de pareamento",
-          "b353e18de1": "O transporte WebSocket não está em execução",
           "4e1eb5d55c": "Falha ao revogar o dispositivo",
           "255372e6e8": "Dispositivo revogado",
           "diagnosticsCopied": "Diagnósticos copiados",
@@ -25832,6 +25836,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Manter aberto",
+        "badge": "Worker",
         "bannerRunning": "Fecha {{minutes}} min após terminar",
         "bannerFinished": "Concluído · fecha em {{countdown}}",
         "bannerFinishedStatus": "Worker concluído · fecha em breve",
@@ -32493,9 +32498,7 @@
       "turnOnMemorySaver": "Ativar Economia de Memória"
     },
     "disk": {
-      "title": "Seu disco está quase cheio",
-      "description": "Encontre espaços de trabalho de que você não precisa mais em Configurações > Limpeza de Espaços de Trabalho.",
-      "reviewOld": "Revisar espaços de trabalho antigos"
+      "title": "Seu disco está quase cheio"
     },
     "dontShowAgain": "Não mostrar novamente"
   },

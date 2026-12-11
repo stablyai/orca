@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,19 +34,19 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 
+let directory: string
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-usage-cache-gzip-'))
+  shortReadBytes = null
+})
+
+afterEach(() => {
+  shortReadBytes = null
+  rmSync(directory, { recursive: true, force: true })
+})
+
 describe('decodedUsageCacheText short metadata reads', () => {
-  let directory: string
-
-  beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'orca-usage-cache-gzip-'))
-    shortReadBytes = null
-  })
-
-  afterEach(() => {
-    shortReadBytes = null
-    rmSync(directory, { recursive: true, force: true })
-  })
-
   it('decodes a complete gzip cache when 2-byte magic and 4-byte footer return 1 byte per read', async () => {
     const file = join(directory, 'sources.json')
     const payload = JSON.stringify({
@@ -62,5 +62,29 @@ describe('decodedUsageCacheText short metadata reads', () => {
       decoded += chunk
     }
     expect(decoded).toBe(payload)
+  })
+})
+
+describe('publishGzipUsageCache plain-size limit', () => {
+  it('refuses gzip when initial buffered chunks exceed maxPlainBytes', async () => {
+    const singleFile = join(directory, 'single-over-limit.json')
+    expect(await publishGzipUsageCache(singleFile, ['x'.repeat(100_000)], 80_000)).toBe(false)
+    expect(existsSync(singleFile)).toBe(false)
+
+    const twoChunkFile = join(directory, 'two-chunk-over-limit.json')
+    expect(
+      await publishGzipUsageCache(twoChunkFile, ['x'.repeat(40_000), 'y'.repeat(50_000)], 80_000)
+    ).toBe(false)
+    expect(existsSync(twoChunkFile)).toBe(false)
+
+    const utf8File = join(directory, 'utf8-over-limit.json')
+    expect(await publishGzipUsageCache(utf8File, ['é'.repeat(45_000)], 80_000)).toBe(false)
+    expect(existsSync(utf8File)).toBe(false)
+  })
+
+  it('publishes gzip when initial buffered chunks match maxPlainBytes', async () => {
+    const file = join(directory, 'exact-limit.json')
+    expect(await publishGzipUsageCache(file, ['x'.repeat(80_000)], 80_000)).toBe(true)
+    expect(existsSync(file)).toBe(true)
   })
 })

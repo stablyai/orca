@@ -4,7 +4,10 @@ import {
   isKeepaliveFrame
 } from '../rpc/runtime-rpc-envelope'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
+import {
+  assertJsonTextStructureWithinLimits,
+  JsonTextStructureCapacityError
+} from '../../json-stream/json-text-structure-limit'
 import type {
   PairedE2EEAuthReply,
   PairedE2EEReadyVerdict
@@ -22,7 +25,7 @@ export function parseRemoteRuntimeJsonText(content: string): unknown {
 
 // Why: workspace rows average about 16 bytes per token, so a reply under the 4 MiB frame cap can pass
 // 256K tokens; a shared control socket that refused it closed with every call on it. Requests keep 256K.
-const REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS = {
+export const REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 512 * 1024,
   nestingDepth: 64
 } as const
@@ -52,6 +55,36 @@ export function remoteRuntimeTimeoutError(): RemoteRuntimeClientError {
 
 export function invalidRemoteRuntimeResponseError(message: string): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError('invalid_runtime_response', message)
+}
+
+// data.reason of a reply the reader refused for its JSON structure size, not for being malformed.
+const JSON_STRUCTURE_LIMIT_REASON = 'json_structure_limit'
+
+/** The invalid-frame error for a reply the reader could not parse; a structure-limit refusal says so. */
+export function unparsedRemoteRuntimeFrameError(
+  parseError: unknown,
+  details?: { pairingStage: 'runtime' }
+): RemoteRuntimeClientError {
+  const tooLarge = parseError instanceof JsonTextStructureCapacityError
+  return new RemoteRuntimeClientError(
+    'invalid_runtime_response',
+    'Remote Orca runtime returned an invalid response frame.',
+    { ...details, ...(tooLarge ? { data: { reason: JSON_STRUCTURE_LIMIT_REASON } } : {}) }
+  )
+}
+
+/** A whole reply was refused for exceeding the reader's JSON structure limit. */
+export function isJsonStructureLimitError(error: unknown): boolean {
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return false
+  }
+  const data = error.data
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'reason' in data &&
+    data.reason === JSON_STRUCTURE_LIMIT_REASON
+  )
 }
 
 export function remoteRuntimeReadyError(
@@ -88,13 +121,8 @@ export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRunti
   let raw: unknown
   try {
     raw = parseRemoteRuntimeReplyText(plaintext)
-  } catch {
-    return {
-      type: 'error',
-      error: invalidRemoteRuntimeResponseError(
-        'Remote Orca runtime returned an invalid response frame.'
-      )
-    }
+  } catch (error) {
+    return { type: 'error', error: unparsedRemoteRuntimeFrameError(error) }
   }
   if (isKeepaliveFrame(raw)) {
     return { type: 'keepalive' }

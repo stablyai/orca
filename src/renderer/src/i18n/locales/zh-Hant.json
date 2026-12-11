@@ -1522,7 +1522,7 @@
       "agent": "代理程式",
       "agentModelDescription": "用於機器人對話與自動化。模型與選項變更會在現有 Home Chat 的下一則訊息時生效。",
       "permissions": "權限",
-      "permissionsDescription": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
+      "permissionsDescription": "適用於新聊天與現有的 Home Chat。",
       "active": "使用中",
       "memoryFact": "記憶",
       "cancel": "取消",
@@ -7829,7 +7829,13 @@
           "attachWhileSending": "請等待目前回饋傳送完成，再附加更多圖片。",
           "imagesNotDelivered": "回饋已傳送，但無法確認圖片已送達。",
           "imagesRejected": "回饋已傳送。你的截圖過大，無法上傳，未包含在內。",
-          "imagesNotIncluded": "回饋已傳送。你的截圖無法上傳，未包含在內。"
+          "imagesNotIncluded": "回饋已傳送。你的截圖無法上傳，未包含在內。",
+          "updateFirstTitle": "先更新 Orca？",
+          "updateFirstDescription": "新版本 {{version}} 已推出，可能已修正此問題。",
+          "updateFirstScreenshotsLost": "重新啟動後不會保留螢幕截圖。",
+          "sendAnyway": "仍要傳送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次傳送回饋時，你輸入的內容仍會保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "新增專案",
@@ -9935,7 +9941,6 @@
           "2e3dd0bc29": "裝置已撤銷",
           "711231348f": "複製配對碼失敗",
           "e3c427e020": "產生 QR Code 失敗",
-          "cb9067c1c1": "WebSocket 傳輸未執行",
           "d714614dbf": "重新整理網路介面失敗",
           "ff865419dc": "30 分鐘後",
           "d4ba07d914": "5 分鐘後",
@@ -17133,7 +17138,6 @@
           "6a66e38943": "複製配對碼失敗",
           "3c1f7168bb": "配對碼已複製",
           "4c8bd11c1a": "產生配對碼失敗",
-          "b353e18de1": "WebSocket 傳輸未執行",
           "4e1eb5d55c": "撤銷裝置失敗",
           "255372e6e8": "裝置已撤銷",
           "diagnosticsCopied": "已複製診斷資訊",
@@ -24360,6 +24364,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "保持開啟",
+        "badge": "工作者",
         "bannerRunning": "完成後 {{minutes}} 分鐘關閉",
         "bannerFinished": "已完成 · {{countdown}}後關閉",
         "bannerFinishedStatus": "工作者已完成 · 即將關閉",
@@ -31234,9 +31239,7 @@
       "turnOnMemorySaver": "開啟記憶體節省模式"
     },
     "disk": {
-      "title": "磁碟空間即將用盡",
-      "description": "在「設定 > 工作區清理」中找出不再需要的工作區。",
-      "reviewOld": "檢視舊的工作區"
+      "title": "磁碟空間即將用盡"
     },
     "dontShowAgain": "不再顯示"
   },

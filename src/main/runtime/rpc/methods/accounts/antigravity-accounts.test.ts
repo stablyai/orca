@@ -26,6 +26,13 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../../../shared/settings/host-owned-settings'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { fetchAntigravityRateLimits } from '../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher'
+import { createAntigravityAccountUsageRecorderForService } from '../../../../rate-limits/providers/antigravity/antigravity-account-usage'
+import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+
+vi.mock('../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: vi.fn()
+}))
 
 // These account switches use the fixture's login, regardless of which CLI is installed on the host.
 vi.mock(
@@ -562,5 +569,74 @@ it('clearing the Gemini API key publishes an invalidation without clearing notSi
   } finally {
     store.clearAgentUnavailable('antigravity', 'notSignedIn')
     antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  }
+})
+
+it('list after an outside login change marks the new account active with one forced usage fetch, and a second unchanged list runs zero', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list) {
+    throw new Error('list streams')
+  }
+  const fetchMock = vi.mocked(fetchAntigravityRateLimits)
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(async () => ({
+    provider: 'antigravity',
+    session: null,
+    weekly: { usedPercent: 42, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+    buckets: [
+      {
+        name: 'Gemini models',
+        group: 'Gemini models',
+        usedPercent: 42,
+        windowMinutes: 10_080,
+        resetsAt: null,
+        resetDescription: null
+      }
+    ],
+    updatedAt: Date.parse('2026-12-01T12:00:00Z'),
+    error: null,
+    status: 'ok',
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }
+  }))
+
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder(
+    createAntigravityAccountUsageRecorderForService(host.service)
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: list only reaches getUsageRateLimits on the runtime.
+  const runtime = {
+    getUsageRateLimits: () => rateLimits
+  } as unknown as RpcContext['runtime']
+
+  try {
+    await rateLimits.syncAntigravityAccountsSnapshot({ runtime: 'host' })
+    const initial = await rateLimits.getState()
+    expect(initial.antigravityAccounts?.find((row) => row.active)?.accountId).toBe(host.a)
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+
+    // Outside login change (e.g. terminal `agy login`) switches native login from a to b.
+    host.setNative(credential('b'))
+    await list.handler({ runtime: 'host' }, { ...context, runtime })
+
+    await vi.waitFor(async () => {
+      const state = await rateLimits.getState()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(state.antigravity?.usageMetadata?.account?.id).toBe(host.b)
+      expect(state.antigravityAccounts?.find((row) => row.active)?.accountId).toBe(host.b)
+    })
+
+    // Second list with no active account change runs zero forced usage fetches.
+    await list.handler({ runtime: 'host' }, { ...context, runtime })
+    await rateLimits.syncAntigravityAccountsSnapshot(
+      { runtime: 'host' },
+      { refreshIfActiveChanged: true }
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  } finally {
+    rateLimits.stop()
   }
 })

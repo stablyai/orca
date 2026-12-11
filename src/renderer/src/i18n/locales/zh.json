@@ -1145,7 +1145,7 @@
       "agent": "智能体",
       "agentModelDescription": "用于 bot 的对话和自动化。模型和选项更改会在现有主聊天的下一条消息时生效。",
       "permissions": "权限",
-      "permissionsDescription": "新会话的初始权限。超出此权限的操作会在会话中请求批准",
+      "permissionsDescription": "适用于新聊天和现有主聊天。",
       "active": "已启用",
       "memoryFact": "记忆",
       "cancel": "取消",
@@ -7055,7 +7055,13 @@
           "attachWhileSending": "请等待当前反馈发送完成，再附加更多图片",
           "imagesNotDelivered": "反馈已发送，但无法确认图片已送达",
           "imagesNotIncluded": "反馈已发送，你的截图无法上传，未包含在内",
-          "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内"
+          "imagesRejected": "反馈已发送，你的截图过大，无法上传，未包含在内",
+          "updateFirstTitle": "先更新 Orca？",
+          "updateFirstDescription": "新版本 {{version}} 已发布，可能已修复此问题。",
+          "updateFirstScreenshotsLost": "重启后截图不会保留。",
+          "sendAnyway": "仍然发送",
+          "updateFirstStopped": "更新未完成。",
+          "updateFirstTextKept": "下次发送反馈时，你输入的内容仍会保留。"
         },
         "SidebarFilter": {
           "e3b3898218": "添加项目",
@@ -9146,7 +9152,6 @@
           "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
           "e3c427e020": "生成二维码失败",
-          "cb9067c1c1": "WebSocket 传输未运行",
           "d714614dbf": "刷新网络接口失败",
           "ff865419dc": "30分钟后",
           "d4ba07d914": "5分钟后",
@@ -16456,7 +16461,6 @@
           "6a66e38943": "复制配对码失败",
           "3c1f7168bb": "配对码已复制",
           "4c8bd11c1a": "生成配对码失败",
-          "b353e18de1": "WebSocket 传输未运行",
           "4e1eb5d55c": "撤销设备失败",
           "255372e6e8": "设备已撤销",
           "diagnosticsCopied": "诊断信息已复制",
@@ -23690,6 +23694,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "保持打开",
+        "badge": "工作代理",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",
         "bannerFinished": "已完成 · {{countdown}}后关闭",
         "bannerFinishedStatus": "工作代理已完成 · 即将关闭",
@@ -31715,9 +31720,7 @@
       "turnOnMemorySaver": "开启内存节省"
     },
     "disk": {
-      "title": "磁盘空间即将用尽",
-      "description": "在“设置 > 工作区清理”中查找你不再需要的工作区",
-      "reviewOld": "查看旧工作区"
+      "title": "磁盘空间即将用尽"
     },
     "dontShowAgain": "不再显示"
   },

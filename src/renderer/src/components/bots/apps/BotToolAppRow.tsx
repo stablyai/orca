@@ -5,6 +5,7 @@ import { Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAgentLabel } from '../bot-presentation'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
@@ -208,7 +209,14 @@ export function BotToolAppRow({
       ) : null}
       {signInAction.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
       {!owned && !keyFix && problemText && !botToolProblemOwnWords(problem) ? (
-        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{problemText}</p>
+        <p
+          className={cn(
+            'mt-2 text-xs leading-5 text-muted-foreground',
+            problem?.kind !== 'unconfirmed' && 'font-mono'
+          )}
+        >
+          {problemText}
+        </p>
       ) : null}
     </BotConnectorRowFrame>
   )
