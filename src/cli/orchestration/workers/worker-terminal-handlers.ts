@@ -5,6 +5,8 @@ import { remoteHost, WORKER_LIST_VIEW } from './worker-agent-views'
 import type { WorkerListResult } from './worker-view-results'
 import {
   formatHelperStops,
+  WORKER_ABANDON_VIEW,
+  type WorkerAbandonReceipt,
   WORKER_RELEASE_VIEW,
   workerStopFailure
 } from './worker-release-agent-view'
@@ -114,15 +116,14 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   },
 
   'orchestration worker-abandon': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<{
-      dispatchId: string
-      state: string
-      warning: string
-    }>(client, flags, 'orchestration.workerAbandon', {
-      dispatch: getRequiredStringFlag(flags, 'dispatch')
-    })
+    const result = await callOrchestrationMutation<WorkerAbandonReceipt>(
+      client,
+      flags,
+      'orchestration.workerAbandon',
+      { dispatch: getRequiredStringFlag(flags, 'dispatch') }
+    )
     if (!flags.has('full')) {
-      printOrchestrationResult(result, json, { fields: (value) => value })
+      printOrchestrationResult(result, json, WORKER_ABANDON_VIEW)
       return
     }
     printResult(
