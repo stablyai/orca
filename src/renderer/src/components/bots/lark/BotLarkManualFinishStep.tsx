@@ -12,13 +12,17 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   LARK_CALLBACKS,
   LARK_TENANT_EVENTS,
+  type ConnectorLarkAppStatus,
   type LarkRegion
 } from '../../../../../shared/connector-bot-lark-contract'
+import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { ConnectorTryIt } from '../ConnectorTryIt'
-import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
+import { CopyFieldRow, LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
 import {
   formatLarkPairingCommand,
+  larkAdminApprovalUrl,
+  larkAppDisplayName,
   larkAppSettingsUrl,
   larkOpenAppUrl,
   type LarkSetupEvent,
@@ -65,9 +69,16 @@ export async function pollManualFinish(
     const paired = await calls.completePairing({ appId: step.app.appId })
     if (paired.ok && paired.value.paired) {
       void refreshBotLark(hostId)
+      let live = paired.value.app
+      if (!live) {
+        const refreshed = await calls.state().catch(() => null)
+        live = refreshed?.ok
+          ? refreshed.value.apps.find((entry) => entry.appId === step.app.appId)
+          : undefined
+      }
       dispatch({
         type: 'connected',
-        app: { ...step.app, ownerOpenId: paired.value.ownerOpenId }
+        app: { ...step.app, ...live, ownerOpenId: paired.value.ownerOpenId }
       })
       return
     }
@@ -94,14 +105,21 @@ export async function pollManualFinish(
 }
 
 export function LarkConnectedStep(
-  p: LarkStepCommon & { region: LarkRegion; error: string | null; isLocal: boolean }
+  p: LarkStepCommon & {
+    app: ConnectorLarkAppStatus
+    region: LarkRegion
+    error: string | null
+    isLocal: boolean
+  }
 ): React.JSX.Element {
   const t = useTranslate()
+  const appName = larkAppDisplayName(p.app.botName, p.botName)
   const v = { name: p.botName, host: p.hostLabel }
+  const tryVars = { name: appName }
   const dm = t('bots.lark.setup.tryItDmExample', "Summarize today's deploy")
-  const grp = t('bots.lark.setup.tryItGroupExample', '@{{name}} check staging logs', v)
-  const dmLead = t('bots.lark.setup.tryItDm', 'Direct message {{name}}', v)
-  const grpLead = t('bots.lark.setup.tryItGroup', 'or mention in any group {{name}} is in', v)
+  const grp = t('bots.lark.setup.tryItGroupExample', '@{{name}} check staging logs', tryVars)
+  const dmLead = t('bots.lark.setup.tryItDm', 'Direct message {{name}}', tryVars)
+  const grpLead = t('bots.lark.setup.tryItGroup', 'or mention in any group {{name}} is in', tryVars)
   const awake = p.isLocal
     ? t(
         'bots.lark.setup.hostAwakeLocal',
@@ -142,13 +160,63 @@ export function LarkConnectedStep(
   )
 }
 
+export function LarkPendingAdminStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'pending-admin' }>
+    onCheckAgain: () => void
+  }
+): React.JSX.Element {
+  const t = useTranslate()
+  const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed">
+        {t(
+          'bots.lark.setup.pendingBody',
+          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
+          { org, service: p.service, name: p.botName }
+        )}
+      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <BotHowToAsk
+          text={t(
+            'bots.lark.setup.pendingDetail',
+            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
+            { name: appName, ...HOW_TO_ASK_ESCAPED }
+          )}
+        />
+      </p>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
+        <AttentionDot />
+        {t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
+      </div>
+      <CopyFieldRow
+        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
+        label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
+      />
+      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <DialogFooter>
+        <Button variant="ghost" onClick={p.onClose}>
+          {t('bots.discord.setup.close', 'Close')}
+        </Button>
+        <Button autoFocus disabled={p.busy} onClick={p.onCheckAgain}>
+          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t('bots.lark.setup.checkAgain', 'Check again')}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
 export function LarkManualFinishStep(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'manual-finish' }>
   }
 ): React.JSX.Element {
   const t = useTranslate()
-  const sv = { name: p.botName, service: p.service, ...HOW_TO_ASK_ESCAPED }
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  const sv = { name: appName, service: p.service, ...HOW_TO_ASK_ESCAPED }
   const consoleUrl = larkAppSettingsUrl(p.step.region, p.step.app.appId)
   return (
     <div className="space-y-4">
