@@ -35,6 +35,8 @@ export type BotChatCloseOutcome = {
   /** Closed now, or `already` closed before. */
   closed: boolean
   already?: true
-  /** Why it was left open. */
+  /** The chat closed, but its Runs/automations could not be handed over to its Home Chat. */
+  handoverFailed?: true
+  /** Why it was left open, or why its work was not handed over. */
   reason?: string
 }

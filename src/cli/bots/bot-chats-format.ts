@@ -57,7 +57,7 @@ export function formatBotChatClose(result: { bot: string; chats: BotChatCloseOut
     .map((chat) => {
       const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${chat.title ? `  ${JSON.stringify(oneLine(chat.title))}` : ''}`
       return chat.closed
-        ? `${name}  ${chat.already ? 'was already closed' : 'closed'}`
+        ? `${name}  ${chat.already ? 'was already closed' : 'closed'}${chat.handoverFailed ? ` — ${chat.reason ?? 'its work was not handed over to its Home Chat'}` : ''}`
         : `${name}  left open: ${chat.reason ?? 'unknown'}`
     })
     .join('\n')

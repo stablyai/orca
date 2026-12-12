@@ -64,31 +64,49 @@ export async function closeBotChatOnRequest(
   if (isThreadLinkedChat(runtime, ids)) {
     return refused(chatId, title, 'It answers a Slack, GitHub or Linear thread.')
   }
-  if (!force && runtime.botItems?.existingStore) {
-    const items = await runtime.botItems.existingStore().catch(() => null)
-    const held = items ? await items.chatsHoldingItems(bot.id, ids).catch(() => null) : null
-    if (!held) {
-      return refused(chatId, title, 'Could not check its items. Close it once they can be read.')
+  const fromIds = ids.filter(isOrcaSessionId)
+  const readOwed = (): { runs: number; automations: boolean } => {
+    const orchDb = runtime.getExistingOrchestrationDb?.() ?? runtime.getOrchestrationDb()
+    return {
+      runs: readSideChatRuns(orchDb, fromIds).runIds.length,
+      automations: sideChatBoundAutomations(
+        runtime.listAutomations?.() ?? [],
+        bot.id,
+        new Set(ids)
+      ).some((a) => a.enabled)
     }
-    if (held.withOpenItems.length > 0) {
-      return refused(
-        chatId,
-        title,
-        'It still holds open items. Close them first, or pass --force to close it anyway.'
-      )
+  }
+  let itemsRev: unknown
+  if (!force) {
+    if (runtime.botItems?.existingStore) {
+      itemsRev = runtime.botItems.itemWrites?.value
+      try {
+        const items = await runtime.botItems.existingStore()
+        // No items store yet (a fresh profile) means no open items, not a failed read.
+        if (items) {
+          const held = await items.chatsHoldingItems(bot.id, ids).catch(() => null)
+          if (!held) {
+            return refused(
+              chatId,
+              title,
+              'Could not check its items. Close it once they can be read.'
+            )
+          }
+          if (held.withOpenItems.length > 0) {
+            return refused(
+              chatId,
+              title,
+              'It still holds open items. Close them first, or pass --force to close it anyway.'
+            )
+          }
+        }
+      } catch {
+        return refused(chatId, title, 'Could not check its items. Close it once they can be read.')
+      }
     }
     let owed: { runs: number; automations: boolean } | null = null
     try {
-      const orchDb = runtime.getExistingOrchestrationDb?.() ?? runtime.getOrchestrationDb()
-      const fromIds = ids.filter(isOrcaSessionId)
-      owed = {
-        runs: readSideChatRuns(orchDb, fromIds).runIds.length,
-        automations: sideChatBoundAutomations(
-          runtime.listAutomations?.() ?? [],
-          bot.id,
-          new Set(ids)
-        ).some((a) => a.enabled)
-      }
+      owed = readOwed()
     } catch {
       owed = null
     }
@@ -124,17 +142,69 @@ export async function closeBotChatOnRequest(
     return live.kind === 'here' && live.sessionId === sessionId
   }
   let admissionRefused = false
+  let admissionReason: string | undefined
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     // A manual close retires the tab on purpose; only automatic closes require it backgrounded.
     closesHeldTab: true,
     admitClose: (work) => {
-      admissionRefused = !(work.state === 'idle' && stillThisSession())
-      return !admissionRefused
+      admissionReason = undefined
+      let ok = work.state === 'idle' && stillThisSession()
+      if (ok && !force) {
+        // Re-check synchronously at the last moment: work that started after the reads above
+        // (a new Run, automation, item write or thread link) keeps the chat open.
+        if (itemsRev !== undefined && runtime.botItems?.itemWrites?.value !== itemsRev) {
+          ok = false
+          admissionReason = 'It changed while it was being closed. Try closing it again.'
+        } else if (isThreadLinkedChat(runtime, ids)) {
+          ok = false
+          admissionReason = 'It answers a Slack, GitHub or Linear thread.'
+        } else {
+          try {
+            const now = readOwed()
+            if (now.runs > 0 || now.automations) {
+              ok = false
+              admissionReason =
+                'It still has running workers or chat-bound automations. Wait for them, or pass --force to close it anyway.'
+            }
+          } catch {
+            ok = false
+            admissionReason = 'Could not check its running workers. Close it once they can be read.'
+          }
+        }
+      }
+      admissionRefused = !ok
+      return ok
     }
   })
   if (outcome.stopped) {
+    // The close already handed the chat's work to its Home Chat; say so only if custody moved.
+    try {
+      const stillOwed = readOwed()
+      if (stillOwed.runs > 0 || stillOwed.automations) {
+        return {
+          chatId,
+          title,
+          closed: true,
+          handoverFailed: true,
+          reason:
+            'Closed, but its running workers or chat-bound automations could not be handed over to its Home Chat.'
+        }
+      }
+    } catch {
+      return {
+        chatId,
+        title,
+        closed: true,
+        handoverFailed: true,
+        reason: 'Closed, but Orca could not verify its work was handed over to its Home Chat.'
+      }
+    }
     return { chatId, title, closed: true }
   }
-  return refused(chatId, title, admissionRefused ? busy : (outcome.reason ?? busy))
+  return refused(
+    chatId,
+    title,
+    admissionRefused ? (admissionReason ?? busy) : (outcome.reason ?? busy)
+  )
 }

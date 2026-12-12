@@ -120,10 +120,14 @@ describe('bots.chats.close', () => {
       await attachChat(r.host, id)
     }
     const store = (itemsStore = BotItemsStore.open(':memory:'))
+    let nullItemsStore = false
+    let automations: unknown[] = []
     const runtime = asStub<OrcaRuntimeService>({
       ensureStructuredAgentSessionHost: async () => {},
       bots: { list: () => [bot, otherBot], assertEnabled: () => {} },
-      botItems: { existingStore: async () => asyncItemsRemote(store) },
+      botItems: {
+        existingStore: async () => (nullItemsStore ? null : asyncItemsRemote(store))
+      },
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'owner' as const,
       closeChatTabs: async () => ({ hostList: true }),
@@ -133,7 +137,7 @@ describe('bots.chats.close', () => {
       removeCapturedStructuredSessionSavedTabs: vi.fn(),
       getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
-      listAutomations: () => [],
+      listAutomations: () => automations,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       getExternalConversationSeam: () => ({
         linkForSession: (id: string) => (id === THREAD ? { sessionId: id } : undefined)
@@ -141,26 +145,62 @@ describe('bots.chats.close', () => {
     })
     const close = async (
       chatIds: string[],
-      opts: { botName?: string; force?: boolean; agentCaller?: boolean } = {}
-    ): Promise<BotChatCloseOutcome[]> =>
-      asStub<{ chats: BotChatCloseOutcome[] }>(
+      opts: {
+        botName?: string
+        force?: boolean
+        agentCaller?: boolean
+        callerSessionId?: string
+        /** Verified session the host resolved; `null` = none. Defaults to ASKING for agent callers. */
+        verifiedSessionId?: string | null
+      } = {}
+    ): Promise<BotChatCloseOutcome[]> => {
+      const verifiedId = opts.verifiedSessionId === undefined ? ASKING : opts.verifiedSessionId
+      return asStub<{ chats: BotChatCloseOutcome[] }>(
         await BOT_CHATS_METHODS.find((m) => m.name === 'bots.chats.close')!.handler(
           {
             bot: opts.botName ?? bot.name,
-            callerSessionId: ASKING,
+            callerSessionId: opts.callerSessionId ?? ASKING,
             ...(opts.force ? { force: true } : {}),
             chatIds
           },
           asStub<RpcContext>({
             runtime,
             callerScope: { kind: 'host' },
-            ...(opts.agentCaller ? { caller: { kind: 'local-cli' } } : {})
+            ...(opts.agentCaller
+              ? {
+                  caller: { kind: 'local-cli' },
+                  ...(verifiedId === null
+                    ? {}
+                    : {
+                        orchestrationCaller: {
+                          sessionId: verifiedId,
+                          orcaSessionId: verifiedId,
+                          address: `orca_session_id:${verifiedId}`,
+                          terminalHandle: '',
+                          paneKey: null
+                        }
+                      })
+                }
+              : {})
           })
         )
       ).chats
+    }
     const listed = async (all = false) =>
       (await readBotChats(runtime, bot, null, all)).map((row) => [row.id, row.closed])
-    return { rig: r, close, listed, items: store, db: d }
+    return {
+      rig: r,
+      close,
+      listed,
+      items: store,
+      db: d,
+      useNullItemsStore: () => {
+        nullItemsStore = true
+      },
+      setAutomations: (next: unknown[]) => {
+        automations = next
+      }
+    }
   }
 
   it('ends an idle side chat: it leaves the list, takes no mail, and keeps its record', async () => {
@@ -198,6 +238,75 @@ describe('bots.chats.close', () => {
         [SIDE, false]
       ])
     )
+  })
+
+  it('refuses an agent caller with no verified session naming another bot', async () => {
+    const { close, listed } = await setup()
+
+    await expect(
+      close([SIDE], { botName: otherBot.name, agentCaller: true, verifiedSessionId: null })
+    ).rejects.toThrow(/from its own chat/)
+    expect(await listed()).toContainEqual([SIDE, false])
+  })
+
+  it('refuses an agent caller declaring another session than the verified one', async () => {
+    const { close, listed } = await setup()
+
+    await expect(
+      close([SIDE], {
+        agentCaller: true,
+        // The other bot's Home session id.
+        callerSessionId: testOrcaSessionId('6c0f5b1e-2a4d-4e8f-9b3a-7d2e1c4b5a04')
+      })
+    ).rejects.toThrow(/cannot act as/)
+    expect(await listed()).toContainEqual([SIDE, false])
+  })
+
+  it('force does not close the Home, asking, thread or busy chat', async () => {
+    const { rig: r, close, listed } = await setup()
+    await r.workingSend()
+
+    const outcomes = await close([HOME, ASKING, THREAD, SIDE], { force: true })
+
+    expect(outcomes.map((o) => [o.chatId, o.closed])).toEqual([
+      [HOME, false],
+      [ASKING, false],
+      [THREAD, false],
+      [SIDE, false]
+    ])
+    expect(await listed()).toEqual(
+      expect.arrayContaining([
+        [HOME, false],
+        [ASKING, false],
+        [THREAD, false],
+        [SIDE, false]
+      ])
+    )
+  })
+
+  it('closes when there is no items store yet', async () => {
+    const { close, useNullItemsStore } = await setup()
+    useNullItemsStore()
+
+    expect(await close([SIDE])).toEqual([{ chatId: SIDE, title: null, closed: true }])
+  })
+
+  it('reports a forced close whose automations stay bound as not handed over', async () => {
+    const { close, setAutomations } = await setup()
+    setAutomations([
+      {
+        id: 'auto-1',
+        enabled: true,
+        bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: SIDE } }
+      }
+    ])
+
+    const outcomes = await close([SIDE], { force: true })
+
+    expect(outcomes).toEqual([
+      expect.objectContaining({ chatId: SIDE, closed: true, handoverFailed: true })
+    ])
+    expect(outcomes[0]!.reason).toMatch(/handed over/)
   })
 
   it('refuses an agent caller closing another bot’s chats, and allows its own', async () => {
