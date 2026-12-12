@@ -3,7 +3,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
-import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WebhookCallRow,
@@ -64,31 +63,13 @@ function hostReads<T>(
 
   async function refresh(key: string, entry: Entry<T>): Promise<void> {
     entry.loading = true
-    const previous = entry.read
     try {
       const value = await entry.load()
-      const stableValue =
-        previous.status === 'ready' ? reuseEqualJson(previous.value, value) : value
-      entry.read =
-        previous.status === 'ready' &&
-        previous.value === stableValue &&
-        previous.refreshError === null
-          ? previous
-          : { status: 'ready', value: stableValue, refreshError: null }
+      entry.read = { status: 'ready', value, refreshError: null }
       entry.unsupported = false
     } catch (error) {
       const code = webhookErrorCode(error)
-      const next = nextRead(entry.read, code)
-      entry.read =
-        previous.status === next.status &&
-        (previous.status === 'failed'
-          ? next.status === 'failed' && previous.error === next.error
-          : previous.status === 'ready' &&
-            next.status === 'ready' &&
-            previous.value === next.value &&
-            previous.refreshError === next.refreshError)
-          ? previous
-          : next
+      entry.read = nextRead(entry.read, code)
       entry.unsupported = code === 'host_needs_update' || code === 'webhooks_unavailable'
     } finally {
       entry.loading = false
@@ -96,9 +77,7 @@ function hostReads<T>(
     if (entries.get(key) !== entry) {
       return
     }
-    if (entry.read !== previous) {
-      entry.listeners.forEach((listener) => listener())
-    }
+    entry.listeners.forEach((listener) => listener())
     if (entry.again) {
       entry.again = false
       setTimeout(() => entry.poller.refresh(), 0)
@@ -149,33 +128,9 @@ function hostReads<T>(
     }
   }
 
-  const changed = (event?: Event): void => {
-    const detail: unknown = event instanceof CustomEvent ? event.detail : undefined
-    const changedHostId =
-      typeof detail === 'object' &&
-      detail !== null &&
-      'hostId' in detail &&
-      typeof detail.hostId === 'string'
-        ? detail.hostId
-        : undefined
-    const targetPrefix =
-      changedHostId === 'local'
-        ? 'local|'
-        : changedHostId?.startsWith('runtime:')
-          ? `env:${changedHostId.slice('runtime:'.length)}|`
-          : null
-    entries.forEach((entry, key) => {
-      if (targetPrefix && !key.startsWith(targetPrefix)) {
-        return
-      }
-      if (entry.loading) {
-        entry.again = true
-      } else {
-        entry.poller.refresh()
-      }
-    })
-  }
-  readStores.add({ changed: () => changed() })
+  const changed = (): void =>
+    entries.forEach((entry) => (entry.loading ? (entry.again = true) : entry.poller.refresh()))
+  readStores.add({ changed })
 
   return function useHostRead(key, read) {
     return useSyncExternalStore(

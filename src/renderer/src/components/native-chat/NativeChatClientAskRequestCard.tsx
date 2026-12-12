@@ -6,7 +6,6 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
-import { reuseEqualJson } from '../../../../shared/reuse-equal-json'
 import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
 import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBots } from '@/lib/bot-catalog'
@@ -43,14 +42,7 @@ function useClientAskReading(
       return
     }
     let live = true
-    let inFlight = false
-    let again = false
-    const read = (): void => {
-      if (inFlight) {
-        again = true
-        return
-      }
-      inFlight = true
+    const read = () =>
       void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', {
         messageId,
         onClient: true
@@ -58,25 +50,14 @@ function useClientAskReading(
         .then((result) => {
           foldBotRequestMail(result.mailIds ?? [])
           if (live) {
-            setReading((current) => reuseEqualJson(current, result))
+            setReading(result)
           }
         })
         .catch(() => {})
-        .finally(() => {
-          inFlight = false
-          if (live && again) {
-            again = false
-            read()
-          }
-        })
-    }
     read()
     const hostId = getRuntimeTargetHostId(target)
     // Its answer comes back as peer mail, also on a host with no bots to announce a change.
-    const stops = [
-      onBotsChanged(read, hostId, { kinds: ['chats', 'bot'] }),
-      onPeerMailReturned(read, hostId)
-    ]
+    const stops = [onBotsChanged(read, hostId), onPeerMailReturned(read, hostId)]
     return () => {
       live = false
       stops.forEach((stop) => stop())
