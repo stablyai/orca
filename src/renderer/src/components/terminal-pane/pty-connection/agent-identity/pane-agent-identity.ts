@@ -144,6 +144,9 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       executionHostId: hasLiveLocalSession ? LOCAL_EXECUTION_HOST_ID : session.executionHostId
     })
   }
+  // The last 133;D code (only the next publish carries it) and a count of 133;D reports, so a
+  // shell return identical to an earlier one still reads as new.
+  const lastFinish = { exitCode: null as number | null, count: 0 }
   const currentBindingKey = (): string | null => {
     const ptyId = session.transport.getPtyId()
     return ptyId ? `${ptyId}\0${session.remotePtyIncarnationId ?? ''}` : null
@@ -170,7 +173,13 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
         : window.api.pty.confirmForegroundProcess(id),
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
-    publish: (entry) => useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
+    publish: (entry) => {
+      const exitCode = entry.shellForeground ? lastFinish.exitCode : null
+      lastFinish.exitCode = null
+      const shellReturn = entry.shellForeground ? { shellReturn: lastFinish.count } : {}
+      const finish = exitCode === null ? shellReturn : { ...shellReturn, exitCode }
+      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, { ...entry, ...finish })
+    },
     getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
@@ -214,6 +223,8 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
+    lastFinish.exitCode = bestEffortExitCode
+    lastFinish.count += 1
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()

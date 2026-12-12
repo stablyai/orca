@@ -18,6 +18,7 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentProviderSessionMetadata,
+  ResumableTuiAgent,
   SleepingAgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
@@ -27,6 +28,7 @@ import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/s
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 export {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
@@ -38,16 +40,21 @@ export {
   windowsCodexRestartRefusalText
 } from './windows-codex-restart-refusal'
 
-export type AgentAccountRestartStartup = {
+/** An in-place pane restart's startup: the pane's shell runs `command` once it is ready. */
+export type PaneAgentRestartStartup = {
   command: string
   startupCommandDelivery: 'shell-ready'
-  launchAgent: AccountRestartAgent
+  launchAgent: TuiAgent
   env?: Record<string, string>
   launchConfig?: SleepingAgentLaunchConfig
   resumeProviderSession?: AgentProviderSessionMetadata
 }
 
-type AccountRestartPane = {
+export type AgentAccountRestartStartup = PaneAgentRestartStartup & {
+  launchAgent: AccountRestartAgent
+}
+
+export type AccountRestartPane = {
   tabId: string
   leafId: string
   worktreeId: string
@@ -93,7 +100,26 @@ export function resolveAgentAccountRestartResumeStartup(
     : sleeping?.agent === agent
       ? sleeping.launchConfig
       : undefined
-  const resumeTarget = resolveAccountRestartLaunchTarget(state, args, projectRuntime)
+  const startup = buildPaneAgentResumeStartup({ agent, providerSession, launchConfig }, args)
+  return startup ? { ...startup, launchAgent: agent } : null
+}
+
+/** The `--resume` startup for a named conversation, with the launch recipe it was started with. */
+export function buildPaneAgentResumeStartup(
+  source: {
+    agent: ResumableTuiAgent
+    providerSession: AgentProviderSessionMetadata
+    launchConfig?: SleepingAgentLaunchConfig
+  },
+  args: AccountRestartPane
+): PaneAgentRestartStartup | null {
+  const { agent, providerSession, launchConfig } = source
+  const state = useAppStore.getState()
+  const resumeTarget = resolveAccountRestartLaunchTarget(
+    state,
+    args,
+    getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
+  )
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
     providerSession,
@@ -174,7 +200,17 @@ export function buildFreshAccountRestartStartup(
   agent: Exclude<AccountRestartAgent, 'claude'>,
   args: AccountRestartTarget
 ): AgentAccountRestartStartup {
+  return { ...buildPaneAgentFreshStartup(agent, args), launchAgent: agent }
+}
+
+/** A fresh launch of `agent`, keeping the recorded launch command, arguments and env when known. */
+export function buildPaneAgentFreshStartup(
+  agent: TuiAgent,
+  args: AccountRestartTarget,
+  launchConfig?: SleepingAgentLaunchConfig
+): PaneAgentRestartStartup {
   const state = useAppStore.getState()
+  const overrides = state.settings?.agentCmdOverrides ?? {}
   const target = resolveAccountRestartLaunchTarget(
     state,
     args,
@@ -182,7 +218,11 @@ export function buildFreshAccountRestartStartup(
   )
   const command = resolveAgentLaunchCommand({
     agent,
-    cmdOverrides: state.settings?.agentCmdOverrides ?? {},
+    cmdOverrides: launchConfig?.agentCommand
+      ? { ...overrides, [agent]: launchConfig.agentCommand }
+      : overrides,
+    // A recorded command already carries its arguments; pass them through one field only.
+    agentArgs: launchConfig?.agentCommand ? null : launchConfig?.agentArgs || null,
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
     shell: resolveStartupShell(target.platform, target.shell)
@@ -190,10 +230,13 @@ export function buildFreshAccountRestartStartup(
   if (!command.ok) {
     throw new Error(command.error)
   }
+  const env = launchConfig?.agentEnv
   return {
     command: withPowerShellCallOperator(command.command, target.shell),
     startupCommandDelivery: 'shell-ready',
-    launchAgent: agent
+    launchAgent: agent,
+    ...(env && Object.keys(env).length > 0 ? { env } : {}),
+    ...(launchConfig ? { launchConfig } : {})
   }
 }
 

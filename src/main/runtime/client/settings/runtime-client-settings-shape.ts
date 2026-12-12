@@ -157,6 +157,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'nativeChatResumeWorkOnRestart'
+  | 'nativeChatAgentAutoRestart'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'antigravityChatNaming'

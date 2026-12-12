@@ -58,6 +58,8 @@ export async function sendRuntimePtyInputVerified(
         terminal,
         text: data,
         client: DESKTOP_RUNTIME_CLIENT,
+        // Agent-directed writes only: a chat pane whose agent is gone refuses them instead of typing into its shell.
+        chatInput: true,
         ...(options?.requireWriteSettlement ? { requireWriteSettlement: true } : {}),
         ...(options?.requireStartupDialog !== undefined
           ? { requireStartupDialog: options.requireStartupDialog }
