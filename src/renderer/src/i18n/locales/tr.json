@@ -26564,6 +26564,8 @@
       "fileMoveFailed": "“{{name}}” taşınamadı.",
       "fileRenameFailed": "“{{name}}” yeniden adlandırılamadı.",
       "worktreeCreateFailed": "Worktree oluşturulamadı.",
+      "setupScriptNotSentTooLarge": "Kurulum betiği {{limit}} karakteri aştığı için çalışma alanı ana makinesine gönderilmedi.",
+      "archiveScriptNotSentTooLarge": "Arşiv betiği {{limit}} karakteri aştığı için çalışma alanı ana makinesine gönderilmedi.",
       "missingBaseBranchHelp": "İlk commit’i oluşturun (örneğin main üzerinde) veya kaynak branch seçiminden mevcut bir branch'i seçip yeniden deneyin.",
       "baseBranchLookupFailedTitle": "Temel branch belirlenemedi",
       "baseBranchLookupFailedMessage": "Bu deponun varsayılan temel branch'i aranırken Git başarısız oldu veya zaman aşımına uğradı.",

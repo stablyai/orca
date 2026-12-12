@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { MAX_SHIPPED_HOOK_SCRIPT_LENGTH, pickClientHookSettings } from './client-hook-settings'
+import type { RepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getIntlLocale } from '../../../../i18n/i18n'
+
+function hookSettings(overrides: Partial<RepoHookSettings> = {}): RepoHookSettings {
+  return {
+    mode: 'override',
+    setupRunPolicy: 'run-by-default',
+    commandSourcePolicy: 'local-only',
+    scripts: { setup: 'pnpm install', archive: 'cleanup' },
+    ...overrides
+  }
+}
+
+describe('pickClientHookSettings', () => {
+  it('ships fitting scripts and policies without paths or truncation', () => {
+    expect(pickClientHookSettings(hookSettings())).toEqual({
+      hookSettings: {
+        scripts: { setup: 'pnpm install', archive: 'cleanup' },
+        setupRunPolicy: 'run-by-default',
+        commandSourcePolicy: 'local-only'
+      },
+      warnings: []
+    })
+  })
+
+  it('omits an oversized script and warns instead of truncating it', () => {
+    const oversized = 'x'.repeat(MAX_SHIPPED_HOOK_SCRIPT_LENGTH + 1)
+    const picked = pickClientHookSettings(
+      hookSettings({ scripts: { setup: oversized, archive: 'cleanup' } })
+    )
+    expect(picked.hookSettings?.scripts).toEqual({ archive: 'cleanup' })
+    expect(picked.warnings).toEqual([
+      `The setup script was not sent to the workspace host because it exceeds ${MAX_SHIPPED_HOOK_SCRIPT_LENGTH.toLocaleString(getIntlLocale())} characters.`
+    ])
+    expect(picked.warnings.join('\n')).not.toContain(oversized)
+  })
+
+  it('returns no settings payload when every script is oversized and no policy travels', () => {
+    const oversized = 'x'.repeat(MAX_SHIPPED_HOOK_SCRIPT_LENGTH + 1)
+    const picked = pickClientHookSettings(
+      hookSettings({
+        setupRunPolicy: undefined,
+        commandSourcePolicy: undefined,
+        scripts: { setup: oversized, archive: oversized }
+      })
+    )
+    expect(picked.hookSettings).toBeUndefined()
+    expect(picked.warnings).toHaveLength(2)
+  })
+})

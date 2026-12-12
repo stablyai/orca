@@ -25911,6 +25911,8 @@
       "fileMoveFailed": "No se pudo mover '{{name}}'.",
       "fileRenameFailed": "No se pudo cambiar el nombre de '{{name}}'.",
       "worktreeCreateFailed": "No se pudo crear el worktree.",
+      "setupScriptNotSentTooLarge": "El script de configuración no se envió al host del espacio de trabajo porque supera los {{limit}} caracteres.",
+      "archiveScriptNotSentTooLarge": "El script de archivado no se envió al host del espacio de trabajo porque supera los {{limit}} caracteres.",
       "missingBaseBranchHelp": "Crea un commit inicial (por ejemplo, en main) o selecciona una rama existente en Crear desde y vuelve a intentarlo.",
       "baseBranchLookupFailedTitle": "No se pudo buscar la rama base",
       "baseBranchLookupFailedMessage": "Git falló o se agotó el tiempo de espera al buscar la rama base predeterminada de este repositorio.",

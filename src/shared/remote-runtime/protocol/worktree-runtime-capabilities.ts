@@ -119,6 +119,10 @@ export const WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY =
 export const WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY =
   'worktree.run-approved-setup.v1' as const
 
+// Hosts that honor `hookSettings` on worktree.create, merging the client's local setup scripts for that create.
+export const WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY =
+  'worktree.create.client-hook-settings.v1' as const
+
 // Hosts that run a folder project's setup and archive scripts when its workspaces are created and removed.
 export const WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY = 'worktree.folder-setup.v1' as const
 
@@ -166,6 +170,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_SET_FOLDER_PARENT_RUNTIME_CAPABILITY,
   WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY,
   WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,

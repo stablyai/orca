@@ -25523,6 +25523,8 @@
       "fileMoveFailed": "「{{name}}」を移動できませんでした。",
       "fileRenameFailed": "「{{name}}」の名前を変更できませんでした。",
       "worktreeCreateFailed": "ワークツリーを作成できませんでした。",
+      "setupScriptNotSentTooLarge": "セットアップスクリプトは {{limit}} 文字を超えているため、ワークスペースホストに送信されませんでした。",
+      "archiveScriptNotSentTooLarge": "アーカイブスクリプトは {{limit}} 文字を超えているため、ワークスペースホストに送信されませんでした。",
       "missingBaseBranchHelp": "初回コミットを作成する（例: main 上で）か、「作成元」で既存のブランチを選択してから、もう一度お試しください。",
       "baseBranchLookupFailedTitle": "ベースブランチを確認できませんでした",
       "baseBranchLookupFailedMessage": "このリポジトリの既定のベースブランチを確認中に Git が失敗したか、タイムアウトしました。",

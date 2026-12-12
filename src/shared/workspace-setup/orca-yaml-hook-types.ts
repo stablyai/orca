@@ -83,6 +83,16 @@ export type RepoHookSettings = {
   }
 }
 
+/** The slice of a client's local hook settings shipped with one create; scripts and policies only, never paths or ids. */
+export type ShippedRepoHookSettings = {
+  scripts?: {
+    setup?: string
+    archive?: string
+  }
+  setupRunPolicy?: SetupRunPolicy
+  commandSourcePolicy?: HookCommandSourcePolicy
+}
+
 export type PersistedTrustedOrcaHookEntry = {
   contentHash: string
   approvedAt: number

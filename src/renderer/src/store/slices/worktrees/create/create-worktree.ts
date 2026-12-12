@@ -4,6 +4,7 @@ import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-c
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
   isUnresolvedOwnerHostId,
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
@@ -27,7 +28,9 @@ import {
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
+import { pickClientHookSettings } from './client-hook-settings'
 import type { WorktreeCreateRequest } from './worktree-create-payload'
+import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -118,6 +121,35 @@ export function createCreateWorktree(
         requestedHostId: options?.executionHostId,
         resolveOwnHostId: () => repoHostId(get(), repoId)
       })
+      const createSettings = get().settings
+      // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
+      // Why: Settings edits land on the desktop-owned row, not the destination runtime's catalog copy.
+      const pickedHookSettings =
+        target.kind === 'environment'
+          ? pickClientHookSettings(
+              (
+                get().repos.find((repo) =>
+                  repoMatchesHostIdentity(repo, repoId, LOCAL_EXECUTION_HOST_ID)
+                ) ??
+                get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
+              )?.hookSettings
+            )
+          : { warnings: [] }
+      const clientHookSettings = pickedHookSettings.hookSettings
+      // Why: shown only once a capable host accepted the create, and not again on a name-conflict retry.
+      let hookWarningsShown = false
+      const onHookSettingsAccepted =
+        pickedHookSettings.warnings.length > 0
+          ? (): void => {
+              if (hookWarningsShown) {
+                return
+              }
+              hookWarningsShown = true
+              for (const warning of pickedHookSettings.warnings) {
+                showWorktreeCreateWarningToast(warning)
+              }
+            }
+          : undefined
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')
@@ -192,7 +224,9 @@ export function createCreateWorktree(
               manualOrder
             },
             target,
-            pickClientWorktreeCreateSettings(get().settings)
+            pickClientWorktreeCreateSettings(createSettings),
+            clientHookSettings,
+            onHookSettingsAccepted
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()

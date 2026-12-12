@@ -26494,6 +26494,8 @@
     },
     "toastFallbacks": {
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
+      "setupScriptNotSentTooLarge": "Das Setup-Skript wurde nicht an den Workspace-Host gesendet, weil es {{limit}} Zeichen überschreitet.",
+      "archiveScriptNotSentTooLarge": "Das Archiv-Skript wurde nicht an den Workspace-Host gesendet, weil es {{limit}} Zeichen überschreitet.",
       "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen von“ einen vorhandenen Branch aus und versuche es erneut.",
       "baseBranchLookupFailedTitle": "Basis-Branch konnte nicht ermittelt werden",
       "baseBranchLookupFailedMessage": "Git ist beim Ermitteln des Standard-Basis-Branches dieses Repositorys fehlgeschlagen oder hat das Zeitlimit überschritten.",

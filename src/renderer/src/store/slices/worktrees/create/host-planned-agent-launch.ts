@@ -5,8 +5,10 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
@@ -22,30 +24,52 @@ export async function createWorktreeOnRuntimeHost(
   environmentId: string,
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
-  clientCreateSettings: ClientWorktreeCreateSettings
+  clientCreateSettings: ClientWorktreeCreateSettings,
+  clientHookSettings?: ShippedRepoHookSettings,
+  onHookSettingsAccepted?: () => void
 ): Promise<CreatedWorktreeResult> {
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   const hostOwnsCreateSettings = await hostSupportsCapability(
     environmentId,
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
+  // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
+  const hostAcceptsHookSettings =
+    (clientHookSettings !== undefined || onHookSettingsAccepted !== undefined) &&
+    (await hostSupportsCapability(
+      environmentId,
+      WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+    ))
   const call = async (
     launch?: HostAgentLaunch,
     creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
-  ): Promise<CreatedWorktreeResult> => ({
-    ...(await callRuntimeRpc<CreateWorktreeResult>(
+  ): Promise<CreatedWorktreeResult> => {
+    const created = await callRuntimeRpc<CreateWorktreeResult>(
       { kind: 'environment', environmentId },
       'worktree.create',
       {
-        ...buildRuntimeWorktreeCreateParams(request, attempt, launch, creationLaunch),
+        ...buildRuntimeWorktreeCreateParams(
+          request,
+          attempt,
+          launch,
+          creationLaunch,
+          hostAcceptsHookSettings ? clientHookSettings : undefined
+        ),
         // Why: an older host's own store defaults would otherwise override the user's choices.
         ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
       },
       // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       { timeoutMs: 10 * 60_000, wake: true }
-    )),
-    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {})
-  })
+    )
+    // Why: only a host that took the settings and created the workspace can have left a script behind.
+    if (hostAcceptsHookSettings) {
+      onHookSettingsAccepted?.()
+    }
+    return {
+      ...created,
+      ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {})
+    }
+  }
   const creationLaunch = request.options?.creationAgentLaunch
   if (
     creationLaunch &&

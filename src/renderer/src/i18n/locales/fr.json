@@ -26575,6 +26575,8 @@
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
       "worktreeCreateFailed": "Impossible de créer l’arbre de travail.",
+      "setupScriptNotSentTooLarge": "Le script de configuration n'a pas été envoyé à l'hôte de l'espace de travail car il dépasse {{limit}} caractères.",
+      "archiveScriptNotSentTooLarge": "Le script d'archivage n'a pas été envoyé à l'hôte de l'espace de travail car il dépasse {{limit}} caractères.",
       "missingBaseBranchHelp": "Créez un premier commit (par exemple sur main), ou sélectionnez une branche existante dans « Créer à partir de », puis réessayez.",
       "baseBranchLookupFailedTitle": "Impossible de déterminer la branche de base",
       "baseBranchLookupFailedMessage": "Git a échoué ou a expiré lors de la recherche de la branche de base par défaut de ce dépôt.",

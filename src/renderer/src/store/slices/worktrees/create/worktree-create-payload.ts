@@ -16,7 +16,7 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
-
+import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 /** Trailing bag for `createWorktree` args that outgrew its positional list. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
@@ -167,7 +167,8 @@ export function buildRuntimeWorktreeCreateParams(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   hostAgentLaunch?: HostAgentLaunch,
-  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch']
+  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch'],
+  clientHookSettings?: ShippedRepoHookSettings
 ): Record<string, unknown> {
   const { startup, options } = request
   return {
@@ -183,6 +184,8 @@ export function buildRuntimeWorktreeCreateParams(
     ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
       ? { creationId: request.creationId }
       : {}),
+    // Local Settings scripts live in this machine's store; a capable host merges them for this create.
+    ...(clientHookSettings ? { hookSettings: clientHookSettings } : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
     ...(creationAgentLaunch
       ? {
