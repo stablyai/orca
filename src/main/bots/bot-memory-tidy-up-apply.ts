@@ -15,7 +15,7 @@ import type { BotMemoryRecord } from './bot-memory-record'
 import { checkTidyUpOps, TIDY_UP_KEEP_SKIP } from './bot-memory-ops'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import { parseTidyUpOps } from './bot-memory-ops-reply'
-import { TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, TIDY_UP_MAX_NEW_FACTS, type TidyUpApplied } from './bot-memory-tidy-up'
 import {
   checkTidyUpDraft,
   tidyUpChangeFor,
@@ -36,7 +36,9 @@ type ApplyDeps = {
   /** Told which lines the status move took, once they are in the journal. */
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
 }
-type Applied = { error: string; alerted: false } | (TidyUpApplied & { opsFailed?: string })
+type Applied =
+  | { error: string; alerted: false }
+  | (TidyUpApplied & { opsFailed?: string; rereadChats?: boolean })
 const SALVAGE_RECORD_LIMIT_MS = 10_000
 const TIDY_UP_UNCHANGED_REPLY = /^MEMORY\.md unchanged\b/i
 
@@ -59,12 +61,19 @@ export async function applyTidyUpDraft(
       ? { error: TIDY_UP_FAILURES.tooLong, alerted: false }
       : { learned: [], replaced: [], filed: [], moved: 0, merged: 0 }
   }
-  const checked = draft
-    ? checkTidyUpDraft(run.memory, draft)
-    : { refused: TIDY_UP_FAILURES.noDraft }
-  return 'refused' in checked
-    ? { error: checked.refused, alerted: false }
-    : applyTidyUpPlan(deps, run, checked.plan)
+  if (!draft) {
+    return { error: TIDY_UP_FAILURES.noDraft, alerted: false }
+  }
+  const checked = checkTidyUpDraft(run.memory, draft)
+  if ('refused' in checked) {
+    return { error: checked.refused, alerted: false }
+  }
+  const result = await applyTidyUpPlan(deps, run, checked.plan)
+  const { added, removed } = checked.plan.change
+  const atLimit = added.length - removed.length === TIDY_UP_MAX_NEW_FACTS
+  return 'error' in result || (draft.chatsComplete && !atLimit)
+    ? result
+    : { ...result, rereadChats: true }
 }
 
 /** Ops on `memory` (MEMORY.md as the run's snapshot showed it, after `migration`), applied together
@@ -103,7 +112,12 @@ export async function applyTidyUpOps(
   const applied = await applyTidyUpPlan(deps, run, plan, run.migration)
   return 'error' in applied
     ? applied
-    : { ...applied, skipped: checked?.skipped ?? [], ...(opsFailed ? { opsFailed } : {}) }
+    : {
+        ...applied,
+        skipped: checked?.skipped ?? [],
+        rereadChats: realSkips.length > 0,
+        ...(opsFailed ? { opsFailed } : {})
+      }
 }
 
 function joinedPlans(first: TidyUpPlan | null, then: TidyUpPlan | null): TidyUpPlan {
