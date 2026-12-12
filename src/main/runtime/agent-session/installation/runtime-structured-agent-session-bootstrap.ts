@@ -28,7 +28,10 @@ import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/term
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
-import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import {
+  nativeChatBackgroundIdleStopMs,
+  nativeChatIdleStopMs
+} from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { startPRWatchRuntime } from '../lifecycle/pr-watch-runtime'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
@@ -184,6 +187,14 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: {
         idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
+        backgroundIdleMs: (sessionId) => {
+          const store = context.requireStore()
+          return nativeChatBackgroundIdleStopMs(
+            store.getSettings(),
+            store.getBots?.() ?? [],
+            sessionId
+          )
+        },
         onTick: context.onIdleSweepTick
       },
       idleCompaction: {
