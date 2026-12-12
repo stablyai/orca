@@ -1,3 +1,6 @@
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { FileLinkTarget } from './terminal-file-link-target'
+import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
@@ -72,13 +75,88 @@ function preferLongestNonOverlappingLinks(links: ProvidedFileLink[]): ProvidedFi
   })
 }
 
+export function paneFileLinkHost(deps: LinkHandlerDeps, paneId: number, cwd: string) {
+  return {
+    cwd,
+    homePath: deps.terminalHomePath,
+    homeOnHost: true,
+    worktreeId: deps.worktreeId,
+    worktreePath: deps.worktreePath,
+    runtimeEnvironmentId:
+      deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null,
+    wslDistro: deps.wslDistro
+  }
+}
+
+export function fileLinkHandlers(
+  pane: ManagedPane,
+  deps: LinkHandlerDeps,
+  target: FileLinkTarget,
+  runtimeEnvironmentId: string | null,
+  terminalHandle: string | null,
+  openLinkHint: string,
+  reply?: { isBufferValid: () => boolean }
+): Pick<ILink, 'activate' | 'hover' | 'leave'> {
+  const { worktreeId, worktreePath } = deps
+  const { id: paneId, linkTooltip } = pane
+  const { absolutePath: mappedPath, fileContext } = target
+  return {
+    activate: (event) => {
+      if (reply && !reply.isBufferValid()) {
+        return
+      }
+      if (
+        handleTerminalFileLink(
+          mappedPath,
+          target.line,
+          target.column,
+          event,
+          {
+            worktreeId,
+            worktreePath,
+            runtimeEnvironmentId,
+            wslDistro: deps.wslDistro,
+            terminalHandle,
+            hostFileOnly: Boolean(reply),
+            sourceTabId: deps.sourceTabId,
+            onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
+          },
+          deps.getLinkActionContext?.(paneId)
+        )
+      ) {
+        pane.terminal.clearSelection?.()
+      }
+    },
+    hover: () => {
+      // Only local paths can use the Shift+modifier OS escape hatch.
+      const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
+      const showActions = deps.getLinkActionContext
+        ? deps.getLinkActionContext(paneId) !== null
+        : true
+      const hint = target.isKnownWorktreeRoot
+        ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
+        : canOpenWithSystemDefault
+          ? isHtmlFilePath(mappedPath)
+            ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
+            : showActions
+              ? openLinkHint
+              : getTerminalFileOpenHint(false)
+          : getTerminalOrcaFileOpenHint(showActions)
+      linkTooltip.textContent = `${mappedPath} (${hint})`
+      linkTooltip.style.display = ''
+    },
+    leave: () => {
+      linkTooltip.style.display = 'none'
+    }
+  }
+}
+
 export function createFilePathLinkProvider(
   paneId: number,
   deps: LinkHandlerDeps,
-  linkTooltip: HTMLElement,
   openLinkHint: string
 ): ILinkProvider {
-  const { startupCwd, managerRef, pathExistsCache, worktreeId, worktreePath } = deps
+  const { startupCwd, managerRef, pathExistsCache, worktreePath } = deps
   return {
     provideLinks: (bufferLineNumber, callback) => {
       const pane = managerRef.current?.getPanes().find((candidate) => candidate.id === paneId)
@@ -110,79 +188,31 @@ export function createFilePathLinkProvider(
       }
 
       const pathExists = createTerminalPathExistenceBatch()
+      const linkHost = paneFileLinkHost(deps, paneId, cwd)
+      const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
         rowLinks.map(async ({ logicalLine, parsed, range }): Promise<ProvidedFileLink | null> => {
-          const runtimeEnvironmentId =
-            deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null
-          const linkHost = {
-            cwd,
-            homePath: deps.terminalHomePath,
-            worktreeId,
-            worktreePath,
-            runtimeEnvironmentId,
-            wslDistro: deps.wslDistro,
-            homeOnHost: true
-          }
           const target = resolveFileLinkTarget(parsed, linkHost)
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }
-          const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
           if (!(await fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle))) {
             return null
           }
-          const { absolutePath: mappedPath, fileContext } = target
-
           return {
             logicalLine,
             link: {
               range,
               text: parsed.displayText,
-              activate: (event) => {
-                if (
-                  handleTerminalFileLink(
-                    mappedPath,
-                    target.line,
-                    target.column,
-                    event,
-                    {
-                      worktreeId,
-                      worktreePath,
-                      runtimeEnvironmentId,
-                      wslDistro: deps.wslDistro,
-                      terminalHandle,
-                      sourceTabId: deps.sourceTabId,
-                      onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
-                    },
-                    deps.getLinkActionContext?.(paneId)
-                  )
-                ) {
-                  pane.terminal.clearSelection?.()
-                }
-              },
-              hover: () => {
-                // Only local paths can use the Shift+modifier OS escape hatch.
-                const canOpenWithSystemDefault =
-                  shouldOpenTerminalFileWithSystemDefault(fileContext)
-                const showActions = deps.getLinkActionContext
-                  ? deps.getLinkActionContext(paneId) !== null
-                  : true
-                const hint = target.isKnownWorktreeRoot
-                  ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
-                  : canOpenWithSystemDefault
-                    ? isHtmlFilePath(mappedPath)
-                      ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
-                      : showActions
-                        ? openLinkHint
-                        : getTerminalFileOpenHint(false)
-                    : getTerminalOrcaFileOpenHint(showActions)
-                linkTooltip.textContent = `${mappedPath} (${hint})`
-                linkTooltip.style.display = ''
-              },
-              leave: () => {
-                linkTooltip.style.display = 'none'
-              }
+              ...fileLinkHandlers(
+                pane,
+                deps,
+                target,
+                linkHost.runtimeEnvironmentId,
+                terminalHandle,
+                openLinkHint
+              )
             }
           }
         })
@@ -214,7 +244,8 @@ export function createFilePathLinkProvider(
 export function installFilePathLinkClickFallback(
   paneId: number,
   terminal: Terminal,
-  deps: LinkHandlerDeps
+  deps: LinkHandlerDeps,
+  readReplyLinks: ReplyFileLinkReader
 ): IDisposable {
   const mouseUpListenerOptions = { capture: true }
   const handleMouseUp = (event: MouseEvent): void => {
@@ -223,7 +254,13 @@ export function installFilePathLinkClickFallback(
     }
 
     const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-    if (!position) {
+    // A filename used as a label may name a different file than the Markdown destination.
+    if (
+      !position ||
+      readReplyLinks(position.y).some(
+        ({ range }) => position.x >= range.start.x && position.x <= range.end.x
+      )
+    ) {
       return
     }
     const runtimeEnvironmentId =
