@@ -974,6 +974,7 @@ import {
   WorktreeSelector as WorktreeSelectorOfGitCoreParams
 } from './source-control/git-core-params'
 import {
+  GitBulkDiscard,
   GitBulkPaths,
   GitBulkStage,
   GitCheckout,
@@ -1883,7 +1884,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.blame': GitBlame,
   'git.branchCompare': GitBranchCompare,
   'git.branchDiff': GitBranchDiff,
-  'git.bulkDiscard': GitBulkPaths,
+  'git.bulkDiscard': GitBulkDiscard,
   'git.bulkStage': GitBulkStage,
   'git.bulkUnstage': GitBulkPaths,
   'git.cancelGenerateCommitMessage': WorktreeSelectorOfGitCoreParams,

@@ -43,10 +43,6 @@ export type ResolveDirectImportParams = {
     sourceText: string,
     symbolName: string
   ) => Promise<SymbolDefinitionSite[]>
-  findDefault: (
-    grammarId: TreeSitterGrammarId,
-    sourceText: string
-  ) => Promise<SymbolDefinitionSite[]>
 }
 
 const MAX_MULTI_CANDIDATE_FILES = 8
@@ -100,30 +96,32 @@ export async function resolveDirectImportDefinitions(
         return []
       }
       if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
-        const sites = localImport.isDefault
-          ? await params.findDefault(targetGrammar.id, fileData.content)
-          : await params.findDefs(targetGrammar.id, fileData.content, localImport.importedName)
-        if (signal?.aborted) {
-          return []
-        }
-        if (sites.length > 0) {
-          return sites.map((site) => ({ ...resolvedImport, ...site }))
-        }
-        if (family === 'ecmascript') {
-          const barrelHits = await resolveThroughBarrelReexports({
+        if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
+          const moduleHits = await resolveThroughBarrelReexports({
             maxReads: params.passive ? 2 : undefined,
             startFilePath: resolvedImport.filePath,
             startRelativePath: resolvedImport.relativePath,
             startContent: fileData.content,
+            startGrammar: targetGrammar.id,
             symbolName: localImport.isDefault ? 'default' : localImport.importedName,
             resolveSpecifier: resolveSpecifierFrom,
             readFile: host.readFile,
-            findDefinitions: params.findDefs,
-            findDefaultExport: params.findDefault,
             signal
           })
-          if (barrelHits.length > 0) {
-            return barrelHits
+          if (signal?.aborted || moduleHits.length > 0) {
+            return moduleHits
+          }
+        } else if (!localImport.isDefault) {
+          const sites = await params.findDefs(
+            targetGrammar.id,
+            fileData.content,
+            localImport.importedName
+          )
+          if (signal?.aborted) {
+            return []
+          }
+          if (sites.length > 0) {
+            return sites.map((site) => ({ ...resolvedImport, ...site }))
           }
         }
       }

@@ -16932,7 +16932,7 @@
             "cc474e0b8c": "Notes",
             "e131cd7128": "Source Control is only available for Git repositories",
             "c07b236287": "Select a workspace to view changes",
-            "a5e5a11090": "Discard all failed — unable to unstage files before discard",
+            "discardStagedFailed": "Could not discard staged changes",
             "8a5ba6a988": "Failed to load commit diff",
             "fe5bd1a610": "Creating {{value0}}...",
             "812cb992ee": "Open on {{value0}}",
@@ -17059,6 +17059,8 @@
             "discardFailed_one": "Failed to discard {{count}} file",
             "discardFailed_other": "Failed to discard {{count}} files",
             "discardFailedWithSample": "{{error}} (e.g. {{paths}})",
+            "discardStagedKeptWorktree_one": "Unstaged {{count}} file without changing its working copy",
+            "discardStagedKeptWorktree_other": "Unstaged {{count}} files without changing their working copies",
             "compareBaseCommitsAhead_one": "{{count}} commit ahead of {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits ahead of {{ref}}",
             "compareBaseCommitsBehind_one": "{{count}} commit behind {{ref}}",
@@ -17545,7 +17547,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Discard all unstaged changes?",
-                  "ddf36f291c": "This will unstage and revert all staged changes. Staged new files will be deleted. This cannot be undone.",
                   "5ddd8cac7f": "Discard all staged changes?",
                   "d4df3a61df": "Discard changes to \"{{value0}}\"?",
                   "5c0bdbc4cb": "Restore \"{{value0}}\"?",
@@ -22547,6 +22548,7 @@
         "continueRebaseNeedsNewerHost": "Continuing a rebase needs a newer Orca on this host. Update Orca on that host."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Safe staged discard needs a newer Orca on this host. Update Orca, or use Unstage and review the changes before discarding.",
         "resolveConflictNeedsNewerHost": "Resolving conflicts needs a newer Orca on this host. Update Orca on that host."
       },
       "bitbucket": {
@@ -26973,6 +26975,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
       "deleteUntrackedFilesDescription_other": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
+      "stagedDescription": "This will revert staged changes and delete staged new files. Files that also have unstaged changes are only unstaged and keep those changes. This cannot be undone.",
       "restoreStagedVersionDescription": "This will restore the last staged version and discard the deletion. This cannot be undone.",
       "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone.",
       "unstagedSelectionIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files in this selection. This cannot be undone.",

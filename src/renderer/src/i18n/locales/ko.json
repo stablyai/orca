@@ -1400,7 +1400,7 @@
     },
     "navigation": {
       "accounts": {
-        "description": "Claude, Codex, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
+        "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
       }
     },
     "general": {
@@ -1558,7 +1558,7 @@
       "1b4d825e0e": "업데이트 지연",
       "teamManaged": "팀에서 설정함",
       "description": "새 버전이 게시된 후 설정한 일수만큼 기다렸다가 Orca에서 업데이트를 제공합니다.",
-      "none": "없음",
+      "none": "지연 없음",
       "skipDelayOnceHint": "지금 이 버전을 확인합니다. 지연 설정은 그대로 유지됩니다.",
       "keywordDelay": "지연",
       "keywordCooldown": "대기",
@@ -10028,7 +10028,7 @@
           "b900cd6282": "MCP 구성을 찾을 수 없습니다. 이 저장소가 자체 MCP 서버를 정의하도록 하려면 빈 워크스페이스 구성을 추가하세요.",
           "f34c152dc0": "MCP 구성 새로고침",
           "6bac9ddfc6": "SSH 저장소는 원격 파일 시스템을 통해 읽힙니다. 스타터 생성은 워크스페이스 루트 구성으로 제한됩니다.",
-          "96f5609b04": "이 저장소에서 작업하는 동안 에이전트가 사용할 수 있는 MCP 서버 정의를 검사하세요.",
+          "96f5609b04": "이 프로젝트에서 작업하는 동안 에이전트가 사용할 수 있는 MCP 서버 정의를 검사하세요.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP 구성이 생성되었습니다.",
           "82436439eb": "MCP 구성 추가",
@@ -10398,7 +10398,7 @@
           "lucideDescription": "저장소 색상의 {{label}} 아이콘",
           "defaultIcon": "기본값",
           "cc76342291": "GitHub 아바타 사용",
-          "43bf3709dd": "저장소 아이콘",
+          "43bf3709dd": "프로젝트 아이콘",
           "autoColor": "자동 색상(다른 프로젝트와 구분되게 유지)",
           "lettersDescription": "글자 “{{text}}”"
         },
@@ -15920,7 +15920,7 @@
             "cc474e0b8c": "메모",
             "e131cd7128": "소스 제어는 Git 저장소에서만 사용할 수 있습니다.",
             "c07b236287": "변경사항을 보려면 워크스페이스를 선택하세요.",
-            "a5e5a11090": "모든 변경 사항 취소 실패 — 취소 전에 파일의 스테이징을 해제하지 못했습니다.",
+            "discardStagedFailed": "스테이징된 변경 사항을 버릴 수 없습니다",
             "8a5ba6a988": "커밋 차이점을 불러오지 못했습니다.",
             "fe5bd1a610": "{{value0}} 생성 중...",
             "812cb992ee": "{{value0}}에서 열기",
@@ -16047,6 +16047,8 @@
             "discardFailed_one": "파일 {{count}}개를 취소하지 못했습니다",
             "discardFailed_other": "파일 {{count}}개의 변경 사항을 버리지 못했습니다",
             "discardFailedWithSample": "{{error}} (예: {{paths}})",
+            "discardStagedKeptWorktree_one": "작업 사본을 변경하지 않고 파일 {{count}}개를 언스테이징했습니다",
+            "discardStagedKeptWorktree_other": "작업 사본을 변경하지 않고 파일 {{count}}개를 언스테이징했습니다",
             "compareBaseCommitsAhead_one": "{{ref}}보다 {{count}}개 커밋 앞섬",
             "compareBaseCommitsAhead_other": "{{ref}}보다 커밋 {{count}}개 앞서 있음",
             "compareBaseCommitsBehind_one": "{{ref}}보다 {{count}}개 커밋 뒤처짐",
@@ -16533,7 +16535,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "스테이징되지 않은 변경 사항을 모두 버리시겠습니까?",
-                  "ddf36f291c": "그러면 모든 스테이징된 변경 사항이 언스테이징되고 되돌려집니다. 스테이징된 새 파일이 삭제됩니다. 이 작업은 취소할 수 없습니다.",
                   "5ddd8cac7f": "스테이징된 변경 사항을 모두 버리시겠습니까?",
                   "d4df3a61df": "'{{value0}}'의 변경 사항을 버리시겠습니까?",
                   "5c0bdbc4cb": "'{{value0}}'을(를) 복원하시겠습니까?",
@@ -21376,10 +21377,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "저장소 신뢰",
+        "trust-repository": "프로젝트 신뢰",
         "let-agents-ask": "에이전트가 묻도록 하기",
         "setting-title": "에이전트 폴더 신뢰",
-        "setting-description": "이 저장소의 워크트리에서 Orca가 시작한 에이전트가 \"Do you trust this folder?\" 확인을 건너뛰고 프로젝트의 에이전트 설정과 훅을 바로 불러올지 정합니다.",
+        "setting-description": "이 프로젝트의 워크스페이스에서 Orca가 시작한 에이전트가 \"Do you trust this folder?\" 확인을 건너뛰고 프로젝트의 에이전트 설정과 훅을 바로 불러올지 정합니다.",
         "setting-global-off": "에이전트 설정에서 폴더 신뢰가 꺼져 있으므로 에이전트가 항상 확인을 요청합니다.",
         "keyword-trust": "신뢰",
         "keyword-hooks": "훅"
@@ -21550,6 +21551,7 @@
         "continueRebaseNeedsNewerHost": "리베이스를 계속하려면 이 호스트에 최신 Orca가 필요합니다. 해당 호스트에서 Orca를 업데이트하세요."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "스테이징된 변경 사항을 안전하게 버리려면 이 호스트에 더 최신 버전의 Orca가 필요합니다. Orca를 업데이트하거나 언스테이징을 사용해 변경 사항을 검토한 후 버리세요.",
         "resolveConflictNeedsNewerHost": "충돌을 해결하려면 이 호스트에 더 최신 버전의 Orca가 필요합니다. 해당 호스트의 Orca를 업데이트하세요."
       },
       "bitbucket": {
@@ -26968,6 +26970,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "이 추적되지 않은 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "deleteUntrackedFilesDescription_other": "이 {{count}}개의 추적되지 않은 파일은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+      "stagedDescription": "스테이징된 변경 사항을 되돌리고 스테이징된 새 파일을 삭제합니다. 스테이징되지 않은 변경 사항도 있는 파일은 언스테이징만 되며 해당 변경 사항은 유지됩니다. 이 작업은 되돌릴 수 없습니다.",
       "restoreStagedVersionDescription": "삭제를 취소하고 마지막으로 스테이징한 버전으로 복원합니다. 이 작업은 되돌릴 수 없습니다.",
       "unstagedChangesDescription": "이 파일의 스테이징되지 않은 변경 사항을 되돌립니다. 이 작업은 되돌릴 수 없습니다.",
       "unstagedSelectionIncludingUntrackedDescription": "스테이징되지 않은 변경 사항을 되돌리고 이 선택 항목의 추적되지 않은 파일을 영구적으로 삭제합니다. 이 작업은 취소할 수 없습니다.",
@@ -31347,7 +31350,7 @@
       "colorSlate": "슬레이트색",
       "colorGraphite": "흑연색",
       "colorInk": "잉크색",
-      "computer": "컴퓨터",
+      "computer": "호스트",
       "computerAccountHint": "Orca에 {{account}}(으)로 로그인한 상태에서 봇이 실행되는 위치입니다.",
       "useChatDefaults": "채팅 기본값 사용",
       "chatDefault": "채팅 기본값",

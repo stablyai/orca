@@ -4009,6 +4009,7 @@
       "showMoreHint": "显示完整消息"
     },
     "queuedMessageCardRow": {
+      "automation": "自动化",
       "images_one": "{{count}} 张图片",
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",

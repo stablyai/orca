@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentationFromRequest } from '../requests/acp-timeline-requests'
@@ -19,7 +20,10 @@ export function approvalRequestPresentation(
   }
   const description = extract(request)?.trim()
   return description
-    ? acpPermissionPresentationFromRequest(request, description.slice(0, PRESENTATION_MAX_CHARS))
+    ? acpPermissionPresentationFromRequest(
+        request,
+        sliceAtCodeUnitLimit(description, PRESENTATION_MAX_CHARS)
+      )
     : undefined
 }
 

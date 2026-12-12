@@ -1,4 +1,4 @@
-import { stripHtmlComments } from '../../text/html-comments'
+import { stripHtmlComments } from './html-comments'
 
 // Why these: after them a `/` starts a regex literal, not a division.
 const REGEX_PRECEDERS = new Set('(,=:[!&|?{};+-*%<>~^')

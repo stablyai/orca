@@ -80,6 +80,8 @@ export type TuiAgentConfig = {
   windowsInputRecordPasteNewline?: 'alt-enter' | 'csi-u'
   /** Ctrl+Enter encoding for agents that consume CSI-u without active kitty flags. */
   ctrlEnterEncoding?: 'csi-u'
+  /** Ctrl+Delete encoding for agents that misread xterm's CSI 3;5~; others keep it. */
+  ctrlDeleteEncoding?: 'esc-d'
   /** Agent paints early OSC 10/11 color replies as composer text (#12112, #51192). */
   suppressOscColorQueryReplies?: true
 }
