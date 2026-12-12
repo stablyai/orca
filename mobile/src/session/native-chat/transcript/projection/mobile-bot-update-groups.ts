@@ -19,6 +19,13 @@ export type MobileBotUpdateGroup = {
   updates: NativeChatMessage[]
 }
 
+function detailKey(row: NativeChatMessage): string {
+  if (row.from) {
+    return `agent-message:${row.queuedMessageId ?? row.id}`
+  }
+  return row.automationRun ? `automation-run:${row.id}` : `automation-row:${row.id}`
+}
+
 export function mobileBotUpdateGroups(
   rows: readonly NativeChatMessage[],
   resolveRow: MobileNativeChatTurnDisclosureResult['resolveRow'],
@@ -43,8 +50,17 @@ export function mobileBotUpdateGroups(
   function flush() {
     if (updates.length >= 2) {
       // A page prepended to an open group may change its first member.
-      const openKeys = updates.map(keyOf).filter(read)
-      const group = { key: keyOf(updates[0]!), openKeys, updates }
+      const keys = updates.map(keyOf)
+      const key = keys[0]!
+      const openKeys = keys.filter(read)
+      // A second arrival must not close a standalone row the reader opened.
+      if (
+        !keys.some((id) => read(id) !== undefined) &&
+        updates.some((row) => read(detailKey(row)))
+      ) {
+        openKeys.push(key)
+      }
+      const group = { key, openKeys, updates }
       for (const row of updates) {
         groups.set(row.id, group)
       }
