@@ -23,12 +23,14 @@ export function MobileNativeChatHostStatusRow({
   tone,
   fontScale,
   names,
+  disclosureKey,
   onLongPress
 }: {
   presentation: AgentSessionHostStatusPresentation
   tone: string | undefined
   fontScale: number
   names: MobileNativeChatNoticeView
+  disclosureKey?: string
   onLongPress?: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -43,7 +45,11 @@ export function MobileNativeChatHostStatusRow({
     )
   }
   return (
-    <MobileNativeChatQuietNotice fontScale={fontScale}>
+    <MobileNativeChatQuietNotice
+      fontScale={fontScale}
+      disclosureKey={disclosureKey}
+      onLongPress={onLongPress}
+    >
       {nativeChatHostStatusCopy(t)[presentation]}
     </MobileNativeChatQuietNotice>
   )

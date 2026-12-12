@@ -43,6 +43,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import {
   mobileAgentMessageKind,
@@ -191,6 +192,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                     from={from}
                     sender={each}
                     unnamed={unnamed}
+                    fontScale={fontScale}
                     dispatchId={senderDispatchId}
                     recipient={agentMessageHeadingNamesRecipient(heading)}
                   />
@@ -198,12 +200,14 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
               </View>
             ) : null}
             {attachments}
-            <MobileNativeChatMarkdown
-              content={text}
-              rangeSelectable
-              {...prose}
-              onLongPress={onLongPress}
-            />
+            {text.trim() ? (
+              <MobileNativeChatMarkdown
+                content={text}
+                rangeSelectable
+                {...prose}
+                onLongPress={onLongPress}
+              />
+            ) : null}
             {status}
             {merged.map((earlier) => {
               const earlierHeading = earlier.from && agentMessageHeading(earlier.from, earlier)
@@ -303,12 +307,14 @@ function OpenSender({
   from,
   sender,
   unnamed,
+  fontScale,
   dispatchId,
   recipient = false
 }: {
   from: AgentMessageSource
   sender: Sender
   unnamed: string
+  fontScale: number
   dispatchId?: string
   /** The name stands alone for who received it; German says "an Eule". */
   recipient?: boolean
@@ -327,16 +333,15 @@ function OpenSender({
       accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', {
         name: name ?? t('session.agentMessageAttribution.unnamedSender', 'an agent')
       })}
-      hitSlop={8}
       onPress={() => open(from, sender)}
       style={({ pressed }) => [styles.named, pressed && pressedStyle]}
     >
-      <Text numberOfLines={1} style={styles.namedText}>
+      <Text numberOfLines={1} style={[styles.namedText, chatMetaType(fontScale)]}>
         {recipient
           ? t('chat.agentMessage.recipientName', '{{name}}', { name: name ?? unnamed })
           : (name ?? unnamed)}
       </Text>
-      <ArrowUpRight size={14} color={colors.textPrimary} />
+      <ArrowUpRight size={14 * fontScale} color={colors.textPrimary} />
     </Pressable>
   )
 }
@@ -347,7 +352,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
-  senders: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  named: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, maxWidth: '100%' },
-  namedText: { flexShrink: 1, color: colors.textPrimary, fontSize: typography.metaSize }
+  // Its 44 pt links reach up to the row, so they add little height and cover no text.
+  senders: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    marginTop: -spacing.sm,
+    marginBottom: -spacing.sm
+  },
+  named: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    minWidth: 44,
+    minHeight: 44,
+    maxWidth: '100%'
+  },
+  namedText: { flexShrink: 1, color: colors.textPrimary }
 }))
