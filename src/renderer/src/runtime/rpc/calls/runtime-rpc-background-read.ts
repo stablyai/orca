@@ -23,6 +23,32 @@ export function isBackgroundRuntimeCall(tagged: boolean | undefined, params: unk
   return tagged === true || isBackgroundRuntimeRead(params)
 }
 
+// A relayed WSL host's stream was just admitted: this window re-reads the host on its own (its
+// workspaces, bots and settings), and a stream that ends and reopens on a timer would otherwise
+// keep the host from ever idling. For this long after, a read of that host with no gesture on it
+// is background; a person's own read stays use. The host is awake (it admitted the stream), so a
+// background read never needs to wake it (E9).
+export const RELAYED_CATCH_UP_READ_MS = 15_000
+const catchUpUntil = new Map<string, number>()
+
+/** The window is about to read this relayed host again on its own, as its stream was admitted. */
+export function noteRelayedHostCatchUp(environmentId: string, now = Date.now()): void {
+  catchUpUntil.set(environmentId, now + RELAYED_CATCH_UP_READ_MS)
+}
+
+/** Whether a read of this host now is the window's own catch-up rather than a person's. */
+export function isRelayedHostCatchUpRead(environmentId: string, now = Date.now()): boolean {
+  const until = catchUpUntil.get(environmentId)
+  if (until === undefined) {
+    return false
+  }
+  if (now >= until) {
+    catchUpUntil.delete(environmentId)
+    return false
+  }
+  return !hasRecentUserGestureFor(environmentId)
+}
+
 /** A click or key in the last few seconds while this host owns the focused workspace: typing in
  *  another workspace must not wake an idle-stopped WSL host some background call targets. */
 export function hasRecentUserGestureFor(environmentId: string): boolean {

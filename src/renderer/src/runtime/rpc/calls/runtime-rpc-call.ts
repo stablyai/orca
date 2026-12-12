@@ -8,7 +8,11 @@ import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
-import { hasRecentUserGestureFor, isBackgroundRuntimeCall } from './runtime-rpc-background-read'
+import {
+  hasRecentUserGestureFor,
+  isBackgroundRuntimeCall,
+  isRelayedHostCatchUpRead
+} from './runtime-rpc-background-read'
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
@@ -193,7 +197,11 @@ async function callRuntimeRpcResponseOnce<TResult>(
   if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }
-  const background = isBackgroundRuntimeCall(options.background, params)
+  const background =
+    isBackgroundRuntimeCall(options.background, params) ||
+    (options.wake !== true &&
+      target.kind === 'environment' &&
+      isRelayedHostCatchUpRead(target.environmentId))
   const wake = options.wake ?? isPersonCall(target, params, options)
   const expectedEnvironmentPairingRevision =
     target.kind === 'environment'
