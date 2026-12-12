@@ -57,7 +57,10 @@ function isPermissionState(state: AgentStatusEntry['state']): boolean {
 }
 
 // No input reaches a pane while its runtime is down, so a dialog open at shutdown is still open (#35962).
-function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin): boolean {
+export function isHeldRestoredPermission(
+  row: Pick<AgentStatusIpcPayload, 'restoredUnconfirmed' | 'providerSessionOnly' | 'state'>,
+  join: Pick<HookRowJoin, 'screenMayHoldDialog'>
+): boolean {
   return (
     row.restoredUnconfirmed === true &&
     row.providerSessionOnly !== true &&
@@ -66,8 +69,12 @@ function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin)
   )
 }
 
-/** The freshest live hook row for a terminal, joined on any of its handles or pane keys. */
-export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatusIpcPayload | null {
+/** The freshest live hook row for a terminal, joined on any of its handles or pane keys.
+ *  A caller that confirms the row on screen may accept stale rows through `ignoreStaleness`. */
+export function selectFreshExplicitAgentStatusRow(
+  args: HookRowJoin,
+  options: { ignoreStaleness?: boolean } = {}
+): AgentStatusIpcPayload | null {
   const now = Date.now()
   const handles = new Set(args.handles)
   const paneKeys = new Set(args.paneKeys)
@@ -80,6 +87,7 @@ export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatu
       !row.state ||
       typeof row.receivedAt !== 'number' ||
       (!row.paneSleep &&
+        !options.ignoreStaleness &&
         now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS) ||
       !(isLiveObservation(row) || isHeldRestoredPermission(row, args))
     ) {

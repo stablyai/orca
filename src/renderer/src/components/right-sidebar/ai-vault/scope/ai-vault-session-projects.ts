@@ -13,6 +13,7 @@ import type { ProjectHostSetup } from '../../../../../../shared/project/project-
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { aiVaultWorkspaceScopeRoot } from '../../../../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
 import {
   aiVaultSessionProjectCwdKey,
   matchAiVaultSessionCwdCandidates
@@ -175,7 +176,8 @@ function buildProjectCandidates(
   const setupRepoIds = new Set<string>()
 
   for (const worktree of worktrees) {
-    if (!hasCandidatePath(worktree.path)) {
+    const root = aiVaultWorkspaceScopeRoot(worktree)
+    if (!hasCandidatePath(root)) {
       continue
     }
     const repo = repoById.get(worktree.repoId)
@@ -183,7 +185,7 @@ function buildProjectCandidates(
     candidates.push(
       makeProjectCandidate({
         source: 'worktree',
-        path: worktree.path,
+        path: root,
         hostKey: resolveCandidateHostId(
           worktree.hostId,
           setup?.hostId,

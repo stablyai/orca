@@ -192,6 +192,17 @@ describe('bots.telegram.* RPCs', () => {
       expect(r1.value.bot.ownerName).toBe('Maya Lin')
       expect(r1.value.bot.canReadAllGroupMessages).toBe(false)
     }
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.token === TOKEN &&
+            c.method === 'setMySettings' &&
+            c.body.can_read_all_group_messages === true
+        )
+      ).toBe(true)
+      expect(host.getCredential('777001')?.canReadAllGroupMessages).toBe(true)
+    })
     expect(bot.telegramBots?.[0]?.ownerTelegramUserId).toBe('5001')
 
     const priv = await method('bots.telegram.checkPrivacy').handler(
@@ -203,7 +214,7 @@ describe('bots.telegram.* RPCs', () => {
       ok: true,
       value: {
         status: 'ok',
-        canReadAllGroupMessages: false,
+        canReadAllGroupMessages: true,
         canJoinGroups: true,
         hasTopicsEnabled: false
       }
@@ -231,7 +242,7 @@ describe('bots.telegram.* RPCs', () => {
     const updateBot = async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
       bot = { ...bot, ...updater(bot) }
     }
-    const started = await startTelegramPairing(pairingClient, bot.id, bot.name, 1_000)
+    const started = await startTelegramPairing(pairingClient, bot, undefined, 1_000)
     if (!started.ok) {
       throw new Error(started.error)
     }
@@ -256,7 +267,7 @@ describe('bots.telegram.* RPCs', () => {
 
     // Past expiry, and after another pairing swept old sessions, the created bot is still claimable.
     const late = expiresAt + 120_000
-    await startTelegramPairing(pairingClient, bot.id, bot.name, late)
+    await startTelegramPairing(pairingClient, bot, undefined, late)
     expect((await poll(late)).status).toBe('webhook_conflict')
     const finished = await clearWebhookAndFinishPairing({
       host,
