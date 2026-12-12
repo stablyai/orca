@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { FlatList, StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { FlatList, StyleSheet, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 
 import { radii, spacing } from '../../theme/mobile-theme'
@@ -8,18 +8,31 @@ import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-co
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
+import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 
 type PickerListItem = { id: string; label: string; detail?: string }
+
+/** A single row needs no search. */
+const PICKER_SEARCH_MIN_ITEMS = 2
+
+type PickerListSearch<T> = {
+  placeholder: string
+  emptyLabel: string
+  filter: (items: T[], query: string) => T[]
+}
 
 type Props<T extends PickerListItem> = {
   visible: boolean
   title: string
   items: T[]
   selectedId: string
+  /** Overrides id equality, e.g. for rows whose id adds a host to the project id. */
+  isSelected?: (item: T) => boolean
   onSelect: (item: T) => void
   onClose: () => void
   renderIcon?: (item: T) => ReactNode
+  search?: PickerListSearch<T>
   /** One accent row in its own group under the list, such as "Add project…"; it stays in view however long the list. */
   action?: { label: string; onPress: () => void }
 }
@@ -29,9 +42,11 @@ export function PickerListDrawer<T extends PickerListItem>({
   title,
   items,
   selectedId,
+  isSelected,
   onSelect,
   onClose,
   renderIcon,
+  search,
   action
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
@@ -39,11 +54,18 @@ export function PickerListDrawer<T extends PickerListItem>({
   const colors = useMobileColors()
   const [closing, setClosing] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [query, setQuery] = useState('')
   const drawerVisible = visible && !closing
+  const searchable = search !== undefined && items.length >= PICKER_SEARCH_MIN_ITEMS
+  const shownItems = useMemo(
+    () => (searchable && query.trim() !== '' ? search.filter(items, query) : items),
+    [items, query, search, searchable]
+  )
 
   useEffect(() => {
     if (visible) {
       setClosing(false)
+      setQuery('')
     }
     return () => {
       if (closeTimerRef.current) {
@@ -94,21 +116,34 @@ export function PickerListDrawer<T extends PickerListItem>({
       <View style={styles.header}>
         <SheetHeader title={title} />
       </View>
+      {searchable ? (
+        <MobileSearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={search.placeholder}
+          style={styles.search}
+        />
+      ) : null}
       <FlatList
-        data={items}
+        data={shownItems}
         extraData={colorScheme}
         keyExtractor={(item) => item.id}
         style={styles.group}
-        contentContainerStyle={items.length === 0 ? styles.emptyContent : undefined}
+        contentContainerStyle={shownItems.length === 0 ? styles.emptyContent : undefined}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         ItemSeparatorComponent={renderIcon ? PickerIconSeparator : PickerSeparator}
+        ListEmptyComponent={
+          searchable && query.trim() !== '' ? (
+            <Text style={styles.emptyText}>{search.emptyLabel}</Text>
+          ) : undefined
+        }
         renderItem={({ item }) => (
           <ListRow
             title={item.label}
             subtitle={item.detail || undefined}
             leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
-            selected={item.id === selectedId}
+            selected={isSelected ? isSelected(item) : item.id === selectedId}
             onPress={() => closeThenSelect(item)}
           />
         )}
@@ -149,11 +184,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
     maxHeight: 460,
     flexGrow: 0
   },
+  search: {
+    marginBottom: spacing.sm
+  },
   action: {
     marginTop: spacing.md
   },
   emptyContent: {
     minHeight: spacing.xl
+  },
+  emptyText: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    padding: LIST_ROW_PADDING
   },
   separator: {
     height: StyleSheet.hairlineWidth,
