@@ -204,11 +204,10 @@ export async function readAntigravityMacOSCredentialRevision(
   throw readFailure(result)
 }
 
-/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog.
- *  `onItem` is called with the creation date (`cdat`) of an item that exists, locked or not. */
+/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog. */
 export async function readAntigravityMacOSCredentialPresence(
   target = nativeTarget,
-  options?: { signal?: AbortSignal; onItem?: (createdAt: string | undefined) => void }
+  options?: { signal?: AbortSignal }
 ): Promise<'present' | 'absent' | 'locked'> {
   requireMacOS()
   const signal = options?.signal
@@ -242,7 +241,6 @@ export async function readAntigravityMacOSCredentialPresence(
   if (result.code !== 0 || !result.stdout) {
     return 'locked'
   }
-  options?.onItem?.(CDAT.exec(result.stdout)?.[1])
   // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
   const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
   return (await isMacOSKeychainUnlocked(keychainPath, signal)) ? 'present' : 'locked'

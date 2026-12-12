@@ -38,16 +38,10 @@ export type AgyCredentialPresenceOptions = {
 // False where Orca's data folder can't be resolved.
 const strandedLoginPublished = async (
   homePath: string,
-  keychainItem: 'absent' | 'present',
-  itemCreatedAt?: string
+  keychainItem: 'absent' | 'present'
 ): Promise<boolean> => {
   try {
-    return await publishStrandedAgyLoginFromSlots(
-      getProfileUserDataPath(),
-      homePath,
-      keychainItem,
-      itemCreatedAt
-    )
+    return await publishStrandedAgyLoginFromSlots(getProfileUserDataPath(), homePath, keychainItem)
   } catch {
     return false
   }
@@ -112,17 +106,13 @@ export async function agyCredentialPresence(
     return tokenFile()
   }
   if (process.platform === 'darwin') {
-    const item: { found: boolean; createdAt?: string } = { found: false }
-    const macPresence = await readAntigravityMacOSCredentialPresence(undefined, {
-      signal,
-      onItem: (createdAt) => Object.assign(item, { found: true, createdAt })
-    })
+    const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
     if (macPresence !== 'absent') {
-      // agy has an item again, so a login it stranded in a slot is no longer the only copy and
-      // mustn't come back after a sign-out.
-      if (item.found) {
-        await strandedLoginPublished(homePath, 'present', item.createdAt)
+      // With the item there, a login agy left in a slot is not the only copy and mustn't come
+      // back after a sign-out. Not waited for: it changes nothing about this answer.
+      if (macPresence === 'present') {
+        void strandedLoginPublished(homePath, 'present')
       }
       return macPresence
     }

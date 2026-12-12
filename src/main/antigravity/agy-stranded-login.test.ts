@@ -96,6 +96,16 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
+  it('is not published when its chat was left running across a sign-out', async () => {
+    await startChat('chat-c')
+    // `agy logout` in a terminal, seen by Orca before the chat's agy next refreshes its login.
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })
+
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
+    expect(await present(agyLogin())).toBe(false)
+  })
+
   it('is told apart from a copy an earlier Orca left in a slot', async () => {
     await mkdir(slotDir('chat-b'), { recursive: true })
     await writeFile(slotLogin('chat-b'), LOGIN, { mode: 0o600 })

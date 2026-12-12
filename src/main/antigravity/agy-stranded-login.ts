@@ -61,21 +61,28 @@ export async function unmarkAgyLoginAbsent(folder: string): Promise<void> {
   }
 }
 
+/** `probe` over `folders` a batch at a time, so a pass over every slot leaves room for other
+ *  file work; the results that aren't null, in order. */
+async function inBatches<T>(
+  folders: readonly string[],
+  probe: (folder: string) => Promise<T | null>
+): Promise<T[]> {
+  const found: T[] = []
+  for (let start = 0; start < folders.length; start += STAT_BATCH) {
+    const batch = await Promise.all(folders.slice(start, start + STAT_BATCH).map(probe))
+    found.push(...batch.filter((result) => result !== null))
+  }
+  return found
+}
+
 /** The folders of `folders` holding a login agy stranded, newest first. */
 async function strandedLogins(folders: readonly string[]): Promise<string[]> {
-  const found: { folder: string; writtenAt: number }[] = []
-  // In batches, so a scan of every slot leaves room for other file work.
-  for (let start = 0; start < folders.length; start += STAT_BATCH) {
-    const batch = await Promise.all(
-      folders.slice(start, start + STAT_BATCH).map(async (folder) => {
-        const writtenAt = await mtimeMs(join(folder, TOKEN_FILE))
-        return writtenAt !== null && (await mtimeMs(marker(folder))) !== null
-          ? { folder, writtenAt }
-          : null
-      })
-    )
-    found.push(...batch.filter((login) => login !== null))
-  }
+  const found = await inBatches(folders, async (folder) => {
+    const writtenAt = await mtimeMs(join(folder, TOKEN_FILE))
+    return writtenAt !== null && (await mtimeMs(marker(folder))) !== null
+      ? { folder, writtenAt }
+      : null
+  })
   return found.sort((a, b) => b.writtenAt - a.writtenAt).map(({ folder }) => folder)
 }
 
@@ -98,17 +105,17 @@ async function newestWholeLogin(
 }
 
 /** The folders of `folders` whose marker this call removed: one caller at most gets each. */
-async function claimed(folders: readonly string[]): Promise<string[]> {
-  const mine = await Promise.all(
-    folders.map((folder) =>
-      unlink(marker(folder)).then(
-        () => folder,
-        () => null
-      )
+function claimed(folders: readonly string[]): Promise<string[]> {
+  return inBatches(folders, (folder) =>
+    unlink(marker(folder)).then(
+      () => folder,
+      () => null
     )
   )
-  return mine.filter((folder) => folder !== null)
 }
+
+// Folders whose marker a publish holds claimed and may yet put back.
+const claiming = new Set<string>()
 
 /** Publishes the newest login agy stranded in `folders` to its own token file when its keychain
  *  item and that file are both gone; with either there, the logins stop counting as stranded.
@@ -118,8 +125,15 @@ export async function publishStrandedAgyLogin(
   userHome: string,
   keychainItem: () => Promise<KeychainItem> = () => readAntigravityMacOSCredentialPresence()
 ): Promise<Outcome> {
-  // Unqueued when nothing is stranded, as at nearly every chat start.
-  if (!strandsLoginsHere() || (await strandedLogins(folders)).length === 0) {
+  if (!strandsLoginsHere()) {
+    return 'none'
+  }
+  // Unqueued when nothing is stranded, as at nearly every chat start. A folder mid-publish waits
+  // its turn, so Orca never copies a login in just before the marker is put back.
+  if (
+    !folders.some((folder) => claiming.has(folder)) &&
+    (await strandedLogins(folders)).length === 0
+  ) {
     return 'none'
   }
   const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
@@ -144,22 +158,27 @@ export async function publishStrandedAgyLogin(
     if (!login) {
       return 'none'
     }
-    const published =
-      mine.includes(login.folder) &&
-      (await createAntigravityFileCredentialBackend(target)
-        .write(login.contents, null)
-        .then(
-          () => true,
-          (error: unknown) => {
-            console.warn("[antigravity] agy's stranded login not published:", error)
-            return false
-          }
-        ))
-    // Left for the next check, unless agy's token file was written meanwhile.
-    if (!published && (await mtimeMs(target)) === null) {
-      await Promise.all(mine.map((folder) => markAgyLoginAbsent(folder).catch(() => undefined)))
+    mine.forEach((folder) => claiming.add(folder))
+    try {
+      const published =
+        mine.includes(login.folder) &&
+        (await createAntigravityFileCredentialBackend(target)
+          .write(login.contents, null)
+          .then(
+            () => true,
+            (error: unknown) => {
+              console.warn("[antigravity] agy's stranded login not published:", error)
+              return false
+            }
+          ))
+      // Left for the next check, unless agy's token file was written meanwhile.
+      if (!published && (await mtimeMs(target)) === null) {
+        await Promise.all(mine.map((folder) => markAgyLoginAbsent(folder).catch(() => undefined)))
+      }
+      return published ? 'published' : 'unpublished'
+    } finally {
+      mine.forEach((folder) => claiming.delete(folder))
     }
-    return published ? 'published' : 'unpublished'
   }).catch((error: unknown): Outcome => {
     console.warn("[antigravity] agy's stranded login not published:", error)
     return 'unpublished'
@@ -170,52 +189,48 @@ export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
   join(dataDirectory, 'agy-sessions')
 
 // A scan reads every chat slot, so checks at the same moment share one, and it isn't repeated for
-// a while: at all for the same keychain item once nothing in the slots concerned it.
+// a while unless it published a login.
 const QUIET_MS = 10_000
-let lastScan: { key: string; at: number; settled: boolean; outcome: Promise<Outcome> } | undefined
+let lastScan: { key: string; at: number; outcome: Promise<Outcome> } | undefined
 
 /** `publishStrandedAgyLogin` over every chat slot under Orca's `dataDirectory`, for a caller that
- *  just read whether agy has its keychain item, created at `itemCreatedAt`. True when a login was
- *  published. */
+ *  just read whether agy has its keychain item. True when a login was published. */
 export async function publishStrandedAgyLoginFromSlots(
   dataDirectory: string,
   userHome: string,
-  keychainItem: 'absent' | 'present',
-  itemCreatedAt?: string
+  keychainItem: 'absent' | 'present'
 ): Promise<boolean> {
   if (!strandsLoginsHere()) {
     return false
   }
-  const key = [dataDirectory, userHome, keychainItem, itemCreatedAt].join('\0')
-  if (lastScan?.key === key && (lastScan.settled || performance.now() - lastScan.at < QUIET_MS)) {
+  const key = [dataDirectory, userHome, keychainItem].join('\0')
+  if (lastScan?.key === key && performance.now() - lastScan.at < QUIET_MS) {
     return (await lastScan.outcome) === 'published'
   }
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
   const scan = {
     key,
     at: performance.now(),
-    settled: false,
     outcome: readdir(slotsRoot, { withFileTypes: true })
       .catch((): Dirent[] => [])
-      .then((entries) =>
-        publishStrandedAgyLogin(
-          entries
-            // Dirents read the entry itself, so a linked folder is never followed.
-            .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
-            .map((entry) => join(slotsRoot, entry.name)),
-          userHome,
-          async () => keychainItem
-        )
-      )
+      .then(async (entries) => {
+        const folders = entries
+          // Dirents read the entry itself, so a linked folder is never followed.
+          .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
+          .map((entry) => join(slotsRoot, entry.name))
+        const outcome = await publishStrandedAgyLogin(folders, userHome, async () => keychainItem)
+        // Signed out with nothing to recover: a login a chat still running keeps in memory and
+        // strands here later is one the person signed out of.
+        if (keychainItem === 'absent' && outcome === 'none') {
+          await claimed(folders)
+        }
+        return outcome
+      })
   }
   lastScan = scan
-  const outcome = await scan.outcome
-  if (outcome === 'published') {
-    if (lastScan === scan) {
-      lastScan = undefined
-    }
-  } else {
-    scan.settled = outcome === 'none' && Boolean(itemCreatedAt)
+  const published = (await scan.outcome) === 'published'
+  if (published && lastScan === scan) {
+    lastScan = undefined
   }
-  return outcome === 'published'
+  return published
 }
