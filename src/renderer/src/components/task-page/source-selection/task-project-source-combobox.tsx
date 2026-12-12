@@ -42,7 +42,7 @@ function renderTriggerLabel(
 ): React.JSX.Element {
   if (groups.length === 0) {
     return (
-      <span className="text-muted-foreground">
+      <span className="min-w-0 truncate text-muted-foreground">
         {t('auto.components.task.project.source.combobox.noProjects', 'No projects')}
       </span>
     )
@@ -50,7 +50,7 @@ function renderTriggerLabel(
   const selectedProjectGroups = selectedTaskProjectGroups(groups, selected)
   if (selectedProjectGroups.length === groups.length) {
     return (
-      <span className="inline-flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">
         {t('auto.components.task.project.source.combobox.allProjects', 'All projects')}
       </span>
     )
@@ -65,8 +65,10 @@ function renderTriggerLabel(
           repo={first.repo}
         />
       ) : null}
-      {second ? <span className="text-muted-foreground">, {second.repo.displayName}</span> : null}
-      {rest.length > 0 ? <span className="text-muted-foreground">+{rest.length}</span> : null}
+      {second && (
+        <span className="truncate text-muted-foreground">, {second.repo.displayName}</span>
+      )}
+      {rest.length > 0 && <span className="shrink-0 text-muted-foreground">+{rest.length}</span>}
     </span>
   )
 }
