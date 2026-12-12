@@ -17,6 +17,7 @@ import type {
   BrowserExtensionToolbarAction,
   BrowserExtensionToolbarState
 } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
+import { sliceAtGraphemeCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { trackBrowserExtensionsWebStoreOpened } from '@/diagnostics/telemetry/browser-extensions-telemetry'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../../../shared/browser/extensions/browser-extension-webstore'
 import {
@@ -107,7 +108,7 @@ function PinnedActionButton({
   profileId,
   action
 }: ActionMenuProps): React.JSX.Element {
-  const badge = action.badgeText.slice(0, MAX_BADGE_CHARACTERS)
+  const badge = sliceAtGraphemeCodeUnitLimit(action.badgeText, MAX_BADGE_CHARACTERS)
   return (
     <ContextMenu>
       <Tooltip>
