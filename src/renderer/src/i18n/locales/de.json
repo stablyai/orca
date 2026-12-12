@@ -32633,9 +32633,8 @@
         "emptyTitle": "Noch keine Elemente aus dieser Gruppe",
         "filterNamed": "Elemente filtern, gefiltert nach {{filter}}",
         "filterBot": "Bot",
-        "filterShow": "Anzeigen",
-        "filterFromGroup": "Aus {{group}}",
-        "filterEverything": "Alles",
+        "filterShow": "Elemente anzeigen aus",
+        "filterEverywhere": "Überall",
         "allClearInGroup": "In {{group}} musst du gerade nichts tun",
         "showEverything": "Alles anzeigen",
         "sourceBotSettings": "Bot-Einstellungen"

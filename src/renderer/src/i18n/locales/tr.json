@@ -31764,9 +31764,8 @@
         "emptyTitle": "Bu gruptan henüz öğe yok",
         "filterNamed": "Öğeleri filtrele · Geçerli filtre: {{filter}}",
         "filterBot": "Bot",
-        "filterShow": "Göster",
-        "filterFromGroup": "{{group}} grubundan",
-        "filterEverything": "Tümü",
+        "filterShow": "Öğeleri şuradan göster",
+        "filterEverywhere": "Her yerde",
         "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
         "showEverything": "Tümünü göster",
         "sourceBotSettings": "Bot ayarları"

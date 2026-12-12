@@ -32456,9 +32456,8 @@
         "emptyTitle": "此群组还没有事项",
         "filterNamed": "筛选事项，当前筛选：{{filter}}",
         "filterBot": "Bot",
-        "filterShow": "显示",
-        "filterFromGroup": "来自 {{group}}",
-        "filterEverything": "全部",
+        "filterShow": "显示来自以下位置的项目",
+        "filterEverywhere": "所有位置",
         "allClearInGroup": "{{group}} 中暂无事项需要你",
         "showEverything": "显示全部",
         "sourceBotSettings": "Bot 设置"

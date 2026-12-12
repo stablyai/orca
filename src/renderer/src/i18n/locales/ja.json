@@ -32929,9 +32929,8 @@
         "emptyTitle": "このグループの項目はまだありません",
         "filterNamed": "項目を絞り込み、{{filter}} で絞り込み済み",
         "filterBot": "ボット",
-        "filterShow": "表示",
-        "filterFromGroup": "{{group}} のみ",
-        "filterEverything": "すべて",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
         "allClearInGroup": "{{group}} に対応が必要な項目はありません",
         "showEverything": "すべて表示",
         "sourceBotSettings": "ボット設定"

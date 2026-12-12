@@ -33451,9 +33451,8 @@
         "emptyTitle": "Aún no hay elementos de este grupo",
         "filterNamed": "Filtrar elementos, filtrados por {{filter}}",
         "filterBot": "Bot",
-        "filterShow": "Mostrar",
-        "filterFromGroup": "De {{group}}",
-        "filterEverything": "Todo",
+        "filterShow": "Mostrar elementos de",
+        "filterEverywhere": "En todas partes",
         "allClearInGroup": "Nada requiere tu atención en {{group}}",
         "showEverything": "Mostrar todo",
         "sourceBotSettings": "Ajustes del bot"

@@ -7017,9 +7017,8 @@
         "filterBot": "ボット",
         "needsYouCount": "{{count}} 件が対応待ち",
         "workingCount": "実行中 {{count}} 件",
-        "filterShow": "表示",
-        "filterFromGroup": "{{group}} のみ",
-        "filterEverything": "すべて",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
         "allClearInGroup": "{{group}} に対応が必要な項目はありません",
         "showEverything": "すべて表示",
         "sourceBotSettings": "ボット設定"

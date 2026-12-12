@@ -32819,9 +32819,8 @@
         "emptyTitle": "Nenhum item deste grupo ainda",
         "filterNamed": "Filtrar itens; filtrados por {{filter}}",
         "filterBot": "Bot",
-        "filterShow": "Mostrar",
-        "filterFromGroup": "De {{group}}",
-        "filterEverything": "Tudo",
+        "filterShow": "Mostrar itens de",
+        "filterEverywhere": "Em qualquer lugar",
         "allClearInGroup": "Nada precisa de você em {{group}}",
         "showEverything": "Mostrar tudo",
         "sourceBotSettings": "Configurações do bot"

@@ -68,22 +68,13 @@ const MemberReader = memo(function MemberReader({
   const items = useBotItems(filter.chatIds === null ? bot : null)
   const shownReadSource = useBotItemsShownRead(bot, items.read, filter)
   const shownRead = botItemsShownReadState(shownReadSource, items)
-  const realSeen = useBotItemsSeenMark(
-    bot,
-    emptyScope ? null : shownReadSource.read,
-    !emptyScope && shownRead.landed
-  )
+  const seenRead = emptyScope ? null : shownReadSource.read
+  const realSeen = useBotItemsSeenMark(bot, seenRead, !emptyScope && shownRead.landed)
   const seenEventId = emptyScope ? '' : realSeen
   const list = useBotItemsShownGroups(bot, shownReadSource, filter, now, seenEventId ?? '')
   const offline = useBotHostOffline(bot.hostId)
-  const scopedNow = useScopedMemberNow(
-    bot,
-    memberKey,
-    filter.chatIds,
-    shownReadSource.read?.items,
-    list,
-    now
-  )
+  const readItems = shownReadSource.read?.items
+  const scopedNow = useScopedMemberNow(bot, memberKey, filter.chatIds, readItems, list, now)
   const { retry } = shownRead
   // A kept list whose first refresh since opening failed counts as failed, so the group offers Retry as it
   // did when nothing was kept.
@@ -383,7 +374,10 @@ export function useBotGroupItems(
     [needReads]
   )
   const needBot = useCallback((need: BotNeedView) => needReads.get(need.key)!.bot, [needReads])
-  const botOf = useCallback((item: BotItem) => botById.get(item.owner.botId)!, [botById])
+  const botOf = useCallback(
+    (item: BotItem) => botByUid.get(item.uid) ?? botById.get(item.owner.botId)!,
+    [botByUid, botById]
+  )
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(
     (soonest, read) =>

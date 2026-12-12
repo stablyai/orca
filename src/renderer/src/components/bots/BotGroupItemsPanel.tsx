@@ -128,7 +128,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const gutterResize = useRightSidebarGutterResize(scroll)
   const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
   const named = [
-    ...(scope === 'all' ? [t('bots.groups.items.filterEverything', 'Everything')] : []),
+    ...(scope === 'all' ? [t('bots.groups.items.filterEverywhere', 'Everywhere')] : []),
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')

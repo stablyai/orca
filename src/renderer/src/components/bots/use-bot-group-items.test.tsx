@@ -2,11 +2,14 @@
 import { StrictMode, useEffectEvent, useLayoutEffect } from 'react'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivityRead } from '../../../../shared/bots/bot-activity-schema'
 import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
 import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
 
 const LARGE_BOT_COUNT = 18
@@ -37,7 +40,8 @@ const rpcResolvers = vi.hoisted(() => ({
   chatTree: new Map<
     string,
     ((value: { chats: []; workspaceChats: Record<string, string> }) => void)[]
-  >()
+  >(),
+  statusCalls: new Array<{ target: unknown; params: unknown }>()
 }))
 
 function enqueueResolver<T>(map: Map<string, ((value: T) => void)[]>, botId: string): Promise<T> {
@@ -49,16 +53,30 @@ function enqueueResolver<T>(map: Map<string, ((value: T) => void)[]>, botId: str
 }
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: vi.fn((_target: unknown, method: string, params?: { botId?: string }) => {
+  callRuntimeRpc: vi.fn((target: unknown, method: string, params?: { botId?: string }) => {
     const botId = params?.botId
-    if (method === 'bots.activity' && botId) {
-      return enqueueResolver(rpcResolvers.activity, botId)
+    const key =
+      botId &&
+      typeof target === 'object' &&
+      target !== null &&
+      'kind' in target &&
+      target.kind === 'environment' &&
+      'environmentId' in target &&
+      typeof target.environmentId === 'string'
+        ? `runtime:${target.environmentId}:${botId}`
+        : botId
+    if (method === 'bots.items.owner.status') {
+      rpcResolvers.statusCalls.push({ target, params })
+      return Promise.resolve({ ok: true })
     }
-    if (method === 'bots.items.owner.list' && botId) {
-      return enqueueResolver(rpcResolvers.items, botId)
+    if (method === 'bots.activity' && key) {
+      return enqueueResolver(rpcResolvers.activity, key)
     }
-    if (method === 'bots.chatTree' && botId) {
-      return enqueueResolver(rpcResolvers.chatTree, botId)
+    if (method === 'bots.items.owner.list' && key) {
+      return enqueueResolver(rpcResolvers.items, key)
+    }
+    if (method === 'bots.chatTree' && key) {
+      return enqueueResolver(rpcResolvers.chatTree, key)
     }
     if (method === 'bots.chats.own') {
       return Promise.resolve({ chats: {}, othersWork: {} })
@@ -142,6 +160,7 @@ afterEach(() => {
   rpcResolvers.activity.clear()
   rpcResolvers.items.clear()
   rpcResolvers.chatTree.clear()
+  rpcResolvers.statusCalls.length = 0
   vi.restoreAllMocks()
 })
 
@@ -304,4 +323,92 @@ it('settles under StrictMode, deletes removed members from state, and bails out 
 
   view.unmount()
   expect(consoleError).not.toHaveBeenCalled()
+})
+
+it('routes Done and Cancel for a local item to the local host when a paired member shares the same bot id', async () => {
+  const localBot: Bot = { ...largeBots[0], id: 'shared-bot', name: 'Kestrel', hostId: 'local' }
+  const pairedBot: Bot = stampBotHost('runtime:env-1', {
+    ...largeBots[0],
+    id: 'shared-bot',
+    name: 'Kestrel (Studio)'
+  })
+  const localItem = makeTestBotItem(1, {
+    uid: 'item-local',
+    owner: { botId: 'shared-bot', name: 'Kestrel' },
+    title: 'Local work'
+  })
+  const pairedItem = makeTestBotItem(2, {
+    uid: 'item-paired',
+    owner: { botId: 'shared-bot', name: 'Kestrel (Studio)' },
+    title: 'Paired work'
+  })
+  let latest: BotGroupItems | null = null
+  const readLatest = (): BotGroupItems | null => latest
+  render(
+    <GroupItemsHarness
+      members={[localBot, pairedBot]}
+      onResult={(value) => {
+        latest = value
+      }}
+    />
+  )
+
+  await waitFor(() => {
+    expect(rpcResolvers.items.get('shared-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(rpcResolvers.items.get('runtime:env-1:shared-bot')?.length ?? 0).toBeGreaterThanOrEqual(
+      1
+    )
+  })
+
+  for (const resolve of rpcResolvers.items.get('shared-bot')?.splice(0) ?? []) {
+    resolve({ items: [localItem], counts: { working: 1 }, seenEventId: 'e1' })
+  }
+  for (const resolve of rpcResolvers.items.get('runtime:env-1:shared-bot')?.splice(0) ?? []) {
+    resolve({ items: [pairedItem], counts: { working: 1 }, seenEventId: 'e1' })
+  }
+  for (const key of ['shared-bot', 'runtime:env-1:shared-bot']) {
+    for (const resolve of rpcResolvers.chatTree.get(key)?.splice(0) ?? []) {
+      resolve({ chats: [], workspaceChats: {} })
+    }
+    for (const resolve of rpcResolvers.activity.get(key)?.splice(0) ?? []) {
+      resolve(makeActivity(1, key))
+    }
+  }
+
+  await waitFor(() => {
+    expect(readLatest()?.ready).toBe(true)
+  })
+
+  const current = readLatest()!
+  expect(current.botOf(localItem).hostId).toBe('local')
+  expect(current.botOf(pairedItem).hostId).toBe('runtime:env-1')
+
+  for (const status of ['done', 'canceled'] as const) {
+    for (const [ref, mine] of botItemsByBot([localItem], current.botOf)) {
+      await setBotItemsStatus(
+        ref,
+        mine.map((item) => item.uid),
+        status
+      )
+    }
+  }
+
+  expect(rpcResolvers.statusCalls).toEqual([
+    expect.objectContaining({
+      target: { kind: 'local' },
+      params: expect.objectContaining({
+        botId: 'shared-bot',
+        items: ['item-local'],
+        status: 'done'
+      })
+    }),
+    expect.objectContaining({
+      target: { kind: 'local' },
+      params: expect.objectContaining({
+        botId: 'shared-bot',
+        items: ['item-local'],
+        status: 'canceled'
+      })
+    })
+  ])
 })

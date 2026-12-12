@@ -581,9 +581,9 @@ it('scopes to the group by default and shows outside group and Home Chat sources
   expect(text()).not.toContain('Rotate staging API keys')
   expect(renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.active).toBe(false)
 
-  // Switch scope to Everything via the filter sheet.
+  // Switch scope to Everywhere via the filter sheet.
   act(() => renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.onPress())
-  act(() => renderer.root.findByProps({ title: 'Everything' }).props.onPress())
+  act(() => renderer.root.findByProps({ title: 'Everywhere' }).props.onPress())
   act(() => renderer.root.findByProps({ label: 'Done' }).props.onPress())
   await flush()
   const allReq = request('bots.items.owner.list')

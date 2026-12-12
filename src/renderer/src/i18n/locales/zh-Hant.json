@@ -32649,9 +32649,8 @@
         "emptyTitle": "此群組還沒有項目",
         "filterNamed": "篩選項目，目前篩選條件：{{filter}}",
         "filterBot": "機器人",
-        "filterShow": "顯示",
-        "filterFromGroup": "來自 {{group}}",
-        "filterEverything": "全部",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
         "allClearInGroup": "{{group}} 中暫無需要你的項目",
         "showEverything": "顯示全部",
         "sourceBotSettings": "機器人設定"

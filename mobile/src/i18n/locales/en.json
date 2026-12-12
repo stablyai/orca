@@ -6560,9 +6560,8 @@
         "filterBot": "Bot",
         "needsYouCount": "{{count}} needs you",
         "workingCount": "{{count}} working",
-        "filterShow": "Show",
-        "filterFromGroup": "From {{group}}",
-        "filterEverything": "Everything",
+        "filterShow": "Show items from",
+        "filterEverywhere": "Everywhere",
         "allClearInGroup": "Nothing needs you in {{group}}",
         "showEverything": "Show everything",
         "sourceBotSettings": "Bot settings"

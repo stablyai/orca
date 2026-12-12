@@ -7021,9 +7021,8 @@
         "filterBot": "Bot",
         "needsYouCount": "{{count}} braucht dich",
         "workingCount": "{{count}} arbeitet",
-        "filterShow": "Anzeigen",
-        "filterFromGroup": "Aus {{group}}",
-        "filterEverything": "Alles",
+        "filterShow": "Elemente anzeigen aus",
+        "filterEverywhere": "Überall",
         "allClearInGroup": "In {{group}} musst du gerade nichts tun",
         "showEverything": "Alles anzeigen",
         "sourceBotSettings": "Bot-Einstellungen"

@@ -51,7 +51,7 @@ export type BotItemsFilterGroup = {
   needsYouCount?: number
   /** Resets scope, bots, and Needs you only to the default. */
   onClear: () => void
-  /** What the filter shows ("Everything · Bo · Needs you only"); null at the default. */
+  /** What the filter shows ("Everywhere · Bo · Needs you only"); null at the default. */
   named: string | null
 }
 
@@ -143,7 +143,9 @@ export function BotItemsFilterButton({
           <>
             {group.scope ? (
               <>
-                <DropdownMenuLabel>{t('bots.groups.items.filterShow', 'Show')}</DropdownMenuLabel>
+                <DropdownMenuLabel>
+                  {t('bots.groups.items.filterShow', 'Show items from')}
+                </DropdownMenuLabel>
                 {(['group', 'all'] as const).map((value) => (
                   <DropdownMenuItem
                     key={value}
@@ -153,10 +155,8 @@ export function BotItemsFilterButton({
                   >
                     <span className="min-w-0 flex-1 truncate">
                       {value === 'group'
-                        ? t('bots.groups.items.filterFromGroup', 'From {{group}}', {
-                            group: group.scope!.groupName
-                          })
-                        : t('bots.groups.items.filterEverything', 'Everything')}
+                        ? group.scope!.groupName
+                        : t('bots.groups.items.filterEverywhere', 'Everywhere')}
                     </span>
                     {group.scope!.value === value ? (
                       <Check className="ml-auto" />

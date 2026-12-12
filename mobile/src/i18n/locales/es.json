@@ -7191,9 +7191,8 @@
         "workingCount": "{{count}} trabajando",
         "needsYouCount_many": "{{count}} te necesitan",
         "workingCount_many": "{{count}} trabajando",
-        "filterShow": "Mostrar",
-        "filterFromGroup": "De {{group}}",
-        "filterEverything": "Todo",
+        "filterShow": "Mostrar elementos de",
+        "filterEverywhere": "En todas partes",
         "allClearInGroup": "Nada requiere tu atención en {{group}}",
         "showEverything": "Mostrar todo",
         "sourceBotSettings": "Ajustes del bot"
