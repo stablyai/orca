@@ -155,22 +155,26 @@ export function createManagedDataSwitchAdapter(
         limits[profile] = Math.max(limits[profile] ?? 0, cutCooldownResetAt(cut.cut, now))
       }
       const staysIds = stays.map(cutId)
+      const savedCooldowns = settings.accountCooldowns?.[provider] ?? {}
+      // Only a longer cooldown is written; these cuts stay unhandled so their notes can retry.
       const recordStays = () => {
-        if (stays.length) {
+        if (
+          Object.entries(limits).some(([profile, until]) => until > (savedCooldowns[profile] ?? 0))
+        ) {
           deps.saveState(
             nextAutomaticAccountSwitchState(
               deps.settings(),
               provider,
               undefined,
               0,
-              staysIds,
+              [],
               now,
               limits
             )
           )
         }
       }
-      const cooldowns = { ...settings.accountCooldowns?.[provider] }
+      const cooldowns = { ...savedCooldowns }
       for (const [profile, until] of Object.entries(limits)) {
         cooldowns[profile] = Math.max(cooldowns[profile] ?? 0, until)
       }
@@ -240,7 +244,11 @@ export function createManagedDataSwitchAdapter(
           const after = await service.select(
             provider,
             target.id,
-            (current) => current === active.id && stillWanted()
+            (current) =>
+              current === active.id &&
+              stillWanted() &&
+              isCurrent(triggerCut) &&
+              cutCooldownResetAt(triggerCut.cut, deps.now()) > deps.now()
           )
           selected = after.activeAccountId === target.id
           return selected

@@ -47,7 +47,8 @@ function harness(
   const service = new ManagedDataAccountService(root)
   const state = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields these tests set.
-    settings: { automaticAccountSwitching: true } as AccountSwitchSettings
+    settings: { automaticAccountSwitching: true } as AccountSwitchSettings,
+    now: NOW
   }
   const hooks: { beforeSelect?: () => void } = {}
   const watched: ReturnType<ManagedDataSwitchDeps['service']> = {
@@ -66,7 +67,7 @@ function harness(
     },
     service: () => watched,
     stateKey: () => '',
-    now: () => NOW
+    now: () => state.now
   })
   const limited = (
     home: AgentSessionAccountHome,
@@ -173,8 +174,23 @@ describe.skipIf(process.platform === 'win32')(
       expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET, [B]: LATER })
 
       // An OpenCode 2 chat limited on Work in the same sweep extends Work's cooldown.
-      await run([limited(onProfile(A), 'anthropic/model', 'chat-3', LATER)])
+      const opencode2 = [limited(onProfile(A), 'anthropic/model', 'chat-3', LATER)]
+      await run(opencode2)
       expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: LATER, [B]: LATER })
+      // Its note can still be written again; the settings are not rewritten.
+      const settled = state.settings
+      expect(await run(opencode2)).toMatchObject({ reasons: [{ reason: 'stays-on-profile' }] })
+      expect(state.settings).toBe(settled)
+    })
+
+    it('keeps the selection when the limit resets while the switch waits its turn', async () => {
+      const { service, state, run, hooks } = harness('opencode', openCodeProfiles)
+      hooks.beforeSelect = () => {
+        state.now = RESET + 1
+      }
+
+      expect(await run(onProfile(A))).toBeUndefined()
+      expect(service.list('opencode').activeAccountId).toBe(A)
     })
 
     it('keeps the selection when a pause lands while the switch waits its turn', async () => {
