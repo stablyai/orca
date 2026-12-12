@@ -1,11 +1,12 @@
 import { watch } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { expect, it } from 'vitest'
+import { UsageScanWorkerClient } from '../usage/scan-worker/usage-scan-worker-client'
 import { createUsageScanWorkerTransport } from '../usage/scan-worker/usage-scan-worker-cache-cleanup'
 import { installVibeHistoryFixture } from './vibe-history-reader.test-fixture'
 
@@ -69,6 +70,86 @@ it.skipIf(process.platform === 'win32')(
       watcher.close()
       await worker?.terminate()
       await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'requires both reader close and private copy removal before certifying retirement',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'vibe-retirement-'))
+    const reader = join(root, 'reader')
+    const ready = Promise.withResolvers<string>()
+    await writeFile(
+      reader,
+      `#!${process.execPath}\nprocess.stdout.write(Buffer.alloc(8 * 1024 * 1024))`,
+      {
+        mode: 0o700
+      }
+    )
+    const client = new UsageScanWorkerClient({
+      workerFactory() {
+        const worker = new Worker(
+          `
+          const { parentPort, workerData } = require('node:worker_threads')
+          require(workerData.loader)
+          const { acquireVibeHistoryLease } = require(workerData.lease)
+          async function read() {
+            const lease = acquireVibeHistoryLease()
+            const home = await lease.home
+            const child = await lease.start(workerData.reader, process.env)
+            child.stdout.once('data', () => {
+              child.stdout.pause()
+              parentPort.postMessage(home)
+            })
+          }
+          void read()
+        `,
+          {
+            eval: true,
+            execArgv: [],
+            workerData: {
+              reader,
+              vibeHistoryOwner: true,
+              loader: createRequire(import.meta.url).resolve('tsx/cjs'),
+              lease: fileURLToPath(new URL('./vibe-history-worker-lease.ts', import.meta.url))
+            }
+          }
+        )
+        worker.on('error', ready.reject)
+        worker.on('message', (message) => {
+          if (typeof message === 'string') {
+            ready.resolve(message)
+          }
+        })
+        return worker
+      }
+    })
+    const active = client
+      .splitCacheFile({ cacheFile: join(root, 'cache'), sourceKey: 'files' })
+      .catch(() => {})
+    let home: string | undefined
+    try {
+      home = await ready.promise
+      await writeFile(join(home, 'private-copy'), 'synthetic')
+      await chmod(home, 0o500)
+      await expect(client.dispose()).rejects.toMatchObject({
+        code: expect.stringMatching(/^(?:EACCES|EPERM|ENOTEMPTY)$/)
+      })
+      expect(await readFile(join(home, 'private-copy'), 'utf8')).toBe('synthetic')
+      await chmod(home, 0o700)
+      await client.dispose()
+      await expect(stat(home)).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      if (home) {
+        await chmod(home, 0o700).catch(() => {})
+      }
+      await client.dispose().catch(() => {})
+      await active
+      await rm(root, { recursive: true, force: true })
+      if (home) {
+        await rm(home, { recursive: true, force: true })
+      }
     }
   }
 )

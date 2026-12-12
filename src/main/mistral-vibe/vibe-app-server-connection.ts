@@ -37,9 +37,14 @@ export class VibeAppServerConnection extends AcpAgentConnection {
       {
         ...options,
         onRequest: (method, params, context) => this.callback(method, params, context, options),
+        onExit: (error, context) => {
+          void this.state.usage.dispose()
+          options.onExit?.(error, context)
+        },
         onClose: (error) => {
           if (this.state) {
             this.state.endPending(error)
+            void this.state.usage.dispose()
           }
           options.onClose?.(error)
         }
@@ -178,9 +183,7 @@ export class VibeAppServerConnection extends AcpAgentConnection {
     try {
       return await super.close(error)
     } finally {
-      await this.state.usage.drain().catch((cause: unknown) => {
-        this.options.onDiagnostic?.(`Vibe usage could not be saved: ${String(cause)}`)
-      })
+      await this.state.usage.dispose()
     }
   }
 }

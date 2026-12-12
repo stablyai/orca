@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { scanMistralVibeUsage } from './scanner'
 import { readVibeSession } from './session-reader'
+import { RetryableVibeLedgerError } from './ledger-write-error'
 import { VibeLiveUsage } from './live-usage'
 import { vibeLiveUsageRoot, vibeUsageHash } from './live-usage-index'
 import { appendVibeLedgerBatch } from './ledger-append'
@@ -394,18 +395,21 @@ it('counts one turn across model switches and midnight while keeping each token 
 it('reconciles retries, overlapping connections and late version-one publications across accounts', async () => {
   const home = await root()
   const other = await root()
-  let lostAcknowledgement = true
+  let lostAcknowledgements = 3
+  const recovered = Promise.withResolvers<void>()
   const coarse = new VibeLiveUsage(
     home,
     (error) => {
-      throw error
+      if (!(error instanceof RetryableVibeLedgerError)) {
+        recovered.reject(error)
+      }
     },
     async (batch) => {
       const result = await appendVibeLedgerBatch(batch)
-      if (lostAcknowledgement) {
-        lostAcknowledgement = false
-        throw new Error('simulated lost acknowledgement after commit')
+      if (lostAcknowledgements-- > 0) {
+        throw new RetryableVibeLedgerError('simulated lost acknowledgement after commit')
       }
+      recovered.resolve()
       return result
     }
   )
@@ -422,7 +426,7 @@ it('reconciles retries, overlapping connections and late version-one publication
   const fine = writer(home)
   observe(coarse, 3)
   observe(fine, 1)
-  await Promise.all([coarse.drain(), fine.drain()])
+  await Promise.all([recovered.promise, fine.drain()])
   const initial = await scanMistralVibeUsage([], [home, other])
   expect(initial.sessions[0]).toMatchObject({
     totalTokens: 6,

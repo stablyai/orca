@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { isRetryableVibeLedgerError } from './ledger-write-error'
 import type { VibeLedgerEvent, VibeLedgerBatch } from './types'
 
 type Counts = { inputTokens: number; outputTokens: number; cachedInputTokens: number }
+const CLOSE_WAIT_MS = 5_000
 const zero: Counts = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 }
 
 type Append = (batch: VibeLedgerBatch) => Promise<[string, string][]>
@@ -17,6 +20,10 @@ export class VibeLiveUsage {
   private readonly heads = new Map<string, string>()
   private readonly queued: VibeLedgerBatch['events'] = []
   private writing?: Promise<void>
+  private disposal?: Promise<void>
+  private retryUntil = Infinity
+  private permanentFailure?: Error
+  private retryDelayMs = 250
   private timer?: ReturnType<typeof setTimeout>
 
   constructor(
@@ -43,6 +50,9 @@ export class VibeLiveUsage {
     at: number
     counts: Counts
   }): void {
+    if (this.disposal || this.permanentFailure) {
+      return
+    }
     const previous = this.latest.get(input.sessionId) ?? zero
     if (
       input.counts.inputTokens < previous.inputTokens ||
@@ -82,12 +92,20 @@ export class VibeLiveUsage {
       receivedAt: performance.timeOrigin + performance.now()
     })
     if (!this.timer && !this.writing) {
-      this.timer = setTimeout(() => {
-        this.timer = undefined
-        void this.drain().catch(this.failed)
-      }, 20)
-      this.timer.unref?.()
+      this.schedule(20)
     }
+  }
+
+  private schedule(waitMs: number): void {
+    this.timer = setTimeout(() => {
+      this.timer = undefined
+      void this.drain().catch((error: unknown) => {
+        if (!this.disposal) {
+          this.failed(error)
+        }
+      })
+    }, waitMs)
+    this.timer.unref?.()
   }
 
   private async flush(): Promise<void> {
@@ -115,24 +133,47 @@ export class VibeLiveUsage {
             }
             break
           } catch (error) {
-            if (attempt === 2) {
+            const waitMs = 50 * (attempt + 1)
+            if (
+              attempt === 2 ||
+              performance.now() + waitMs >= this.retryUntil ||
+              !isRetryableVibeLedgerError(error)
+            ) {
               throw error
             }
-            await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)))
+            await new Promise((resolve) => setTimeout(resolve, waitMs))
+            if (performance.now() >= this.retryUntil) {
+              throw error
+            }
           }
         }
         this.queued.splice(0, events.length)
+        this.retryDelayMs = 250
       }
+    } catch (error) {
+      if (!isRetryableVibeLedgerError(error)) {
+        this.permanentFailure = error instanceof Error ? error : new Error(String(error))
+      } else if (!this.disposal) {
+        this.schedule(this.retryDelayMs)
+        this.retryDelayMs = Math.min(this.retryDelayMs * 2, 30_000)
+      }
+      throw error
     } finally {
       this.writing = undefined
     }
   }
 
   drain(): Promise<void> {
+    if (this.disposal) {
+      return this.disposal
+    }
     clearTimeout(this.timer)
     this.timer = undefined
     if (this.writing) {
       return this.writing
+    }
+    if (this.permanentFailure) {
+      return Promise.reject(this.permanentFailure)
     }
     if (this.queued.length === 0) {
       return Promise.resolve()
@@ -140,5 +181,29 @@ export class VibeLiveUsage {
     // Defer entry so even synchronous setup failures clear the published promise.
     this.writing = Promise.resolve().then(() => this.flush())
     return this.writing
+  }
+
+  dispose(): Promise<void> {
+    // An in-flight commit retains its batch even when chat close reaches its deadline.
+    if (this.disposal) {
+      return this.disposal
+    }
+    this.retryUntil = performance.now() + CLOSE_WAIT_MS
+    this.disposal = withTimeout(
+      this.drain().then(
+        () => true,
+        (error: unknown) => {
+          this.failed(error)
+          return true
+        }
+      ),
+      CLOSE_WAIT_MS,
+      false
+    ).then((finished) => {
+      if (!finished) {
+        this.failed(new Error('Vibe usage write still pending at connection close'))
+      }
+    })
+    return this.disposal
   }
 }

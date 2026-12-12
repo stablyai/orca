@@ -20,13 +20,20 @@ export function createUsageScanWorkerTransport(
   const history = createVibeHistoryWorkerOwner()
   const events = new EventEmitter()
   let cleanup: Promise<void> | undefined
+  let cleanupFailed = false
   const afterExit = () =>
     (cleanup ??= Promise.all([
       history.retired(),
       ...[...cachePaths].map((path) =>
         removeStaleDurableWriteTempFiles(path, { retiredOwner: owner })
       )
-    ]).then(() => undefined))
+    ]).then(
+      () => undefined,
+      (error: unknown) => {
+        cleanupFailed = true
+        throw error
+      }
+    ))
   worker.on('message', (message) => {
     if (message?.type === 'vibe-history-lease') {
       history.accept(message)
@@ -34,17 +41,18 @@ export function createUsageScanWorkerTransport(
       events.emit('message', message)
     }
   })
-  worker.on('error', (error) => {
+  const reportError = (error: unknown) => {
     if (events.listenerCount('error')) {
-      events.emit('error', error)
+      events.emit('error', error instanceof Error ? error : new Error(String(error)))
     }
-  })
+  }
+  worker.on('error', reportError)
   worker.on('exit', (code) => {
     void afterExit().then(
       () => events.emit('exit', code),
       (error: unknown) => {
         console.warn('[usage-scan] Worker cleanup failed', error)
-        events.emit('exit', code)
+        reportError(error)
       }
     )
   })
@@ -64,6 +72,10 @@ export function createUsageScanWorkerTransport(
       worker.postMessage(request, transferList)
     },
     terminate: async () => {
+      if (cleanupFailed) {
+        cleanup = undefined
+        cleanupFailed = false
+      }
       const code = await worker.terminate()
       await afterExit()
       return code

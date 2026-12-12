@@ -1,3 +1,5 @@
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { RetryableVibeLedgerError } from '../../mistral-vibe-analytics/ledger-write-error'
 import type {
   MistralVibeUsageDailyAggregate,
   MistralVibeUsageSession,
@@ -25,7 +27,8 @@ import {
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
   scanOpenCodeUsageOnWorker,
-  UsageScanWorkerClient
+  UsageScanWorkerClient,
+  UsageScanWorkerUnavailableError
 } from './usage-scan-worker-client'
 
 // Keep built-entry layout and the shared singleton outside provider stores and the transport client.
@@ -46,25 +49,42 @@ function defaultWorkerFactory(): Worker {
   })
 }
 
-let sharedClient: UsageScanWorkerClient | null = null
-let generation = 0
+class UsageWorkerSlot {
+  private client?: UsageScanWorkerClient
+  private generation = 0
 
-async function getSharedClient(): Promise<UsageScanWorkerClient> {
-  if (!sharedClient) {
-    const requestedGeneration = generation
-    // Reject missing builds before queuing work, without blocking the host on a filesystem read.
-    try {
-      await access(workerEntryPath())
-    } catch {
-      throw new Error(`Usage scan worker entry not found: ${workerEntryPath()}`)
+  async get(): Promise<UsageScanWorkerClient> {
+    if (!this.client) {
+      const generation = this.generation
+      try {
+        await access(workerEntryPath())
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          throw new Error(`Usage scan worker entry not found: ${workerEntryPath()}`)
+        }
+        throw error
+      }
+      if (generation !== this.generation) {
+        throw new UsageScanWorkerUnavailableError('Usage scan worker stopped during initialization')
+      }
     }
-    if (requestedGeneration !== generation) {
-      throw new Error('Usage scan worker stopped during initialization')
+    return (this.client ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory }))
+  }
+
+  async stop(): Promise<void> {
+    this.generation++
+    const client = this.client
+    await client?.dispose()
+    // A replacement may start only after every resource owned by this worker retired.
+    if (client === this.client) {
+      this.client = undefined
     }
   }
-  sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient
 }
+
+const scans = new UsageWorkerSlot()
+// A synchronous scan or an exclusive cache migration cannot delay durable chat observations.
+const ledgerWrites = new UsageWorkerSlot()
 
 export function scanClaudeUsageFilesViaWorker(
   worktrees: UsageScanWorktreeRef[],
@@ -76,9 +96,7 @@ export function scanClaudeUsageFilesViaWorker(
 }> {
   return scanClaudeUsageOnWorker(
     async (body) =>
-      (await getSharedClient()).scan(
-        body.providerId === 'claude' ? { ...body, profileDirs } : body
-      ),
+      (await scans.get()).scan(body.providerId === 'claude' ? { ...body, profileDirs } : body),
     worktrees,
     sourceCache
   )
@@ -92,7 +110,7 @@ export function scanCodexUsageFilesViaWorker(
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {
   return scanCodexUsageOnWorker(
-    async (body) => (await getSharedClient()).scan(body),
+    async (body) => (await scans.get()).scan(body),
     worktrees,
     sourceCache
   )
@@ -108,7 +126,7 @@ export function scanOpenCodeUsageDatabasesViaWorker(
 }> {
   return scanOpenCodeUsageOnWorker(
     async (body) =>
-      (await getSharedClient()).scan(
+      (await scans.get()).scan(
         body.providerId === 'opencode' ? { ...body, accountDataDirs } : body
       ),
     worktrees,
@@ -124,7 +142,7 @@ export function scanMuseUsageFilesViaWorker(
   dailyAggregates: MuseUsageDailyAggregate[]
 }> {
   return scanMuseUsageOnWorker(
-    async (body) => (await getSharedClient()).scan(body),
+    async (body) => (await scans.get()).scan(body),
     worktrees,
     sourceCache
   )
@@ -134,22 +152,27 @@ export function scanMuseUsageFilesViaWorker(
 export async function splitUsageCacheFileViaWorker(
   request: UsageCacheSplitRequest
 ): Promise<UsageCacheSplitResult> {
-  return (await getSharedClient()).splitCacheFile(request)
+  return (await scans.get()).splitCacheFile(request)
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
-  generation++
-  const client = sharedClient
-  sharedClient = null
-  await client?.dispose()
+  await Promise.all([scans.stop(), ledgerWrites.stop()])
 }
 
 export async function appendVibeUsageViaWorker(
   batch: VibeLedgerBatch
 ): Promise<[string, string][]> {
-  const result = await (
-    await getSharedClient()
-  ).dispatch({ operation: 'appendVibeUsage', providerId: 'mistral-vibe', batch })
+  const client = await ledgerWrites.get().catch((error: unknown) => {
+    if (error instanceof UsageScanWorkerUnavailableError) {
+      throw new RetryableVibeLedgerError(error.message, { cause: error })
+    }
+    throw error
+  })
+  const result = await client.dispatch({
+    operation: 'appendVibeUsage',
+    providerId: 'mistral-vibe',
+    batch
+  })
   if (result.operation !== 'appendVibeUsage') {
     throw new Error('Unexpected Vibe ledger write response')
   }
@@ -166,7 +189,7 @@ export async function scanMistralVibeUsageFilesViaWorker(
   dailyAggregates: MistralVibeUsageDailyAggregate[]
 }> {
   const result = await (
-    await getSharedClient()
+    await scans.get()
   ).scan({
     operation: 'scan',
     providerId: 'mistral-vibe',

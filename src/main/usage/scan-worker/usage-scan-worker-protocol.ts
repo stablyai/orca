@@ -103,7 +103,7 @@ export type UsageScanWorkerValue =
 
 export type UsageScanWorkerResponse =
   | { id: number; ok: true; value: UsageScanWorkerValue }
-  | { id: number; ok: false; error: string }
+  | { id: number; ok: false; error: string; retryable?: true }
 
 /** Files/databases finished for one request; reset the no-progress deadline so slow advancing scans survive while wedged threads time out. */
 export type UsageScanWorkerProgress = { id: number; filesScanned: number }

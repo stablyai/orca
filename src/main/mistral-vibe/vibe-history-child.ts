@@ -12,6 +12,8 @@ export function startVibeHistoryChild(command: string, home: string, env: NodeJS
   })
   child.stderr.resume()
   const stop = async (immediate = false): Promise<void> => {
+    // Release owns the last read: buffered stdout must not keep the close event pending.
+    child.stdout.destroy()
     try {
       child.stdin.end()
       if (!immediate && (await Promise.race([exited, delay(2_000, false, { ref: false })]))) {

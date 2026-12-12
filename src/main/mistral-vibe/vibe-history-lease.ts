@@ -8,17 +8,22 @@ export class VibeHistoryLease {
   readonly home = mkdtemp(join(tmpdir(), 'orca-vibe-history-'))
   private child?: ReturnType<typeof startVibeHistoryChild>
   private releasing?: Promise<void>
+  private closed = false
 
   async start(command: string, env: NodeJS.ProcessEnv) {
     const home = await this.home
-    if (this.child || this.releasing) {
+    if (this.child || this.closed) {
       throw new Error('Vibe history lease is no longer available')
     }
     return (this.child = startVibeHistoryChild(command, home, env))
   }
 
   release(immediate = false): Promise<void> {
-    return (this.releasing ??= this.cleanup(immediate))
+    this.closed = true
+    return (this.releasing ??= this.cleanup(immediate).catch((error: unknown) => {
+      this.releasing = undefined
+      throw error
+    }))
   }
 
   private async cleanup(immediate: boolean): Promise<void> {

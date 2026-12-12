@@ -24,15 +24,18 @@ export function createVibeHistoryWorkerOwner() {
           error: cause instanceof Error ? cause.message : String(cause),
           code: cause instanceof Error && 'code' in cause ? String(cause.code) : undefined
         } satisfies VibeLeaseResponse)
-      void lease.home.then((home) => port.postMessage({ home }), error)
+      void lease.home.then(
+        (home) => port.postMessage({ home }),
+        (cause: unknown) => {
+          leases.delete(lease)
+          error(cause)
+        }
+      )
       port.on('message', async (request: Request) => {
         try {
           if (request.type === 'release') {
-            try {
-              await lease.release()
-            } finally {
-              leases.delete(lease)
-            }
+            await lease.release()
+            leases.delete(lease)
             port.postMessage({ released: true })
             port.close()
           } else if (request.type === 'start') {

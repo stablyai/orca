@@ -1,3 +1,4 @@
+import { isRetryableVibeLedgerError } from '../../mistral-vibe-analytics/ledger-write-error'
 import { scanMistralVibeUsage } from '../../mistral-vibe-analytics/scanner'
 import { appendVibeLedgerBatch } from '../../mistral-vibe-analytics/ledger-append'
 import { dirname } from 'node:path'
@@ -207,7 +208,14 @@ async function handleRequest(request: UsageScanWorkerRequest): Promise<UsageScan
       value: await runRequest(request, createProgressReporter(request.id))
     }
   } catch (err) {
-    return { id: request.id, ok: false, error: err instanceof Error ? err.message : String(err) }
+    return {
+      id: request.id,
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+      ...(request.operation === 'appendVibeUsage' && isRetryableVibeLedgerError(err)
+        ? { retryable: true }
+        : {})
+    }
   }
 }
 

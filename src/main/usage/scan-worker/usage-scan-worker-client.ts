@@ -1,3 +1,4 @@
+import { RetryableVibeLedgerError } from '../../mistral-vibe-analytics/ledger-write-error'
 import { UsageScanRequestScheduler } from '../usage-scan-request-scheduler'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
@@ -77,9 +78,20 @@ export class UsageScanWorkerClient {
   }
 
   async dispatch(body: UsageScanWorkerRequestBody): Promise<UsageScanWorkerValue> {
-    const response = await this.queue.dispatch(body, USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS)
+    const response = await this.queue
+      .dispatch(body, USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS)
+      .catch((error: unknown) => {
+        if (body.operation === 'appendVibeUsage') {
+          throw new RetryableVibeLedgerError('Vibe ledger worker did not acknowledge the write', {
+            cause: error
+          })
+        }
+        throw error
+      })
     if (!response.ok) {
-      throw new Error(response.error)
+      throw response.retryable
+        ? new RetryableVibeLedgerError(response.error)
+        : new Error(response.error)
     }
     return response.value
   }
