@@ -4,7 +4,7 @@ import { normalizeHookPayload } from '../../../../../../shared/agent-hook-listen
 import { buildRelayHookEnvelope } from '../../../../../../wsl-guest/agent-hooks/publication/agent-hook-envelope-build'
 import { AgentHookServer } from '../../../agent-hook-server'
 import { TERMINAL_MODEL_WAIT_MS, type TerminalModelWait } from '../../../server-model-wait'
-import { buildBody } from '../../server.test-fixtures'
+import { buildBody, GOOD_PANE, PANE } from '../../server.test-fixtures'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -18,52 +18,76 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop', async () => {
+function setupModelWait() {
   const host = createHookListenerState()
   const server = new AgentHookServer()
-  const observed: TerminalModelWait[] = []
-  let cleared = 0
+  const observed: { paneKey: string; wait: TerminalModelWait }[] = []
+  const clearStall = vi.fn()
   server.setTerminalPaneLifecycle({
     ownsProcess: () => true,
     isStopping: () => false,
     isReversibleStop: () => false,
     isPlaced: () => true,
-    modelWaitElapsed: async (_paneKey, wait) => {
-      observed.push(wait)
+    wslRelayConnectionId: (paneKey) => (paneKey === PANE ? 'wsl:Ubuntu' : undefined),
+    modelWaitElapsed: async (paneKey, wait) => {
+      observed.push({ paneKey, wait })
       if (observed.length === 1) {
-        wait.onCleared?.(() => {
-          cleared += 1
-        })
+        wait.onCleared?.(clearStall)
       }
       return true
     }
   })
 
-  const relayClaude = (fields: Record<string, unknown>, options?: { isReplay?: boolean }) => {
-    const body = buildBody({ session_id: 'wsl-session-1', ...fields })
-    const event = normalizeHookPayload(host, 'claude', body, 'production')
+  const relayClaude = (
+    fields: Record<string, unknown>,
+    {
+      isReplay,
+      paneKey = PANE,
+      connectionId = 'wsl:Ubuntu',
+      producer = host,
+      settledToolUseId
+    }: {
+      isReplay?: boolean
+      paneKey?: string
+      connectionId?: string
+      producer?: typeof host
+      settledToolUseId?: string
+    } = {}
+  ) => {
+    const body = buildBody(
+      { session_id: 'wsl-session-1', ...fields },
+      { paneKey, tabId: paneKey.split(':')[0] }
+    )
+    const event = normalizeHookPayload(producer, 'claude', body, 'production')
     if (!event) {
       throw new Error(`Expected normalized Claude event for ${String(fields.hook_event_name)}`)
     }
     const envelope = buildRelayHookEnvelope(event, 'claude')
     server.ingestRemote(
-      options?.isReplay ? { ...envelope, isReplay: true } : envelope,
-      'wsl:Ubuntu'
+      {
+        ...envelope,
+        isReplay,
+        ...(settledToolUseId ? { claudeSettledRequests: [{ toolUseId: settledToolUseId }] } : {})
+      },
+      connectionId
     )
   }
+  server.beginRemoteRelaySession('wsl:Ubuntu')
+  return { server, observed, clearStall, relayClaude }
+}
 
+it('keeps a confirmed stall through a replayed turn end and clears it on live activity', async () => {
+  const { observed, clearStall, relayClaude } = setupModelWait()
   relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Fix the WSL build' })
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
   expect(observed).toHaveLength(1)
-  expect(observed[0].stillWaiting()).toBe(true)
+  expect(observed[0].wait.stillWaiting()).toBe(true)
 
-  // A cached replay after relay reconnect must not clear the confirmed stall or reset `since`.
-  relayClaude(
-    { hook_event_name: 'UserPromptSubmit', prompt: 'Fix the WSL build' },
-    { isReplay: true }
-  )
-  expect(cleared).toBe(0)
-  expect(observed[0].stillWaiting()).toBe(true)
+  relayClaude({ hook_event_name: 'Stop' }, { isReplay: true })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(2)
+  expect(clearStall).not.toHaveBeenCalled()
+  expect(observed[0].wait.stillWaiting()).toBe(true)
 
   // A subsequent fresh WSL tool hook clears the recorded wait and advances `since`.
   relayClaude({
@@ -72,13 +96,166 @@ it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop
     tool_use_id: 'tool-1',
     tool_input: { command: 'pnpm test' }
   })
-  expect(cleared).toBe(1)
-  expect(observed[0].stillWaiting()).toBe(false)
+  expect(clearStall).toHaveBeenCalledTimes(1)
+  expect(observed[0].wait.stillWaiting()).toBe(false)
 
   // Stop ends the model-wait timer so no further wait elapses.
   relayClaude({ hook_event_name: 'Stop' })
   await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(2)
+})
+
+it('gives a long tool a fresh window and keeps its live tool evidence across replay', async () => {
+  const { server, observed, relayClaude } = setupModelWait()
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Run a long tool' })
+  relayClaude({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'tool-1' })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS / 2)
+  server.beginRemoteRelaySession('wsl:Ubuntu')
+  await vi.advanceTimersByTimeAsync(10_000)
+  relayClaude(
+    { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'tool-1' },
+    { isReplay: true }
+  )
+
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS - 10_001)
+  expect(observed).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
   expect(observed).toHaveLength(1)
+  expect(observed[0].wait.toolMaybeOpen).toBe(true)
+})
+
+it('observes a silent turn after one window when its tool completion was lost', async () => {
+  const { server, observed, relayClaude } = setupModelWait()
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Wait for a reply' })
+  relayClaude({ hook_event_name: 'PostToolBatch' })
+  relayClaude({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'tool-during-cut' })
+  server.ingestTerminalStatus({
+    paneKey: PANE,
+    tabId: 'tab-1',
+    worktreeId: 'wt-1',
+    connectionId: null,
+    payload: { agentType: 'claude', state: 'working', prompt: 'Wait for a reply' }
+  })
+  expect(server.getStatusSnapshot()[0]?.connectionId).toBeNull()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS / 2)
+  server.beginRemoteRelaySession('wsl:Ubuntu')
+  const reconnectedAt = Date.now()
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS - 1)
+  expect(observed).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(observed).toHaveLength(1)
+  expect(observed[0].wait.since).toBe(reconnectedAt)
+})
+
+it('clears an old stall on screen growth without replacing the reconnect clock', async () => {
+  const { server, observed, clearStall, relayClaude } = setupModelWait()
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Wait for a reply' })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(1)
+
+  server.beginRemoteRelaySession('wsl:Ubuntu')
+  const reconnectedAt = Date.now()
+  await vi.advanceTimersByTimeAsync(20_000)
+  observed[0].wait.toolSeenRunning()
+  expect(clearStall).toHaveBeenCalledTimes(1)
+
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS - 20_000)
+  expect(observed).toHaveLength(2)
+  expect(observed[1].wait.since).toBe(reconnectedAt)
+  expect(observed[1].wait.toolMaybeOpen).toBe(true)
+})
+
+it('checks the live terminal for tools when recovering a turn started during the outage', async () => {
+  const { observed, relayClaude } = setupModelWait()
+  relayClaude(
+    { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'cached-tool' },
+    { isReplay: true }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS - 1)
+  expect(observed).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(observed).toHaveLength(1)
+  expect(observed[0].wait.toolMaybeOpen).toBe(true)
+  relayClaude({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'other-tool' })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(2)
+  expect(observed[1].wait.toolMaybeOpen).toBe(false)
+})
+
+it('admits a replayed permission request and its exact settlement without resetting the clock', async () => {
+  const { server, observed, relayClaude } = setupModelWait()
+  const tool = { tool_name: 'Bash', tool_use_id: 'tool-1', tool_input: { command: 'ls' } }
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'List files' })
+  relayClaude({ hook_event_name: 'PreToolUse', ...tool })
+  await vi.advanceTimersByTimeAsync(1000)
+  server.beginRemoteRelaySession('wsl:Ubuntu')
+  const reconnectedAt = Date.now()
+  relayClaude({ hook_event_name: 'PermissionRequest', ...tool }, { isReplay: true })
+  expect(server.getStatusSnapshot()[0]?.state).toBe('waiting')
+
+  await vi.advanceTimersByTimeAsync(1000)
+  relayClaude(
+    { hook_event_name: 'PostToolUse', ...tool, tool_use_id: 'another-tool' },
+    { isReplay: true, settledToolUseId: 'tool-1' }
+  )
+  expect(server.getStatusSnapshot()[0]?.state).toBe('working')
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS - 1000)
+  expect(observed).toHaveLength(1)
+  expect(observed[0].wait.since).toBe(reconnectedAt)
+  expect(observed[0].wait.toolMaybeOpen).toBe(true)
+})
+
+it('resumes checking an existing stall after a cached permission is settled', async () => {
+  const { server, observed, clearStall, relayClaude } = setupModelWait()
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'List files' })
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(1)
+
+  server.beginRemoteRelaySession('wsl:Ubuntu')
+  relayClaude(
+    { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_use_id: 'pending-tool' },
+    { isReplay: true }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(1)
+  expect(clearStall).not.toHaveBeenCalled()
+
+  relayClaude(
+    { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'another-tool' },
+    { isReplay: true, settledToolUseId: 'pending-tool' }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
+  expect(observed).toHaveLength(2)
+  expect(clearStall).not.toHaveBeenCalled()
+})
+
+it('scopes reconnect to its link and leaves a nested replay off the parent clock', async () => {
+  const { server, observed, relayClaude } = setupModelWait()
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Parent turn' })
+  relayClaude({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'parent-tool' })
+  const startedAt = Date.now()
+  const otherLink = { paneKey: GOOD_PANE, connectionId: 'wsl:Debian' }
+  server.beginRemoteRelaySession(otherLink.connectionId)
+  relayClaude({ hook_event_name: 'UserPromptSubmit', prompt: 'Other turn' }, otherLink)
+
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS / 2)
+  server.beginRemoteRelaySession(otherLink.connectionId)
+  relayClaude({ hook_event_name: 'Stop', session_id: 'nested-session' }, { isReplay: true })
+  relayClaude(
+    {
+      hook_event_name: 'PostToolUse',
+      session_id: 'nested-session',
+      tool_name: 'Bash',
+      tool_use_id: 'parent-tool'
+    },
+    { producer: createHookListenerState() }
+  )
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS / 2)
+  expect(observed.map(({ paneKey, wait }) => [paneKey, wait.since, wait.toolMaybeOpen])).toEqual([
+    [PANE, startedAt, true]
+  ])
+  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS / 2)
+  expect(observed.map(({ paneKey }) => paneKey)).toEqual([PANE, GOOD_PANE])
 })
 
 it('deletes batching pane keys when panes close without SessionEnd across create/remove cycles', async () => {
