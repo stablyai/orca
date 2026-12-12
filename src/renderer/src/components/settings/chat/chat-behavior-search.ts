@@ -92,7 +92,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.claudeArtifactToolCopy',
-      'Lets Claude publish pages to claude.ai from a chat. The tool adds context to every request, which counts toward your Claude usage. Applies to newly started chats.'
+      "Lets Claude publish pages to claude.ai from a chat. The tool adds context to every request, which counts toward your Claude usage. Applies the next time a chat's agent starts."
     ),
     keywords: [
       ...translateSearchKeyword(
