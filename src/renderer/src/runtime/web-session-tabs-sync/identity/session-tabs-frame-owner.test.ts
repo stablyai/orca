@@ -7,6 +7,7 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remot
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { applyFreshWebSessionTabsSnapshots } from '../snapshots/snapshot-api'
+import { hasMaterializedWebRuntimeBrowserPage } from '../../browser/creation/web-runtime-browser-materialization'
 import {
   NOW,
   makeSnapshot,
@@ -102,6 +103,9 @@ describe('session tab frames from a workspace’s non-owner', () => {
     ]) {
       expect(applyFreshWebSessionTabsSnapshots(owned, [copy], MACHINE, NOW)).toBe(owned)
     }
+    // So a create on the WSL host still counts as landed on this client, rather than being
+    // judged failed and unwound ("could not recover the failed browser creation").
+    expect(hasMaterializedWebRuntimeBrowserPage(owned, RELAYED, WSL_WT, 'wsl-page')).toBe(true)
     // One line per pair, however many frames it skips.
     expect(info).toHaveBeenCalledTimes(1)
     expect(String(info.mock.calls[0]![0])).toContain(`owned by ${RELAYED}`)
