@@ -37,8 +37,16 @@ export async function applySettingsUpdateSideEffects(args: {
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
+  skipExternalCliSideEffects?: boolean
 }): Promise<void> {
-  const { store, agentAwakeService, sanitizedArgs, before, result } = args
+  const {
+    store,
+    agentAwakeService,
+    sanitizedArgs,
+    before,
+    result,
+    skipExternalCliSideEffects = false
+  } = args
 
   if (
     'experimentalAgentDashboardPopout' in sanitizedArgs &&
@@ -71,31 +79,33 @@ export async function applySettingsUpdateSideEffects(args: {
       normalizeComputerAwakeMode(result.computerAwakeMode, result.keepComputerAwakeWhileAgentsRun)
     )
   }
-  const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
-  await getClaudeAgentViewService().reconcile(result)
-  const hookSettingChanged =
-    ('agentStatusHooksEnabled' in sanitizedArgs &&
-      (result.agentStatusHooksEnabled ||
-        before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
-    ('disabledTuiAgents' in sanitizedArgs &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
-  const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
-  if (hookSettingChanged || hermesOnly) {
-    try {
-      const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
-        await Promise.all([
-          import('../../agent-hooks/installation/managed-agent-hook-controls'),
-          import('../../agent-hooks/installation/install-telemetry')
-        ])
-      await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-        agents: hermesOnly ? ['hermes'] : undefined,
-        userInitiated: true,
-        shouldHydrateShellPath: app.isPackaged,
-        onInstallError: recordManagedHookInstallFailure,
-        shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-      })
-    } catch (error) {
-      console.warn('[settings] failed to reconcile managed agent hooks:', error)
+  if (!skipExternalCliSideEffects) {
+    const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
+    await getClaudeAgentViewService().reconcile(result)
+    const hookSettingChanged =
+      ('agentStatusHooksEnabled' in sanitizedArgs &&
+        (result.agentStatusHooksEnabled ||
+          before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
+      ('disabledTuiAgents' in sanitizedArgs &&
+        !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
+    const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
+    if (hookSettingChanged || hermesOnly) {
+      try {
+        const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
+          await Promise.all([
+            import('../../agent-hooks/installation/managed-agent-hook-controls'),
+            import('../../agent-hooks/installation/install-telemetry')
+          ])
+        await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+          agents: hermesOnly ? ['hermes'] : undefined,
+          userInitiated: true,
+          shouldHydrateShellPath: app.isPackaged,
+          onInstallError: recordManagedHookInstallFailure,
+          shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+        })
+      } catch (error) {
+        console.warn('[settings] failed to reconcile managed agent hooks:', error)
+      }
     }
   }
   if ('uiLanguage' in sanitizedArgs && before.uiLanguage !== result.uiLanguage) {

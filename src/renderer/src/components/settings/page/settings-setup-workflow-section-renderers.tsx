@@ -8,6 +8,7 @@ import { IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
+import { SettingsSyncPane } from '../settings-sync/SettingsSyncPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsSetupGuidePane } from '../setup-guide/SettingsSetupGuidePane'
 import { ShareSkillsSettingsPane } from '../skills/sharing/ShareSkillsSettingsPane'
@@ -54,6 +55,26 @@ export function renderOrcaAccountSettingsSection(
           )}
         </SettingsGroup>
       )}
+    </SettingsSection>
+  ) : null
+}
+
+export function renderSettingsSyncSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element | null {
+  const { model, navigation, view } = context
+  return model.showDesktopOnlySettings ? (
+    <SettingsSection
+      id="settings-sync"
+      title={t('settings.settingsSync.title', 'Settings Sync')}
+      description={t(
+        'settings.settingsSync.description',
+        'Keep portable Orca preferences and shortcuts aligned across computers using your Orca account.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('settings-sync')}
+    >
+      {view.isSectionMounted('settings-sync') ? <SettingsSyncPane /> : null}
     </SettingsSection>
   ) : null
 }

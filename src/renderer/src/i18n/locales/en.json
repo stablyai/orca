@@ -3189,6 +3189,105 @@
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
       }
+    },
+    "settingsSync": {
+      "title": "Settings Sync",
+      "description": "Keep portable Orca preferences and shortcuts aligned across computers using your Orca account.",
+      "firstSync": {
+        "title": "Cloud settings already exist",
+        "description": "Your Orca account already has synced settings that differ from this computer. Choose how to combine them.",
+        "diffSummary_one": "1 setting difference found",
+        "diffSummary_other": "{{count}} setting differences found",
+        "mergeTitle": "Merge settings",
+        "recommended": "Recommended",
+        "mergeDescription": "Keep unique preferences from both sides and prefer cloud values where they differ.",
+        "useCloudTitle": "Replace local with cloud",
+        "useCloudDescription": "Apply your Orca account settings to this computer. A local backup is saved first.",
+        "useLocalTitle": "Replace cloud with this computer",
+        "useLocalDescription": "Upload this computer’s portable settings to overwrite the cloud copy."
+      },
+      "actionFailed": "Settings Sync could not complete that action. Try again.",
+      "toast": {
+        "enabled": "Settings Sync enabled",
+        "disabled": "Settings Sync turned off on this computer",
+        "synced": "Settings synced",
+        "undone": "Previous settings restored and sync paused on this computer",
+        "cleared": "Cloud settings deleted; local settings kept"
+      },
+      "lastSyncedAt": "Last synced {{time}}",
+      "unavailable": "Settings Sync is only available in the Orca desktop app.",
+      "badge": {
+        "error": "Sync error",
+        "loading": "Checking…",
+        "signInRequired": "Orca account required",
+        "syncing": "Syncing…",
+        "off": "Off",
+        "offline": "Offline",
+        "synced": "On"
+      },
+      "loadError": "Could not load Settings Sync status.",
+      "loadingLine": "Checking your Settings Sync status…",
+      "accountRequiredLine": "Sign in to an Orca account to sync portable preferences across computers.",
+      "revision": "Rev {{rev}}",
+      "readyLine": "Signed in as {{email}}. Turn on Settings Sync to align portable preferences across computers.",
+      "readyLineNoEmail": "Turn on Settings Sync to align portable preferences across computers.",
+      "category": {
+        "appearanceDesc": "Theme, sidebar layout, app icon, status bar, and worktree cards.",
+        "terminalDesc": "Font size, cursor, built-in and custom terminal themes, opacity, and scrollback.",
+        "editorDesc": "Auto-save, word wrap, minimap, diff view, source control, and branch naming.",
+        "agentsDesc": "Default agent surface, chat preferences, cache timer, and commit instructions.",
+        "workflowsDesc": "Link routing, notifications, dictation preferences, and UI experiments.",
+        "keybindingsDescPrefix": "Custom overrides in",
+        "keybindingsDescSuffix": "with separate macOS, Windows, and Linux bindings.",
+        "appearance": "Appearance & layout",
+        "terminal": "Terminal",
+        "editor": "Editor, diff & Git",
+        "agents": "Agents & chat",
+        "workflows": "Workflows, notifications & voice",
+        "keybindings": "Keyboard shortcuts"
+      },
+      "remoteHostNotice": "Settings Sync applies to this computer’s local Orca profile, not {{host}}.",
+      "headerTitle": "Orca Settings Sync",
+      "lastUpdatedBy": "Cloud copy: {{device}}",
+      "syncNow": "Sync now",
+      "turnOff": "Turn off",
+      "turnOn": "Turn on Settings Sync",
+      "categoriesHeading": "What to sync",
+      "categoriesDescription": "Choose which portable categories sync on this computer. Turning one off keeps your cloud copy intact.",
+      "allCategoriesOffNotice": "All categories are off — nothing is syncing. Turn on at least one category below.",
+      "localOnlyHeading": "What stays on this computer",
+      "localOnlyToggle": "Paths, secrets, accounts, permissions, and OS-specific settings never sync",
+      "localOnlyDetail1": "Never uploaded: workspace folders, projects and repos, shell paths, WSL distros, proxy URLs, API keys, cookies, AI provider accounts, and device names.",
+      "localOnlyDetail2": "Security and execution boundaries stay per computer: agent permissions, workspace trust, plugin approvals, custom agent commands, quick commands, and OS-specific fonts.",
+      "recoveryHeading": "Backup & cloud data",
+      "undoLabel": "Undo last sync",
+      "undoDescription": "Restore settings saved before the last cloud pull and pause sync here.",
+      "undoButton": "Undo last sync",
+      "clearCloudLabel": "Delete cloud copy",
+      "clearCloudDescription": "Remove your synced snapshot from Orca Cloud and turn off sync here. Local settings stay intact.",
+      "clearCloudButton": "Delete cloud copy",
+      "undoConfirmTitle": "Restore previous settings?",
+      "undoConfirmDescription": "This restores the portable settings saved before the last cloud sync and pauses sync on this computer so they are not overwritten.",
+      "undoConfirmAction": "Restore & pause sync",
+      "clearConfirmTitle": "Delete synced cloud settings?",
+      "clearConfirmDescription": "This permanently removes your synced snapshot from Orca Cloud and turns off sync on this computer. Local settings stay untouched.",
+      "clearConfirmAction": "Delete cloud copy",
+      "keyword": {
+        "sync": "sync",
+        "settingsSync": "settings sync",
+        "cloud": "cloud",
+        "backup": "backup",
+        "devices": "devices",
+        "keybindings": "keybindings",
+        "shortcuts": "shortcuts",
+        "themes": "themes",
+        "privacy": "privacy",
+        "secrets": "secrets",
+        "undo": "undo",
+        "restore": "restore",
+        "deleteCloud": "delete cloud copy",
+        "clearCloud": "clear cloud"
+      }
     }
   },
   "menu": {
@@ -15194,7 +15293,10 @@
           "keywordSignOut": "sign out",
           "keywordRelay": "relay",
           "keywordCloud": "cloud",
-          "mdmManaged": "Sign-in is required on this device by your organization."
+          "mdmManaged": "Sign-in is required on this device by your organization.",
+          "settingsSyncTitle": "Settings Sync",
+          "settingsSyncDescription": "Sync portable preferences, terminal themes, and keyboard shortcuts across computers.",
+          "openSettingsSync": "Open Settings Sync"
         },
         "automations": {
           "showButtonDescription": "Show the Automations shortcut in the sidebar.",
@@ -21773,7 +21875,7 @@
           "signout": {
             "confirm": {
               "title": "Sign out of Orca?",
-              "description": "Artifacts and Orca Relay will be unavailable until you sign in again. Your local projects and worktrees won't be affected.",
+              "description": "Artifacts, Orca Relay, and Settings Sync will be unavailable until you sign in again. Your local projects, worktrees, and settings won't be affected.",
               "cancel": "Cancel",
               "action": "Sign out"
             }

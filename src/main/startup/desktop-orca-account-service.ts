@@ -25,6 +25,7 @@ export function createDesktopOrcaAccountService(
         mainProcessConnectorCloud()?.accountChanged()
         refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
+        state.settingsSync?.accountChanged()
         broadcastOrcaProfileAuthStatusChanged()
       },
       onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
@@ -32,11 +33,13 @@ export function createDesktopOrcaAccountService(
       onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()
         mainProcessConnectorCloud()?.signOutStarted()
+        state.settingsSync?.signOutStarted()
         // Sharing hides now, not once the logout request returns.
         refreshSharedBotHosts()
       },
       onAfterSignOut: () => {
         mainProcessConnectorCloud()?.signOutFinished()
+        state.settingsSync?.signOutFinished()
         refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
       }

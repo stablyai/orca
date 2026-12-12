@@ -4059,6 +4059,12 @@
         "tooLarge": "Repo icon image must be 256KB or smaller."
       }
     },
+    "settingsSync": {
+      "firstSync": {
+        "diffSummary_one": "1 setting difference found",
+        "diffSummary_other": "{{count}} setting differences found"
+      }
+    },
     "shortcuts": {
       "actions": {
         "tab": {

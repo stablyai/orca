@@ -53,6 +53,7 @@ const SETTINGS_NAV_TARGETS = [
   'automations',
   'bots',
   'orca-account',
+  'settings-sync',
   'linear',
   'setup-guide',
   'servers',
