@@ -8,6 +8,7 @@ import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skil
 import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile/mobile-settings-search'
 import { getOrcaAccountSettingsSearchEntries } from '@/components/settings/accounts/orca/orca-account-settings-search'
+import { getSettingsSyncSearchEntries } from '@/components/settings/settings-sync/settings-sync-search'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration/orchestration-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
@@ -20,6 +21,7 @@ import {
   Bot,
   BrushCleaning,
   CircleUserRound,
+  Cloud,
   Mic,
   MousePointerClick,
   Network,
@@ -165,6 +167,17 @@ export function buildSetupSettingsSections(
             ),
             icon: CircleUserRound,
             searchEntries: getOrcaAccountSettingsSearchEntries(),
+            group: 'setup'
+          },
+          {
+            id: 'settings-sync',
+            title: t('settings.settingsSync.title', 'Settings Sync'),
+            description: t(
+              'settings.settingsSync.description',
+              'Keep portable Orca preferences and shortcuts aligned across computers using your Orca account.'
+            ),
+            icon: Cloud,
+            searchEntries: getSettingsSyncSearchEntries(),
             group: 'setup'
           }
         ]

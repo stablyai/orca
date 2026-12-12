@@ -31,6 +31,8 @@ import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/br
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
+import { registerSettingsSyncHandlers } from '../settings-sync/settings-sync-ipc'
+import { mainProcessState } from '../../startup/main-process-state'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
@@ -148,6 +150,7 @@ export async function registerCoreHandlers(
     }
     if (keybindings) {
       registerLazyKeybindingHandlers(keybindings, () => {
+        mainProcessState.settingsSync?.notifyKeybindingsChanged()
         void pluginService?.reconcileActivationState()
       })
       // Registration runs once per app; quitting stops the listener with the store it watches.
@@ -171,6 +174,12 @@ export async function registerCoreHandlers(
     registerOrcaProfileHandlers(store, orcaAccount, {
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
+    })
+    mainProcessState.settingsSync = registerSettingsSyncHandlers({
+      store,
+      orcaAccount,
+      agentAwakeService,
+      keybindings
     })
     registerBrowserHandlers(store)
     registerSessionHandlers(store, runtime)

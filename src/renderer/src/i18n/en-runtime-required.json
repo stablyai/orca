@@ -3650,6 +3650,26 @@
         "tooLarge": "Repo icon image must be 256KB or smaller."
       }
     },
+    "settingsSync": {
+      "conflictsBanner_one": "1 setting conflict needs your choice before syncing can continue.",
+      "conflictsBanner_other": "{{count}} setting conflicts need your choice before syncing can continue.",
+      "firstSync": {
+        "conflictCount_one": "1 to choose",
+        "conflictCount_other": "{{count}} to choose",
+        "diffSummary_one": "1 setting difference found",
+        "diffSummary_other": "{{count}} setting differences found"
+      },
+      "history": {
+        "changedCount_one": "1 setting changed in that sync",
+        "changedCount_other": "{{count}} settings changed in that sync"
+      },
+      "value": {
+        "fieldsCount_one": "1 field",
+        "fieldsCount_other": "{{count}} fields",
+        "itemsCount_one": "1 item",
+        "itemsCount_other": "{{count}} items"
+      }
+    },
     "shortcuts": {
       "actions": {
         "tab": {
