@@ -1,7 +1,7 @@
 import type { ISearchOptions } from '@xterm/addon-search'
 
 // xterm needs hex colors; explicit highlights stay visible over terminal themes (#612).
-const TERMINAL_SEARCH_DECORATIONS = {
+export const TERMINAL_SEARCH_DECORATIONS = {
   matchBackground: '#5c4a00',
   matchBorder: '#5c4a00',
   matchOverviewRuler: '#ffcc00',

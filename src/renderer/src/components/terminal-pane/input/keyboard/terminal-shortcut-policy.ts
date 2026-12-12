@@ -59,6 +59,7 @@ export type TerminalShortcutAction =
   | { type: 'setTitle' }
   | { type: 'clearPaneTitle' }
   | { type: 'copySessionId' }
+  | { type: 'insertAgentShellCommand' }
   | { type: 'closeActivePane' }
   | { type: 'splitActivePane'; direction: 'vertical' | 'horizontal' }
   | { type: 'scrollViewport'; position: 'top' | 'bottom' }
@@ -121,6 +122,10 @@ export function resolveTerminalShortcutAction(
 
   if (matches('terminal.copySessionId')) {
     return { type: 'copySessionId' }
+  }
+
+  if (matches('terminal.insertAgentShellCommand')) {
+    return { type: 'insertAgentShellCommand' }
   }
 
   if (!event.repeat) {
