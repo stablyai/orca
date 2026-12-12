@@ -142,9 +142,12 @@ export function VaultSessionRow({
         )
   const requestDelete = (): void => onRequestDelete?.(session)
   const [moveOpen, setMoveOpen] = useState(false)
-  // A group room's chats carry the room's messages where they are, so they don't move.
+  // A group room's chats carry the room's messages where they are, so they don't move; only
+  // Claude and Codex resume by id from another folder.
   const movableChat =
-    session.structuredSession && !isBotGroupMemberSession(session.structuredSession.sessionId)
+    session.structuredSession &&
+    (session.agent === 'claude' || session.agent === 'codex') &&
+    !isBotGroupMemberSession(session.structuredSession.sessionId)
       ? session.structuredSession
       : null
   const draggable = !resumeDisabled && !onPick
@@ -246,6 +249,7 @@ export function VaultSessionRow({
           onRevealLog={onRevealLog}
           onOpenCwd={onOpenCwd}
           onRevealArtifacts={onRevealArtifacts}
+          onMoveToProject={movableChat ? () => setMoveOpen(true) : undefined}
           deleteBlockedReason={deleteBlockedReason}
           onRequestDelete={requestDelete}
           actionsHidden={Boolean(onPick)}

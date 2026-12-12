@@ -35280,8 +35280,11 @@
       "groupRoom": "A group room's chat can't be moved",
       "home": "A managed agent's Home Chat can't be moved",
       "notFound": "This chat is no longer on this host",
+      "unsupported": "This agent's chats can't be moved yet",
       "updateHost": "Update {{host}} to move chats",
-      "unchanged": "The chat is already in {{project}}"
+      "unchanged": "The chat is already in {{project}}",
+      "openChat": "Open Chat",
+      "current": "Current"
     }
   },
   "activityBar": {

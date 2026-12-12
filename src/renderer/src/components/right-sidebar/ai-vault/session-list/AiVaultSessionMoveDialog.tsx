@@ -13,6 +13,7 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { moveOrcaChatToWorkspace } from '@/lib/agent-session/chat-move/orca-chat-move'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
@@ -30,9 +31,9 @@ export function AiVaultSessionMoveDialog({
   open,
   onOpenChange
 }: {
-  session: Pick<AiVaultSession, 'executionHostId' | 'hostPairingRevision'>
+  session: Pick<AiVaultSession, 'agent' | 'executionHostId' | 'hostPairingRevision'>
   sessionId: string
-  /** Where the chat is filed now; not offered. */
+  /** Where the chat is filed now; shown, not pickable. */
   currentWorkspaceId: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -42,6 +43,7 @@ export function AiVaultSessionMoveDialog({
   const repoMap = useRepoMap()
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const projectGroups = useAppStore((s) => s.projectGroups)
+  const lastVisitedAtByWorktreeId = useAppStore((s) => s.lastVisitedAtByWorktreeId)
   const options = useMemo((): MoveOption[] => {
     const onChatHost = (hostId: string | undefined): boolean =>
       (hostId ?? LOCAL_EXECUTION_HOST_ID) === session.executionHostId
@@ -70,11 +72,19 @@ export function AiVaultSessionMoveDialog({
         path: workspace.folderPath,
         folder: true
       }))
-    return [...fromWorktrees, ...fromFolders]
-      .filter((option) => option.workspaceId !== currentWorkspaceId)
-      .sort((a, b) => a.label.localeCompare(b.label))
+    // The current project leads; the rest follow most recently visited first, then by name.
+    const visitedAt = (option: MoveOption): number =>
+      lastVisitedAtByWorktreeId[option.workspaceId] ?? 0
+    return [...fromWorktrees, ...fromFolders].sort(
+      (a, b) =>
+        Number(b.workspaceId === currentWorkspaceId) -
+          Number(a.workspaceId === currentWorkspaceId) ||
+        visitedAt(b) - visitedAt(a) ||
+        a.label.localeCompare(b.label)
+    )
   }, [
     currentWorkspaceId,
+    lastVisitedAtByWorktreeId,
     folderWorkspaces,
     projectGroups,
     repoMap,
@@ -92,7 +102,13 @@ export function AiVaultSessionMoveDialog({
           : {})
       },
       option.workspaceId,
-      option.label
+      option.label,
+      () =>
+        void activateAiVaultStructuredSession({
+          agent: session.agent,
+          executionHostId: session.executionHostId,
+          structuredSession: { sessionId, workspaceId: option.workspaceId }
+        })
     ).then((moved) => {
       if (moved) {
         notifyAiVaultChatMoved()
@@ -117,12 +133,20 @@ export function AiVaultSessionMoveDialog({
               key={option.workspaceId}
               value={`${option.label} ${option.path} ${option.workspaceId}`}
               selection="palette"
+              disabled={option.workspaceId === currentWorkspaceId}
               onSelect={() => move(option)}
             >
               <span className="flex min-w-0 flex-1 items-start gap-3">
                 <Icon className="mt-0.5 size-4 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{option.label}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm font-medium">{option.label}</span>
+                    {option.workspaceId === currentWorkspaceId ? (
+                      <span className="shrink-0 rounded border border-border bg-muted px-1.5 py-px text-[9px] font-medium leading-none text-muted-foreground">
+                        {t('chats.move.current', 'Current')}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {option.path}
                   </span>
