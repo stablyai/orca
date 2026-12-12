@@ -5,6 +5,7 @@ import '@/assets/rich-markdown-editor.css'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
 import { HorizontalCollapse } from '@/components/ui/collapse'
+import { useMarkdownImageZoom } from '../../document-images/use-markdown-image-zoom'
 import { RichMarkdownToolbar } from '../commands/RichMarkdownToolbar'
 import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
@@ -198,8 +199,10 @@ export function RichMarkdownEditorSurface({
   onNavigateTableOfContentsItem,
   onCloseTableOfContents
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
+  const { onImageClick, imageDialog } = useMarkdownImageZoom()
   return (
     <div className="rich-markdown-editor-layout">
+      {imageDialog}
       <HorizontalCollapse
         open={showTableOfContents}
         className="min-h-0"
@@ -240,7 +243,7 @@ export function RichMarkdownEditorSurface({
               editor?.commands.focus('start')
             }}
           >
-            <EditorContent editor={editor} />
+            <EditorContent editor={editor} onClick={onImageClick} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
               <RichMarkdownReviewNoteLayer
