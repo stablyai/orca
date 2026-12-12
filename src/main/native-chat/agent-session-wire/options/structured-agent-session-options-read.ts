@@ -252,6 +252,10 @@ export async function readStructuredAgentSessionOptions(
       current.serviceTier = projected.options.serviceTier
     }
   }
+  const autoPermissionOffered =
+    started.kind === 'live' &&
+    session.child === started.child &&
+    options.current.autoPermissionOffered === true
   return {
     ...options,
     ...recovery,
@@ -282,6 +286,7 @@ export async function readStructuredAgentSessionOptions(
       ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
       ...(confirmed?.length ? { confirmed } : {}),
       ...(permissionMode ? { permissionMode } : {}),
+      ...(agent === 'mistral-vibe' ? { autoPermissionOffered } : {}),
       ...(live && options.current.reportedPermissionMode !== undefined
         ? { reportedPermissionMode: options.current.reportedPermissionMode }
         : { reportedPermissionMode: undefined })

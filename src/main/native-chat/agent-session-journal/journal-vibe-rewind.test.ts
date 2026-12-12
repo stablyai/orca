@@ -10,6 +10,7 @@ import { JournalSqlScope } from './journal-sql-scope'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
 import { removeJournalDomainRewindSuffix } from './journal-domain-rewind-removal'
 
+import { readJournalDomainAcpHistory } from './journal-domain-acp-history'
 import { JournalForkPreparation } from './journal-fork-preparation'
 import { readJournalDomainForkBoundary } from './journal-domain-fork-reads'
 import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
@@ -200,7 +201,46 @@ it('writes the verified child checkpoint into the forked journal and cuts the in
         sequence: index + 1
       })
     )
-    const scope = new JournalSqlScope(child, 'chat', 'epoch')
+    child.exec(
+      "UPDATE journal_items SET session_id='child-chat' WHERE session_id='chat'; UPDATE journal_chat_state SET session_id='child-chat' WHERE session_id='chat'"
+    )
+    const scope = new JournalSqlScope(child, 'child-chat', 'epoch')
+    const historyFacts = () =>
+      readJournalDomainAcpHistory(scope, {
+        kind: 'acp-history',
+        sessionId: 'child-chat',
+        agent: 'mistral-vibe',
+        providerSessionId: 'copy',
+        after: null
+      })
+    expect(historyFacts().adopted).toBe(true)
+    const childRecord = {
+      ...record,
+      sessionId: 'child-chat',
+      lease: { ...record.lease, sessionId: 'child-chat' },
+      providerHandleChain: record.providerHandleChain.map((link) => ({
+        ...link,
+        handle: { ...link.handle, nativeId: 'copy' }
+      })),
+      forkedFrom: {
+        sessionId: record.sessionId,
+        itemId: throughItemId,
+        childBoundary: {
+          kind: 'item' as const,
+          itemId: agentJournalItemKey(items.at(-1)!.identity)
+        }
+      }
+    }
+    child
+      .prepare('INSERT INTO agent_session_records(session_id, record_json) VALUES(?,?)')
+      .run('child-chat', JSON.stringify(encodeAgentSessionRecord(childRecord)))
+    expect(historyFacts()).toMatchObject({
+      adopted: false,
+      copiedVibeTurns: [
+        'p:copy:%5B%22imported-0%22%2C%22imported-0%22%5D',
+        'p:copy:%5B%22imported-2%22%2C%22imported-3%22%5D'
+      ]
+    })
     const selected = {
       itemId: agentJournalItemKey(items[4]!.identity),
       provider: 'mistral-vibe',

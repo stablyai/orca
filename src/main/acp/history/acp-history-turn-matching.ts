@@ -1,3 +1,5 @@
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import { vibeEntryRangeKey } from '../../mistral-vibe/vibe-fork-mapping'
 import { OrderedAvailability } from './acp-history-ordered-availability'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -19,6 +21,7 @@ export type AcpHistoryReadJournal = {
   latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
   adoptedAny: boolean
+  copiedVibeTurns?: ReadonlySet<string>
   /** Adopted rows a candidate names: record ID to sequence. */
   adopted: ReadonlyMap<string, number>
   /** Saved candidate turn rows and their openers. */
@@ -34,6 +37,23 @@ export function acpAdoptedRecordIds(messageIds: readonly string[]): string[] {
       ['', ':reasoning', ':omission'].map((suffix) => `${prefix}${id}${suffix}`)
     )
   )
+}
+
+function matchesVibeForkCheckpoint(
+  sessionId: string,
+  copied: ReadonlySet<string> | undefined,
+  source: AcpIdentifiedHistoryTurn
+) {
+  if (!copied?.size || !source.vibeTurnId) {
+    return false
+  }
+  const matches = (value: string) =>
+    copied.has(spellProviderTimelineKey(sessionId, { source: 'provider', value }))
+  if (matches(source.vibeTurnId)) {
+    return true
+  }
+  const steer = source.observations.findLast((item) => 'boundary' in item)
+  return !!source.user && matches(vibeEntryRangeKey(source.turn, steer?.eventId ?? source.turn))
 }
 
 /** One source index supplies both exact coverage proof and the candidate bodies to reconcile. */
@@ -56,7 +76,10 @@ export function matchAcpHistoryTurns(
   const boundaries = new Map<string, number>()
   for (const { source, items } of candidates) {
     check()
-    if (covered?.has(source.turn)) {
+    if (
+      covered?.has(source.turn) ||
+      matchesVibeForkCheckpoint(scope.providerSessionId, journal.copiedVibeTurns, source)
+    ) {
       kind.set(source.turn, 'adopted')
       continue
     }

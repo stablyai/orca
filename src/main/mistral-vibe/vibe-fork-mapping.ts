@@ -28,7 +28,7 @@ export function vibeTurnKey(session: string, value: string): string | null {
     : null
 }
 
-function rangeKey(first: string, last: string): string {
+export function vibeEntryRangeKey(first: string, last: string): string {
   return JSON.stringify([first, last])
 }
 function parsedRange(key: string): [string, string] | null {
@@ -70,7 +70,10 @@ export function mappedVibeTurn(mapping: VibeForkMapping, id: string): string | u
       ? mapping.entries[inherited[1]]
       : undefined)
   return first && last
-    ? spellProviderTimelineKey(mapping.target, { source: 'provider', value: rangeKey(first, last) })
+    ? spellProviderTimelineKey(mapping.target, {
+        source: 'provider',
+        value: vibeEntryRangeKey(first, last)
+      })
     : undefined
 }
 

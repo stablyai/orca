@@ -80,12 +80,12 @@ export function vibeHistoryMessages(entries: VibeObject[]): NativeChatMessage[] 
         }
       ]
       const output =
-        typeof state.outputText === 'string'
+        typeof state.outputText === 'string' && state.outputText
           ? state.outputText
-          : state.output !== undefined
-            ? JSON.stringify(state.output)
-            : state.error
-              ? JSON.stringify(state.error)
+          : state.error != null
+            ? JSON.stringify(state.error)
+            : state.output != null
+              ? JSON.stringify(state.output)
               : ''
       if (output) {
         messages.push({

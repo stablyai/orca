@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, delimiter } from 'node:path'
@@ -23,13 +24,17 @@ export async function readVibeStoredHistory(
   const deadline = AbortSignal.timeout(90_000)
   const combined = signal ? AbortSignal.any([signal, deadline]) : deadline
   try {
-    const result = await readPrivateHistory(directory, sessionId, combined, read)
+    const result = await waitForPromiseWithSignal(
+      readPrivateHistory(directory, sessionId, combined, read),
+      combined
+    )
     combined.throwIfAborted()
     return result
   } catch (error) {
-    if (deadline.aborted && error === deadline.reason) {
+    if (deadline.aborted && combined.reason === deadline.reason) {
       throw new VibeStoredSessionError('Vibe history read timed out', { cause: error })
     }
+    combined.throwIfAborted()
     throw error
   }
 }

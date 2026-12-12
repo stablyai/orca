@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -16,24 +16,28 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const copy = () => copyVibeHistoryStore(source, home, 'session', new AbortController().signal)
     try {
       await mkdir(source)
-      await mkdir(destination, { recursive: true })
+      await mkdir(home)
       await writeFile(original, 'private fixture', { mode: 0 })
       await expect(copy()).rejects.toBeInstanceOf(VibeStoredSessionError)
 
-      await chmod(original, 0o600)
-      await chmod(destination, 0o500)
+      await rm(join(home, 'logs'), { recursive: true })
+      await chmod(original, 0o400)
+      await chmod(home, 0o500)
       await expect(copy()).rejects.toMatchObject({
         code: 'EACCES',
-        syscall: 'copyfile',
-        path: original,
-        dest: join(destination, 'history.jsonl')
+        syscall: 'mkdir'
       })
 
-      await chmod(destination, 0o700)
+      await chmod(home, 0o700)
+      await chmod(source, 0o500)
       await copy()
       expect(await readFile(join(destination, 'history.jsonl'), 'utf8')).toBe('private fixture')
+      expect((await stat(destination)).mode & 0o777).toBe(0o700)
+      expect((await stat(join(destination, 'history.jsonl'))).mode & 0o777).toBe(0o600)
+      expect((await stat(source)).mode & 0o777).toBe(0o500)
+      await rm(home, { recursive: true })
     } finally {
-      await chmod(destination, 0o700).catch(() => undefined)
+      await chmod(source, 0o700).catch(() => undefined)
       await rm(root, { recursive: true, force: true })
     }
   }

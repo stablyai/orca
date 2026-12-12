@@ -133,24 +133,26 @@ export async function writeVibeSessionOption(
         String(written.reason ?? 'Vibe refused this model configuration')
       )
     }
-    // The native write took effect. Its old values no longer prove what is running.
-    delete state.session.model
-    delete state.session.reasoningEffort
-    runtime = await readVibeRuntime(
-      request,
-      sessionId,
-      deadline === null ? null : Math.max(0, deadline - Date.now())
-    )
-    const active = vibeObject(vibeObject(runtime.config).activeModel)
-    state.session.model = active.alias
-    state.session.reasoningEffort = active.thinking
-    if ((key === 'model' ? active.alias : active.thinking) !== value) {
+    try {
+      runtime = await readVibeRuntime(
+        request,
+        sessionId,
+        deadline === null ? null : Math.max(0, deadline - Date.now())
+      )
+      state.confirmModel(runtime)
+    } catch (error) {
+      state.invalidateModel()
+      throw error
+    }
+    if ((key === 'model' ? state.session.model : state.session.reasoningEffort) !== value) {
+      state.update({
+        sessionUpdate: 'config_option_update',
+        configOptions: state.readOptions(runtime)
+      })
       throw new AcpAgentError(-32602, 'Vibe did not apply the requested model configuration')
     }
   }
-  return {
-    configOptions: vibeConfigOptions(runtime, state.session, state.permissions.observe(runtime))
-  }
+  return { configOptions: state.readOptions(runtime) }
 }
 
 export function vibePromptContent(prompt: ContentBlock[]): VibeObject[] {

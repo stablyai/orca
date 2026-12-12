@@ -327,6 +327,8 @@ export function NativeChatComposerPermissionPicker({
     .map((choice) => choice.value)
     .filter(isAgentChatPermissionMode)
     .filter((mode) => !switchSupport || switchSupport.modes.includes(mode))
+    // A pending Vibe switch has no running account to advertise Smart.
+    .filter((mode) => switchAgent !== 'mistral-vibe' || mode !== 'auto')
   if (modes.length === 0) {
     return null
   }
@@ -334,7 +336,7 @@ export function NativeChatComposerPermissionPicker({
     <NativeChatPermissionModePicker
       current={
         switchSupport && isAgentChatPermissionChoice(current)
-          ? savedChatPermissionMode(switchSupport, current)
+          ? savedChatPermissionMode({ modes }, current)
           : current
       }
       reported={switchSupport ? undefined : descriptor.kind.reportedValue}

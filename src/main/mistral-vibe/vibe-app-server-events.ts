@@ -44,7 +44,18 @@ export function handleVibeNotification(
     const sessionId = vibeString(params.sessionId ?? owner.session.id)
     if (method === 'runtime/updated') {
       if (params.sessionId === owner.session.id) {
-        owner.permissions.observe(params.runtime)
+        const runtime = vibeObject(params.runtime ?? {})
+        if (runtime.config) {
+          if (owner.unconfirmedModel) {
+            owner.confirmModel(runtime)
+          }
+          owner.update({
+            sessionUpdate: 'config_option_update',
+            configOptions: owner.readOptions(runtime)
+          })
+        } else {
+          owner.permissions.observe(runtime)
+        }
       }
       return
     }

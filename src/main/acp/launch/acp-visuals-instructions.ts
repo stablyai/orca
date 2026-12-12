@@ -44,7 +44,13 @@ export function acpVisualsLaunch(
     ...(!spec.sharedServer && dirs ? { cliDirs: dirs } : {}),
     fields: {
       ...acpInstructionsLaunchFields(instructions),
-      ...(dirs ? { additionalDirectories: dirs } : {})
+      ...(dirs
+        ? {
+            additionalDirectories: [
+              ...new Set([...(instructions?.additionalDirectories ?? []), ...dirs])
+            ]
+          }
+        : {})
     },
     applyEnv: (env) => withNativeChatVisualsEnv(env, visuals),
     // An inherited scratch directory belongs to a different chat.

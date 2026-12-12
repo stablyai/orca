@@ -141,7 +141,21 @@ export class VibeAppServerConnection extends AcpAgentConnection {
     options?: { timeoutMs?: number | null }
   ): Promise<unknown> {
     try {
-      return await this.peer.request(method, params, options)
+      const unconfirmed = method === 'runtime/read' ? this.state.unconfirmedModel : undefined
+      const reply = await this.peer.request(method, params, options)
+      if (
+        unconfirmed &&
+        unconfirmed === this.state.unconfirmedModel &&
+        vibeObject(params).sessionId === this.state.session.id
+      ) {
+        const runtime = vibeObject(vibeObject(reply).runtime)
+        this.state.confirmModel(runtime)
+        this.state.update({
+          sessionUpdate: 'config_option_update',
+          configOptions: this.state.readOptions(runtime)
+        })
+      }
+      return reply
     } catch (error) {
       if (
         error instanceof AcpInvalidResponseError &&

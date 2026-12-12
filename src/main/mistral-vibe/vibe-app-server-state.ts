@@ -1,4 +1,8 @@
-import type { PromptResponse, SessionUpdate } from '../acp/generated/acp-protocol.generated'
+import type {
+  PromptResponse,
+  SessionUpdate,
+  SessionConfigOption
+} from '../acp/generated/acp-protocol.generated'
 import type { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
 import {
   vibeObject,
@@ -7,6 +11,7 @@ import {
   vibeNumber,
   type VibeObject
 } from './vibe-wire-values'
+import { vibeConfigOptions } from './vibe-session-options'
 import { VibePermissionPolicy } from './vibe-permission-policy'
 
 type PendingTurn = {
@@ -32,11 +37,40 @@ export class VibeAppServerState {
   pendingPromptId?: string
   opening = false
   pendingEvents: [string, unknown][] = []
+  private configOptions: SessionConfigOption[] = []
+  unconfirmedModel: symbol | undefined
   constructor(
     readonly usage: VibeLiveUsage,
     readonly notify: (method: string, value: unknown) => void,
     readonly failed: (error: Error) => void
   ) {}
+
+  readOptions(runtime: VibeObject) {
+    this.configOptions = vibeConfigOptions(runtime, this.session, this.permissions.observe(runtime))
+    return this.configOptions
+  }
+
+  invalidateModel() {
+    this.unconfirmedModel = Symbol('Vibe model confirmation')
+    delete this.session.model
+    delete this.session.reasoningEffort
+    this.configOptions = this.configOptions
+      .filter((option) => option.category !== 'thought_level')
+      .map((option) =>
+        option.type === 'select' && option.category === 'model'
+          ? { ...option, currentValue: '' }
+          : option
+      )
+    this.update({ sessionUpdate: 'config_option_update', configOptions: this.configOptions })
+  }
+
+  confirmModel(runtime: VibeObject) {
+    const active = vibeObject(vibeObject(runtime.config).activeModel)
+    this.session.model = vibeString(active.alias)
+    this.session.reasoningEffort = active.thinking
+    this.unconfirmedModel = undefined
+  }
+
   endPending(error: unknown): void {
     this.pendingTurn?.reject(error)
     this.pendingTurn = undefined

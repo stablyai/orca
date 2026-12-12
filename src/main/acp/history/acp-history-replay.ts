@@ -52,6 +52,7 @@ export type AcpHistoryTurn = {
   /** The agent's id for the turn; null when its replay names none. */
   turn: string | null
   /** The execution's root message, in the order its chunks came. */
+  vibeTurnId?: string
   user?: AcpHistoryUser
   textOnly: boolean
   /** Later messages and output in source order, no longer marked as replay. */
@@ -179,6 +180,7 @@ export function acpHistoryTurns(
     ) {
       current = {
         turn: meta.promptId,
+        vibeTurnId: meta.promptId,
         observations: [],
         textOnly: false,
         messageIds: [],
@@ -219,6 +221,7 @@ export function acpHistoryTurns(
           nameTurn(current, update.messageId)
         } else if (typeof update._meta?.vibeTurnId === 'string') {
           nameTurn(current, meta?.promptId)
+          current.vibeTurnId = update._meta.vibeTurnId
         }
       } else if (!current || ended) {
         throw new Error('unattributed-history-user')

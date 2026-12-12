@@ -12,7 +12,6 @@ import type { AcpAgentConnectionOptions } from '../acp/process/acp-agent-connect
 import { AcpAgentError } from '../acp/transport/acp-errors'
 import { randomUUID } from 'node:crypto'
 import {
-  vibeConfigOptions,
   vibeMcpServers,
   vibePromptContent,
   vibePromptBlocks,
@@ -51,7 +50,7 @@ export class VibeAppServerCalls {
           loadSession: true,
           promptCapabilities: { image: true, embeddedContext: true },
           mcpCapabilities: { http: true },
-          sessionCapabilities: { fork: {}, list: {}, resume: {} }
+          sessionCapabilities: { fork: {}, list: {}, resume: {}, additionalDirectories: {} }
         }
       }
     }
@@ -93,11 +92,7 @@ export class VibeAppServerCalls {
         })
         return {
           sessionId: this.state.session.id,
-          configOptions: vibeConfigOptions(
-            runtime,
-            this.state.session,
-            this.state.permissions.observe(runtime)
-          )
+          configOptions: this.state.readOptions(runtime)
         }
       } finally {
         this.state.opening = false

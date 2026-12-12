@@ -1,5 +1,11 @@
 import type { ContentBlock, SessionUpdate } from '../acp/generated/acp-protocol.generated'
-import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+import {
+  isVibeObject,
+  vibeObject,
+  vibeObjects,
+  vibeString,
+  type VibeObject
+} from './vibe-wire-values'
 
 /** Replay keeps user attachments in source order. Live agent output uses text snapshots. */
 export function replayVibeUserUpdates(entry: VibeObject): SessionUpdate[] {
@@ -130,15 +136,17 @@ export function vibeEntryUpdates(entry: VibeObject, previous?: VibeObject): Sess
         ? JSON.stringify(state.error)
         : ''
   const input = vibeObject(detail.input ?? {})
-  const result = detail.kind === 'file_write' ? vibeObject(state.output ?? {}) : {}
+  const result = isVibeObject(state.output) ? state.output : {}
   const path = typeof input.filePath === 'string' ? input.filePath : undefined
   const diffs =
+    status === 'completed' &&
     path &&
     detail.kind === 'file_edit' &&
     typeof input.oldString === 'string' &&
     typeof input.newString === 'string'
       ? [{ type: 'diff' as const, path, oldText: input.oldString, newText: input.newString }]
-      : path &&
+      : status === 'completed' &&
+          path &&
           detail.kind === 'file_write' &&
           typeof input.content === 'string' &&
           typeof result.previousContent === 'string'

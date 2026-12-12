@@ -1,4 +1,4 @@
-import { watch } from 'node:fs'
+import { existsSync, watch } from 'node:fs'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -24,8 +24,8 @@ it.skipIf(process.platform === 'win32')(
       await writeFile(join(source, 'usage'), 'hold')
       const started = new Promise<void>((resolve, reject) => {
         watcher.on('error', reject)
-        watcher.on('change', (_event, file) => {
-          if (file === 'reader-ready') {
+        watcher.on('change', () => {
+          if (existsSync(join(root, 'reader-ready'))) {
             resolve()
           }
         })

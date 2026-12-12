@@ -205,6 +205,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
           ...current,
           record: cloneStructuredAgentSessionOptionRecord(current.record),
           reportedPermissionMode: undefined,
+          autoPermissionOffered: undefined,
           reportedEffort: undefined,
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
@@ -227,6 +228,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
                 ...current,
                 record: cloneStructuredAgentSessionOptionRecord(current.record),
                 reportedPermissionMode: undefined,
+                autoPermissionOffered: undefined,
                 reportedEffort: undefined,
                 fallbackModel: undefined,
                 sessionNeverStarted: undefined

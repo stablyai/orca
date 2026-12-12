@@ -67,6 +67,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   launchPermissionMode?: string
   runningPermissionMode?: string
   reportedPermissionMode?: string | null
+  autoPermissionOffered?: boolean
 }): SessionOptionDescriptor | null {
   const support = agentChatPermissionModes(state.record.agent)
   const own = state.permissionMode === 'own'
@@ -108,10 +109,12 @@ export function structuredAgentSessionPermissionDescriptor(state: {
       currentValue: current,
       ...(reportedValue !== undefined ? { reportedValue } : {}),
       settingsAgent: state.record.agent,
-      choices: support.modes.map((value) => ({
-        value,
-        ...agentChatPermissionModeCopy(state.record.agent, value)
-      }))
+      choices: support.modes
+        .filter((mode) => !vibe || mode !== 'auto' || state.autoPermissionOffered === true)
+        .map((value) => ({
+          value,
+          ...agentChatPermissionModeCopy(state.record.agent, value)
+        }))
     },
     valueSource: unconfirmed ? 'unknown' : activeValue === undefined ? 'applied' : 'dispatched',
     ...(activeValue === undefined ? {} : { activeValue }),
