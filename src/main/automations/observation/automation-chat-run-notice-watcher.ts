@@ -26,11 +26,16 @@ export type ChatRunNoticeHost = {
   ): Pick<AgentSessionStatusSummary, 'backgroundTasks' | 'children'> | undefined
 }
 
+const QUIET_RETRY_DELAYS_MS = [30_000, 60_000, 120_000] as const
+
 export type ChatRunNoticeWatcher = {
   onPublication: (
     kind: string,
     publication:
-      | { items: readonly { body: { kind: string } }[]; removedItemIds?: readonly string[] }
+      | {
+          items: readonly Pick<AgentJournalRenderItem, 'body' | 'turnScope'>[]
+          removedItemIds?: readonly string[]
+        }
       | undefined
   ) => void
   onTurnChanged: () => void
@@ -58,35 +63,42 @@ export function createAutomationChatRunNoticeWatcher(input: {
   let quietTimer: ReturnType<typeof setTimeout> | undefined
   let quietArmedAt = 0
   let quietGeneration = 0
+  let quietRetries = 0
   let hasPendingPrompt = false
   const sentPromptIds = new Set<string>()
   let checking = false
   let dirty = false
   let quietPending = false
 
-  const clearQuiet = (): void => {
+  const clearQuiet = (resetRetries = true): void => {
     quietGeneration++
     quietPending = false
+    if (resetRetries) {
+      quietRetries = 0
+    }
     if (quietTimer !== undefined) {
       clearTimeout(quietTimer)
       quietTimer = undefined
     }
   }
-  const rearmQuiet = (): void => {
-    clearQuiet()
+  const armQuiet = (delayMs: number, resetArmedAt: boolean): void => {
+    clearQuiet(resetArmedAt)
     if (disposed || hasPendingPrompt) {
       return
     }
-    quietArmedAt = Date.now()
+    if (resetArmedAt) {
+      quietArmedAt = Date.now()
+    }
     const armedGeneration = quietGeneration
     quietTimer = setTimeout(() => {
       quietTimer = undefined
       if (armedGeneration === quietGeneration) {
         schedule(true)
       }
-    }, quietMs)
+    }, delayMs)
     quietTimer.unref?.()
   }
+  const rearmQuiet = (): void => armQuiet(quietMs, true)
   const check = async (): Promise<void> => {
     if (disposed || checking) {
       return
@@ -151,7 +163,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
           continue
         }
         if (quietElapsed && checkQuietGeneration === quietGeneration) {
-          notifyAutomationRunQuiet(
+          const result = notifyAutomationRunQuiet(
             input.deps,
             recipient,
             input.run,
@@ -159,6 +171,11 @@ export function createAutomationChatRunNoticeWatcher(input: {
             runTurnId,
             Math.max(quietMs, Date.now() - quietArmedAt)
           )
+          if (result === 'failed' && quietRetries < QUIET_RETRY_DELAYS_MS.length) {
+            const delayMs = QUIET_RETRY_DELAYS_MS[quietRetries]
+            quietRetries += 1
+            armQuiet(delayMs, false)
+          }
         } else if (!quietElapsed) {
           rearmQuiet()
         }
@@ -197,7 +214,16 @@ export function createAutomationChatRunNoticeWatcher(input: {
       if (touchesPrompt) {
         schedule()
       } else if (!hasPendingPrompt) {
-        rearmQuiet()
+        const runTurnId = input.getTurnItemId()
+        const hasRunOutput = Boolean(
+          runTurnId &&
+          publication?.items.some(
+            (item) => item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId === runTurnId
+          )
+        )
+        if (hasRunOutput) {
+          rearmQuiet()
+        }
       }
     },
     onTurnChanged: () => {

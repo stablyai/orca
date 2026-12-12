@@ -175,24 +175,22 @@ export function notifyAutomationRunQuiet(
   automationName: string,
   turnItemId: string,
   waitedMs: number
-): boolean {
+): AutomationRunNoticeSendResult {
   const minutes = Math.max(1, Math.round(waitedMs / 60_000))
   const where = run.chatSessionId ? ` in chat ${run.chatSessionId}` : ''
-  return (
-    sendNotice(deps, recipientSessionId, {
-      id: automationRunQuietNoticeId(run.id, turnItemId),
-      subject: `Automation "${automationName}" has had no output for ${minutes} min`,
-      body: `Automation "${automationName}" (run ${run.id}) has had no output${where} for ${minutes} min. It is still running; nothing was stopped.\n\n${automationCommands(run.automationId, run.id)}`,
-      payload: {
-        automationId: run.automationId,
-        runId: run.id,
-        ...(run.chatSessionId ? { chatSessionId: run.chatSessionId } : {}),
-        notice: 'quiet',
-        turnItemId,
-        waitedMs
-      }
-    }) === 'sent'
-  )
+  return sendNotice(deps, recipientSessionId, {
+    id: automationRunQuietNoticeId(run.id, turnItemId),
+    subject: `Automation "${automationName}" has had no output for ${minutes} min`,
+    body: `Automation "${automationName}" (run ${run.id}) has had no output${where} for ${minutes} min. It is still running; nothing was stopped.\n\n${automationCommands(run.automationId, run.id)}`,
+    payload: {
+      automationId: run.automationId,
+      runId: run.id,
+      ...(run.chatSessionId ? { chatSessionId: run.chatSessionId } : {}),
+      notice: 'quiet',
+      turnItemId,
+      waitedMs
+    }
+  })
 }
 
 export function notifyAutomationRunTerminalBlocked(
