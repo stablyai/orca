@@ -174,7 +174,11 @@ describe('folder repo git upgrade watch', () => {
       isMinimized: () => false,
       webContents: { send: vi.fn() }
     }
-    inspectFolderToGitConversion.mockResolvedValue({ conversion: null })
+    // A refused owner backs off for two minutes instead of caching the marker, so the retry is deterministic.
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: null,
+      ownershipError: OWNERSHIP_ERROR
+    })
     const options = { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
     startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
@@ -190,9 +194,7 @@ describe('folder repo git upgrade watch', () => {
     inspectFolderToGitConversion.mockResolvedValue({
       conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
     })
-    // A new .git identity makes the rejected marker probe again.
-    await rm(join(repoPath, '.git'), { recursive: true, force: true })
-    await mkdir(join(repoPath, '.git', 'refs'), { recursive: true })
+    vi.advanceTimersByTime(2 * 60_000)
     await vi.waitFor(() =>
       expect(updateRepo).toHaveBeenCalledWith(repo, expect.objectContaining({ kind: 'git' }))
     )
@@ -226,7 +228,11 @@ describe('folder repo git upgrade watch', () => {
       isMinimized: () => false,
       webContents: { send: vi.fn() }
     }
-    inspectFolderToGitConversion.mockResolvedValue({ conversion: null })
+    // A refused owner backs off for two minutes instead of caching the marker, so the retry is deterministic.
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: null,
+      ownershipError: OWNERSHIP_ERROR
+    })
     const options = { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
     startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
@@ -248,8 +254,66 @@ describe('folder repo git upgrade watch', () => {
     inspectFolderToGitConversion.mockResolvedValue({
       conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
     })
-    await rm(join(repoPath, '.git'), { recursive: true, force: true })
-    await mkdir(join(repoPath, '.git', 'refs'), { recursive: true })
+    vi.advanceTimersByTime(2 * 60_000)
+    await vi.waitFor(() =>
+      expect(updateRepo).toHaveBeenCalledWith(repo, expect.objectContaining({ kind: 'git' }))
+    )
+  })
+
+  it('resumes a watch parked on a hidden window when a headless start arrives', async () => {
+    const repoPath = join(root, 'parked-then-headless')
+    await mkdir(join(repoPath, '.git'), { recursive: true })
+    const repo: Repo = {
+      id: 'parked-then-headless',
+      path: repoPath,
+      displayName: 'parked-then-headless',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const updateRepo = vi.fn((_target: Repo, updates: Partial<Repo>) =>
+      Object.assign(repo, updates)
+    )
+    const store = {
+      getRepos: vi.fn(() => [repo]),
+      getRepo: () => repo,
+      updateRepo,
+      getAllWorktreeMeta: () => ({})
+    }
+    let visible = true
+    const window = {
+      isDestroyed: () => false,
+      isVisible: vi.fn(() => visible),
+      isMinimized: () => false,
+      webContents: { send: vi.fn() }
+    }
+    // A refused owner backs off for two minutes instead of caching the marker, so the retry is deterministic.
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: null,
+      ownershipError: OWNERSHIP_ERROR
+    })
+    const options = { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(
+      store as unknown as Store,
+      window as unknown as BrowserWindow,
+      options
+    )
+    await vi.waitFor(() => expect(inspectFolderToGitConversion).toHaveBeenCalled())
+
+    // A desktop watch parks once it sees the window hidden.
+    visible = false
+    const checksBeforeHide = window.isVisible.mock.calls.length
+    await vi.waitFor(() =>
+      expect(window.isVisible.mock.calls.length).toBeGreaterThan(checksBeforeHide)
+    )
+    inspectFolderToGitConversion.mockResolvedValue({
+      conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
+    })
+    vi.advanceTimersByTime(2 * 60_000)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
     await vi.waitFor(() =>
       expect(updateRepo).toHaveBeenCalledWith(repo, expect.objectContaining({ kind: 'git' }))
     )

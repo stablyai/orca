@@ -104,7 +104,10 @@ export function startLazyFolderRepoGitUpgradeWatch(
   }
   activeContext = {
     store,
-    mainWindow: mainWindow ?? activeContext?.mainWindow ?? null,
+    // A window that closed before this start would make the watch refuse it; keep only a live one.
+    mainWindow:
+      mainWindow ??
+      (activeContext?.mainWindow?.isDestroyed() ? null : (activeContext?.mainWindow ?? null)),
     headless: mainWindow === null || activeContext?.headless === true
   }
   if (loadedModule) {
