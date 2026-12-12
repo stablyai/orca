@@ -12,6 +12,11 @@ const RATE_LIMIT_CODE = 99991400
 const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
+// Documented HTTP 400 reaction rejections (invalid emoji, deleted/unsupported/invisible message, chat/user restriction).
+const EXPECTED_REACTION_REJECTION_CODES = new Set([
+  230110, 231001, 231002, 231003, 231004, 231005, 231008, 231015, 231017, 231018, 231019, 231020,
+  231021, 231022, 232009
+])
 
 export type LarkRawRecord = Record<string, unknown>
 
@@ -55,6 +60,11 @@ export const isLarkAuthError = (error: unknown): boolean =>
   error instanceof LarkApiError &&
   (error.httpStatus === 401 || (error.code !== null && AUTH_ERROR_CODES.has(error.code)))
 
+export const isLarkReactionRejection = (error: unknown): boolean =>
+  error instanceof LarkApiError &&
+  error.code !== null &&
+  EXPECTED_REACTION_REJECTION_CODES.has(error.code)
+
 export function isLarkPermissionPendingError(error: unknown): boolean {
   if (!(error instanceof LarkApiError)) {
     return false
@@ -97,6 +107,11 @@ const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms).unref?.()
   })
+
+export type LarkRequestOptions = {
+  /** Return false to omit an expected API rejection from diagnostics `apiErrors`. */
+  recordError?: (error: LarkApiError) => boolean
+}
 
 export type LarkRestClientOptions = {
   appId: string
@@ -161,7 +176,12 @@ export class LarkHttpTransport {
     }
   }
 
-  authedJson(method: string, path: string, body?: unknown): Promise<LarkRawRecord> {
+  authedJson(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: LarkRequestOptions
+  ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
       if (body !== undefined) {
@@ -172,7 +192,9 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response))
+      return this.request(path, init, (response) =>
+        this.readJsonResponse(path, response, options?.recordError)
+      )
     })
   }
 
@@ -244,11 +266,21 @@ export class LarkHttpTransport {
     }
   }
 
-  private async readJsonResponse(path: string, response: Response): Promise<LarkRawRecord> {
+  private async readJsonResponse(
+    path: string,
+    response: Response,
+    shouldRecord?: (error: LarkApiError) => boolean
+  ): Promise<LarkRawRecord> {
     const parsed = tryParseRecord(await response.text())
     const code = asLarkNumber(parsed?.code) ?? null
     if (!response.ok || (code !== null && code !== 0)) {
-      throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))
+      throw this.recordError(
+        path,
+        response.status,
+        parsed,
+        parseResetSeconds(response.headers),
+        shouldRecord
+      )
     }
     return parsed ?? {}
   }
@@ -257,21 +289,25 @@ export class LarkHttpTransport {
     path: string,
     httpStatus: number,
     parsed: LarkRawRecord | null,
-    retryAfterSec: number | null = null
+    retryAfterSec: number | null = null,
+    shouldRecord?: (error: LarkApiError) => boolean
   ): LarkApiError {
     const code = asLarkNumber(parsed?.code) ?? null
     const cleanPath = path.split('?')[0] ?? path
-    this.errorRing.push({ at: this.now(), path: cleanPath, httpStatus, code })
-    if (this.errorRing.length > MAX_RECORDED_ERRORS) {
-      this.errorRing.shift()
-    }
-    return new LarkApiError({
+    const error = new LarkApiError({
       httpStatus,
       code,
       apiMessage: asLarkString(parsed?.msg) ?? `HTTP ${httpStatus}`,
       path: cleanPath,
       retryAfterSec
     })
+    if (!shouldRecord || shouldRecord(error)) {
+      this.errorRing.push({ at: this.now(), path: cleanPath, httpStatus, code })
+      if (this.errorRing.length > MAX_RECORDED_ERRORS) {
+        this.errorRing.shift()
+      }
+    }
+    return error
   }
 
   /** The timeout covers the body read too: a stalled body would otherwise never end. */

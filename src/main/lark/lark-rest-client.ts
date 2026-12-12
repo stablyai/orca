@@ -5,9 +5,11 @@ import {
   asLarkNumber,
   asLarkRecord,
   asLarkString,
+  isLarkReactionRejection,
   LarkHttpTransport,
   type LarkApiErrorRecord,
   type LarkRawRecord,
+  type LarkRequestOptions,
   type LarkRestClientOptions
 } from './lark-http-transport'
 import { classifyProbeError } from './lark-probe-error'
@@ -201,13 +203,16 @@ export class LarkRestClient {
     })
   }
 
-  async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {
+  async addReaction(
+    messageId: string,
+    emojiType: string,
+    options?: LarkRequestOptions
+  ): Promise<{ reactionId: string }> {
     const res = await this.transport.authedJson(
       'POST',
       `/open-apis/im/v1/messages/${enc(messageId)}/reactions`,
-      {
-        reaction_type: { emoji_type: emojiType }
-      }
+      { reaction_type: { emoji_type: emojiType } },
+      { recordError: options?.recordError ?? ((error) => !isLarkReactionRejection(error)) }
     )
     return { reactionId: asLarkString(asLarkRecord(res.data)?.reaction_id) ?? '' }
   }

@@ -1,16 +1,15 @@
-// Card JSON 2.0 templates for live-patched status cards, interactive prompts, and final answers.
+// Card JSON 1.0 templates (supported in both classic /messenger/ and /next/messenger/).
 
 /** Safe margin below Feishu/Lark's 30 KB interactive card limit. */
 export const LARK_CARD_MAX_BYTES = 24 * 1024
 
-export type LarkCard2 = {
-  schema: '2.0'
+export type LarkCard = {
   config: { wide_screen_mode: true; update_multi: true }
   header?: {
     title: { tag: 'plain_text'; content: string }
     template?: 'blue' | 'wathet' | 'turquoise' | 'green' | 'yellow' | 'orange' | 'red' | 'grey'
   }
-  body: { elements: Record<string, unknown>[] }
+  elements: Record<string, unknown>[]
 }
 
 export type LarkCardButtonOption = {
@@ -20,21 +19,33 @@ export type LarkCardButtonOption = {
 }
 
 export type LarkAnswerDelivery =
-  | { mode: 'card'; card: LarkCard2 }
-  | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
+  | { mode: 'card'; card: LarkCard }
+  | { mode: 'file_upload'; summaryCard: LarkCard; fileName: string; fileBytes: Buffer }
 
-function makeCard(elements: Record<string, unknown>[], header?: LarkCard2['header']): LarkCard2 {
+function makeCard(elements: Record<string, unknown>[], header?: LarkCard['header']): LarkCard {
   return {
-    schema: '2.0',
     config: { wide_screen_mode: true, update_multi: true },
     ...(header ? { header } : {}),
-    body: { elements }
+    elements
   }
 }
 
 function footerElement(text: string): Record<string, unknown> {
   const escaped = text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
-  return { tag: 'markdown', content: `<font color="grey">${escaped}</font>` }
+  return { tag: 'markdown', content: `<font color='grey'>${escaped}</font>` }
+}
+
+function actionButton(input: {
+  label: string
+  style?: 'primary' | 'default' | 'danger'
+  value: Record<string, string>
+}): Record<string, unknown> {
+  return {
+    tag: 'button',
+    type: input.style ?? 'default',
+    text: { tag: 'plain_text', content: input.label },
+    value: input.value
+  }
 }
 
 export function buildStatusCard(input: {
@@ -43,17 +54,15 @@ export function buildStatusCard(input: {
   botName?: string
   canStop?: boolean
   stopValue?: Record<string, string>
-}): LarkCard2 {
+}): LarkCard {
   const lines = [input.stepLabel ? `**${input.stepLabel}**` : null, input.statusText].filter(
     (line): line is string => Boolean(line)
   )
   const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: lines.join('\n') }]
   if (input.canStop && input.stopValue) {
     elements.push({
-      tag: 'button',
-      type: 'default',
-      text: { tag: 'plain_text', content: 'Stop' },
-      behaviors: [{ type: 'callback', value: input.stopValue }]
+      tag: 'action',
+      actions: [actionButton({ label: 'Stop', value: input.stopValue })]
     })
   }
   if (input.botName) {
@@ -69,21 +78,20 @@ export function buildPromptCard(input: {
   body: string
   options: readonly LarkCardButtonOption[]
   footerText?: string
-}): LarkCard2 {
+}): LarkCard {
   const elements: Record<string, unknown>[] = input.body.trim()
     ? [{ tag: 'markdown', content: input.body }]
     : []
-  for (const option of input.options) {
+  if (input.options.length > 0) {
     elements.push({
-      tag: 'button',
-      type: option.style ?? 'default',
-      text: { tag: 'plain_text', content: option.label },
-      behaviors: [
-        {
-          type: 'callback',
+      tag: 'action',
+      actions: input.options.map((option) =>
+        actionButton({
+          label: option.label,
+          style: option.style,
           value: { action: 'answer', promptId: input.promptId, optionId: option.id }
-        }
-      ]
+        })
+      )
     })
   }
   if (input.footerText) {
@@ -99,7 +107,7 @@ export function buildResolvedPromptCard(input: {
   title: string
   resolutionText: string
   footerText?: string
-}): LarkCard2 {
+}): LarkCard {
   const elements: Record<string, unknown>[] = [
     { tag: 'markdown', content: input.resolutionText },
     ...(input.footerText ? [footerElement(input.footerText)] : [])
@@ -110,18 +118,18 @@ export function buildResolvedPromptCard(input: {
   })
 }
 
-export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {
+export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard {
   return makeCard([
     { tag: 'markdown', content: input.markdown },
     ...(input.footerText ? [footerElement(input.footerText)] : [])
   ])
 }
 
-export function serializedCardByteLength(card: LarkCard2): number {
+export function serializedCardByteLength(card: LarkCard): number {
   return Buffer.byteLength(JSON.stringify(card), 'utf-8')
 }
 
-/** Returns a single Card JSON 2.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
+/** Returns a single Card JSON 1.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
 export function prepareAnswerDelivery(input: {
   markdown: string
   footerText?: string

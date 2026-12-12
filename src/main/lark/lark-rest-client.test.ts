@@ -323,7 +323,7 @@ describe('LarkRestClient', () => {
     const reply = await client.replyMessage({
       messageId: 'om_root',
       msgType: 'interactive',
-      content: { schema: '2.0' },
+      content: { elements: [] },
       replyInThread: true
     })
     expect(reply).toEqual({
@@ -333,7 +333,7 @@ describe('LarkRestClient', () => {
       chatId: undefined
     })
 
-    await client.patchCardMessage('om_reply_1', { schema: '2.0' })
+    await client.patchCardMessage('om_reply_1', { elements: [] })
     await client.deleteMessage('om_reply_1')
     const uploaded = await client.uploadFile({
       fileName: 'reply.md',
@@ -376,6 +376,62 @@ describe('LarkRestClient', () => {
     expect(paths).toEqual([
       '/open-apis/auth/v3/tenant_access_token/internal',
       '/open-apis/bot/v3/info'
+    ])
+  })
+
+  it('rejects addReaction on expected 400 codes without recording them in lastErrors, while still recording unexpected errors', async () => {
+    const server = await startMockServer((req, body, res) => {
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        sendJson(res, 200, { code: 0, tenant_access_token: 'tok_rx', expire: 7200 })
+        return
+      }
+      if (req.url === '/open-apis/im/v1/messages/om_bad_emoji/reactions') {
+        expect(JSON.parse(body)).toEqual({ reaction_type: { emoji_type: 'EYES' } })
+        sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
+        return
+      }
+      if (req.url === '/open-apis/im/v1/messages/om_deleted/reactions') {
+        sendJson(res, 400, {
+          code: 230110,
+          msg: 'Action unavailable as the message has been deleted.'
+        })
+        return
+      }
+      if (req.url === '/open-apis/im/v1/messages/om_no_scope/reactions') {
+        sendJson(res, 403, { code: 99991672, msg: 'missing im:message.reactions:write_only' })
+        return
+      }
+      sendJson(res, 404, { code: 404, msg: 'not found' })
+    })
+    closers.push(server.close)
+
+    const client = new LarkRestClient({
+      appId: 'cli_testapp00000001',
+      appSecret: 'sec_test_1',
+      region: 'lark',
+      baseUrl: server.baseUrl
+    })
+
+    await expect(client.addReaction('om_bad_emoji', 'EYES')).rejects.toMatchObject({
+      httpStatus: 400,
+      code: 231001
+    })
+    await expect(client.addReaction('om_deleted', 'OnIt')).rejects.toMatchObject({
+      httpStatus: 400,
+      code: 230110
+    })
+    expect(client.lastErrors()).toEqual([])
+
+    await expect(client.addReaction('om_no_scope', 'OnIt')).rejects.toMatchObject({
+      httpStatus: 403,
+      code: 99991672
+    })
+    expect(client.lastErrors()).toEqual([
+      expect.objectContaining({
+        path: '/open-apis/im/v1/messages/om_no_scope/reactions',
+        httpStatus: 403,
+        code: 99991672
+      })
     ])
   })
 })
