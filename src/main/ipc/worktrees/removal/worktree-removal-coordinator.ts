@@ -17,6 +17,8 @@ export function getWorktreeRemovalOptionsKey(
     | 'approvedNestedWorktrees'
     | 'expectedCheckout'
     | 'requireMissingCheckout'
+    | 'checkWorkspaceProcesses'
+    | 'stopWorkspaceProcesses'
   >
 ): string {
   const forceKey = args.force === true ? 'force' : 'normal'
@@ -31,7 +33,9 @@ export function getWorktreeRemovalOptionsKey(
     args.approvedNestedWorktrees || args.expectedCheckout
       ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout])}`
       : ''
-  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${missingKey}${checkoutKey}`
+  // Consent to stop workspace processes must not join the attempt that refused over them.
+  const processesKey = `${args.checkWorkspaceProcesses ? ':check-processes' : ''}${args.stopWorkspaceProcesses ? `:stop-processes:${JSON.stringify(args.stopWorkspaceProcesses)}` : ''}`
+  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}${missingKey}${processesKey}${checkoutKey}`
 }
 
 export function getWorktreeRemovalInFlightKey(

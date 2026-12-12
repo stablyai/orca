@@ -1,3 +1,4 @@
+import { assertNoWorktreeResidentProcesses } from '../../../workspaces/removal/worktree-resident-processes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -36,6 +37,7 @@ export function retryFailedLocalWorktreeRemoval(
         stopPtysForDestructiveWorktreeRemoval(runtime, record.worktreeId, {
           allowUnverifiedStop: args.allowUnverifiedPtyStop
         }),
+      assertNoResidentProcesses: (path) => assertNoWorktreeResidentProcesses(path, args, 'local'),
       preservedBranchCleanup: {
         preserveHead: preserveBranchHeadFallback,
         remember: (worktreeId, _hostId, result, fallbackHead, pushTarget) =>

@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { StopWorkspaceProcesses } from '../../../../shared/worktree/removal/workspace-processes-refusal'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
@@ -44,6 +45,10 @@ export type RemoveManagedWorktreeOptions = {
   allowUnverifiedPtyStop?: boolean
   /** Waives a FAILED archive hook (#19334). Never implied by `force`, never by `runHooks`. */
   allowFailedArchiveHook?: boolean
+  /** Refuse while processes outside Orca's terminals use the folder; set only by callers that can show it. */
+  checkWorkspaceProcesses?: boolean
+  /** Consent to stop those processes. Never implied by `force`. */
+  stopWorkspaceProcesses?: StopWorkspaceProcesses
   hostId?: string
   /** Target already resolved on the same host before queuing or entering removal. */
   resolvedTarget?: RuntimeWorktreeRemovalTarget
@@ -82,6 +87,8 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
     | 'beforeCallerStop'
+    | 'checkWorkspaceProcesses'
+    | 'stopWorkspaceProcesses'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -103,7 +110,9 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
   // A removal that answers its caller early must not share a reply that never does, nor the reverse.
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
+  // Consent to stop workspace processes must not join the attempt that refused over them.
+  const processesKey = `${options.checkWorkspaceProcesses ? ':check-processes' : ''}${options.stopWorkspaceProcesses ? `:stop-processes:${JSON.stringify(options.stopWorkspaceProcesses)}` : ''}`
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}${processesKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

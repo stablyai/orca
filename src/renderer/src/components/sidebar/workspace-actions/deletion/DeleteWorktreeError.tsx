@@ -39,6 +39,11 @@ function getForceDeleteSummary(
         'worktree.delete.forceReason.unstoppedPty',
         "Couldn't delete because a terminal process is still running."
       )
+    case 'running-workspace-processes':
+      return t(
+        'worktree.delete.forceReason.workspaceProcesses',
+        "Couldn't delete because a process outside Orca is still using this workspace folder."
+      )
     case 'submodules':
       return canForceDelete
         ? t(

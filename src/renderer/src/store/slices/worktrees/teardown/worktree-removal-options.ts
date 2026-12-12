@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { StopWorkspaceProcesses } from '../../../../../../shared/worktree/removal/workspace-processes-refusal'
 import type { ConfirmedUnsavedDiscards } from './removed-workspace-unsaved-files'
 
 import type { NestedWorktreeRemovalApproval } from '../../../../../../shared/worktree/removal/nested-removal'
@@ -15,6 +16,10 @@ export type RemoveWorktreeOptions = {
   allowUnverifiedPtyStop?: boolean
   // Only explicit Delete anyway after archive-hook refusal waives it; ordinary confirmation/force never does (#19334).
   allowFailedArchiveHook?: boolean
+  /** Ask the host to refuse while processes outside Orca's terminals use the folder; set by flows that show the refusal. */
+  checkWorkspaceProcesses?: boolean
+  /** Only the explicit choice after that refusal stops them, and only the ones it listed. */
+  stopWorkspaceProcesses?: StopWorkspaceProcesses
   snapshotPruneBatchId?: string
   /** Fresh cleanup-scan evidence for a same-id owner not represented in the catalog. */
   sameIdSurvivingHostId?: ExecutionHostId

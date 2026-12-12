@@ -37,6 +37,11 @@ import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-remo
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 import type { CallerStopAcceptedFields } from './reply-before-caller-stop'
+import { storedRemovedCheckoutPaths } from '../task-folder/removed-checkout-paths'
+import {
+  assertNoWorktreeResidentProcesses,
+  type WorkspaceProcessesPolicy
+} from '../../../workspaces/removal/worktree-resident-processes'
 
 // Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
 function withArchiveFields(
@@ -81,6 +86,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
+  workspaceProcesses?: WorkspaceProcessesPolicy
   deleteBranch: boolean
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
@@ -106,6 +112,14 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
+  // Git companions are deleted with the checkout, so one process check covers them too.
+  const removedCheckouts = () =>
+    storedRemovedCheckoutPaths(
+      args.store,
+      args.target.id,
+      canonicalPath,
+      getRepoExecutionHostId(repo)
+    )
   const hooks = await getEffectiveHooksAsync(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
@@ -124,6 +138,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     ) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
+      // The hook can change the checkout, and a refused delete must leave it as it was.
+      await assertNoWorktreeResidentProcesses(
+        removedCheckouts(),
+        args.workspaceProcesses ?? {},
+        'remote'
+      )
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
       await args.target.checkoutGuard?.verify()
       const result = await runHook(
@@ -190,6 +210,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       localOptions,
       acquireWatcherRemoval: args.acquireWatcherRemoval,
       teardown: async () => {
+        // The hook removed the checkout, but its Git companions are still deleted below.
+        await assertNoWorktreeResidentProcesses(
+          removedCheckouts(),
+          args.workspaceProcesses ?? {},
+          'remote'
+        )
         await args.stopPtys(acceptedFields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
       }
@@ -213,6 +239,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     const gate = await args.acquireWatcherRemoval(canonicalPath)
     let accepted = false
     try {
+      // Refuse before stopping Orca's terminals, so a refused delete keeps them and its chats.
+      await assertNoWorktreeResidentProcesses(
+        removedCheckouts(),
+        args.workspaceProcesses ?? {},
+        'remote'
+      )
       await args.stopPtys(acceptedFields)
       if (args.beforeCheckoutDelete) {
         await guard.verify()

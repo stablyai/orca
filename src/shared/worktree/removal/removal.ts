@@ -41,6 +41,7 @@ export type WorktreeForceDeleteReason =
   | 'running-agent-session'
   | 'running-agent-session-live'
   | 'submodules'
+  | 'running-workspace-processes'
 
 // Only text after this boundary is Orca’s verdict; the worktree ID is a user-chosen path.
 export const UNSTOPPED_PTY_DETAIL_SEPARATOR = ' — '
@@ -175,8 +176,17 @@ export type WorktreeRemovalFailureVerdict = {
 export function classifyWorktreeRemovalFailure(
   error: string,
   attempt: { force: boolean; allowUnverifiedPtyStop: boolean },
-  sessionRefusal: StructuredSessionTeardownRefusal | null
+  sessionRefusal: StructuredSessionTeardownRefusal | null,
+  refusedOverWorkspaceProcesses = false
 ): WorktreeRemovalFailureVerdict {
+  // The host listed processes outside Orca's terminals; only the user's choice can continue.
+  if (refusedOverWorkspaceProcesses) {
+    return {
+      forceDeleteReason: 'running-workspace-processes',
+      canWaiveArchiveHook: false,
+      locked: false
+    }
+  }
   // Proof, not text, selects the session reasons; the message may quote any marker.
   if (sessionRefusal) {
     const reason =

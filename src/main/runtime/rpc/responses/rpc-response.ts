@@ -1,10 +1,7 @@
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
-import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
+import { isRuntimeErrorWithDetails } from './runtime-error-details'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
 import { McpServersError } from '../../../mcp-servers/mcp-servers-error'
-import { SparsePresetValidationError } from '../../../../shared/worktree/creation/sparse-preset-failure'
 import {
   RECIPE_VM_REFUSAL_CODES,
   RecipeVmWakeUnavailableError
@@ -28,9 +25,6 @@ import { ORCHESTRATION_FEDERATION_ERROR_CODES } from '../../../../shared/orchest
 import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { COMPUTER_ERROR_CODES } from '../../../../shared/computer/computer-use-runtime-types'
-import { TerminalSplitOutcomeError } from '../../../../shared/workspace-layout/terminal-topology/terminal-split-outcome'
-import { WslHostWindowsDriveRefusalError } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { wslDistroHoldRpcFailure } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { LINEAR_ERROR_CODES } from '../../../../shared/linear/agent-access'
 import { ARTIFACT_SHARING_DISABLED_CODE } from '../../../../shared/artifacts/artifact-sharing-gate'
@@ -208,15 +202,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   ) {
     return errorResponse(id, meta, error.code, message, 'data' in error ? error.data : undefined)
   }
-  if (
-    error instanceof BranchSwitchCollisionError ||
-    error instanceof TerminalSplitOutcomeError ||
-    error instanceof SparsePresetValidationError ||
-    error instanceof WslHostWindowsDriveRefusalError ||
-    error instanceof StructuredSessionTeardownRefusedError ||
-    error instanceof BotSessionRefusedError ||
-    error instanceof BotFailureError
-  ) {
+  if (isRuntimeErrorWithDetails(error)) {
     // Keep the existing RPC code while preserving structured details.
     return errorResponse(id, meta, 'runtime_error', message, error.data)
   }

@@ -253,7 +253,7 @@ describe('replyBeforeCallerStop', () => {
           deleteBranch: false,
           force: false,
           isArchive: false,
-          requireMissingCheckout: true,
+          requested: { requireMissingCheckout: true },
           acquireWatcherRemoval: async () => ({ finish: async () => undefined }),
           stopPtys: async (_id, _allow, accepted?: CallerStopAccepted) => {
             await bindCallerStop(beforeCallerStop, accepted)?.()

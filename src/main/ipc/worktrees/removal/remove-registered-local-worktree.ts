@@ -35,7 +35,7 @@ import {
   preserveBranchHeadFallback,
   rememberPreservedBranchCleanupTarget
 } from './preserved-branch-cleanup'
-import { stopPtysForDestructiveWorktreeRemoval } from './worktree-removal-ownership'
+import { stopProcessesForLocalRemoval } from './worktree-removal-ownership'
 import * as backgroundRemoval from '../../../workspaces/removal/worktree-background-removal'
 import {
   clearFailedWorktreeRemovalRecord,
@@ -117,10 +117,9 @@ export async function removeRegisteredLocalWorktree(
       deleteBranch,
       localOptions: localWorktreeGitOptions,
       acquireWatcherRemoval: (path) => context.runtime.acquireFileWatcherRemoval(path),
+      // The hook removed the checkout, but its Git companions are still deleted below.
       teardown: () =>
-        stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {
-          allowUnverifiedStop: args.allowUnverifiedPtyStop
-        })
+        stopProcessesForLocalRemoval(context, args, canonicalWorktreePath, removalHostId)
     })
     rememberPreservedBranchCleanupTarget(
       args.worktreeId,
@@ -146,11 +145,7 @@ export async function removeRegisteredLocalWorktree(
     let accepted = false
     try {
       // Fence watcher/spawn installs through linked-path cleanup, Git removal and recursive fallback; PTYs must release handles first.
-      await withWorktreeRemoveStageSpan('pty_sweep', 'local', async () => {
-        await stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {
-          allowUnverifiedStop: args.allowUnverifiedPtyStop
-        })
-      })
+      await stopProcessesForLocalRemoval(context, args, canonicalWorktreePath, removalHostId)
 
       await removeLinkedPaths()
       accepted = true

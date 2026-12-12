@@ -60,6 +60,8 @@ type InterruptedWorktreeRemovalHost = {
   preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
   /** A retry's teardown: terminals opened in the folder before the user removed it. */
   stopPtys?: () => Promise<void>
+  /** A user retry's check for processes outside Orca, run on the folder it is about to delete. */
+  assertNoResidentProcesses?: (path: string) => Promise<void>
   /** Drops the worktree's host state (metadata, history, caches), as every removal path does. */
   purge: (record: WorktreeRemovalRecord) => void | Promise<void>
   onRemoved: (record: WorktreeRemovalRecord) => void
@@ -93,6 +95,7 @@ export function interruptedLocalWorktreeRemovalJob(
         },
         closeWatchers: host.closeWatchers,
         stopPtys: host.stopPtys,
+        assertNoResidentProcesses: host.assertNoResidentProcesses,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
         // remember() clears the cleanup target when no branch was preserved.
@@ -123,9 +126,8 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   store: RuntimeStore
   record: WorktreeRemovalRecord
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
-}
+} & Pick<InterruptedWorktreeRemovalHost, 'stopPtys' | 'assertNoResidentProcesses'>
 
 /** Finish from current Git/disk evidence; delete only moved-aside trash for unregistered folders. */
 async function finishInterruptedLocalWorktreeRemoval(
@@ -168,6 +170,8 @@ async function finishInterruptedLocalWorktreeRemoval(
 
   // Once moved aside to trash, retry/resume deletes ONLY trashPath and never touches worktreePath.
   if (record.trashPath) {
+    // Renaming keeps a process's cwd, so the processes that broke the first attempt moved with it.
+    await args.assertNoResidentProcesses?.(record.trashPath)
     throwIfSignalAborted(args.stopSignal)
     const gate = await args.acquireWatcherRemoval(record.trashPath)
     let removed = false
@@ -247,6 +251,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   const gate = await args.acquireWatcherRemoval(record.worktreePath)
   try {
     throwIfSignalAborted(args.stopSignal)
+    await args.assertNoResidentProcesses?.(record.worktreePath)
     await args.stopPtys?.()
     throwIfSignalAborted(args.stopSignal)
     // Teardown awaited: the folder may have been swapped for another checkout since the first check.

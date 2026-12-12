@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { MAX_WORKSPACE_PROCESSES } from '../../worktree/removal/workspace-processes-refusal'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -114,6 +115,20 @@ export const WorktreeRemove = lazyZodSchema(() =>
     runHooks: OptionalBoolean,
     // Waive failed-hook refusal explicitly and record it; independent of force and whether hooks run (#19334).
     allowFailedArchiveHook: OptionalBoolean,
+    // Refuse while processes outside Orca's terminals use the folder; older hosts strip it and delete as before.
+    checkWorkspaceProcesses: OptionalBoolean,
+    // Consent to stop them: every one found, or only the listed pid and start-time pairs. Never implied by force.
+    stopWorkspaceProcesses: z
+      .union([
+        z.literal('all'),
+        z
+          .array(
+            z.object({ pid: z.number().int().positive(), startedAt: z.string().min(1).max(64) })
+          )
+          .min(1)
+          .max(MAX_WORKSPACE_PROCESSES)
+      ])
+      .optional(),
     // Reply with Git's outcome instead of on acceptance; older hosts strip it and answer `removing: true` (#35135).
     waitForBackgroundRemoval: OptionalBoolean,
     // The reviewed nested-delete plan; the host re-lists and refuses if it no longer matches.
