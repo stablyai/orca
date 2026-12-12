@@ -11,6 +11,7 @@ import {
   readTerminalScrollbackSnapshot,
   statTerminalScrollbackSnapshotSize
 } from '../../../pty/scrollback/terminal-scrollback-snapshot-nonblocking-reads'
+import { snapshotReadPaths } from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import { findWorktreeIdForTab } from '../../restoring-sessions/pane-identity-migration'
 import {
   invalidateLocalWorktreeMetadataPruneInputs,
@@ -132,15 +133,15 @@ export class SessionHostPartitionOperations {
   }
 
   readTerminalScrollbackSnapshotAsync(ref: string): Promise<string | null> {
-    const storage =
-      this[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
-    return readTerminalScrollbackSnapshot(ref, storage)
+    return readTerminalScrollbackSnapshot(ref, snapshotStorageOf(this))
   }
 
   statTerminalScrollbackSnapshotSize(ref: string): Promise<number | null> {
-    const storage =
-      this[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
-    return statTerminalScrollbackSnapshotSize(ref, storage)
+    return statTerminalScrollbackSnapshotSize(ref, snapshotStorageOf(this))
+  }
+
+  getTerminalScrollbackSnapshotReadPaths(ref: string): string[] {
+    return snapshotReadPaths(ref, snapshotStorageOf(this))
   }
 
   getWorktreeIdForTab(tabId: string): string | undefined {
@@ -299,6 +300,9 @@ export function removeWorkspaceSessionOwnersInPartition(
   }
   scheduleSave(scheduling, domains, resolved, writtenScope)
 }
+
+const snapshotStorageOf = (host: SessionHostPartitionOperations) =>
+  host[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
 
 export function setHostWorkspaceSession(
   owner: SessionHostPartitionOperations,

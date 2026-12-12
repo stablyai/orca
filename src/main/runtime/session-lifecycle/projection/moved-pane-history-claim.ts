@@ -1,35 +1,116 @@
-import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
-import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
-import { servesWslMovedPaneHistory } from '../../../orcad/migration/orcad-migration-wsl-destination'
-import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { join } from 'node:path'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
+import { paneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { snapshotReadPaths } from '../../../pty/scrollback/terminal-scrollback-snapshots'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { installParkedTabHistory } from './parked-pane-history-installer'
+
+type LaunchScope = { connectionId: string | null; path?: string }
+type ClaimStore = Pick<RuntimeStore, 'getTerminalScrollbackSnapshotReadPaths'> | null
+type SessionEditCommit = (
+  edit: (session: WorkspaceSessionState) => WorkspaceSessionState | null
+) => Promise<void>
+
+export type MovedPaneHistoryClaimResult = {
+  sessionId: string | undefined
+  /** Persists installed sibling restore ids so release builds find unstarted split panes from saved state. */
+  persistSiblingRestoreBindings: () => Promise<void>
+}
 
 /**
- * The session a WSL move installed for this pane (its carried checkpoint, interrupted), so its
- * first start cold-restores that history once like after an app restart; undefined otherwise.
+ * Installs any unbound parked leaves of `tab.parentTabId` and resolves the pane's restore session
+ * id (preserving `storedSessionId` when already bound). Fails hard on parked-install hazards so
+ * the caller refuses the bind and preserves parked records for retry.
  */
-export async function claimMovedPaneHistorySession(
-  resolveLaunchScope: (selector: string) => Promise<{ connectionId: string | null }>,
-  { worktreeId, tabId, leafId }: RestoredPane
-): Promise<string | undefined> {
-  // Only a WSL host installs moved panes' history; other hosts skip the scope and meta.json reads.
-  if (!servesWslMovedPaneHistory()) {
-    return undefined
-  }
-  try {
-    const workspace = await resolveLaunchScope(`id:${worktreeId}`)
-    // Why never over SSH: only this host's own daemon holds the installed history.
-    if (workspace.connectionId !== null) {
-      return undefined
+export async function claimMovedPaneHistorySession(input: {
+  worktreeId: string
+  tab: { parentTabId: string; leafId: string; startupCwd?: string }
+  session: WorkspaceSessionState | null | undefined
+  resolveLaunchScope: () => Promise<LaunchScope>
+  commitSessionEdit?: SessionEditCommit
+  store?: ClaimStore
+  storedSessionId?: string
+}): Promise<MovedPaneHistoryClaimResult> {
+  const historyRoot = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  let resolvedScope: LaunchScope | undefined
+  const getScope = async (): Promise<LaunchScope> =>
+    (resolvedScope ??= await input.resolveLaunchScope())
+
+  // Always install unbound parked siblings even when the starting leaf already holds a stored id.
+  const installed = await installParkedTabHistory({
+    historyRoot,
+    worktreeId: input.worktreeId,
+    tabId: input.tab.parentTabId,
+    session: input.session,
+    resolveLocalCwd: async () => {
+      const scope = await getScope()
+      return scope.connectionId === null ? input.tab.startupCwd || scope.path || '' : null
+    },
+    readRefPaths: (ref) =>
+      input.store?.getTerminalScrollbackSnapshotReadPaths?.(ref) ?? snapshotReadPaths(ref)
+  })
+
+  const siblingRestoreBindings = [...installed.entries()]
+    .filter(([leafId]) => leafId !== input.tab.leafId)
+    .map(([leafId, ptyId]) => ({ leafId, ptyId }))
+
+  const persistSiblingRestoreBindings = async (): Promise<void> => {
+    if (!input.commitSessionEdit || siblingRestoreBindings.length === 0) {
+      return
     }
-    const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
-    const probe = await new HistoryReader(getDaemonHistoryDir()).probeRestorableHistoryAsync(
-      sessionId
+    await input.commitSessionEdit((current) => {
+      const layout = current.terminalLayoutsByTabId?.[input.tab.parentTabId]
+      if (!layout) {
+        return null
+      }
+      const nextPtyIds = { ...layout.ptyIdsByLeafId }
+      let changed = false
+      for (const { leafId, ptyId } of siblingRestoreBindings) {
+        if (!nextPtyIds[leafId]) {
+          nextPtyIds[leafId] = ptyId
+          changed = true
+        }
+      }
+      if (!changed) {
+        return null
+      }
+      return {
+        ...current,
+        terminalLayoutsByTabId: {
+          ...current.terminalLayoutsByTabId,
+          [input.tab.parentTabId]: { ...layout, ptyIdsByLeafId: nextPtyIds }
+        }
+      }
+    })
+  }
+
+  if (input.storedSessionId) {
+    return { sessionId: input.storedSessionId, persistSiblingRestoreBindings }
+  }
+  const installedForTarget = installed.get(input.tab.leafId)
+  if (installedForTarget) {
+    return { sessionId: installedForTarget, persistSiblingRestoreBindings }
+  }
+
+  try {
+    const sessionId = paneHistorySessionId(
+      input.worktreeId,
+      makePaneKey(input.tab.parentTabId, input.tab.leafId)
     )
-    return probe.status === 'restorable' ? sessionId : undefined
+    const probe = await new HistoryReader(historyRoot).probeRestorableHistoryAsync(sessionId)
+    if (probe.status !== 'restorable') {
+      return { sessionId: undefined, persistSiblingRestoreBindings }
+    }
+    // Why never over SSH: only this host's own daemon holds the installed history.
+    return {
+      sessionId: (await getScope()).connectionId === null ? sessionId : undefined,
+      persistSiblingRestoreBindings
+    }
   } catch {
-    // Why: history is best effort; the pane still starts, only without what it showed before.
-    return undefined
+    // Why: moved-pane history lookup is best effort; the pane still starts without prior output.
+    return { sessionId: undefined, persistSiblingRestoreBindings }
   }
 }
