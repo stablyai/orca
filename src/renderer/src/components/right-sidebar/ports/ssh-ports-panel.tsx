@@ -32,19 +32,17 @@ export function SshPortsPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const portForwardsByConnection = useAppStore((s) => s.portForwardsByConnection)
+  const connectionForwards = useAppStore((s) => s.portForwardsByConnection[activeConnectionId])
   const unrestoredForwards = useAppStore(
     (s) => s.unrestoredPortForwardsByConnection[activeConnectionId] ?? NO_UNRESTORED
   )
   const detectedPortsByConnection = useAppStore((s) => s.detectedPortsByConnection)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const activeWorktree = useActiveWorktree()
-  const isDisconnected = sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
-
-  const allForwards = useMemo(
-    () => portForwardsByConnection[activeConnectionId] ?? [],
-    [portForwardsByConnection, activeConnectionId]
+  const isDisconnected = useAppStore(
+    (s) => s.sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
   )
+  const activeWorktree = useActiveWorktree()
+
+  const allForwards = useMemo(() => connectionForwards ?? [], [connectionForwards])
 
   const forwardedKeys = useMemo(() => {
     const set = new Set<string>()
