@@ -52,13 +52,12 @@ function collectOscLinkRangesInRows(
   if (!service) {
     return []
   }
-  // Skip the per-cell walk only if neither xterm nor restored metadata holds links.
-  if (hasNoRegisteredOscLinks(service) && restoredLinks.length === 0) {
+  const hasLiveLinks = !hasNoRegisteredOscLinks(service)
+  if (!hasLiveLinks && restoredLinks.length === 0) {
     return []
   }
   const ranges: TerminalOscLinkRange[] = []
-  // Skip the O(rows * cols) cell scan when xterm holds no live links and only restored metadata exists.
-  if (!hasNoRegisteredOscLinks(service)) {
+  if (hasLiveLinks) {
     // Reuse a cell to avoid allocating for every scrollback position.
     const scratchCell = buffer.getNullCell()
     for (let row = startRow; row < endRow; row += 1) {
