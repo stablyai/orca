@@ -12711,6 +12711,13 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "hideGitDetails": {
+              "title": "Hide Git details",
+              "description": "Hide branch names and pull request details on sidebar workspace cards.",
+              "git": "git",
+              "branch": "branch",
+              "pr": "pull request"
             }
           }
         },

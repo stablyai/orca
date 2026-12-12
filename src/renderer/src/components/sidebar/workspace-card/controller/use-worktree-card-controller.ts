@@ -25,6 +25,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
+  const hiddenGit = foundation.settings?.hideGitDetails === true
   const linked = useWorktreeCardLinkedDetails({
     worktree,
     newCardStyle: foundation.newCardStyle,
@@ -156,7 +157,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const secondary = useWorktreeCardSecondaryDetails({
     worktree,
     repo,
-    statusPrDisplay: props.statusPrDisplay,
+    statusPrDisplay: hiddenGit ? null : props.statusPrDisplay,
     showStatus,
     showIssue,
     showLinearIssue,
@@ -172,7 +173,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     linearIssue: linked.linearIssue,
     linearIssueDisplay: linked.linearIssueDisplay,
     jiraIssueDisplay: linked.jiraIssueDisplay,
-    prDisplay: review.prDisplay,
+    prDisplay: hiddenGit ? null : review.prDisplay,
     linkedGitLabMR: review.linkedGitLabMR,
     linkedBitbucketPR: review.linkedBitbucketPR,
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
@@ -212,7 +213,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ...activation,
     showDeleteQuickAction,
     ...workspaceActions,
-    ...secondary
+    ...secondary,
+    ...(hiddenGit ? { branch: '', prDisplay: null } : {})
   }
 }
 
