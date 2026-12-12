@@ -378,7 +378,9 @@ describe('createChunkedStore invariants', () => {
     })
     expect(useAppStore.getState().agentStatusByPaneKey.sessionRevision).toBe(revBeforeStale + 1)
 
-    // Re-entrant layout switch inside a getter during projection publication reconciles tab-bar agent projection
+    // Re-entrant layout switch inside a getter during projection publication reconciles tab-bar agent projection (valid UUID leaf IDs)
+    const leafA = '11111111-1111-4111-8111-111111111111'
+    const leafB = '22222222-2222-4222-8222-222222222222'
     useAppStore.setState((s) => ({
       terminalLayoutsByTabId: {
         ...s.terminalLayoutsByTabId,
@@ -387,15 +389,15 @@ describe('createChunkedStore invariants', () => {
             type: 'split',
             direction: 'vertical',
             ratio: 0.5,
-            first: { type: 'leaf', leafId: 'leaf-a' },
-            second: { type: 'leaf', leafId: 'leaf-b' }
+            first: { type: 'leaf', leafId: leafA },
+            second: { type: 'leaf', leafId: leafB }
           },
-          activeLeafId: 'leaf-a',
+          activeLeafId: leafA,
           expandedLeafId: null
         }
       }
     }))
-    useAppStore.getState().setAgentStatus('tab-reconcile:leaf-b', {
+    useAppStore.getState().setAgentStatus(`tab-reconcile:${leafB}`, {
       state: 'working',
       prompt: 'b',
       agentType: 'codex'
@@ -404,10 +406,9 @@ describe('createChunkedStore invariants', () => {
     let getterReentered = false
     const entryWithReentrantGetter = {
       ...entry,
-      paneKey: 'tab-reconcile:leaf-a',
+      paneKey: `tab-reconcile:${leafA}`,
       get agentType(): 'claude' {
         agentTypeReads += 1
-        // Trigger during publishProjectionArrangement inside agentDraft.commit() (after staging read).
         if (!getterReentered && agentTypeReads >= 2) {
           getterReentered = true
           useAppStore.setState((s) => ({
@@ -415,7 +416,7 @@ describe('createChunkedStore invariants', () => {
               ...s.terminalLayoutsByTabId,
               'tab-reconcile': {
                 ...s.terminalLayoutsByTabId['tab-reconcile'],
-                activeLeafId: 'leaf-b'
+                activeLeafId: leafB
               }
             }
           }))
@@ -425,17 +426,103 @@ describe('createChunkedStore invariants', () => {
     }
     const reconcileDraft = useAppStore
       .getState()
-      .agentStatusByPaneKey.replace([['tab-reconcile:leaf-a', entryWithReentrantGetter]])
+      .agentStatusByPaneKey.replace([[`tab-reconcile:${leafA}`, entryWithReentrantGetter]])
     useAppStore.setState({ agentStatusByPaneKey: reconcileDraft })
     expect(getterReentered).toBe(true)
-    expect(useAppStore.getState().terminalLayoutsByTabId['tab-reconcile']?.activeLeafId).toBe(
-      'leaf-b'
-    )
+    expect(useAppStore.getState().terminalLayoutsByTabId['tab-reconcile']?.activeLeafId).toBe(leafB)
     expect(
       useAppStore.getState().agentStatusByPaneKey.projection.tabBar().tabAgentTypesByTabId[
         'tab-reconcile'
       ]
     ).toBe('codex')
+
+    // Re-entrant unrelated write during commit preserves newly committed sessionRevision, changed session tabs, and defers pane notifications until rows commit
+    for (const replaceMode of [false, true] as const) {
+      const paneKey = replaceMode
+        ? 'tab-sess-replace:33333333-3333-4333-8333-333333333333'
+        : 'tab-sess-merge:44444444-4444-4444-8444-444444444444'
+      const tabId = replaceMode ? 'tab-sess-replace' : 'tab-sess-merge'
+      const beforeState = useAppStore.getState()
+      const beforeRev = beforeState.agentStatusByPaneKey.sessionRevision
+      const observedPresentOnNotify: boolean[] = []
+      const unsubPane = beforeState.agentStatusByPaneKey.subscribe(paneKey, () => {
+        observedPresentOnNotify.push(useAppStore.getState().agentStatusByPaneKey.has(paneKey))
+      })
+      try {
+        let reads = 0
+        let nestedFired = false
+        const sessionEntry = {
+          ...entry,
+          paneKey,
+          providerSession: { id: `sess-${tabId}`, key: 'session_id' as const },
+          get agentType(): 'claude' {
+            reads += 1
+            if (!nestedFired && reads >= 2) {
+              nestedFired = true
+              useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
+            }
+            return 'claude'
+          }
+        }
+        const sessionDraft = beforeState.agentStatusByPaneKey.replace([[paneKey, sessionEntry]])
+        if (replaceMode) {
+          useAppStore.setState({ ...beforeState, agentStatusByPaneKey: sessionDraft }, true)
+        } else {
+          useAppStore.setState({ agentStatusByPaneKey: sessionDraft })
+        }
+        expect(nestedFired).toBe(true)
+        const afterStatuses = useAppStore.getState().agentStatusByPaneKey
+        expect(afterStatuses.has(paneKey)).toBe(true)
+        expect(afterStatuses.sessionRevision).toBe(beforeRev + 1)
+        const changedTabs = afterStatuses.sessionTabChangesSince(beforeState.agentStatusByPaneKey)
+        expect(changedTabs?.has(tabId)).toBe(true)
+        expect(observedPresentOnNotify.length).toBeGreaterThanOrEqual(1)
+        expect(observedPresentOnNotify.every(Boolean)).toBe(true)
+      } finally {
+        unsubPane()
+      }
+    }
+
+    // Exhausting reconciliation retries throws instead of silently clobbering pairedDeviceIdByEnvironmentId with stale pairings
+    const retryPaneKey = 'tab-retry-cap:55555555-5555-4555-8555-555555555555'
+    let retryReads = 0
+    let retryWrites = 0
+    const retryEntry = {
+      ...entry,
+      paneKey: retryPaneKey,
+      get agentType(): 'claude' {
+        retryReads += 1
+        // Skip initial staging read, then keep re-entering during commit/reconciliation until the retry cap aborts.
+        if (retryReads >= 2 && retryWrites < 40) {
+          retryWrites += 1
+          const deviceId = `device-${retryWrites}`
+          useAppStore.setState({
+            runtimeEnvironments: [
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime environment fixture for pairing slot verification.
+              {
+                id: 'env-retry',
+                name: 'Retry Host',
+                pairedDeviceId: deviceId
+              } as unknown as AppState['runtimeEnvironments'][number]
+            ]
+          })
+        }
+        return 'claude'
+      }
+    }
+    const retryDraft = useAppStore
+      .getState()
+      .agentStatusByPaneKey.replace([[retryPaneKey, retryEntry]])
+    expect(() => {
+      useAppStore.setState({ agentStatusByPaneKey: retryDraft })
+    }).toThrow(/reconciliation exceeded maximum re-entrant retries/)
+    expect(retryWrites).toBeGreaterThanOrEqual(9)
+    expect(useAppStore.getState().runtimeEnvironments[0]?.pairedDeviceId).toBe(
+      `device-${retryWrites}`
+    )
+    expect(useAppStore.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-retry')).toBe(
+      `device-${retryWrites}`
+    )
 
     // Throwing subscribeKeys observer must be isolated so later keyed observers still run
     let secondKeyedCalls = 0

@@ -243,3 +243,47 @@ export class AgentStatusProjectionState {
     return count
   }
 }
+
+/** Carry live observers, queued notices, and monotonic revisions onto a freshly rebuilt projection state. */
+export function adoptReconciledProjectionState(
+  previous: AgentStatusProjectionState,
+  rebuilt: AgentStatusProjectionState
+): void {
+  for (const [channel, listeners] of previous.listeners) {
+    rebuilt.listeners.set(channel, listeners)
+    rebuilt.notices.add(channel)
+  }
+  for (const listener of previous.changeListeners) {
+    rebuilt.changeListeners.add(listener)
+  }
+  for (const listener of previous.transitionListeners) {
+    rebuilt.transitionListeners.add(listener)
+  }
+  if (previous.transitionBatches.length > 0) {
+    rebuilt.transitionBatches.unshift(...previous.transitionBatches)
+  }
+  for (const key of previous.changedKeys) {
+    rebuilt.changedKeys.add(key)
+  }
+  for (const channel of previous.notices) {
+    rebuilt.notices.add(channel)
+  }
+  rebuilt.fullResync = true
+  rebuilt.notifying = previous.notifying
+  rebuilt.tabProjection = {
+    ...rebuilt.tabProjection,
+    revision: Math.max(rebuilt.tabProjection.revision, previous.tabProjection.revision) + 1
+  }
+  rebuilt.nextRowRevision = Math.max(rebuilt.nextRowRevision, previous.nextRowRevision)
+  rebuilt.rowOwnersRevision = Math.max(rebuilt.rowOwnersRevision, previous.rowOwnersRevision) + 1
+  rebuilt.nextRank = Math.max(rebuilt.nextRank, previous.nextRank)
+  for (const [owner, nextBucket] of rebuilt.worktrees) {
+    const prevBucket = previous.worktrees.get(owner)
+    nextBucket.revision = Math.max(nextBucket.revision, prevBucket?.revision ?? 0) + 1
+    nextBucket.summary = {
+      ...nextBucket.summary,
+      revision: Math.max(nextBucket.summary.revision ?? 0, prevBucket?.summary.revision ?? 0) + 1
+    }
+    rebuilt.fullRows.delete(owner)
+  }
+}

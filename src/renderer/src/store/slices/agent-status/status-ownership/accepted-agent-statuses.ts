@@ -20,6 +20,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   titleRevision = 0
   /** Like titleRevision, but over every agent's session identity (the saved terminal names read it). */
   sessionRevision = 0
+  commitSeq = 0
   private sessionTabCursor: number
   private pending: Map<string, AgentStatusEntry | null> | null = null
   private operations: AgentStatusReplacement[] = []
@@ -33,7 +34,8 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   constructor(
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
-    private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex()
+    private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex(),
+    private readonly ownerHead = { titleRevision: 0, sessionRevision: 0, commitSeq: 0 }
   ) {
     this.count = rows.size
     this.sessionTabCursor = sessionTabIndex.journal.cursor()
@@ -61,14 +63,26 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return this.get(key) !== undefined
   }
 
-  replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
-    const draft = this.pending
-      ? this
-      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
+  private forkDraft(): AcceptedAgentStatuses {
+    if (this.pending) {
+      return this
+    }
+    const draft = new AcceptedAgentStatuses(
+      this.rows,
+      this.projection,
+      this.sessionTabIndex,
+      this.ownerHead
+    )
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
+    draft.commitSeq = this.commitSeq
     draft.sessionTabCursor = this.sessionTabCursor
-    draft.pending ??= new Map()
+    draft.pending = new Map()
+    return draft
+  }
+
+  replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
+    const draft = this.forkDraft()
     for (const [key, value] of replacements) {
       const prior = draft.get(key)
       if (prior === (value ?? undefined)) {
@@ -78,25 +92,19 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
         draft.count--
       } else if (value !== null && !prior) {
         draft.count++
-        if (draft.rows.has(key) && draft.pending.has(key)) {
+        if (draft.rows.has(key) && draft.pending!.has(key)) {
           draft.moved.add(key)
         }
-        draft.pending.delete(key)
+        draft.pending!.delete(key)
       }
-      draft.pending.set(key, value)
+      draft.pending!.set(key, value)
       draft.operations.push([key, value])
     }
     return draft.operations.length ? draft : this
   }
 
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
-    const draft = this.pending
-      ? this
-      : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
-    draft.titleRevision = this.titleRevision
-    draft.sessionRevision = this.sessionRevision
-    draft.sessionTabCursor = this.sessionTabCursor
-    draft.pending ??= new Map()
+    const draft = this.forkDraft()
     draft.refreshes = keys
     return draft
   }
@@ -193,7 +201,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       this.pending || this.operations.length > 0 || this.moved.size > 0 || this.refreshes.length > 0
     )
   }
-
   /** Materialize fallible facts before either owner or presentation is published. */
   prepare(base?: AcceptedAgentStatuses): () => void {
     if (!this.hasPendingChanges()) {
@@ -204,16 +211,18 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       changes.length > 0
         ? collectSessionRevisionChanges(changes, this.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
-    // Anchor on the latest committed revision so same-owner drafts surviving a re-entrant write never repeat a revision number.
-    const titleRevision =
-      Math.max(this.titleRevision, base?.titleRevision ?? 0) + Number(revisionDelta.titleChanged)
-    const sessionRevision =
-      Math.max(this.sessionRevision, base?.sessionRevision ?? 0) +
-      Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
     return () => {
-      this.titleRevision = titleRevision
-      this.sessionRevision = sessionRevision
+      // Anchor on ownerHead at commit time so nested commits during projection publication never regress revisions.
+      this.titleRevision =
+        Math.max(this.titleRevision, this.ownerHead.titleRevision, base?.titleRevision ?? 0) +
+        Number(revisionDelta.titleChanged)
+      this.sessionRevision =
+        Math.max(this.sessionRevision, this.ownerHead.sessionRevision, base?.sessionRevision ?? 0) +
+        Number(revisionDelta.sessionChanged)
+      this.ownerHead.titleRevision = this.titleRevision
+      this.ownerHead.sessionRevision = this.sessionRevision
+      this.commitSeq = ++this.ownerHead.commitSeq
       for (const [key, value] of this.operations) {
         this.sessionTabIndex.applyOperation(key, value)
         if (value === null) {
@@ -227,12 +236,8 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       }
       this.sessionTabCursor = this.sessionTabIndex.journal.cursor()
       this.pending = null
-      if (this.operations.length > 0) {
-        this.operations = []
-      }
-      if (this.moved.size > 0) {
-        this.moved.clear()
-      }
+      this.operations = this.operations.length > 0 ? [] : this.operations
+      this.moved.clear()
       this.refreshes = EMPTY_REFRESHES
     }
   }
@@ -288,7 +293,6 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     }
   }
 }
-
 export function acceptedAgentStatuses(
   rows: Iterable<readonly [string, AgentStatusEntry]> = []
 ): AcceptedAgentStatuses {

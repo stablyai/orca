@@ -24,26 +24,12 @@ const MAX_STAGING_RETRIES = 8
 function createDraftOverlay(base: AppState, patch: Record<string | symbol, unknown>): AppState {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy presents base overlaid with mutable patch writes during synchronous transaction staging.
   return new Proxy(OVERLAY_TARGET, {
-    get(_target, prop) {
-      if (Object.hasOwn(patch, prop)) {
-        return patch[prop]
-      }
-      return Reflect.get(base, prop, base)
-    },
-    set(_target, prop, value) {
-      patch[prop] = value
-      return true
-    },
-    has(_target, prop) {
-      return Object.hasOwn(patch, prop) || prop in base
-    },
-    ownKeys() {
-      const seen = new Set<string | symbol>(Reflect.ownKeys(base))
-      for (const key of Reflect.ownKeys(patch)) {
-        seen.add(key)
-      }
-      return Array.from(seen)
-    },
+    get: (_target, prop) =>
+      Object.hasOwn(patch, prop) ? patch[prop] : Reflect.get(base, prop, base),
+    set: (_target, prop, value) => ((patch[prop] = value), true),
+    has: (_target, prop) => Object.hasOwn(patch, prop) || prop in base,
+    ownKeys: () =>
+      Array.from(new Set<string | symbol>([...Reflect.ownKeys(base), ...Reflect.ownKeys(patch)])),
     getOwnPropertyDescriptor(_target, prop) {
       if (Object.hasOwn(patch, prop)) {
         return { value: patch[prop], writable: true, enumerable: true, configurable: true }
@@ -51,17 +37,9 @@ function createDraftOverlay(base: AppState, patch: Record<string | symbol, unkno
       const descriptor = Object.getOwnPropertyDescriptor(base, prop)
       return descriptor ? { ...descriptor, configurable: true } : undefined
     },
-    defineProperty(_target, prop, descriptor) {
-      if ('value' in descriptor) {
-        patch[prop] = descriptor.value
-        return true
-      }
-      return false
-    },
-    deleteProperty(_target, prop) {
-      delete patch[prop]
-      return true
-    }
+    defineProperty: (_target, prop, descriptor) =>
+      'value' in descriptor ? ((patch[prop] = descriptor.value), true) : false,
+    deleteProperty: (_target, prop) => (delete patch[prop], true)
   }) as unknown as AppState
 }
 
@@ -83,6 +61,18 @@ function hasChangedEntry(
     }
   }
   return false
+}
+
+function toMaterializedReplace(requested: AppState | Partial<AppState>): AppState {
+  if (isManagedChunkedSnapshot(requested)) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: managed snapshot is already a data-only AppState without getters.
+    return requested as AppState
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace=true requires a complete object state.
+  const materialized = materializeOwnEnumerable(requested as object)
+  Object.setPrototypeOf(materialized, Object.prototype)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materialized holds every own enumerable property of the replacement AppState.
+  return materialized as unknown as AppState
 }
 
 /** Copy a null-prototype data map so retry attempts never retain mutations from a superseded staging pass. */
@@ -129,6 +119,7 @@ export function withStatusTransaction(
     }
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()
+    let commitDepth = 0
     const wrap = (write: typeof set): typeof set => {
       const wrapped = (partial: StorePartial, replace?: boolean): void => {
         const current = get()
@@ -154,18 +145,7 @@ export function withStatusTransaction(
             return
           }
           if (replace === true) {
-            // Materialize user-provided replacement objects once before staging so getters cannot throw or re-enter after commit.
-            let rawReplace: AppState
-            if (isManagedChunkedSnapshot(requested)) {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: managed snapshot is already a data-only AppState without getters.
-              rawReplace = requested as AppState
-            } else {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace=true requires a complete object state.
-              const materializedReplace = materializeOwnEnumerable(requested as object)
-              Object.setPrototypeOf(materializedReplace, Object.prototype)
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materializedReplace holds every own enumerable property of the replacement AppState.
-              rawReplace = materializedReplace as unknown as AppState
-            }
+            const rawReplace = toMaterializedReplace(requested)
             for (let attempt = 0; ; attempt += 1) {
               const stagingBase = get()
               const replacePatch = clonePatch(null)
@@ -227,42 +207,49 @@ export function withStatusTransaction(
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
-        agentDraft.commit()
-        // If a getter invoked during projection publication re-entered the store, reconcile pairings and agent projection against the latest state before root write.
-        let postCommitBase = get()
-        for (
-          let reconcile = 0;
-          postCommitBase !== committedBase && reconcile < MAX_STAGING_RETRIES;
-          reconcile += 1
-        ) {
-          committedBase = postCommitBase
-          if (replaceNext !== null) {
-            const reconcilePatch = clonePatch(null)
-            const reconcileView = createDraftOverlay(replaceNext, reconcilePatch)
-            stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
-            const reconciledAgent = agentStatuses.stage(postCommitBase, reconcileView)
-            reconciledAgent.commit()
-            agentDraft = {
-              statuses: reconciledAgent.statuses,
-              projectionChanged: agentDraft.projectionChanged || reconciledAgent.projectionChanged,
-              commit: reconciledAgent.commit
+        let outerCommitted = false
+        let commitFailed = true
+        commitDepth += 1
+        try {
+          agentDraft.commit()
+          outerCommitted = true
+          // Reconcile pairings and agent projection cleanly if a getter re-entered during projection publication.
+          let postCommitBase = get()
+          for (let reconcile = 0; postCommitBase !== committedBase; reconcile += 1) {
+            if (reconcile >= MAX_STAGING_RETRIES) {
+              throw new Error(
+                'Status transaction reconciliation exceeded maximum re-entrant retries'
+              )
             }
-            if (hasChangedEntry(replaceNext, reconcilePatch)) {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled fields onto replaceNext yields a complete AppState.
-              replaceNext = { ...replaceNext, ...reconcilePatch } as AppState
-            }
-          } else if (mergePatch !== null) {
-            const reconcileView = createDraftOverlay(postCommitBase, mergePatch)
+            committedBase = postCommitBase
+            const reconcilePatch = clonePatch(replaceNext !== null ? null : mergePatch)
+            const reconcileView = createDraftOverlay(replaceNext ?? postCommitBase, reconcilePatch)
             stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
-            const reconciledAgent = agentStatuses.stage(postCommitBase, reconcileView)
-            reconciledAgent.commit()
-            agentDraft = {
-              statuses: reconciledAgent.statuses,
-              projectionChanged: agentDraft.projectionChanged || reconciledAgent.projectionChanged,
-              commit: reconciledAgent.commit
+            const reconciledAgent = agentStatuses.reconcile(postCommitBase, reconcileView)
+            if (get() === postCommitBase) {
+              reconciledAgent.commit()
+              agentDraft = reconciledAgent
+              if (replaceNext !== null) {
+                if (hasChangedEntry(replaceNext, reconcilePatch)) {
+                  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled fields onto replaceNext yields a complete AppState.
+                  replaceNext = { ...replaceNext, ...reconcilePatch } as AppState
+                }
+              } else {
+                mergePatch = reconcilePatch
+              }
+            }
+            postCommitBase = get()
+          }
+          commitFailed = false
+        } finally {
+          commitDepth -= 1
+          if (commitDepth === 0 && outerCommitted && commitFailed) {
+            try {
+              agentStatuses.notify(get().agentStatusByPaneKey)
+            } catch {
+              // Preserve the original reconciliation error.
             }
           }
-          postCommitBase = get()
         }
         const commitRootWrite = (): void => {
           if (replaceNext !== null) {
@@ -278,8 +265,9 @@ export function withStatusTransaction(
         } else {
           commitRootWrite()
         }
-        // Host status listeners wake from the root write itself.
-        agentStatuses.notify(agentDraft.statuses)
+        if (commitDepth === 0) {
+          agentStatuses.notify(agentDraft.statuses)
+        }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: named parameters implement both Zustand setState overloads without rest-args allocation.
       return wrapped as typeof set

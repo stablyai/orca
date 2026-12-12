@@ -19,7 +19,10 @@ import {
   EMPTY_SUMMARY,
   type DashboardCounts
 } from './agent-status-projection-types'
-import { AgentStatusProjectionState } from './agent-status-projection-state'
+import {
+  AgentStatusProjectionState,
+  adoptReconciledProjectionState
+} from './agent-status-projection-state'
 import {
   readProjectionAttention,
   readProjectionMobileSnapshots
@@ -204,6 +207,17 @@ export class AgentStatusProjection {
     const captured = new AgentStatusProjection()
     captured.data = captureProjectionState(this.data)
     return captured
+  }
+  /** Rebuild all derived tables against `state` without mutating `this` until the returned getter-free commit runs. */
+  reconcile(state: AppState): () => void {
+    const rebuilt = new AgentStatusProjection()
+    rebuilt.prepare(state, [], [], true)()
+    return () => {
+      adoptReconciledProjectionState(this.data, rebuilt.data)
+      this.data = rebuilt.data
+      this.changes.publish(null)
+      this.worktreeJournal.publish(null)
+    }
   }
   prepare(
     state: AppState,
