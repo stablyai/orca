@@ -329,19 +329,29 @@ describe('worktree removal against the real Git binary', () => {
     return { subWorktreePath, vendorPath, localCommit }
   }
 
-  it('removes a clean submodule checkout without force, preserving its local commit', async () => {
-    const { subWorktreePath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
+  it('still refuses a clean checkout whose submodule commit lives only in the private store', async () => {
+    const { subWorktreePath, vendorPath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
     // Recorded by the parent so its status stays clean.
     await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
     await expect(assertWorktreeCleanForRemoval(subWorktreePath)).resolves.toBeUndefined()
 
+    const refusal = await removeWorktree(repoPath, subWorktreePath, false).catch((error) => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(await isRegistered(subWorktreePath)).toBe(true)
+    expect((await git(['cat-file', '-t', localCommit], vendorPath)).trim()).toBe('commit')
+  })
+
+  it('removes a clean checkout once its submodule commit is pushed', async () => {
+    const { subWorktreePath, vendorPath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
+    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
+    await git(['push', '-q', 'origin', 'HEAD:refs/heads/pushed-work'], vendorPath)
+    await git(['fetch', '-q', 'origin'], vendorPath)
+
     await removeWorktree(repoPath, subWorktreePath, false)
     expect(await isRegistered(subWorktreePath)).toBe(false)
-    // Deinit keeps submodule history in the main repository's modules store.
-    const store = join(repoPath, '.git', 'modules', 'vendor')
-    expect((await git(['--git-dir', store, 'cat-file', '-t', localCommit], repoPath)).trim()).toBe(
-      'commit'
-    )
+    expect(
+      (await git(['cat-file', '-t', localCommit], join(scratchDir, 'origin'))).trim()
+    ).toBe('commit')
   })
 
   it('still refuses a dirty submodule checkout and leaves it untouched', async () => {

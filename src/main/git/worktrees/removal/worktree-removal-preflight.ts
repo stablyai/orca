@@ -99,7 +99,7 @@ async function containsSubmoduleCheckout(
 }
 
 /** Stream the index keeping only gitlinks; a large repository's full listing exceeds the buffered cap. */
-async function readGitlinkPaths(
+export async function readGitlinkPaths(
   execution: Parameters<typeof gitExecFileAsync>[1]
 ): Promise<string[]> {
   const { cwd, env, wslDistro, signal, admissionTier, timeout } = execution
