@@ -1,4 +1,5 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
+import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
 import { worktreeBaseRefFamily } from '../../worktree/base-refs/base-ref'
 import { refreshBranchCleanupTargetRefs } from './git-branch-cleanup-fetch'
 import { branchLandsInTarget, readOptionalGitStdout } from './git-branch-target-proof'
@@ -100,7 +101,31 @@ export async function getBranchCleanupTargetRefs(
       addCandidateRef(candidates, branchBase)
     }
   }
-  addCandidateRef(candidates, originHead)
+  if (originHead) {
+    addCandidateRef(candidates, originHead)
+  } else {
+    const remoteHeadsOutput = await readOptionalGitStdout(runGit, [
+      'for-each-ref',
+      '--format=%(refname)%00%(symref)',
+      'refs/remotes/*/HEAD'
+    ])
+    if (remoteHeadsOutput) {
+      for (const line of iterateProcessOutputLines(remoteHeadsOutput)) {
+        const separator = line.indexOf('\0')
+        if (separator === -1) {
+          continue
+        }
+        const target = line.slice(separator + 1).trim()
+        if (
+          target.startsWith('refs/remotes/') &&
+          target !== selfRef &&
+          worktreeBaseRefFamily(target) !== branchName
+        ) {
+          addCandidateRef(candidates, target)
+        }
+      }
+    }
+  }
   if (headSymbolicRef !== selfRef) {
     addCandidateRef(candidates, 'HEAD')
   }
