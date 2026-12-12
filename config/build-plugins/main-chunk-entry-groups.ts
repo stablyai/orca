@@ -136,6 +136,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
+  { name: `${UNPACKED_CHUNK_PREFIX}scanner-zodfree`, priority: 63.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
