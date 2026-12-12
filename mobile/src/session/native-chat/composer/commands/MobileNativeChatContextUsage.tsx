@@ -120,16 +120,21 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, tokens } = contextUsageRingReadout(usage)
+  const percent = String(Math.round(filled))
   return (
     <>
       <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
       <ListGroup>
         <ListRow
           key="usage"
-          title={t('chat.contextUsage.used', '{{percent}}% used', {
-            percent: String(Math.round(filled))
-          })}
+          title={t('chat.contextUsage.used', '{{percent}}% used', { percent })}
+          // Beside the share, the counts behind it: agents compacting below their window read short there.
+          value={
+            tokens
+              ? t('chat.contextUsage.tokens', '{{used}} of {{window}} tokens', tokens)
+              : undefined
+          }
           detail={
             <View style={styles.track}>
               <View
