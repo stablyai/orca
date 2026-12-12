@@ -2466,6 +2466,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'ssh.addTarget': SshTargetAdd,
   'ssh.browseDir': SshBrowseDir,
   'ssh.connect': SshConnect,
+  'ssh.ensureTarget': SshTargetAdd,
   'ssh.getState': SshTarget,
   'ssh.listEditableTargets': null,
   'ssh.listRemovedTargetLabels': null,
