@@ -1,6 +1,10 @@
 import { useContext, useSyncExternalStore } from 'react'
 import { Pressable } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  REPLY_ACTION_GLYPH_SIZE,
+  replyActionButton
+} from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { MobileForkIcon } from '../../../../components/icons/MobileForkIcon'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -11,10 +15,9 @@ import {
   type MobileNativeChatForkOffer
 } from '../../history/mobile-native-chat-fork-contract'
 
-const BUTTON_SIZE = 24
 const NO_SUBSCRIBE = () => () => {}
 
-/** Fork, first under a finished reply; the row's fixed 24 pt boxes fit any phone, and ⋯ lists it too. */
+/** Fork, first on a finished reply's icon column; ⋯ lists it too. */
 export function MobileNativeChatForkResponseButton({
   message
 }: {
@@ -35,8 +38,7 @@ export function MobileNativeChatForkResponseButton({
   const disabled = offer === 'disabled'
   return (
     <Pressable
-      style={({ pressed }) => [styles.button, pressed && pressedStyle]}
-      hitSlop={10}
+      style={({ pressed }) => [replyActionButton, pressed && pressedStyle]}
       accessibilityRole="button"
       accessibilityLabel={t('chat.message.forkFromResponse', 'Fork from this response')}
       accessibilityState={{ disabled }}
@@ -44,7 +46,7 @@ export function MobileNativeChatForkResponseButton({
       onPress={() => fork.openSheet(message)}
     >
       <MobileForkIcon
-        size={16}
+        size={REPLY_ACTION_GLYPH_SIZE}
         color={colors.textMuted}
         style={disabled ? styles.disabled : null}
       />
@@ -53,11 +55,5 @@ export function MobileNativeChatForkResponseButton({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  button: {
-    width: BUTTON_SIZE,
-    height: BUTTON_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
   disabled: { opacity: 0.4 }
 }))
