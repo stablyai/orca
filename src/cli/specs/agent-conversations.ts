@@ -54,7 +54,8 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['now'],
     positionalArgs: ['id', 'text'],
     notes: [
-      'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',
+      'Posts <text> as a user message to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Intended for humans or external scripts driving a chat turn directly. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',
+      'From an agent messaging another agent, use `orca orchestration send` (with `--on <server>`, not `--environment`, for a chat on a paired host) so the message carries agent identity, renders as a collaboration card, and supports async replies instead of blocking on `orca agent wait`.',
       "A busy chat queues the message behind its current turn, as a person's message would; --now steers the running turn instead.",
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
