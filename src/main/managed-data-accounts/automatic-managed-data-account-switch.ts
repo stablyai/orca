@@ -89,7 +89,10 @@ export function createManagedDataSwitchAdapter(
     idle: () => true,
     stateKey: (now) => {
       const state = deps.service().list(provider)
-      return deps.stateKey(now, `:${state.activeAccountId}:${state.accounts.map((a) => a.id)}`)
+      return deps.stateKey(
+        now,
+        `:${state.activeAccountId}:${state.accounts.map((a) => a.id).join(',')}`
+      )
     },
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       const settings = deps.settings()

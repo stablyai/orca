@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
+import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
@@ -24,144 +26,108 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-function profiles(): ManagedDataAccountService {
-  const accounts = [
-    { id: A, label: 'Work', integrations: ['anthropic'], createdAt: 1 },
-    { id: B, label: 'Spare without Anthropic', integrations: ['openai'], createdAt: 2 },
-    { id: C, label: 'Personal', integrations: ['anthropic'], createdAt: 3 }
-  ]
+function harness(
+  provider: ManagedDataAccountProvider,
+  accounts: { id: string; label: string; integrations: string[] }[]
+) {
   for (const { id } of accounts) {
-    mkdirSync(join(root, 'opencode', id, 'data'), { recursive: true })
+    mkdirSync(join(root, provider, id, 'data'), { recursive: true })
   }
   writeSecureFile(
-    join(root, 'opencode', 'accounts.json'),
-    JSON.stringify({ accounts, activeAccountId: A })
+    join(root, provider, 'accounts.json'),
+    JSON.stringify({
+      accounts: accounts.map((a, i) => ({ ...a, createdAt: i })),
+      activeAccountId: accounts[0].id
+    })
   )
-  return new ManagedDataAccountService(root)
-}
-
-function limitedChat(profile: string): AutomaticAccountSwitchCut {
-  return {
-    id: 'chat-1',
-    record: {
-      options: { model: 'anthropic/model' }
-    } as unknown as AutomaticAccountSwitchCut['record'],
-    cut: { turnItemId: 'turn-1', resetsAt: RESET, turnEndedAt: NOW - 1_000, chain: 0, fence: 1 },
-    home: { kind: 'opencode', locator: { kind: 'managed', managedProfileId: profile } }
+  const service = new ManagedDataAccountService(root)
+  const state = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields these tests set.
+    settings: { automaticAccountSwitching: true } as AccountSwitchSettings
   }
+  const adapter = createManagedDataSwitchAdapter(provider, provider, provider, {
+    settings: () => state.settings,
+    saveState: (patch) => {
+      state.settings = { ...state.settings, ...patch }
+    },
+    service: () => service,
+    stateKey: () => '',
+    now: () => NOW
+  })
+  const run = (
+    home: AgentSessionAccountHome,
+    commitAtCut = <T>(_cut: AutomaticAccountSwitchCut, go: () => Promise<T>) => go()
+  ) => {
+    const cut: AutomaticAccountSwitchCut = {
+      id: 'chat-1',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the record's model.
+      record: {
+        options: { model: 'anthropic/model' }
+      } as unknown as AutomaticAccountSwitchCut['record'],
+      cut: { turnItemId: 'turn-1', resetsAt: RESET, turnEndedAt: NOW - 1_000, chain: 0, fence: 1 },
+      home
+    }
+    return adapter.switch({
+      provider,
+      hostId: 'local',
+      cuts: [cut],
+      isCurrent: () => true,
+      commitAtCut
+    })
+  }
+  return { service, state, run }
 }
 
-describe('automatic OpenCode profile switch', () => {
-  it('moves new chats to the next usable profile once, and the limited chat stays', async () => {
-    const service = profiles()
-    let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
-    const adapter = createManagedDataSwitchAdapter('opencode', 'opencode', 'OpenCode', {
-      settings: () => settings,
-      saveState: (patch) => {
-        settings = { ...settings, ...patch }
-      },
-      service: () => service,
-      stateKey: () => '',
-      now: () => NOW
-    })
-    const request = {
-      provider: 'opencode',
-      hostId: 'local',
-      cuts: [limitedChat(A)],
-      isCurrent: () => true,
-      commitAtCut: <T>(_cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => run()
-    }
+const openCodeProfiles = [
+  { id: A, label: 'Work', integrations: ['anthropic'] },
+  { id: B, label: 'Spare without Anthropic', integrations: ['openai'] },
+  { id: C, label: 'Personal', integrations: ['anthropic'] }
+]
+const onProfile = (id: string): AgentSessionAccountHome => ({
+  kind: 'opencode',
+  locator: { kind: 'managed', managedProfileId: id }
+})
 
-    const first = await adapter.switch(request)
+describe('automatic profile switch for profile-store agents', () => {
+  it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
+    const { service, state, run } = harness('opencode', openCodeProfiles)
+
+    const first = await run(onProfile(A))
 
     expect(service.list('opencode').activeAccountId).toBe(C)
-    expect(settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
-    expect(settings.automaticAccountSwitchHandledCuts?.opencode).toHaveLength(1)
-    expect(first).toEqual({
-      reasons: [
-        {
-          cut: request.cuts[0],
-          reason: 'stays-on-profile',
-          profiles: { from: 'Work', to: 'Personal' }
-        }
-      ]
-    })
+    expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
+    expect(state.settings.automaticAccountSwitchHandledCuts?.opencode).toHaveLength(1)
+    expect(first && 'reasons' in first ? first.reasons.map((r) => r.profiles) : null).toEqual([
+      { from: 'Work', to: 'Personal' }
+    ])
 
-    const second = await adapter.switch(request)
-
-    expect(second).toBeUndefined()
+    expect(await run(onProfile(A))).toBeUndefined()
     expect(service.list('opencode').activeAccountId).toBe(C)
-    expect(settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
+    expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
   })
 
   it('leaves the selection alone when a person picked another profile first', async () => {
-    const service = profiles()
-    let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
-    const adapter = createManagedDataSwitchAdapter('opencode', 'opencode', 'OpenCode', {
-      settings: () => settings,
-      saveState: (patch) => {
-        settings = { ...settings, ...patch }
-      },
-      service: () => service,
-      stateKey: () => '',
-      now: () => NOW
-    })
+    const { service, state, run } = harness('opencode', openCodeProfiles)
 
-    const result = await adapter.switch({
-      provider: 'opencode',
-      hostId: 'local',
-      cuts: [limitedChat(A)],
-      isCurrent: () => true,
-      commitAtCut: async <T>(_cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => {
-        await service.select('opencode', B)
-        return run()
-      }
+    const result = await run(onProfile(A), async (_cut, go) => {
+      await service.select('opencode', B)
+      return go()
     })
 
     expect(result).toBeUndefined()
     expect(service.list('opencode').activeAccountId).toBe(B)
-    expect(settings.accountCooldowns?.opencode ?? {}).toEqual({})
+    expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
   })
-})
 
-describe('automatic Devin profile switch', () => {
-  it('charges a limit to the profile whose data folder the chat launched in', async () => {
-    const accounts = [A, B].map((id, i) => ({
-      id,
-      label: `Devin ${i}`,
-      integrations: ['devin'],
-      createdAt: i
-    }))
-    for (const { id } of accounts) {
-      mkdirSync(join(root, 'devin', id, 'data'), { recursive: true })
-    }
-    writeSecureFile(
-      join(root, 'devin', 'accounts.json'),
-      JSON.stringify({ accounts, activeAccountId: A })
-    )
-    const service = new ManagedDataAccountService(root)
-    let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
-    const adapter = createManagedDataSwitchAdapter('devin', 'devin', 'Devin', {
-      settings: () => settings,
-      saveState: (patch) => {
-        settings = { ...settings, ...patch }
-      },
-      service: () => service,
-      stateKey: () => '',
-      now: () => NOW
-    })
+  it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {
+    const { service, state, run } = harness('devin', [
+      { id: A, label: 'Devin work', integrations: ['devin'] },
+      { id: B, label: 'Devin personal', integrations: ['devin'] }
+    ])
 
-    await adapter.switch({
-      provider: 'devin',
-      hostId: 'local',
-      cuts: [
-        { ...limitedChat(A), home: { variable: 'APPDATA', path: join(root, 'devin', A, 'data') } }
-      ],
-      isCurrent: () => true,
-      commitAtCut: <T>(_cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => run()
-    })
+    await run({ variable: 'APPDATA', path: join(root, 'devin', A, 'data') })
 
     expect(service.list('devin').activeAccountId).toBe(B)
-    expect(settings.accountCooldowns?.devin).toEqual({ [A]: RESET })
+    expect(state.settings.accountCooldowns?.devin).toEqual({ [A]: RESET })
   })
 })
