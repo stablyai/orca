@@ -38,10 +38,57 @@ function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {
     },
     () => {},
     null,
-    () => {}
+    () => {},
+    { working: true, delivery: { hold: () => false } }
   )
   return { transitions, sent, dialogs }
 }
+
+describe('PiRpcDialogCallbacks notify', () => {
+  const notify = (fields: Record<string, unknown>): JsonlRpcRecord => ({
+    type: 'extension_ui_request',
+    method: 'notify',
+    ...fields
+  })
+
+  it('shows each notify once as a toned status row keyed by the frame id, without replying', () => {
+    const h = harness()
+    h.dialogs.receive(notify({ id: 'n-1', message: '  MCP servers:\n  docs  connected\n' }))
+    h.dialogs.receive(notify({ id: 'n-2', message: 'Downloaded qwen', notifyType: 'info' }))
+    h.dialogs.receive(notify({ id: 'n-3', message: 'Sign-in cancelled.', notifyType: 'warning' }))
+    h.dialogs.receive(
+      notify({ id: 'n-4', message: 'No MCP server named "x".', notifyType: 'error' })
+    )
+    h.dialogs.receive(notify({ id: 'n-1', message: '  MCP servers:\n  docs  connected\n' }))
+    h.dialogs.receive(notify({ id: 'n-5', message: ' \n ' }))
+    h.dialogs.receive(notify({ id: 'n-6', message: { text: 'not a string' } }))
+    h.dialogs.receive(notify({ message: 'no id' }))
+    h.dialogs.receive(notify({ id: 'n-7', message: 'x'.repeat(PI_RPC_MAX_DIALOG_BYTES + 1) }))
+
+    expect(h.sent).toEqual([])
+    expect(h.transitions).toEqual(
+      [
+        ['n-1', 'notice', '  MCP servers:\n  docs  connected'],
+        ['n-2', 'notice', 'Downloaded qwen'],
+        ['n-3', 'warning', 'Sign-in cancelled.'],
+        ['n-4', 'error', 'No MCP server named "x".']
+      ].map(([id, tone, text]) =>
+        expect.objectContaining({
+          steps: [
+            expect.objectContaining({
+              resolution: expect.objectContaining({
+                identity: expect.objectContaining({
+                  recordId: `item:p:pi-dialog-test:pi-notify%3A${id}`
+                }),
+                body: { kind: 'status', tone, text }
+              })
+            })
+          ]
+        })
+      )
+    )
+  })
+})
 
 describe('PiRpcDialogCallbacks size and count budget', () => {
   it('cancels dialogs over 512 KiB (body or extra fields) live and on replay without opening them', () => {

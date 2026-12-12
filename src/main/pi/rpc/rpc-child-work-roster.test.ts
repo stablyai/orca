@@ -65,7 +65,8 @@ function createHarness() {
       delivered.push(evidence)
       openChildWork.observe(sessionId, evidence)
       reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider: 'pi' })
-    }
+    },
+    { working: true, delivery: { hold: () => false } }
   )
   const runningViews = () => {
     const children = store.getChildren(parent)

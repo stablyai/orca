@@ -19,7 +19,7 @@ import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-rela
 export class PiRpcTurns {
   readonly context = new PiRpcContextUsage()
   private readonly messages: PiRpcMessages
-  private readonly delivery: PiRpcPromptDelivery
+  readonly delivery: PiRpcPromptDelivery
   private readonly idleCheck: PiRpcIdleCheck
   private revision = 0
   private turn = 0
@@ -138,7 +138,7 @@ export class PiRpcTurns {
       case 'message_end': {
         const { message, events } = this.messages.message(frame, at)
         if (!this.active && message?.role === 'custom') {
-          placePiRpcIdleRows(events, this.delivery, this.deps)
+          placePiRpcIdleRows(events, this.delivery, (rows) => showPiRpcIdleRows(rows, this.deps))
           return
         }
         this.touch()
