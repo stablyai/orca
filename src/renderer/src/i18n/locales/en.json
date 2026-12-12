@@ -1842,7 +1842,13 @@
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
         "skillTitle": "Orca skill for agents",
-        "description": "Orca’s own terminals already have it."
+        "description": "Orca’s own terminals already have it.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "The Windows user PATH registry is only available on Windows.",
+          "readKeyFailed": "Orca could not read the Windows user PATH registry key.",
+          "unsupportedFormat": "The Windows user PATH registry value has an unsupported format.",
+          "readValueFailed": "Orca could not read the Windows user PATH registry value."
+        }
       },
       "previewTabs": {
         "title": "Preview tabs",
