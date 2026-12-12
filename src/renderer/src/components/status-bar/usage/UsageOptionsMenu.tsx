@@ -1,0 +1,230 @@
+import React, { useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import {
+  normalizeUsagePercentageDisplay,
+  type UsagePercentageDisplay
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
+
+const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
+const FOLLOW_VALUE = 'current-workspace'
+const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
+
+/** The options menu and its portaled machine list sit outside the usage popover's DOM. */
+export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
+}
+
+/** Header options button (sliders) for the usage popover: which machine, and Left/Used. */
+export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const hasOpened = useLatchedOpen(open)
+  const title = t('auto.components.status.bar.UsageOptionsMenu.title', 'Usage options')
+
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
+              <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {title}
+        </TooltipContent>
+      </Tooltip>
+      {hasOpened ? <UsageOptionsMenuContent machine={machine} /> : null}
+    </DropdownMenu>
+  )
+}
+
+function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
+  const t = useTranslate()
+  const options = useUsageMachineOptions(machine?.pickedHostId ?? null)
+  const showMachine = machine?.hasOtherMachines === true && options.length > 1
+  return (
+    <DropdownMenuContent
+      {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+      {...OPTIONS_MENU_ATTR}
+      side="right"
+      align="start"
+      sideOffset={8}
+      collisionPadding={COLLISION_PADDING}
+      className={showMachine ? 'w-72' : 'w-60'}
+    >
+      {showMachine && machine ? <MachineSection machine={machine} options={options} /> : null}
+      <DropdownMenuLabel>
+        {t('auto.components.status.bar.UsageOptionsMenu.show', 'Show')}
+      </DropdownMenuLabel>
+      <div className="px-2 pt-0.5 pb-1">
+        <DisplayToggle />
+      </div>
+    </DropdownMenuContent>
+  )
+}
+
+function MachineSection({
+  machine,
+  options
+}: {
+  machine: UsageMachineView
+  options: ReturnType<typeof useUsageMachineOptions>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const setUsageMachine = useAppStore((s) => s.setUsageMachine)
+  const [listOpen, setListOpen] = useState(false)
+  const label = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
+  const followText = t(
+    'auto.components.status.bar.UsageOptionsMenu.currentWorkspace',
+    'Current workspace'
+  )
+  const picked = machine.pickedHostId
+    ? options.find((option) => option.hostId === machine.pickedHostId)
+    : undefined
+  return (
+    <>
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+      <div className="px-2 pt-0.5 pb-1">
+        <Select
+          open={listOpen}
+          onOpenChange={setListOpen}
+          value={machine.pickedHostId ?? FOLLOW_VALUE}
+          onValueChange={(value) =>
+            setUsageMachine(value === FOLLOW_VALUE ? null : (value as ExecutionHostId))
+          }
+        >
+          {/* Why a menu item: Radix menus swallow Tab, so only roving focus reaches the trigger. */}
+          <DropdownMenuItem
+            asChild
+            onSelect={(event) => {
+              // Why: the menu item claims Enter/Space before the trigger sees them, so it opens the list.
+              event.preventDefault()
+              setListOpen(true)
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-full text-[13px]"
+              aria-label={label}
+              // Why: the menu item's role would otherwise replace the trigger's.
+              role="combobox"
+            >
+              {/* Why custom: the trigger joins the follow label with its machine, which no item text holds. */}
+              <SelectValue>
+                {picked ? (
+                  <span className="min-w-0 truncate">{picked.label}</span>
+                ) : (
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="shrink-0">{followText}</span>
+                    {machine.followLabel ? (
+                      <span className="min-w-0 truncate text-muted-foreground">
+                        · {machine.followLabel}
+                      </span>
+                    ) : null}
+                  </span>
+                )}
+              </SelectValue>
+            </SelectTrigger>
+          </DropdownMenuItem>
+          <SelectContent
+            {...OPTIONS_MENU_ATTR}
+            {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+            position="popper"
+            align="start"
+            collisionPadding={COLLISION_PADDING}
+          >
+            <SelectItem value={FOLLOW_VALUE} description={machine.followLabel ?? undefined}>
+              {followText}
+            </SelectItem>
+            <SelectSeparator />
+            {options.map((option) => (
+              <SelectItem
+                key={option.hostId}
+                value={option.hostId}
+                description={
+                  option.unreachable ? (
+                    <span className="text-destructive">
+                      {t('auto.components.status.bar.UsageOptionsMenu.unreachable', 'Can’t reach')}
+                    </span>
+                  ) : undefined
+                }
+              >
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </>
+  )
+}
+
+function DisplayToggle(): React.JSX.Element {
+  const t = useTranslate()
+  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
+  const item = (value: UsagePercentageDisplay, text: string): React.JSX.Element => (
+    <DropdownMenuItem
+      asChild
+      onSelect={(event) => {
+        // Why: keep the menu open so the flipped numbers are visible right away.
+        event.preventDefault()
+        setDisplay(value)
+      }}
+    >
+      <ToggleGroupItem
+        value={value}
+        // Capture primary pointer intent before Radix roving focus can consume the click.
+        onPointerDownCapture={(event) => {
+          if (event.button === 0) {
+            setDisplay(value)
+          }
+        }}
+      >
+        {text}
+      </ToggleGroupItem>
+    </DropdownMenuItem>
+  )
+  return (
+    <ToggleGroup
+      type="single"
+      value={display}
+      onValueChange={(value) => {
+        if (value === 'remaining' || value === 'used') {
+          setDisplay(value)
+        }
+      }}
+      variant="segmented-card"
+      size="sm"
+    >
+      {item('remaining', t('auto.components.status.bar.AccountSwitchList.left', 'Left'))}
+      {item('used', t('auto.components.status.bar.AccountSwitchList.used', 'Used'))}
+    </ToggleGroup>
+  )
+}

@@ -7510,7 +7510,8 @@
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API key · est.",
-            "apiSpendToday": "today {{value}}"
+            "apiSpendToday": "today {{value}}",
+            "showingMachine": "Showing usage from {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7707,6 +7708,13 @@
             "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
             "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
             "listPrices": "Estimated at API list prices"
+          },
+          "UsageOptionsMenu": {
+            "title": "Usage options",
+            "machine": "Machine",
+            "currentWorkspace": "Current workspace",
+            "unreachable": "Can’t reach",
+            "show": "Show"
           }
         }
       },
