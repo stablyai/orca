@@ -11,6 +11,7 @@ import {
   canUseGiteaSmartSource
 } from './smart-workspace-provider-availability'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
 
@@ -96,7 +97,7 @@ export function useSmartWorkspaceFieldAvailability({
     s.giteaStatus?.connected ? s.giteaStatus.servers : undefined
   )
   const giteaStatusLoaded = useAppStore((s) => s.giteaStatusLoaded)
-  const refreshGiteaStatus = useAppStore((s) => s.refreshGiteaStatus)
+  const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
   useEffect(() => {
     if (props.giteaEnabled && !giteaStatusLoaded && !disabled && !textOnly) {
       void refreshGiteaStatus()

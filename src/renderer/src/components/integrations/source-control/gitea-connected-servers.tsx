@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
@@ -15,8 +16,8 @@ export function GiteaConnectedServers({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const giteaStatus = useAppStore((s) => s.giteaStatus)
-  const giteaDisconnect = useAppStore((s) => s.giteaDisconnect)
-  const giteaTestConnection = useAppStore((s) => s.giteaTestConnection)
+  const giteaDisconnect = appStoreActions.giteaDisconnect
+  const giteaTestConnection = appStoreActions.giteaTestConnection
   const mountedRef = useMountedRef()
   const [testingServerId, setTestingServerId] = useState<string | null>(null)
   const [testResultByServer, setTestResultByServer] = useState<Record<string, VerificationResult>>(
