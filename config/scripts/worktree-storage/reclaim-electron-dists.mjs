@@ -15,7 +15,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { chmod, lstat, readdir, readFile, rm } from 'node:fs/promises'
+import { chmod, lstat, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   hasAdoptedSharedElectronDist,
@@ -32,10 +32,16 @@ import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_CACHE_MIN_AGE_DAYS = 7
 const DEFAULT_STAGING_GRACE_MS = 60 * 60 * 1000
-const CACHE_ENTRY_PATTERN =
-  /^([A-Za-z0-9][A-Za-z0-9._-]*)-(darwin|linux|win32|freebsd|openbsd|sunos|aix)-(arm64|x64|ia32|arm|armv7l|mips64el|ppc64|s390x|riscv64)$/
-const STAGING_ENTRY_PATTERN =
-  /^.+?\.(staging|unusable)-(\d+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ELECTRON_VERSION = '\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?'
+const ELECTRON_PLATFORM = 'darwin|mas|linux|win32|freebsd|openbsd'
+const ELECTRON_ARCH = 'arm64|x64|ia32|arm|armv7l|mips64el|ppc64|s390x|riscv64'
+const CACHE_ENTRY_PATTERN = new RegExp(
+  `^(${ELECTRON_VERSION})-(${ELECTRON_PLATFORM})-(${ELECTRON_ARCH})$`
+)
+const STAGING_ENTRY_PATTERN = new RegExp(
+  `^(${ELECTRON_VERSION})-(${ELECTRON_PLATFORM})-(${ELECTRON_ARCH})\\.(staging|unusable|pruning)-([1-9]\\d*)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
+  'i'
+)
 
 function canonicalPath(targetPath) {
   try {
@@ -43,6 +49,25 @@ function canonicalPath(targetPath) {
   } catch {
     return path.resolve(targetPath)
   }
+}
+
+async function descendDirectory(root, segments) {
+  let current = root
+  for (const segment of segments) {
+    current = path.join(current, segment)
+    try {
+      const info = await lstat(current)
+      if (!info.isDirectory() || info.isSymbolicLink()) {
+        return null
+      }
+    } catch (error) {
+      if (error?.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    }
+  }
+  return current
 }
 
 /** Apparent size, walked in Node: `du` does not exist on Windows, where it silently reported 0. */
@@ -102,7 +127,7 @@ async function collectReferencedElectronEntries(worktrees) {
   const entryNames = new Set()
   for (const worktree of worktrees) {
     try {
-      const info = await lstat(worktree)
+      const info = await stat(worktree)
       if (!info.isDirectory()) {
         continue
       }
@@ -153,6 +178,27 @@ async function collectReferencedElectronEntries(worktrees) {
   return { complete: true, versions, entryNames }
 }
 
+async function hasMultipleHardlinks(targetPath) {
+  const stack = [targetPath]
+  while (stack.length > 0) {
+    const dir = stack.pop()
+    const entries = await readdir(dir, { withFileTypes: true })
+    for (const entry of entries) {
+      const entryPath = path.join(dir, entry.name)
+      const info = await lstat(entryPath)
+      if (info.isSymbolicLink()) {
+        continue
+      }
+      if (info.isDirectory()) {
+        stack.push(entryPath)
+      } else if (info.nlink > 1) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 async function makeUnsharedTreeWritable(targetPath) {
   const stack = [targetPath]
   const dirs = []
@@ -180,16 +226,31 @@ async function makeUnsharedTreeWritable(targetPath) {
   }
 }
 
-async function removeCacheTree(targetPath) {
+async function removeCacheTree(targetPath, platform) {
+  if (platform === 'win32' && (await hasMultipleHardlinks(targetPath))) {
+    // Node's Windows rm fallback calls chmod(0666) on read-only files, which would mutate shared hardlinks.
+    return false
+  }
   try {
     await rm(targetPath, { recursive: true, force: true })
+    return true
   } catch (error) {
     if (error?.code !== 'EACCES' && error?.code !== 'EPERM') {
       throw error
     }
+    if (platform === 'win32' && (await hasMultipleHardlinks(targetPath))) {
+      return false
+    }
     await makeUnsharedTreeWritable(targetPath)
     await rm(targetPath, { recursive: true, force: true })
+    return true
   }
+}
+
+function sameDirectoryIdentity(left, right) {
+  return (
+    left.isDirectory() && !left.isSymbolicLink() && left.dev === right.dev && left.ino === right.ino
+  )
 }
 
 export async function pruneUnusedSharedElectronDists({
@@ -199,24 +260,20 @@ export async function pruneUnusedSharedElectronDists({
   minAgeDays = DEFAULT_CACHE_MIN_AGE_DAYS,
   stagingGraceMs = DEFAULT_STAGING_GRACE_MS,
   nowMs = Date.now(),
+  platform = process.platform,
   isAlive = isProcessAlive,
+  renameEntry = rename,
   report = console.log,
   warn = console.warn
 }) {
   if (!Number.isFinite(minAgeDays) || minAgeDays < 0) {
     throw new Error('--min-age-days requires a non-negative number')
   }
-  const cacheRoot = path.join(commonDirectory, 'orca-cache', 'electron')
-  let dirEntries
-  try {
-    dirEntries = await readdir(cacheRoot, { withFileTypes: true })
-  } catch (error) {
-    if (error?.code === 'ENOENT') {
-      return { removed: 0, reclaimedBytes: 0, retained: 0, skipped: 0 }
-    }
-    throw error
+  const cacheRoot = await descendDirectory(commonDirectory, ['orca-cache', 'electron'])
+  if (!cacheRoot) {
+    return { removed: 0, reclaimedBytes: 0, retained: 0, skipped: 0 }
   }
-
+  const dirEntries = await readdir(cacheRoot, { withFileTypes: true })
   const references = await collectReferencedElectronEntries(worktrees)
   const cutoffMs = nowMs - minAgeDays * DAY_MS
   const stagingCutoffMs = nowMs - stagingGraceMs
@@ -229,7 +286,7 @@ export async function pruneUnusedSharedElectronDists({
     const entryPath = path.join(cacheRoot, entry.name)
     let info
     try {
-      info = await lstat(entryPath)
+      info = await lstat(entryPath, { bigint: true })
     } catch (error) {
       if (error?.code === 'ENOENT') {
         continue
@@ -242,39 +299,36 @@ export async function pruneUnusedSharedElectronDists({
 
     const stagingMatch = STAGING_ENTRY_PATTERN.exec(entry.name)
     if (stagingMatch) {
-      const pid = Number(stagingMatch[2])
-      if (
-        (Number.isSafeInteger(pid) && pid > 0 && isAlive(pid)) ||
-        info.mtimeMs > stagingCutoffMs
-      ) {
+      const kind = stagingMatch[4]
+      const pid = Number(stagingMatch[5])
+      if (isAlive(pid) || Number(info.mtimeMs) > stagingCutoffMs) {
         retained += 1
         continue
       }
       const size = measure(entryPath)
       if (!apply) {
         report(
-          `would prune  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (abandoned ${stagingMatch[1]})`
+          `would prune  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (abandoned ${kind})`
         )
         removed += 1
         reclaimedBytes += size
         continue
       }
       try {
-        const current = await lstat(entryPath)
-        if (
-          !current.isDirectory() ||
-          current.isSymbolicLink() ||
-          current.dev !== info.dev ||
-          current.ino !== info.ino ||
-          current.mtimeMs > stagingCutoffMs
-        ) {
+        if ((await descendDirectory(commonDirectory, ['orca-cache', 'electron'])) !== cacheRoot) {
           retained += 1
           continue
         }
-        await removeCacheTree(entryPath)
-        report(
-          `pruned  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (abandoned ${stagingMatch[1]})`
-        )
+        const current = await lstat(entryPath, { bigint: true })
+        if (!sameDirectoryIdentity(current, info) || Number(current.mtimeMs) > stagingCutoffMs) {
+          retained += 1
+          continue
+        }
+        if (!(await removeCacheTree(entryPath, platform))) {
+          retained += 1
+          continue
+        }
+        report(`pruned  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (abandoned ${kind})`)
         removed += 1
         reclaimedBytes += size
       } catch (error) {
@@ -298,7 +352,7 @@ export async function pruneUnusedSharedElectronDists({
     if (
       references.entryNames.has(entry.name) ||
       references.versions.has(version) ||
-      info.mtimeMs > cutoffMs
+      Number(info.mtimeMs) > cutoffMs
     ) {
       retained += 1
       continue
@@ -312,18 +366,43 @@ export async function pruneUnusedSharedElectronDists({
       continue
     }
     try {
-      const current = await lstat(entryPath)
+      if ((await descendDirectory(commonDirectory, ['orca-cache', 'electron'])) !== cacheRoot) {
+        retained += 1
+        continue
+      }
+      if (platform === 'win32' && (await hasMultipleHardlinks(entryPath))) {
+        retained += 1
+        continue
+      }
+      const freshReferences = await collectReferencedElectronEntries(worktrees)
       if (
-        !current.isDirectory() ||
-        current.isSymbolicLink() ||
-        current.dev !== info.dev ||
-        current.ino !== info.ino ||
-        current.mtimeMs > cutoffMs
+        !freshReferences.complete ||
+        freshReferences.entryNames.has(entry.name) ||
+        freshReferences.versions.has(version)
       ) {
         retained += 1
         continue
       }
-      await removeCacheTree(entryPath)
+      const current = await lstat(entryPath, { bigint: true })
+      if (!sameDirectoryIdentity(current, info) || Number(current.mtimeMs) > cutoffMs) {
+        retained += 1
+        continue
+      }
+      // Quarantine atomically before deletion so readers never observe a half-removed cache tree.
+      const quarantinePath = `${entryPath}.pruning-${process.pid}-${randomUUID()}`
+      await renameEntry(entryPath, quarantinePath)
+      const quarantined = await lstat(quarantinePath, { bigint: true })
+      if (!sameDirectoryIdentity(quarantined, info)) {
+        // A racing publisher replaced the entry before rename; restore it rather than deleting it.
+        await renameEntry(quarantinePath, entryPath).catch(() => {})
+        retained += 1
+        continue
+      }
+      if (!(await removeCacheTree(quarantinePath, platform))) {
+        await renameEntry(quarantinePath, entryPath).catch(() => {})
+        retained += 1
+        continue
+      }
       report(`pruned  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (unused)`)
       removed += 1
       reclaimedBytes += size
@@ -343,12 +422,17 @@ export async function reclaimElectronDists({
   minAgeDays = DEFAULT_CACHE_MIN_AGE_DAYS,
   stagingGraceMs = DEFAULT_STAGING_GRACE_MS,
   nowMs = Date.now(),
+  platform = process.platform,
   repository,
   isAlive = isProcessAlive,
+  renameEntry = rename,
   report = console.log,
   warn = console.warn
 } = {}) {
-  const normalizedExclude = excludeWorktree ? canonicalPath(excludeWorktree) : null
+  if (!Number.isFinite(minAgeDays) || minAgeDays < 0) {
+    throw new Error('--min-age-days requires a non-negative number')
+  }
+  const normalizedExclude = excludeWorktree ? realpathSync(excludeWorktree) : null
   const isExcluded = (worktree) =>
     normalizedExclude !== null && canonicalPath(worktree) === normalizedExclude
   const { commonDirectory, worktrees } = repository ?? (await localRepositoryWorktrees(repoRoot))
@@ -461,7 +545,9 @@ export async function reclaimElectronDists({
     minAgeDays,
     stagingGraceMs,
     nowMs,
+    platform,
     isAlive,
+    renameEntry,
     report,
     warn
   })

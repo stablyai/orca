@@ -1,4 +1,15 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -66,15 +77,13 @@ async function seedCacheEntry(cacheRoot, name, ageDays, { readOnly = true } = {}
   return dir
 }
 
-it('prunes unused old shared Electron cache entries and dead staging dirs while protecting referenced and recent ones', async () => {
+it('prunes unused old Electron cache entries and dead staging dirs while protecting referenced, recent, non-semver, and symlinked entries', async () => {
   const { root, mainRepo, sibling, cacheRoot } = await createRepoFixture()
-  // Main checkout references 45.6.1 via installed package.json (and will be passed as excludeWorktree).
   await mkdir(join(mainRepo, 'node_modules', 'electron'), { recursive: true })
   await writeFile(
     join(mainRepo, 'node_modules', 'electron', 'package.json'),
     JSON.stringify({ name: 'electron', version: '45.6.1' })
   )
-  // Sibling references 43.8.7-darwin-arm64 via shared-dist marker.
   await mkdir(join(sibling, 'node_modules', 'electron'), { recursive: true })
   await writeFile(
     join(sibling, 'node_modules', 'electron', '.orca-shared-dist'),
@@ -85,7 +94,14 @@ it('prunes unused old shared Electron cache entries and dead staging dirs while 
   const keepMarker = await seedCacheEntry(cacheRoot, '43.8.7-darwin-arm64', 40)
   const keepRecent = await seedCacheEntry(cacheRoot, '44.0.0-darwin-arm64', 2)
   const pruneOld = await seedCacheEntry(cacheRoot, '43.1.0-darwin-arm64', 40)
-  const pruneOtherPlatform = await seedCacheEntry(cacheRoot, '41.5.0-linux-x64', 40)
+  const pruneMas = await seedCacheEntry(cacheRoot, '41.5.0-mas-arm64', 40)
+  const keepNonSemver = await seedCacheEntry(cacheRoot, 'backup-linux-x64', 90, { readOnly: false })
+  const keepZeroPidStaging = await seedCacheEntry(
+    cacheRoot,
+    '43.1.0-darwin-arm64.staging-0-22222222-2222-4222-8222-222222222222',
+    2,
+    { readOnly: false }
+  )
   const keepLiveStaging = await seedCacheEntry(
     cacheRoot,
     '45.6.1-darwin-arm64.staging-12345-11111111-1111-4111-8111-111111111111',
@@ -96,7 +112,6 @@ it('prunes unused old shared Electron cache entries and dead staging dirs while 
     '43.1.0-darwin-arm64.staging-999999-22222222-2222-4222-8222-222222222222',
     2
   )
-  const keepUnknown = await seedCacheEntry(cacheRoot, 'custom-user-folder', 90, { readOnly: false })
   const externalTarget = join(root, 'external-dir')
   await mkdir(externalTarget)
   await writeFile(join(externalTarget, 'keep.txt'), 'do not follow')
@@ -125,15 +140,101 @@ it('prunes unused old shared Electron cache entries and dead staging dirs while 
   })
   expect(applied.pruned.removed).toBe(3)
   await expect(lstat(pruneOld)).rejects.toMatchObject({ code: 'ENOENT' })
-  await expect(lstat(pruneOtherPlatform)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(lstat(pruneMas)).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(lstat(pruneDeadStaging)).rejects.toMatchObject({ code: 'ENOENT' })
 
   expect((await lstat(keepExcluded)).isDirectory()).toBe(true)
   expect((await lstat(keepMarker)).isDirectory()).toBe(true)
   expect((await lstat(keepRecent)).isDirectory()).toBe(true)
+  expect((await lstat(keepNonSemver)).isDirectory()).toBe(true)
+  expect((await lstat(keepZeroPidStaging)).isDirectory()).toBe(true)
   expect((await lstat(keepLiveStaging)).isDirectory()).toBe(true)
-  expect((await lstat(keepUnknown)).isDirectory()).toBe(true)
   expect(await readFile(join(externalTarget, 'keep.txt'), 'utf8')).toBe('do not follow')
+})
+
+it('protects symlinked parents, symlinked worktree references, multiply-linked Windows trees, racing publishes, and invalid options', async () => {
+  const { root, mainRepo, sibling, cacheRoot } = await createRepoFixture()
+  const oldEntry = await seedCacheEntry(cacheRoot, '43.1.0-darwin-arm64', 40)
+
+  // Reject invalid minAgeDays before touching anything.
+  await expect(
+    reclaimElectronDists({ repoRoot: mainRepo, minAgeDays: Number.NaN, report: () => {} })
+  ).rejects.toThrow('--min-age-days')
+
+  // Reject missing excludeWorktree rather than silently skipping exclusion.
+  await expect(
+    reclaimElectronDists({
+      repoRoot: mainRepo,
+      excludeWorktree: join(root, 'missing-wt'),
+      report: () => {}
+    })
+  ).rejects.toThrow()
+
+  // Preserve Windows multiply-linked read-only hardlinks without chmodding or removing.
+  const survivingHardlink = join(root, 'surviving-hardlink.bin')
+  await link(join(oldEntry, 'nested', 'payload.bin'), survivingHardlink)
+  const winResult = await reclaimElectronDists({
+    repoRoot: mainRepo,
+    apply: true,
+    platform: 'win32',
+    report: () => {},
+    warn: () => {}
+  })
+  expect(winResult.pruned.removed).toBe(0)
+  expect((await lstat(oldEntry)).isDirectory()).toBe(true)
+  await rm(survivingHardlink)
+
+  // Restore a concurrently published replacement if identity changed before quarantine rename.
+  let replaced = false
+  const raceResult = await reclaimElectronDists({
+    repoRoot: mainRepo,
+    apply: true,
+    renameEntry: async (from, to) => {
+      if (!replaced && from === oldEntry) {
+        replaced = true
+        await rm(oldEntry, { recursive: true, force: true })
+        await mkdir(oldEntry, { recursive: true })
+        await writeFile(join(oldEntry, 'fresh.txt'), 'fresh publish')
+      }
+      await rename(from, to)
+    },
+    report: () => {},
+    warn: () => {}
+  })
+  expect(raceResult.pruned.removed).toBe(0)
+  expect(await readFile(join(oldEntry, 'fresh.txt'), 'utf8')).toBe('fresh publish')
+
+  // Symlinked worktree root still protects its Electron version.
+  const aliasedSibling = join(root, 'sibling-alias')
+  await symlink(sibling, aliasedSibling, process.platform === 'win32' ? 'junction' : 'dir')
+  await mkdir(join(sibling, 'node_modules', 'electron'), { recursive: true })
+  await writeFile(
+    join(sibling, 'node_modules', 'electron', 'package.json'),
+    JSON.stringify({ name: 'electron', version: '43.1.0' })
+  )
+  const aliasResult = await reclaimElectronDists({
+    repoRoot: mainRepo,
+    repository: { commonDirectory: join(mainRepo, '.git'), worktrees: [mainRepo, aliasedSibling] },
+    apply: true,
+    report: () => {},
+    warn: () => {}
+  })
+  expect(aliasResult.pruned.removed).toBe(0)
+
+  // Symlinked electron cache parent refuses to follow into external directory.
+  const externalCache = join(root, 'external-cache')
+  await mkdir(externalCache)
+  const externalEntry = await seedCacheEntry(externalCache, '40.0.0-darwin-arm64', 90)
+  await rm(cacheRoot, { recursive: true, force: true })
+  await symlink(externalCache, cacheRoot, process.platform === 'win32' ? 'junction' : 'dir')
+  const linkedParentResult = await reclaimElectronDists({
+    repoRoot: mainRepo,
+    apply: true,
+    report: () => {},
+    warn: () => {}
+  })
+  expect(linkedParentResult.pruned.removed).toBe(0)
+  expect((await lstat(externalEntry)).isDirectory()).toBe(true)
 })
 
 it('fails closed and retains versioned cache entries when a live worktree electron metadata file is unreadable', async () => {
