@@ -25,7 +25,7 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
-import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
+import { ITEM_EVENT_COLUMNS as EC, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
 
@@ -150,7 +150,7 @@ export class BotItemsOwner extends BotItemsWrites {
 
   /** The bot's question event; the owner's own Needs you note is no question to answer. */
   private botQuestion(eventId: number): BotItemEventRecord | null {
-    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(eventId)
+    const row = this.db.prepare(`SELECT ${EC} FROM item_events WHERE id = ?`).get(eventId)
     const event = row === undefined ? null : eventRecordOf(row)
     return event?.actor.kind === 'bot' ? event : null
   }
@@ -303,32 +303,32 @@ export class BotItemsOwner extends BotItemsWrites {
   owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
     const rows = this.db
       .prepare(
-        `SELECT * FROM item_events WHERE mail = 'owed' AND action IN (
-           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
-            ORDER BY action LIMIT ?)
-          ORDER BY id`
+        `SELECT ${EC}, action FROM item_events WHERE mail = 'owed' AND action IN (
+           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ? ORDER BY action LIMIT ?) ORDER BY id`
       )
       .all(afterAction, OWED_MAIL_PAGE)
     const mails = new Map<string, BotItemMail>()
+    const items = new Map<string, BotItemRecord | null>()
     let through: number | null = null
     for (const row of rows) {
       const event = eventRecordOf(row)
-      const item = this.get(event.itemUid)
+      const item = items.has(event.itemUid)
+        ? items.get(event.itemUid)
+        : items.set(event.itemUid, this.get(event.itemUid)).get(event.itemUid)
       through = Math.max(through ?? 0, Number(row.action))
-      if (!item) {
-        continue
-      }
-      const key = `${String(row.action)} ${item.ownerBotId} ${item.chatId}`
-      const mail = mails.get(key)
-      if (mail) {
-        mail.changes.push({ event, item })
-      } else {
-        mails.set(key, {
-          id: event.id,
-          ownerBotId: item.ownerBotId,
-          chatId: item.chatId,
-          changes: [{ event, item }]
-        })
+      if (item) {
+        const key = `${String(row.action)} ${item.ownerBotId} ${item.chatId}`
+        const mail = mails.get(key)
+        if (mail) {
+          mail.changes.push({ event, item })
+        } else {
+          mails.set(key, {
+            id: event.id,
+            ownerBotId: item.ownerBotId,
+            chatId: item.chatId,
+            changes: [{ event, item }]
+          })
+        }
       }
     }
     return { mails: [...mails.values()], through }

@@ -26,6 +26,7 @@ import {
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
 import { eventRecordOf, reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
+import { ITEM_EVENT_COLUMNS as EC } from './bot-item-waiting-ask-keep'
 import type {
   BotItemReassignOptions,
   BotItemReassignTarget,
@@ -191,7 +192,7 @@ export class BotItemsWrites extends BotItemsEdits {
       if (item?.status !== 'waiting' || item.waitEvent === null) {
         return null
       }
-      const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(item.waitEvent)
+      const row = this.db.prepare(`SELECT ${EC} FROM item_events WHERE id = ?`).get(item.waitEvent)
       const by = row === undefined ? null : eventRecordOf(row).actor
       if (by?.kind !== 'orca' || by.why !== BOT_ITEM_USAGE_LIMIT_WAIT) {
         return null

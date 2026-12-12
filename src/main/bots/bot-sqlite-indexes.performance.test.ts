@@ -511,8 +511,8 @@ describe('bot SQLite partial/covering index query plans', () => {
     for (let i = 0; i < 70; i += 1) {
       store.link(uid, [{ kind: 'dispatch', ref: `ctx_link_${i}` }], BOT)
     }
-    const fullHistoryScans = prepare.mock.calls.filter(
-      ([sql]) => String(sql).trim() === 'SELECT * FROM item_events WHERE item_uid = ? ORDER BY id'
+    const fullHistoryScans = prepare.mock.calls.filter(([sql]) =>
+      String(sql).trim().endsWith('FROM item_events WHERE item_uid = ? ORDER BY id')
     ).length
     prepare.mockRestore()
 

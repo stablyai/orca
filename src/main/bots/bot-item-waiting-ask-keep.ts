@@ -82,9 +82,11 @@ export function pairWaitingAsk(db: SyncDatabase, uid: string): PairedWaitingAsk 
   return { ask: ask ? parseBotItemEventId(ask.askId) : null, at: records.at(-1)?.id ?? 0 }
 }
 
+export const ITEM_EVENT_COLUMNS = 'id, item_uid, kind, actor, data, created_at'
+
 function itemEventRecords(db: SyncDatabase, uid: string) {
   return db
-    .prepare('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id')
+    .prepare(`SELECT ${ITEM_EVENT_COLUMNS} FROM item_events WHERE item_uid = ? ORDER BY id`)
     .all(uid)
     .map(eventRecordOf)
 }
@@ -101,7 +103,7 @@ export function skippedQuestionsOf(
   // Events before the ask pair into its entry only through the lines earlier asks asked.
   const events = db
     .prepare(
-      `SELECT * FROM item_events WHERE item_uid = ?
+      `SELECT ${ITEM_EVENT_COLUMNS} FROM item_events WHERE item_uid = ?
          AND (id >= ? OR (kind = 'commented' AND json_extract(data, '$.ask') IS NOT NULL))
        ORDER BY id`
     )
@@ -192,7 +194,9 @@ export function waitingAskOf(
   if (kept) {
     const ask = optionalInteger(kept, 'ask') ?? 0
     const since = db
-      .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
+      .prepare(
+        `SELECT ${ITEM_EVENT_COLUMNS} FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?`
+      )
       .all(uid, optionalInteger(kept, 'at') ?? 0, CHECKED_EVENTS + 1)
       .map(eventRecordOf)
     const changes = new Set(
