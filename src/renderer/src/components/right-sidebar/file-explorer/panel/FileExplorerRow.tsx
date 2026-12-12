@@ -144,6 +144,7 @@ export function FileExplorerRow({
       <ContextMenuTrigger asChild>
         <button
           data-file-explorer-row=""
+          data-file-explorer-path={node.path}
           data-selected={isSelected ? 'true' : undefined}
           className={cn(
             'flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',

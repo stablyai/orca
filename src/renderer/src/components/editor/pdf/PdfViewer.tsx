@@ -229,6 +229,7 @@ function PdfDocumentViewer({
         <div style={{ all: 'revert' }}>
           <div
             ref={containerRef}
+            data-editor-document-focus=""
             // Why: explicit so an open can focus it for PageUp/PageDown; 0 keeps Chromium's scroller Tab stop.
             tabIndex={0}
             style={{
