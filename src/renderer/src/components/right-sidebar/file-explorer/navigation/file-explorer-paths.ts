@@ -1,10 +1,11 @@
-import { joinPath } from '@/lib/path'
+import { basename, joinPath } from '@/lib/path'
 import {
   isPathInsideOrEqual,
   relativePathInsideRoot,
   splitPathSegments
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { shouldIncludeFileExplorerEntry } from '../tree/file-explorer-entries'
+import type { DirCache } from '../tree/file-explorer-types'
 
 export function isPathEqualOrDescendant(candidatePath: string, targetPath: string): boolean {
   return isPathInsideOrEqual(targetPath, candidatePath)
@@ -32,4 +33,61 @@ export function getRevealTarget(
     ancestorDirs.push(joinPath(ancestorDirs.at(-1) ?? rootPath, name))
   }
   return { targetPath: joinPath(rootPath, relativePath), ancestorDirs }
+}
+
+export type ListedRevealTarget = {
+  targetPath: string
+  ancestorDirs: string[]
+  /** Leading ancestors whose parent listing confirmed their spelling; later ones wait for a read. */
+  listedAncestorCount: number
+}
+
+function findListedChildPath(listing: DirCache, path: string): string | null {
+  if (listing.children.some((child) => child.path === path)) {
+    return path
+  }
+  const name = basename(path).normalize('NFC')
+  return listing.children.find((child) => child.name.normalize('NFC') === name)?.path ?? null
+}
+
+/**
+ * macOS lists a decomposed name for a composed request. Re-spell each step on what its parent
+ * listed so expansion, selection and row lookups all use the key the tree holds. A step the
+ * parent has not listed yet is re-based on the listed parent so a further page can be read.
+ */
+export function resolveListedRevealTarget(
+  target: ListedRevealTarget,
+  rootPath: string,
+  dirCache: Readonly<Record<string, DirCache>>,
+  { foldUnicode }: { foldUnicode: boolean }
+): ListedRevealTarget {
+  if (!foldUnicode) {
+    return target
+  }
+  const ancestorDirs = [...target.ancestorDirs]
+  let parentPath = rootPath
+  let listedAncestorCount = 0
+  for (const [index, path] of ancestorDirs.entries()) {
+    const listing = dirCache[parentPath]
+    if (!listing) {
+      break
+    }
+    const listedPath = findListedChildPath(listing, path)
+    ancestorDirs[index] = listedPath ?? joinPath(parentPath, basename(path))
+    if (listedPath === null && listing.more) {
+      break
+    }
+    parentPath = ancestorDirs[index]
+    listedAncestorCount = index + 1
+  }
+  // The root itself is not one of its own children.
+  const targetListing =
+    listedAncestorCount === ancestorDirs.length && target.targetPath !== rootPath
+      ? dirCache[parentPath]
+      : undefined
+  const targetPath = targetListing
+    ? (findListedChildPath(targetListing, target.targetPath) ??
+      joinPath(parentPath, basename(target.targetPath)))
+    : target.targetPath
+  return { targetPath, ancestorDirs, listedAncestorCount }
 }
