@@ -97,6 +97,7 @@ describe('pr-e2e-source-routing', () => {
       selectPrE2eSpecs(['src/main/runtime/workspace-layout/remote-server-layout-client.ts'])
     ).toEqual([
       'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
+      'tests/layout-owner-e2e/paired-new-desktop-on-released-server.spec.ts',
       'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
       'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
     ])
@@ -126,6 +127,7 @@ describe('pr-e2e-source-routing', () => {
       'tests/layout-owner-e2e/layout-compat-new-desktop-on-old-server.spec.ts',
       'tests/layout-owner-e2e/layout-compat-old-desktop-on-new-server.spec.ts',
       'tests/layout-owner-e2e/layout-compat-old-phone-on-new-server.spec.ts',
+      'tests/layout-owner-e2e/paired-new-desktop-on-released-server.spec.ts',
       'tests/layout-owner-e2e/paired-server-cold-reboot-dead-ptys.spec.ts',
       'tests/layout-owner-e2e/paired-server-upgrade-handover.spec.ts'
     ])
@@ -135,5 +137,32 @@ describe('pr-e2e-source-routing', () => {
         'src/renderer/src/store/slices/tabs/tab-pin-actions.ts'
       ])
     ).toEqual([])
+  })
+
+  it('routes paired new-desktop-on-released-server only on paired client, wire, server-layout ids, and session protocol changes', () => {
+    const spec = 'tests/layout-owner-e2e/paired-new-desktop-on-released-server.spec.ts'
+    const guardedPaths = [
+      'src/main/runtime/client/runtime-client-state.ts',
+      'src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move.ts',
+      'src/shared/workspace-layout/published-layout/server-layout-ids.ts',
+      'src/shared/remote-runtime/session-graph/runtime-session-contracts.ts',
+      'src/shared/remote-runtime/remote-runtime-pty-id.ts'
+    ]
+    for (const file of guardedPaths) {
+      expect(existsSync(resolve(REPO_ROOT, file)), `missing guarded path ${file}`).toBe(true)
+      expect(selectPrE2eSpecs([file])).toContain(spec)
+      expect(needsOldReleaseForPrE2e([file])).toBe(true)
+    }
+
+    // Remote-client-only changes run this focused spec without paying the orcad build.
+    const remoteClientOnly = ['src/main/runtime/client/runtime-client-state.ts']
+    expect(selectPrE2eSpecs(remoteClientOnly)).toEqual([spec])
+    expect(needsOrcadForPrE2e(remoteClientOnly)).toBe(false)
+
+    // Unrelated product changes do not trigger this spec.
+    const unrelated = ['src/shared/keybindings/definitions-core-4.ts']
+    expect(existsSync(resolve(REPO_ROOT, unrelated[0]))).toBe(true)
+    expect(selectPrE2eSpecs(unrelated)).toEqual([])
+    expect(needsOldReleaseForPrE2e(unrelated)).toBe(false)
   })
 })
