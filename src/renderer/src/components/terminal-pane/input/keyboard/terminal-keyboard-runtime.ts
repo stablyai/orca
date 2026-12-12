@@ -31,6 +31,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from './terminal-ctrl-enter'
+import { resolveCtrlDeleteEncodingForPane } from './terminal-ctrl-delete'
 import { titleHasExplicitAgentIdentity } from '../../titles/title-agent-identity'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
@@ -241,7 +242,8 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       hasActivePaneCtrlEnterCsiUAuthority,
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen,
-      isWindowsCmdPromptPane
+      isWindowsCmdPromptPane,
+      () => resolveCtrlDeleteEncodingForPane(useAppStore.getState(), tabId, getActivePane())
     )
   const createCapturedInputSender = (pane: { id: number; leafId: string }, data: string) => {
     const capturedTransport = paneTransportsRef.current.get(pane.id)
