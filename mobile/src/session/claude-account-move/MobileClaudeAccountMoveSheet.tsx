@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -45,6 +45,8 @@ export function MobileClaudeAccountMoveSheet({
   // The confirm waits until the picker is gone, closing included: iOS refuses a second sheet over
   // it, and a picker reopened (or still loading) during a slow move must come first.
   const [pickerClosing, setPickerClosing] = useState(false)
+  // Only the latest move may ask to stop a turn; an older answer arrives too late to count.
+  const latestMove = useRef(0)
   useEffect(() => {
     setLoaded(null)
     if (!move || !client) {
@@ -77,6 +79,9 @@ export function MobileClaudeAccountMoveSheet({
   }, [move, client, t, showToast, onClose])
 
   const runMove = async (request: StopRequest, stopWork: boolean): Promise<void> => {
+    latestMove.current += 1
+    const attempt = latestMove.current
+    setStopFor(null)
     try {
       const result = await moveMobileTerminalClaudeAccount(
         request.client,
@@ -92,7 +97,9 @@ export function MobileClaudeAccountMoveSheet({
           3000
         )
       } else if (result.reason === 'working') {
-        setStopFor(request)
+        if (attempt === latestMove.current) {
+          setStopFor(request)
+        }
       } else {
         triggerError()
         showToast(mobileClaudeAccountMoveRefusalText(t, result.reason), 4000)
@@ -146,10 +153,8 @@ export function MobileClaudeAccountMoveSheet({
         confirmLabel={t('session.claudeAccountMove.stopAndMove', 'Stop and move')}
         destructive
         onConfirm={() => {
-          const request = stopFor
-          setStopFor(null)
-          if (request) {
-            void runMove(request, true)
+          if (stopFor) {
+            void runMove(stopFor, true)
           }
         }}
         onCancel={() => setStopFor(null)}
