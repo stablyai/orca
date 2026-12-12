@@ -15,6 +15,12 @@ import type {
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
+import { ORCAD_IDLE_STOP_CLOSE_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import {
+  browserHostLeaseIdleCapabilities,
+  browserHostLeaseIdleStoppedError,
+  browserHostLeaseReconnectRefused
+} from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
 
@@ -60,6 +66,11 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     })
     void ready.catch(() => undefined)
     const request = createBrowserClientHostAttachRequest(this.options.lease)
+    const environmentId = this.options.lease.environmentId ?? ''
+    if (this.options.reconnect && browserHostLeaseReconnectRefused(environmentId)) {
+      this.fail(browserHostLeaseIdleStoppedError())
+      return await ready
+    }
     try {
       let subscription: RemoteRuntimeTransportSubscription
       try {
@@ -76,7 +87,8 @@ export class PairedRuntimeBrowserHostLeaseConnection {
             clientCapabilities: [
               ...(this.options.lease.subscription?.clientCapabilities ?? []),
               BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-              BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
+              BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
+              ...browserHostLeaseIdleCapabilities(environmentId)
             ]
           }
         )
@@ -136,12 +148,15 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     const callbacks: RemoteRuntimeTransportSubscriptionCallbacks = {
       onResponse: (response) => this.handleResponse(response, request),
       onError: (error) => this.fail(error),
-      onClose: () =>
+      onClose: (closeCode) =>
         this.fail(
-          new RemoteRuntimeClientError(
-            'remote_runtime_unavailable',
-            'Remote runtime browser host lease transport closed.'
-          )
+          // Stopped idle: not a dropped link to reconnect, or the reconnect could boot the distro.
+          closeCode === ORCAD_IDLE_STOP_CLOSE_CODE
+            ? browserHostLeaseIdleStoppedError()
+            : new RemoteRuntimeClientError(
+                'remote_runtime_unavailable',
+                'Remote runtime browser host lease transport closed.'
+              )
         )
     }
     return callbacks

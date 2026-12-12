@@ -1,5 +1,6 @@
 import type { AuthenticatedMobileSocket } from './mobile-socket-wiring'
 import {
+  IDLE_HOLDING_BROWSER_STREAMS,
   IDLE_PASSIVE_CLIENT_CAPABILITY,
   IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY
 } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
@@ -46,8 +47,8 @@ const EXEMPT_MESSAGE_MAX_CHARS = 16 * 1024
 
 /**
  * Whether a passive socket's message is not use: the bookkeeping above, requests the desktop
- * tagged background, and every streaming method (a subscription would otherwise hold the host for
- * as long as it stays open).
+ * tagged background, and every streaming method but a person's browser view (a subscription would
+ * otherwise hold the host for as long as it stays open; a screencast or tunnel should).
  */
 export function isIdleExemptControlMessage(
   plaintext: string,
@@ -73,6 +74,6 @@ export function isIdleExemptControlMessage(
   return (
     ('idlePassive' in request && request.idlePassive === true) ||
     DESKTOP_BOOKKEEPING_METHODS.has(method) ||
-    isStreamingMethod(method)
+    (isStreamingMethod(method) && !IDLE_HOLDING_BROWSER_STREAMS.has(method))
   )
 }
