@@ -46,6 +46,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Without options, read the running local host. Writes take effect on the next server start.',
       'Set ORCA_ACCOUNT_SWITCHING_FILE to the same absolute JSON path in the host shell and server environment. Protect its directory and grant the server read access.',
+      'Use a local regular file. On POSIX run as its owner or root, with permission to preserve the file group. Writers must claim the adjacent .lock directory before reading.',
       'The file accepts automaticAccountSwitching (boolean) and pausedAccounts (provider to saved account IDs). Omitted settings keep their values. A supplied map replaces every pause. Use {} to unpause all.'
     ],
     examples: [

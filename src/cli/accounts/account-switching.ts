@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, open, rename, unlink } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { lstat, mkdir, open, readdir, rename, rmdir, unlink } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
-import { lock } from '../../shared/filesystem/file-lock'
 import {
   parseSwitchingSettings,
   readSwitchingFile,
@@ -13,8 +13,46 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { isProcessRunning } from '../runtime/connection/runtime-pid-liveness'
 
-async function replaceSwitchingFile(path: string, settings: SwitchingSettings): Promise<void> {
+// Only a dead writer's unique file may be reclaimed. Time alone cannot distinguish a suspended CLI.
+async function claimDirectory(directory: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await mkdir(directory, { mode: 0o700 })
+      return
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+        throw error
+      }
+    }
+    if (attempt === 3) {
+      throw new Error(
+        `Account switching is locked. Check for a running writer before removing ${directory}.`
+      )
+    }
+    const entries = await readdir(directory).catch(() => [])
+    const owner = entries.length === 1 && /^(\d+)-[a-f0-9-]{36}\.tmp$/.exec(entries[0])
+    if (owner && !isProcessRunning(Number(owner[1]))) {
+      try {
+        await unlink(join(directory, entries[0]))
+        await rmdir(directory)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+          throw error
+        }
+      }
+      continue
+    }
+    await delay(100)
+  }
+}
+
+async function stageSwitchingFile(
+  path: string,
+  directory: string,
+  change: SwitchingSettings
+): Promise<void> {
   const previous = await lstat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') {
       throw error
@@ -24,12 +62,20 @@ async function replaceSwitchingFile(path: string, settings: SwitchingSettings): 
   if (previous && !previous.isFile()) {
     throw new Error('The account switching path must point to a regular file.')
   }
-  const temp = `${path}.${randomUUID()}.tmp`
+  const uid = process.geteuid?.()
+  if (previous && uid !== undefined && uid !== 0 && uid !== previous.uid) {
+    throw new Error('Only the file owner or root can replace the account switching file.')
+  }
+  const temp = join(directory, `${process.pid}-${randomUUID()}.tmp`)
   const handle = await open(temp, 'wx', 0o600)
   try {
+    const settings = { ...(await readSwitchingFile(path, true)), ...change }
     await handle.writeFile(`${JSON.stringify(settings, null, 2)}\n`)
     if (previous && process.platform !== 'win32') {
-      await handle.chown(previous.uid, previous.gid)
+      const created = await handle.stat()
+      if (created.uid !== previous.uid || created.gid !== previous.gid) {
+        await handle.chown(previous.uid, previous.gid)
+      }
       await handle.chmod(previous.mode & 0o777)
     }
     await handle.close()
@@ -67,16 +113,16 @@ export const accountSwitching: CommandHandler = async ({ client, flags, json }) 
   if (mode !== undefined && mode !== 'on' && mode !== 'off') {
     throw new RuntimeClientError('invalid_argument', '--mode must be on or off')
   }
-  const release = await lock(path, { retries: 2 })
+  const change = parseSwitchingSettings({
+    ...(mode !== undefined && { automaticAccountSwitching: mode === 'on' }),
+    ...(paused !== undefined && { pausedAccounts: JSON.parse(paused) })
+  })
+  const directory = `${path}.lock`
+  await claimDirectory(directory)
   try {
-    const settings = parseSwitchingSettings({
-      ...(await readSwitchingFile(path, true)),
-      ...(mode !== undefined && { automaticAccountSwitching: mode === 'on' }),
-      ...(paused !== undefined && { pausedAccounts: JSON.parse(paused) })
-    })
-    await replaceSwitchingFile(path, settings)
+    await stageSwitchingFile(path, directory, change)
   } finally {
-    await release()
+    await rmdir(directory)
   }
   const result = { path, restartRequired: true }
   console.log(
