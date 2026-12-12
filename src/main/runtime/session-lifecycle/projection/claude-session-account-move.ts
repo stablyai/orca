@@ -2,7 +2,10 @@ import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pa
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import {
+  claudeMoveCrossesOrganization,
+  isClaudePaneOnAccount
+} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
   encodeClaudeAccountPin,
@@ -76,6 +79,9 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     // Only account folders and System default share their conversations; another folder's stay there.
     if (folder?.kind === 'own-folder') {
       return refused('history_elsewhere')
+    }
+    if (claudeMoveCrossesOrganization(folder, args.accountId, host)) {
+      return refused('other_organization')
     }
     const choice = await this.claudeAccountPinFor(args.accountId)
     if ('refusal' in choice) {

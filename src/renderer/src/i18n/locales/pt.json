@@ -26711,6 +26711,7 @@
       "busy": "Outro reinício ou terminal está usando esta conversa. Tente novamente em instantes ou pare primeiro o Claude nesse outro terminal.",
       "restartFailed": "Não foi possível reiniciar o terminal. Inicie-o de novo para retomar a conversa.",
       "historyElsewhere": "Esta conversa está salva em uma pasta do Claude que o Orca não gerencia, então outra conta não pode retomá-la.",
+      "otherOrganization": "Essa conta pertence a outra organização, então o Claude não pode retomar esta conversa nela.",
       "loadFailed": "Não foi possível carregar as contas.",
       "retry": "Tentar novamente"
     },

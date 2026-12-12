@@ -24328,6 +24328,7 @@
       "busy": "另一个重启或终端正在使用此对话。请稍后重试，或先停止那个终端中的 Claude。",
       "restartFailed": "终端无法重启。请重新启动以继续对话。",
       "historyElsewhere": "此对话保存在 Orca 未管理的 Claude 文件夹中，因此其他账户无法继续该对话。",
+      "otherOrganization": "该账户属于其他组织，因此 Claude 无法在该账户中继续此对话。",
       "loadFailed": "无法加载账户。",
       "retry": "重试"
     },

@@ -3837,7 +3837,8 @@
       "signInFirst": "Connectez-vous d’abord à ce compte.",
       "busy": "Un autre redémarrage ou terminal utilise cette conversation. Réessayez dans un instant, ou arrêtez d’abord Claude dans cet autre terminal.",
       "restartFailed": "Le terminal n’a pas pu redémarrer. Relancez-le pour reprendre la conversation.",
-      "historyElsewhere": "Cette conversation est enregistrée dans un dossier Claude qu’Orca ne gère pas : un autre compte ne peut pas la reprendre."
+      "historyElsewhere": "Cette conversation est enregistrée dans un dossier Claude qu’Orca ne gère pas : un autre compte ne peut pas la reprendre.",
+      "otherOrganization": "Ce compte appartient à une autre organisation : Claude ne peut pas y reprendre cette conversation."
     },
     "commandDock": {
       "liveInputHint": "Le texte saisi est envoyé directement au terminal actif.",

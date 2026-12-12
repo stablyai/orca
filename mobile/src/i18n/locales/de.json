@@ -3721,7 +3721,8 @@
       "signInFirst": "Melde dich zuerst bei diesem Konto an.",
       "busy": "Ein anderer Neustart oder ein anderes Terminal nutzt diese Unterhaltung. Versuche es gleich noch einmal oder beende zuerst Claude im anderen Terminal.",
       "restartFailed": "Das Terminal konnte nicht neu starten. Starte es erneut, um die Unterhaltung fortzusetzen.",
-      "historyElsewhere": "Diese Unterhaltung liegt in einem Claude-Ordner, den Orca nicht verwaltet, daher kann ein anderes Konto sie nicht fortsetzen."
+      "historyElsewhere": "Diese Unterhaltung liegt in einem Claude-Ordner, den Orca nicht verwaltet, daher kann ein anderes Konto sie nicht fortsetzen.",
+      "otherOrganization": "Dieses Konto gehört zu einer anderen Organisation, daher kann Claude diese Unterhaltung dort nicht fortsetzen."
     },
     "commandDock": {
       "liveInputHint": "Eingegebener Text wird direkt an das aktive Terminal gesendet",
