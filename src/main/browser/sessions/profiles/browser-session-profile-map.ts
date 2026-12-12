@@ -1,22 +1,44 @@
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
-/** Profiles by id, with a partition index rebuilt at the first lookup after a change. */
+/** Profiles by id, with lazy partition and session indexes invalidated on mutation. */
 export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile> {
+  private idsBySession: WeakMap<Electron.Session, string> | null = null
   private idsByPartition: Map<string, string> | null = null
 
   override set(id: string, profile: BrowserSessionProfile): this {
     this.idsByPartition = null
+    this.idsBySession = null
     return super.set(id, profile)
   }
 
   override delete(id: string): boolean {
     this.idsByPartition = null
+    this.idsBySession = null
     return super.delete(id)
   }
 
   override clear(): void {
     this.idsByPartition = null
+    this.idsBySession = null
     super.clear()
+  }
+
+  idForSession(
+    candidate: Electron.Session,
+    fromPartition: (partition: string) => Electron.Session
+  ): string | null {
+    const cached = this.idsBySession?.get(candidate)
+    if (cached !== undefined) {
+      return cached
+    }
+    for (const profile of this.values()) {
+      if (fromPartition(profile.partition) === candidate) {
+        this.idsBySession ??= new WeakMap()
+        this.idsBySession.set(candidate, profile.id)
+        return profile.id
+      }
+    }
+    return null
   }
 
   idForPartition(partition: string): string | null {

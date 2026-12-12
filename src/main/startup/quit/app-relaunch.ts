@@ -3,16 +3,34 @@ import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
+import { appImageAwareRelaunch } from './appimage-aware-relaunch'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
+import { quitProcess } from './process-quit-request'
+
+let beforeRelaunchHook: (() => void | Promise<void>) | undefined
+
+export function setBeforeRelaunchHook(hook: (() => void | Promise<void>) | undefined): void {
+  beforeRelaunchHook = hook
+}
+
+/** Restart through normal quit so daemon terminals survive for reattachment; main-owned prompts share this with app:restart. */
+export async function restartApp(reason: AppRelaunchReason): Promise<void> {
+  relaunchApp(reason)
+  await runBeforeRelaunchCleanup(beforeRelaunchHook)
+  await announceRuntimeRelaunch()
+  // Normal quit flushes daemon checkpoints and telemetry.
+  setTimeout(quitProcess, 150)
+}
 
 export type AppRelaunchReason =
   | 'admin-restart'
   | 'gpu-fallback'
+  | 'installed-bundle-replaced'
   | 'profile-switch'
   | 'profile-transfer'
   | 'renderer-request'
@@ -27,12 +45,8 @@ export function relaunchApp(
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
   try {
-    // Typed void, but Electron returns false when it cannot start the relauncher.
-    const registered: unknown = runWithLaunchPath(() =>
-      app.relaunch(options ?? defaultRelaunchOptions())
-    )
-    if (registered === false) {
-      throw new Error('Electron could not register the relaunch')
+    if (!runWithLaunchPath(() => appImageAwareRelaunch(options ?? defaultRelaunchOptions()))) {
+      throw new Error('Orca could not register the relaunch')
     }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error

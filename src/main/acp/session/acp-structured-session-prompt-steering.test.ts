@@ -209,23 +209,44 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
         { optionId: 'deny', name: 'Deny', kind: 'reject_once' }
       ]
     })
-  const pendingCard = () =>
+  const askQuestion = (id: number) =>
+    agent.request(id, 'elicitation/create', {
+      sessionId: SESSION,
+      mode: 'form',
+      message: 'The agent has a question.',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          color: {
+            type: 'string',
+            title: 'Color',
+            oneOf: [
+              { const: 'blue', title: 'Blue' },
+              { const: 'green', title: 'Green' }
+            ]
+          }
+        },
+        required: ['color']
+      }
+    })
+  const pendingCard = (kind: 'approval' | 'question' = 'approval') =>
     vi.waitFor(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       const card = history.ok
         ? history.page.items.find(
-            ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
+            ({ body }) => body.kind === kind && body.resolution.state === 'pending'
           )
         : undefined
       expect(card).toBeDefined()
       return card!
     })
-  const answerCard = async () => {
-    const { itemId, revision } = await pendingCard()
-    const fields = { itemId, expectedRevision: revision, optionId: 'allow' }
+  const answerCard = async (kind: 'approval' | 'question' = 'approval') => {
+    const { itemId, revision } = await pendingCard(kind)
+    const optionId = kind === 'question' ? 'o1' : 'allow'
+    const fields = { itemId, expectedRevision: revision, optionId }
     const answer = await rig.host.respondToPrompt(QUEUED_RIG_CALLER, {
-      envelope: rig.envelope(fields, 'agentSession.respondTo:approval', hostTestOperationId()),
-      kind: 'approval',
+      envelope: rig.envelope(fields, `agentSession.respondTo:${kind}`, hostTestOperationId()),
+      kind,
       ...fields
     })
     expect(answer).toMatchObject({ ok: true })
@@ -267,6 +288,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     methods,
     drawn,
     ask,
+    askQuestion,
     pendingCard,
     answerCard
   }
@@ -370,6 +392,28 @@ describe('ACP concurrent session/prompt steering', () => {
     const answered = chat.ask(1)
     await chat.answerCard()
     expect(await answered).toMatchObject({ result: { outcome: { optionId: 'allow' } } })
+    const read = ['Keep working.', 'First reply.', 'Second.']
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+    chat.agent.reply(second, { stopReason: 'end_turn' })
+    await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+  })
+
+  it('reads a waiting message at a question card', async () => {
+    const chat = await openAntigravityChat()
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    chat.say('First reply.')
+    chat.endReply()
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)', 'First reply.'])
+    )
+
+    const answered = chat.askQuestion(1)
+    await chat.answerCard('question')
+    expect(await answered).toMatchObject({
+      result: { action: 'accept', content: { color: 'blue' } }
+    })
     const read = ['Keep working.', 'First reply.', 'Second.']
     await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
     chat.agent.reply(second, { stopReason: 'end_turn' })

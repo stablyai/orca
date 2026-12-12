@@ -28,7 +28,11 @@ import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
-import { NativeChatLinkClickContext } from '../../native-chat/links/actions/native-chat-link-click-context'
+import {
+  NativeChatLinkActionRequestContext,
+  NativeChatLinkClickContext,
+  useNativeChatLinkActionRequestHost
+} from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkActions } from '../../native-chat/links/actions/use-native-chat-link-actions'
 import { BotItemActivityList } from './BotItemActivityList'
@@ -232,9 +236,7 @@ export function BotItemBody({
   )
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
-  useEffect(() => {
-    startTransition(() => setActivityMounted(true))
-  }, [])
+  useEffect(() => void startTransition(() => setActivityMounted(true)), [])
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,
@@ -294,6 +296,7 @@ export function BotItemBody({
     sessionId: null,
     isVisible: true
   })
+  const linkActionHost = useNativeChatLinkActionRequestHost(links.requestLinkActions, pane)
   return (
     <div
       ref={pane}
@@ -316,83 +319,85 @@ export function BotItemBody({
             >
               <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
                 <NativeChatLinkClickContext value={links.onLinkClick}>
-                  <div className="relative flex min-h-0 flex-1 flex-col">
-                    <div
-                      ref={scrollRef}
-                      {...scrollerProps}
-                      className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
-                    >
-                      <BotItemHeader
-                        bot={bot}
-                        item={item}
-                        chatTitle={chatTitle}
-                        deleted={deleted}
-                        onStatus={(to) => notes.move([item], to)}
-                        snoozing={snoozing}
-                        headerRef={headerRef}
-                      />
-                      <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
-                        {item.description ? (
-                          <BotItemClampedText
-                            text={item.description}
-                            clampClassName="max-h-[57px]"
-                            // Opening the description above the Activity must not follow it to the end.
-                            onToggle={leaveEnd}
-                          />
-                        ) : null}
-                        {item.status === 'canceled' || item.status === 'done' ? (
-                          <BotItemCloseNote item={item} />
-                        ) : null}
-                        <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
-                          <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
-                          <dt className="leading-6 text-muted-foreground">
-                            {t('bots.items.field.chat', 'Chat')}
-                          </dt>
-                          <dd className="flex h-6 items-center">
-                            <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
-                          </dd>
-                          {item.doneMeans ? (
-                            <>
-                              <dt className="leading-[18px] text-muted-foreground">
-                                {t('bots.items.field.doneMeans', 'Done means')}
-                              </dt>
-                              <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
-                                {item.doneMeans}
-                              </dd>
-                            </>
+                  <NativeChatLinkActionRequestContext value={linkActionHost}>
+                    <div className="relative flex min-h-0 flex-1 flex-col">
+                      <div
+                        ref={scrollRef}
+                        {...scrollerProps}
+                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
+                      >
+                        <BotItemHeader
+                          bot={bot}
+                          item={item}
+                          chatTitle={chatTitle}
+                          deleted={deleted}
+                          onStatus={(to) => notes.move([item], to)}
+                          snoozing={snoozing}
+                          headerRef={headerRef}
+                        />
+                        <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
+                          {item.description ? (
+                            <BotItemClampedText
+                              text={item.description}
+                              clampClassName="max-h-[57px]"
+                              // Opening the description above the Activity must not follow it to the end.
+                              onToggle={leaveEnd}
+                            />
                           ) : null}
-                        </dl>
-                        <section className="pb-2">
-                          <h3 className="mb-1.5 text-xs text-muted-foreground">
-                            {t('bots.items.view.activity', 'Activity')}
-                          </h3>
-                          {view.hasEarlier ? (
-                            <Button variant="ghost" size="xs" onClick={view.loadEarlier}>
-                              {t('bots.items.view.showEarlier', 'Show earlier')}
-                            </Button>
+                          {item.status === 'canceled' || item.status === 'done' ? (
+                            <BotItemCloseNote item={item} />
                           ) : null}
-                          {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                          {view.eventsRead && activityMounted ? (
-                            <BotItemBotNamesContext value={botNames}>
-                              <BotItemActivityList
-                                bot={bot}
-                                item={item}
-                                events={view.events}
-                                pending={pending}
-                                quickReplies={quickReplies}
-                              />
-                            </BotItemBotNamesContext>
-                          ) : null}
-                        </section>
+                          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                            <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
+                            <dt className="leading-6 text-muted-foreground">
+                              {t('bots.items.field.chat', 'Chat')}
+                            </dt>
+                            <dd className="flex h-6 items-center">
+                              <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                            </dd>
+                            {item.doneMeans ? (
+                              <>
+                                <dt className="leading-[18px] text-muted-foreground">
+                                  {t('bots.items.field.doneMeans', 'Done means')}
+                                </dt>
+                                <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
+                                  {item.doneMeans}
+                                </dd>
+                              </>
+                            ) : null}
+                          </dl>
+                          <section className="pb-2">
+                            <h3 className="mb-1.5 text-xs text-muted-foreground">
+                              {t('bots.items.view.activity', 'Activity')}
+                            </h3>
+                            {view.hasEarlier ? (
+                              <Button variant="ghost" size="xs" onClick={view.loadEarlier}>
+                                {t('bots.items.view.showEarlier', 'Show earlier')}
+                              </Button>
+                            ) : null}
+                            {/* From the list's row, the Activity shows once read: never a false "No comments". */}
+                            {view.eventsRead && activityMounted ? (
+                              <BotItemBotNamesContext value={botNames}>
+                                <BotItemActivityList
+                                  bot={bot}
+                                  item={item}
+                                  events={view.events}
+                                  pending={pending}
+                                  quickReplies={quickReplies}
+                                />
+                              </BotItemBotNamesContext>
+                            ) : null}
+                          </section>
+                        </div>
                       </div>
+                      {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
+                      />
+                      <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                     </div>
-                    {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
-                    />
-                    <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
-                  </div>
+                  </NativeChatLinkActionRequestContext>
                 </NativeChatLinkClickContext>
               </NativeChatFileLinkExistenceContext>
             </NativeChatLinkPeekProvider>
