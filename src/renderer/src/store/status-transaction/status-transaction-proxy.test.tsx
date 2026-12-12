@@ -208,6 +208,67 @@ describe('withStatusTransaction proxied status handles', () => {
       Object.freeze(rawResetTarget)
       useAppStore.setState(initialAppState, true)
       expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(0)
+
+      // Foreign Proxy whose Symbol.iterator lookup touches a getter iterating an unrelated local draft must succeed on both merge and replace=true
+      const foreignIterKey = 'tab-foreign-iter:18181818-1818-4181-8181-181818181818'
+      const foreignIterEntry = {
+        ...entry,
+        paneKey: foreignIterKey,
+        get providerSession() {
+          const local = acceptedAgentStatuses().refresh([])
+          local.refresh([...local.keys()])
+          return undefined
+        }
+      }
+      const makeForeignIterProxy = () => {
+        const rawForeign = acceptedAgentStatuses().replace([[foreignIterKey, foreignIterEntry]])
+        return wrapStringForwardingProxy(rawForeign, (key) => {
+          if (key === Symbol.iterator) {
+            void rawForeign.get(foreignIterKey)?.providerSession
+          }
+          return undefined
+        })
+      }
+      useAppStore.setState({ agentStatusByPaneKey: makeForeignIterProxy() })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(foreignIterKey)).toBe(true)
+      useAppStore.setState(
+        { ...useAppStore.getState(), agentStatusByPaneKey: makeForeignIterProxy() },
+        true
+      )
+      expect(useAppStore.getState().agentStatusByPaneKey.has(foreignIterKey)).toBe(true)
+
+      // Same-owner Proxy wrapping prepare()'s returned commit in new Proxy(commit, {}) must still enforce freshness
+      const wrapCommitKey1 = 'tab-wrap-commit:19191919-1919-4191-8191-191919191919'
+      const wrapCommitKey2 = 'tab-wrap-commit:20202020-2020-4202-8202-202020202020'
+      let wrapCommitAppended = false
+      let rawWrapCommitDraft!: ReturnType<AppState['agentStatusByPaneKey']['replace']>
+      const wrapCommitEntry = {
+        ...entry,
+        paneKey: wrapCommitKey1,
+        get providerSession() {
+          if (!wrapCommitAppended) {
+            wrapCommitAppended = true
+            rawWrapCommitDraft.replace([[wrapCommitKey2, { ...entry, paneKey: wrapCommitKey2 }]])
+          }
+          return undefined
+        }
+      }
+      rawWrapCommitDraft = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([[wrapCommitKey1, wrapCommitEntry]])
+      const wrapCommitProxy = wrapStringForwardingProxy(rawWrapCommitDraft, (key) => {
+        if (key !== 'prepare') {
+          return undefined
+        }
+        return (base?: AppState['agentStatusByPaneKey']) =>
+          new Proxy(rawWrapCommitDraft.prepare(base), {})
+      })
+      useAppStore.setState({ agentStatusByPaneKey: wrapCommitProxy })
+      expect([
+        wrapCommitAppended,
+        useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey1),
+        useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey2)
+      ]).toEqual([true, true, true])
     } finally {
       unsubProxyA()
       unsubProxyB()

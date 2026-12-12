@@ -2,9 +2,9 @@ import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
-  captureIteratedDraftFreshness,
+  capturePreparedCommitFreshness,
   captureRegisteredDraftFreshness,
-  getPreparedCommitFreshness
+  getIteratorDraftFreshness
 } from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
@@ -31,9 +31,9 @@ function normalizeAgentStatuses(
       isIncomingFresh !== null
         ? Array.from(incoming)
         : (() => {
-            const captured = captureIteratedDraftFreshness(() => Array.from(incoming))
-            isIncomingFresh = captured.isFresh
-            return captured.result
+            const iterator = incoming[Symbol.iterator]()
+            isIncomingFresh = getIteratorDraftFreshness(iterator)
+            return Array.from(iterator)
           })()
     next.agentStatusByPaneKey = currentStatuses.replace([
       ...Array.from(currentStatuses.keys(), (key) => [key, null] as const),
@@ -59,8 +59,10 @@ export function createAgentStatusTransactionOwner() {
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
-      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
-      const isPreparedFresh = getPreparedCommitFreshness(preparedStatuses)
+      const { commit: preparedStatuses, isFresh: isPreparedFresh } = capturePreparedCommitFreshness(
+        current.agentStatusByPaneKey,
+        () => statuses.prepare(current.agentStatusByPaneKey)
+      )
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),
