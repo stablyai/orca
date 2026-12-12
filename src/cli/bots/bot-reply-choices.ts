@@ -4,7 +4,7 @@ import {
   CONNECTOR_REPLY_MAX_CHOICES
 } from '../../shared/connector-action-contract'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 function invalid(message: string): RuntimeClientError {
@@ -13,7 +13,7 @@ function invalid(message: string): RuntimeClientError {
 
 /** Undefined without --choice. Checked here, before anything posts, so a bad label posts nothing. */
 export function readReplyChoices(flags: HandlerContext['flags']): string[] | undefined {
-  const given = getRepeatedStringFlag(flags, 'choice')
+  const given = getPresentNonBlankRepeatedStringFlag(flags, 'choice')
   if (given.length === 0) {
     return undefined
   }
@@ -30,9 +30,6 @@ export function readReplyChoices(flags: HandlerContext['flags']): string[] | und
   }
   const choices = given.map((choice) => choice.trim())
   for (const choice of choices) {
-    if (choice.length === 0) {
-      throw invalid('Each --choice needs a label.')
-    }
     if (choice.length > CONNECTOR_REPLY_CHOICE_MAX_CHARS) {
       throw invalid(
         `--choice "${choice}" is too long: a button shows up to ${CONNECTOR_REPLY_CHOICE_MAX_CHARS} characters.`

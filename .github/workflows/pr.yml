@@ -22,7 +22,7 @@ jobs:
   code_paths:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: detect changes and check repository guards
-    # Hosted runners start faster than Blacksmith's (~5s vs ~13s) and this sparse checkout fits one vCPU.
+    # Sparse checkout fits one vCPU on ubuntu-slim.
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -49,6 +49,7 @@ jobs:
       e2e_should_run: ${{ steps.e2e_filter.outputs.should_run }}
       test_files: ${{ steps.e2e_filter.outputs.test_files }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
+      unit_shards: ${{ steps.unit_matrix.outputs.shards }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -74,6 +75,7 @@ jobs:
             /config/scripts/workflow/source-routing/pr-package-test-paths.mjs
             /config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs
             /config/scripts/workflow/pr-admission/pr-ready-check-reuse.mjs
+            /config/scripts/ci/unit-selection/ci-unit-matrix.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -154,6 +156,17 @@ jobs:
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             echo "No specs requiring the reusable E2E workflow"
           fi
+
+      # Emit full unit matrix inline on non-draft PRs to avoid a serial runner hop before shards queue.
+      - name: Emit full unit shard matrix
+        id: unit_matrix
+        if: >-
+          steps.readiness.outputs.reused != 'true' &&
+          steps.filter.outputs.test == 'true' &&
+          !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true)
+        env:
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+        run: node config/scripts/ci/unit-selection/ci-unit-matrix.mjs
 
   preflight:
     name: static analysis
@@ -662,15 +675,46 @@ jobs:
           WORK_DIR: ${{ runner.temp }}/xterm-patch-build
         run: node config/scripts/terminal-dependencies/xterm-patches/regenerate-xterm-patches.mjs --check --work-dir="$WORK_DIR"
 
-  # Shards wait only for the plan, not preflight, which moves them about two minutes earlier.
+  # Full runs compute the matrix inline in code_paths; only selected-draft PRs need the planning runner.
   unit_plan:
     needs: [code_paths]
-    if: needs.code_paths.outputs.test == 'true'
+    if: >-
+      needs.code_paths.outputs.test == 'true' &&
+      vars.ORCA_UNIT_SELECTION_MODE == 'selected' &&
+      github.event.pull_request.draft == true
     uses: ./.github/workflows/unit-plan.yml
     with:
       selection_mode: ${{ vars.ORCA_UNIT_SELECTION_MODE || 'shadow' }}
-      # Only selected drafts apply a plan before tests; everything else defers shadow analysis.
-      defer_shadow: ${{ !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true) }}
+      defer_shadow: false
+
+  fish_test:
+    name: fish integration test
+    needs: [code_paths]
+    if: needs.code_paths.outputs.test == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install fish
+        id: install-fish
+        background: true
+        run: sudo apt-get update && sudo apt-get install -y fish
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+
+      - wait: install-fish
+
+      - name: Run fish shell test
+        env:
+          ORCA_REQUIRE_FISH: '1'
+        run: node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts src/main/pty/shell-startup/fish-cli-path-restore.live-shell.test.ts
 
   test:
     needs: [code_paths, unit_plan]
@@ -678,14 +722,15 @@ jobs:
       !cancelled() &&
       needs.code_paths.result == 'success' &&
       needs.code_paths.outputs.test == 'true' &&
-      needs.unit_plan.result == 'success'
+      (needs.unit_plan.result == 'success' ||
+      (needs.unit_plan.result == 'skipped' && needs.code_paths.outputs.unit_shards != ''))
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24"]'
-      # Free hosted ARM: 12 shards measured 361s median cold vs ~390s for 5 warm Blacksmith 8-vCPU shards.
+      # Free hosted ARM: 32 shards cut per-shard wall-clock while keeping runner cost free.
       runner: ubuntu-24.04-arm
       phase_diagnostics: true
-      shards: ${{ needs.unit_plan.outputs.shards }}
+      shards: ${{ needs.unit_plan.outputs.shards || needs.code_paths.outputs.unit_shards }}
       download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
 
   # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
@@ -1281,6 +1326,7 @@ jobs:
       - preflight_ratchets
       - orcad_terminal_smoke
       - xterm_patch_sync
+      - fish_test
       - test
       - mobile_web_app
       - cross-version-wire
@@ -1309,6 +1355,7 @@ jobs:
           PREFLIGHT_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.managed_hook_node18 == 'true' }}
           XTERM_PATCH_SYNC: ${{ needs.xterm_patch_sync.result }}
           XTERM_PATCH_SYNC_SHOULD_RUN: ${{ needs.code_paths.outputs.xterm_patch_sync }}
+          FISH_TEST: ${{ needs.fish_test.result }}
           TEST: ${{ needs.test.result }}
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           MOBILE_WEB_APP: ${{ needs.mobile_web_app.result }}
@@ -1362,6 +1409,7 @@ jobs:
           check_job preflight_ratchets "$PREFLIGHT_RATCHETS" "$STATIC_ANALYSIS_SHOULD_RUN"
           check_job orcad_terminal_smoke "$ORCAD_TERMINAL_SMOKE" "$STATIC_ANALYSIS_SHOULD_RUN"
           check_job xterm_patch_sync "$XTERM_PATCH_SYNC" "$XTERM_PATCH_SYNC_SHOULD_RUN"
+          check_job fish_test "$FISH_TEST" "$TEST_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job mobile_web_app "$MOBILE_WEB_APP" "$MOBILE_WEB_APP_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"

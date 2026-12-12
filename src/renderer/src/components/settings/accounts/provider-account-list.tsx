@@ -3,6 +3,7 @@ import { Loader2, Search, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SortableAccountRows, type SavedAccountReorder } from './sortable-account-rows'
@@ -193,7 +194,7 @@ function SavedAccountListBody<T extends { id: string }>({
     <div className={cn('@container space-y-2', className)}>
       <div className="flex h-[34px] w-full items-center gap-2 rounded-md border border-border/70 bg-muted/20 pl-3 pr-2 transition-colors focus-within:border-foreground/50">
         <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <input
+        <ImeInput
           ref={inputRef}
           type="text"
           value={query}

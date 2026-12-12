@@ -121,6 +121,8 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The chat answers a Slack thread, so its reply is written in Slack's markup. */
   agentRepliesInSlack?: true
+  /** The chat belongs to a bot, whose quiet NO_REPLY marker is never shown in notifications. */
+  agentBotSession?: true
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
   /** Why a failed turn failed, typed: its body says so instead of the last message. */
@@ -148,6 +150,7 @@ export type NotificationDispatchResult = {
     | 'blocked-by-system'
     | 'invalid-request'
     | 'already-read'
+    | 'quiet-bot-reply'
 }
 
 export type NotificationDismissResult = {
