@@ -79,6 +79,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
       return
     }
     this.graphStatus = 'unavailable'
+    this.windowShownWorkspace = undefined
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
     this.terminalIdentity.clearTabs()
@@ -100,6 +101,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   protected restoreHeadlessGraphAuthority(): void {
     this.terminalIdentity.advanceRendererEpoch()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
+    this.windowShownWorkspace = undefined
     this.graphStatus = 'ready'
     this.rendererGeneration = null
     this.setTerminalSideEffectConsumerAvailable(false)

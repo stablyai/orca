@@ -34,6 +34,30 @@ export function activeSessionWorkspaceId(
   )
 }
 
+/** Prefer the live desktop selection; fall back to the saved session only when unreported. */
+export function resolveWindowShownWorkspace(
+  live: { hostId: ExecutionHostId | null; worktreeId: string } | null | undefined,
+  session:
+    | {
+        activeWorkspaceKey?: string | null
+        activeWorktreeId?: string | null
+        activeWorkspaceExecutionHostId?: ExecutionHostId | null
+      }
+    | null
+    | undefined
+): { hostId: ExecutionHostId | null; worktreeId: string } | null | undefined {
+  if (live !== undefined) {
+    return live
+  }
+  if (!session) {
+    return undefined
+  }
+  const shownId = activeSessionWorkspaceId(session)
+  return shownId
+    ? { hostId: session.activeWorkspaceExecutionHostId ?? null, worktreeId: shownId }
+    : null
+}
+
 /**
  * Catalog lookups for the focused id, in order. A remote stamp stays scoped so a paired-server
  * focus never borrows a local twin's row. A local (or unstamped) focus keeps its pre-host-field

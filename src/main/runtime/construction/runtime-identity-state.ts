@@ -24,6 +24,7 @@ import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeShownWorkspace } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type {
   RuntimeTerminalFocus,
   RuntimeTerminalResolvePane,
@@ -112,6 +113,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected graphStatus: RuntimeGraphStatus = 'unavailable'
 
   protected authoritativeWindowId: number | null = null
+
+  /** Live desktop window selection reported by syncWindowGraph; undefined when unreported or headless. */
+  protected windowShownWorkspace: RuntimeShownWorkspace | null | undefined = undefined
 
   protected headlessGraphFallbackAvailable = false
 

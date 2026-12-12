@@ -58,13 +58,16 @@ export function useRuntimeGraphSync(): void {
   useEffect(
     () =>
       useAppStore.subscribe((state, previousState) => {
-        // Publish project-catalog changes to paired phones.
+        // Publish project-catalog and live window-selection changes (including transient teammate views).
         if (
           state.repos !== previousState.repos ||
           state.projects !== previousState.projects ||
           state.projectHostSetups !== previousState.projectHostSetups ||
           state.projectOrderBy !== previousState.projectOrderBy ||
-          state.projectGroups !== previousState.projectGroups
+          state.projectGroups !== previousState.projectGroups ||
+          state.activeWorktreeId !== previousState.activeWorktreeId ||
+          state.activeWorkspaceKey !== previousState.activeWorkspaceKey ||
+          state.activeWorkspaceExecutionHostId !== previousState.activeWorkspaceExecutionHostId
         ) {
           scheduleRuntimeGraphSync()
         }
