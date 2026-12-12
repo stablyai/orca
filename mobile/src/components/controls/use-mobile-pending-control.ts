@@ -1,7 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { triggerSelection } from '../../platform/haptics/haptics'
 
-// Sends held by key, so a card remounted into another slot keeps its lock until its send settles.
+// Sends in flight by key, so a card remounted into another slot stays locked until its send settles.
 const heldSends = new Map<string, string>()
 const HELD_LIMIT = 50
 const listeners = new Set<() => void>()
@@ -28,7 +28,8 @@ function subscribe(listener: () => void): () => void {
  * MobilePendingButton's rule for a group of controls that each send and wait: one send at a time,
  * which control started it (that one shows `pending`), and the tick as it starts. `holdAccepted`
  * keeps an accepted send pending, for a card the host retires by remounting it. `holdKey` names
- * the occurrence, so the lock outlives a remount of the same card elsewhere.
+ * the occurrence, so a send in flight stays locked across a remount of the same card elsewhere;
+ * an accepted hold stays with the mount, so a remount restores controls a host left actionable.
  */
 export function useMobilePendingControl<Control extends string>(
   options: { holdAccepted?: boolean; holdKey?: string } = {}
@@ -49,27 +50,29 @@ export function useMobilePendingControl<Control extends string>(
   const pendingRef = useRef<Control | null>(null)
   const set = (control: Control | null): void => {
     pendingRef.current = control
-    if (holdKey === undefined) {
-      setLocal(control)
-    } else {
-      hold(holdKey, control)
-    }
+    setLocal(control)
   }
   const run = async (control: Control, send: () => Promise<boolean>): Promise<boolean> => {
     if (pendingRef.current !== null || (holdKey !== undefined && heldSends.has(holdKey))) {
       return false
     }
     set(control)
+    if (holdKey !== undefined) {
+      hold(holdKey, control)
+    }
     triggerSelection()
     let accepted = false
     try {
       accepted = await send()
       return accepted
     } finally {
+      if (holdKey !== undefined) {
+        hold(holdKey, null)
+      }
       if (!(accepted && options.holdAccepted)) {
         set(null)
       }
     }
   }
-  return { pending: holdKey === undefined ? local : held, run }
+  return { pending: local ?? held, run }
 }
