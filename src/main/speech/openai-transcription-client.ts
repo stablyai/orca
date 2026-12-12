@@ -93,10 +93,8 @@ export function readOpenAiErrorMessage(
     : undefined
 }
 
-// gpt-transcribe takes a list of expected languages in place of the singular field others use.
-function languageField(model: string): string {
-  return /^gpt-(live-)?transcribe/.test(model) ? 'languages[]' : 'language'
-}
+// OpenAI rejects the whole request when any keyword holds one of these.
+const KEYWORD_FORBIDDEN_CHARACTERS = /[<>\r\n]/
 
 export class OpenAiTranscriptionSession {
   private chunks: Float32Array[] = []
@@ -105,7 +103,8 @@ export class OpenAiTranscriptionSession {
 
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
-    private readonly language?: string
+    private readonly language?: string,
+    private readonly vocabulary: readonly string[] = []
   ) {}
 
   cancel(): void {
@@ -139,8 +138,18 @@ export class OpenAiTranscriptionSession {
     // No response_format: JSON is the default everywhere, and not every provider accepts the field.
     const form = new FormData()
     form.append('model', target.model)
+    const gptTranscribe = /^gpt-(live-)?transcribe/.test(target.model)
     if (this.language) {
-      form.append(languageField(target.model), this.language)
+      // gpt-transcribe takes a list of expected languages in place of the singular field others use.
+      form.append(gptTranscribe ? 'languages[]' : 'language', this.language)
+    }
+    // Other OpenAI-compatible servers may reject unknown fields, so only gpt-transcribe gets the dictionary.
+    if (gptTranscribe) {
+      for (const term of this.vocabulary) {
+        if (!KEYWORD_FORBIDDEN_CHARACTERS.test(term)) {
+          form.append('keywords[]', term)
+        }
+      }
     }
     // A named WAV blob satisfies multipart uploads without temporary files.
     form.append('file', new Blob([wav], { type: 'audio/wav' }), 'dictation.wav')
