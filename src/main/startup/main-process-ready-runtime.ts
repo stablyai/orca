@@ -42,6 +42,7 @@ import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
+import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
 function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
   const id = browserManager.getGuestWebContentsId(browserPageId)
@@ -154,7 +155,19 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     servedOrcaProfileId: () => state.activeOrcaProfile?.profile.id,
     openExternal: (url) => shell.openExternal(url),
     startObservers: () => initializeMainProcessObservers(store),
-    getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0,
+    getWorkingAgentCount: () => {
+      const awake = state.agentAwakeService
+      const count = awake?.getMaintenanceWorkingAgentCount() ?? 0
+      if (count > 0 || process.platform !== 'win32' || awake?.getStatus().mode === 'auto') {
+        return count
+      }
+      // When keep-awake is Off/On, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
+      return (getWslHostService()
+        ?.getStatuses()
+        .some((host) => host.state === 'ready') ?? false)
+        ? 1
+        : 0
+    },
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
