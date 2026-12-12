@@ -28,7 +28,13 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitHubPRFile } from '../../../../shared/github/pull-requests/pull-request-types'
+import type {
+  GitHubAssignableUser,
+  GitHubPRFile
+} from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
+import { PRReviewersPanel } from '@/components/pull-request-page/reviewers/panel'
 import { PullRequestTabBranchPopover } from './PullRequestTabBranchPopover'
 import { PullRequestTabChecksPopover } from './PullRequestTabChecksPopover'
 import { PullRequestTabFilesChanged } from './PullRequestTabDiffAndPickers'
@@ -39,7 +45,13 @@ import {
 } from './review-state-icon'
 
 export type PullRequestTabSideColumnGitHubDetail = {
+  workItem: GitHubWorkItem
+  repoPath: string | null
+  sourceContext?: TaskSourceContext | null
+  loading: boolean
   files: GitHubPRFile[]
+  onMutated: () => void
+  onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
   onOpenFileDiff: (filePath: string) => void
   onOpenAllDiff: () => void
 }
@@ -293,6 +305,17 @@ function PullRequestTabSideColumnContent({
         </div>
         <HostedReviewActionError message={reviewActions.actionError} />
       </div>
+
+      {githubDetail ? (
+        <PRReviewersPanel
+          item={githubDetail.workItem}
+          loading={githubDetail.loading}
+          repoPath={githubDetail.repoPath}
+          sourceContext={githubDetail.sourceContext}
+          onReviewersRequested={githubDetail.onReviewersRequested}
+          onMutated={githubDetail.onMutated}
+        />
+      ) : null}
 
       <div>
         <div className="mb-1.5 pl-0.5 text-xs text-muted-foreground">

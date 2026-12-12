@@ -34851,6 +34851,10 @@
       "filesChanged": "Files changed",
       "moreFiles": "+{{count}} more files"
     },
+    "more": {
+      "labels": "Labels",
+      "noLabels": "No labels found."
+    },
     "linkedIssue": {
       "linked": "Linked issue",
       "change": "Change issue",

@@ -3,7 +3,10 @@ import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
-import { patchCachedWorkItemBody } from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
+import {
+  patchCachedPRReviewRequests,
+  patchCachedWorkItemBody
+} from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
 import HostedReviewActions from '@/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions'
 import { SourceControlAgentActionDialog } from '@/components/right-sidebar/source-control/ai/SourceControlAgentActionDialog'
 import { ChecksPanelUpdatedAtMetadata } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-updated-at-metadata'
@@ -127,6 +130,19 @@ export function PullRequestTabView({
     const extra = optimistic.filter((c) => !ids.has(c.id))
     return extra.length ? [...comments, ...extra] : comments
   }, [comments, liveDetails.details?.comments])
+  const sourceLabels = displayWorkItem?.labels
+  const [labelSync, setLabelSync] = useState({
+    reviewKey,
+    sourceLabels,
+    labels: sourceLabels ?? []
+  })
+  if (labelSync.reviewKey !== reviewKey || labelSync.sourceLabels !== sourceLabels) {
+    setLabelSync({ reviewKey, sourceLabels, labels: sourceLabels ?? [] })
+  }
+  const setLocalLabels = useCallback(
+    (next: string[]) => setLabelSync((prev) => ({ ...prev, labels: next })),
+    []
+  )
   const handleOpenFileDiff = useCallback(
     (filePath: string) => setTabState({ reviewKey, tab: 'diff', scrollToFilePath: filePath }),
     [reviewKey]
@@ -160,10 +176,33 @@ export function PullRequestTabView({
     Boolean(activeReview.url && /^https?:\/\//i.test(activeReview.url))
   const reviewUrl = activeReview.url ? `${activeReview.url.replace(/\/$/, '')}/files` : ''
 
+  const githubPickerContext =
+    isGitHub && displayWorkItem
+      ? {
+          item: displayWorkItem,
+          repoPath: repo?.path ?? null,
+          repoId: repo?.id ?? null,
+          sourceContext,
+          localLabels: labelSync.labels,
+          onLabelsChange: setLocalLabels,
+          onMutated: liveDetails.invalidateCurrentDetailsCache
+        }
+      : null
+
   const githubSideDetail =
     isGitHub && displayWorkItem
       ? {
+          workItem: displayWorkItem,
+          repoPath: repo?.path ?? null,
+          sourceContext,
+          loading: detailsPending,
           files,
+          onMutated: liveDetails.invalidateCurrentDetailsCache,
+          onReviewersRequested: (nextReviewRequests) => {
+            if (liveDetails.detailsCacheKey) {
+              patchCachedPRReviewRequests(liveDetails.detailsCacheKey, nextReviewRequests)
+            }
+          },
           onOpenFileDiff: handleOpenFileDiff,
           onOpenAllDiff: () => setTabState({ reviewKey, tab: 'diff', scrollToFilePath: null })
         }
@@ -191,6 +230,7 @@ export function PullRequestTabView({
           )}
           linkedIssueLabel={getLinkedIssueLabel(activeWorktree)}
           diffStats={diffStats}
+          githubPickerContext={githubPickerContext}
           onRefresh={() => {
             void handleRefresh()
             liveDetails.invalidateCurrentDetailsCache()

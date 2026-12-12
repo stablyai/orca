@@ -1,11 +1,18 @@
-import React from 'react'
-import { Check, FileText, MessageSquareText, RefreshCw } from 'lucide-react'
+import React, { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { Check, FileText, LoaderCircle, MessageSquareText, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { PRFilesCombinedDiffViewer } from '@/components/pull-request-page/files/combined-diff-viewer'
 import { PRFilesLoading } from '@/components/pull-request-page/files/files-loading'
+import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { useRepoLabels } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
+import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -14,6 +21,115 @@ import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-i
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 
 const MAX_SIDE_FILES = 10
+
+export function PullRequestTabLabelsPicker({
+  item,
+  repoPath,
+  repoId,
+  sourceContext,
+  localLabels,
+  onLabelsChange,
+  onMutated
+}: {
+  item: GitHubWorkItem
+  repoPath: string | null
+  repoId: string | null
+  sourceContext?: TaskSourceContext | null
+  localLabels: string[]
+  onLabelsChange: (labels: string[]) => void
+  onMutated: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const ownerTarget = useAppStore(
+    useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
+  )
+  const prRepo = useMemo(() => resolvePullRequestRepo(item, undefined), [item])
+  const repoLabels = useRepoLabels(repoPath, item.repoId ?? repoId, {
+    target: ownerTarget,
+    ownerRepo: prRepo
+  })
+  const { isPending, run } = useImmediateMutation()
+
+  const handleToggle = (label: string) => {
+    const isAdding = !localLabels.includes(label)
+    const prevLabels = localLabels
+    const nextLabels = isAdding
+      ? [...prevLabels, label]
+      : prevLabels.filter((entry) => entry !== label)
+    run('labels', {
+      mutate: () =>
+        runIssueUpdate({
+          repoId: item.repoId,
+          repoPath,
+          sourceContext,
+          projectOrigin: undefined,
+          issueRepo: prRepo,
+          type: item.type,
+          number: item.number,
+          updates: isAdding ? { addLabels: [label] } : { removeLabels: [label] }
+        }),
+      onOptimistic: () => {
+        onLabelsChange(nextLabels)
+        patchWorkItem(item.id, { labels: nextLabels }, item.repoId, {
+          sourceContext,
+          ownerRepo: prRepo
+        })
+      },
+      onRevert: () => {
+        onLabelsChange(prevLabels)
+        patchWorkItem(item.id, { labels: prevLabels }, item.repoId, {
+          sourceContext,
+          ownerRepo: prRepo
+        })
+      },
+      onSuccess: () => onMutated(),
+      onError: (err) => toast.error(err)
+    })
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+        <span>{t('pullRequestTab.more.labels', 'Labels')}</span>
+        {isPending('labels') || repoLabels.loading ? (
+          <LoaderCircle className="size-3 animate-spin" />
+        ) : null}
+      </div>
+      {repoLabels.error ? (
+        <div className="px-2 py-3 text-center text-xs text-destructive">{repoLabels.error}</div>
+      ) : repoLabels.data.length === 0 && !repoLabels.loading ? (
+        <div className="px-2 py-3 text-center text-xs text-muted-foreground">
+          {t('pullRequestTab.more.noLabels', 'No labels found.')}
+        </div>
+      ) : (
+        <div className="max-h-64 overflow-y-auto scrollbar-sleek">
+          {repoLabels.data.map((label) => {
+            const selected = localLabels.includes(label)
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => handleToggle(label)}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
+              >
+                <span
+                  className={cn(
+                    'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
+                    selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
+                  )}
+                >
+                  {selected ? <Check className="size-2.5" /> : null}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function PullRequestTabFilesChanged({
   files,

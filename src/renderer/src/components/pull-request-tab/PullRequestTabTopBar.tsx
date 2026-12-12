@@ -9,7 +9,9 @@ import {
   GitPullRequest,
   Link,
   Link2,
-  RefreshCw
+  RefreshCw,
+  Tag,
+  UserPlus
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,18 +21,33 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
+import { PRAssigneesPanel } from '@/components/github/PRAssigneesPanel'
 import {
   getTerminalUrlOrcaBrowserHint,
   getTerminalUrlSystemBrowserHint
 } from '@/components/terminal-pane/links/terminal-link-open-hints'
 import type { ChecksPanelHostedReviewModifierDestination } from '@/components/right-sidebar/checks-panel/review-actions/checks-panel-hosted-review-click-routing'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
+import { PullRequestTabLabelsPicker } from './PullRequestTabDiffAndPickers'
 import { ReviewStateIcon } from './review-state-icon'
+
+export type PullRequestTabGitHubPickerContext = {
+  item: GitHubWorkItem
+  repoPath: string | null
+  repoId: string | null
+  sourceContext?: TaskSourceContext | null
+  localLabels: string[]
+  onLabelsChange: (labels: string[]) => void
+  onMutated: () => void
+}
 
 export function PullRequestTabTopBar({
   review,
@@ -39,6 +56,7 @@ export function PullRequestTabTopBar({
   modifierHintDestination,
   linkedIssueLabel,
   diffStats,
+  githubPickerContext,
   onRefresh,
   onOpenReview,
   onUnlinkReview,
@@ -50,6 +68,7 @@ export function PullRequestTabTopBar({
   modifierHintDestination: ChecksPanelHostedReviewModifierDestination
   linkedIssueLabel?: string | null
   diffStats?: { additions: number; deletions: number } | null
+  githubPickerContext?: PullRequestTabGitHubPickerContext | null
   onRefresh: () => void
   onOpenReview: (event: React.MouseEvent<HTMLElement>) => void
   onUnlinkReview: () => void
@@ -57,6 +76,20 @@ export function PullRequestTabTopBar({
 }): React.JSX.Element {
   const t = useTranslate()
   const [copied, setCopied] = useState(false)
+  const [pickerState, setPickerState] = useState<{
+    reviewKey: string
+    picker: 'assignees' | 'labels' | null
+  }>({ reviewKey: `${review.provider}:${review.number}:${review.url}`, picker: null })
+  const openingPickerRef = useRef(false)
+  const currentReviewKey = `${review.provider}:${review.number}:${review.url}`
+  if (pickerState.reviewKey !== currentReviewKey) {
+    setPickerState({ reviewKey: currentReviewKey, picker: null })
+  }
+  const activePicker = pickerState.picker
+  const openPicker = (picker: 'assignees' | 'labels') => {
+    openingPickerRef.current = true
+    setPickerState({ reviewKey: currentReviewKey, picker })
+  }
   const copiedTimerRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
   const isGitLab = review.provider === 'gitlab'
@@ -138,50 +171,112 @@ export function PullRequestTabTopBar({
             ) : null}
           </span>
         ) : null}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="icon-xs"
-              aria-label={moreLabel}
-              className="shrink-0"
+        <Popover
+          open={activePicker !== null && Boolean(githubPickerContext)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setPickerState({ reviewKey: currentReviewKey, picker: null })
+            }
+          }}
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <PopoverAnchor asChild>
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  aria-label={moreLabel}
+                  className="shrink-0"
+                >
+                  <Ellipsis className="size-3.5" />
+                </Button>
+              </PopoverAnchor>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-52"
+              onCloseAutoFocus={(event) => {
+                if (openingPickerRef.current) {
+                  event.preventDefault()
+                  openingPickerRef.current = false
+                }
+              }}
             >
-              <Ellipsis className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-52">
-            <DropdownMenuItem disabled={!review.url} onClick={onOpenReview}>
-              <ExternalLink className="size-3.5" />
-              {openTitle}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!review.url} onSelect={handleCopyLink}>
-              <Copy className="size-3.5" />
-              {copyLabel}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={isRefreshing} onSelect={onRefresh}>
-              <RefreshCw className={cn('size-3.5', isRefreshing && 'animate-spin')} />
-              {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onLinkAnotherReview}>
-              <Link className="size-3.5" />
-              {isGitLab
-                ? t(
-                    'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
-                    'Link another MR'
-                  )
-                : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
-            </DropdownMenuItem>
-            <HostedReviewUnlinkMenuItem
-              reviewLabel={reviewLabel}
-              reviewIdentifier={reviewNumberLabel}
-              providerLabel={hostLabel}
-              disabled={!canUnlinkReview}
-              onSelect={onUnlinkReview}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <DropdownMenuItem disabled={!review.url} onClick={onOpenReview}>
+                <ExternalLink className="size-3.5" />
+                {openTitle}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!review.url} onSelect={handleCopyLink}>
+                <Copy className="size-3.5" />
+                {copyLabel}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={isRefreshing} onSelect={onRefresh}>
+                <RefreshCw className={cn('size-3.5', isRefreshing && 'animate-spin')} />
+                {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
+              </DropdownMenuItem>
+              {githubPickerContext ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => openPicker('assignees')}>
+                    <UserPlus className="size-3.5" />
+                    <span className="flex-1">
+                      {t('auto.components.GitHubItemDialog.83ac703dda', 'Assignees')}
+                    </span>
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => openPicker('labels')}>
+                    <Tag className="size-3.5" />
+                    <span className="flex-1">{t('pullRequestTab.more.labels', 'Labels')}</span>
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={onLinkAnotherReview}>
+                <Link className="size-3.5" />
+                {isGitLab
+                  ? t(
+                      'auto.components.right.sidebar.ChecksPanel.gitlabLinkAnother',
+                      'Link another MR'
+                    )
+                  : t('auto.components.right.sidebar.ChecksPanel.07871c0589', 'Link another PR')}
+              </DropdownMenuItem>
+              <HostedReviewUnlinkMenuItem
+                reviewLabel={reviewLabel}
+                reviewIdentifier={reviewNumberLabel}
+                providerLabel={hostLabel}
+                disabled={!canUnlinkReview}
+                onSelect={onUnlinkReview}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {githubPickerContext ? (
+            <PopoverContent tone="menu" align="start" sideOffset={6} className="w-64">
+              <div className="p-1">
+                {activePicker === 'assignees' ? (
+                  <PRAssigneesPanel
+                    item={githubPickerContext.item}
+                    repoPath={githubPickerContext.repoPath}
+                    projectOrigin={undefined}
+                    sourceContext={githubPickerContext.sourceContext}
+                    onMutated={githubPickerContext.onMutated}
+                  />
+                ) : activePicker === 'labels' ? (
+                  <PullRequestTabLabelsPicker
+                    item={githubPickerContext.item}
+                    repoPath={githubPickerContext.repoPath}
+                    repoId={githubPickerContext.repoId}
+                    sourceContext={githubPickerContext.sourceContext}
+                    localLabels={githubPickerContext.localLabels}
+                    onLabelsChange={githubPickerContext.onLabelsChange}
+                    onMutated={githubPickerContext.onMutated}
+                  />
+                ) : null}
+              </div>
+            </PopoverContent>
+          ) : null}
+        </Popover>
       </div>
       <div className="flex-1" />
       <span className="mr-1 inline-flex shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground">
