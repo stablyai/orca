@@ -1,9 +1,8 @@
 import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
-  cachedVarWriteIndices,
   expandThroughNamedHelper,
-  isReturnPrecededByCacheWrite,
+  isCachedModuleBinding,
   nestedFreshValues
 } from './app-store-freshness-analysis.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
@@ -476,20 +475,6 @@ function noIdentitySelectorRule(sourceCode, filename) {
   )
 }
 
-function isModuleLevelSelector(selector) {
-  if (!selector) {
-    return false
-  }
-  if (isModuleScope(selector)) {
-    return true
-  }
-  return (
-    selector.parent?.type === 'VariableDeclarator' &&
-    selector.parent.parent &&
-    isModuleScope(selector.parent.parent)
-  )
-}
-
 function noFreshSelectorResultRule(sourceCode, filename) {
   return deferredSelectorRule(
     sourceCode,
@@ -498,22 +483,15 @@ function noFreshSelectorResultRule(sourceCode, filename) {
       if (!canBeObjectIs || !selector) {
         return null
       }
-      // Check cache writes on the original returned binding BEFORE helper expansion so
-      // `const ids = idsOf(s.repos); cached = { ids }; return ids` is recognized as memoized,
-      // while uncached/conditional branches like `if (!s.repos.length) return []` still flag.
-      const cachedWrites = isModuleLevelSelector(selector)
-        ? cachedVarWriteIndices(selector, state, variableFor)
-        : null
-      const uncachedReturns = returnedExpressions(selector).filter(
-        (expression) =>
-          !isReturnPrecededByCacheWrite(expression, selector, cachedWrites, state, variableFor)
-      )
-      const returns = uncachedReturns.flatMap((expression) =>
-        expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
-      )
-      const freshResult = returns.find(({ expr, owner }) =>
-        allocates(expr, false, owner, state, ANALYSIS_HELPERS)
-      )
+      const cacheMap = new Map()
+      const freshResult = returnedExpressions(selector)
+        .filter(
+          (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
+        )
+        .flatMap((expression) =>
+          expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
+        )
+        .find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
       if (!freshResult) {
         return null
       }
@@ -539,11 +517,18 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
     if (!shallow || !selector) {
       return null
     }
+    const cacheMap = new Map()
     const nestedFresh = returnedExpressions(selector)
+      .filter(
+        (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
+      )
       .flatMap((expression) =>
         expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
       )
       .flatMap(({ expr, owner }) => nestedFreshValues(expr, owner, state, ANALYSIS_HELPERS))
+      .filter(
+        ({ expr, owner }) => !isCachedModuleBinding(expr, owner, state, cacheMap, variableFor)
+      )
       .flatMap(({ expr, owner }) => expandThroughNamedHelper(expr, owner, state, ANALYSIS_HELPERS))
       .find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
     return nestedFresh
