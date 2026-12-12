@@ -79,10 +79,15 @@ export class CodexJournalCompactions {
     }
     // The canonical item replacing its legacy fallback keeps the sizes measured for it.
     const sizes = this.running.get(event.threadId) ?? previous?.sizes
+    const params = readRecord(event.params)
+    const summary = source === 'item' ? readRecord(params.item).summary : params.summary
     const admission = appendCodexLifecycleItem(
       this.sink,
       { provider: 'orca', clientMessageId: `codex-compaction:${key}` },
-      agentSessionCompactionRow(sizes?.before, sizes?.after),
+      agentSessionCompactionRow(sizes?.before, sizes?.after, summary, {
+        provider: 'Codex',
+        measurement: 'usage'
+      }),
       this.attributionFor(event.threadId, turnId)
     )
     if (!admission.accepted) {

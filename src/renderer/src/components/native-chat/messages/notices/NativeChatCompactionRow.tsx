@@ -1,4 +1,4 @@
-import { AlertCircle, Minimize2 } from 'lucide-react'
+import { AlertCircle, ChevronRight, Minimize2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
 export type NativeChatCompactionRowState = 'running' | 'compacted' | 'failed'
@@ -21,10 +21,10 @@ export function NativeChatCompactionRow({
 }): React.JSX.Element {
   const failed = state === 'failed'
   const rule = failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
-  const Icon = failed ? AlertCircle : Minimize2
+  const Icon = failed ? AlertCircle : state === 'running' ? Minimize2 : ChevronRight
   return (
-    <div
-      role="separator"
+    <span
+      role={state === 'compacted' ? undefined : 'separator'}
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
@@ -37,7 +37,14 @@ export function NativeChatCompactionRow({
         className={cn('h-px w-7 shrink-0 bg-linear-to-r from-transparent rtl:bg-linear-to-l', rule)}
       />
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <Icon aria-hidden className="size-3 shrink-0" />
+        <Icon
+          aria-hidden
+          className={cn(
+            'size-3 shrink-0',
+            state === 'compacted' &&
+              'transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none'
+          )}
+        />
         <span
           className={cn(
             failed ? 'text-pretty break-words' : 'truncate',
@@ -52,6 +59,6 @@ export function NativeChatCompactionRow({
         aria-hidden
         className={cn('h-px w-7 shrink-0 bg-linear-to-l from-transparent rtl:bg-linear-to-r', rule)}
       />
-    </div>
+    </span>
   )
 }

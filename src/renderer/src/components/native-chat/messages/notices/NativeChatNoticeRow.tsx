@@ -130,7 +130,7 @@ export function NativeChatNoticeRow({
     )
   }
   if (look.kind === 'compaction') {
-    return <NativeChatCompactionNotice look={look} agentName={agentName} />
+    return <NativeChatCompactionNotice look={look} agentName={agentName} messageId={messageId} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.

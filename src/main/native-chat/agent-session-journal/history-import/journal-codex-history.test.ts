@@ -85,6 +85,44 @@ it.each(['active', 'archive', 'compressed'] as const)(
   }
 )
 
+it('links only the plain Codex checkpoint to its following compaction', async () => {
+  const filePath = join(root, `rollout-2026-10-27T00-00-00-${CHILD}.jsonl`)
+  const marker = { type: 'event_msg', payload: { type: 'context_compacted' } }
+  const rows = [
+    { type: 'compacted', payload: { message: 'Keep the dates.', replacement_history: [] } },
+    marker,
+    {
+      type: 'compacted',
+      payload: {
+        message: '',
+        replacement_history: [{ type: 'compaction', encrypted_content: 'opaque' }]
+      }
+    },
+    marker
+  ]
+  await writeFile(filePath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+  const result = await prepareLegacyTranscriptImport(request(filePath))
+  expect(result.ok && result.items.map((item) => item.body)).toEqual([
+    {
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        {
+          type: 'text',
+          text: 'Context compacted',
+          presentation: 'compaction',
+          compaction: { summary: 'Keep the dates.' }
+        }
+      ]
+    },
+    {
+      kind: 'message',
+      role: 'system',
+      blocks: [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }]
+    }
+  ])
+})
+
 it('imports a compressed ancestor with a large Codex compaction record', async () => {
   const parent = await writeCodexHistoryFixture(root, PARENT, ['before'])
   // Codex writes this key order; the payload exceeds the 16 MiB record limit.

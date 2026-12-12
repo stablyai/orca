@@ -131,6 +131,34 @@ const manualCompact = (parent: string) => [
 ]
 
 describe('Claude compaction rows on transcript catch-up', () => {
+  it('restores only the summary linked to its own boundary, keeping one row', async () => {
+    const restored = await catchUp(
+      [
+        prompt('u1', null, 1),
+        boundary('b1', 'u1', 2),
+        { ...prompt('s1', 'b1', 3), isCompactSummary: true },
+        boundary('b2', 's1', 4),
+        { ...prompt('s2', 'unrelated', 5), isCompactSummary: true }
+      ],
+      []
+    )
+    expect(
+      restored.compactions.map(
+        (row) => row.kind === 'item' && row.body.kind === 'status' && row.body.compaction
+      )
+    ).toEqual([
+      {
+        tokensBefore: 39559,
+        summary: 'Synthetic turn s1',
+        evidence: { provider: 'Claude', trigger: 'auto', measurement: 'boundary' }
+      },
+      {
+        tokensBefore: 39559,
+        evidence: { provider: 'Claude', trigger: 'auto', measurement: 'boundary' }
+      }
+    ])
+  })
+
   it('recovers an automatic boundary from unseen work under the live key', async () => {
     const unseen = await catchUp([prompt('u1', null, 1), boundary('b1', 'u1', 2)], [])
     expect(unseen.compactions.map((row) => agentJournalItemKey(row.identity))).toEqual([liveKey])

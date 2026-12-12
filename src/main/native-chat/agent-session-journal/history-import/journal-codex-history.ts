@@ -1,4 +1,5 @@
 import type { CodexHistoryRecord } from '../../transcript-history/codex/codex-local-history'
+import { CodexCompactionHistory } from './codex-compaction-history'
 import { readRecord, readString } from '../../../codex/app-server/codex-item-field-readers'
 import { codexRolloutItem } from '../../../codex/history/rollouts/codex-rollout-item-projection'
 import {
@@ -46,6 +47,7 @@ export function createCodexHistoryCollector(
   const window = createNewestItemWindow(maxBytes)
   const facts = new Map<string, Fact>()
   const placement = createCodexHistoryPlacement()
+  const compactions = new CodexCompactionHistory()
   let factBytes = 0,
     position = 0,
     segment = '',
@@ -84,6 +86,7 @@ export function createCodexHistoryCollector(
     kind: 'root' | 'opener' | 'item' = 'item'
   ) => {
     placement.set(row, window.get(key), group, at, kind, completedSnapshot)
+    compactions.attach(row.body)
     const turnGroup = placement.get(row)?.turnGroup
     window.upsert(key, row, 128 + (turnGroup ? Buffer.byteLength(JSON.stringify(turnGroup)) : 0))
   }
@@ -108,6 +111,8 @@ export function createCodexHistoryCollector(
       store(`legacy:${position++}`, row, undefined, 0)
     },
     record(descriptor: CodexHistoryRecord) {
+      compactions.observe(descriptor)
+      const record = descriptor.record
       if (segment !== descriptor.segmentId) {
         segment = descriptor.segmentId
         facts.clear()
@@ -119,11 +124,7 @@ export function createCodexHistoryCollector(
         lastTurnId = null
         window.reserve(0)
       }
-      if (!descriptor.paginated) {
-        return
-      }
-      const record = descriptor.record
-      if (record?.type !== 'event_msg') {
+      if (!descriptor.paginated || record?.type !== 'event_msg') {
         return
       }
       const payload = readRecord(record.payload)
