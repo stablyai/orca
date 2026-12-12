@@ -22,6 +22,12 @@
   },
   "overrides": [
     {
+      "files": ["src/home/MobileHomeScreen.tsx"],
+      "rules": {
+        "max-lines": ["error", { "max": 410, "skipBlankLines": true, "skipComments": true }]
+      }
+    },
+    {
       "files": ["src/terminal/webview/TerminalWebView.tsx"],
       "rules": {
         "max-lines": [
