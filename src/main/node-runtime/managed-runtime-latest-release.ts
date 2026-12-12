@@ -1,4 +1,8 @@
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import {
+  abortSignalReason,
+  throwIfSignalAborted
+} from '../../shared/concurrency/abort-signal-reason'
+import { PromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import type { ManagedRuntime, ManagedRuntimePin } from './managed-runtime-release'
 
 const REFRESH_MS = 60 * 60_000
@@ -8,7 +12,7 @@ const LOOKUP_DEADLINE_MS = 60_000
 export type HourlyLookup<T> = {
   /** The last value a lookup answered, or undefined before one has. */
   latest: () => T | undefined
-  /** Look up again when the last answer is over an hour old, joining one in flight; `signal` ends only this wait. */
+  /** Look up again after an hour; cancel the shared lookup only when its last caller leaves. */
   refresh: (signal?: AbortSignal) => Promise<void>
   /** Marks the cached answer stale so the next refresh looks up again, keeping the last value until it answers. */
   invalidate: () => void
@@ -19,9 +23,12 @@ export function hourlyLookup<T>(
   fetchLatest: (signal?: AbortSignal) => Promise<T>
 ): HourlyLookup<T> {
   let latest: { value: T; at: number; invalidated?: boolean } | null = null
-  let lookup: Promise<void> | null = null
+  let lookup: {
+    controller: AbortController
+    waiters: PromiseSettlementWaiters<void>
+    generation: number
+  } | null = null
   let generation = 0
-  let lookupGeneration = 0
   const api: HourlyLookup<T> = {
     latest: () => latest?.value,
     invalidate: () => {
@@ -31,48 +38,57 @@ export function hourlyLookup<T>(
       }
     },
     refresh: async (signal) => {
+      throwIfSignalAborted(signal)
       const targetGeneration = generation
       if (latest && !latest.invalidated && Date.now() - latest.at < REFRESH_MS) {
         return
       }
-      if (!lookup) {
-        signal?.throwIfAborted()
-        lookupGeneration = generation
-        lookup = lookUp()
-      }
-      const joinedGeneration = lookupGeneration
-      await waitForPromiseWithSignal(lookup, signal)
-      if (joinedGeneration < targetGeneration) {
+      const current = (lookup ??= lookUp())
+      await current.waiters.wait({
+        signal,
+        ...(signal && { createAbortError: () => abortSignalReason(signal) }),
+        onAbandon: () => {
+          if (lookup === current && current.waiters.waiterCount === 0) {
+            lookup = null
+            current.controller.abort()
+          }
+        }
+      })
+      if (current.generation < targetGeneration) {
         return api.refresh(signal)
       }
     }
   }
   return api
 
-  function lookUp(): Promise<void> {
+  function lookUp() {
+    const controller = new AbortController()
     const deadline = AbortSignal.timeout(LOOKUP_DEADLINE_MS)
+    const signal = AbortSignal.any([controller.signal, deadline])
     const startedGeneration = generation
-    return fetchLatest(deadline)
-      .then(
-        (value) => {
-          latest = {
-            value,
-            at: Date.now(),
-            ...(startedGeneration !== generation ? { invalidated: true } : {})
-          }
-        },
-        (error: unknown) => {
-          // Install surfaces show this text, so say what stalled instead of a bare timeout.
-          throw deadline.aborted
-            ? new Error('Looking up the latest release took longer than a minute. Try again.', {
-                cause: error
-              })
-            : error
+    const promise = fetchLatest(signal)
+      .then((value) => {
+        throwIfSignalAborted(signal)
+        latest = {
+          value,
+          at: Date.now(),
+          ...(startedGeneration !== generation ? { invalidated: true } : {})
         }
-      )
-      .finally(() => {
-        lookup = null
       })
+      .catch((error: unknown) => {
+        // Install surfaces show this text, so say what stalled instead of a bare timeout.
+        throw deadline.aborted
+          ? new Error('Looking up the latest release took longer than a minute. Try again.', {
+              cause: error
+            })
+          : error
+      })
+    const waiters = new PromiseSettlementWaiters(promise, () => {
+      if (lookup?.waiters === waiters) {
+        lookup = null
+      }
+    })
+    return { controller, waiters, generation: startedGeneration }
   }
 }
 

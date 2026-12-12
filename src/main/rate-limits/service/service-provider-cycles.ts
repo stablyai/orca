@@ -299,7 +299,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'kimi'),
         fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
         applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-        onBeforeFetch: (kimi) => this.updateState({ ...this.state, kimi }),
+        onBeforeFetch: (kimi) => {
+          this.lastActiveFailureRetryAtByProvider.kimi = Date.now()
+          this.updateState({ ...this.state, kimi })
+        },
         onSettled: (kimi) => this.trackWatchedProviderSettlement('kimi', kimi),
         onApplied: (kimi) => this.updateState({ ...this.state, kimi })
       },

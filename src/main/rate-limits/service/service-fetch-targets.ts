@@ -21,6 +21,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { CredentialWatchedProvider } from './credential-change-fingerprint'
 import { getHostKimiHome } from '../../kimi/kimi-runtime-home'
 
@@ -99,16 +100,25 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
 
   // WSL home resolution probes wsl.exe; chain it so other providers start immediately.
   protected async fetchKimiWithResolvedHome(signal?: AbortSignal): Promise<ProviderRateLimits> {
+    if (signal?.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
+    }
     const [home, { fetchKimiRateLimits }] = await Promise.all([
       this.kimiHomeResolver?.(),
       import('../providers/kimi/kimi-fetcher')
     ])
+    if (signal?.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
+    }
     const resolvedHome = home ?? {
       runtime: 'host' as const,
       wslDistro: null,
       path: getHostKimiHome()
     }
     await this.watchHostCredential('kimi', resolvedHome.runtime, resolvedHome.path, signal)
+    if (signal?.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
+    }
     return fetchKimiRateLimits({ home, signal })
   }
 
