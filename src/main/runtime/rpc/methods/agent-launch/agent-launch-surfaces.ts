@@ -98,7 +98,8 @@ export function agentLaunchSurfaceFactory(
         ensureHost: async () => {
           await context.runtime.ensureStructuredAgentSessionHost()
           const host = requireInstalledHost()
-          if (isPersonRpcCaller(context) && (firstMessage !== undefined || !atRest)) {
+          // An older client's create starts the agent itself, with no step between admission and launch.
+          if (!atRest && isPersonRpcCaller(context)) {
             expectCreatorToReadPromptSuggestions(host, { sessionId, agent })
           }
           return host
@@ -124,6 +125,12 @@ export function agentLaunchSurfaceFactory(
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
+        ...(firstMessage && isPersonRpcCaller(context)
+          ? {
+              beforeFirstMessage: () =>
+                expectCreatorToReadPromptSuggestions(requireInstalledHost(), { sessionId, agent })
+            }
+          : {}),
         ...(signal ? { signal } : {}),
         activate:
           !callerPresentsSurface &&
