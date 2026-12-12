@@ -158,7 +158,7 @@ export function buildUsageDetailsSubmenuData(params: {
   let anyUpdating = false
   let newestLiveAt = 0
   const noteLive = (live: ProviderRateLimits | null): void => {
-    if (live && hasReadableWindows(live)) {
+    if (live && (hasReadableWindows(live) || live.prepaidBalance?.entries.length)) {
       newestLiveAt = Math.max(newestLiveAt, live.updatedAt)
     }
   }
@@ -172,7 +172,6 @@ export function buildUsageDetailsSubmenuData(params: {
     if (isOwnerNotSetUpPlaceholder(provider)) {
       continue
     }
-    noteLive(provider)
     if (provider.provider === 'codex' && codexInfo.rosterKnown && codexInfo.group?.targets.length) {
       const rows = codexInfo.group.targets.map((target) => {
         const uid = target.id ?? hostSystemDefaultUsageId('codex', target.runtimeTarget)
@@ -289,6 +288,7 @@ export function buildUsageDetailsSubmenuData(params: {
     if (provider.status === 'fetching') {
       anyUpdating = true
     }
+    noteLive(provider)
     built.push(
       buildUsageDetailsSection(
         provider,
