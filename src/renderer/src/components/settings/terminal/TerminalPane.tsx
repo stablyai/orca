@@ -290,6 +290,10 @@ export function TerminalPane({
         key="windows-shell"
         updateSettings={updateSettings}
         windowsShell={windowsShell}
+        usesPwsh={
+          pwshAvailable === true &&
+          settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
+        }
         gitBashAvailable={gitBashAvailable}
       />
     ) : null,

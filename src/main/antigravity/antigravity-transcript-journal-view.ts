@@ -213,6 +213,8 @@ export async function readAntigravityJournalView(input: {
       const turnByUserItemId = new Map<string, Extract<CompactRootJournalItem, { kind: 'turn' }>>()
       const commandTurnItemIds = new Set<string>()
       const rejectedSubmissionIds = new Set<string>()
+      const answeredSteerSubmissionIds = new Set<string>()
+      const notAnsweredSubmissionIds = new Set<string>()
       let hasForeignHistory = input.hasPriorConversation || priorBoundaryPosition !== null
 
       for (let index = 0; index < rootItems.length; index++) {
@@ -264,6 +266,13 @@ export async function readAntigravityJournalView(input: {
             submission.dispatchState === 'unknown'
           ) {
             return emptyView(true, false, hasRows, contextFloorSequence, hasForeignHistory)
+          } else if (submission.dispatchState === 'accepted') {
+            if (submission.answeredInTurn != null) {
+              answeredSteerSubmissionIds.add(item.itemId)
+            }
+            if (submission.notAnswered === 'stop' || submission.notAnswered === 'close') {
+              notAnsweredSubmissionIds.add(item.itemId)
+            }
           }
         }
         if (++submissionChecks % ITEMS_PER_YIELD === 0) {
@@ -279,6 +288,8 @@ export async function readAntigravityJournalView(input: {
         commandTurnItemIds,
         rejectedSubmissionIds,
         queuedSubmissionIds,
+        answeredSteerSubmissionIds,
+        notAnsweredSubmissionIds,
         hasForeignHistory,
         priorBoundaryPosition,
         signal: input.signal
