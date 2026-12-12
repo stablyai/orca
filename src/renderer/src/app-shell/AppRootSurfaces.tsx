@@ -3,6 +3,7 @@ import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -52,6 +53,7 @@ import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
   ContextualTourOverlay,
+  DeleteOldOrcaChatsDialog,
   DeleteWorktreeDialog,
   DiagramViewerModal,
   DictationController,
@@ -73,6 +75,11 @@ import {
   StatusBar,
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
+
+const WorkspaceCleanupSetupDialog = lazyWithRetry(
+  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
+  { reloadKey: 'workspace-cleanup-setup-dialog' }
+)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
@@ -203,6 +210,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <WorkspaceCleanupDialog />
           </ModalBoundary>
         ) : null}
+        {activeModal === 'workspace-cleanup-setup' ? (
+          <ModalBoundary boundaryId="modal.workspace-cleanup-setup" resetKey>
+            <WorkspaceCleanupSetupDialog />
+          </ModalBoundary>
+        ) : null}
       </Suspense>
       <Suspense fallback={null}>
         {mountedLazyModalIds.has('quick-open') ? (
@@ -283,6 +295,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
+        {activeModal === 'delete-old-orca-chats' ? (
+          <ModalBoundary boundaryId="modal.delete-old-orca-chats" resetKey>
+            <DeleteOldOrcaChatsDialog />
+          </ModalBoundary>
+        ) : null}
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
             <DeleteWorktreeDialog />

@@ -61,6 +61,8 @@ On supported paired computers, open **New workspace** and choose **Add project�
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
 1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
 
+To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **Local only** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
+
 Closing the desktop app drops a direct/LAN session until you reopen it. Relay-backed pairing follows the desktop Relay connection — reopen desktop if the host goes offline.
 
 After pairing, the phone names the host from the desktop's machine name and shows its operating system. You can change the machine name in desktop [Settings → Remote Orca Servers](/docs/settings); the phone picks up the change when it reconnects.
@@ -144,6 +146,8 @@ The **Updates** section can also offer updates for servers that computer reaches
 
 From a worktree session, open the session sidebar and tap **Source Control**. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. Browse branch commits and open their changed files in the diff view. In diffs, jump between files, fold context, and read or add pull-request review comments alongside the code. You can also resolve conflicts and complete a merge. If the branch already has a GitHub pull request, use **Link an existing PR** from the empty PR state to attach it instead of creating a new one.
 
+The PR panel also supports GitLab merge requests, including self-managed instances. Open a merge request to review its state, comments, pipeline jobs and reviewers, or use the available review and merge actions. See [pull and merge requests](/docs/review/github).
+
 ## Browser links
 
 Under phone **Settings → Browser → Open links**, choose **Ask each time**, **Orca browser on desktop**, or **Phone browser** for web links in chat and terminal output. Ask each time also offers **Copy link**. If the desktop cannot open a browser tab, Orca falls back to the phone browser. Update both the phone app and desktop for the shared setting.
@@ -163,6 +167,7 @@ In mobile **Settings**, choose **Light**, **Dark**, or **System** under Appearan
 The mobile terminal has a dedicated **Terminal settings** screen (Settings → Terminal):
 
 - **Text size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
+- **Predictive local echo** — choose Off, Auto, or Always and a predicted text style for the phone terminal. Auto predicts typing on high-latency connections; see [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
 - **Autocomplete & autocorrect** — off by default so the OS never rewrites commands, flags, or paths in the command bar. Turn it on for phone-style typing; the live keyboard-capture input still streams raw keystrokes either way.
 
 The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.

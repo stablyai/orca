@@ -24,6 +24,9 @@ describe('wsl_move_auto_move', () => {
     const inside = installWhere((bucket) => bucket < 30)
     const outside = installWhere((bucket) => bucket >= 30)
     noteWslMoveAutoMoveAtLaunch(30)
+    // Off until this run's download confirms the cached rollout.
+    expect(wslMoveAutoMoveState(inside)).toBe('off')
+    noteWslMoveAutoMoveLive(true)
     expect(wslMoveAutoMoveState(inside)).toBe('rollout_in')
     expect(wslMoveAutoMoveState(outside)).toBe('rollout_out')
     // An install without an id is only in a rollout that reaches everyone.

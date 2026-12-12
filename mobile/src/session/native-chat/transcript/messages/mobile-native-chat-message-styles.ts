@@ -24,7 +24,7 @@ export const HALF_RULE_GAP = spacing.lgx / 2
 /** Every glyph line's glyph centres in this slot at the prose edge (a room's 24 pt face fills it)... */
 export const TRANSCRIPT_GLYPH_SLOT = spacing.xl
 /** ...and its words start this far past the edge, so every line shares one text column. */
-export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + spacing.sm
+export const TRANSCRIPT_TEXT_INDENT = TRANSCRIPT_GLYPH_SLOT + 10
 
 export const stylesSheet = themedStyleSheet((colors) => ({
   row: {
@@ -60,7 +60,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   reasoningToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     minHeight: TURN_LINE_HEIGHT
   },
   glyphSlot: {
@@ -97,15 +97,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6
   },
-  // 24 pt from a reply's last line to its copy and ⋯ glyphs, which sit 8 pt into their 32 pt boxes.
+  // Copy and ⋯ sit 4 pt under a reply's last line, on the icon column; with the rows' own padding,
+  // the next update starts 24 pt under them.
   metaReply: {
-    marginTop: spacing.lg
+    marginTop: spacing.xs,
+    marginBottom: spacing.lg
   },
-  // Copy's box starts 8 pt left of the prose edge, so its glyph sits on it.
   metaReplyActions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: -spacing.sm
+    alignItems: 'center'
   },
   // 32 pt boxes 12 apart so their 44 pt targets meet without overlapping; -8 pt ends Copy's 16 pt glyph on the bubble's edge.
   metaActions: {
