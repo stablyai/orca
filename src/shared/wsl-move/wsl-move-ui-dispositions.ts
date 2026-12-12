@@ -183,6 +183,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'windowMaximized',
   'windowFullScreen',
   'dashboardPopoutBounds',
+  'botDashboardPopoutBounds',
   'starNagBaselineAgents',
   'starNagAppVersion',
   'starNagNextThreshold',

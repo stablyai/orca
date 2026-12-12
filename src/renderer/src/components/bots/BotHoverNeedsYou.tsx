@@ -19,9 +19,9 @@ import { visibleWithOverflow } from '../../../../shared/list-overflow'
 const SHOWN = 3
 const GLYPH = 'size-3 shrink-0 stroke-[2.25]'
 
-type Ask = { key: string; icon: React.ReactNode; title: string; detail: string }
+export type Ask = { key: string; icon: React.ReactNode; title: string; detail: string }
 
-function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
+export function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
   const question = <CircleHelp className={cn(GLYPH, 'text-agent-question')} />
   const answer = t('bots.hover.asksQuestion', 'Waiting for your answer')
   switch (need.kind) {

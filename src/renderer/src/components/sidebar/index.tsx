@@ -63,6 +63,7 @@ const SidebarBotsSection = lazyWithRetry(() =>
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
 )
+const BotDashboardSidebarHost = lazyWithRetry(() => import('../bots/dashboard/BotDashboardDrawer'))
 
 const MIN_WIDTH = 220
 const MAX_WIDTH = 500
@@ -116,6 +117,7 @@ function Sidebar({
   const activityInbox = useAppStore(selectActivityInboxEnabled)
   const agentDashboardDrawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
   const setAgentDashboardDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
+  const botDashboardDrawerOpen = useAppStore((s) => s.botDashboardDrawerOpen)
   const agentReadFilter = useAppStore((s) => s.agentsReadFilter)
   const setAgentReadFilter = appStoreActions.setAgentsReadFilter
   const agentGroupBy = useAppStore((s) => s.agentsGroupBy)
@@ -200,9 +202,6 @@ function Sidebar({
     onDraftWidthChange: setSidebarLiveWidth
   })
 
-  const drawerCoversSeam =
-    workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
-
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   const projectsFirst = useAppStore((s) => s.sidebarProjectsFirst)
   const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
@@ -211,6 +210,17 @@ function Sidebar({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
   )
   const botsShown = sidebarBody !== 'agents' && botsEnabled
+  const drawerCoversSeam =
+    workspaceBoardRenderedOpen ||
+    (showAgentDashboard && agentDashboardDrawerOpen) ||
+    (botsShown && botDashboardDrawerOpen)
+  const boardHostProps = {
+    sidebarOpen,
+    workspaceBoardOpen,
+    closeWorkspaceBoard,
+    leftSidebarStyle,
+    statusBarVisible
+  }
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -406,13 +416,12 @@ function Sidebar({
       ) : null}
       {showAgentDashboard ? (
         <React.Suspense fallback={null}>
-          <AgentDashboardSidebarHost
-            sidebarOpen={sidebarOpen}
-            workspaceBoardOpen={workspaceBoardOpen}
-            closeWorkspaceBoard={closeWorkspaceBoard}
-            leftSidebarStyle={leftSidebarStyle}
-            statusBarVisible={statusBarVisible}
-          />
+          <AgentDashboardSidebarHost {...boardHostProps} />
+        </React.Suspense>
+      ) : null}
+      {botsEnabled ? (
+        <React.Suspense fallback={null}>
+          <BotDashboardSidebarHost boardShown={botsShown} {...boardHostProps} />
         </React.Suspense>
       ) : null}
     </TooltipProvider>

@@ -1,4 +1,4 @@
-import { ChevronDown, Filter, Search, X } from 'lucide-react'
+import { ChevronDown, Filter, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,7 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getWorkspaceStatusVisualMeta } from '../../sidebar/workspace-status/presentation/workspace-status'
@@ -33,7 +32,7 @@ import {
 } from './agent-dashboard-filter-options'
 import { AgentDashboardFilterChips } from './AgentDashboardFilterChips'
 import { FilterOptionCount } from './FilterOptionCount'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { DashboardSearchField } from './DashboardSearchField'
 
 type AgentDashboardToolbarProps = {
   cards: DashboardCard[]
@@ -60,7 +59,6 @@ export function AgentDashboardToolbar({
   filterControl
 }: AgentDashboardToolbarProps): React.JSX.Element {
   const t = useTranslate()
-  const isMac = navigator.userAgent.includes('Mac')
   const projects = useMemo(
     () => projectOptions(cards, filterOptions?.projects),
     [cards, filterOptions?.projects]
@@ -94,38 +92,16 @@ export function AgentDashboardToolbar({
   return (
     <>
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={searchInputRef}
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            placeholder={t(
-              'dashboardPopout.search.placeholder',
-              'Search worktree, project, or agent…'
-            )}
-            aria-label={t('dashboardPopout.search.label', 'Search agents')}
-            className="h-7 bg-muted/55 pr-16 pl-7 text-xs"
-          />
-          {query ? (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => onQueryChange('')}
-              aria-label={t('dashboardPopout.search.clear', 'Clear search')}
-              className="absolute top-1/2 right-0.5 -translate-y-1/2 text-muted-foreground"
-            >
-              <X className="size-3" />
-            </Button>
-          ) : (
-            <ShortcutKeyCombo
-              keys={[isMac ? '⌘' : 'Ctrl', 'K']}
-              className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2"
-              keyCapClassName="min-w-4 px-1 py-0 text-[9px] shadow-none"
-              separatorClassName="text-[9px] text-muted-foreground"
-            />
+        <DashboardSearchField
+          query={query}
+          onQueryChange={onQueryChange}
+          inputRef={searchInputRef}
+          placeholder={t(
+            'dashboardPopout.search.placeholder',
+            'Search worktree, project, or agent…'
           )}
-        </div>
+          label={t('dashboardPopout.search.label', 'Search agents')}
+        />
         {!filterControl && (query || activeCount > 0) ? (
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
             {t('dashboardPopout.search.results', '{{shown}} of {{total}} shown', {

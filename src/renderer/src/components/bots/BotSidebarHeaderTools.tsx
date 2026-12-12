@@ -4,6 +4,7 @@ import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '@/components/sidebar/sideb
 import type { HostedEntry } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { BotSidebarSearchButton } from './BotSidebarSearch'
+import { BotDashboardButton } from './dashboard/BotDashboardButton'
 
 /** The Bots header's options (shown on header hover, as in Projects) and search, which stays beside New. */
 export function BotSidebarHeaderTools({
@@ -22,11 +23,12 @@ export function BotSidebarHeaderTools({
     <div className="flex shrink-0 items-center gap-1">
       <div
         className={cn(
-          'flex shrink-0 items-center',
+          'flex shrink-0 items-center gap-1',
           SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
           optionsMenuOpen && 'can-hover:opacity-100'
         )}
       >
+        <BotDashboardButton />
         <BotSidebarOptionsMenu entries={entries} onMenuOpenChange={setOptionsMenuOpen} />
       </div>
       <BotSidebarSearchButton

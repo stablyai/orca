@@ -2,6 +2,7 @@ import type {
   DashboardRevealAgentArgs,
   DashboardSnapshot
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { BotBoardOpenArgs, BotBoardSnapshot } from '../../../shared/bots/bot-board-snapshot'
 import type {
   TerminalPreviewConnectResult,
   TerminalPreviewDataPayload
@@ -20,6 +21,20 @@ export type DashboardApi = {
   onSnapshot: (callback: (snapshot: DashboardSnapshot) => void) => () => void
   revealAgent: (args: DashboardRevealAgentArgs) => Promise<void>
   ackAgent: (paneKey: string, intent: 'view' | 'explicit') => Promise<void>
+  /** The Bots board's pop-out: the same relay, its own window and snapshot. */
+  openBotPopout: () => Promise<void>
+  closeBotPopout: () => Promise<void>
+  /** From the pop-out: back to the in-window sheet. */
+  reattachBotPopout: () => Promise<void>
+  onOpenBotDashboard: (callback: () => void) => () => void
+  publishBotSnapshot: (snapshot: BotBoardSnapshot) => Promise<void>
+  getBotPopoutOpen: () => Promise<boolean>
+  onBotPopoutOpenChanged: (callback: (open: boolean) => void) => () => void
+  onBotSnapshotRequested: (callback: () => void) => () => void
+  onOpenBot: (callback: (args: BotBoardOpenArgs) => void) => () => void
+  requestBotSnapshot: () => Promise<void>
+  onBotSnapshot: (callback: (snapshot: BotBoardSnapshot) => void) => () => void
+  openBot: (args: BotBoardOpenArgs) => Promise<void>
 }
 
 export type TerminalPreviewApi = {

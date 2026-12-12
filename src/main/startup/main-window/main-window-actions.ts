@@ -30,7 +30,10 @@ import {
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
-import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
+import {
+  closeDashboardPopout,
+  getDashboardPopoutWindow
+} from '../../window/dashboard-popout-window'
 import { getWorkspaceSpaceWindow } from '../../window/workspace-space-window'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -115,14 +118,13 @@ export function openSettingsFromSystemMenu(): void {
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
-    for (const window of [state.mainWindow, getDashboardPopoutWindow()]) {
-      if (window && !window.isDestroyed()) {
-        if (window === state.mainWindow) {
-          markUserQuitWindowClose(window)
-        }
-        window.close()
-      }
+    const mainWindow = state.mainWindow
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      markUserQuitWindowClose(mainWindow)
+      mainWindow.close()
     }
+    // A Quit, not the user closing a pop-out: the Bots board keeps its mode.
+    closeDashboardPopout()
     return
   }
   // Let before-quit mark isQuitting so prevented macOS deferred-install quits cannot latch suppression.
@@ -298,7 +300,9 @@ function resolveMenuTargetRenderer(targetWindow?: BrowserWindow | null): WebCont
   const invokingWindow = targetWindow && !targetWindow.isDestroyed() ? targetWindow : undefined
   const isCompanion =
     invokingWindow &&
-    (invokingWindow === getDashboardPopoutWindow() || invokingWindow === getWorkspaceSpaceWindow())
+    (invokingWindow === getDashboardPopoutWindow('agents') ||
+      invokingWindow === getDashboardPopoutWindow('bots') ||
+      invokingWindow === getWorkspaceSpaceWindow())
   if (invokingWindow && !isCompanion && !isNativeBrowserPopupWindow(invokingWindow)) {
     return invokingWindow.webContents
   }
