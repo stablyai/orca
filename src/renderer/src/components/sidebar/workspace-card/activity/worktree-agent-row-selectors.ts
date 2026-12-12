@@ -156,10 +156,8 @@ export const selectTerminalLayoutsForWorktree = createWorktreeRecordSelector<
   Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
   Record<string, TerminalLayoutSnapshot | undefined>
 >({
-  readSources: (state) => [
-    state.tabsByWorktree ?? EMPTY_RECORD,
-    state.terminalLayoutsByTabId ?? EMPTY_RECORD
-  ],
+  readTabs: (state) => state.tabsByWorktree ?? EMPTY_RECORD,
+  readRecords: (state) => state.terminalLayoutsByTabId ?? EMPTY_RECORD,
   empty: EMPTY_TERMINAL_LAYOUTS,
   build: (state, worktreeId) => {
     const out: Record<string, TerminalLayoutSnapshot | undefined> = {}

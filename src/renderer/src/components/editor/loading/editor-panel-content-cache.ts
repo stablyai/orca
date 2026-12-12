@@ -9,6 +9,17 @@ const MAX_CACHED_CHARS = 512_000
 const cachedFileContents = new Map<string, FileContent>()
 const cachedDiffContents = new Map<string, DiffContent>()
 
+/** Returns `prev` unchanged when every key is still open, avoiding wasted re-renders on `openFiles` churn. */
+export function pruneClosedRecordEntries<T>(
+  prev: Record<string, T>,
+  allowedKeys: ReadonlySet<string>
+): Record<string, T> {
+  if (Object.keys(prev).every((key) => allowedKeys.has(key))) {
+    return prev
+  }
+  return Object.fromEntries(Object.entries(prev).filter(([key]) => allowedKeys.has(key)))
+}
+
 export function seedCachedFileContents(
   openFiles: readonly OpenFile[]
 ): Record<string, FileContent> {
