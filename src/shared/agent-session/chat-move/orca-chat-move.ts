@@ -11,6 +11,7 @@ export type OrcaChatMoveRefusal =
   | 'group'
   | 'home'
   | 'not-found'
+  | 'unsupported'
   | 'unavailable'
 
 export type OrcaChatMoveResult =
@@ -37,6 +38,8 @@ export function orcaChatMoveRefusalText(t: ChatMoveTranslate, reason: OrcaChatMo
       return t('chats.move.home', "A managed agent's Home Chat can't be moved")
     case 'not-found':
       return t('chats.move.notFound', 'This chat is no longer on this host')
+    case 'unsupported':
+      return t('chats.move.unsupported', "This agent's chats can't be moved yet")
     case 'unavailable':
       return t('chats.move.failed', "Couldn't move the chat")
   }
