@@ -277,9 +277,12 @@ describe('terminal path helpers', () => {
     ['/home/u/app/a.nim(12, 5) Error: undeclared identifier', 3, '/home/u/app/a.nim', 12, 5],
     ['/home/u/app/a.nim(3, 1) Hint: x is declared but not used', 3, '/home/u/app/a.nim', 3, 1],
     ['/home/u/app/a.pas(12,5) Error: Identifier not found', 3, '/home/u/app/a.pas', 12, 5],
-    ['see math.ts(12, 5) for details', 5, 'math.ts', null, null]
+    ['see math.ts(12, 5) for details', 5, 'math.ts', null, null],
+    ['/home/u/app/src/A.hs:(12,5)-(14,9): error: [GHC-83865]', 3, '/home/u/app/src/A.hs', 12, 5],
+    ['  f :: Int (bound at src/A.hs:(3,1)-(4,9))', 21, 'src/A.hs', 3, 1],
+    ['see src/a.hs:(12,5) for details', 5, 'src/a.hs', null, null]
   ])(
-    'reads the line and column MSVC, dotnet, Nim and FreePascal print after %s',
+    'reads the line and column MSVC, dotnet, Nim, FreePascal and GHC print after %s',
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])
