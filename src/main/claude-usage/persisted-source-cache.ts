@@ -56,13 +56,15 @@ export async function readClaudeUsageSourceCache(
     }
     const cachedFingerprint =
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
-    restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint)
+    const comparisonFingerprint = restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint, {
+      trackTargetReturns: true
+    })
     const cacheRef = { ...ref }
     const sameWorktrees = parsed.worktreeFingerprint === cacheRef.worktreeFingerprint
     const sources = await reattributeUsageSourcesForWorktrees(
       parsed.sources,
       cachedFingerprint,
-      cacheRef.worktreeFingerprint,
+      comparisonFingerprint,
       // Claude attribution resolves transcript cwds through realpath.
       { attributionResolvesCwd: true }
     )

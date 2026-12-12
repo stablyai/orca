@@ -1,66 +1,34 @@
 import { realpath } from 'node:fs/promises'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
-import { getUsageScanWorktreeFingerprint } from './usage-worktree-refs'
+import {
+  getUsageScanWorktreeFingerprint,
+  parseWorktreeFingerprintRows
+} from './usage-worktree-refs'
 import type { UsageSourceCacheRef } from '../cache/usage-source-cache-file'
 import { normalizeComparablePath, normalizeFsPath } from './usage-path-comparison'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
-
-const worktreeRowSchema = lazyZodSchema(() =>
-  z.object({
-    repoId: z.string(),
-    worktreeId: z.string(),
-    path: z.string(),
-    canonicalPath: z.string().nullish(),
-    displayName: z.string()
-  })
-)
-const fingerprintSchema = lazyZodSchema(() => z.array(z.string()))
-
-function parseFingerprintRows(
-  fingerprint: string | null
-): Map<string, UsageScanWorktreeRef> | null {
-  if (fingerprint === null) {
-    return null
-  }
-  try {
-    const rows = fingerprintSchema.safeParse(JSON.parse(fingerprint))
-    if (!rows.success) {
-      return null
-    }
-    const parsed = new Map<string, UsageScanWorktreeRef>()
-    for (const row of rows.data) {
-      const worktree = worktreeRowSchema.safeParse(JSON.parse(row))
-      if (!worktree.success) {
-        return null
-      }
-      parsed.set(row, worktree.data)
-    }
-    return parsed
-  } catch {
-    return null
-  }
-}
 
 // A missing historical worktree cannot report its former junction target. Keep the last observed target for that same registration.
 export function restoreMissingWorktreeTargets(
   worktrees: UsageScanWorktreeRef[] | undefined,
   ref: UsageSourceCacheRef,
-  cachedFingerprint: string | null
-): void {
+  cachedFingerprint: string | null,
+  options: { trackTargetReturns?: boolean } = {}
+): string | null {
   if (
     ref.worktreeFingerprint === cachedFingerprint ||
     ref.worktreeFingerprint === null ||
     !worktrees?.some((row) => row.canonicalPath === null)
   ) {
-    return
+    return ref.worktreeFingerprint
   }
-  const previous = parseFingerprintRows(cachedFingerprint)
+  const previous = parseWorktreeFingerprintRows(cachedFingerprint)
   if (!previous) {
-    return
+    return ref.worktreeFingerprint
   }
   const targets = new Map([...previous.values()].map((row) => [row.worktreeId, row]))
+  const unavailable = new Set<string>()
+  const stillUnavailable = new Set<string>()
   for (const row of worktrees) {
     const saved = targets.get(row.worktreeId)
     if (
@@ -70,9 +38,19 @@ export function restoreMissingWorktreeTargets(
       saved.canonicalPath
     ) {
       row.canonicalPath = saved.canonicalPath
+      if (options.trackTargetReturns) {
+        unavailable.add(row.worktreeId)
+        if (saved.targetUnavailable) {
+          stillUnavailable.add(row.worktreeId)
+        }
+      }
     }
   }
-  ref.worktreeFingerprint = getUsageScanWorktreeFingerprint(worktrees)
+  ref.worktreeFingerprint = getUsageScanWorktreeFingerprint(worktrees, unavailable)
+  // Preserve historical ownership on loss, but invalidate fallback projections when a target returns.
+  return stillUnavailable.size === unavailable.size
+    ? ref.worktreeFingerprint
+    : getUsageScanWorktreeFingerprint(worktrees, stillUnavailable)
 }
 
 function comparable(pathValue: string): string {
@@ -197,8 +175,8 @@ export async function reattributeUsageSourcesForWorktrees<T>(
   if (cachedFingerprint === currentFingerprint) {
     return [...sources]
   }
-  const before = parseFingerprintRows(cachedFingerprint)
-  const after = parseFingerprintRows(currentFingerprint)
+  const before = parseWorktreeFingerprintRows(cachedFingerprint)
+  const after = parseWorktreeFingerprintRows(currentFingerprint)
   if (!before || !after) {
     return []
   }

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -6,7 +6,11 @@ import { scanClaudeUsageFiles } from './scanner'
 import { normalizeClaudeUsageSourceFiles } from './persisted-projection-validation'
 import { readClaudeUsageSourceCache, writeClaudeUsageSourceCache } from './persisted-source-cache'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
-import { getUsageWorktreeFingerprint } from '../usage/worktree-attribution/usage-worktree-refs'
+import { resolveUsageWorktreePaths } from '../usage/worktree-attribution/usage-worktree-resolver'
+import {
+  getUsageScanWorktreeFingerprint,
+  getUsageWorktreeFingerprint
+} from '../usage/worktree-attribution/usage-worktree-refs'
 
 vi.mock('./transcript-file-discovery', () => ({ listClaudeTranscriptFiles: vi.fn() }))
 
@@ -32,6 +36,52 @@ const turn = (sessionId: string, id: number, inputTokens: number, outputTokens =
       usage: { input_tokens: inputTokens, output_tokens: outputTokens }
     }
   })}\n`
+
+it('preserves canonical ownership and repairs new literal alias attribution when the alias returns', async () => {
+  const target = join(directory, 'target')
+  await mkdir(target)
+  const registrations = ['wt', 'twin'].map((id) => ({
+    repoId: 'repo',
+    worktreeId: id,
+    path: join(directory, id),
+    displayName: id
+  }))
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  for (const row of registrations) {
+    await symlink(target, row.path, linkType)
+  }
+  const original = join(directory, 'original.jsonl')
+  await writeFile(original, turn('original', 1, 100))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([original])
+  async function scan() {
+    const rows = await resolveUsageWorktreePaths(registrations)
+    const ref = {
+      path: join(directory, 'sources.json'),
+      schemaVersion: 7,
+      worktreeFingerprint: getUsageScanWorktreeFingerprint(rows)
+    }
+    const cached = await readClaudeUsageSourceCache(ref, rows)
+    const result = await scanClaudeUsageFiles(
+      rows,
+      cached.sources,
+      undefined,
+      [],
+      cached.verifiedSources
+    )
+    await writeClaudeUsageSourceCache(ref, result.processedFiles)
+    return Object.fromEntries(
+      result.sessions.map((session) => [session.sessionId, session.primaryWorktreeId])
+    )
+  }
+  expect(await scan()).toEqual({ original: 'twin' })
+  await unlink(registrations[0].path)
+  const offline = join(directory, 'offline.jsonl')
+  await writeFile(offline, turn('offline', 2, 100))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([original, offline])
+  expect(await scan()).toEqual({ original: 'twin', offline: 'wt' })
+  await symlink(target, registrations[0].path, linkType)
+  expect(await scan()).toEqual({ original: 'twin', offline: 'twin' })
+})
 
 class WorkerStopped extends Error {}
 

@@ -1,16 +1,12 @@
 import { realpath } from 'node:fs/promises'
+import { resolveUsageWorktreePaths } from '../usage/worktree-attribution/usage-worktree-resolver'
 import type { ClaudeUsageAttributedTurn, ClaudeUsageParsedTurn } from './types'
 
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 
 export type ClaudeUsageWorktreeRef = UsageScanWorktreeRef
 
-type ClaudeUsageWorktreeEntry = [string, ClaudeUsageWorktreeRef]
-
-const sortedWorktreeEntriesByLookup = new WeakMap<
-  Map<string, ClaudeUsageWorktreeRef>,
-  ClaudeUsageWorktreeEntry[]
->()
+export type ClaudeUsageWorktreeLookup = (cwd: string) => Promise<ClaudeUsageWorktreeRef | null>
 
 function getDefaultProjectLabel(cwd: string | null): string {
   if (!cwd) {
@@ -23,12 +19,11 @@ function getDefaultProjectLabel(cwd: string | null): string {
   return parts.at(-1) ?? cwd
 }
 
-async function canonicalizePath(pathValue: string): Promise<string> {
+async function resolvePath(pathValue: string): Promise<string | null> {
   try {
-    const resolved = await realpath(pathValue)
-    return normalizeComparablePath(resolved)
+    return normalizeComparablePath(await realpath(pathValue))
   } catch {
-    return normalizeComparablePath(pathValue)
+    return null
   }
 }
 
@@ -37,43 +32,24 @@ function normalizeComparablePath(pathValue: string): string {
   return process.platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
-function isContainedPath(parentPath: string, childPath: string): boolean {
-  const parent = normalizeComparablePath(parentPath).replace(/\/+$/, '')
-  const child = normalizeComparablePath(childPath).replace(/\/+$/, '')
-  return child === parent || child.startsWith(`${parent}/`)
-}
+type WorktreeLocation = { path: string; target: string; worktree: ClaudeUsageWorktreeRef }
 
-function findContainingWorktree(
-  cwd: string,
-  worktreeLookup: Map<string, ClaudeUsageWorktreeRef>
-): ClaudeUsageWorktreeRef | null {
-  const normalizedCwd = normalizeComparablePath(cwd)
-  const exact = worktreeLookup.get(normalizedCwd)
-  if (exact) {
-    return exact
-  }
-
-  for (const [worktreePath, worktree] of getSortedWorktreeEntries(worktreeLookup)) {
-    if (isContainedPath(worktreePath, normalizedCwd)) {
-      return worktree
+function lookupByAncestor(
+  entries: Map<string, WorktreeLocation>,
+  cwd: string
+): WorktreeLocation | undefined {
+  let path = cwd.replace(/\/+$/, '')
+  for (;;) {
+    const entry = entries.get(path)
+    if (entry !== undefined) {
+      return entry
     }
+    const separator = path.lastIndexOf('/')
+    if (separator === -1) {
+      return undefined
+    }
+    path = path.slice(0, separator)
   }
-
-  return null
-}
-
-function getSortedWorktreeEntries(
-  worktreeLookup: Map<string, ClaudeUsageWorktreeRef>
-): ClaudeUsageWorktreeEntry[] {
-  const cached = sortedWorktreeEntriesByLookup.get(worktreeLookup)
-  if (cached) {
-    return cached
-  }
-  const sorted = [...worktreeLookup.entries()].sort(
-    ([leftPath], [rightPath]) => rightPath.length - leftPath.length
-  )
-  sortedWorktreeEntriesByLookup.set(worktreeLookup, sorted)
-  return sorted
 }
 
 function localDayFromTimestamp(timestamp: string): string | null {
@@ -89,21 +65,41 @@ function localDayFromTimestamp(timestamp: string): string | null {
 
 export async function buildWorktreeLookup(
   worktrees: ClaudeUsageWorktreeRef[]
-): Promise<Map<string, ClaudeUsageWorktreeRef>> {
-  const lookup = new Map<string, ClaudeUsageWorktreeRef>()
-  for (const worktree of worktrees) {
-    const target =
-      worktree.canonicalPath === undefined
-        ? await canonicalizePath(worktree.path)
-        : normalizeComparablePath(worktree.canonicalPath ?? worktree.path)
-    lookup.set(target, worktree)
+): Promise<ClaudeUsageWorktreeLookup> {
+  const canonical = new Map<string, WorktreeLocation>()
+  const fallback = new Map<string, WorktreeLocation>()
+  for (const worktree of await resolveUsageWorktreePaths(worktrees)) {
+    const path = normalizeComparablePath(worktree.path).replace(/\/+$/, '')
+    const target = normalizeComparablePath(worktree.canonicalPath ?? worktree.path).replace(
+      /\/+$/,
+      ''
+    )
+    canonical.set(target, { path: target, target, worktree })
+    fallback.set(path, { path, target, worktree })
   }
-  return lookup
+  for (const [target, entry] of canonical) {
+    fallback.set(target, entry)
+  }
+  return async (cwd) => {
+    const resolved = await resolvePath(cwd)
+    if (resolved !== null) {
+      return lookupByAncestor(canonical, resolved)?.worktree ?? null
+    }
+    const literal = normalizeComparablePath(cwd)
+    const match = lookupByAncestor(fallback, literal)
+    if (!match || match.path === match.target) {
+      return match?.worktree ?? null
+    }
+    // A formerly reachable alias can contain a more specific registered physical worktree.
+    const mapped = match.target + literal.slice(match.path.length)
+    const nested = lookupByAncestor(canonical, mapped)
+    return nested && nested.path !== match.target ? nested.worktree : match.worktree
+  }
 }
 
 export async function attributeClaudeUsageTurns(
   turns: ClaudeUsageParsedTurn[],
-  worktreeLookup: Map<string, ClaudeUsageWorktreeRef>
+  worktreeLookup: ClaudeUsageWorktreeLookup
 ): Promise<ClaudeUsageAttributedTurn[]> {
   const attributed: ClaudeUsageAttributedTurn[] = []
   const worktreeByCwd = new Map<string, ClaudeUsageWorktreeRef | null>()
@@ -122,8 +118,7 @@ export async function attributeClaudeUsageTurns(
     if (turn.cwd) {
       let worktree = worktreeByCwd.get(turn.cwd)
       if (worktree === undefined) {
-        const canonicalCwd = await canonicalizePath(turn.cwd)
-        worktree = findContainingWorktree(canonicalCwd, worktreeLookup)
+        worktree = await worktreeLookup(turn.cwd)
         worktreeByCwd.set(turn.cwd, worktree)
       }
       if (worktree) {

@@ -76,7 +76,7 @@ export async function createPersistedUsageTestFixture() {
   async function project(previous?: ClaudeUsagePersistedFile): Promise<ClaudeUsagePersistedFile> {
     return projectClaudeUsageScanFile(
       await readClaudeUsageScanFile(transcript, previous?.parseResumeState),
-      new Map(),
+      async () => null,
       () => true,
       previous
     )
