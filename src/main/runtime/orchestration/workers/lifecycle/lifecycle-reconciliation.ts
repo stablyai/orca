@@ -3,6 +3,7 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { readLifecycleRejectionMarker } from '../../db/lifecycle-rejection-marker'
 import { workerDoneRejectionReason } from './worker-done-resend'
 import { parseObjectPayload } from '../../../rpc/methods/orchestration/messaging/message-payload'
 
@@ -18,7 +19,7 @@ function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
 
 export function hasLifecycleAuthority(
   dispatch: { assignee_handle: string | null; assignee_pane_key: string | null },
-  msg: MessageRow
+  msg: Pick<MessageRow, 'from_handle' | 'sender_pane_key'>
 ): boolean {
   if (dispatch.assignee_pane_key) {
     return Boolean(
@@ -66,7 +67,7 @@ export type LifecycleRejectionCode =
 
 export type LifecycleRejectionResult = {
   action: 'rejected'
-  code: LifecycleRejectionCode
+  code: string
   reason: string
 }
 
@@ -74,24 +75,11 @@ type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
 
-function getPersistedLifecycleRejection(
+function persistedLifecycleRejection(
   payload: Record<string, unknown>
 ): LifecycleRejectionResult | undefined {
-  const rejection = payload._orcaLifecycleRejection
-  if (
-    !rejection ||
-    typeof rejection !== 'object' ||
-    typeof (rejection as { code?: unknown }).code !== 'string' ||
-    typeof (rejection as { reason?: unknown }).reason !== 'string'
-  ) {
-    return undefined
-  }
-  // Reject the reserved persistence marker even when a caller supplies it.
-  return {
-    action: 'rejected',
-    code: (rejection as { code: LifecycleRejectionCode }).code,
-    reason: (rejection as { reason: string }).reason
-  }
+  const stored = readLifecycleRejectionMarker(payload)
+  return stored ? { action: 'rejected', ...stored } : undefined
 }
 
 export function reconcileLifecycleMessage(
@@ -128,7 +116,7 @@ function reconcileHeartbeatMessage(
   const payload = parseObjectPayload(msg.payload, () => {
     onLog(`Heartbeat from ${msg.from_handle} has invalid JSON payload; ignored`)
   })
-  const persistedRejection = getPersistedLifecycleRejection(payload)
+  const persistedRejection = persistedLifecycleRejection(payload)
   if (persistedRejection) {
     // Send-path reconciliation has no logger, so reread must surface the rejection.
     onLog(`Heartbeat rejected: ${persistedRejection.reason}`)
@@ -172,7 +160,7 @@ function reconcileWorkerDoneMessage(
     invalidPayload = true
     onLog(`Warning: invalid payload in worker_done from ${msg.from_handle}`)
   })
-  const persistedRejection = getPersistedLifecycleRejection(payload)
+  const persistedRejection = persistedLifecycleRejection(payload)
   if (persistedRejection) {
     // Send-path reconciliation has no logger, so reread must surface the rejection.
     onLog(`Warning: worker_done rejected: ${persistedRejection.reason}`)

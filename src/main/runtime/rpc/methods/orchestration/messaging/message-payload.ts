@@ -39,16 +39,17 @@ export function parseObjectPayload(
   return parsed ?? {}
 }
 
-export function parseMessageTaskId(payload: string | undefined): string | undefined {
-  if (!payload) {
-    return undefined
-  }
+export function readMessagePayload(payload: string | undefined): Record<string, unknown> {
   try {
-    const taskId = parseJsonObject(payload)?.taskId
-    return typeof taskId === 'string' ? taskId : undefined
+    return parseRemoteWorkerPayload(payload)
   } catch {
-    return undefined
+    return {}
   }
+}
+
+export function parseMessageTaskId(payload: string | undefined): string | undefined {
+  const { taskId } = readMessagePayload(payload)
+  return typeof taskId === 'string' ? taskId : undefined
 }
 
 /** The payload with its taskId replaced; only called for a payload parseMessageTaskId read a taskId from. */

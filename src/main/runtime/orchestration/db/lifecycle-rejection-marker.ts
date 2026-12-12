@@ -18,21 +18,47 @@ export function addLifecycleRejectionMarker(
   })
 }
 
-export function hasLifecycleRejectionMarker(payload: string | null): boolean {
+export function readLifecycleRejectionMarker(
+  payload: string | Record<string, unknown> | null
+): { code: string; reason: string } | undefined {
   try {
-    const value: unknown = JSON.parse(payload ?? 'null')
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return false
+    const value: unknown = typeof payload === 'string' ? JSON.parse(payload) : payload
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      Array.isArray(value) ||
+      !('_orcaLifecycleRejection' in value)
+    ) {
+      return undefined
     }
-    const marker = (value as Record<string, unknown>)._orcaLifecycleRejection
-    return Boolean(
+    const marker = value._orcaLifecycleRejection
+    if (
       marker &&
       typeof marker === 'object' &&
       !Array.isArray(marker) &&
-      typeof (marker as Record<string, unknown>).code === 'string' &&
-      typeof (marker as Record<string, unknown>).reason === 'string'
-    )
+      'code' in marker &&
+      typeof marker.code === 'string' &&
+      'reason' in marker &&
+      typeof marker.reason === 'string'
+    ) {
+      return { code: marker.code, reason: marker.reason }
+    }
+    return undefined
   } catch {
-    return false
+    return undefined
+  }
+}
+
+export function hasLifecycleRejectionMarker(payload: string | null): boolean {
+  return readLifecycleRejectionMarker(payload) !== undefined
+}
+
+export function reservedLifecycleRejection(type: string): {
+  code: 'invalid_payload'
+  reason: string
+} {
+  return {
+    code: 'invalid_payload',
+    reason: `${type} payload contains Orca's reserved lifecycle rejection marker.`
   }
 }
