@@ -1,5 +1,6 @@
 // Hash-verified downloads of the pinned Node's build inputs (headers, node.lib) and executable.
-import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import {
   NODE_RUNTIME_PIN,
@@ -83,6 +84,16 @@ export async function preparePinnedNodeDir({ target, workDir, cacheDir = pinnedN
     copyFileSync(cached, join(nodeDir, 'Release', 'node.lib'))
   }
   return nodeDir
+}
+
+// node-gyp's own header fetch never drops a stalled nodejs.org connection; this path retries one.
+export async function withPinnedNodeDir(target, build) {
+  const workDir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), `orca-nodedir-${target}-`))
+  try {
+    return await build(await preparePinnedNodeDir({ target, workDir }))
+  } finally {
+    rmSync(workDir, { recursive: true, force: true })
+  }
 }
 
 /** The pinned `node` for a default or compat `target`, verified against both hashes. */
