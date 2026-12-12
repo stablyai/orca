@@ -284,6 +284,16 @@ orca-ide serve --pairing-address 100.64.1.20 --mobile-pairing
 
 Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan the terminal QR code or paste the printed link.
 
+### Artifacts from an external index
+
+A headless server can list artifacts it keeps outside Orca, such as HTML published to a bucket, without an Orca account. Point `ORCA_ARTIFACTS_INDEX_URL` at a JSON index before starting the server:
+
+```json
+{ "artifacts": [{ "url": "https://s3.example/artifacts/report.html", "title": "Report", "publishedAt": "2026-12-07T10:00:00Z", "expiresAt": "2026-12-14T10:00:00Z", "sizeBytes": 1024 }] }
+```
+
+`title`, `publishedAt`, `expiresAt` and `sizeBytes` are optional; each `url` must be absolute `http(s)`. The index also accepts a bare array. Orca only reads it (one GET of the index, one HEAD per entry): it never writes to the bucket and needs no credentials, because the index and the artifacts must be readable by the server and by the client that opens them. Entries already expired, or whose HEAD answers 403/404/410, show as expired instead of opening a dead link. Artifacts are read-only in the panel: no delete, no re-share.
+
 ### Pair without restarting the server
 
 `orca pair` asks the Orca already running on this machine for a new pairing, so you do not have to stop a service or restart `orca serve`. Run it on the server, as the user Orca runs as:

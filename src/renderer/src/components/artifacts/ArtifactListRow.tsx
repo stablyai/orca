@@ -67,7 +67,7 @@ function artifactRowActions(
   deleteArtifact: (item: ArtifactListItem) => void,
   t: Translate = translate
 ): readonly ArtifactRowAction[] {
-  return [
+  const actions: ArtifactRowAction[] = [
     {
       key: 'copy',
       label: t('auto.components.artifacts.copyLink', 'Copy link'),
@@ -89,6 +89,10 @@ function artifactRowActions(
       disabled: deleteDisabled
     }
   ]
+  // External entries belong to the host's bucket, which Orca only reads.
+  return item.artifact.source === 'external'
+    ? actions.filter(({ key }) => key !== 'delete')
+    : actions
 }
 
 export function ArtifactListRow({
