@@ -14,6 +14,7 @@ import {
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from '../ssh/ssh-target-management'
 import { ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY } from '../../workspace-setup/environment-doctor/environment-doctor-runtime'
 import { RUNTIME_BINARY_CHANNELS_CAPABILITY } from './runtime-binary-channel'
+import { RPC_PARAMS_TOLERANT_RUNTIME_CAPABILITY } from '../../rpc-contract/rpc-params-tolerant-parse'
 
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
@@ -41,6 +42,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   'runtime.status.compat.v1',
   'runtime.environments.v1',
   REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY,
+  RPC_PARAMS_TOLERANT_RUNTIME_CAPABILITY,
   RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY,
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY,

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { REFUSE_UNKNOWN_KEYS } from '../rpc-params-tolerant-parse'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   MOBILE_PUSH_APNS_ENVIRONMENTS,
@@ -47,14 +48,15 @@ export const NotificationPushFilterParams = lazyZodSchema(() =>
 
 export const NotificationRegisterPushParams = lazyZodSchema(() =>
   z
-    .object({
-      platform: z.enum(MOBILE_PUSH_PLATFORMS),
-      token: z.string().min(1).max(4096),
-      apnsEnvironment: z.enum(MOBILE_PUSH_APNS_ENVIRONMENTS).optional(),
-      filter: NotificationPushFilterParams
-    })
-    // Device identity is handler-owned; reject caller-supplied deviceId instead of silently dropping it.
-    .strict()
+    .strictObject(
+      {
+        platform: z.enum(MOBILE_PUSH_PLATFORMS),
+        token: z.string().min(1).max(4096),
+        apnsEnvironment: z.enum(MOBILE_PUSH_APNS_ENVIRONMENTS).optional(),
+        filter: NotificationPushFilterParams
+      },
+      REFUSE_UNKNOWN_KEYS
+    )
     // APNs tokens require their minting environment; never default a missing one to production.
     .refine((params) => params.platform !== 'ios' || params.apnsEnvironment !== undefined, {
       message: 'apnsEnvironment is required for ios'

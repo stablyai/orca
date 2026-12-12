@@ -1,5 +1,6 @@
 // A bot automation's target and event rules, as automation.create and automation.update take them.
 import * as z from 'zod'
+import { REFUSE_UNKNOWN_KEYS } from './rpc-params-tolerant-parse'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
@@ -136,7 +137,7 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
     .optional()
 })
 
-// Strict, so a host that can't read a deadline refuses it rather than waiting forever.
+// A host that can't read a deadline refuses it rather than waiting forever.
 export const AutomationOnceParam = lazyZodSchema(() =>
-  z.object({ by: z.number().finite().positive().optional() }).strict().optional()
+  z.strictObject({ by: z.number().finite().positive().optional() }, REFUSE_UNKNOWN_KEYS).optional()
 )

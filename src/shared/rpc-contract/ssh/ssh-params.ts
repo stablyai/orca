@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { REFUSE_UNKNOWN_KEYS } from '../rpc-params-tolerant-parse'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   MAX_SSH_RELAY_GRACE_PERIOD_SECONDS,
@@ -22,11 +23,11 @@ export const SshConnect = lazyZodSchema(() =>
 
 const boundedText = (max: number) => z.string().trim().min(1).max(max)
 
-// Reject unknown keys, including credentials and host-owned fences, so callers cannot believe secrets were saved.
+// Refuse unknown keys, including credentials and host-owned fences, so callers cannot believe secrets were saved.
 // Ask for credentials when connecting.
 export const SshEditableTargetInput = lazyZodSchema(() =>
-  z
-    .object({
+  z.strictObject(
+    {
       label: boundedText(200),
       configHost: boundedText(512).optional(),
       host: boundedText(512),
@@ -52,8 +53,9 @@ export const SshEditableTargetInput = lazyZodSchema(() =>
       systemSshProxyConnectionReuse: z.boolean().optional(),
       remoteRuntime: z.enum(SSH_REMOTE_RUNTIMES).optional(),
       allowRemoteCliControl: z.boolean().optional()
-    })
-    .strict()
+    },
+    REFUSE_UNKNOWN_KEYS
+  )
 )
 
 export const SshTargetAdd = lazyZodSchema(() => z.object({ target: SshEditableTargetInput }))

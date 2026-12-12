@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 
 /** Drop unknown values so one drifted enum cannot discard App.tsx’s entire debounced settings batch.
- * Unknown keys still reject; parity checks catch missing declarations. */
+ * Unknown keys are dropped on tolerant hosts (rpc-params-tolerant-parse.ts). */
 export function tolerateUnknownValues<TFields extends Readonly<Record<string, z.ZodType>>>(
   fields: TFields
 ): TFields {
