@@ -32,6 +32,10 @@ const tabsListVariants = cva(
       },
       size: {
         default: 'group-data-[orientation=horizontal]/tabs:h-9',
+        // Compact 32px track below 380px container width; wraps cleanly if labels still overflow.
+        // Requires an ancestor @container (provided by the plugin list section); without one the compact query does not apply and the default layout stays.
+        responsive:
+          'max-w-full flex-wrap justify-start min-h-9 group-data-[orientation=horizontal]/tabs:h-auto @max-[380px]:min-h-8',
         sm: 'group-data-[orientation=horizontal]/tabs:h-7',
         // A small segmented switcher: 24px segments in a 2px track.
         segmented: 'p-0.5 group-data-[orientation=horizontal]/tabs:h-7',
@@ -70,6 +74,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
       className={cn(
         "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         'group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent',
+        'group-data-[size=responsive]/tabs-list:h-auto group-data-[size=responsive]/tabs-list:flex-none @max-[380px]:group-data-[size=responsive]/tabs-list:px-1.5 @max-[380px]:group-data-[size=responsive]/tabs-list:text-xs',
         'group-data-[size=sm]/tabs-list:gap-1 group-data-[size=sm]/tabs-list:text-xs',
         'group-data-[size=segmented]/tabs-list:h-6 group-data-[size=segmented]/tabs-list:text-xs',
         'group-data-[size=header]/tabs-list:h-full group-data-[size=header]/tabs-list:flex-none group-data-[size=header]/tabs-list:border-0 group-data-[size=header]/tabs-list:px-0 group-data-[size=header]/tabs-list:py-0 group-data-[size=header]/tabs-list:text-xs group-data-[size=header]/tabs-list:font-normal group-data-[size=header]/tabs-list:data-[state=active]:font-medium group-data-[size=header]/tabs-list:group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]',
