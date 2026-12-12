@@ -24,5 +24,24 @@ export function projectSessionTabFileHosts(
       return served
     })
   }
-  return clientKind === 'runtime' ? withoutSessionTabs(stripped, hosted) : stripped
+  if (clientKind !== 'runtime') {
+    return stripped
+  }
+  // A relayed WSL host's page plays here; its row is the host's, but only this desktop knows its sound.
+  const sound: NonNullable<RuntimeMobileSessionTabsResult['hostedBrowserSound']> = {}
+  for (const tab of payload.tabs) {
+    if (
+      tab.type === 'browser' &&
+      tab.browserPageId &&
+      hosted.has(tab.id) &&
+      (tab.audible || tab.audioMuted)
+    ) {
+      sound[tab.browserPageId] = {
+        ...(tab.audible ? { audible: true as const } : {}),
+        ...(tab.audioMuted ? { audioMuted: true as const } : {})
+      }
+    }
+  }
+  const projected = withoutSessionTabs(stripped, hosted)
+  return Object.keys(sound).length > 0 ? { ...projected, hostedBrowserSound: sound } : projected
 }
