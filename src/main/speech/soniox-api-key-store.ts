@@ -1,8 +1,10 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import {
   DEFAULT_SONIOX_REGION,
-  isSonioxRegion,
+  SONIOX_REGIONS,
   type SonioxRegion
 } from '../../shared/speech/soniox-region'
 
@@ -14,6 +16,14 @@ const store = createEncryptedApiKeyFileStore({
 })
 
 export type SonioxSpeechCredential = { apiKey: string; region: SonioxRegion }
+
+const credentialSchema = lazyZodSchema(
+  () =>
+    z.object({
+      apiKey: z.string().catch(''),
+      region: z.enum(SONIOX_REGIONS).catch(DEFAULT_SONIOX_REGION)
+    }) satisfies z.ZodType<SonioxSpeechCredential>
+)
 
 export const hasSonioxSpeechApiKey = store.has
 export const clearSonioxSpeechApiKey = store.clear
@@ -33,16 +43,9 @@ export async function saveSonioxSpeechApiKey(apiKey: string, region: SonioxRegio
 export function parseSonioxSpeechCredential(raw: string): SonioxSpeechCredential {
   if (raw.startsWith('{')) {
     try {
-      const parsed: unknown = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object') {
-        const { apiKey, region } = parsed as Record<string, unknown>
-        return {
-          apiKey: typeof apiKey === 'string' ? apiKey : '',
-          region: isSonioxRegion(region) ? region : DEFAULT_SONIOX_REGION
-        }
-      }
+      return credentialSchema.parse(JSON.parse(raw))
     } catch {
-      // Not JSON after all; treat it as a bare key.
+      // Not a sealed credential after all; treat it as a bare key.
     }
   }
   return { apiKey: raw, region: DEFAULT_SONIOX_REGION }

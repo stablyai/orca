@@ -7,7 +7,7 @@ export type SonioxRegion = (typeof SONIOX_REGIONS)[number]
 export const DEFAULT_SONIOX_REGION: SonioxRegion = 'us'
 
 export function isSonioxRegion(value: unknown): value is SonioxRegion {
-  return typeof value === 'string' && (SONIOX_REGIONS as readonly string[]).includes(value)
+  return SONIOX_REGIONS.some((region) => region === value)
 }
 
 /** Real-time host per region, from https://soniox.com/docs/stt/data-residency. */
