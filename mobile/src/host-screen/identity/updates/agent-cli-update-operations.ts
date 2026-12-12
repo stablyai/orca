@@ -2,7 +2,10 @@
 import * as z from 'zod'
 import {
   isAgentCliUpdateAgent,
+  type AgentCliChannelLag,
   type AgentCliUpdate,
+  type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
@@ -20,26 +23,70 @@ const UpdateSchema = z.looseObject({
     .catch(undefined)
 })
 
+const ChannelLagSchema = z.looseObject({
+  agent: z.string(),
+  installedVersion: z.string(),
+  channelLatestVersion: z.string(),
+  models: z.array(z.looseObject({ id: z.string(), name: z.string(), minVersion: z.string() })),
+  switchCommand: z.string().optional().catch(undefined)
+})
+
 // One malformed or unknown-agent row drops alone, so a newer host's extra agent never hides the rest.
-const UpdatesSchema = z.looseObject({ updates: z.array(z.unknown()) }).transform(({ updates }) =>
-  updates.flatMap((raw): AgentCliUpdate[] => {
-    const parsed = UpdateSchema.safeParse(raw)
-    if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
-      return []
-    }
-    const { agent, installedVersion, latestVersion, command, runnable, models } = parsed.data
-    return [
-      {
-        agent,
-        installedVersion,
-        latestVersion,
-        command,
-        runnable,
-        ...(models ? { models } : {})
-      }
-    ]
+const UpdatesSchema = z
+  .looseObject({
+    updates: z.array(z.unknown()),
+    current: z.array(z.unknown()).optional().catch(undefined),
+    channelLags: z.array(z.unknown()).optional().catch(undefined)
   })
-)
+  .transform(({ updates, current, channelLags }): AgentCliUpdateCheckResult => {
+    const lags = channelLags?.flatMap(readChannelLag)
+    return {
+      updates: updates.flatMap(readUpdate),
+      ...(current
+        ? {
+            current: current.filter(
+              (a): a is AgentCliUpdateAgent => typeof a === 'string' && isAgentCliUpdateAgent(a)
+            )
+          }
+        : {}),
+      ...(lags?.length ? { channelLags: lags } : {})
+    }
+  })
+
+function readChannelLag(raw: unknown): AgentCliChannelLag[] {
+  const parsed = ChannelLagSchema.safeParse(raw)
+  if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
+    return []
+  }
+  const { agent, installedVersion, channelLatestVersion, models, switchCommand } = parsed.data
+  return [
+    {
+      agent,
+      installedVersion,
+      channelLatestVersion,
+      models,
+      ...(switchCommand ? { switchCommand } : {})
+    }
+  ]
+}
+
+function readUpdate(raw: unknown): AgentCliUpdate[] {
+  const parsed = UpdateSchema.safeParse(raw)
+  if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
+    return []
+  }
+  const { agent, installedVersion, latestVersion, command, runnable, models } = parsed.data
+  return [
+    {
+      agent,
+      installedVersion,
+      latestVersion,
+      command,
+      runnable,
+      ...(models ? { models } : {})
+    }
+  ]
+}
 
 const RunResultSchema = z
   .looseObject({ ok: z.boolean(), output: z.string().catch(''), command: z.string().optional() })

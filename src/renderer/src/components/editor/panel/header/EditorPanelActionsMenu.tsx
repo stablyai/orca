@@ -1,4 +1,4 @@
-import type React from 'react'
+import { useContext, useRef } from 'react'
 import { FileDown, MoreHorizontal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -11,6 +11,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store/index'
+import { EditableMonacoContext } from '../../monaco/editable-monaco-context'
 
 type EditorPanelActionsMenuProps = {
   fileLocationActions?: React.ReactNode
@@ -51,6 +53,10 @@ export function EditorPanelActionsMenu({
   onExportMarkdownToPdf
 }: EditorPanelActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
+  const editor = useContext(EditableMonacoContext)?.editor
+  const restoreEditorFocus = useRef(false)
+  const vimEnabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
+  const updateSettings = useAppStore((s) => s.updateSettings)
   const wordWrapChecked = isDiffSurface ? diffWordWrap : editorWordWrap
   const onToggleWordWrap = isDiffSurface ? onToggleDiffWordWrap : onToggleEditorWordWrap
   const menuLabel = fileLocationActions
@@ -76,7 +82,17 @@ export function EditorPanelActionsMenu({
           {menuLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" sideOffset={4}>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={4}
+        onCloseAutoFocus={(event) => {
+          if (restoreEditorFocus.current && editor) {
+            event.preventDefault()
+            editor.focus()
+          }
+          restoreEditorFocus.current = false
+        }}
+      >
         {fileLocationActions ? (
           <>
             {fileLocationActions}
@@ -92,6 +108,17 @@ export function EditorPanelActionsMenu({
         <DropdownMenuCheckboxItem checked={wordWrapChecked} onCheckedChange={onToggleWordWrap}>
           {t('auto.components.editor.EditorPanelMarkdownActionsMenu.1eef809708', 'Word Wrap')}
         </DropdownMenuCheckboxItem>
+        {editor && (
+          <DropdownMenuCheckboxItem
+            checked={vimEnabled}
+            onCheckedChange={(checked) => {
+              restoreEditorFocus.current = true
+              void updateSettings({ editorKeybindings: checked ? 'vim' : 'default' })
+            }}
+          >
+            {t('settings.editorKeybindings.vimMode', 'Vim mode')}
+          </DropdownMenuCheckboxItem>
+        )}
         {isDiffSurface ? (
           <DropdownMenuCheckboxItem
             checked={diffShowWhitespace}

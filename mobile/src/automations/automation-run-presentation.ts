@@ -144,17 +144,52 @@ const COPY: Record<
       ? t('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
+  wslBridgeOffline: (params, t) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      : null
+  },
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
   botFolderMissing: (_params, t) =>
     t('automations.runFailures.botFolderMissing', EN.botFolderMissing),
+  runCancelled: (_params, t) => t('automations.runFailures.runCancelled', EN.runCancelled),
   botPaused: (params, t) => {
     const bot = params?.bot
     return typeof bot === 'string'
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
-  }
+  },
+  earlierRunQueued: (_params, t) =>
+    t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
+  precheckDidNotExit: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
+    ),
+  newWorkspaceDidNotStart: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.newWorkspaceDidNotStart', EN.newWorkspaceDidNotStart, { seconds })
+    ),
+  chatDidNotTakeRun: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.chatDidNotTakeRun', EN.chatDidNotTakeRun, { seconds })
+    ),
+  terminalDidNotStart: (params, t) =>
+    withSeconds(params, (seconds) =>
+      t('automations.runFailures.terminalDidNotStart', EN.terminalDidNotStart, { seconds })
+    )
+}
+
+/** A launch step's limit; without it the caller shows the stored English `error`. */
+function withSeconds(
+  params: MobileAutomationRun['errorParams'],
+  copy: (seconds: string) => string
+): string | null {
+  const seconds = params?.seconds
+  return typeof seconds === 'string' ? copy(seconds) : null
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {

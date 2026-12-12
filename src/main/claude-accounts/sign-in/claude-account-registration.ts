@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
+import { stat } from 'node:fs/promises'
+import { basename } from 'node:path'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
 } from '../../../shared/agent-accounts/managed-account-types'
-import { claudeStateFile, isSameClaudeLogin, readClaudeFolderLogin } from './claude-account-folder'
+import {
+  claudeStateFileAsync,
+  isSameClaudeLogin,
+  readClaudeFolderLoginAsync
+} from './claude-account-folder'
+import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'
 import type {
   ClaudeAccountRuntime,
   ClaudeAccountSelection,
@@ -13,6 +20,7 @@ import type {
 } from '../selection/claude-account-selection'
 import type { ClaudeCommandConfig } from './claude-command-process'
 import { findDuplicateClaudeAccount } from './claude-duplicate-account'
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import {
   getClaudeSelectionTargetForAccount,
   normalizeClaudeAccountSelectionTarget,
@@ -74,6 +82,7 @@ export class ClaudeAccountRegistration {
   }
 
   async cancel(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
+    invalidateClaudeLoginRenewalChecks()
     if (!this.deps.selection.findAccount(signIn.accountId)) {
       await this.deps.runtimeAuth.removeAccountFolder(signIn.accountId, signInTarget(signIn))
     }
@@ -88,8 +97,24 @@ export class ClaudeAccountRegistration {
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     // Merge onboarding into the state file created by login.
     const folder = await runtimeAuth.prepareAccountFolder(signIn.accountId, target)
-    const login = readClaudeFolderLogin(claudeStateFile(folder.readPath))
+    const stateFile = await claudeStateFileAsync(folder.readPath)
+    const login = await readClaudeFolderLoginAsync(stateFile)
     if (!login) {
+      const { legacyFile, primaryFile } = claudeGlobalConfigCandidates({
+        env: { CLAUDE_CONFIG_DIR: folder.readPath },
+        homeDir: folder.readPath,
+        style: process.platform === 'win32' ? 'win32' : 'posix'
+      })
+      const [legacyStat, primaryStat] = await Promise.all([
+        stat(legacyFile).catch(() => null),
+        stat(primaryFile).catch(() => null)
+      ])
+      console.warn('[claude-accounts] Could not resolve account email after login:', {
+        runtime: target.runtime ?? 'host',
+        selectedFile: basename(stateFile),
+        legacySize: legacyStat?.isFile() ? legacyStat.size : null,
+        primarySize: primaryStat?.isFile() ? primaryStat.size : null
+      })
       throw new Error(notSignedInMessage)
     }
     const accounts = store.getSettings().claudeManagedAccounts
@@ -111,6 +136,7 @@ export class ClaudeAccountRegistration {
         throw new Error('This Claude account is already added.')
       }
       // Claude already wrote this login into the account's folder, so the user must sign in again.
+      invalidateClaudeLoginRenewalChecks()
       throw new Error(
         `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`
       )

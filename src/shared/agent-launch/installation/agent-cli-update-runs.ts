@@ -1,6 +1,7 @@
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
+  type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
@@ -30,7 +31,11 @@ export type AgentCliUpdateRun =
 /** One host's answer about the user's own agent CLIs, and the updates run there from this client. */
 export type AgentCliUpdateHost = {
   updates: readonly AgentCliUpdate[]
+  /** Models lagging behind the user's install channel; omitted when empty. */
+  channelLags?: readonly AgentCliChannelLag[]
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
+  /** Agents updated during this app session; cleared if a later check sees them behind again. */
+  updated?: Partial<Record<AgentCliUpdateAgent, true>>
 }
 
 export type AgentCliUpdateHostRow = {
@@ -41,7 +46,9 @@ export type AgentCliUpdateHostRow = {
 
 export function sameAgentCliUpdates(
   a: readonly AgentCliUpdate[],
-  b: readonly AgentCliUpdate[]
+  b: readonly AgentCliUpdate[],
+  channelLagsA?: readonly AgentCliChannelLag[],
+  channelLagsB?: readonly AgentCliChannelLag[]
 ): boolean {
   return (
     a.length === b.length &&
@@ -55,7 +62,8 @@ export function sameAgentCliUpdates(
         other.runnable === update.runnable &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
-    })
+    }) &&
+    JSON.stringify(channelLagsA ?? []) === JSON.stringify(channelLagsB ?? [])
   )
 }
 
@@ -102,6 +110,28 @@ export async function callAgentCliUpdateRun(
   // Some transports ignore a request timeout, so an updater that never exits would leave the row running for good.
   const first = await withTimeout(call, AGENT_CLI_UPDATE_RUN_TIMEOUT_MS, timedOut)
   return { ...first, late: first === timedOut ? call : null }
+}
+
+/**
+ * The runs left once a check sent at `sentAt` read `current` agents at their latest release: their
+ * failures from before it are settled (e.g. the CLI was fixed or updated elsewhere). Unchanged runs
+ * come back as the same object; an older host's answer has no `current` and drops nothing.
+ */
+export function agentCliUpdateRunsAfterCheck(
+  runs: AgentCliUpdateHost['runs'],
+  current: readonly AgentCliUpdateAgent[] | undefined,
+  sentAt: number
+): AgentCliUpdateHost['runs'] {
+  const settled = (current ?? []).filter((agent) => {
+    const run = runs[agent]
+    return run?.phase === 'failed' && run.finishedAt <= sentAt
+  })
+  if (settled.length === 0) {
+    return runs
+  }
+  const next = { ...runs }
+  settled.forEach((agent) => delete next[agent])
+  return next
 }
 
 /** Every update offered or run on a host, in the agent list's order. */

@@ -107,6 +107,24 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
     writeGenericCredential: (target, _user, bytes) => {
       credentials.set(target, Buffer.from(bytes))
     },
+    compareAndWriteGenericCredential: (target, _user, bytes, expected) => {
+      if (bytes.byteLength > 2560 || (expected !== null && expected.byteLength > 2560)) {
+        throw new Error('CredWriteW failed with Win32 error 87')
+      }
+      const current = credentials.get(target) ?? null
+      if (expected === null) {
+        if (current !== null) {
+          return false
+        }
+      } else {
+        const expectedBuf = Buffer.from(expected.buffer, expected.byteOffset, expected.byteLength)
+        if (current === null || !current.equals(expectedBuf)) {
+          return false
+        }
+      }
+      credentials.set(target, Buffer.from(bytes))
+      return true
+    },
     readFileWithDacl: (addonPath, maxBytes) => {
       if (!existsSync(addonPath)) {
         return null
@@ -126,6 +144,8 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
     },
     isolatedSpawnBreaksAwayFromJob: () => true,
     tcpClientOwnerAsync: async () => null,
+    dpapiUnprotectData: (blob) => blob,
+    dpapiProtectData: (data) => data,
     hasNativeExport: () => true,
     getDaclAces: (addonPath) => {
       const path = record('get', addonPath)

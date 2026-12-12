@@ -1,0 +1,221 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
+import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
+import {
+  isGitCheckpointRepository,
+  resolveCheckpointGitCommonDir
+} from './git-checkpoint-repo-probe'
+import { captureGitCheckpoint } from './git-checkpoint-capture'
+import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
+import {
+  ADMISSION_CAP_ROWS_PER_SESSION,
+  BASELINE_CAPTURE_BUDGET_MS,
+  type CheckpointTimeoutTracker,
+  type WorkspaceLockMap,
+  type WorkspaceScope
+} from './rewind-checkpoint-budget'
+import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
+
+export async function saveRewindCheckpointRow(
+  storage: RewindCheckpointStorage,
+  logger: StructuredAgentSessionLogger,
+  row: RewindCheckpointRow,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (storage.readOnly || storage.isClosed || signal?.aborted) {
+    return false
+  }
+  try {
+    const write = storage.write({ kind: 'upsert', row })
+    await (signal ? waitForPromiseWithSignal(write, signal) : write)
+    return true
+  } catch (error) {
+    if (signal?.aborted) {
+      return false
+    }
+    logger.warn('saving rewind checkpoint metadata failed', {
+      scope: 'rewind-checkpoint-save',
+      sessionId: row.sessionId,
+      itemId: row.itemId,
+      error
+    })
+    return false
+  }
+}
+
+/** Check admission cap, non-git fast path, timeout backoff, and run locked capture under `signal`. */
+export async function runRewindCheckpointCaptureAttempt(input: {
+  storage: RewindCheckpointStorage
+  workspaceLocks: WorkspaceLockMap
+  logger: StructuredAgentSessionLogger
+  timeouts: CheckpointTimeoutTracker
+  sessionId: string
+  cwd: string
+  wslDistro: string | null
+  checkpointRef: string
+  lockKey: string
+  now: number
+  baseRow: Omit<RewindCheckpointRow, 'status'>
+  signal: AbortSignal
+  scope: WorkspaceScope | null
+  onScope: (scope: WorkspaceScope) => void
+  onScheduleExcessPrune: () => void
+}): Promise<void> {
+  const {
+    storage,
+    workspaceLocks,
+    logger,
+    timeouts,
+    sessionId,
+    cwd,
+    wslDistro,
+    checkpointRef,
+    lockKey,
+    now,
+    baseRow,
+    signal,
+    scope,
+    onScope,
+    onScheduleExcessPrune
+  } = input
+  const existingCount = await storage
+    .read({ kind: 'count-session', sessionId }, signal)
+    .catch(() => 0)
+  if (signal.aborted) {
+    return
+  }
+  if (existingCount >= ADMISSION_CAP_ROWS_PER_SESSION) {
+    onScheduleExcessPrune()
+    return
+  }
+  const outsideRepo = await waitForPromiseWithSignal(
+    isOutsideLocalGitRepository({ cwd, wslDistro }),
+    signal
+  )
+  if (outsideRepo) {
+    timeouts.clear(lockKey)
+    await saveRewindCheckpointRow(storage, logger, { ...baseRow, status: 'missing' }, signal)
+    if (!signal.aborted) {
+      onScheduleExcessPrune()
+    }
+    return
+  }
+  if (timeouts.shouldSkip(lockKey, now)) {
+    logger.warn('skipping rewind baseline after repeated capture timeouts', {
+      scope: 'rewind-checkpoint-capture',
+      sessionId,
+      cwd
+    })
+    void saveRewindCheckpointRow(storage, logger, { ...baseRow, status: 'error' }).finally(
+      onScheduleExcessPrune
+    )
+    return
+  }
+  await workspaceLocks.run(
+    cwd,
+    wslDistro,
+    () =>
+      executeRewindCheckpointCapture({
+        storage,
+        logger,
+        timeouts,
+        sessionId,
+        cwd,
+        wslDistro,
+        checkpointRef,
+        lockKey,
+        baseRow,
+        signal
+      }),
+    signal,
+    { scope, onScope }
+  )
+  onScheduleExcessPrune()
+}
+
+/** Capture one pre-turn git checkpoint ref and persist its metadata under the caller's signal budget. */
+export async function executeRewindCheckpointCapture(input: {
+  storage: RewindCheckpointStorage
+  logger: StructuredAgentSessionLogger
+  timeouts: CheckpointTimeoutTracker
+  sessionId: string
+  cwd: string
+  wslDistro: string | null
+  checkpointRef: string
+  lockKey: string
+  baseRow: Omit<RewindCheckpointRow, 'status'>
+  signal: AbortSignal
+}): Promise<void> {
+  const { storage, logger, timeouts, sessionId, cwd, wslDistro, checkpointRef, lockKey, baseRow } =
+    input
+  const saveRow = (row: RewindCheckpointRow, rowSignal?: AbortSignal) =>
+    saveRewindCheckpointRow(storage, logger, row, rowSignal)
+  if (input.signal.aborted) {
+    throw input.signal.reason
+  }
+  const target: CheckpointGitTarget = {
+    cwd,
+    wslDistro,
+    signal: input.signal,
+    timeoutMs: BASELINE_CAPTURE_BUDGET_MS
+  }
+  let isRepo: boolean
+  try {
+    isRepo = await isGitCheckpointRepository(target)
+  } catch (error) {
+    if (
+      isNotGitRepositoryError(error) ||
+      (!checkpointWslDistro(cwd, wslDistro) &&
+        isDefinitiveAbsence(error) &&
+        (await isLocalDirectoryAbsent(cwd).catch(() => false)))
+    ) {
+      isRepo = false
+    } else {
+      throw error
+    }
+  }
+  if (!isRepo) {
+    timeouts.clear(lockKey)
+    await saveRow({ ...baseRow, status: 'missing' }, input.signal)
+    return
+  }
+  baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
+  // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
+  if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
+    return
+  }
+  const latest = await storage
+    .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
+    .catch(() => null)
+  if (
+    latest &&
+    latest.checkpointRef !== checkpointRef &&
+    (await copyGitCheckpointRefIfUnchanged(target, latest.checkpointRef, checkpointRef).catch(
+      () => false
+    ))
+  ) {
+    timeouts.clear(lockKey)
+    await saveRow(
+      {
+        ...baseRow,
+        gitCommonDir: latest.gitCommonDir ?? baseRow.gitCommonDir,
+        status: 'ready'
+      },
+      input.signal
+    )
+    return
+  }
+  const captured = await captureGitCheckpoint(target, checkpointRef)
+  timeouts.clear(lockKey)
+  await saveRow(
+    {
+      ...baseRow,
+      gitCommonDir: captured.gitCommonDir ?? baseRow.gitCommonDir,
+      status: 'ready'
+    },
+    input.signal
+  )
+}

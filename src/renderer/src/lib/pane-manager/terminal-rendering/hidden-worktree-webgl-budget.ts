@@ -1,63 +1,61 @@
-// Keep the most recently used hidden terminal surfaces warm so switching within an active working
-// set stays allocation-free, while bounding GPU Metal/WebGL drawing buffers across visited worktrees.
-export const WARM_HIDDEN_WORKTREE_SURFACE_LIMIT = 8
-export const COLD_HIDDEN_WORKTREE_RELEASE_DELAY_MS = 5 * 60_000
-
-const hiddenSurfaces = new Map<Element, number>()
-
-function pruneDisconnectedSurfaces(): void {
-  for (const surface of hiddenSurfaces.keys()) {
-    if (!surface.isConnected) {
-      hiddenSurfaces.delete(surface)
-    }
-  }
-}
+// Track non-prewarmed hidden worktree surfaces so their WebGL drawing buffers release after
+// HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS (30s) while keeping the WebGL2 context and glyph atlas warm.
+// Active, hover-prewarmed, and keyboard-neighbor-prewarmed surfaces stay excluded for 0ms switches;
+// released canvases restore synchronously inside ResizeObserver before first paint (~0.1-0.2ms).
+const releasableHiddenSurfaces = new WeakSet<Element>()
+const releasableListeners = new WeakMap<Element, Set<() => void>>()
 
 export function noteWorktreeSurfaceVisibility(
   surface: Element | null,
-  isWarmOrActive: boolean,
-  now = Date.now()
+  isWarmOrActive: boolean
 ): void {
   if (!surface) {
     return
   }
-  pruneDisconnectedSurfaces()
   if (isWarmOrActive) {
-    hiddenSurfaces.delete(surface)
-    return
+    releasableHiddenSurfaces.delete(surface)
+    // An active worktree can still have a hidden tab with no resize on activation.
+    if (surface.hasAttribute('data-worktree-surface-hidden')) {
+      return
+    }
+  } else {
+    releasableHiddenSurfaces.add(surface)
   }
-  if (!hiddenSurfaces.has(surface)) {
-    hiddenSurfaces.set(surface, now)
+  const listeners = releasableListeners.get(surface)
+  if (listeners) {
+    for (const listener of Array.from(listeners)) {
+      listener()
+    }
   }
 }
 
 export function forgetHiddenWorktreeSurface(surface: Element | null): void {
   if (surface) {
-    hiddenSurfaces.delete(surface)
+    releasableHiddenSurfaces.delete(surface)
+    releasableListeners.delete(surface)
   }
 }
 
-export function canReleaseHiddenWorktreeWebglBacking(surface: Element, now = Date.now()): boolean {
-  pruneDisconnectedSurfaces()
-  const hiddenSinceMs = hiddenSurfaces.get(surface)
-  if (hiddenSinceMs === undefined) {
-    // Unknown surfaces (e.g. warmRendererWhileHidden / prewarm='warm') are never eligible for release.
-    return false
+export function canReleaseHiddenWorktreeWebglBacking(surface: Element): boolean {
+  // Unknown surfaces (e.g. before first effect or warmRendererWhileHidden) stay protected.
+  return releasableHiddenSurfaces.has(surface)
+}
+
+/** Notify once when a protected hidden surface transitions to releasable so callers avoid 30s polling loops. */
+export function subscribeHiddenWorktreeSurfaceReleasable(
+  surface: Element,
+  listener: () => void
+): () => void {
+  let listeners = releasableListeners.get(surface)
+  if (!listeners) {
+    listeners = new Set()
+    releasableListeners.set(surface, listeners)
   }
-  if (now - hiddenSinceMs < COLD_HIDDEN_WORKTREE_RELEASE_DELAY_MS) {
-    return false
-  }
-  // Map preserves insertion order; the tail entries are the most recently hidden terminal surfaces.
-  let newerHiddenCount = 0
-  let seenTarget = false
-  for (const candidate of hiddenSurfaces.keys()) {
-    if (candidate === surface) {
-      seenTarget = true
-      continue
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      releasableListeners.delete(surface)
     }
-    if (seenTarget) {
-      newerHiddenCount += 1
-    }
   }
-  return newerHiddenCount >= WARM_HIDDEN_WORKTREE_SURFACE_LIMIT
 }

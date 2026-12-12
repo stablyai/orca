@@ -22,6 +22,7 @@ import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdow
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { isReleaseChannel } from '../../../../../shared/updater/release-channel'
@@ -29,7 +30,7 @@ import {
   filterSetupScriptPromptDismissalsToValidRepos,
   sanitizeSetupScriptPromptDismissals
 } from '../../../runtime/repo-hooks/setup-script-prompt'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import {
   withWslMovedRepoIds,
@@ -64,6 +65,7 @@ import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-ba
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
+import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
 
 const MAX_LEFT_SIDEBAR_WIDTH = 500
 const MAX_RIGHT_SIDEBAR_WIDTH = 4000
@@ -119,7 +121,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           ),
           sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : true,
           rightSidebarOpen: typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : true,
-          ...normalizeRightSidebarRoute(ui.rightSidebarTab, ui.rightSidebarExplorerView),
+          ...normalizeRightSidebarRoute(ui.rightSidebarTab),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
@@ -140,7 +142,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
           worktreeCardProperties: normalizeWorktreeCardProperties(ui.worktreeCardProperties),
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
-          showAgentModels: ui.showAgentModels !== false,
+          showAgentModels: ui.showAgentModels === true,
           agentActivityDisplayMode: normalizeAgentActivityDisplayMode(ui.agentActivityDisplayMode),
           workspaceStatuses: normalizeWorkspaceStatuses(ui.workspaceStatuses),
           workspaceBoardOpacity: clampWorkspaceBoardOpacity(ui.workspaceBoardOpacity),
@@ -150,6 +152,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           statusBarVisible: ui.statusBarVisible ?? true,
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
+          usageMachine: normalizeUsageMachine(ui.usageMachine),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           // Why: default true so existing users see the pet on first enabling the flag; only an explicit Hide persists false.
           petVisible: ui.petVisible ?? ui.sidekickVisible ?? true,
@@ -222,7 +225,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           statusBarCompactChangeNoticeDismissed: ui.statusBarCompactChangeNoticeDismissed !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
-          ...hydrateReadAndBotState(ui),
+          ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals
           ),
@@ -239,9 +242,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
         const authoritative = capturePersistedUIWriteBaseline(hydrated)
         const previousBaseline = s.persistedUIWriteBaseline
-        const pending = previousBaseline
-          ? diffPersistedUIWriteFields(capturePersistedUIWriteBaseline(s), previousBaseline)
-          : {}
+        const local = capturePersistedUIWriteBaseline(s)
+        const pending = previousBaseline ? diffPersistedUIWriteFields(local, previousBaseline) : {}
         const { baseline: nextWriteBaseline, localMarks } = hydrateChatReadMarks(
           s,
           authoritative,
@@ -255,8 +257,25 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         // In-flight fields too: a flip-back to the baseline value diffs empty.
         for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
           if (s.persistedUIWriteInFlightCounts[field]) {
-            Object.assign(hydrated, { [field]: s[field] })
+            Object.assign(hydrated, { [field]: local[field] })
           }
+        }
+        if (s.rightSidebarOpenBeforeBots !== null) {
+          // A bot page keeps its own panel; the workspace choice waits until bots are left.
+          Object.assign(hydrated, {
+            rightSidebarOpen: s.rightSidebarOpen,
+            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen
+          })
+        }
+        if (!web && previousBaseline) {
+          // Per key, not whole: a kept local record would resend what the host evicted and drop other devices' marks.
+          Object.assign(hydrated, rebaseWindowActivityMarks(s, previousBaseline, nextWriteBaseline))
+        } else if (previousBaseline) {
+          hydrated.acknowledgedAgentsByPaneKey = rebaseWebReadMarks(
+            s.acknowledgedAgentsByPaneKey,
+            previousBaseline.acknowledgedAgentsByPaneKey,
+            nextWriteBaseline.acknowledgedAgentsByPaneKey
+          )
         }
         // Identical hydration preserves root identity; advance only baseline keys on baseline movement so acks cannot erase remote edits or spur redundant resends.
         const writeBaselineMoved =

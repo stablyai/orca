@@ -1,5 +1,4 @@
-import { githubTaskKey } from '../item-detail/github-task-identity'
-import { taskItemIdentity } from '../item-detail/task-draft-rows'
+import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
 import type { ProjectLoadingActionsModel } from '../project-board/use-mobile-tasks-project-loading-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
@@ -126,7 +125,11 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     let stale = false
     void refreshJiraConnection().catch((err) => {
       if (!stale) {
-        setError(err instanceof Error ? err.message : 'Failed to read Jira status')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.listSurface.jiraStatusFailed', 'Failed to read Jira status')
+        )
       }
     })
     return () => {
@@ -153,7 +156,11 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
       return
     }
     void loadLinearContext().catch((err) => {
-      setError(err instanceof Error ? err.message : 'Failed to load Linear context')
+      setError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.listErrors.loadLinearContextFailed', 'Failed to load Linear context')
+      )
     })
   }, [linearConnected, loadLinearContext, provider, taskStateHydrated])
 
@@ -168,7 +175,11 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
       void selectGitHubProject(activeGitHubProject)
     } else {
       void loadGitHubProjects().catch((err) => {
-        setGithubProjectError(err instanceof Error ? err.message : 'Failed to load projects')
+        setGithubProjectError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+        )
       })
     }
   }, [
@@ -189,7 +200,11 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
       return
     }
     void loadGitHubProjects().catch((err) => {
-      setGithubProjectError(err instanceof Error ? err.message : 'Failed to load projects')
+      setGithubProjectError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+      )
     })
   }, [loadGitHubProjects, showGitHubProjectPicker, taskUiReady])
 

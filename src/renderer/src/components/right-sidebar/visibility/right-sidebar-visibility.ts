@@ -22,6 +22,14 @@ export function canShowRightSidebarForView(activeView: ActiveView): boolean {
   return !RIGHT_SIDEBAR_SUPPRESSED_VIEWS.has(activeView)
 }
 
+/** Revealing a specific tab also needs the workspace layout, not the creation surface. */
+export function canRevealRightSidebar(layout: {
+  activeView: ActiveView
+  creationLayoutActive: boolean
+}): boolean {
+  return !layout.creationLayoutActive && canShowRightSidebarForView(layout.activeView)
+}
+
 /** Workspace and creation surfaces have no titlebar strip, so the closed sidebar needs its own toggle there. */
 export function showsFloatingRightSidebarToggle(layout: {
   activeView: ActiveView
@@ -61,7 +69,10 @@ export function rightSidebarShowsPullRequestData(
   const activeRepo = activeWorktree
     ? getIndexedRepoMap(state.repos).get(activeWorktree.repoId)
     : null
-  if (!activeRepo || isFolderRepo(activeRepo)) {
+  const hasMultiRepoGitMembers =
+    Boolean(activeWorktree?.taskFolderRoot) &&
+    (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  if (!activeRepo || (isFolderRepo(activeRepo) && !hasMultiRepoGitMembers)) {
     return false
   }
 

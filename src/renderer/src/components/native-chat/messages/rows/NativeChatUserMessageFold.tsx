@@ -2,7 +2,9 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { useNativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
 import { nativeChatUserMessageFolds } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import {
   NATIVE_CHAT_UNKERNED_CSS,
@@ -27,7 +29,8 @@ export function NativeChatUserMessageFold({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosure = useNativeChatDisclosure(`user-message:${messageId}`, false)
+  const { open, setOpen } = useNativeChatDisclosure(`user-message:${messageId}`, false)
+  const finding = useNativeChatFindQuery().length > 0
   const lineFold = foldLines !== undefined
   const longText = useMemo(() => nativeChatUserMessageFolds(markdown), [markdown])
   // A fold clips but still lays out the whole text, so it needs the composer's long-run rule.
@@ -37,11 +40,20 @@ export function NativeChatUserMessageFold({
   const fits = measured.markdown === markdown && measured.fits
   // A line-count fold always clamps; whether the clamp hides anything depends on the width.
   const [clampHides, setClampHides] = useState(false)
-  const folds = lineFold ? clampHides || disclosure.open : longText && !fits
-  const folded = lineFold ? !disclosure.open : folds && !disclosure.open
+  const folds = lineFold ? clampHides || open : longText && !fits
+  const folded = lineFold ? !open : folds && !open
   const clipRef = useRef<HTMLDivElement | null>(null)
   const clipId = useId()
   const toggledRef = useRef(false)
+  useLayoutEffect(() => {
+    const clip = clipRef.current
+    if (!clip || !finding || !folded) {
+      return
+    }
+    const reveal = (): void => setOpen(true)
+    clip.addEventListener('beforematch', reveal)
+    return () => clip.removeEventListener('beforematch', reveal)
+  }, [finding, folded, setOpen])
   useLayoutEffect(() => {
     const clip = clipRef.current
     if (!lineFold || !folded || !clip) {
@@ -50,9 +62,7 @@ export function NativeChatUserMessageFold({
     const measure = (): void => setClampHides(clip.scrollHeight > clip.clientHeight)
     measure()
     // The pane narrowing or widening changes how many lines the text wraps to.
-    const observer = new ResizeObserver(measure)
-    observer.observe(clip)
-    return () => observer.disconnect()
+    return observeElementResize(clip, measure)
   }, [folded, lineFold, markdown])
   useLayoutEffect(() => {
     const clip = clipRef.current
@@ -80,6 +90,8 @@ export function NativeChatUserMessageFold({
         data-native-chat-user-message-folded={folded ? '' : undefined}
         className={cn(
           className,
+          // A static clip is not the containing block, so an absolute .sr-only stretches the transcript.
+          folded && 'relative',
           folded &&
             (foldLines === undefined
               ? 'max-h-44 overflow-hidden mask-b-from-[calc(100%-1.75rem)]'
@@ -105,14 +117,14 @@ export function NativeChatUserMessageFold({
             type="button"
             variant="ghost"
             size="xs"
-            aria-expanded={disclosure.open}
+            aria-expanded={open}
             aria-controls={clipId}
             onClick={() => {
               toggledRef.current = true
-              disclosure.setOpen(!disclosure.open)
+              setOpen(!open)
             }}
           >
-            {disclosure.open
+            {open
               ? t('components.native-chat.userMessage.showLess', 'Show less')
               : t('components.native-chat.userMessage.showFull', 'Show full message')}
           </Button>

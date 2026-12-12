@@ -6,10 +6,15 @@ import './globals.css'
 const siteUrl = 'https://orca.dev'
 
 export const metadata: Metadata = {
-  title: 'Orca Docs',
-  description: 'Product documentation for Orca — the worktree IDE for AI coding agents.',
+  title: 'Orca Docs — Agent Development Environment Documentation',
+  description:
+    'Product documentation for Orca — the open-source Agent Development Environment (ADE) for running Claude Code, Codex, Gemini CLI, Cursor CLI, and other AI coding agents across isolated git worktrees.',
   metadataBase: new URL(siteUrl),
-  applicationName: 'Orca Docs',
+  applicationName: 'Orca',
+  authors: [{ name: 'Lovecast Inc. d/b/a Stably AI', url: 'https://stably.ai' }],
+  creator: 'Lovecast Inc. d/b/a Stably AI',
+  publisher: 'Lovecast Inc. d/b/a Stably AI',
+  category: 'Developer Tools',
   icons: {
     icon: '/docs/favicon.ico',
     shortcut: '/docs/favicon.ico'
@@ -20,16 +25,36 @@ export const metadata: Metadata = {
     url: `${siteUrl}/docs`,
     siteName: 'Orca',
     title: 'Orca Docs',
-    description: 'Product documentation for Orca — the worktree IDE for AI coding agents.'
+    description:
+      'Product documentation for Orca — the open-source Agent Development Environment (ADE) for AI coding agents.',
+    images: [
+      {
+        url: '/docs/og',
+        width: 1200,
+        height: 630,
+        alt: 'Orca Docs'
+      }
+    ]
   },
   twitter: {
     card: 'summary_large_image',
+    site: '@orca_build',
+    creator: '@orca_build',
     title: 'Orca Docs',
-    description: 'Product documentation for Orca — the worktree IDE for AI coding agents.'
+    description:
+      'Product documentation for Orca — the open-source Agent Development Environment (ADE) for AI coding agents.',
+    images: ['/docs/og']
   },
   robots: {
     index: true,
-    follow: true
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1
+    }
   },
   alternates: {
     canonical: `${siteUrl}/docs`
@@ -42,9 +67,9 @@ export default function RootLayout({
   children: ReactNode
 }>) {
   return (
-    <html lang="en" className="bg-background text-foreground" suppressHydrationWarning>
+    <html lang="en" className="dark bg-background text-foreground" suppressHydrationWarning>
       <body className="font-sans antialiased" suppressHydrationWarning>
-        <RootProvider search={{ enabled: false }} theme={{ defaultTheme: 'dark' }}>
+        <RootProvider theme={{ enabled: false, forcedTheme: 'dark' }} search={{ enabled: false }}>
           {children}
         </RootProvider>
       </body>

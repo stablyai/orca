@@ -5,6 +5,7 @@ import { getTrustedUIRendererWindow } from '../../ipc/ui'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
@@ -13,6 +14,7 @@ import {
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getOrcaProfileDirectory } from '../../orca-profiles/profile-storage-paths'
 import { loadUpdaterService } from '../updater-service-slot'
+import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -24,8 +26,10 @@ import type {
 import type { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
 
 const UPDATER_SETUP_FALLBACK_MS = 15_000
+// The cold electron-updater load must not compete with the first window's other deferred startup work.
+const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 
-// Manual checks may precede deferred setup; entry points must configure first.
+// Manual checks may precede deferred setup or follow a failed one; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
 
 export function ensureAutoUpdaterConfigured(): Promise<void> {
@@ -126,7 +130,8 @@ function buildUpdaterSetupOptions(
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
-    getAutomaticUpdates: () => nativeSettings.getSettings().automaticUpdates === true,
+    getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
+    getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }
@@ -148,13 +153,11 @@ async function setupAutoUpdaterWithAppProxy(
     import('../releases/updater-emergency-policy'),
     import('../releases/updater-release-policy')
   ])
-  if (mainWindow?.isDestroyed()) {
-    return
-  }
   // Starts synchronously before setupAutoUpdater, so the session request guard holds the first update check until it settles.
   void applyProxyToElectronUpdaterSession(nativeSettings.getSettings())
+  // A window closed meanwhile is dropped; the updater reaches later windows through getMainWindow.
   updaterService.setupAutoUpdater(
-    mainWindow,
+    mainWindow?.isDestroyed() ? null : mainWindow,
     buildUpdaterSetupOptions(
       nativeSettings,
       { applyEmergencyUpdateFloor, getEmergencyUpdateFloor, watchEmergencyUpdateFloor },
@@ -199,42 +202,43 @@ export function scheduleMainWindowAutoUpdaterSetup(
   options?: UpdaterSetupHooks
 ): void {
   // Cold Windows/Defender makes electron-updater require slow (#7225); defer past paint, with a timer for crash-looping renderers.
-  let updaterSetupPromise: Promise<void> | null = null
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
+  let updaterSetupAfterPaint: ReturnType<typeof setTimeout> | null = null
+  const clearSetupTimers = (): void => {
+    clearTimeout(updaterSetupFallback ?? undefined)
+    clearTimeout(updaterSetupAfterPaint ?? undefined)
+    updaterSetupFallback = null
+    updaterSetupAfterPaint = null
+  }
   const clearDeferredSetup = (): void => {
-    if (updaterSetupFallback) {
-      clearTimeout(updaterSetupFallback)
-      updaterSetupFallback = null
-    }
+    clearSetupTimers()
+    app.removeListener('will-quit', clearSetupTimers)
     if (pendingAutoUpdaterSetup === setupAutoUpdaterDeferred) {
       pendingAutoUpdaterSetup = null
     }
   }
-  const setupAutoUpdaterDeferred = (): Promise<void> => {
-    if (updaterSetupPromise) {
-      return updaterSetupPromise
-    }
-    if (mainWindow.isDestroyed()) {
+  const setupAutoUpdaterDeferred = memoizeSuccessfulLoad(() =>
+    setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options).then(() => {
+      logStartupMilestone('updater-setup-done')
       clearDeferredSetup()
-      return Promise.resolve()
-    }
-    updaterSetupPromise = setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options)
-      .then(() => {
-        logStartupMilestone('updater-setup-done')
-      })
-      .finally(() => {
-        clearDeferredSetup()
-      })
-    return updaterSetupPromise
-  }
+    })
+  )
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
-  mainWindow.once('ready-to-show', () =>
-    setImmediate(() => {
+  // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
+  app.once('will-quit', clearSetupTimers)
+  mainWindow.once('ready-to-show', () => {
+    if (setupAutoUpdaterDeferred.peek()) {
+      return
+    }
+    updaterSetupAfterPaint = setTimeout(() => {
+      updaterSetupAfterPaint = null
       void setupAutoUpdaterDeferred().catch((error: unknown) => {
         console.warn('[updater] deferred setup failed:', error)
       })
-    })
-  )
+    }, UPDATER_SETUP_AFTER_PAINT_MS)
+    updaterSetupAfterPaint.unref?.()
+  })
+  // A closed macOS window leaves the app running; pending timers still set up the updater without a window.
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
     void setupAutoUpdaterDeferred().catch((error: unknown) => {
@@ -242,7 +246,4 @@ export function scheduleMainWindowAutoUpdaterSetup(
     })
   }, UPDATER_SETUP_FALLBACK_MS)
   updaterSetupFallback.unref?.()
-  if (updaterSetupPromise) {
-    clearDeferredSetup()
-  }
 }

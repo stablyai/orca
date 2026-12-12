@@ -1,3 +1,5 @@
+import { constrainSavedHistoryItem } from '../../history/journal-views/codex-history-saved-constraints'
+import { codexImageItemBody } from './codex-image-item-translation'
 import { renameSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -37,7 +39,7 @@ it('preserves each viewed image when a chat reuses and then removes the original
       closed: false,
       request: async () => {},
       notify: () => {},
-      respond: () => {},
+      respond: () => true,
       respondWithError: () => {},
       pauseReading,
       resumeReading,
@@ -94,6 +96,20 @@ it('preserves each viewed image when a chat reuses and then removes the original
     if (!first || !second) {
       throw new Error('Image capture did not produce both attachment paths')
     }
+    const observed = { id: 'first', type: 'imageView', path: original }
+    const saved = {
+      itemId: 'first',
+      revision: 1,
+      sequence: 1,
+      observedAt: 0,
+      body: codexImageItemBody({ ...observed, path: first })
+    }
+    expect(constrainSavedHistoryItem(saved, observed, sessionId)?.path).toBe(first)
+    expect(
+      constrainSavedHistoryItem(saved, { ...observed, path: join(scope, 'other.png') }, sessionId)
+    ).toBeNull()
+    expect(constrainSavedHistoryItem(saved, observed, 'other-session')).toBeNull()
+    expect(await capture('same-blue')).toBe(second)
     const replacement = join(scope, 'replacement.png')
     await writeFile(replacement, Buffer.from(RED_PNG, 'base64'))
     const newerThanOriginal = Math.ceil((await lstat(original)).ctimeMs / 1000) + 60

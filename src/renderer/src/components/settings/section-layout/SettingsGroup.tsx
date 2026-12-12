@@ -117,15 +117,18 @@ export function SettingsGroupHeader({
 
 /** Sub-rows under a parent row, one fixed step in; they draw their own rules since rows nested in a row draw none. */
 export function SettingsGroupNestedRows({
-  children
+  children,
+  className
 }: {
   children?: React.ReactNode
+  className?: string
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         SETTINGS_GROUP_NESTED_INSET_CLASS,
-        'divide-y divide-border border-t border-border'
+        'divide-y divide-border border-t border-border',
+        className
       )}
     >
       {children}
@@ -138,7 +141,8 @@ export const SETTINGS_GROUP_SCROLL_ROW_LIMIT = 5
 
 /**
  * Rows of a list that grows with every item (one per agent, say). Up to the limit they render
- * as plain rows; past it the list scrolls with exactly the first five rows in view.
+ * as plain rows; past it the list scrolls with the first five rows and the top half of the sixth
+ * in view, so the cut-off row shows there is more.
  */
 export function SettingsGroupScrollRows({
   rowCount,
@@ -171,7 +175,7 @@ function CappedSettingsRows({
   // Why: Tab reaches rows below the cap through their controls; read-only rows have none, so the
   // scroller itself takes focus for the arrow and page keys.
   const [scrollerFocusable, setScrollerFocusable] = useState(false)
-  // Why: the cap is where the sixth row starts, measured, not a row-height constant: Settings
+  // Why: the cap is halfway down the sixth row, measured, not a row-height constant: Settings
   // density, a wrapped narrow row or an install line all change row heights. The height is
   // written straight to style, no re-render.
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- track() re-observes rows on the one ResizeObserver; cleanup disconnects it and both mutation observers.
@@ -186,7 +190,8 @@ function CappedSettingsRows({
     ]
     const fit = (): void => {
       const next = listRows()[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
-      const height = next ? next.getBoundingClientRect().top - rows.getBoundingClientRect().top : 0
+      const box = next?.getBoundingClientRect()
+      const height = box ? box.top + box.height / 2 - rows.getBoundingClientRect().top : 0
       scroller.style.maxHeight = height > 0 ? `${height}px` : ''
     }
     const readFocusable = (): void =>
@@ -196,14 +201,14 @@ function CappedSettingsRows({
       readFocusable()
       return
     }
-    // Why: only the first five rows set where the sixth starts, so the one resize observer
-    // watches exactly those; the rows block alone would miss a row above the boundary growing
-    // while one below shrinks. A child-list observer re-targets it when rows are added,
-    // removed or replaced.
+    // Why: only the first six rows set the cap (where the sixth starts, plus half its height), so
+    // the one resize observer watches exactly those; the rows block alone would miss a row above
+    // the boundary growing while one below shrinks. A child-list observer re-targets it when rows
+    // are added, removed or replaced.
     const resize = new ResizeObserver(fit)
     let watched: HTMLElement[] = []
     const track = (): void => {
-      const leading = listRows().slice(0, SETTINGS_GROUP_SCROLL_ROW_LIMIT)
+      const leading = listRows().slice(0, SETTINGS_GROUP_SCROLL_ROW_LIMIT + 1)
       for (const row of watched) {
         if (!leading.includes(row)) {
           resize.unobserve(row)

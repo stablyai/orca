@@ -37,7 +37,14 @@ export function useOnboardingAndFeatureTips() {
   const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant)
   const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
   const botsEnabled = useBotsEnabled()
-  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
+  const needsBotTipCheck =
+    botsEnabled &&
+    !isWebClientLocation() &&
+    persistedUIReady &&
+    onboardingLoaded &&
+    !shouldShowOnboarding(onboarding) &&
+    !featureTipsSeenIds.includes('bots-teammate')
+  const hasBot = useHasBot(needsBotTipCheck)
   const actions = useAppStore(
     useShallow((s) => ({
       openModal: s.openModal,

@@ -154,6 +154,59 @@ describe('provider relay pending requests', () => {
     }
   })
 
+  it('re-arms the six asks only when an ack advances a paused relay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-progress',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-progress.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    try {
+      const socket = new PassThrough()
+      let asks = 0
+      socket.on('data', (chunk: Buffer) => {
+        if (chunk.toString().includes('"relayAckWanted"') && stdout.isPaused()) {
+          asks++
+        }
+      })
+      await relay.attach('app', { socket }, 0)
+      for (let n = 0; n < 16; n++) {
+        stdout.write(`${'x'.repeat(64 * 1024)}\n`)
+      }
+      expect(stdout.isPaused()).toBe(true)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(6)
+
+      relay.write('{"method":"ping"}\n')
+      relay.ack(0)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(6)
+
+      // Receipt advances, even though the kept floor prevents any physical release.
+      expect(relay.ack(2, 1).ackedThrough).toBe(0)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(12)
+      relay.ack(2, 1)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(12)
+
+      // Releasing those kept lines also earns a window at the same received cursor.
+      expect(relay.ack(2).ackedThrough).toBe(2)
+      vi.advanceTimersByTime(600_000)
+      expect(asks).toBe(18)
+      expect(relay.ack(16).ackedThrough).toBe(16)
+      expect(stdout.isPaused()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      await relay.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('never replays a request the client already answered, while an unanswered one is still asked', async () => {
     const { managed, stdout } = fakeManaged()
     const relay = new ProviderRelay({
@@ -335,6 +388,167 @@ describe('provider relay pending requests', () => {
     expect(dataSeqs).toEqual([2])
     await relay.dispose()
   })
+
+  it('holds Pi extension_ui_request dialogs until extension_ui_response and never holds decorations', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-pi-dialogs',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-pi-dialogs.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await relay.attach('app-1', { socket: new PassThrough() }, 0)
+    // Fire-and-forget decorations (including Pi's wire snake_case set_editor_text) are never held.
+    stdout.write('{"type":"extension_ui_request","id":"dec-1","method":"notify","message":"hi"}\n')
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-2","method":"setStatus","statusKey":"k","statusText":"v"}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-3","method":"setWidget","widgetKey":"w","widgetLines":["a"]}\n'
+    )
+    stdout.write('{"type":"extension_ui_request","id":"dec-4","method":"setTitle","title":"t"}\n')
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-5","method":"setEditorText","text":"x"}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-6","method":"set_editor_text","text":"y"}\n'
+    )
+    await tick()
+    expect(relay.info().pendingCount).toBe(0)
+
+    // Dialog methods (confirm, select with array options, input, editor) are held across ack + reattach.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dlg-1","method":"confirm","title":"Confirm?"}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dlg-2","method":"select","title":"Pick","options":["A","B"]}\n'
+    )
+    stdout.write('{"type":"extension_ui_request","id":3,"method":"input","title":"Name"}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(3)
+    relay.ack(9)
+    await relay.detach()
+
+    const socket = new PassThrough()
+    const reattached = await relay.attach('app-2', { socket }, 9)
+    expect(reattached.pending).toEqual([7, 8, 9])
+
+    relay.write('{"type":"extension_ui_response","id":"dlg-1","confirmed":true}\n')
+    relay.write('{"type":"extension_ui_response","id":"dlg-2","value":"A"}\n')
+    relay.write('{"type":"extension_ui_response","id":3,"value":"ok"}\n')
+    await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
+
+    // Answered dialogs are never replayed even when the spool was not acked past them.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dlg-4","method":"editor","title":"Edit","prefill":"a"}\n'
+    )
+    await tick()
+    relay.write('{"type":"extension_ui_response","id":"dlg-4","value":"b"}\n')
+    await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
+    await relay.detach()
+
+    const replaySocket = new PassThrough()
+    const chunks: Buffer[] = []
+    replaySocket.on('data', (chunk: Buffer) => chunks.push(chunk))
+    const afterAnswer = await relay.attach('app-3', { socket: replaySocket }, 9)
+    await tick()
+    expect(afterAnswer.pending).toEqual([])
+    expect(Buffer.concat(chunks).toString('utf8')).not.toContain('dlg-4')
+    await relay.dispose()
+  })
+
+  it('releases timed-out Pi dialogs on agent_end and clears held dialogs on agent exit', async () => {
+    const { managed, stdout, exit } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-pi-sweep',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-pi-sweep.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await relay.attach('app-1', { socket: new PassThrough() }, 0)
+    // Unanswered dialogs (e.g. timed out silently inside Pi) are swept by agent_end.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"to-1","method":"confirm","title":"Timed out","timeout":250}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"to-2","method":"select","title":"Also timed out","options":["x"]}\n'
+    )
+    // A JSON-RPC request in another namespace is unaffected by agent_end.
+    stdout.write('{"id":"rpc-1","method":"session/request_permission","params":{}}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(3)
+
+    stdout.write('{"type":"agent_end","messages":[{"role":"assistant","content":[]}]}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(1)
+
+    // Swept dialogs are marked answered so an unacked spool replay never re-asks them.
+    await relay.detach()
+    const replaySocket = new PassThrough()
+    const chunks: Buffer[] = []
+    replaySocket.on('data', (chunk: Buffer) => chunks.push(chunk))
+    const reattached = await relay.attach('app-2', { socket: replaySocket }, 0)
+    await tick()
+    const replayed = Buffer.concat(chunks).toString('utf8')
+    expect(reattached.pending).toEqual([3])
+    expect(replayed).not.toContain('to-1')
+    expect(replayed).not.toContain('to-2')
+
+    // If the agent dies mid-dialog before agent_end arrives, exit clears the hold.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"died-1","method":"confirm","title":"Mid-death"}\n'
+    )
+    await tick()
+    expect(relay.info().pendingCount).toBe(2)
+    exit()
+    expect(relay.info().pendingCount).toBe(0)
+    expect(stdout.isPaused()).toBe(false)
+    await relay.dispose()
+  })
+
+  it('bounds held Pi dialogs below the stdout-pause ceiling so agent_end can always sweep them', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-pi-cap',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-pi-cap.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await relay.attach('app-1', { socket: new PassThrough() }, 0)
+    // 256 timed-out dialogs evict oldest past 64 and never pause stdout before agent_end arrives.
+    for (let id = 0; id < 256; id += 1) {
+      stdout.write(
+        `{"type":"extension_ui_request","id":"to-${id}","method":"confirm","title":"T","timeout":1}\n`
+      )
+    }
+    await tick()
+    expect(relay.info().pendingCount).toBe(64)
+    expect(stdout.isPaused()).toBe(false)
+
+    stdout.write('{"type":"agent_end","messages":[]}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(0)
+
+    // A single oversized dialog (>4 MiB) is not pinned in pending and never wedges stdout past ack.
+    const huge = 'x'.repeat(5 * 1024 * 1024)
+    stdout.write(
+      `{"type":"extension_ui_request","id":"huge-1","method":"confirm","title":"T","message":"${huge}","timeout":1}\n`
+    )
+    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(259))
+    relay.ack(relay.info().nextSeq - 1)
+    expect(relay.info().pendingCount).toBe(0)
+    expect(stdout.isPaused()).toBe(false)
+    stdout.write('{"type":"agent_end","messages":[]}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(0)
+    await relay.dispose()
+  })
 })
 
 /** One JSON-RPC line as the agent or client writes it. */
@@ -502,6 +716,121 @@ describe('provider relay kept lines', () => {
     expect(pending.kept.records().map(({ seq, line }) => [seq, JSON.parse(line).params])).toEqual([
       [2, { modelId: 'picked' }]
     ])
+  })
+
+  it('preserves a note-only keep spec as launchNote on attach and ignores an empty note', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.kept.configure({ answers: [], lines: [], outstanding: [], note: 'tools=none' })
+    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
+    pending.kept.sendOnAttach = true
+    expect(pending.kept.attachDetails(0)).toEqual({ launchNote: 'tools=none' })
+
+    const empty = new ProviderRelayPendingRequests()
+    empty.kept.configure({ answers: [], lines: [], outstanding: [], note: '' })
+    expect(empty.kept.attachDetails(0)).toEqual({})
+  })
+
+  it('keys kept answers, updates, and multi-session outstanding prompts per sessionId and evicts on session/close', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.kept.configure({
+      answers: ['session/new', 'session/resume', 'session/set_config_option'],
+      lines: ['"sessionUpdate":"config_option_update"'],
+      outstanding: ['session/prompt'],
+      requests: ['session/set_model', 'session/resume', 'authenticate'],
+      note: 'spec-key-1',
+      perSession: true
+    })
+    const client = (msg: Record<string, unknown>) =>
+      pending.observeClientData(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`)
+    const agent = (seq: number, msg: Record<string, unknown>) =>
+      pending.observeAgentLine({ seq, line: JSON.stringify({ jsonrpc: '2.0', ...msg }) })
+
+    client({ id: 1, method: 'authenticate', params: { methodId: 'gemini-api-key' } })
+    agent(1, { id: 1, result: {} })
+    client({ id: 2, method: 'session/new', params: { cwd: '/a' } })
+    agent(2, {
+      id: 2,
+      result: { sessionId: 'sA', configOptions: [{ id: 'model', currentValue: 'm1' }] }
+    })
+    client({ id: 3, method: 'session/resume', params: { sessionId: 'sB', cwd: '/b' } })
+    agent(3, { id: 3, result: { configOptions: [{ id: 'model', currentValue: 'm2' }] } })
+    agent(4, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sA',
+        update: { sessionUpdate: 'config_option_update', configOptions: [] }
+      }
+    })
+    client({ id: 4, method: 'session/set_model', params: { sessionId: 'sB', modelId: 'm3' } })
+    agent(5, { id: 4, result: {} })
+    // Two overlapping steered prompts in sA (one answered while detached, one still running) + two in sB (one answered, one still awaited).
+    client({ id: 5, method: 'session/prompt', params: { sessionId: 'sA', prompt: [] } })
+    client({ id: 6, method: 'session/prompt', params: { sessionId: 'sA', prompt: [] } })
+    client({ id: 7, method: 'session/prompt', params: { sessionId: 'sB', prompt: [] } })
+    client({ id: 9, method: 'session/prompt', params: { sessionId: 'sB', prompt: [] } })
+    agent(6, { id: 5, result: { stopReason: 'end_turn' } })
+    agent(7, { id: 7, result: { stopReason: 'end_turn' } })
+
+    pending.kept.sendOnAttach = true
+    const details = pending.kept.attachDetails(5)
+    expect(details.launchNote).toBe('spec-key-1')
+    expect(details.kept?.map((k) => k.name)).toEqual([
+      'q:authenticate',
+      'a:session/new:sA',
+      'a:session/resume:sB',
+      'q:session/resume:sB',
+      'l:"sessionUpdate":"config_option_update":sA',
+      'q:session/set_model:sB'
+    ])
+    expect(details.outstanding).toEqual([
+      { id: 5, method: 'session/prompt', sessionId: 'sA', answered: true, replayedWhole: true },
+      { id: 7, method: 'session/prompt', sessionId: 'sB', answered: true, replayedWhole: true },
+      { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true },
+      { id: 9, method: 'session/prompt', sessionId: 'sB', replayedWhole: true }
+    ])
+
+    // Closing sB evicts sB's kept lines, answered prompts, AND awaited prompts, leaving sA intact.
+    client({ id: 8, method: 'session/close', params: { sessionId: 'sB' } })
+    agent(8, { id: 8, result: {} })
+    const afterClose = pending.kept.attachDetails(5)
+    expect(afterClose.kept?.map((k) => k.name)).toEqual([
+      'q:authenticate',
+      'a:session/new:sA',
+      'l:"sessionUpdate":"config_option_update":sA'
+    ])
+    expect(afterClose.outstanding).toEqual([
+      { id: 5, method: 'session/prompt', sessionId: 'sA', answered: true, replayedWhole: true },
+      { id: 6, method: 'session/prompt', sessionId: 'sA', replayedWhole: true }
+    ])
+
+    // Normal replacement reuses sessionKeys Set; oversized replacement drops stale line and prunes empty Set.
+    agent(9, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', configOptions: [] }
+      }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Inspecting private map identity in unit test.
+    const keys = (pending.kept as unknown as { sessionKeys: Map<string, Set<string>> }).sessionKeys
+    const initialSet = keys.get('sC')
+    agent(10, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', configOptions: [{ id: 'x' }] }
+      }
+    })
+    expect(keys.get('sC')).toBe(initialSet)
+    agent(11, {
+      method: 'session/update',
+      params: {
+        sessionId: 'sC',
+        update: { sessionUpdate: 'config_option_update', blob: 'x'.repeat(1024 * 1024 + 16) }
+      }
+    })
+    expect(pending.kept.attachDetails(5).kept?.some((k) => k.name.endsWith(':sC'))).toBe(false)
+    expect(keys.has('sC')).toBe(false)
   })
 })
 

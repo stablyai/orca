@@ -11,7 +11,7 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isBackgroundWakeSender } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
@@ -23,8 +23,12 @@ import {
 
 // The fields of this host's own bot-request record that name a paired sender, in every shape it
 // has saved them.
-const RecordedPairedSender = lazyZodSchema(() =>
+const RecordedBotRequest = lazyZodSchema(() =>
   z.object({
+    fromBotId: z.string().nullish(),
+    toBotId: z.string().optional(),
+    purpose: z.string().optional(),
+    answersRequest: z.string().optional(),
     fromBotName: z.string().nullish(),
     fromPairedComputer: z.string().optional(),
     fromPairedServer: z.string().optional(),
@@ -32,35 +36,27 @@ const RecordedPairedSender = lazyZodSchema(() =>
   })
 )
 
-/** A bot request from a paired computer is named as its record names it, so the header says what
- *  the request does: a server it was pulled from by this computer's name for it, never the name the
- *  sender gave. */
-function recordedPairedSender(
-  msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail']
-): string | null {
+function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
   const row = peerMail?.getBotRequest(msg.id)
   if (!row) {
     return null
   }
-  let record: unknown
   try {
-    record = JSON.parse(row.record)
+    const parsed = RecordedBotRequest.safeParse(JSON.parse(row.record))
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }
-  const parsed = RecordedPairedSender.safeParse(record)
-  const paired = parsed.success ? savedPairedSender(parsed.data) : null
-  return paired ? pairedSenderName(paired) : null
 }
 
 function pairedSenderOf(
   msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail']
+  peerMail: MessageFormattingOptions['peerMail'],
+  record: ReturnType<typeof readBotRequestRecord>
 ): string | null {
-  const recorded = recordedPairedSender(msg, peerMail)
-  if (recorded) {
-    return recorded
+  const paired = record ? savedPairedSender(record) : null
+  if (paired) {
+    return pairedSenderName(paired, msg.from_handle)
   }
   const computer = pairedLabelComputer(msg.from_handle)
   if (!computer || peerMail?.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle) {
@@ -68,10 +64,10 @@ function pairedSenderOf(
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
   const sender = saved?.party.address === msg.from_handle ? saved : undefined
-  return pairedSenderName({
-    computer: sender?.host ?? computer,
-    botName: sender?.bot ? sender.name : null
-  })
+  return pairedSenderName(
+    { computer: sender?.host ?? computer, botName: sender?.bot ? sender.name : null },
+    msg.from_handle
+  )
 }
 
 const BANNER_WIDTH = 60
@@ -89,7 +85,7 @@ export type MessageFormattingOptions = {
    *  request's own record names a paired sender. */
   peerMail?: {
     getPeerMailMessage(id: string): { sender_label: string } | undefined
-    getBotRequest(id: string): { record: string } | undefined
+    getBotRequest(id: string): { record: string; purpose?: string } | undefined
   }
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */
@@ -159,7 +155,8 @@ export function formatMessageBannerWithContent(
         : authority === 'legacy_read_only'
           ? ' [LEGACY READ-ONLY]'
           : ''
-  const paired = pairedSenderOf(msg, options.peerMail)
+  const botRequest = readBotRequestRecord(msg, options.peerMail)
+  const paired = pairedSenderOf(msg, options.peerMail, botRequest)
   const from = paired ?? `${msg.from_handle.toUpperCase()} (${msg.from_handle})`
 
   const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
@@ -183,14 +180,22 @@ export function formatMessageBannerWithContent(
   } else if (
     authority === 'current' &&
     msg.from_handle !== BOT_ITEM_MAIL_SENDER &&
-    msg.from_handle !== BACKGROUND_WAKE_SENDER
+    !isBackgroundWakeSender(msg.from_handle)
   ) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''
         : ` --from ${msg.to_handle}`
+    const replyId =
+      botRequest?.fromBotId &&
+      botRequest.fromBotId === botRequest.toBotId &&
+      botRequest.purpose === 'handoff' &&
+      botRequest.answersRequest &&
+      options.peerMail?.getBotRequest(botRequest.answersRequest)?.purpose === 'question'
+        ? botRequest.answersRequest
+        : msg.id
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body "..."]`
+      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${replyId}${explicitFrom} --body '...']`
     )
   }
   if (authority === 'current' && options.reportItem) {

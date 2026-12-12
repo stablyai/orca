@@ -105,14 +105,30 @@ function providerRepoSources(
   })
 }
 
+// Home folders these agents also read; they install into the canonical `~/.agents/skills` root.
+const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
+  ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
+  ['droid', 'Droid home', ['.factory', 'skills']],
+  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
+  ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
+  ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
+  ['qoder', 'Qoder home', ['.qoder', 'skills']],
+  ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
+  // Muse also reads XDG config home.
+  ['muse', 'Muse home', ['.config', 'muse', 'skills']],
+  ['copilot', 'Copilot home', ['.copilot', 'skills']]
+]
+
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
 const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvider[]])[] = [
   ['codex', '.codex', ['codex']],
   ['cursor', '.cursor', ['agent-skills']],
+  ['droid', '.factory', ['agent-skills']],
   ['copilot', '.github', ['agent-skills']],
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
-  ['prime-agent', '.prime/agent', ['agent-skills']]
+  ['prime-agent', '.prime/agent', ['agent-skills']],
+  ['omp', '.omp', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -166,65 +182,17 @@ export function buildSkillDiscoverySources(
     // WSL walks each root in the guest, where a relocated home linked to the default one cannot be
     // folded into one scan, so it keeps the relocated root alone.
     ...providerHomeSources(home, pathApi, providerRootOverrides, !args.pathApi),
-    // Why: discovery-only agent folders; installs for these agents go to the canonical root.
-    source(
-      'home-opencode',
-      'OpenCode home',
-      pathApi.join(home, '.config', 'opencode', 'skills'),
-      'home',
-      ['agent-skills'],
-      'opencode'
-    ),
-    source(
-      'home-pi',
-      'Pi home',
-      pathApi.join(home, '.pi', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'pi'
-    ),
-    source(
-      'home-omp',
-      'OMP home',
-      pathApi.join(home, '.omp', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'omp'
-    ),
-    source(
-      'home-qoder',
-      'Qoder home',
-      pathApi.join(home, '.qoder', 'skills'),
-      'home',
-      ['agent-skills'],
-      'qoder'
+    ...HOME_SKILL_FOLDERS.map(([owner, label, segments]) =>
+      source(
+        `home-${owner}`,
+        label,
+        pathApi.join(home, ...segments),
+        'home',
+        ['agent-skills'],
+        owner
+      )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
-    source(
-      'home-prime-agent',
-      'Prime Agent home',
-      pathApi.join(home, '.prime', 'agent', 'skills'),
-      'home',
-      ['agent-skills'],
-      'prime-agent'
-    ),
-    // Why: Muse installs to `.agents/skills` but also reads XDG config home.
-    source(
-      'home-muse',
-      'Muse home',
-      pathApi.join(home, '.config', 'muse', 'skills'),
-      'home',
-      ['agent-skills'],
-      'muse'
-    ),
-    source(
-      'home-copilot',
-      'Copilot home',
-      pathApi.join(home, '.copilot', 'skills'),
-      'home',
-      ['agent-skills'],
-      'copilot'
-    ),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(
       'home-cursor-builtin',
@@ -233,15 +201,6 @@ export function buildSkillDiscoverySources(
       'bundled',
       ['agent-skills'],
       'cursor'
-    ),
-    // Why: agy reads `~/.gemini/skills` too (chat homes link it), so skills there stay manageable.
-    source(
-      'home-gemini',
-      'Antigravity home',
-      pathApi.join(home, '.gemini', 'skills'),
-      'home',
-      ['agent-skills'],
-      'antigravity'
     ),
     // Why: Antigravity also reads its CLI's skill folder beside the `config/skills` install root.
     source(

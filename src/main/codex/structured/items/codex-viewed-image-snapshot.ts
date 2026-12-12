@@ -1,3 +1,4 @@
+import { viewedImageSourceName } from './codex-viewed-image-source'
 import type { Stats } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -49,7 +50,9 @@ export function snapshotCodexViewedImage(
 
   activeSnapshots += 1
   return readViewedImage(stateDirectory, scope, targetPath, receivedAt)
-    .then(({ buffer, extension }) => withPath(store.storeContent(buffer, extension)))
+    .then(({ buffer, extension }) =>
+      withPath(store.storeContent(buffer, extension, viewedImageSourceName(targetPath)))
+    )
     .catch(() => withPath(null))
     .finally(() => {
       activeSnapshots -= 1

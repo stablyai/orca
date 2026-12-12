@@ -115,13 +115,24 @@ export function wslConnectDeploySpawns(
   distro: string,
   transport: OrcadHostTransport,
   { holder }: { holder?: WslDistroHolder },
-  { requireRunning }: { requireRunning?: (distro: string) => Promise<boolean> }
+  {
+    requireRunning,
+    requireInstalled
+  }: { requireRunning?: (distro: string) => Promise<boolean>; requireInstalled?: boolean }
 ): {
-  options: Pick<WslOrcadDeployOptions, 'holder' | 'createTransport' | 'requireRunning'>
+  options: Pick<
+    WslOrcadDeployOptions,
+    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled'
+  >
   dispose: () => void
 } {
+  // Why here: the launch connect's install refusal rides with its other no-boot deploy options.
+  const installed = requireInstalled ? { requireInstalled } : {}
   if (!requireRunning) {
-    return { options: { holder, createTransport: () => transport }, dispose: () => {} }
+    return {
+      options: { holder, createTransport: () => transport, ...installed },
+      dispose: () => {}
+    }
   }
   const fence = openWslConnectStopFence(distro)
   return {
@@ -131,7 +142,8 @@ export function wslConnectDeploySpawns(
       requireRunning: async () => {
         fence.assertNotStopped()
         return requireRunning(distro)
-      }
+      },
+      ...installed
     },
     dispose: fence.dispose
   }

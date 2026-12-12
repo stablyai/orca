@@ -1,3 +1,4 @@
+import type { DesktopPairingNotification } from '../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
@@ -6,7 +7,7 @@ import type { RuntimeAccessGrant } from '../../../shared/remote-runtime/host-cat
 
 export type MobileApi = {
   listNetworkInterfaces: () => Promise<{
-    interfaces: { name: string; address: string; hasDefaultRoute?: boolean }[]
+    interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
   }>
   getPairingQR: (args?: {
     address?: string
@@ -79,9 +80,13 @@ export type MobileApi = {
       olderPairingMethod?: true
     }[]
   }>
-  revokeDevice: (args: { deviceId: string }) => Promise<{ revoked: boolean }>
+  revokeDevice: (args: {
+    deviceId: string
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
   listRuntimeAccessGrants: () => Promise<{ grants: RuntimeAccessGrant[] }>
-  revokeRuntimeAccess: (args: { deviceId: string }) => Promise<{ revoked: boolean }>
+  revokeRuntimeAccess: (args: {
+    deviceId: string
+  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean }>
   getRelayStatus: () => Promise<MobileRelayStatusDetail>
   onRelayStatusChanged: (callback: (detail: MobileRelayStatusDetail) => void) => () => void
   /** Fires when a paired phone or runtime grant changes so open lists can refetch. */
@@ -89,4 +94,7 @@ export type MobileApi = {
   consumePendingUnpairedDeviceAuthFailure?: () => Promise<boolean>
   /** Fires (throttled, once per session) when an unpaired phone repeatedly fails direct-transport auth. */
   onUnpairedDeviceAuthFailure?: (callback: () => void) => () => void
+  consumePendingPairingNotifications?: () => Promise<DesktopPairingNotification[]>
+  /** Fires when a CLI-minted pairing offer is created or a newly paired device connects for the first time. */
+  onPairingNotification?: (callback: () => void) => () => void
 }
