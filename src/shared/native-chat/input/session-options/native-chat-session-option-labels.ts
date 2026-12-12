@@ -29,6 +29,7 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   fast: 'Fast',
   noEffortLevels: 'No effort levels',
   notSet: 'Not set',
+  on: 'On',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
@@ -53,6 +54,7 @@ export const sayNativeChatSessionOptionEnglish: NativeChatSessionOptionSay = (id
 const LEVEL_IDS = {
   none: 'none',
   off: 'off',
+  on: 'on',
   minimal: 'minimal',
   low: 'low',
   medium: 'medium',
