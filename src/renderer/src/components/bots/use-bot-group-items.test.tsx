@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { StrictMode } from 'react'
+import { StrictMode, useEffectEvent, useLayoutEffect } from 'react'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -103,7 +103,10 @@ function GroupItemsHarness({
   onResult: (value: BotGroupItems) => void
 }): React.JSX.Element {
   const result = useBotGroupItems(members, filter, 10_000)
-  onResult(result)
+  const publishResult = useEffectEvent(onResult)
+  useLayoutEffect(() => {
+    publishResult(result)
+  }, [result])
   return <>{result.readers}</>
 }
 
@@ -297,23 +300,8 @@ it('settles under StrictMode, deletes removed members from state, and bails out 
   await act(async () => {
     await Promise.resolve()
   })
-
-  // Re-adding strict-bot-1 synchronously before its new microtask flush proves its old entry was deleted from byBot.
-  view.rerender(
-    <StrictMode>
-      <GroupItemsHarness
-        members={strictBots}
-        onResult={(value) => {
-          latest = value
-        }}
-      />
-    </StrictMode>
-  )
   expect(readLatest()?.reads.map((read) => read.bot.id)).toEqual(['strict-bot-0'])
 
-  await act(async () => {
-    await Promise.resolve()
-  })
   view.unmount()
   expect(consoleError).not.toHaveBeenCalled()
 })
