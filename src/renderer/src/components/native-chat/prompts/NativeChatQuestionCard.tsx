@@ -38,6 +38,12 @@ export type { NativeChatQuestionCardProps } from './NativeChatQuestionCardParts'
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1
 
+/** Enter confirms unless a multiline field has not opted in (an ACP form field), or the rows multi-select. */
+const confirmsOnEnter = (
+  q: { multiSelect: boolean },
+  input?: { multiline?: boolean; submitOnEnter?: true }
+): boolean => !q.multiSelect && (!input?.multiline || input.submitOnEnter === true)
+
 /** Single-select advances after a pick; multi-select confirms explicitly, and multi-question prompts retain earlier answers. */
 export function NativeChatQuestionCard({
   prompt,
@@ -141,8 +147,7 @@ export function NativeChatQuestionCard({
     typedAnswerChosen(qi, sel, oth) ||
     attachedPaths(qi).length > 0
   const currentAnswered = answeredAt(index)
-  const anyAnswered = prompt.questions.some((_, i) => answeredAt(i))
-  // With nothing to dismiss (an item's ask), only a whole answer goes: Submit waits for every step.
+  const anyAnswered = prompt.questions.some((_, i) => answeredAt(i)) // With nothing to dismiss (an item's ask), only a whole answer goes: Submit waits for every step.
   const nothingToSend = !onCancel && isLast && prompt.questions.some((_, i) => !answeredAt(i))
   const waitsForAnswer = q.required === true && !currentAnswered
   const unansweredRequired = askUnansweredRequired(prompt.questions, (i) => answeredAt(i))
@@ -373,6 +378,7 @@ export function NativeChatQuestionCard({
                 <NativeChatQuestionAnswerField
                   step={index}
                   multiline={freeTextInput?.multiline === true}
+                  submitOnEnter={freeTextInput?.submitOnEnter === true}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}
                   disabled={isSubmitting}
@@ -424,9 +430,7 @@ export function NativeChatQuestionCard({
                       : CONFIRM_LABEL[confirmLabel]()
                 }
                 answered={confirmLabel !== 'skip' && !outlinedConfirm}
-                enterHint={
-                  currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
-                }
+                enterHint={currentAnswered && confirmsOnEnter(q, freeTextInput)}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}
                 onConfirm={() => confirm()}
               />

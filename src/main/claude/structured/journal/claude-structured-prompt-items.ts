@@ -121,6 +121,8 @@ export function claudeQuestionItems(input: {
             options: questionOptions(question, questionAddress),
             multiSelect: question.multiSelect === true,
             freeTextQuestionId: questionAddress,
+            // A typed answer can run to a list, so Shift+Enter inserts a newline instead of submitting.
+            freeTextInput: { multiline: true, submitOnEnter: true },
             // Claude takes answers that leave a question out, as its own question card sends.
             skippable: true
           }
@@ -143,6 +145,7 @@ export function claudeQuestionItems(input: {
         question: first.question,
         options: legacyCompatible ? first.options : [],
         ...(legacyCompatible ? { freeTextQuestionId: first.freeTextQuestionId } : {}),
+        ...(legacyCompatible && first.freeTextInput ? { freeTextInput: first.freeTextInput } : {}),
         questions,
         resolution: { ...PENDING }
       })
