@@ -132,6 +132,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslRuntimeRetiredNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
+    /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
+    nativeChatClaudeArtifactTool?: boolean
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
