@@ -5,8 +5,6 @@ import type Database from '../../sqlite/sync-database'
 // Written with the record's deletion, so a crash before every page ran still finishes the rows.
 // The chat's `journal.legacy-revision:` key stays, so the older journal never brings it back.
 const FORGOTTEN_CHAT_KEY = 'journal.forgotten-chat:'
-// Session History reads this to keep a moved chat's journal row when its native row is out of scope.
-const MOVED_CHAT_PREFIX = 'journal.moved-chat:'
 
 /**
  * True while the journal shows the chat in use: a fork holds it, input waits or is queued, or the
@@ -43,13 +41,6 @@ export function markJournalChatForgotten(db: Database.Database, sessionId: strin
   db.prepare('INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)').run(
     `${FORGOTTEN_CHAT_KEY}${sessionId}`,
     '1'
-  )
-}
-
-export function markJournalChatMoved(db: Database.Database, sessionId: string, at: number): void {
-  db.prepare('INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)').run(
-    `${MOVED_CHAT_PREFIX}${sessionId}`,
-    String(at)
   )
 }
 
