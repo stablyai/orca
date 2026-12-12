@@ -31621,7 +31621,8 @@
       "hideShared": "Masquer les agents partagés",
       "hideSleepingBots": "Masquer les bots en veille",
       "hideSleepingBotsAria": "Masquer les bots qui n’exécutent aucune tâche, n’attendent aucune intervention de votre part et n’ont aucun élément non lu",
-      "noneMatch": "Aucun bot ne correspond à ces filtres."
+      "noneMatch": "Aucun bot ne correspond à ces filtres.",
+      "showHidden": "Afficher les bots masqués ({{hidden}})"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -34768,6 +34769,21 @@
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
       "unshared": "Cet agent n'est plus partagé."
+    },
+    "helpers": {
+      "count_one": "{{count}} bot d’aide",
+      "count_many": "{{count}} bots d’aide",
+      "count_other": "{{count}} bots d’aide"
+    },
+    "placement": {
+      "hiddenToast": "{{name}} est masqué de la liste.",
+      "showHidden": "Afficher les bots masqués",
+      "moveOut": "Sortir de {{name}}",
+      "moveUnder": "Ranger sous",
+      "unhide": "Afficher dans la liste",
+      "hide": "Masquer de la liste",
+      "noMainBots": "Aucun autre bot",
+      "moveToTop": "Remettre au premier niveau"
     }
   },
   "plugins": {

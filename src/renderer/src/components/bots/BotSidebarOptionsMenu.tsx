@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, Users } from 'lucide-react'
+import { Eye, GitBranch, Moon, Pause, Users } from 'lucide-react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -72,7 +72,8 @@ export function BotSidebarOptionsMenu({
   entries,
   onMenuOpenChange
 }: {
-  entries: readonly HostedEntry[]
+  /** `id` is each row's `botSidebarEntryKey`. */
+  entries: readonly (HostedEntry & { id: string })[]
   onMenuOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -89,6 +90,12 @@ export function BotSidebarOptionsMenu({
     shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
   )
   const view = useAppStore((s) => s.botSidebarView)
+  const hiddenCount = useAppStore((s) =>
+    entries.reduce(
+      (count, entry) => count + Number(s.botSidebarPlacements[entry.id]?.hidden === true),
+      0
+    )
+  )
   const setView = appStoreActions.setBotSidebarView
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
   const activeFilterCount =
@@ -162,6 +169,16 @@ export function BotSidebarOptionsMenu({
           label={t('bots.options.hideShared', 'Hide shared agents')}
           checked={view.hideSharedBots}
           onChange={(hideSharedBots) => setView({ hideSharedBots })}
+        />
+      ) : null}
+      {hiddenCount > 0 || view.showHiddenBots ? (
+        <FilterToggleRow
+          icon={<Eye className="size-3.5" />}
+          label={t('bots.options.showHidden', 'Show hidden bots ({{hidden}})', {
+            hidden: hiddenCount
+          })}
+          checked={view.showHiddenBots}
+          onChange={(showHiddenBots) => setView({ showHiddenBots })}
         />
       ) : null}
     </SidebarOptionsPopover>

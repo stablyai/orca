@@ -32552,7 +32552,8 @@
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
-      "noneMatch": "No bots match these filters."
+      "noneMatch": "No bots match these filters.",
+      "showHidden": "Show hidden bots ({{hidden}})"
     },
     "share": {
       "shareBot": "Share bot…",
@@ -34135,6 +34136,20 @@
         "denied": "Access wasn’t allowed. You can close this tab.",
         "expired": "This sign-in expired. Start again in Orca."
       }
+    },
+    "helpers": {
+      "count_one": "{{count}} helper bot",
+      "count_other": "{{count}} helper bots"
+    },
+    "placement": {
+      "hiddenToast": "{{name}} is hidden from the list.",
+      "showHidden": "Show hidden bots",
+      "moveOut": "Move out of {{name}}",
+      "moveUnder": "Move under",
+      "unhide": "Show in list",
+      "hide": "Hide from list",
+      "noMainBots": "No other bots",
+      "moveToTop": "Move to top level"
     }
   },
   "plugins": {

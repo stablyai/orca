@@ -9,8 +9,23 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
     // Optional: a client from before it sends none.
     hideSleepingBots: z.boolean().optional(),
     hideSharedBots: z.boolean().optional(),
-    hideSleepingWorkers: z.boolean()
+    hideSleepingWorkers: z.boolean(),
+    showHiddenBots: z.boolean().optional()
   })
+)
+
+/** `botSidebarPlacements` in ui.set: bots hidden or nested under a main bot, by entry key. */
+export const BotSidebarPlacementsParam = lazyZodSchema(() =>
+  z.record(
+    z.string(),
+    z
+      .object({
+        hidden: z.literal(true).optional(),
+        parent: z.string().min(1).optional(),
+        helpersOpen: z.literal(true).optional()
+      })
+      .strict()
+  )
 )
 
 /** `botItemActivityMarks` in ui.set: Activity's per-item marks, in each bot's event-id space. */

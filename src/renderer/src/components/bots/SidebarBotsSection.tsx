@@ -1,10 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import {
-  ROOT_PROJECT_GROUP_HEADER_BUCKET,
-  type ProjectGroupHeaderDragItem
-} from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -25,6 +21,8 @@ import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
+import { BotSidebarPlacedEntry } from './BotSidebarPlacedEntry'
+import { useBotSidebarNesting } from './use-bot-sidebar-nesting'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
@@ -142,7 +140,14 @@ export function SidebarBotsSection({
       ),
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
+  const arranged = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
+  const nested = useBotSidebarNesting(
+    arranged,
+    activeWorkspaceId,
+    sortSignals,
+    homeWorkersByHostIdentity
+  )
+  const entries = nested.entries
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
@@ -168,24 +173,7 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
-  )
-  const dragItemById = useMemo(
-    () =>
-      new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
-          entry.id,
-          {
-            parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
-          }
-        ])
-      ),
-    [entries]
-  )
+  const { topLevelIndex, botIdsByBucket, dragItemById } = nested
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       const entry = entries.find((candidate) => candidate.id === id)
@@ -308,7 +296,8 @@ export function SidebarBotsSection({
         open={searchOpen}
         regionRef={search.regionRef}
         panel={{
-          entries,
+          // Bots hidden or folded under a main bot stay findable.
+          entries: arranged,
           allEntries: savedEntries,
           bots,
           onSelect: search.select,
@@ -345,16 +334,18 @@ export function SidebarBotsSection({
                   entries={entries}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  renderEntry={(entry, index) => {
-                    const entryDrag: BotSidebarEntryDrag | undefined = draggable
-                      ? {
-                          index,
-                          dragging: drag.state.draggingGroupId === entry.id,
-                          settling: drag.state.draggingGroupId !== null,
-                          offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
-                          onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
-                        }
-                      : undefined
+                  renderEntry={(entry) => {
+                    const index = topLevelIndex.get(entry.id)
+                    const entryDrag: BotSidebarEntryDrag | undefined =
+                      draggable && index !== undefined
+                        ? {
+                            index,
+                            dragging: drag.state.draggingGroupId === entry.id,
+                            settling: drag.state.draggingGroupId !== null,
+                            offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
+                            onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
+                          }
+                        : undefined
                     return entry.kind === 'group' ? (
                       <BotSidebarDragFrame id={entry.id} drag={entryDrag}>
                         <BotGroupRow
@@ -369,17 +360,25 @@ export function SidebarBotsSection({
                         />
                       </BotSidebarDragFrame>
                     ) : (
-                      <BotSidebarEntry
-                        bot={entry.bot}
-                        home={entry.home}
-                        isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
-                        onOpen={onOpenBot}
-                        drag={entryDrag}
-                        beginRename={pendingRenameKey === entry.id}
-                        onBeginRenameConsumed={() =>
-                          setPendingRenameKey((current) => (current === entry.id ? null : current))
-                        }
-                      />
+                      <BotSidebarPlacedEntry
+                        id={entry.id}
+                        nested={nested.parentOf.has(entry.id)}
+                        helpers={nested.helpers.get(entry.id)?.length ?? 0}
+                      >
+                        <BotSidebarEntry
+                          bot={entry.bot}
+                          home={entry.home}
+                          isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
+                          onOpen={onOpenBot}
+                          drag={entryDrag}
+                          beginRename={pendingRenameKey === entry.id}
+                          onBeginRenameConsumed={() =>
+                            setPendingRenameKey((current) =>
+                              current === entry.id ? null : current
+                            )
+                          }
+                        />
+                      </BotSidebarPlacedEntry>
                     )
                   }}
                 />

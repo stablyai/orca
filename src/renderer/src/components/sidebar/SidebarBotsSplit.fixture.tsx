@@ -16,6 +16,7 @@ import SidebarHeader from './chrome/SidebarHeader'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { useBotsEnabled } from '@/lib/bot-catalog'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 
 function bot(id: string, name: string, mascot: BotMascotId, sidebarOrder: number): Bot {
   return {
@@ -203,3 +204,64 @@ export const onboardingCard = onboarding({ skipped: false })
 /** Skipped: bots are off, so no Bots section at all and Projects at the top. */
 export const onboardingSkipped = onboarding({ skipped: true })
 export const onboardingSkippedNarrow = onboarding({ skipped: true, width: 220 })
+
+function placed({
+  helpersOpen,
+  showHiddenBots
+}: {
+  helpersOpen: boolean
+  showHiddenBots: boolean
+}) {
+  return defineFixture({
+    width: 300,
+    store: {
+      sidebarBotsHeight: 320,
+      folderWorkspaces: MANY_BOTS.map((owner) =>
+        makeFolderWorkspace({
+          id: owner.folderWorkspaceId,
+          projectGroupId: 'bots',
+          name: owner.name,
+          folderPath: `/home/me/.orca/bots/${owner.folder}`
+        })
+      ),
+      botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, showHiddenBots },
+      botSidebarPlacements: {
+        'local/release': helpersOpen ? { helpersOpen: true } : {},
+        'local/docs': { parent: 'local/release' },
+        'local/deps': { parent: 'local/release' },
+        'local/nudge': { hidden: true }
+      }
+    },
+    setup: () => stubBots(MANY_BOTS),
+    render: () => (
+      <ConfirmationDialogProvider>
+        <SidebarFrame />
+      </ConfirmationDialogProvider>
+    )
+  })
+}
+
+/** Two helper bots folded under their main bot, and a hidden bot left out. */
+export const helpersFolded = placed({ helpersOpen: false, showHiddenBots: false })
+/** The helpers unfolded under their main bot, and the hidden bot shown dimmed. */
+export const helpersOpenHiddenShown = placed({ helpersOpen: true, showHiddenBots: true })
+/** A bot row's menu with its Move under and Hide from list items. */
+export const placementMenu = defineFixture({
+  ...helpersFolded,
+  interact: async (frame) => {
+    const row = frame.querySelector<HTMLElement>('[data-bot-sidebar-entry="local/triage"]')
+    const rect = row?.getBoundingClientRect()
+    if (!row || !rect) {
+      throw new Error('Triage row missing')
+    }
+    row.firstElementChild?.firstElementChild?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + 40,
+        clientY: rect.top + 10
+      })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})
