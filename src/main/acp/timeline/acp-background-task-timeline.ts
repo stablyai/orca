@@ -20,17 +20,32 @@ export class AcpBackgroundTaskTimeline {
   private readonly running = new Map<string, NativeChatBackgroundTaskBlock>()
   /** Tasks pinned from receipts without completion notices: taskId -> last turn confirming it. */
   private readonly wakePinned = new Map<string, string | undefined>()
+  /** Unverifiable blocks evicted from `settled`, kept so a late terminal receipt can still promote them. */
+  private readonly provisional = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
+    maxEntries: 512,
+    maxBytes: 1024 * 1024,
+    sizeOf: (block, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block))
+  })
   private readonly settled = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
     maxEntries: 128,
     maxBytes: 1024 * 1024,
-    sizeOf: (block, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block))
+    sizeOf: (block, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block)),
+    onEvict: (block, taskId) => {
+      if (block.state === 'unverifiable') {
+        this.provisional.set(taskId, block)
+      }
+    }
   })
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
   constructor(private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>) {}
 
   hasTask(taskId: string): boolean {
-    return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
+    return (
+      this.running.has(taskId) ||
+      this.settled.peek(taskId) !== undefined ||
+      this.provisional.peek(taskId) !== undefined
+    )
   }
 
   /** Tasks still running, by the id their agent names them. */
@@ -63,6 +78,7 @@ export class AcpBackgroundTaskTimeline {
   clear(): void {
     this.running.clear()
     this.wakePinned.clear()
+    this.provisional.clear()
     this.settled.clear()
     this.pendingRemovals.length = 0
   }
@@ -136,7 +152,8 @@ export class AcpBackgroundTaskTimeline {
       const { fallbackLabel, fallbackKind, knownOnly, wakePinned, ...fields } = update
       const aliased = this.tools.backgrounded.alias(update.taskId)
       const taskId = aliased ?? update.taskId
-      const previous = this.running.get(taskId) ?? this.settled.get(taskId)
+      const previous =
+        this.running.get(taskId) ?? this.settled.get(taskId) ?? this.provisional.get(taskId)
       if (knownOnly && !this.running.has(taskId) && previous?.state !== 'unverifiable') {
         return []
       }
@@ -167,6 +184,7 @@ export class AcpBackgroundTaskTimeline {
       if (settled) {
         this.running.delete(block.taskId)
         this.wakePinned.delete(block.taskId)
+        this.provisional.delete(block.taskId)
         this.settled.set(block.taskId, block)
         if (aliased !== undefined) {
           this.tools.backgrounded.settleExternal({ ...fields, taskId })

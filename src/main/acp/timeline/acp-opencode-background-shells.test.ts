@@ -213,6 +213,40 @@ describe('OpenCode background shell tasks', () => {
     expect(h.translator.backgroundTasks.runningIds).toEqual([])
   })
 
+  it('promotes a late terminal receipt for an unverifiable shell evicted from the settled cache', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 100, 'call_1', 'sh_1')
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    h.translator.openPrompt('msg-2', 300)
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 400), 400)
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+
+    // Evict sh_1's unverifiable block from the 128-entry settled cache.
+    h.translator.openPrompt('msg-3', 500)
+    for (let i = 0; i < 129; i++) {
+      launchShell(h, 600 + i * 10, `call_${i}`, `sh_${i + 2}`)
+      h.update(
+        shellUpdate(`call_${i}`, { shellID: `sh_${i + 2}`, status: 'completed', exit: 0 }),
+        605 + i * 10
+      )
+    }
+    expect(
+      h.taskBlocks(
+        shellUpdate('call_poll', { shellID: 'sh_1', status: 'completed', exit: 0 }),
+        2_000
+      )
+    ).toMatchObject([
+      {
+        taskId: 'sh_1',
+        state: 'done',
+        label: 'gh run watch',
+        parentToolUseId: 'call_1',
+        settledAt: 2_000
+      }
+    ])
+  })
+
   it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
