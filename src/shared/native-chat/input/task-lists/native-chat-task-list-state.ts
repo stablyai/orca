@@ -103,6 +103,12 @@ function newestSnapshot(
   return null
 }
 
+function isTaskSeedList(
+  value: readonly (string | undefined)[] | NativeChatTaskSeedList | null | undefined
+): value is NativeChatTaskSeedList {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** The plan docked above the composer: the latest snapshot, gone once emptied or removed, and a
  *  finished one gone once a later turn starts. `turnKeys` (each row's turn, by index into
  *  `messages` in draw order) tells steers the agent took in from new turns. */
@@ -113,7 +119,7 @@ export function nativeChatDockedTaskList(
 ): NativeChatTaskList | null {
   const turnKeys = Array.isArray(turnKeysOrSeed) ? turnKeysOrSeed : undefined
   const seed =
-    seedArg ?? (Array.isArray(turnKeysOrSeed) || turnKeysOrSeed == null ? undefined : turnKeysOrSeed)
+    seedArg !== undefined ? seedArg : isTaskSeedList(turnKeysOrSeed) ? turnKeysOrSeed : undefined
   const snapshot = newestSnapshot(messages, turnKeys)
   if (snapshot) {
     return snapshot.afterLaterTurn && finished(snapshot.list) ? null : snapshot.list

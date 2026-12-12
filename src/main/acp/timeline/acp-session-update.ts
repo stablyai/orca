@@ -32,21 +32,19 @@ function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect):
   )
 }
 
-/** Updates that open the turn they belong to. */
 /** Marks the plan checklist. Unknown statuses stay open so a newer word is not shown as done or cancelled. */
+const PLAN_CHECKBOX = {
+  completed: 'x',
+  in_progress: '~',
+  cancelled: '-',
+  canceled: '-',
+  deleted: '-'
+} as const
 export function planCheckbox(status: string): 'x' | '~' | '-' | ' ' {
-  if (status === 'completed') {
-    return 'x'
-  }
-  if (status === 'in_progress') {
-    return '~'
-  }
-  if (status === 'cancelled' || status === 'canceled' || status === 'deleted') {
-    return '-'
-  }
-  return ' '
+  return status in PLAN_CHECKBOX ? PLAN_CHECKBOX[status as keyof typeof PLAN_CHECKBOX] : ' '
 }
 
+/** Updates that open the turn they belong to. */
 export const ACP_SUBSTANTIVE_UPDATES = [
   'user_message_chunk',
   'agent_message_chunk',
