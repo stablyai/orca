@@ -1,4 +1,6 @@
 import { powerMonitor } from 'electron'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   disposeLocalRepoRefMaintenance,
   postponeRepoRefMaintenance,
@@ -12,21 +14,98 @@ import { hasPendingWorktreeRemovals } from '../removal/worktree-removal-table'
 export type RepoMaintenanceIdleInputs = {
   isQuitting: () => boolean
   getWorkingAgentCount: () => number
+  /** Active non-monitoring local/WSL agent worktree IDs (undefined means unscoped -> blocks all local repos). */
+  getActiveAgentWorktreeIds?: () => readonly (string | undefined)[]
+  /** Indexed repo lookup by ID so per-repo scoping avoids full repo-list scans. */
+  getRepoPathById?: (repoId: string) => string | undefined
+}
+
+function isSameOrNestedPath(candidate: string, ancestor: string): boolean {
+  if (!candidate || !ancestor) {
+    return false
+  }
+  return candidate === ancestor || candidate.startsWith(`${ancestor}/`)
+}
+
+function extractCommonDirFromRepoKey(repoKey: string): string | null {
+  const separator = repoKey.indexOf('::')
+  if (separator === -1) {
+    return null
+  }
+  const commonDir = repoKey.slice(separator + 2)
+  return commonDir.length > 0 ? commonDir : null
+}
+
+/** True when any active non-monitoring agent belongs to `targetRepoPath` / `targetRepoKey` (or has unknown scope). */
+export function hasActiveMaintenanceAgentForRepo(
+  targetRepoPath: string,
+  targetRepoKey: string,
+  activeWorktreeIds: readonly (string | undefined)[],
+  getRepoPathById?: (repoId: string) => string | undefined
+): boolean {
+  if (activeWorktreeIds.length === 0) {
+    return false
+  }
+  const normTargetRepo = normalizeRuntimePathForComparison(targetRepoPath)
+  const rawCommonDir = extractCommonDirFromRepoKey(targetRepoKey)
+  const normCommonDir = rawCommonDir ? normalizeRuntimePathForComparison(rawCommonDir) : null
+  for (const worktreeId of activeWorktreeIds) {
+    if (!worktreeId) {
+      return true
+    }
+    const parsed = splitWorktreeIdForFilesystem(worktreeId)
+    if (!parsed || !parsed.worktreePath) {
+      return true
+    }
+    const normWt = normalizeRuntimePathForComparison(parsed.worktreePath)
+    if (isSameOrNestedPath(normWt, normTargetRepo) || isSameOrNestedPath(normTargetRepo, normWt)) {
+      return true
+    }
+    if (!getRepoPathById) {
+      return true
+    }
+    const ownerRepoPath = getRepoPathById(parsed.repoId)
+    if (!ownerRepoPath) {
+      continue
+    }
+    const normOwner = normalizeRuntimePathForComparison(ownerRepoPath)
+    if (
+      isSameOrNestedPath(normOwner, normTargetRepo) ||
+      isSameOrNestedPath(normTargetRepo, normOwner) ||
+      (normCommonDir !== null && isSameOrNestedPath(normCommonDir, normOwner))
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 export function installRepoMaintenanceIdleGate(
   inputs: RepoMaintenanceIdleInputs
 ): () => Promise<void> {
-  // Allow multi-pack-index writes while agents work (still gated on quit, battery, and worktree mutations) so continuous sessions do not starve MIDX.
+  // Allow multi-pack-index writes and severe geometric repacks while agents work (still gated on quit, battery, and worktree mutations).
   const isPackIndexBusy = (): boolean =>
     inputs.isQuitting() ||
     hasPendingWorktreeCreatePreparations() ||
     hasWorktreeRemovalsInFlight() ||
     hasPendingWorktreeRemovals() ||
     isOnBatteryPower()
+  const hasScopedAgents = Boolean(inputs.getActiveAgentWorktreeIds)
   setRepoMaintenanceActivityProbe(
-    () => isPackIndexBusy() || inputs.getWorkingAgentCount() > 0,
-    isPackIndexBusy
+    // When per-repo agent scoping is wired, the app-wide gate defers only on hard activity; each repo checks its own active agents.
+    hasScopedAgents
+      ? isPackIndexBusy
+      : () => isPackIndexBusy() || inputs.getWorkingAgentCount() > 0,
+    isPackIndexBusy,
+    hasScopedAgents
+      ? (repoPath, repoKey) =>
+          hasActiveMaintenanceAgentForRepo(
+            repoPath,
+            repoKey,
+            inputs.getActiveAgentWorktreeIds?.() ?? [],
+            inputs.getRepoPathById
+          )
+      : null
   )
   // Postpone future packs; killing one in flight can strand a ref lock.
   const onBattery = (): void => {
