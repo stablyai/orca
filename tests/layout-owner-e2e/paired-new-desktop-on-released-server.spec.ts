@@ -31,9 +31,10 @@ import {
   flushDesktopSession,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from './helpers/paired-server-new-path-probes'
+import { createTerminalTabFromMenu } from './helpers/terminal-tab-menu'
 
 const PANE = '.pane[data-leaf-id]:visible'
-const TAB = '[data-testid="sortable-tab"]'
+const TAB = '[data-testid="sortable-tab"]:visible'
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 const SPLIT_RIGHT = process.platform === 'darwin' ? 'Meta+d' : 'Control+Shift+D'
 
@@ -100,11 +101,11 @@ async function readHostTerminalTabOrder(
 }
 
 async function createTerminalTabOnDesktop(page: Page, expectedTabs: number): Promise<void> {
-  await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await page
-    .getByRole('button', { name: /New Terminal/i })
-    .first()
-    .click()
+  // Reuse the active-group menu helper so hidden worktree strips cannot intercept `+`.
+  await createTerminalTabFromMenu(page).catch(async () => {
+    await page.keyboard.press('Escape')
+    await createTerminalTabFromMenu(page)
+  })
   await expect(page.locator(TAB)).toHaveCount(expectedTabs, { timeout: 30_000 })
 }
 
