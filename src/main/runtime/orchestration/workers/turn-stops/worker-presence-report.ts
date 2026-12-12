@@ -271,6 +271,8 @@ function reconcileWorkerReport(
     const transientlyHeld =
       deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
       db.awaitsAnswerToLatestQuestion(dispatchId) ||
+      ('turnStartedAfterSequence' in rest &&
+        db.answeredSinceSequence(dispatchId, rest.turnStartedAfterSequence)) ||
       (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))
     if (
       rest.reason === 'finished' &&

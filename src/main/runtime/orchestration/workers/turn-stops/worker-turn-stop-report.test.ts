@@ -30,6 +30,7 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
   let runId: string
   let taskId: string
   let dispatchId: string
+  let runGeneration: number
   let clock: number
   let pendingTimers: (() => void)[]
 
@@ -44,6 +45,7 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
       coordinatorOrcaSessionId: COORDINATOR_SESSION
     })
     runId = run.id
+    runGeneration = run.consumer_generation
     taskId = db.createTask({ spec: 'investigate and stay open for follow-ups', runId }).id
     dispatchId = db.createDispatchContext({
       taskId,
@@ -246,6 +248,49 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
       runId
     })
     completeTurn(reporter, 'turn-second-silent')
+    expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
+  })
+
+  /** The worker asks and its coordinator answers before the turn ends, and the worker reads the reply. */
+  function askAndAnswer(question: string): void {
+    const { question: asked } = db.createQuestion({
+      runId,
+      dispatchId,
+      askerHandle: WORKER_ADDRESS,
+      question
+    })
+    const { message: answer } = db.answerQuestion({
+      messageId: asked.message_id,
+      runId,
+      consumerGeneration: runGeneration,
+      body: 'Go ahead.'
+    })
+    db.markAsRead([answer.id], { kind: 'session', sessionId: WORKER_SESSION })
+  }
+
+  it('stays quiet when the answer to the turn own question lands before that turn ends', () => {
+    const reporter = createReporter()
+    observeChatWorkerWorking(WORKER_SESSION, {
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify: () => {}
+    })
+    askAndAnswer('Continue?')
+
+    completeTurn(reporter, 'turn-answered-mid-turn')
+    expect(stopEscalations()).toEqual([])
+  })
+
+  it('still escalates when the same answer predates the turn that then stops silently', () => {
+    const reporter = createReporter()
+    askAndAnswer('Continue?')
+    observeChatWorkerWorking(WORKER_SESSION, {
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify: () => {}
+    })
+
+    completeTurn(reporter, 'turn-answer-already-taken')
     expect(stopEscalations()).toEqual(['Worker stopped without reporting'])
   })
 
