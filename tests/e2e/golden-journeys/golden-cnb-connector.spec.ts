@@ -66,7 +66,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   const replacementToken = crypto.randomUUID()
   const mergedHead = git('rev-parse', 'HEAD').toString().trim()
   await electronApp.evaluate(
-    ({ shell, safeStorage }, { secure, replacementToken, mergedHead }) => {
+    ({ shell, safeStorage, session }, { secure, replacementToken, mergedHead }) => {
       const encrypt = safeStorage.encryptString.bind(safeStorage)
       let failFirstSave = true
       safeStorage.encryptString = (value) => {
@@ -81,13 +81,14 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
       shell.openExternal = async (url) => {
         openedUrls.push(url)
       }
-      const fetch = globalThis.fetch
+      const httpSession = session.defaultSession
+      const fetch = httpSession.fetch.bind(httpSession)
       let recoveryPostCount = 0
       let created = false
       const associationPages: number[] = []
       Object.assign(globalThis, { cnbFixtureAssociationPages: associationPages })
       Object.assign(globalThis, { cnbFixtureRecoveryPostCount: 0 })
-      globalThis.fetch = (input, init) => {
+      httpSession.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
         if (url.hostname !== 'api.cnb.cool') {
           return fetch(input, init)
