@@ -9,7 +9,8 @@ const MARK_CLASS = {
   strong: 'nc-md-strong',
   emphasis: 'nc-md-em',
   strike: 'nc-md-strike',
-  code: 'nc-md-code'
+  code: 'nc-md-code',
+  link: 'nc-md-link'
 } as const
 // Fence languages people type short; the picker lists full names.
 const LANGUAGE_ALIASES = new Map(

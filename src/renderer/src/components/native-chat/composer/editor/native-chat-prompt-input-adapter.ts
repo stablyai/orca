@@ -141,7 +141,9 @@ export function createNativeChatPromptInput({
       })
     }),
     applyTextEdit: (edit) =>
-      isNativeChatComposerEditorDisposed(editor) ? false : applyPromptTextChanges(editor, edit),
+      isNativeChatComposerEditorDisposed(editor) || mountedEditorView(editor)?.composing
+        ? false
+        : applyPromptTextChanges(editor, edit),
     insertSkill: whenLive((from, to, token, path) => {
       const { doc } = editor.state
       const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
