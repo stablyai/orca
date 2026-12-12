@@ -26,6 +26,8 @@ export type TerminalUseSources = {
 export class TerminalUseProducer {
   private readonly writtenAt = new Map<string, number>()
 
+  private nextSweepAt = 0
+
   constructor(private readonly sources: TerminalUseSources) {}
 
   noteTerminalUse(ptyId: string, now: number): void {
@@ -39,7 +41,8 @@ export class TerminalUseProducer {
       return
     }
     // Throttled even when nothing is written, so a fenced or recordless workspace stays cheap.
-    if (this.writtenAt.size > 64) {
+    if (this.writtenAt.size > 64 && now >= this.nextSweepAt) {
+      this.nextSweepAt = now + TERMINAL_USE_THROTTLE_MS
       for (const [entryKey, ts] of this.writtenAt) {
         if (now - ts >= TERMINAL_USE_THROTTLE_MS) {
           this.writtenAt.delete(entryKey)

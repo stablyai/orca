@@ -45,14 +45,11 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 
 // Why a one-slot cache: the floating workspace is a singleton; retained selectors only need the
 // row's identity to hold while the resolved directory is unchanged.
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
-const personWorkspaceWorktreeCache = new BoundedMap<string, { home: Worktree; worktree: Worktree }>(
-  { maxEntries: 128 }
-)
+const personWorkspaceWorktreeCache = new Map<string, { home: Worktree; worktree: Worktree }>()
 
 import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
 
