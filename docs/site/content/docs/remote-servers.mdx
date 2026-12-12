@@ -331,6 +331,23 @@ See [Ways to run Orca](/docs/ways-to-run) for the full comparison.
 
 ## Troubleshooting
 
+### The server cannot start on a network home directory
+
+Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQLite shared memory (`SQLITE_IOERR_SHMMAP`). If you see either error at startup, choose a private directory you own on the server's persistent local disk.
+
+If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and save any custom settings you added to the service unit (such as `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, or `ORCA_SERVE_GPU`), because `uninstall` deletes the old unit file and `install` does not copy manual unit edits. Then run `orca-ide serve service uninstall` with the old profile selected; changing the path first would target a different service.
+
+On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before, then reapply your saved unit customizations to the new unit, run `systemctl --user daemon-reload`, and restart the service. [Terminal memory limits](#limit-terminal-memory-on-a-linux-server) apply after the terminal host process restarts too.
+
+```bash
+export ORCA_USER_DATA_PATH=/path/to/local/orca-profile
+orca-ide serve
+```
+
+Use the same setting for subsequent starts and other CLI commands for that profile. An empty directory starts a fresh profile. Your existing settings and pairings stay in the original directory.
+
+If you launch `orcad` directly, set `ORCA_USER_DATA` instead. The CLI's `--data-root` option only selects the directory to check with `--reclaim-stale-lock`.
+
 ### The Tailscale address is not listed
 
 On the server, confirm Tailscale is connected, then click the refresh button beside **Address**. Both computers must be signed in to the same tailnet. A Tailscale IPv4 address usually starts with `100.`.

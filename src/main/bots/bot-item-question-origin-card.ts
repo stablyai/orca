@@ -1,5 +1,5 @@
 // Pure formatting and gating for an item's Needs-you Slack origin card: post id, 2-line card text,
-// button eligibility, settled text, and origin Slack channel thread matching.
+// button eligibility, settled text, and origin Slack thread or DM matching.
 import { createHash } from 'node:crypto'
 import { BOT_ITEM_ASK_LIMITS, botItemQuestionLine } from '../../shared/bots/bot-item-ask'
 import { formatBotItemNumber, type BotItem } from '../../shared/bots/bot-items'
@@ -7,18 +7,17 @@ import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES
 } from '../../shared/connector-action-contract'
+import type { ConnectorChoiceRef } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
-import { slackPlaceOf, slackThreadRefOfLink } from '../../shared/connectors/slack-mirror-state'
+import { slackPlaceOf, slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
 
 const MAX_QUESTION_LINE_CHARS = 140
 const MAX_BUTTON_CHOICES = Math.min(BOT_ITEM_ASK_LIMITS.options, CONNECTOR_REPLY_MAX_CHOICES)
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123
 
-export type SlackChannelThreadPlace = NonNullable<ReturnType<typeof slackPlaceOf>> & {
-  threadTs: string
-}
+export type SlackChannelThreadPlace = NonNullable<ReturnType<typeof slackPlaceOf>>
 
 export type OriginThread = Pick<
   ExternalConversationLink,
@@ -42,13 +41,54 @@ function cutChars(text: string, max: number): string {
     .trimEnd()}…`
 }
 
+const ITEM_ASK_POST_ID_PREFIX = 'item-ask:'
+const POSITIVE_INT = /^[1-9]\d*$/
+
+export type ParsedBotItemAskChoice = {
+  uid: string
+  askEventId: number
+  index: number
+}
+
 /** One post id per item and ask (`item-ask:<uid>:<askEventId>`), carrying the target for presses and edits. */
 export function botItemQuestionPostId(itemUid: string, askEventId: number): string {
-  const id = `item-ask:${itemUid}:${askEventId}`
+  const id = `${ITEM_ASK_POST_ID_PREFIX}${itemUid}:${askEventId}`
   if (id.length <= MAX_POST_ID_CHARS) {
     return id
   }
   return `item-ask-${createHash('sha256').update(id).digest('base64url')}`
+}
+
+/** Parses `choice` when it targets an item's Needs-you Slack card (`item-ask:<uid>:<askEventId>`). */
+export function parseBotItemAskChoice(
+  choice: ConnectorChoiceRef | undefined
+): ParsedBotItemAskChoice | null {
+  if (
+    !choice ||
+    !Number.isSafeInteger(choice.index) ||
+    choice.index < 0 ||
+    !choice.postId.startsWith(ITEM_ASK_POST_ID_PREFIX)
+  ) {
+    return null
+  }
+  const rest = choice.postId.slice(ITEM_ASK_POST_ID_PREFIX.length)
+  const sep = rest.lastIndexOf(':')
+  if (sep <= 0) {
+    return null
+  }
+  const uid = rest.slice(0, sep)
+  const rawEventId = rest.slice(sep + 1)
+  if (!POSITIVE_INT.test(rawEventId)) {
+    return null
+  }
+  const askEventId = Number(rawEventId)
+  if (!Number.isSafeInteger(askEventId) || askEventId <= 0) {
+    return null
+  }
+  if (botItemQuestionPostId(uid, askEventId) !== choice.postId) {
+    return null
+  }
+  return { uid, askEventId, index: choice.index }
 }
 
 /** Button labels for a single-pick decision with 1–8 unique labels within Slack's 75-char cap. */
@@ -108,25 +148,24 @@ export function botItemQuestionSettledText(
 }
 
 export function slackActionRef(place: SlackChannelThreadPlace, messageId?: string): string {
-  const parts = [place.teamId, place.channelId, place.threadTs]
+  const parts = [place.teamId, place.channelId]
   if (messageId !== undefined) {
-    parts.push(messageId)
+    parts.push(place.threadTs ?? '', messageId)
+  } else if (place.threadTs !== null) {
+    parts.push(place.threadTs)
   }
   return ['slack', ...parts.map((part) => encodeURIComponent(part))].join(':')
 }
 
-/** The Slack channel thread place a link answers; null for a DM or another source. */
+/** The Slack channel thread or DM place a link answers; null for a bare channel or another source. */
 export function slackChannelThreadPlace(
   link: Pick<ExternalConversationLink, 'source' | 'externalId'>
 ): SlackChannelThreadPlace | null {
-  const place = link.source === 'slack' ? slackPlaceOf(link.externalId) : null
-  return place?.threadTs && !place.channelId.startsWith('D')
-    ? { ...place, threadTs: place.threadTs }
-    : null
+  return link.source === 'slack' ? slackPlaceOf(link.externalId) : null
 }
 
-/** The Slack thread the item's own chat answers for the item's bot; null posts nothing. A
- *  `startedIn` naming any other place (another thread, an issue, a DM) wins: nothing is posted. */
+/** The Slack thread or DM the item's own chat answers for the item's bot; null posts nothing. A
+ *  `startedIn` naming any other place (another thread, another DM, an issue) wins: nothing is posted. */
 export function botItemQuestionThread(
   link: OriginThread | null,
   ownerBotId: string,
@@ -135,13 +174,11 @@ export function botItemQuestionThread(
   if (!link || link.muted || link.bot?.kind !== 'bot' || link.bot.botId !== ownerBotId) {
     return null
   }
-  const place = slackChannelThreadPlace(link)
-  if (!place) {
+  if (!slackChannelThreadPlace(link)) {
     return null
   }
-  const ref = `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
-  const started = startedIn ? slackThreadRefOfLink(startedIn) : null
-  return !startedIn || started === ref ? link : null
+  const url = slackThreadUrl(link.externalId)
+  return !startedIn || startedIn === url ? link : null
 }
 
 export function botItemStatusResolution(status: string): BotItemQuestionOriginResolution {

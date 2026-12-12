@@ -19,8 +19,10 @@ import { orcaSignInServer } from './orca-sign-in-server'
 
 const ORIGIN_ACT_TIMEOUT_MS = 30_000
 const SETTLE_BATCH_CONCURRENCY = 4
+const MAX_PRESSED_TOMBSTONES = 500
 
 const postedByRuntime = new WeakMap<OrcaRuntimeService, Map<string, PostedOriginAsk>>()
+const pressedByRuntime = new WeakMap<OrcaRuntimeService, Set<string>>()
 
 function runtimePostedMap(runtime: OrcaRuntimeService): Map<string, PostedOriginAsk> {
   let map = postedByRuntime.get(runtime)
@@ -29,6 +31,40 @@ function runtimePostedMap(runtime: OrcaRuntimeService): Map<string, PostedOrigin
     postedByRuntime.set(runtime, map)
   }
   return map
+}
+
+function runtimePressedSet(runtime: OrcaRuntimeService): Set<string> {
+  let set = pressedByRuntime.get(runtime)
+  if (!set) {
+    set = new Set()
+    pressedByRuntime.set(runtime, set)
+  }
+  return set
+}
+
+const pressedKey = (uid: string, askEventId: number): string => `${uid}:${askEventId}`
+
+/** Records that `(uid, askEventId)` was settled by a Slack button press so an in-flight post or later
+ *  status change does not overwrite the card in place. */
+export function markBotItemOriginAskPressed(
+  runtime: OrcaRuntimeService,
+  uid: string,
+  askEventId: number
+): void {
+  const posted = runtimePostedMap(runtime)
+  if (posted.get(uid)?.askEventId === askEventId) {
+    posted.delete(uid)
+  }
+  const pressed = runtimePressedSet(runtime)
+  const key = pressedKey(uid, askEventId)
+  pressed.delete(key)
+  pressed.add(key)
+  if (pressed.size > MAX_PRESSED_TOMBSTONES) {
+    const oldest = pressed.values().next().value
+    if (oldest !== undefined) {
+      pressed.delete(oldest)
+    }
+  }
 }
 
 export function runtimeBotItemQuestionOrigin(
@@ -80,7 +116,8 @@ export function runtimeBotItemQuestionOrigin(
         )
       }
     },
-    posted: runtimePostedMap(runtime)
+    posted: runtimePostedMap(runtime),
+    wasPressed: (uid, askEventId) => runtimePressedSet(runtime).has(pressedKey(uid, askEventId))
   }
 }
 

@@ -238,7 +238,7 @@
       "offline": "Offline",
       "fontAndSize": "Fonte e tamanho",
       "keyRow": "Fileira de teclas",
-      "leaveAppFooter": "O tamanho do celular evita que as ferramentas de CLI redesenhem a tela.",
+      "leaveAppFooter": "O timer restaura o tamanho do desktop.",
       "noComputers": "Nenhum computador pareado ainda.",
       "pinchFooter": "Use o gesto de pinça em um terminal para alterar o tamanho.",
       "reorderKeys": "Reordenar teclas",
@@ -254,7 +254,7 @@
       "predictiveEchoStyleDim": "Esmaecido",
       "predictiveEchoStyleNone": "Nenhum",
       "typingHeading": "Digitação",
-      "predictiveEchoFooter": "O eco local preditivo mostra os caracteres digitados imediatamente em conexões lentas. Senhas e telas com cursor oculto permanecem ocultas.",
+      "predictiveEchoFooter": "Mostra a digitação sem esperar pelo host.",
       "predictiveEcho": "Eco local preditivo",
       "predictiveEchoStyle": "Estilo do texto previsto"
     },
@@ -2122,6 +2122,23 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} atualizações",
+        "memoryUpdated": "Memória atualizada",
+        "toolAdded": "Ferramenta adicionada",
+        "importDone": "Importação concluída",
+        "ran": "Executado",
+        "automationCreated": "Automação criada",
+        "automationUpdated": "Automação atualizada",
+        "waitOver": "Espera concluída"
+      },
+      "botRequest": {
+        "asked": "Perguntado",
+        "handedTo": "Passado para"
+      },
+      "clientAsk": {
+        "pairedComputer": "Computador pareado"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar um novo chat",
         "compactContext": "Compactar o contexto da conversa",
@@ -4806,7 +4823,6 @@
       "voice": "Voz"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Para mudar a visualização de uma sessão, mantenha-a pressionada e use o menu.",
       "openInChat": "Abrir sessões de agentes no chat"
     },
     "menuScreen": {
@@ -4815,7 +4831,7 @@
     },
     "nativeChatText": {
       "heading": "TEXTO",
-      "footer": "Use o gesto de pinça em um chat para alterar; a mudança fica salva aqui.",
+      "footer": "Use a pinça para ajustar o texto no chat.",
       "size": "Tamanho do texto",
       "sizeDefault": "Padrão",
       "sizePoints": "{{size}} pt",
@@ -4830,10 +4846,7 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Padrão",
       "spacingRelaxed": "Amplo",
-      "reset": "Restaurar configurações de texto",
-      "previewQuestion": "Por que o teste de retomada está instável?",
-      "previewTools": "Leu 3 arquivos · Executou pnpm test",
-      "previewAnswer": "O teste aguarda `setTimeout(0)` enquanto o stream ainda está fazendo flush, então só passa quando o flush termina primeiro."
+      "reset": "Restaurar configurações de texto"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",
