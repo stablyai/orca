@@ -140,6 +140,16 @@ orca worktree set --worktree active --workspace-status in-review --unread --json
 orca worktree rm --worktree id:<worktreeId> --force --json
 ```
 
+Piped `--json` from `worktree ps`, `worktree list` and `terminal list` is one line without null-valued keys. Add `--fields` with comma-separated dot paths to keep only those fields in each row. A path through a list applies to each item. Each command has its own row fields:
+
+```bash
+orca worktree ps --json --fields path,branch,agents.state
+orca worktree list --json --fields path,branch,git.head
+orca terminal list --json --fields handle,worktreePath,branch
+```
+
+A field no listed row has is left out with a warning on stderr, and the command fails if none match. The check is against the rows returned, so a path passes unchecked when the listing is empty, or when the key above it is null or an empty list in every row.
+
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
 
 Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of applying the configured branch prefix. `--name` still sets the workspace name and `--base-branch` the starting ref. If that branch already exists and cannot be reused, or the workspace path is already taken, Orca appends a numeric suffix to both, as it does in the new-workspace composer, so `--name task --branch exact` can produce branch `exact-2` even when `exact` is free.
