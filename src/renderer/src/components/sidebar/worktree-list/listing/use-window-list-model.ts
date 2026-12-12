@@ -63,5 +63,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     visibleWorkspaceHostIds: filterState.visibleWorkspaceHostIds,
     workspaceHostScope: filterState.workspaceHostScope
   })
-  return { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel }
+  return {
+    visibleWorktrees,
+    visibleScope: { ...visibleScope, botListedWorktreeIdentities },
+    externalWorktreeCards,
+    rowModel
+  }
 }
