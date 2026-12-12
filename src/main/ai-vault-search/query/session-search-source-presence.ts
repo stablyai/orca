@@ -14,12 +14,13 @@ export function sessionSourcePresence(
   }
   const rows = db
     .prepare(
-      `SELECT DISTINCT session_row_id FROM files
-       WHERE session_row_id IN (${sessionRowIds.map(() => '?').join(',')})`
+      'SELECT DISTINCT session_row_id FROM files WHERE session_row_id IN (SELECT value FROM json_each(?))'
     )
-    .all(...sessionRowIds) as { session_row_id: number }[]
+    .all(JSON.stringify(sessionRowIds))
   for (const row of rows) {
-    presence.set(row.session_row_id, 'present')
+    if (typeof row.session_row_id === 'number') {
+      presence.set(row.session_row_id, 'present')
+    }
   }
   return presence
 }

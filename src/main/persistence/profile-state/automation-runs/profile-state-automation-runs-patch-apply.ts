@@ -90,13 +90,12 @@ export function lookupRunIdentitiesById(
   const matched = new Map<string, AutomationRunIdentity>()
   for (let offset = 0; offset < ids.length; offset += LOOKUP_CHUNK_SIZE) {
     const chunk = ids.slice(offset, offset + LOOKUP_CHUNK_SIZE)
-    const placeholders = chunk.map(() => '?').join(',')
     const rows = db
       .prepare(
         `SELECT run_id, ordinal, content_hash FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
-         WHERE run_id IN (${placeholders})`
+         WHERE run_id IN (SELECT value FROM json_each(?))`
       )
-      .all(...chunk)
+      .all(JSON.stringify(chunk))
     for (const row of rows) {
       const parsed = parseAutomationRunIdentity(row)
       matched.set(parsed.id, parsed)

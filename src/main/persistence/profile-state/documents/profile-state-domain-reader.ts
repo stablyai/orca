@@ -139,15 +139,14 @@ function readSelectedDocuments(
   if (domains.length === 0) {
     return []
   }
-  const placeholders = domains.map(() => '?').join(',')
   const rows = db
     .prepare(
       `SELECT ${PROFILE_STATE_DOCUMENT_ROW_COLUMNS}
        FROM profile_state_documents
-       WHERE domain IN (${placeholders})
+       WHERE domain IN (SELECT value FROM json_each(?))
        ORDER BY rowid`
     )
-    .iterate(...domains)
+    .iterate(JSON.stringify(domains))
   return Array.from(rows, (row) => {
     const { payload: _payload, ...document } = readProfileStateDocumentRow(db, row, true)
     return { ...document, value: document.value }

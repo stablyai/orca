@@ -246,7 +246,7 @@ function readJournalDomainChatBytes(
   sessionIds: readonly string[]
 ): [string, number][] {
   const totals = new Map(sessionIds.map((sessionId) => [sessionId, 0]))
-  const parameters = sessionIds.map(() => '?').join(',')
+  const sessionIdsJson = JSON.stringify(sessionIds)
   for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
     const sizes = journalRowSizeExpression([
       'session_id',
@@ -256,8 +256,8 @@ function readJournalDomainChatBytes(
     ])
     const rows = db
       .prepare(`SELECT session_id,SUM(${sizes}) AS bytes FROM ${name}
-        WHERE session_id IN (${parameters}) GROUP BY session_id`)
-      .all(...sessionIds)
+        WHERE session_id IN (SELECT value FROM json_each(?)) GROUP BY session_id`)
+      .all(sessionIdsJson)
     for (const row of rows) {
       const id = String(row.session_id)
       totals.set(id, (totals.get(id) ?? 0) + Number(row.bytes))

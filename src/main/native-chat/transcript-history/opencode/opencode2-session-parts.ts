@@ -57,9 +57,9 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
   for (let offset = 0; offset < ids.length; offset += MESSAGE_IDS_PER_QUERY) {
     const batch = ids.slice(offset, offset + MESSAGE_IDS_PER_QUERY)
     const statement = db.prepare(`SELECT message_id, ${partData} FROM session_part
-      WHERE session_id = ? AND message_id IN (${batch.map(() => '?').join(',')})
+      WHERE session_id = ? AND message_id IN (SELECT value FROM json_each(?))
       ORDER BY message_id, ordinal`)
-    for (const value of statement.iterate(sessionId, ...batch)) {
+    for (const value of statement.iterate(sessionId, JSON.stringify(batch))) {
       const row = asRecord(value)
       const messageId = row?.message_id
       const data = row?.data

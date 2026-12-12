@@ -244,16 +244,15 @@ function mapMessageRows(
   const ids = rows.map((row) => row.id)
   for (let start = 0; start < ids.length; start += PART_ID_BATCH) {
     const batch = ids.slice(start, start + PART_ID_BATCH)
-    const placeholders = batch.map(() => '?').join(', ')
     const partRows = rowsWithinBudget<PartRow>(
       db.prepare(
         `SELECT message_id, time_updated, CASE WHEN length(CAST(data AS BLOB)) <= ${OPENCODE_TRANSCRIPT_MAX_ROW_BYTES} THEN data ELSE NULL END AS data FROM part p
-         WHERE session_id = ? AND message_id IN (${placeholders})
+         WHERE session_id = ? AND message_id IN (SELECT value FROM json_each(?))
          ORDER BY ${agent === 'zcode' ? zcodeTranscriptOrder(db, agent, 'part', 'p', 'ASC') : 'rowid'} LIMIT 10001`
       ),
       rawBudget,
       sessionId,
-      ...batch
+      JSON.stringify(batch)
     )
     if (partRows.length > 10000) {
       throw new Error('OpenCode transcript parts exceed their read limit')
