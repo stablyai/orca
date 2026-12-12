@@ -1,9 +1,9 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { useContext, useImperativeHandle, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
-import type { VimAdapterInstance } from 'monaco-vim'
 import { useAppStore } from '@/store/index'
+import { EditableMonacoContext } from './editable-monaco-context'
 
-const loadVim = () => import('monaco-vim')
+const loadVim = () => import('./attach-vim')
 
 export function VimStatusBar({
   editor,
@@ -12,6 +12,8 @@ export function VimStatusBar({
   editor: editor.IStandaloneCodeEditor
   onSave: (content: string) => void
 }): React.JSX.Element | null {
+  const registerEditor = useContext(EditableMonacoContext)?.registerEditor
+  useImperativeHandle(registerEditor, () => editor, [editor])
   const enabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
   const statusRef = useRef<HTMLDivElement>(null)
   const save = useEffectEvent(() => onSave(editor.getValue()))
@@ -22,43 +24,18 @@ export function VimStatusBar({
       return
     }
     let disposed = false
-    let vim: VimAdapterInstance | undefined
-    const dispose = (): void => {
-      disposed = true
-      vim?.dispose()
-      vim = undefined
-    }
+    let detach: (() => void) | undefined
     void loadVim()
-      .then(({ VimMode, StatusBar }) => {
-        if (disposed || !editor.getModel()) {
-          return
+      .then(({ attachVim }) => {
+        if (!disposed && editor.getModel()) {
+          detach = attachVim(editor, status, () => save())
         }
-        // The bundled initializer refocuses the editor on disposal, even from another pane.
-        const bar = new StatusBar(status, editor)
-        vim = Object.assign(new VimMode(editor), { save: () => save() })
-        vim.setStatusBar(bar)
-        let pending = ''
-        const showKeys = (keys: string): void => {
-          pending = keys
-          bar.setKeyBuffer(keys)
-        }
-        vim.on('vim-keypress', (key: string) =>
-          showKeys([':', '/', '?', '<Esc>'].includes(key) ? '' : pending + key)
-        )
-        vim.on('vim-command-done', () => showKeys(''))
-        vim.on('vim-mode-change', bar.setMode.bind(bar))
-        vim.on('dispose', () => {
-          bar.toggleVisibility(false)
-          bar.clear()
-        })
-        bar.toggleVisibility(true)
-        vim.attach()
       })
-      .catch((error) => {
-        dispose()
-        console.error('Failed to load Vim keybindings', error)
-      })
-    return dispose
+      .catch((error) => console.error('Failed to load Vim keybindings', error))
+    return () => {
+      disposed = true
+      detach?.()
+    }
   }, [editor, enabled])
 
   return enabled ? (
