@@ -18,6 +18,14 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
       this.resolveCommandTarget(worktreeId, browserPageId)
     const workspaceTabs = (): Map<string, number> =>
       this.getRegisteredTabs(this.browserManager.getWorktreeIdForTab(browserPageId))
+    const withholdsPageText = (): boolean => {
+      try {
+        const url = this.getWebContents(currentTarget().webContentsId)?.getURL() ?? ''
+        return isPageTextWithheld({ browserPageId, url })
+      } catch {
+        return false
+      }
+    }
     return {
       guest: () => {
         try {
@@ -38,14 +46,7 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
             return [tabId, wc?.getURL() ?? null]
           })
         ),
-      withholdsPageText: () => {
-        try {
-          const url = this.getWebContents(currentTarget().webContentsId)?.getURL() ?? ''
-          return isPageTextWithheld({ browserPageId, url })
-        } catch {
-          return false
-        }
-      },
+      withholdsPageText,
       loadError: () => {
         const error = this.browserManager.getBrowserPageLoadError(browserPageId)
         return error ? `${error.description} (${error.code})` : null
@@ -59,6 +60,8 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
         runPageRead(browserPageId, async () => {
           // Helper-free fast paths start the session here; a process swap reattaches it.
           await this.ensureSession(sessionName, browserPageId, currentTarget().webContentsId)
+          // The reply names no page, so one withheld as the read starts must not return its text.
+          const withheld = withholdsPageText()
           const reply = await this.execAgentBrowser(sessionName, ['snapshot', '--delta'], {
             // A wedged page must not hold a finished action for agent-browser's 30 s.
             timeoutMs: EFFECTS_SNAPSHOT_TIMEOUT_MS,
@@ -67,6 +70,9 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
           const session = this.sessions.get(sessionName)
           if (session) {
             session.hasDeltaBaseline = true
+          }
+          if (withheld) {
+            throw new BrowserError('browser_error', 'This page withholds its text')
           }
           return reply
         }),

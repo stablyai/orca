@@ -159,8 +159,9 @@ async function settle(
       try {
         const reply = await host.snapshotDelta()
         host.admit(current.id)
-        // An unfinished navigation would show the outgoing document.
-        if (!stillLoading) {
+        // An unfinished navigation would show the outgoing document, and the read may have waited
+        // its turn while the page became one whose text is withheld.
+        if (!stillLoading && !host.withholdsPageText()) {
           effects.page = readPageChange(reply)
         }
       } catch {
