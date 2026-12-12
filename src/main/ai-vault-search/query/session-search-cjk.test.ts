@@ -1,0 +1,317 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { bumpIndexGeneration } from '../storage/session-search-index-generation'
+import { insertSearchMessage } from '../storage/session-search-message-rows'
+import { openSessionSearchDatabase } from '../storage/session-search-schema'
+import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
+
+const cleanups: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    await cleanup()
+  }
+})
+
+async function createHarness(name: string) {
+  const harness = await openSessionSearchHarness(name)
+  cleanups.push(() => harness.close())
+  return harness
+}
+
+describe('CJK substring indexing, retrieval, snippets, and repair', () => {
+  it('matches unspaced Chinese substrings, ranks standalone tokens higher, and highlights clean prose snippets', async () => {
+    const { db, engine } = await createHarness('orca-cjk-zh')
+    addSyntheticSession(db, {
+      id: 1,
+      text: '帮我整理浙小智工作计划',
+      updatedAt: '2026-12-01T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 2,
+      text: '讨论“浙小智”需求评审',
+      updatedAt: '2026-12-02T00:00:00.000Z'
+    })
+    bumpIndexGeneration(db)
+
+    const hitIds = (query: string) => engine.search({ query }).hits.map((hit) => hit.sessionId)
+
+    expect(hitIds('浙小智')).toEqual(['2', '1'])
+    expect(hitIds('工作')).toEqual(['1'])
+    expect(hitIds('计划')).toEqual(['1'])
+    expect(hitIds('浙')).toEqual(['2', '1'])
+    expect(hitIds('划')).toEqual(['1'])
+    expect(hitIds('浙小智 计划')).toEqual(['1'])
+
+    const page = engine.search({ query: '浙小智' })
+    expect(page.hits.map((hit) => hit.evidence?.snippet)).toEqual([
+      '讨论“[[浙小智]]”需求评审',
+      '帮我整理[[浙小智]]工作计划'
+    ])
+    expect(page.hits[0]!.score).toBeGreaterThan(page.hits[1]!.score)
+
+    // Real insertSearchMessage write path matches identically across user/assistant turns.
+    db.prepare(
+      `INSERT INTO sessions(id,agent,session_id,file_path,title,cwd,cwd_key,updated_at,message_count,resume_command)
+       VALUES (3,'codex','3','/real/3.jsonl','t','/repo','/repo','2026-12-03T00:00:00.000Z',1,'resume')`
+    ).run()
+    insertSearchMessage(db, 3, {
+      role: 'assistant',
+      text: '已完成整理浙小智工作计划的摘要',
+      timestamp: '2026-12-03T00:00:00.000Z'
+    })
+    bumpIndexGeneration(db)
+    const assistantPage = engine.search({ query: '整理浙小智', filters: { sort: 'newest' } })
+    expect(assistantPage.hits.map((hit) => hit.sessionId)).toEqual(['3', '1'])
+    expect(assistantPage.hits[0]?.evidence?.snippet).toBe('已完成[[整理浙小智]]工作计划的摘要')
+  })
+
+  it('matches Japanese, NFD/NFC kana, Korean syllables, and surrogate-pair Han characters', async () => {
+    const { db, engine } = await createHarness('orca-cjk-ja-ko')
+    addSyntheticSession(db, { id: 1, text: '東京タワーの設計図と人々を見る' })
+    addSyntheticSession(db, { id: 2, text: 'カ\u3099ラスの窓' })
+    addSyntheticSession(db, { id: 3, text: '서울특별시청에서회의진행' })
+    addSyntheticSession(db, { id: 4, text: '神田𠮷野家ランチ' })
+    bumpIndexGeneration(db)
+
+    expect(
+      engine.search({ query: 'タワー' }).hits.map((h) => [h.sessionId, h.evidence?.snippet])
+    ).toEqual([['1', '東京[[タワー]]の設計図と人々を見る']])
+    expect(engine.search({ query: '人々' }).hits.map((h) => h.sessionId)).toEqual(['1'])
+    expect(
+      engine.search({ query: 'ガラス' }).hits.map((h) => [h.sessionId, h.evidence?.snippet])
+    ).toEqual([['2', '[[ガラス]]の窓']])
+    expect(
+      engine.search({ query: '특별시' }).hits.map((h) => [h.sessionId, h.evidence?.snippet])
+    ).toEqual([['3', '서울[[특별시]]청에서회의진행']])
+    expect(engine.search({ query: '시청' }).hits.map((h) => h.sessionId)).toEqual(['3'])
+    expect(
+      engine.search({ query: '𠮷野家' }).hits.map((h) => [h.sessionId, h.evidence?.snippet])
+    ).toEqual([['4', '神田[[𠮷野家]]ランチ']])
+  })
+
+  it('matches mixed CJK + ASCII/path queries and prioritizes exact mixed phrase over OR hits', async () => {
+    const { db, engine } = await createHarness('orca-cjk-mixed')
+    addSyntheticSession(db, {
+      id: 1,
+      text: '用react写一个浙小智API接口',
+      updatedAt: '2026-12-01T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 2,
+      text: '更新docs/浙小智-计划.md文档',
+      updatedAt: '2026-12-02T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 3,
+      text: '整理浙小智API接口文档',
+      updatedAt: '2026-12-03T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 4,
+      text: 'Unrelated API documentation only',
+      updatedAt: '2026-12-04T00:00:00.000Z'
+    })
+    bumpIndexGeneration(db)
+
+    expect(engine.search({ query: '浙小智API' }).hits.map((h) => h.sessionId)).toEqual(['3', '1'])
+    expect(engine.search({ query: 'API接' }).hits.map((h) => h.sessionId)).toEqual(['3', '1'])
+    expect(engine.search({ query: 'docs/浙小智' }).hits.map((h) => h.sessionId)).toEqual(['2'])
+    expect(engine.search({ query: '浙小智-计划' }).hits.map((h) => h.sessionId)).toEqual(['2'])
+    expect(engine.search({ query: 'react' }).hits.map((h) => h.sessionId)).toEqual(['1'])
+
+    const exactMixed = engine.search({ query: '整理浙小智API接口文档' })
+    expect(exactMixed.hits.map((h) => h.sessionId)).toEqual(['3'])
+    expect(exactMixed.hits[0]?.evidence?.snippet).toBe('[[整理浙小智API接口文档]]')
+
+    const mixedMulti = engine.search({ query: 'react 浙小智' })
+    expect(mixedMulti.planner.route).toBe('and')
+    expect(mixedMulti.hits.map((h) => h.sessionId)).toEqual(['1'])
+    expect(mixedMulti.hits[0]?.evidence?.snippet).toBe('用[[react]]写一个[[浙小智]]API接口')
+
+    // Mixed ASCII+CJK terms must still enforce ASCII word boundaries when highlighting OR fallbacks.
+    addSyntheticSession(db, {
+      id: 5,
+      text: 'preact浙小智 fallback token',
+      updatedAt: '2026-12-05T00:00:00.000Z'
+    })
+    bumpIndexGeneration(db)
+    const mixedOr = engine.search({ query: 'react浙小智 fallback' })
+    const hit5 = mixedOr.hits.find((h) => h.sessionId === '5')
+    expect(hit5?.evidence?.snippet).toBe('preact浙小智 [[fallback]] token')
+  })
+
+  it('blocks false matches across spaces, punctuation, and separator barriers', async () => {
+    const { db, engine } = await createHarness('orca-cjk-barriers')
+    addSyntheticSession(db, { id: 1, text: '浙小，小智' })
+    addSyntheticSession(db, { id: 2, text: '提交PR，整理浙小智' })
+    addSyntheticSession(db, { id: 3, text: 'foo_bar 整理浙小智' })
+    addSyntheticSession(db, { id: 4, text: 'API接口' })
+    addSyntheticSession(db, { id: 5, text: '浙小智，计划' })
+    bumpIndexGeneration(db)
+
+    expect(engine.search({ query: '浙小智' }).hits.map((h) => h.sessionId)).toEqual(['5', '3', '2'])
+    expect(engine.search({ query: 'PR整理' }).hits).toHaveLength(0)
+    expect(engine.search({ query: 'bar整理' }).hits).toHaveLength(0)
+    expect(engine.search({ query: 'API口' }).hits).toHaveLength(0)
+    expect(engine.search({ query: '浙小智-计划' }).hits).toHaveLength(0)
+  })
+
+  it('keeps conversation scope isolated from tool output and ASCII identifier tokens while scoring CJK hits', async () => {
+    const { db, engine } = await createHarness('orca-cjk-scope')
+    addSyntheticSession(db, {
+      id: 1,
+      text: 'foo_bar 整理浙小智工作计划',
+      toolText: '工具内部日志'
+    })
+    addSyntheticSession(db, {
+      id: 2,
+      role: 'tool',
+      text: '工具调用浙小智详情'
+    })
+    addSyntheticSession(db, {
+      id: 3,
+      role: 'user',
+      text: 'english message only',
+      toolText: '整理浙小智日志'
+    })
+    bumpIndexGeneration(db)
+
+    const convCjk = engine.search({ query: '浙小智', scope: 'conversation' })
+    expect(convCjk.hits.map((h) => [h.sessionId, h.evidence?.snippet])).toEqual([
+      ['1', 'foo_bar 整理[[浙小智]]工作计划']
+    ])
+    expect(convCjk.hits[0]!.score).toBeGreaterThan(0)
+
+    expect(engine.search({ query: '工具', scope: 'conversation' }).hits).toHaveLength(0)
+    expect(engine.search({ query: 'foo', scope: 'conversation' }).hits).toHaveLength(0)
+    expect(engine.search({ query: 'foo', scope: 'all' }).hits.map((h) => h.sessionId)).toEqual([
+      '1'
+    ])
+  })
+
+  it('skips nonsensical typo repair on zero-hit CJK terms and preserves pagination snippets', async () => {
+    const { db, engine } = await createHarness('orca-cjk-typo-cursor')
+    addSyntheticSession(db, {
+      id: 1,
+      text: 'hello world first',
+      updatedAt: '2026-12-01T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 2,
+      text: 'hello world second',
+      updatedAt: '2026-12-02T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 3,
+      text: '整理浙小智方案一',
+      updatedAt: '2026-12-03T00:00:00.000Z'
+    })
+    addSyntheticSession(db, {
+      id: 4,
+      text: '整理浙小智方案二',
+      updatedAt: '2026-12-04T00:00:00.000Z'
+    })
+    bumpIndexGeneration(db)
+
+    const missing = engine.search({ query: '不存在的中文关键词' })
+    expect(missing.hits).toHaveLength(0)
+    expect(missing.planner.route).toBe('or')
+    expect(missing.planner.repairedTerms).toBeUndefined()
+
+    const page1 = engine.search({ query: '浙小智', limit: 1 })
+    expect(page1.hits.map((h) => h.sessionId)).toEqual(['4'])
+    expect(page1.hits[0]?.evidence?.snippet).toBe('整理[[浙小智]]方案二')
+    expect(page1.page.hasMore).toBe(true)
+
+    const page2 = engine.search({ query: '浙小智', limit: 1, cursor: page1.page.cursor! })
+    expect(page2.hits.map((h) => [h.sessionId, h.evidence?.snippet])).toEqual([
+      ['3', '整理[[浙小智]]方案一']
+    ])
+
+    // Long unspaced Chinese paragraph crops cleanly around the match rather than dumping the whole token.
+    const longPrefix = '背景说明'.repeat(25)
+    const longSuffix = '后续验证'.repeat(40)
+    addSyntheticSession(db, {
+      id: 5,
+      text: `${longPrefix}关键浙小智目标${longSuffix}`,
+      updatedAt: '2026-12-05T00:00:00.000Z'
+    })
+    bumpIndexGeneration(db)
+    const cropped = engine.search({ query: '关键浙小智目标' })
+    const snippet = cropped.hits[0]?.evidence?.snippet ?? ''
+    expect(cropped.hits.map((h) => h.sessionId)).toEqual(['5'])
+    expect(snippet.startsWith('…')).toBe(true)
+    expect(snippet.endsWith('…')).toBe(true)
+    expect(snippet).toContain('[[关键浙小智目标]]')
+    expect(cropped.hits[0]?.evidence?.snippetTruncated).toBeUndefined()
+  })
+
+  it('marks pre-existing CJK transcripts once without invalidating English-only or tool-only files', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-cjk-search-repair-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const dbPath = join(root, 'search.sqlite')
+    let db = openSessionSearchDatabase(dbPath)
+    try {
+      const insertSession = db.prepare(
+        'INSERT INTO sessions(agent, session_id, file_path, title, resume_command) VALUES (?, ?, ?, ?, ?)'
+      )
+      const insertFile = db.prepare(
+        'INSERT INTO files(path, byte_offset, mtime_ms, session_row_id) VALUES (?, 100, 1, ?)'
+      )
+      const insertMessage = db.prepare(
+        'INSERT INTO messages(session_row_id, role, ts) VALUES (?, ?, ?)'
+      )
+      const insertFts = db.prepare(
+        'INSERT INTO messages_fts(rowid, user_text, assistant_text, tool_text, identifiers) VALUES (?, ?, ?, ?, ?)'
+      )
+
+      const seed = (
+        path: string,
+        title: string,
+        role: string,
+        userText: string,
+        assistantText: string,
+        toolText: string
+      ) => {
+        const sessionId = insertSession.run('codex', path, path, title, 'resume').lastInsertRowid
+        insertFile.run(path, sessionId)
+        const msgId = insertMessage.run(sessionId, role, '2026-12-01T00:00:00.000Z').lastInsertRowid
+        insertFts.run(msgId, userText, assistantText, toolText, '')
+      }
+
+      seed('/en.jsonl', 'English thread', 'user', 'hello world terminal reattach', '', '')
+      seed('/zh.jsonl', 'Chinese thread', 'user', '帮我整理浙小智工作计划', '', '')
+      seed('/ja.jsonl', 'Japanese thread', 'assistant', '', '東京タワーの設計図', '')
+      seed('/ko.jsonl', 'Korean thread', 'user', '서울특별시청회의', '', '')
+      seed('/mixed-body.jsonl', 'English mixed timeout', 'user', 'fix react浙小智 timeout', '', '')
+      seed('/mixed-title.jsonl', 'api接口', 'user', 'api接口', '', '')
+      seed('/tool-zh.jsonl', 'Tool only', 'tool', '', '', '工具输出中文')
+
+      db.prepare('DELETE FROM meta WHERE key = ?').run('cjk_search_files_version')
+      db.close()
+
+      db = openSessionSearchDatabase(dbPath)
+      expect(db.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()).toEqual([
+        { path: '/en.jsonl', byte_offset: 100 },
+        { path: '/ja.jsonl', byte_offset: -1 },
+        { path: '/ko.jsonl', byte_offset: -1 },
+        { path: '/mixed-body.jsonl', byte_offset: -1 },
+        { path: '/mixed-title.jsonl', byte_offset: -1 },
+        { path: '/tool-zh.jsonl', byte_offset: 100 },
+        { path: '/zh.jsonl', byte_offset: -1 }
+      ])
+
+      db.prepare('UPDATE files SET byte_offset = 250').run()
+      db.close()
+      db = openSessionSearchDatabase(dbPath)
+      expect(db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
+        { byte_offset: 250 }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+})
