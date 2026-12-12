@@ -276,6 +276,11 @@ export function TerminalPaneSurface({
             onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
             onCopyPaneId={contextMenu.onCopyPaneId}
             {...terminalPaneMenuAgentIdProps(contextMenu, menuAgentIds)}
+            claudeAccountPane={
+              contextMenu.open && contextMenu.menuPane
+                ? { tabId, leafId: contextMenu.menuPane.leafId }
+                : null
+            }
           />
         </Suspense>
       ) : null}
