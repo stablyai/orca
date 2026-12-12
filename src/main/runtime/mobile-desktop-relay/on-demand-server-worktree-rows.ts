@@ -59,6 +59,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
 
   // A refused server is read again in a new epoch or on a phone's retry (tooLargeEpochs), not after a back-off.
   readonly reads = new ServerReadsInParts(0)
+  readonly separateModeSlots = true
 
   constructor(private readonly hosts: MobileDesktopRelayHosts) {}
 
@@ -90,18 +91,20 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     if (!host) {
       return undefined
     }
-    if (retryTooLarge) {
-      this.tooLargeEpochs.delete(host.environmentId)
-    } else if (
-      this.tooLargeEpochs.has(host.environmentId) &&
-      this.tooLarge(host.environmentId, await this.hosts.list())
-    ) {
-      return undefined
-    }
     const key = `${host.environmentId}\0${relayHostFence(host.identity)}\0${mode}`
     const inFlight = this.refreshing.get(key)
     if (inFlight) {
       return inFlight
+    }
+    if (!retryTooLarge && this.tooLargeEpochs.has(host.environmentId)) {
+      const listing = await this.hosts.list()
+      const joined = this.refreshing.get(key)
+      if (joined) {
+        return joined
+      }
+      if (this.tooLarge(host.environmentId, listing)) {
+        return undefined
+      }
     }
     const refresh = this.fetchAsDesktop(host, mode).finally(() => this.refreshing.delete(key))
     this.refreshing.set(key, refresh)
@@ -130,6 +133,18 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   sentAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
     const cached = this.slots[mode].get(environmentId)
     return cached && cached.fence === fence ? cached.sentAt : null
+  }
+
+  receivedAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
+    const cached = this.slots[mode].get(environmentId)
+    return cached && cached.fence === fence ? cached.receivedAt : null
+  }
+
+  afterNextCommit(_environmentId: string, refresh: Promise<unknown>): Promise<void> {
+    return refresh.then(
+      () => undefined,
+      () => undefined
+    )
   }
 
   private async fetchAsDesktop(

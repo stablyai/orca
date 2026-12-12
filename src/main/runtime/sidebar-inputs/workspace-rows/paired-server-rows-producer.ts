@@ -1,5 +1,11 @@
 import { observeEnvironmentStoreReads } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
-import { newPairedServerEntry, type ServerEntry } from './paired-server-rows-state'
+import {
+  fetchEntryUntilCurrent,
+  newPairedServerEntry,
+  releaseEntryCommitWaiters,
+  waitForEntryCommit,
+  type ServerEntry
+} from './paired-server-rows-state'
 import { pairedServerRowsSnapshot } from './paired-server-rows-snapshot'
 import { watchPairedServerRows } from './paired-server-rows-watch'
 import { ProducerRevision } from '../producer-revision'
@@ -168,6 +174,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private retire(entry: ServerEntry): void {
     this.servers.delete(entry.environmentId)
     this.reads.forget(entry.environmentId)
+    releaseEntryCommitWaiters(entry)
     entry.watchSetup = null
     entry.watch?.close()
     this.revision.bump()
@@ -236,27 +243,38 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   /** Fetches now, or joins the fetch in flight. */
   refresh(environmentId: string): Promise<void> {
     const entry = this.servers.get(environmentId)
-    if (!entry || !this.hosts) {
+    const hosts = this.hosts
+    if (!entry || !hosts) {
       return Promise.resolve()
     }
-    if (!entry.refreshing) {
-      const refreshing = this.fetchUntilCurrent(this.hosts, entry).finally(() => {
-        entry.refreshing = null
-      })
-      entry.refreshing = refreshing
-    }
+    entry.refreshing ??= fetchEntryUntilCurrent(
+      entry,
+      () => this.servers.get(entry.environmentId) === entry,
+      () => this.fetch(hosts, entry)
+    ).finally(() => {
+      entry.refreshing = null
+    })
     return entry.refreshing
   }
 
   /** The server's raw rows as last fetched under this pairing; null when none were. */
   rows(environmentId: string, fence: string): readonly MobileRelayServerWorktreeRow[] | null {
     const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rows : null
+    return entry?.fence === fence ? entry.rows : null
   }
 
   sentAt(environmentId: string, fence: string): number | null {
     const entry = this.servers.get(environmentId)
-    return entry && entry.fence === fence ? entry.rowsSentAt : null
+    return entry?.fence === fence ? entry.rowsSentAt : null
+  }
+
+  receivedAt(environmentId: string, fence: string): number | null {
+    const entry = this.servers.get(environmentId)
+    return entry?.fence === fence ? entry.rowsReceivedAt : null
+  }
+
+  afterNextCommit(environmentId: string, refresh: Promise<unknown>): Promise<void> {
+    return waitForEntryCommit(this.servers.get(environmentId), refresh)
   }
 
   private snapshotFromListing(listing: MobileDesktopRelayListing | null): PairedServerRowsSnapshot {
@@ -282,19 +300,11 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
-    do {
-      entry.refreshAgain = false
-      await this.fetch(hosts, entry)
-    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
-  }
-
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
+  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
     const { contactGeneration } = entry
     const { fetched, catalog, readCatalog } = await fetchPairedServerEntry(hosts, this.reads, entry)
-    // Discard replies from pairings replaced or removed while fetching.
     if (this.servers.get(entry.environmentId) !== entry) {
-      return
+      return false
     }
     if (catalog) {
       entry.catalog = catalog
@@ -304,13 +314,13 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
     if (!fetched) {
       this.unconfirm(entry)
-      return
+      return false
     }
     entry.rows = fetched.rows
     entry.rowsSentAt = fetched.sentAt
-    // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
+    entry.rowsReceivedAt = fetched.receivedAt
     entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
-    // Every answer moves the revision: rows carry activity that changes without a catalog event.
     this.revision.bump()
+    return true
   }
 }
