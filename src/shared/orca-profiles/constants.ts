@@ -188,6 +188,7 @@ export function getDefaultUIState(): PersistedUIState {
     usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     usageDetailsView: DEFAULT_USAGE_DETAILS_VIEW,
+    usageDetailsViewByAgent: {},
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     dismissedUpdateVersion: null,
     dismissedUnexpectedSignoutVersion: null,

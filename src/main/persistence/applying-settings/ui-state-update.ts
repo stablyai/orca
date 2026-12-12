@@ -11,7 +11,10 @@ import {
   clampWorkspaceBoardOpacity
 } from '../../../shared/workspace/status/workspace-statuses'
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeUsageDetailsView } from '../../../shared/agent-usage/display/usage-details-view'
+import {
+  normalizeUsageDetailsView,
+  normalizeUsageDetailsViewByAgent
+} from '../../../shared/agent-usage/display/usage-details-view'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
@@ -85,6 +88,12 @@ export function updatePersistedUI(
       durableUpdates.activityClearedAtByPaneKey,
       Date.now()
     )
+  }
+  if (durableUpdates.usageDetailsViewByAgent !== undefined) {
+    durableUpdates.usageDetailsViewByAgent = {
+      ...normalizeUsageDetailsViewByAgent(operations.state.ui?.usageDetailsViewByAgent),
+      ...normalizeUsageDetailsViewByAgent(durableUpdates.usageDetailsViewByAgent)
+    }
   }
   const activeViewChanged = operations.setActiveView(activeView)
   if (Object.keys(durableUpdates).length === 0) {
@@ -189,6 +198,9 @@ export function updatePersistedUI(
     ),
     usageDetailsView: normalizeUsageDetailsView(
       sanitizedUpdates.usageDetailsView ?? operations.state.ui?.usageDetailsView
+    ),
+    usageDetailsViewByAgent: normalizeUsageDetailsViewByAgent(
+      durableUpdates.usageDetailsViewByAgent ?? operations.state.ui?.usageDetailsViewByAgent
     ),
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth

@@ -122,6 +122,7 @@ function AccountWindowBar({
 
 export function UsageDetailsAccountTable({
   section,
+  selectedWindowKey,
   display,
   now,
   highlightedAccountId,
@@ -135,6 +136,7 @@ export function UsageDetailsAccountTable({
   onSuppressedResetKeyChange
 }: {
   section: UsageDetailsAgentSection
+  selectedWindowKey?: string
   display: UsagePercentageDisplay
   now: number
   highlightedAccountId: string | null
@@ -147,23 +149,28 @@ export function UsageDetailsAccountTable({
   onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
   onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
 }): React.JSX.Element {
-  const ringKeys = section.pools.map((p) => p.key)
+  const matchedPool =
+    selectedWindowKey !== undefined
+      ? section.pools.find((p) => p.key === selectedWindowKey)
+      : undefined
+  const visiblePools = matchedPool ? [matchedPool] : section.pools
+  const ringKeys = visiblePools.map((p) => p.key)
   const accountColorOrder = buildAccountColorOrder(section.accounts)
-  const stackedWindows = section.pools.length > 2
-  const colCount = Math.max(1, section.pools.length)
+  const stackedWindows = visiblePools.length > 2
+  const colCount = Math.max(1, visiblePools.length)
 
   return (
     <div
       data-usage-account-table={section.provider}
       className="mx-auto mt-1 w-full overflow-hidden rounded-lg border border-border/80 bg-background/25"
     >
-      {section.pools.length === 2 ? (
+      {visiblePools.length === 2 ? (
         <div
           className="grid items-center gap-x-2 border-b border-border/70 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground"
           style={{ gridTemplateColumns: 'minmax(0, 1fr) repeat(2, 98px)' }}
         >
           <span />
-          {section.pools.map((wp) => (
+          {visiblePools.map((wp) => (
             <span key={wp.key} className="text-right">
               {wp.label}
             </span>
@@ -266,7 +273,7 @@ export function UsageDetailsAccountTable({
                     </div>
                     {account.status === 'ok' ? (
                       <div className="grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5">
-                        {section.pools.map(({ key, label }) => {
+                        {visiblePools.map(({ key, label }) => {
                           const win = account.windows.find((w) => w.key === key)
                           return (
                             <div
