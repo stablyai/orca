@@ -1,8 +1,7 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { shallow } from 'zustand/shallow'
+import { useMemo } from 'react'
+import { useShallow, shallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
-import type { AppState } from '@/store/types'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { deriveRunningAgentSendTargets } from '@/lib/agent-session/messaging/running-agent-targets'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
@@ -15,21 +14,12 @@ import {
 } from './worktree-card-send-target-inputs'
 import type { BranchContext } from './worktree-agent-branch-context'
 
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
-const getFalse = (): boolean => false
-const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.subscribe(listener)
-const getAppStoreState = (): AppState => useAppStore.getState()
-
 export function useIsWorktreePickingSendTarget(worktreeId: string, enabled = true): boolean {
-  const getSnapshot = useCallback(
-    () => getAppStoreState().agentSendPopoverTargetMode?.worktreeId === worktreeId,
-    [worktreeId]
-  )
-  return useSyncExternalStore(
-    enabled ? subscribeAppStore : subscribeToNothing,
-    enabled ? getSnapshot : getFalse,
-    enabled ? getSnapshot : getFalse
+  return useAppStoreKeyWhen(
+    enabled,
+    'agentSendPopoverTargetMode',
+    (mode) => mode?.worktreeId === worktreeId,
+    false
   )
 }
 

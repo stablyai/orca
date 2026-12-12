@@ -174,6 +174,27 @@ export class CodexBackgroundTaskTracker {
       : false
   }
 
+  takeUnprovenCommands(): ReadonlyMap<string, readonly string[]> {
+    return this.commands.takeUnproven()
+  }
+
+  markUnprovenCommands(threadId: string, itemIds: readonly string[]): void {
+    this.commands.markUnproven(threadId, itemIds)
+  }
+
+  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  endUnlisted(
+    threadId: string,
+    itemIds: readonly string[],
+    listedItems: ReadonlySet<string>
+  ): void {
+    const ended = this.commands.endUnlisted(threadId, itemIds, listedItems)
+    this.childWork.restateCommands(ended)
+    if (this.updateProjection([], ended)) {
+      this.refresh()
+    }
+  }
+
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {
     this.childWork.clear(this.commands.clear(), processExit)
     this.executions.clear()

@@ -36,6 +36,7 @@ import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bo
 import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
 
 export type HomeRowBase = {
@@ -82,15 +83,34 @@ export type HomeBotRow =
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
 
-/** One paired computer's live agents by worktree id; a relayed server's bot homes are among them. */
+/** One home by the host it runs on: a relayed host's worktree id can equal one of the computer's own. */
+export function homeAgentsKey(executionHost: ExecutionHostId, worktreeId: string): string {
+  return composeWorktreeHostIdentity(executionHost, worktreeId)
+}
+
+/** One paired computer's live agents by home (`homeAgentsKey`); a relayed host's bot homes are among them. */
 export function agentsByHome(info: HostWorktreeInfo | undefined): Map<string, HomeAgentEntry[]> {
   const byHome = new Map<string, HomeAgentEntry[]>()
   for (const entry of info?.agents ?? NO_AGENTS) {
-    const list = byHome.get(entry.worktreeId) ?? []
+    const key = homeAgentsKey(entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID, entry.worktreeId)
+    const list = byHome.get(key) ?? []
     list.push(entry)
-    byHome.set(entry.worktreeId, list)
+    byHome.set(key, list)
   }
   return byHome
+}
+
+/** The computer's own live agents by pane, from `agentsByHome`: a relayed host's pane keys are its own. */
+export function ownAgentsByPane(
+  homes: ReadonlyMap<string, readonly HomeAgentEntry[]>
+): Map<string, RuntimeWorktreeAgentRow> {
+  const byPane = new Map<string, RuntimeWorktreeAgentRow>()
+  for (const home of [...homes.values()].flat()) {
+    if (!home.executionHost) {
+      byPane.set(home.agent.paneKey, home.agent)
+    }
+  }
+  return byPane
 }
 
 const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
@@ -166,6 +186,7 @@ export function botRow(
     ...(othersWork ? { othersWork } : {}),
     line: {
       chatSessionId: bot.chatSessionId ?? null,
+      chatStartedAt: bot.chatStartedAt,
       links: [],
       ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],

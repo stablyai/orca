@@ -15,7 +15,7 @@ import {
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
 import {
-  ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+  ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
   antigravityVerificationPromptWords,
   isAntigravityMissingPlanModelError,
@@ -31,7 +31,8 @@ import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
   antigravityListedFamilySelection,
-  antigravityModelChoices
+  antigravityModelChoices,
+  antigravitySwitchedEffort
 } from './antigravity-model-families'
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
@@ -106,7 +107,7 @@ const cloudCodeErrorSchema = lazyZodSchema(() =>
   })
 )
 
-const isPoisonedModelError = (error: Error): boolean =>
+const isUnknownModelKeyError = (error: Error): boolean =>
   isAntigravityUnknownPlaceholderModelError(error.message) ||
   (error instanceof AcpAgentError &&
     isAntigravityUnknownPlaceholderModelError(acpErrorDataWords(error.data)))
@@ -123,8 +124,8 @@ const isCorruptedThoughtSignatureError = (error: Error): boolean =>
   )
 
 function promptErrorDetail(error: AcpAgentError): string | undefined {
-  if (isPoisonedModelError(error)) {
-    return ANTIGRAVITY_POISONED_MODEL_MESSAGE
+  if (isUnknownModelKeyError(error)) {
+    return ANTIGRAVITY_LOST_MODELS_MESSAGE
   }
   const dataWords = acpErrorDataWords(error.data)
   if (antigravityVerificationPromptWords(dataWords, error.message) !== undefined) {
@@ -236,7 +237,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
       detail?.startsWith(REBUILD_FAILED) === true ||
       isAntigravityMissingPlanModelError(error.message) ||
       isAntigravityMissingPlanModelError(detail) ||
-      isPoisonedModelError(error) ||
+      isUnknownModelKeyError(error) ||
       isCorruptedThoughtSignatureError(error)
     )
   },
@@ -246,8 +247,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
     isCorruptedThoughtSignature(notice),
-  replacesPoisonedSession: (error) =>
-    isPoisonedModelError(error) || isCorruptedThoughtSignatureError(error),
+  // An unknown model key is the process's stale model list; the saved session reopens in a new agy.
+  replacesPoisonedSession: isCorruptedThoughtSignatureError,
   sessionLossNeedsResume: isCorruptedThoughtSignatureError,
   invalidOptionValue: (key, value) =>
     key === 'model' && isAntigravityPlaceholderModel(value)
@@ -301,7 +302,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
-  listedSelection: antigravityListedFamilySelection
+  listedSelection: antigravityListedFamilySelection,
+  switchedEffort: antigravitySwitchedEffort
 }
 
 // agy answers "Authentication required" alone; on Orca's home it couldn't use the saved method

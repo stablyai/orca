@@ -108,7 +108,7 @@ export class PiRpcSession {
         ),
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
-      idle: () => this.dialogs.cancelAll(),
+      idle: () => this.dialogs.cancelAll('turnEnded'),
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
@@ -212,7 +212,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
     if (!piSessionKeptForQuit(this)) {
-      this.dialogs.cancelAll()
+      this.dialogs.cancelAll('agentEnded')
     }
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {

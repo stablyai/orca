@@ -73,3 +73,35 @@ export async function closeBrowserClientHostComposition(
 export function asCompositionError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
+
+/** The lease forgets a page only after its guest is gone, so the runtime never re-places a live one. */
+export async function retireComposedPage(
+  closed: boolean,
+  host: () => {
+    retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
+    forgetPage(browserPageId: string, pageHostGeneration: number): boolean
+  },
+  executor: {
+    retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
+    hasUnresolvedPage(browserPageId: string, pageHostGeneration: number): boolean
+  },
+  browserPageId: string,
+  pageHostGeneration: number
+): Promise<boolean> {
+  if (closed) {
+    throw new Error('paired_runtime_browser_client_host_composition_closed')
+  }
+  if (!(await host().retirePage(browserPageId, pageHostGeneration))) {
+    return false
+  }
+  if (
+    !(await executor.retirePage(browserPageId, pageHostGeneration)) &&
+    executor.hasUnresolvedPage(browserPageId, pageHostGeneration)
+  ) {
+    throw new Error('browser_client_page_retirement_cleanup_pending')
+  }
+  if (!host().forgetPage(browserPageId, pageHostGeneration)) {
+    throw new Error('browser_client_page_retirement_forget_failed')
+  }
+  return true
+}

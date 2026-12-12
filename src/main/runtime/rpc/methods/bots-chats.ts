@@ -26,6 +26,7 @@ import {
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { readSessionParties } from '../../orchestration/addressing/session-party-reader'
+import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { createStructuredSessionReachContext } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import {
   botChatForOpen,
@@ -149,6 +150,23 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_OPEN_METHOD
 ]
 
+/** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
+export function readBotChatsNow(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  callerSessionId: string | null,
+  all = false
+): BotChatRow[] {
+  const rows = listBotChats(
+    readAgentSessionRecordStore(),
+    runtime.getOrchestrationDb(),
+    bot,
+    callerSessionId,
+    runtime.lookAround
+  )
+  return all ? rows : rows.filter((row) => !row.closed)
+}
+
 /** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
   runtime: Pick<
@@ -159,16 +177,11 @@ export async function readBotChats(
   callerSessionId: string | null,
   all = false
 ): Promise<BotChatRow[]> {
-  // The records live in the chat host, which opens lazily.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  const rows = listBotChats(
-    readAgentSessionRecordStore(),
-    runtime.getOrchestrationDb(),
-    bot,
-    callerSessionId,
-    runtime.lookAround
-  )
-  return all ? rows : rows.filter((row) => !row.closed)
+  // The records live in the chat host, which opens lazily only when a persisted store exists.
+  await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+    runtime.ensureStructuredAgentSessionHost()
+  ).catch(() => undefined)
+  return readBotChatsNow(runtime, bot, callerSessionId, all)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -183,7 +196,9 @@ export async function callerBotChat(
   if (!isOrcaSessionId(caller)) {
     return null
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+    runtime.ensureStructuredAgentSessionHost()
+  ).catch(() => undefined)
   const root = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
   const id = root(caller)
   // Every Home, the owner's or a teammate's, is not a side chat to bind to.

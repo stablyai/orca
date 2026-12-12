@@ -143,7 +143,8 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
-    // Antigravity (Gemini) rejects array tool parameters without `items`; relayed servers normalize them.
+    // Antigravity rejects array tool parameters without `items` and regexes Go can't compile; relayed
+    // servers normalize them.
     const normalize = launch.agent === 'antigravity'
     const throughRelay =
       (scope: keyof RelayFolders) =>

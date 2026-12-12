@@ -35,6 +35,7 @@ import {
 } from './SettingsProjectGroupNav'
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
+import { appStoreActions } from '@/store/actions'
 
 type NavSection = {
   id: string
@@ -99,7 +100,7 @@ export function SettingsSidebar({
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
-  const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   // Ranking follows the deferred query so a large catalog never blocks typing.
@@ -108,7 +109,10 @@ export function SettingsSidebar({
     () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
     [searchCandidates, deferredSearchQuery]
   )
-  const searchResults = rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT)
+  const searchResults = useMemo(
+    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
+    [rankedResults]
+  )
   const hiddenResultCount = rankedResults.length - searchResults.length
   const isSearching = searchQuery.trim() !== ''
   // The first result is highlighted until the user moves or picks, so Enter opens it.

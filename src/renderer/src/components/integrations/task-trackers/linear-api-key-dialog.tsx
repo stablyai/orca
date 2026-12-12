@@ -31,6 +31,7 @@ import {
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the key, in place of the default host. */
 export type LinearApiKeyDialogHost = {
@@ -66,7 +67,7 @@ export function LinearApiKeyDialog({
 }: LinearApiKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
-  const connectLinear = useAppStore((s) => s.connectLinear)
+  const connectLinear = appStoreActions.connectLinear
   const mountedRef = useMountedRef()
   const apiKeyInputId = useId()
   const apiKeyErrorId = useId()

@@ -1,6 +1,5 @@
-// Per-bot encrypted credential store for local Telegram bots (~/.orca/telegram/bots.enc).
+// Per-bot encrypted credential store for local Telegram bots.
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
 import {
@@ -9,6 +8,7 @@ import {
   TELEGRAM_NUMERIC_ID_PATTERN
 } from '../../shared/connector-bot-telegram-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { connectorStateFolder } from '../bots/profile-state-root'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -66,8 +66,8 @@ export type TelegramBotCredentialInput = Omit<TelegramBotCredential, 'updatedAt'
 
 export type TelegramBotCredentialPatch = Partial<Omit<TelegramBotCredential, 'telegramBotId'>>
 
-export function defaultTelegramCredentialStorePath(): string {
-  return join(homedir(), '.orca', 'telegram', 'bots.enc')
+export function defaultTelegramCredentialStorePath(userDataPath?: string): string {
+  return join(connectorStateFolder('telegram', userDataPath), 'bots.enc')
 }
 
 function isEnoentError(error: unknown): boolean {

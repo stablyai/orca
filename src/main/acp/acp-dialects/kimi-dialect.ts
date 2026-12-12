@@ -76,6 +76,8 @@ const approvalRequest = (method: string, params: unknown): AcpRequestPresentatio
   )
 
 export const KIMI_ACP_DIALECT: AcpDialect = {
+  // Kimi reports thought_level only for the running model; probe the others when picked.
+  probesModelEfforts: 'on-demand',
   // Without forms, Kimi drops every question after the first and offers no free-text answer.
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,

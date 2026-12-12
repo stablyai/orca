@@ -118,7 +118,7 @@ export type AiVaultServiceParentMessage =
     }
   | { type: 'shutdown' }
   // Main's WSL stop and wake notes, so the child's transcript gate never trusts a stale running read.
-  | { type: 'wslDistroNote'; kind: 'stopped' | 'woken'; distro: string }
+  | { type: 'wslDistroNote'; kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 
 export type AiVaultServiceResultValue =
   | {
@@ -129,6 +129,8 @@ export type AiVaultServiceResultValue =
         durationMs: number
         work: AiVaultScanWork | null
       }
+      // Child-only: an Unlimited list read back from its index instead of `result.sessions`.
+      pages?: (pageSize: number) => AsyncGenerator<AiVaultSession[]>
     }
   | { operation: 'titles'; value: AiVaultSessionTitlesResult }
   | { operation: 'subagents'; value: AiVaultSubagentListResult }

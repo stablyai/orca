@@ -120,6 +120,20 @@ export type UsageRateLimitMetadata = {
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
   signedOutAt?: number
+  /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
+  apiKeyBilling?: true
+}
+
+/** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */
+export type ProviderApiSpend = {
+  /** Local calendar day (YYYY-MM-DD) on the host that read the logs. */
+  day: string
+  costUsd: number | null
+  /** Some of today's usage has no list price, so costUsd is a lower bound. */
+  partlyUnpriced: boolean
+  tokens: number
+  /** False when the agent's logs carry no prices at all (Muse). */
+  pricesKnown: boolean
 }
 
 export type ProviderRateLimits = {
@@ -174,6 +188,8 @@ export type ProviderRateLimits = {
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
+  /** Today's estimated spend from local logs; set only on API-key-billed readings while usage tracking is on. */
+  apiSpend?: ProviderApiSpend | null
 }
 
 export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed'
@@ -210,6 +226,21 @@ export type AntigravityAccountUsage = {
   /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
   selected?: boolean
   rateLimits: ProviderRateLimits | null
+}
+
+/** Why an inactive Antigravity account has no reading, or that its read is in flight. */
+export type InactiveAntigravityReadStatus =
+  | 'reading'
+  | 'failed'
+  | 'sign-in-hold'
+  | 'unsupported-sign-in'
+  | 'old-agy'
+  /** This host never reads inactive accounts (Windows, or a non-host target). */
+  | 'not-read'
+
+export type InactiveAntigravityRead = {
+  accountId: string
+  status: InactiveAntigravityReadStatus
 }
 
 export type GrokAccountStatus = {
@@ -282,6 +313,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
+  inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'

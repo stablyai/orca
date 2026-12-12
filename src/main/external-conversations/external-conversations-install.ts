@@ -81,6 +81,7 @@ export function installExternalConversations(
     telegramHost?: {
       repliesFilled(): void
     } | null
+    larkHost?: { repliesFilled(): void } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -209,13 +210,16 @@ function connectorReplyOutbox(
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
+    larkHost?: { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
   const filled = () =>
-    [runtime.getConnectorCloud?.(), runtime.telegramHost].forEach((c) => c?.repliesFilled())
+    [runtime.getConnectorCloud?.(), runtime.telegramHost, runtime.larkHost].forEach((c) =>
+      c?.repliesFilled()
+    )
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
