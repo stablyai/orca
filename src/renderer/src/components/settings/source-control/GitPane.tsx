@@ -21,6 +21,10 @@ import {
   CompareAgainstUpstreamSetting,
   compareAgainstUpstreamMatchesSearch
 } from './CompareAgainstUpstreamSetting'
+import {
+  ResolveReviewThreadsOnAiSendSetting,
+  resolveReviewThreadsOnAiSendMatchesSearch
+} from './ResolveReviewThreadsOnAiSendSetting'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import { getKeepLocalMainUpToDateTitle } from './keep-local-main-up-to-date-setting'
 import {
@@ -194,6 +198,13 @@ export function GitPane({
     compareAgainstUpstreamMatchesSearch(searchQuery, t) ? (
       <CompareAgainstUpstreamSetting
         key="compare-against-upstream"
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    resolveReviewThreadsOnAiSendMatchesSearch(searchQuery, t) ? (
+      <ResolveReviewThreadsOnAiSendSetting
+        key="resolve-review-threads-on-ai-send"
         settings={settings}
         updateSettings={updateSettings}
       />
