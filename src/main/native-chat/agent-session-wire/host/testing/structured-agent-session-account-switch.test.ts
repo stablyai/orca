@@ -14,7 +14,10 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
-import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-account-switch'
+import {
+  moveChatsToSelectedAccount,
+  noteChatNotMovedToAccount
+} from '../structured-agent-session-saved-account-switch'
 import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -550,6 +553,28 @@ it('lets a running turn finish on its saved account, and keeps one note in the c
   expect(removed).not.toHaveBeenCalled()
   await select('account-a')
   expect(removed.mock.calls.map(([identity]) => identity)).toEqual([notes[0]![0]])
+
+  appended.mockClear()
+  await moveChatsToSelectedAccount(
+    chat.rig.host,
+    'claude',
+    { target: () => 'account-b', email: () => null },
+    () => true
+  )
+  await noteChatNotMovedToAccount(chat.rig.host, { sessionId: SESSION, to: null, reason: 'R' })
+  expect(
+    appended.mock.calls.map(
+      ([, body]) => body.kind === 'status' && readAgentAccountSwitchFrame(body.providerFrame)
+    )
+  ).toEqual([
+    {
+      from: 'the previous account',
+      to: 'the selected account',
+      fromUnknown: true,
+      toUnknown: true
+    },
+    { to: 'the selected account', reason: 'R', toUnknown: true }
+  ])
 })
 
 it('replaces an idle agent whose latest turn hit a usage limit on the next send, even with no saved account selected', async () => {
