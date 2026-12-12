@@ -1371,7 +1371,7 @@
     "ko": "포워드"
   },
   "auto.components.right.sidebar.SourceControl.6d7f2a47e5": {
-    "ko": "폴더의 변경 사항 취소"
+    "ko": "폴더 변경 사항 버리기"
   },
   "auto.components.right.sidebar.SourceControl.812cb992ee": {
     "ko": "{{value0}}에서 열기"
@@ -1482,10 +1482,10 @@
     "ko": "워크스페이스 연결을 확인할 수 없습니다."
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.2ae5a785b3": {
-    "ko": "스테이징되지 않은 변경 사항을 모두 삭제하시겠습니까?"
+    "ko": "스테이징되지 않은 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.5ddd8cac7f": {
-    "ko": "스테이징된 변경 사항을 모두 삭제하시겠습니까?"
+    "ko": "스테이징된 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.ddf36f291c": {
     "ko": "그러면 모든 스테이징된 변경 사항이 언스테이징되고 되돌려집니다. 스테이징된 새 파일이 삭제됩니다. 이 작업은 취소할 수 없습니다."
