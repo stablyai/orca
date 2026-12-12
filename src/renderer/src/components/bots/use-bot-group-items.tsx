@@ -76,7 +76,7 @@ const MemberReader = memo(function MemberReader({
   const seenEventId = emptyScope ? '' : realSeen
   const list = useBotItemsShownGroups(bot, shownReadSource, filter, now, seenEventId ?? '')
   const offline = useBotHostOffline(bot.hostId)
-  const { needs, needChats, stoppedForSignIn, needsYou, working, nextAt } = useScopedMemberNow(
+  const scopedNow = useScopedMemberNow(
     bot,
     memberKey,
     filter.chatIds,
@@ -112,12 +112,7 @@ const MemberReader = memo(function MemberReader({
         closedEnded,
         closedEndAt
       },
-      needs,
-      needChats,
-      stoppedForSignIn,
-      needsYou,
-      working,
-      nextAt,
+      ...scopedNow,
       offline
     }),
     [
@@ -134,12 +129,7 @@ const MemberReader = memo(function MemberReader({
       loadMoreClosed,
       closedEnded,
       closedEndAt,
-      needs,
-      needChats,
-      stoppedForSignIn,
-      needsYou,
-      working,
-      nextAt,
+      scopedNow,
       offline
     ]
   )
@@ -280,11 +270,7 @@ export function useBotGroupItems(
       new Map(
         members.map((b) => [
           botRefKey(b),
-          {
-            chatIds: chatIdsOf ? chatIdsOf(b) : null,
-            botIds: null,
-            needsYou: filter.needsYou
-          }
+          { chatIds: chatIdsOf?.(b) ?? null, botIds: null, needsYou: filter.needsYou }
         ])
       ),
     [members, chatIdsOf, filter.needsYou]
@@ -410,13 +396,11 @@ export function useBotGroupItems(
     () =>
       new Map(
         reads.map((r) => {
-          const chats = memberFilters.get(botRefKey(r.bot))?.chatIds ?? null
-          return [
-            r.bot.id,
-            r.list.items.filter(
-              (i) => isOpenBotItemStatus(i.status) && (chats === null || botItemInChats(i, chats))
-            ).length
-          ]
+          const c = memberFilters.get(botRefKey(r.bot))?.chatIds ?? null
+          const n = r.list.items.filter(
+            (i) => isOpenBotItemStatus(i.status) && (c === null || botItemInChats(i, c))
+          ).length
+          return [r.bot.id, n]
         })
       ),
     [reads, memberFilters]
