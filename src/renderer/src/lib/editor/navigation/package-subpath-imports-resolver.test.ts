@@ -132,7 +132,7 @@ describe('package.json #subpath imports resolution', () => {
     expect(targets).toEqual([])
   })
 
-  it('navigates symbols, barrel re-exports, and quoted specifiers through nearest monorepo package.json without ripgrep', async () => {
+  it('navigates symbols, barrel re-exports, hover docs, and quoted specifiers through nearest monorepo package.json without ripgrep', async () => {
     const files: Record<string, string> = {
       '/repo/package.json': JSON.stringify({
         imports: { '#lib/*': './root-lib/*' }
@@ -184,7 +184,7 @@ describe('package.json #subpath imports resolution', () => {
     ])
     expect(searchFiles).not.toHaveBeenCalled()
 
-    // 2. Plain hover reads only the barrel and does not follow its re-export.
+    // 2. Hover preview resolves doc comment & signature across `#lib/index` + barrel!
     const hover = await resolveSymbolHoverPreview(
       {
         worktreePath: '/repo',
@@ -200,7 +200,8 @@ describe('package.json #subpath imports resolution', () => {
       host,
       () => 'typescript'
     )
-    expect(hover).toBeNull()
+    expect(hover?.locationLabel).toBe('packages/app/src/lib/tracing.ts:2')
+    expect(hover?.docComment).toBe('Default trace sampling rate.')
 
     // 3. Direct Cmd/Ctrl+Click on `'#lib/index'` opens the barrel file at line 1!
     const specTargets = await resolveSymbolDefinitions(

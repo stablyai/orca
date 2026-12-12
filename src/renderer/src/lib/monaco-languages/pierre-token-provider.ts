@@ -135,37 +135,39 @@ class PierreLineSession {
   // Monaco sends one event's changes bottom to top in pre-edit coordinates.
   spliceLines(changes: readonly Monaco.editor.IModelContentChange[]): void {
     const replacements: LineReplacement[] = []
-    // Current text of the group being built, bottom line first, so joining upward changes stays O(1).
-    let reversed: string[] = []
-    let group: { first: number; last: number } | undefined
+    // A group's text is lines[first] up to column, then parts in reverse; each line is split once.
+    let parts: string[] = []
+    let group: { first: number; last: number; column: number } | undefined
+    const flush = (): void => {
+      if (group) {
+        const text =
+          this.lines[group.first].text.slice(0, group.column) + parts.toReversed().join('')
+        replacements.push({ ...group, text: text.split(/\r\n|\r|\n/).map(sanitize) })
+      }
+      parts = []
+    }
     for (const { range, text } of changes) {
       const first = range.startLineNumber - 1
       if (first >= this.lines.length) {
         continue
       }
-      // The rest has not been tokenized yet. Drop it and resume at the first changed line.
-      const tail = range.endLineNumber > this.lines.length
-      const last = tail ? this.lines.length - 1 : range.endLineNumber - 1
-      const joined = !tail && group?.first === last
-      if (group && !joined) {
-        replacements.push({ ...group, text: reversed.toReversed() })
-        reversed = []
+      const end = range.endLineNumber - 1
+      const column = range.startColumn - 1
+      if (group?.first === end) {
+        parts.push(this.lines[end].text.slice(range.endColumn - 1, group.column), text)
+        group = { first, last: group.last, column }
+      } else if (end >= this.lines.length) {
+        // The rest has not been tokenized yet. Drop it and resume at the first changed line.
+        flush()
+        group = { first, last: this.lines.length - 1, column }
+      } else {
+        flush()
+        parts.push(this.lines[end].text.slice(range.endColumn - 1), text)
+        group = { first, last: end, column }
       }
-      const lastText = joined ? reversed.pop()! : this.lines[last].text
-      const firstText = first === last ? lastText : this.lines[first].text
-      const pieces = (
-        firstText.slice(0, range.startColumn - 1) +
-        (tail ? '' : text + lastText.slice(range.endColumn - 1))
-      )
-        .split(/\r\n|\r|\n/)
-        .map(sanitize)
-      for (let i = pieces.length - 1; i >= 0; i--) {
-        reversed.push(pieces[i])
-      }
-      group = { first, last: joined ? group!.last : last }
     }
-    if (group) {
-      replacements.push({ ...group, text: reversed.toReversed() })
+    flush()
+    if (replacements.length > 0) {
       this.replace(replacements.toReversed())
     }
   }

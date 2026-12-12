@@ -267,7 +267,8 @@ export async function resolveImportTargetPath(
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
-  packageMode: PackageSubpathMode = 'import'
+  packageMode: PackageSubpathMode = 'import',
+  maxCandidates?: number
 ): Promise<{ filePath: string; relativePath: string } | null> {
   let relCandidates: string[] = []
   if (family === 'python' ? specifier.startsWith('.') : isRelativeSpecifier(specifier)) {
@@ -303,5 +304,10 @@ export async function resolveImportTargetPath(
   if (signal?.aborted || relCandidates.length === 0) {
     return null
   }
-  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
+  return resolveFirstExistingCandidatePaths(
+    worktreePath,
+    relCandidates.slice(0, maxCandidates),
+    pathsExist,
+    readFile
+  )
 }

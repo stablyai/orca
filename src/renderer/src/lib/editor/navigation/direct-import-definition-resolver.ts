@@ -20,6 +20,7 @@ import {
   findCppLocalSymbolCandidates,
   findJavaLocalSymbolImport,
   findPythonAbsoluteSymbolImport,
+  isPythonSubmodulePath,
   stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
@@ -46,7 +47,7 @@ export type ResolveDirectImportParams = {
 }
 
 const MAX_MULTI_CANDIDATE_FILES = 8
-// Plain hover sends one existence batch of at most this many paths.
+// Plain hover existence batches stay within this many paths.
 const MAX_PASSIVE_PROBES = 16
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
@@ -79,7 +80,9 @@ export async function resolveDirectImportDefinitions(
       host.pathsExist,
       host.readFile,
       signal,
-      cacheScopeKey
+      cacheScopeKey,
+      undefined,
+      params.passive ? MAX_PASSIVE_PROBES : undefined
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
@@ -100,7 +103,7 @@ export async function resolveDirectImportDefinitions(
       if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
         if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
           const moduleHits = await resolveThroughBarrelReexports({
-            maxHops: params.passive ? 0 : undefined,
+            passive: params.passive,
             startFilePath: resolvedImport.filePath,
             startRelativePath: resolvedImport.relativePath,
             startContent: fileData.content,
@@ -144,7 +147,8 @@ export async function resolveDirectImportDefinitions(
   if (signal?.aborted) {
     return []
   }
-  if (langImport && !langImport.isWildcard) {
+  // Plain hover never retries a name its explicit import already bound.
+  if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
     const langHits = await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
       return langHits
@@ -307,13 +311,4 @@ async function resolveLanguageImportCandidates(
     return sites.map((site) => ({ ...resolved, ...site }))
   }
   return []
-}
-
-function isPythonSubmodulePath(relPath: string, name: string): boolean {
-  return (
-    relPath === `${name}.py` ||
-    relPath.endsWith(`/${name}.py`) ||
-    relPath === `${name}/__init__.py` ||
-    relPath.endsWith(`/${name}/__init__.py`)
-  )
 }

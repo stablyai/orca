@@ -16,7 +16,8 @@ export type ResolveBarrelReexportParams = {
   resolveSpecifier: (fromRelativePath: string, specifier: string) => Promise<ModuleTarget | null>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   signal?: AbortSignal
-  maxHops?: number
+  /** Plain hover follows one explicit re-export: one specifier probe and one read, never `export *`. */
+  passive?: boolean
 }
 
 /**
@@ -26,7 +27,7 @@ export type ResolveBarrelReexportParams = {
 export async function resolveThroughBarrelReexports(
   params: ResolveBarrelReexportParams
 ): Promise<(ModuleTarget & SymbolDefinitionSite)[]> {
-  const maxHops = params.maxHops ?? MAX_REEXPORT_HOPS
+  const maxHops = params.passive ? 1 : MAX_REEXPORT_HOPS
   const visitedMaxHops = new Map<string, number>([
     [`${params.startFilePath}\0${params.symbolName}`, maxHops]
   ])
@@ -63,7 +64,8 @@ export async function resolveThroughBarrelReexports(
       fallback = requireExport ? [] : sites
     }
 
-    for (const link of explicitLinks.length > 0 ? explicitLinks : links) {
+    const followed = explicitLinks.length > 0 ? explicitLinks : links
+    for (const link of params.passive ? explicitLinks.slice(0, 1) : followed) {
       if (hopsLeft <= 0 || totalReads >= MAX_TOTAL_VISITED_FILES || params.signal?.aborted) {
         break
       }

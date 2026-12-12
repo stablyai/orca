@@ -145,33 +145,45 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
       barrel: "export * from './other.js';",
       other: 'const broken = {\nexport function pay(legacy) {}',
       target: 'other.js:2',
-      signature: 'export function pay(legacy) {}'
+      signature: 'export function pay(legacy) {}',
+      // Plain hover never follows `export *`.
+      hoverFollows: false
     }
-  ])('$name', async ({ barrel, other = 'export function pay(legacy) {}', target, signature }) => {
-    const host = createInMemoryHost({ '/repo/index.js': barrel, '/repo/other.js': other })
-    const request = {
-      worktreePath: '/repo',
-      filePath: '/repo/app.js',
-      relativePath: 'app.js',
-      languageId: 'javascript',
-      sourceText: "import { pay } from './index.js';\npay(1);",
-      lineText: 'pay(1);',
-      lineNumber: 2,
-      column: 2,
-      symbolName: 'pay',
-      disableWorkspaceSearch: true
-    }
+  ])(
+    '$name',
+    async ({
+      barrel,
+      other = 'export function pay(legacy) {}',
+      target,
+      signature,
+      hoverFollows = true
+    }) => {
+      const host = createInMemoryHost({ '/repo/index.js': barrel, '/repo/other.js': other })
+      const request = {
+        worktreePath: '/repo',
+        filePath: '/repo/app.js',
+        relativePath: 'app.js',
+        languageId: 'javascript',
+        sourceText: "import { pay } from './index.js';\npay(1);",
+        lineText: 'pay(1);',
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'pay',
+        disableWorkspaceSearch: true
+      }
 
-    const definitions = await resolveSymbolDefinitions(request, host)
-    const hover = await resolveSymbolHoverPreview(request, host, () => 'javascript')
-    // Plain hover reads only the imported module; following a re-export needs explicit navigation.
-    const hoverTarget = target.startsWith('index.js') ? target : undefined
-    expect({
-      definitions: definitions.map((definition) => `${definition.relativePath}:${definition.line}`),
-      hover: hover?.locationLabel,
-      signature: hover?.signature
-    }).toEqual({ definitions: [target], hover: hoverTarget, signature: hoverTarget && signature })
-  })
+      const definitions = await resolveSymbolDefinitions(request, host)
+      const hover = await resolveSymbolHoverPreview(request, host, () => 'javascript')
+      const hoverTarget = hoverFollows ? target : undefined
+      expect({
+        definitions: definitions.map(
+          (definition) => `${definition.relativePath}:${definition.line}`
+        ),
+        hover: hover?.locationLabel,
+        signature: hover?.signature
+      }).toEqual({ definitions: [target], hover: hoverTarget, signature: hoverTarget && signature })
+    }
+  )
 
   it.each([
     {
@@ -251,7 +263,7 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     }
     const aliased = await resolveSymbolDefinitions(publicFormatRequest, host)
     expect(aliased.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
-    // Plain hover does not walk barrels.
+    // Plain hover follows one explicit re-export, never `export *`.
     expect(
       await resolveSymbolHoverPreview(publicFormatRequest, host, () => 'typescript')
     ).toBeNull()
