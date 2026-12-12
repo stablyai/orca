@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { isValidTerminalHistorySize } from '../../../daemon/history/restoration/terminal-history-dimensions'
 import {
@@ -110,6 +111,16 @@ function runSerialized(dir: string, run: () => Promise<string | null>): Promise<
   return pending
 }
 
+async function assertRestorablePayload(historyRoot: string, sessionId: string): Promise<void> {
+  const detection = await new HistoryReader(historyRoot).detectColdRestoreState(sessionId)
+  if (
+    detection.status !== 'restored' ||
+    !coldRestorePayloadFromInfo(detection.restoreInfo)?.scrollback
+  ) {
+    throw new Error('parked_pane_history_not_restorable')
+  }
+}
+
 async function inspectDestination(
   historyRoot: string,
   sessionId: string,
@@ -126,10 +137,7 @@ async function inspectDestination(
     if (metaRead.meta.endedAt !== null) {
       throw new Error('parked_pane_history_destination_ended')
     }
-    const probe = await new HistoryReader(historyRoot).probeRestorableHistoryAsync(sessionId)
-    if (probe.status !== 'restorable') {
-      throw new Error('parked_pane_history_not_restorable')
-    }
+    await assertRestorablePayload(historyRoot, sessionId)
     return 'already-restorable'
   }
   try {
@@ -219,9 +227,6 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
     await rm(stageDir, { recursive: true, force: true }).catch(() => {})
     throw err
   }
-  const probe = await new HistoryReader(historyRoot).probeRestorableHistoryAsync(sessionId)
-  if (probe.status !== 'restorable') {
-    throw new Error('parked_pane_history_not_restorable')
-  }
+  await assertRestorablePayload(historyRoot, sessionId)
   return sessionId
 }

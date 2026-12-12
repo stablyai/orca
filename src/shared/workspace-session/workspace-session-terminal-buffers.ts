@@ -7,6 +7,7 @@ import { clampUtf8TextTail, isUtf8ByteLengthWithinLimit } from '../text/utf8-byt
 import { parseExecutionHostId } from '../execution-host/execution-host'
 import { ownRetainedString } from '../text/own-retained-string'
 import { dropEscapeSplitByTailCut } from '../terminal/protocol/escape/terminal-tail-cut-escape'
+import { collectLayoutLeafIdsInOrder } from '../workspace-layout/terminal-topology/terminal-pane-tree'
 
 export type RepoConnection = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -114,22 +115,10 @@ function unboundSplitLeafIds(layout: TerminalLayout | undefined): ReadonlySet<st
   if (!layout || layout.root?.type !== 'split') {
     return null
   }
-  const unbound = new Set<string>()
   const bound = layout.ptyIdsByLeafId
-  const visit = (node: TerminalLayout['root']): void => {
-    if (!node) {
-      return
-    }
-    if (node.type === 'leaf') {
-      if (!bound?.[node.leafId]) {
-        unbound.add(node.leafId)
-      }
-      return
-    }
-    visit(node.first)
-    visit(node.second)
-  }
-  visit(layout.root)
+  const unbound = new Set(
+    collectLayoutLeafIdsInOrder(layout.root).filter((leafId) => !bound?.[leafId])
+  )
   return unbound.size > 0 ? unbound : null
 }
 

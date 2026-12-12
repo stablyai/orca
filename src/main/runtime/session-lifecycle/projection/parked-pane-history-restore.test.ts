@@ -48,6 +48,9 @@ const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
 const LEAF_3 = '33333333-3333-4333-8333-333333333333'
 const LEAF_4 = '44444444-4444-4444-8444-444444444444'
+const LEAF_5 = '55555555-5555-4555-8555-555555555555'
+const LEAF_6 = '66666666-6666-4666-8666-666666666666'
+const LEAF_7 = '77777777-7777-4777-8777-777777777777'
 
 function make260Lines(tag: string): string {
   return `${Array.from({ length: 260 }, (_, i) => `${MARKER_PREFIX} ${tag} line-${i}`).join('\r\n')}\r\n`
@@ -130,6 +133,17 @@ describe('parked terminal history restoration through the terminal host', () => 
     rmSync(tempDir, { recursive: true, force: true })
   })
 
+  function writeRef(tabId: string, leafId: string, tag: string): string {
+    const ref = writeTerminalScrollbackSnapshotSync({
+      tabId,
+      leafId,
+      buffer: make260Lines(tag),
+      storage: { snapshotRoot }
+    })
+    expect(ref).toBeTruthy()
+    return ref!
+  }
+
   function seedSingleWorktree(
     name: string,
     build: (wt: string, repoPath: string) => WorkspaceSessionState,
@@ -171,37 +185,27 @@ describe('parked terminal history restoration through the terminal host', () => 
     let minted = 0
     let remainingFailures = options.failSpawnOnce ? 1 : 0
 
+    const lookup = (selector: string) => {
+      const id = selector.startsWith('id:') ? selector.slice(3) : selector
+      const ws = workspaces[id]
+      if (!ws) {
+        throw new Error(`unknown workspace ${selector}`)
+      }
+      return { id, repoId: ws.repoId, path: ws.path, connectionId: ws.connectionId ?? null }
+    }
+
     Object.assign(runtime, {
-      resolveWorkspaceSelector: async (selector: string) => {
-        const id = selector.startsWith('id:') ? selector.slice(3) : selector
-        const ws = workspaces[id]
-        if (!ws) {
-          throw new Error(`unknown workspace ${selector}`)
-        }
-        return { id, repoId: ws.repoId, path: ws.path, connectionId: ws.connectionId ?? null }
-      },
+      resolveWorkspaceSelector: async (selector: string) => lookup(selector),
       resolveTerminalWorkspaceLaunchScope: async (selector: string) => {
-        const id = selector.startsWith('id:') ? selector.slice(3) : selector
-        const ws = workspaces[id]
-        if (!ws) {
-          throw new Error(`unknown workspace ${selector}`)
-        }
+        const ws = lookup(selector)
         return {
-          id,
-          repoId: ws.repoId,
-          path: ws.path,
-          connectionId: ws.connectionId ?? null,
+          ...ws,
           repo: store.getRepo(ws.repoId) ?? makeRepo(ws.repoId, ws.path),
           folderWorkspace: null
         }
       },
       getResolvedWorktreeMap: async () =>
-        new Map(
-          Object.entries(workspaces).map(([id, ws]) => [
-            id,
-            { id, repoId: ws.repoId, path: ws.path, connectionId: ws.connectionId ?? null }
-          ])
-        ),
+        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)])),
       refreshPtyWorktreeRecordsFromController: async () => new Set(daemonSeededBySessionId.keys())
     })
 
@@ -264,13 +268,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     const tabRef = 'tab-ref-file'
     const tabUntouched = 'tab-untouched'
 
-    const ref = writeTerminalScrollbackSnapshotSync({
-      tabId: tabRef,
-      leafId: LEAF_3,
-      buffer: make260Lines('ref-file'),
-      storage: { snapshotRoot }
-    })
-    expect(ref).toBeTruthy()
+    const ref = writeRef(tabRef, LEAF_3, 'ref-file')
 
     const session: WorkspaceSessionState = {
       ...getDefaultWorkspaceSession(),
@@ -356,12 +354,7 @@ describe('parked terminal history restoration through the terminal host', () => 
 
   it('installs a parked split sibling even when the first leaf starts with a stored ID, keeping that stored ID', async () => {
     const tabId = 'tab-mixed-split'
-    const refB = writeTerminalScrollbackSnapshotSync({
-      tabId,
-      leafId: LEAF_2,
-      buffer: make260Lines('mixed-split-b'),
-      storage: { snapshotRoot }
-    })!
+    const refB = writeRef(tabId, LEAF_2, 'mixed-split-b')
     let storedLeafAId = ''
     const {
       repoPath,
@@ -405,12 +398,7 @@ describe('parked terminal history restoration through the terminal host', () => 
 
   it('keeps an unstarted split sibling discoverable from saved state on downgrade and restart after leaf A binds', async () => {
     const tabId = 'tab-split'
-    const refB = writeTerminalScrollbackSnapshotSync({
-      tabId,
-      leafId: LEAF_2,
-      buffer: make260Lines('split-leaf-b'),
-      storage: { snapshotRoot }
-    })!
+    const refB = writeRef(tabId, LEAF_2, 'split-leaf-b')
     const {
       repoPath,
       wt,
@@ -721,12 +709,7 @@ describe('parked terminal history restoration through the terminal host', () => 
   it('starts fresh when a snapshot ref file is missing, and fails without pruning on a non-ENOENT install error', async () => {
     const tabMissing = 'tab-missing-ref'
     const tabDenied = 'tab-denied'
-    const deniedRef = writeTerminalScrollbackSnapshotSync({
-      tabId: tabDenied,
-      leafId: LEAF_2,
-      buffer: make260Lines('retry-me'),
-      storage: { snapshotRoot }
-    })!
+    const deniedRef = writeRef(tabDenied, LEAF_2, 'retry-me')
     const deniedRefPath = join(snapshotRoot, `${deniedRef}.bin`)
     const { wt, store, runtime } = seedSingleWorktree('repo-err', (w) => ({
       ...getDefaultWorkspaceSession(),
@@ -779,59 +762,80 @@ describe('parked terminal history restoration through the terminal host', () => 
     ).toBe(260)
   })
 
-  it('refuses bind on unreadable, ended, protected/populated, or sync-failing destinations without deleting existing files or source refs', async () => {
-    const tabs = ['tab-bad-meta', 'tab-ended-meta', 'tab-populated', 'tab-sync-eio'] as const
-    const leaves = [LEAF_1, LEAF_2, LEAF_3, LEAF_4] as const
-    const refs = tabs.map((tabId, i) =>
-      writeTerminalScrollbackSnapshotSync({
-        tabId,
-        leafId: leaves[i],
-        buffer: make260Lines(`hazard-${i}`),
-        storage: { snapshotRoot }
-      })!
-    )
+  it('refuses bind on unreadable, ended, empty-payload, protected/populated, or sync-failing destinations without deleting existing files or source refs', async () => {
+    const tabs = [
+      'tab-bad-meta',
+      'tab-ended-meta',
+      'tab-populated',
+      'tab-sync-eio',
+      'tab-no-payload'
+    ] as const
+    const leaves = [LEAF_1, LEAF_2, LEAF_3, LEAF_4, LEAF_5] as const
+    const splitTab = 'tab-split-empty-sibling'
+    const refs = tabs.map((tabId, i) => writeRef(tabId, leaves[i], `hazard-${i}`))
+    const splitRefB = writeRef(splitTab, LEAF_7, 'split-sib-b')
     const { repoPath, wt, store, runtime } = seedSingleWorktree('repo-haz', (w) => ({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [w]: tabs.map((tabId) => makeTerminalTab(tabId, w)) },
-      terminalLayoutsByTabId: Object.fromEntries(
-        tabs.map((tabId, i) => [
-          tabId,
-          makeLeafLayout(leaves[i], { scrollbackRefsByLeafId: { [leaves[i]]: refs[i] } })
-        ])
-      )
+      tabsByWorktree: { [w]: [...tabs, splitTab].map((tabId) => makeTerminalTab(tabId, w)) },
+      terminalLayoutsByTabId: {
+        ...Object.fromEntries(
+          tabs.map((tabId, i) => [
+            tabId,
+            makeLeafLayout(leaves[i], { scrollbackRefsByLeafId: { [leaves[i]]: refs[i] } })
+          ])
+        ),
+        [splitTab]: makeSplitLayout(LEAF_6, LEAF_7, {
+          scrollbackRefsByLeafId: { [LEAF_7]: splitRefB }
+        })
+      },
+      localOnlyScrollbackByTabId: { [splitTab]: { [LEAF_6]: make260Lines('split-sib-a') } }
     }))
 
-    const dirOf = (i: number) =>
+    const dirFor = (tabId: string, leafId: string) =>
       join(
         historyDir,
-        getHistorySessionDirName(movedPaneHistorySessionId(wt, makePaneKey(tabs[i], leaves[i])))
+        getHistorySessionDirName(movedPaneHistorySessionId(wt, makePaneKey(tabId, leafId)))
       )
-
-    mkdirSync(dirOf(0), { recursive: true })
-    writeFileSync(join(dirOf(0), 'meta.json'), '{not-valid-json')
-    mkdirSync(dirOf(1), { recursive: true })
-    writeFileSync(
-      join(dirOf(1), 'meta.json'),
+    const metaJson = (endedAt: string | null) =>
       JSON.stringify({
         cwd: repoPath,
         cols: 80,
         rows: 24,
         startedAt: new Date(1000).toISOString(),
-        endedAt: new Date(2000).toISOString(),
-        exitCode: 0
+        endedAt,
+        exitCode: endedAt ? 0 : null
       })
-    )
-    mkdirSync(dirOf(2), { recursive: true })
-    writeFileSync(join(dirOf(2), 'output.log'), 'preserved-log')
-    writeFileSync(join(dirOf(2), '.unreadable-recovery'), 'protected')
 
-    for (let i = 0; i < 3; i++) {
+    mkdirSync(dirFor(tabs[0], leaves[0]), { recursive: true })
+    writeFileSync(join(dirFor(tabs[0], leaves[0]), 'meta.json'), '{not-valid-json')
+    mkdirSync(dirFor(tabs[1], leaves[1]), { recursive: true })
+    writeFileSync(
+      join(dirFor(tabs[1], leaves[1]), 'meta.json'),
+      metaJson(new Date(2000).toISOString())
+    )
+    mkdirSync(dirFor(tabs[2], leaves[2]), { recursive: true })
+    writeFileSync(join(dirFor(tabs[2], leaves[2]), 'output.log'), 'preserved-log')
+    writeFileSync(join(dirFor(tabs[2], leaves[2]), '.unreadable-recovery'), 'protected')
+    // Valid unended meta.json with missing scrollback.bin (single pane) and empty scrollback.bin (unstarted split sibling B).
+    mkdirSync(dirFor(tabs[4], leaves[4]), { recursive: true })
+    writeFileSync(join(dirFor(tabs[4], leaves[4]), 'meta.json'), metaJson(null))
+    mkdirSync(dirFor(splitTab, LEAF_7), { recursive: true })
+    writeFileSync(join(dirFor(splitTab, LEAF_7), 'meta.json'), metaJson(null))
+    writeFileSync(join(dirFor(splitTab, LEAF_7), 'scrollback.bin'), '')
+
+    for (const [tabId, leafId, expectedErr] of [
+      [tabs[0], leaves[0], 'parked_pane_history_destination_unreadable'],
+      [tabs[1], leaves[1], 'parked_pane_history_destination_ended'],
+      [tabs[2], leaves[2], 'parked_pane_history_destination_protected'],
+      [tabs[4], leaves[4], 'parked_pane_history_not_restorable'],
+      [splitTab, LEAF_6, 'parked_pane_history_not_restorable']
+    ] as const) {
       await expect(
-        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabs[i], leafId: leaves[i] })
-      ).rejects.toThrow()
+        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+      ).rejects.toThrow(expectedErr)
     }
 
-    // 4. Injected EIO on copied file sync must fail before publishing meta.json.
+    // Injected EIO on copied file sync must fail before publishing meta.json.
     const probePath = join(tempDir, 'sync-proto-probe')
     writeFileSync(probePath, '')
     const probeHandle = await fsOpen(probePath, 'r')
@@ -843,18 +847,29 @@ describe('parked terminal history restoration through the terminal host', () => 
     await expect(
       runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabs[3], leafId: leaves[3] })
     ).rejects.toThrow()
-    expect(existsSync(join(dirOf(3), 'meta.json'))).toBe(false)
+    expect(existsSync(join(dirFor(tabs[3], leaves[3]), 'meta.json'))).toBe(false)
 
-    // Save must keep every failed pane unbound and preserve all four 260-line ref files intact.
+    // Save must keep every failed pane unbound and preserve every 260-line ref file and existing folder copy intact.
     store.setWorkspaceSession(store.getWorkspaceSession())
     store.flushOrThrow()
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < tabs.length; i++) {
       const savedLayout = store.getWorkspaceSession().terminalLayoutsByTabId[tabs[i]]
       expect(savedLayout?.ptyIdsByLeafId?.[leaves[i]]).toBeUndefined()
       expect(savedLayout?.scrollbackRefsByLeafId?.[leaves[i]]).toBe(refs[i])
       expect(existsSync(join(snapshotRoot, `${refs[i]}.bin`))).toBe(true)
     }
-    expect(readFileSync(join(dirOf(2), 'output.log'), 'utf8')).toBe('preserved-log')
-    expect(readFileSync(join(dirOf(2), '.unreadable-recovery'), 'utf8')).toBe('protected')
+    const savedSplit = store.getWorkspaceSession().terminalLayoutsByTabId[splitTab]
+    expect(savedSplit?.ptyIdsByLeafId?.[LEAF_6]).toBeUndefined()
+    expect(savedSplit?.ptyIdsByLeafId?.[LEAF_7]).toBeUndefined()
+    expect(savedSplit?.scrollbackRefsByLeafId?.[LEAF_7]).toBe(splitRefB)
+    expect(existsSync(join(snapshotRoot, `${splitRefB}.bin`))).toBe(true)
+    expect(existsSync(join(dirFor(tabs[4], leaves[4]), 'meta.json'))).toBe(true)
+    expect(existsSync(join(dirFor(splitTab, LEAF_7), 'meta.json'))).toBe(true)
+    expect(readFileSync(join(dirFor(tabs[2], leaves[2]), 'output.log'), 'utf8')).toBe(
+      'preserved-log'
+    )
+    expect(readFileSync(join(dirFor(tabs[2], leaves[2]), '.unreadable-recovery'), 'utf8')).toBe(
+      'protected'
+    )
   })
 })
