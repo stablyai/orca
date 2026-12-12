@@ -1,6 +1,6 @@
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
-import type { PathStat } from '../../../shared/file-access/path-stat'
+import type { LocalPathStatRequest, PathStat } from '../../../shared/file-access/path-stat'
 import type { RuntimeFileReadChunkResult } from '../../../shared/file-content/runtime-file-read'
 import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
 import type { PdfExportResult } from '../../../shared/document-preview/pdf-export-failure-copy'
@@ -45,7 +45,7 @@ import type {
   AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
-import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+import type { AgentImageSaveArgs } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
@@ -190,18 +190,9 @@ export type FilesystemApi = {
         permanent?: boolean
       } & SshMutationExpectation
     ) => Promise<void>
-    stat: (args: {
-      filePath: string
-      connectionId?: string
-      access?: LocalFileAccess
-      wakeWslDistro?: boolean
-    }) => Promise<PathStat>
-    /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
-    saveConvertedImage: (args: {
-      name: string
-      bytes: Uint8Array
-      destination: ConvertedImageDestination
-    }) => Promise<string>
+    stat: (args: LocalPathStatRequest) => Promise<PathStat>
+    /** Saves a converted JPEG, or original inline image bytes for a local structured chat. */
+    saveConvertedImage: (args: AgentImageSaveArgs) => Promise<string>
     /** Removes temp copies once their upload or staging settled. */
     discardConvertedImages: (paths: string[]) => Promise<void>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
