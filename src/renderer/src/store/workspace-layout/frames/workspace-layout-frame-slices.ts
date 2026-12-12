@@ -214,7 +214,7 @@ function frameEditorTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout
   const file = layout.editorFiles.find((entry) =>
     editorTabShowsFile(tab.entityId, entry, layout.worktreeId)
   )
-  return file ? file.relativePath : null
+  return file ? file.relativePath : tab.kind === 'pull-request' ? 'Pull Request' : null
 }
 
 /** An editor tab only a frame drew (the window never opened it) takes the label its open would. */

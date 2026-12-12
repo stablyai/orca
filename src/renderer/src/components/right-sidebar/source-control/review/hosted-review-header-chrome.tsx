@@ -8,7 +8,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { openPullRequestTab } from '@/lib/source-control/review/pull-request-tab'
 import { useAppStore } from '@/store/index'
-import { useSourceControlScope, useSourceControlScopeOwner } from '../panel/worktree-scope'
+import { useSourceControlScope } from '../panel/worktree-scope'
 
 export function hostedReviewLabel(review: Pick<HostedReviewInfo, 'provider' | 'number'>): string {
   return `${review.provider === 'gitlab' ? 'MR' : 'PR'} #${review.number}`
@@ -59,7 +59,6 @@ export function HostedReviewHeaderLink({
 }): React.JSX.Element {
   const t = useTranslate()
   const scope = useSourceControlScope()
-  const scopeOwner = useSourceControlScopeOwner()
   const label = hostedReviewLabel(review)
   const accessibleLabel = formatHostedReviewHeaderLabel(review, t)
   const content = (
@@ -80,8 +79,7 @@ export function HostedReviewHeaderLink({
         onClick={(e) => {
           e.stopPropagation()
           if (e.altKey || e.metaKey || e.ctrlKey) {
-            const targetWorktreeId =
-              scopeOwner?.worktree.id ?? useAppStore.getState().activeWorktreeId
+            const targetWorktreeId = scope?.worktreeId ?? useAppStore.getState().activeWorktreeId
             if (targetWorktreeId) {
               openPullRequestTab(targetWorktreeId, {
                 placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId

@@ -145,30 +145,49 @@ export type ChecksPanelHostOptions = {
   hostVisible: boolean
 }
 
-export function useChecksPanelHostTarget(host?: ChecksPanelHostOptions) {
+export type ChecksPanelHostTarget = {
+  rightSidebarOpen: boolean
+  rightSidebarTab: AppState['rightSidebarTab']
+  isPanelVisible: boolean
+  activeWorktree: ReturnType<typeof useActiveWorktree>
+  activeWorktreeId: string | null
+}
+
+export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const isSidebarOpen = !host && rightSidebarOpen && rightSidebarTab === 'checks'
+  const isSidebarOpen = rightSidebarOpen && rightSidebarTab === 'checks'
   const defaultActiveWorktree = useActiveWorktree()
-  const pinnedWorktree = useWorktreeById(host?.worktreeId ?? null)
   const hasVisiblePrTabForDefault = useAppStore((s) =>
     isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, defaultActiveWorktree?.id ?? null) : false
   )
-  const { worktree: terminalWorktree } = useChecksPanelTerminalWorktree({
+  const { worktree: activeWorktree } = useChecksPanelTerminalWorktree({
     defaultActiveWorktree,
     isPanelVisible: isSidebarOpen && !hasVisiblePrTabForDefault
   })
-  const activeWorktree = host ? pinnedWorktree : terminalWorktree
-  const activeWorktreeId = activeWorktree?.id ?? host?.worktreeId ?? null
+  const activeWorktreeId = activeWorktree?.id ?? null
   const hasVisiblePrTabForActive = useAppStore((s) =>
     isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
   )
   return {
     rightSidebarOpen,
     rightSidebarTab,
-    isPanelVisible: host ? host.hostVisible : isSidebarOpen && !hasVisiblePrTabForActive,
+    isPanelVisible: isSidebarOpen && !hasVisiblePrTabForActive,
     activeWorktree,
     activeWorktreeId
+  }
+}
+
+export function usePinnedChecksPanelHostTarget(
+  host: ChecksPanelHostOptions
+): ChecksPanelHostTarget {
+  const activeWorktree = useWorktreeById(host.worktreeId)
+  return {
+    rightSidebarOpen: false,
+    rightSidebarTab: 'checks',
+    isPanelVisible: host.hostVisible,
+    activeWorktree,
+    activeWorktreeId: activeWorktree?.id ?? host.worktreeId
   }
 }
 

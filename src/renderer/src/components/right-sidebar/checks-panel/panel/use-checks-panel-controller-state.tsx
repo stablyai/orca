@@ -4,10 +4,7 @@ import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
-import {
-  useChecksPanelHostTarget,
-  type ChecksPanelHostOptions
-} from '@/lib/source-control/review/pull-request-tab'
+import type { ChecksPanelHostTarget } from '@/lib/source-control/review/pull-request-tab'
 import { selectReviewRepositoryForWorkspace } from '@/store/slices/hosted-review/workspace-review-repository'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
@@ -37,11 +34,11 @@ import type { ChecksAgentComposerState, HostedReviewCreationSnapshot } from './p
 const EMPTY_CHECKS: PRCheckDetail[] = []
 const EMPTY_COMMENTS: PRComment[] = []
 
-export type { ChecksPanelHostOptions }
+export type { ChecksPanelHostTarget }
 
-export function useChecksPanelControllerState(host?: ChecksPanelHostOptions) {
+export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const { rightSidebarOpen, rightSidebarTab, isPanelVisible, activeWorktree, activeWorktreeId } =
-    useChecksPanelHostTarget(host)
+    target
   const repo = useAppStore((s) => selectReviewRepositoryForWorkspace(s, activeWorktree))
   const activeConnectionId = activeWorktreeId
     ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)

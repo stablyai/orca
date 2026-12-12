@@ -1,8 +1,9 @@
 import React from 'react'
 import {
   useChecksPanelControllerState,
-  type ChecksPanelHostOptions
+  type ChecksPanelHostTarget
 } from './panel/use-checks-panel-controller-state'
+import { useSidebarChecksPanelHostTarget } from '@/lib/source-control/review/pull-request-tab'
 import { useChecksPanelContextState } from './review-state/use-checks-panel-context-state'
 import { useChecksPanelReviewState } from './review-state/use-checks-panel-review-state'
 import { useChecksPanelGeneration } from './review-actions/use-checks-panel-generation'
@@ -27,8 +28,8 @@ import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-load
 import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function useChecksPanelModel(host?: ChecksPanelHostOptions) {
-  const baseModel = useChecksPanelControllerState(host)
+export function useChecksPanelModel(target: ChecksPanelHostTarget) {
+  const baseModel = useChecksPanelControllerState(target)
   const contextModel = Object.assign(baseModel, useChecksPanelContextState(baseModel))
   const reviewModel = Object.assign(contextModel, useChecksPanelReviewState(contextModel))
   const generationModel = Object.assign(reviewModel, useChecksPanelGeneration(reviewModel))
@@ -114,6 +115,7 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
 }
 
 export default function ChecksPanel(): React.JSX.Element {
-  const model = useChecksPanelModel()
+  const target = useSidebarChecksPanelHostTarget()
+  const model = useChecksPanelModel(target)
   return <ChecksPanelBody model={model} />
 }

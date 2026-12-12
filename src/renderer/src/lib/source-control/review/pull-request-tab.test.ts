@@ -24,16 +24,23 @@ describe('pull-request tab persistence and visibility gate', () => {
       mode: 'pull-request'
     }
 
+    const folderId = 'folder-1::/tmp/folder'
     const editorSession = buildEditorSessionData(
       [prFile],
       {},
       {},
-      { [WORKTREE_ID]: id },
-      { [WORKTREE_ID]: 'editor' }
+      { [WORKTREE_ID]: id, [folderId]: id },
+      { [WORKTREE_ID]: 'editor', [folderId]: 'editor' }
     )
     expect(editorSession.openFilesByWorktree).toEqual({})
-    expect(editorSession.activeFileIdByWorktree).toEqual({ [WORKTREE_ID]: id })
-    expect(editorSession.activeTabTypeByWorktree).toEqual({ [WORKTREE_ID]: 'editor' })
+    expect(editorSession.activeFileIdByWorktree).toEqual({
+      [WORKTREE_ID]: id,
+      [folderId]: id
+    })
+    expect(editorSession.activeTabTypeByWorktree).toEqual({
+      [WORKTREE_ID]: 'editor',
+      [folderId]: 'editor'
+    })
 
     const session: WorkspaceSessionState = {
       activeRepoId: 'repo-1',
