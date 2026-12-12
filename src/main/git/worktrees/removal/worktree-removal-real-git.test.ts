@@ -329,19 +329,30 @@ describe('worktree removal against the real Git binary', () => {
     return { subWorktreePath, vendorPath, localCommit }
   }
 
-  it('preserves a submodule commit until forced deletion', async () => {
-    // Force deletion can destroy submodule-only commits; preserve Git's refusal.
-    const { subWorktreePath, vendorPath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
+  it('removes a clean submodule checkout without force, preserving its local commit', async () => {
+    const { subWorktreePath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
     // Recorded by the parent so its status stays clean.
     await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
+    await expect(assertWorktreeCleanForRemoval(subWorktreePath)).resolves.toBeUndefined()
+
+    await removeWorktree(repoPath, subWorktreePath, false)
+    expect(await isRegistered(subWorktreePath)).toBe(false)
+    // Deinit keeps submodule history in the main repository's modules store.
+    const store = join(repoPath, '.git', 'modules', 'vendor')
+    expect((await git(['--git-dir', store, 'cat-file', '-t', localCommit], repoPath)).trim()).toBe(
+      'commit'
+    )
+  })
+
+  it('still refuses a dirty submodule checkout and leaves it untouched', async () => {
+    const { subWorktreePath, vendorPath } = await addSubmoduleCheckoutWithLocalCommit()
+    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
+    await writeFile(join(vendorPath, 'dirty.txt'), 'keep this work\n')
 
     const refusal = await removeWorktree(repoPath, subWorktreePath, false).catch((error) => error)
     expect(refusal).toBeInstanceOf(Error)
     expect(await isRegistered(subWorktreePath)).toBe(true)
-    expect((await git(['cat-file', '-t', localCommit], vendorPath)).trim()).toBe('commit')
-
-    await removeWorktree(repoPath, subWorktreePath, true)
-    expect(await isRegistered(subWorktreePath)).toBe(false)
+    expect(await readFile(join(vendorPath, 'dirty.txt'), 'utf8')).toBe('keep this work\n')
   })
 
   it('names a changed file with a non-ASCII name as written when it refuses a dirty checkout', async () => {
