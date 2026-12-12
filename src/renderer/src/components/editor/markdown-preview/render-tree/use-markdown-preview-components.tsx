@@ -41,6 +41,7 @@ import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-gi
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readGitHubCalloutKind } from '../../../../../../shared/github/markdown/github-callouts'
 import { useTranslate } from '@/i18n/use-translate'
+import { MarkdownPreviewTableView } from './MarkdownPreviewTable'
 
 function hasMermaidCodeClass(value: unknown): boolean {
   return typeof value === 'string' && /language-mermaid/.test(value)
@@ -127,7 +128,9 @@ const annotatedBlockComponents = {
     return wrapAnnotatedBlock(
       'table',
       node as MarkdownPreviewPositionNode,
-      <table {...props}>{children}</table>
+      <MarkdownPreviewTableView node={node} {...props}>
+        {children}
+      </MarkdownPreviewTableView>
     )
   },
   li: function MarkdownPreviewListItem({ node, children, ...props }) {
