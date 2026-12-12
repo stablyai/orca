@@ -38,6 +38,11 @@ export function createRuntimeRunTerminalRetention(
     },
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
     runPaneKept: (run) => runPaneKeepsRunPty(runtime, run),
+    runPaneHoldsLiveWork: (run) =>
+      !!run.terminalPaneKey &&
+      runtime
+        .getAgentStatusRowsForPane(run.terminalPaneKey)
+        .some((row) => !row.providerSessionOnly && row.state !== 'done'),
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)

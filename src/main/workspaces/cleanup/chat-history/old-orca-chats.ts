@@ -216,7 +216,8 @@ export async function deleteOldOrcaChats(
     return { status: uncertain || signal.aborted ? 'reply-unknown' : 'still-deleting' }
   }
   const left = selected.size - deleted
-  return swept?.notScanned
+  // A sweep that threw before deleting any chat checked none of them.
+  return swept?.notScanned || (!swept && deleted === 0)
     ? { status: 'not-checked', left }
     : { status: 'done', deleted, bytes, left }
 }

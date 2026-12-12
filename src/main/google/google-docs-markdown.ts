@@ -188,6 +188,9 @@ export function markdownToDocText(markdown: string): MarkdownText {
 /** The batchUpdate requests that insert `markdown` at `index`, styled, after an optional new line. */
 export function appendRequests(markdown: string, index: number, newParagraph: boolean): unknown[] {
   const converted = markdownToDocText(markdown)
+  if (converted.text.length === 0) {
+    return []
+  }
   const base = index + (newParagraph ? 1 : 0)
   const all = { startIndex: base, endIndex: base + converted.text.length }
   const range = (part: { start: number; end: number }) => ({

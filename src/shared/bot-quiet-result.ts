@@ -123,6 +123,21 @@ export function isBotProseBlock(block: NativeChatBlock): boolean {
   return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
 }
 
+/** Whether a message's text blocks are all quiet markers (matches `quietBotAnswerBlocks`). */
+export function isQuietBotMessageBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  let sawText = false
+  for (const block of blocks) {
+    if (!isTextBlock(block) || !block.text.trim()) {
+      continue
+    }
+    sawText = true
+    if (!isQuietBotResult(block.text)) {
+      return false
+    }
+  }
+  return sawText
+}
+
 /** Keep block order and identity for mobile's paced prose and attachments. */
 export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],

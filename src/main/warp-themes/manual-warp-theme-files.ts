@@ -61,14 +61,25 @@ export async function chooseManualWarpThemeFiles(webContents?: WebContents): Pro
     selectedYamlFiles.length > MAX_THEME_FILES
       ? [
           {
-            label: 'Selected Warp themes',
-            reason: `Only the first ${MAX_THEME_FILES} theme files were scanned.`
+            label: translateMain(
+              'settings.appearance.warpThemes.selectedSource',
+              'Selected Warp themes'
+            ),
+            reason: translateMain(
+              'settings.appearance.warpThemes.fileLimitHit',
+              'Only the first {{max}} theme files were scanned.',
+              { max: MAX_THEME_FILES }
+            )
           }
         ]
       : []
   return {
     canceled: false,
-    sourceLabel: files.length === 1 ? (files[0]?.label ?? 'Warp theme') : 'Selected Warp themes',
+    sourceLabel:
+      files.length === 1
+        ? (files[0]?.label ??
+          translateMain('settings.appearance.warpThemes.singleTheme', 'Warp theme'))
+        : translateMain('settings.appearance.warpThemes.selectedSource', 'Selected Warp themes'),
     files,
     skippedFiles
   }

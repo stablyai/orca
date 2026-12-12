@@ -1,13 +1,19 @@
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
 import {
   DOC_PREVIEW_FILE_CHANGED_MESSAGE,
+  DOC_PREVIEW_MAX_BINARY_BYTES,
+  DOC_PREVIEW_MAX_TEXT_BYTES,
+  docPreviewBinaryMimeType,
   type DocPreviewFileChunk
 } from '../../../shared/document-preview/doc-preview-file-access'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
+  REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
+  RemotePreviewGrantLapsedError,
   assertRemoteChunkReadsSupported,
   readRemotePreviewChunk,
+  readRemotePreviewRange,
   statRemotePreviewFile,
   type GrantedRemoteFilePreviewAddress
 } from '../../media/remote-file-preview-reader'
@@ -15,6 +21,8 @@ import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-re
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 
 const DOC_PREVIEW_CHUNK_TIMEOUT_MS = 15_000
+// Why: under files.readDocPreviewChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
+const DOC_PREVIEW_CHUNK_BYTES = 384 * 1024
 const MEDIA_MIME_TYPES = new Set(Object.values(MEDIA_FILE_MIME_TYPES))
 
 export const RUNTIME_TOO_LARGE_ERROR = 'file_too_large'
@@ -165,5 +173,81 @@ export async function openGrantedDocPreviewMedia(
       return readRemotePreviewChunk(address, offset, length, signal)
     },
     close
+  }
+}
+
+/** A workspace file too large for one reply, read by range under the same grant checks as a whole read. */
+export async function readRuntimeDocPreviewFileInChunks(
+  grant: DocPreviewGrant,
+  environmentId: string,
+  params: RuntimeDocPreviewReadParams
+): Promise<{ bytes: Buffer; mimeType?: string }> {
+  const chunks: Buffer[] = []
+  let first: DocPreviewFileChunk | null = null
+  let offset = 0
+  do {
+    assertGrantLive(grant)
+    const chunk = await readRuntimeDocPreviewChunk(
+      environmentId,
+      params,
+      offset,
+      DOC_PREVIEW_CHUNK_BYTES
+    )
+    first ??= chunk
+    const bytes = Buffer.from(chunk.contentBase64, 'base64')
+    // Why: every chunk reports the opened file's version, so a rewrite between chunks is never spliced.
+    if (
+      bytes.length === 0 ||
+      offset + bytes.length > first.size ||
+      chunk.size !== first.size ||
+      chunk.mtimeMs !== first.mtimeMs ||
+      chunk.ctimeMs !== first.ctimeMs
+    ) {
+      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
+    }
+    chunks.push(bytes)
+    offset += bytes.length
+  } while (offset < first.size)
+  return { bytes: Buffer.concat(chunks), mimeType: first.mimeType }
+}
+
+/** A granted host file too large for one reply, paged under the host's file grant. */
+export async function readGrantedDocPreviewFileInChunks(
+  grant: DocPreviewGrant,
+  grantedFile: GrantedRemoteFilePreviewAddress,
+  signal: AbortSignal
+): Promise<{ bytes: Buffer; mimeType?: string }> {
+  assertGrantLive(grant)
+  try {
+    const { size } = await statRemotePreviewFile(grantedFile, signal)
+    const mimeType = docPreviewBinaryMimeType(grantedFile.absolutePath)
+    if (size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)) {
+      throw new Error(RUNTIME_TOO_LARGE_ERROR)
+    }
+    if (size === 0) {
+      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
+    }
+    const range = await readRemotePreviewRange(grantedFile, 0, size, size, signal, () =>
+      assertGrantLive(grant)
+    )
+    if (range.byteLength !== size) {
+      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
+    }
+    return {
+      bytes: Buffer.from(range.buffer, range.byteOffset, range.byteLength),
+      mimeType
+    }
+  } catch (error) {
+    // Hosts without granted-file range reads keep the one-reply size refusal.
+    if (error instanceof Error && error.message === REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE) {
+      throw new Error(RUNTIME_TOO_LARGE_ERROR)
+    }
+    if (
+      error instanceof RemotePreviewGrantLapsedError &&
+      error.message === 'terminal_file_grant_stale'
+    ) {
+      throw new Error(DOC_PREVIEW_FILE_CHANGED_MESSAGE)
+    }
+    throw error
   }
 }
