@@ -24,11 +24,14 @@ export function codeBlockEdit(text: string, from: number, to: number): MarkdownT
   const lines = selectedLines(text, from, to)
   const first = lines[0]
   const last = lines.at(-1)!
-  const fences = enclosingFences(text, lines)
-  if (fences) {
+  const block = containingBlock(text, lines)
+  if (block) {
+    if (!block.closing || !/^[ \t]*[`~]/.test(block.opening.text)) {
+      return { changes: [], selection: { start: from, end: to } }
+    }
     const changes = [
-      { from: fences[0].start, to: first.start, text: '' },
-      { from: last.end, to: fences[1].end, text: '' }
+      { from: block.opening.start, to: block.opening.end + 1, text: '' },
+      { from: block.closing.start - 1, to: block.closing.end, text: '' }
     ]
     return { changes, selection: { start: mapOffset(changes, from), end: mapOffset(changes, to) } }
   }
@@ -51,13 +54,12 @@ export function codeBlockEdit(text: string, from: number, to: number): MarkdownT
   return { changes, selection: { start: mapOffset(opening, from), end: mapOffset(opening, to) } }
 }
 
-/** The fence lines right around the selected ones, when they open and close the same block. */
-function enclosingFences(text: string, lines: readonly Line[]): [Line, Line] | null {
+function containingBlock(
+  text: string,
+  lines: readonly Line[]
+): { opening: Line; closing: Line | null } | null {
   const first = lines[0]
   const last = lines.at(-1)!
-  if (first.start === 0 || last.end === text.length) {
-    return null
-  }
   let open: { fence: Fence; start: number } | null = null
   for (let line = lineAt(text, 0); line.start < first.start; line = lineAt(text, line.end + 1)) {
     if (!open) {
@@ -67,16 +69,15 @@ function enclosingFences(text: string, lines: readonly Line[]): [Line, Line] | n
       open = null
     }
   }
-  const opening = lineAt(text, first.start - 1)
-  const closing = lineAt(text, last.end + 1)
-  // A fence after a list marker belongs to the item, which removing the line would drop.
-  if (
-    open?.start !== opening.start ||
-    !/^[ \t]*[`~]/.test(opening.text) ||
-    lines.some((line) => closesFence(line.text, open.fence)) ||
-    !closesFence(closing.text, open.fence)
-  ) {
+  if (!open || lines.some((line) => closesFence(line.text, open.fence))) {
     return null
   }
-  return [opening, closing]
+  const opening = lineAt(text, open.start)
+  for (let line = last; line.end < text.length;) {
+    line = lineAt(text, line.end + 1)
+    if (closesFence(line.text, open.fence)) {
+      return { opening, closing: line }
+    }
+  }
+  return { opening, closing: null }
 }
