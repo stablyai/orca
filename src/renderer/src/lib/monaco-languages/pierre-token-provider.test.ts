@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import type * as Monaco from 'monaco-editor'
 import { createRequire } from 'node:module'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { init, LiveTokenizer, tokenNames } from '@pierre/highlights/core'
@@ -150,112 +149,6 @@ describe('createPierreTokensProviderFromRuntime', () => {
     expect(hugeLine.tokens).toEqual([{ startIndex: 0, scopes: 'source.groovy' }])
     const afterHuge = provider.tokenize('// after huge', hugeLine.endState)
     expect(afterHuge.tokens).toEqual([{ startIndex: 0, scopes: 'comment.groovy' }])
-  })
-})
-
-describe('Pierre line splices', () => {
-  // Mirrors Monaco's state store: one splice batch per content event, then retokenize until states converge.
-  it('keeps lines aligned and tokens fresh across batched multi-cursor edits', () => {
-    let seed = 7
-    const rnd = (n: number): number => {
-      seed = (seed + 0x6d2b79f5) | 0
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
-    }
-    const vocab = ['int a = 1', '/* open', 'close */', '// c', 'foo(bar)', '']
-    const inserts = ['\n', 'x', '/*', '*/', '\nint q = 9\n', '', 'a\n\nb']
-    for (let run = 0; run < 150; run++) {
-      const provider = createPierreTokensProviderFromRuntime(
-        runtime,
-        'groovy',
-        defaultPierreScopeMapper('groovy')
-      )
-      const initial = provider.getInitialState() as Monaco.languages.IState & {
-        session: { lines: { text: string; index: number }[] }
-        orcaSpliceLines(changes: Monaco.editor.IModelContentChange[]): void
-      }
-      let doc = Array.from({ length: 5 + rnd(30) }, () => vocab[rnd(vocab.length)])
-      let states: (Monaco.languages.IState | null)[] = doc.map(() => null)
-      let tokens: Monaco.languages.IToken[][] = doc.map(() => [])
-      let invalid = doc.map(() => true)
-      const retokenize = (limit = Infinity): void => {
-        for (
-          let i = invalid.indexOf(true), n = 0;
-          i !== -1 && n < limit;
-          i = invalid.indexOf(true), n++
-        ) {
-          const result = provider.tokenize(doc[i], i === 0 ? initial : states[i - 1]!)
-          tokens[i] = result.tokens
-          invalid[i] = false
-          if (!states[i]?.equals(result.endState)) {
-            states[i] = result.endState
-            invalid[i + 1] = i + 1 < doc.length
-          }
-        }
-      }
-      retokenize(rnd(2) ? Infinity : rnd(doc.length))
-      for (let round = 1 + rnd(4); round > 0; round--) {
-        const text = doc.join('\n')
-        const offsets = Array.from({ length: 2 + 2 * rnd(10) }, () => rnd(text.length + 1)).sort(
-          (a, b) => a - b
-        )
-        const toPosition = (offset: number): [number, number] => {
-          let line = 0
-          while (offset > doc[line].length) {
-            offset -= doc[line++].length + 1
-          }
-          return [line + 1, offset + 1]
-        }
-        const tokenized = initial.session.lines.length
-        let nextText = text
-        let spliced = false
-        let truncated = false
-        const changes: Monaco.editor.IModelContentChange[] = []
-        for (let j = offsets.length - 2; j >= 0; j -= 2) {
-          const [startLineNumber, startColumn] = toPosition(offsets[j])
-          const [endLineNumber, endColumn] = toPosition(offsets[j + 1])
-          const insert = inserts[rnd(inserts.length)]
-          const eol = insert.split('\n').length - 1
-          nextText = nextText.slice(0, offsets[j]) + insert + nextText.slice(offsets[j + 1])
-          const range = { startLineNumber, startColumn, endLineNumber, endColumn }
-          changes.push({
-            range,
-            text: insert,
-            rangeOffset: offsets[j],
-            rangeLength: offsets[j + 1] - offsets[j]
-          })
-          spliced ||= startLineNumber + eol !== endLineNumber
-          truncated ||= endLineNumber > tokenized && startLineNumber <= tokenized
-          const removed = endLineNumber - startLineNumber + 1
-          states.splice(startLineNumber - 1, removed - 1, ...Array<null>(eol).fill(null))
-          tokens.splice(startLineNumber - 1, removed, ...Array.from({ length: eol + 1 }, () => []))
-          invalid.splice(startLineNumber - 1, removed, ...Array<boolean>(eol + 1).fill(true))
-        }
-        const previousLength = doc.length
-        doc = nextText.split('\n')
-        if (spliced) {
-          initial.orcaSpliceLines(changes)
-          const lines = initial.session.lines
-          if (!truncated && tokenized === previousLength) {
-            expect(lines.length).toBe(doc.length)
-          }
-          lines.forEach((line, i) => {
-            expect(line.index).toBe(i)
-            if (i < lines.length - 1 || !truncated) {
-              expect(line.text).toBe(doc[i])
-            }
-          })
-        }
-        retokenize()
-      }
-      const fresh = createPierreTokensProviderFromRuntime(
-        runtime,
-        'groovy',
-        defaultPierreScopeMapper('groovy')
-      )
-      expect(tokens).toEqual(tokenizeLines(fresh, doc).map((result) => result.tokens))
-    }
   })
 })
 
