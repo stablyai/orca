@@ -9,7 +9,8 @@ import {
   type BotDeleteParams,
   type BotSessionStartParams,
   type BotTakeOverParams,
-  type BotUpdateParams
+  type BotUpdateParams,
+  type BotUpdateResult
 } from '../../../shared/rpc-contract/bots-params'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from '@/store/shallow'
@@ -213,26 +214,38 @@ export async function createBot(
   return stampBotHost(hostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+/** Shown at once, so a second change made before the first lands builds on it; a reporting line is
+ *  the exception and shows once its host has filed it. The result is the host's own, with the
+ *  reports it says moved when the update set who the bot reports to. */
+export async function saveBotUpdate(
+  target: BotRef,
+  updates: BotUpdateParams['updates']
+): Promise<BotUpdateResult> {
   const { hostId } = target
+  // Who it reports to waits for the host, which may file it under the top of a line and move its
+  // reports with it in the same step: shown early, the list would hold a line two levels deep.
+  const { reportsTo: _filedByHost, ...shown } = updates
   publish(
     readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
+      entry.id === target.id ? applyBotUpdates(entry, shown) : entry
     ),
     undefined,
     hostId
   )
   const endUpdate = beginBotHostUpdate(hostId)
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    const result = await callBotRpc<BotUpdateResult>(target, 'bots.update', {
       botId: target.id,
       updates
     })
-    return stampBotHost(hostId, bot)
+    return { ...result, bot: stampBotHost(hostId, result.bot) }
   } finally {
     await endUpdate()
   }
+}
+
+export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+  return (await saveBotUpdate(target, updates)).bot
 }
 
 /** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */

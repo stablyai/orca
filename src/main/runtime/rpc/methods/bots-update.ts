@@ -1,5 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
-import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotUpdateParams, BotUpdateResult } from '../../../../shared/rpc-contract/bots-params'
+import type { BotRosterRef } from '../../../../shared/bot-roster'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -23,7 +24,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
-export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+export async function updateBot(
+  params: BotUpdateParams,
+  context: RpcContext
+): Promise<BotUpdateResult> {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
@@ -74,15 +78,25 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  // An agent's CLI may set it; a teammate may not, since a move also files the bot's reports elsewhere.
+  if (u.reportsTo !== undefined && botShareScopedView(context)) {
+    throw new InvalidArgumentError('Only its owner changes who a shared bot reports to.')
+  }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const bot = await context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
-    projectChanged =
-      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
-  })
+  // What the queue saved, so the caller names the reports that moved and not a guess from an older list.
+  const moved: BotRosterRef[] = []
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    (current) => {
+      prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+      const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+      projectChanged =
+        params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+      return normalized
+    },
+    (reports) => moved.push(...reports)
+  )
   const launchChanged =
     params.updates.launch !== undefined &&
     prior.setup !== null &&
@@ -142,5 +156,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     })
   }
   // A teammate's copy, as their list has it: never the share list, and their own Home.
-  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+  return {
+    bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot,
+    ...(u.reportsTo === undefined ? {} : { moved })
+  }
 }

@@ -22,6 +22,10 @@ import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from './google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { BOT_MEMORY_NO_FACT } from '../../../../shared/bot-memory-quick-add'
+import {
+  BOT_REPORTS_TO_CYCLE,
+  BOT_REPORTS_TO_UNKNOWN
+} from '../../../../shared/bots/bot-reporting-line'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -135,6 +139,18 @@ export function botErrorMessage(error: unknown): string {
   }
   if (error instanceof Error && error.message === BOT_MEMORY_NO_FACT) {
     return translate('settings.bots.memoryNoFact', 'Add some words first.')
+  }
+  if (
+    error instanceof Error &&
+    (error.message === BOT_REPORTS_TO_CYCLE || error.message === BOT_REPORTS_TO_UNKNOWN)
+  ) {
+    // No cause: the code does not say which saved line the host refused, and the copy is the same
+    // whether or not this host's bots have been read again since. No command: a shell picks its own
+    // host, which need not be this bot's computer.
+    return translate(
+      'bots.errors.reportsToRefused',
+      "Couldn't save that reporting line. Nothing was changed. Choose again under Reports to."
+    )
   }
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
     return translate('bots.errors.folderNotOwned', "Couldn't verify this bot's folder.")

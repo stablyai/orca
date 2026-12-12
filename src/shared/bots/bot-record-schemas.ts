@@ -5,6 +5,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-c
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { BotLookAroundSchema } from './bot-look-around'
+import { BOT_REPORTS_TO_MAX_LENGTH } from './bot-reporting-line'
 import { BotLaunchSchema } from './bot-launch'
 import { BotTidyUpSchema } from './bot-tidy-up'
 import { BotOfferAnswerSchema } from './bot-offer-answers'
@@ -238,6 +239,10 @@ export const BotSchema = lazyZodSchema(() =>
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
+    /** The id of the bot on this host it reports to; absent, its owner. Read it through
+     *  bot-reporting-line.ts, which shows an unknown id or a cycle as absent. Older hosts drop it. */
+    // Bounded like projectId, so a damaged record cannot hold an arbitrarily long string; one reads as absent.
+    reportsTo: z.string().min(1).max(BOT_REPORTS_TO_MAX_LENGTH).optional().catch(undefined),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
     chatSessionId: z.string().min(1).nullable().default(null),
     /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */

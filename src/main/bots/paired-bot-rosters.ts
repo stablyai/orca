@@ -7,6 +7,10 @@ import { BOT_AGENTS } from '../../shared/bot-types'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
+const PairedRosterRef = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1), name: z.string().min(1) })
+)
+
 const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -14,7 +18,10 @@ const PairedRosterEntry = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
     specialty: z.string().nullable(),
-    linked: z.array(z.string())
+    linked: z.array(z.string()),
+    // Reporting lines on that server, sent only where one exists; a malformed one reads as unsent.
+    reportsTo: PairedRosterRef.optional().catch(undefined),
+    reports: z.array(PairedRosterRef).optional().catch(undefined)
   })
 )
 
