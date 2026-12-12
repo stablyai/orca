@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/secure-storage/windows-security-addon'
 import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
+import { fetchCursorRateLimits } from './cursor-fetcher'
 import { clearRejectedCursorTokens } from './cursor-session-token'
 import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
 
@@ -308,17 +309,39 @@ it('honors denial across overlap, forced full and RPC reads until another deskto
   expect(execFile).toHaveBeenCalledTimes(2)
 })
 
+it('keeps a rotated IDE login retryable on Refresh All without reopening Keychain', async () => {
+  const { click, options } = macIde()
+  const initial = nextKeychainPrompt()
+  const first = click()
+  ;(await initial).finish(null, 'fixture')
+  expect(await first).toMatchObject({ status: 'ok' })
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'rotated', 1003))
+  const authReadResult = await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })
+  expect(await fetchCursorRateLimits({ authReadResult })).toMatchObject({
+    provider: 'cursor',
+    status: 'error',
+    usageMetadata: { failureKind: 'keychain-unavailable' }
+  })
+  expect(execFile).toHaveBeenCalledOnce()
+  const replacement = nextKeychainPrompt()
+  const recovery = click()
+  ;(await replacement).finish(null, 'rotated')
+  expect(await recovery).toMatchObject({ status: 'ok' })
+  expect(await readCursorAuthSession(options)).toMatchObject({ status: 'ok' })
+  expect(execFile).toHaveBeenCalledTimes(2)
+})
+
 it('keeps a fresh key for this click, then replaces it only within the remaining budget', async () => {
   const { click, options } = macIde()
   const initial = nextKeychainPrompt()
   const first = click()
   ;(await initial).finish(null, 'old')
-  expect(await first).toMatchObject({ status: 'missing' })
+  expect(await first).toMatchObject({ status: 'error' })
   const prompt = new CursorKeychainPrompt(new AbortController().signal)
   await vi.advanceTimersByTimeAsync(prompt.deadline - performance.now() - 0.5)
-  expect(await click(prompt)).toMatchObject({ status: 'missing' })
+  expect(await click(prompt)).toMatchObject({ status: 'error' })
   expect(await readCursorAuthSession({ ...options, retryLinuxKeyringError: true })).toMatchObject({
-    status: 'missing'
+    status: 'error'
   })
   expect(execFile).toHaveBeenCalledOnce()
   const replacement = nextKeychainPrompt()

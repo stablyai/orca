@@ -250,22 +250,17 @@ async function decryptWithCachedPlatformKey(
   encrypted: Buffer,
   platform: 'darwin' | 'linux',
   retryKeyError: boolean,
-  prompt?: CursorKeychainPrompt
+  click?: CursorKeychainPrompt
 ): Promise<CursorIdeTokenRead> {
   const entry = cachedNonWindowsKey
-  let keyResult = prompt
-    ? await entry?.promise
-    : await readCachedSafeStorageKey(platform, retryKeyError)
+  let keyResult = await (click ? entry?.promise : readCachedSafeStorageKey(platform, retryKeyError))
   let plaintext = keyResult && decryptChromiumEncryptedValue(encrypted, keyResult)
-  if (
-    prompt &&
-    !plaintext &&
-    (!entry || (entry.sequence ?? 0) <= prompt.sequence || (!entry.interactive && entry.timedOut))
-  ) {
-    const remaining = Math.floor(prompt.deadline - performance.now())
+  const shortTimeout = entry?.timedOut && !entry.interactive
+  if (click && !plaintext && ((entry?.sequence ?? 0) <= click.sequence || shortTimeout)) {
+    const remaining = Math.floor(click.deadline - performance.now())
     if (entry !== cachedNonWindowsKey) {
       keyResult = await cachedNonWindowsKey?.promise
-    } else if (remaining >= 1 && !prompt.signal.aborted) {
+    } else if (remaining >= 1 && !click.signal.aborted) {
       keyResult = await readCachedSafeStorageKey(platform, false, remaining)
     }
     plaintext = keyResult && decryptChromiumEncryptedValue(encrypted, keyResult)

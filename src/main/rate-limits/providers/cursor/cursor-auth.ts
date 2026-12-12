@@ -40,7 +40,7 @@ export type CursorAuthSession = CursorIdentity & {
 
 export type CursorAuthReadResult =
   | { status: 'missing' }
-  | { status: 'error'; error: string }
+  | { status: 'error'; error: string; failureKind?: 'keychain-unavailable' }
   | { status: 'ok'; session: CursorAuthSession }
 
 const EMPTY_IDENTITY: CursorIdentity = {
@@ -315,6 +315,10 @@ export async function readCursorAuthSession(
     )
     if (ideToken.status === 'error') {
       return { status: 'error', error: ideToken.error }
+    }
+    if (ideToken.status === 'undecryptable' && process.platform === 'darwin') {
+      const error = 'Unable to decrypt the Cursor IDE login'
+      return { status: 'error', error, failureKind: 'keychain-unavailable' }
     }
     const session =
       ideToken.status === 'ok'

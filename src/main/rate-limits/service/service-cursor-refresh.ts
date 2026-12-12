@@ -15,12 +15,10 @@ export abstract class RateLimitServiceCursorRefresh extends RateLimitServiceInac
     }
     const flight = this.runWithFetchAbortSignal(async (signal) => {
       const prompt = new CursorKeychainPrompt(signal)
-      try {
-        const { readCursorAuthSession } = await import('../providers/cursor/cursor-auth')
-        await readCursorAuthSession({ prompt })
-      } catch {
-        // The queued cycle reselects the current account and reports errors.
-      }
+      // The queued cycle reselects the current account and reports errors.
+      await import('../providers/cursor/cursor-auth')
+        .then(({ readCursorAuthSession }) => readCursorAuthSession({ prompt }))
+        .catch(() => {})
     }).then(async (signal) => {
       if (!signal.aborted && !this.publicationStopped) {
         await this.fetchCursorOnly({ force: true })
