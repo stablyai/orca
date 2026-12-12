@@ -45,7 +45,10 @@ import {
   nativeChatSlotOffersFork,
   type NativeChatSideChatForkPoint
 } from '../../messages/actions/native-chat-side-chat-fork-point'
-import { chargeNativeChatResponseControls } from './native-chat-response-controls-height'
+import {
+  chargeNativeChatResponseControls,
+  latestNativeChatResponse
+} from './native-chat-response-controls-height'
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
@@ -319,16 +322,8 @@ export function buildNativeChatTranscript(
       slot.endsResponse = true
     }
   }
-  const latestResponse = drawn.findLast(
-    (slot) =>
-      slot.kind === 'message' &&
-      slot.drawsMessage &&
-      !slot.receipt &&
-      slot.message.role === 'assistant' &&
-      (slot.endsResponse === true ||
-        (slot.endsResponse === undefined && nativeChatAgentRowWords(slot.message, t).length > 0))
-  )
-  if (latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
+  const latestResponse = latestNativeChatResponse(drawn, t)
+  if (latestResponse && !undrawn.inLaterTurn(latestResponse)) {
     latestResponse.latestResponse = true
   }
   // A settled turn the reader has not opened shows only what it keeps (subagent and task rows) above its answer.

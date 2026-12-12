@@ -7,6 +7,8 @@ import {
   nativeChatRowContentMetrics,
   nativeChatRowHeightWithControls
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatAgentRowWords } from '../../messages/rows/native-chat-message-row-words'
+import type { Translate } from '../../../../i18n/use-translate'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
@@ -45,4 +47,19 @@ export function chargeNativeChatResponseControls(
       slot.estimatedHeight = nativeChatRowHeightWithControls(slot.estimatedHeight, typography)
     }
   }
+}
+
+export function latestNativeChatResponse(
+  slots: readonly NativeChatTranscriptSlot[],
+  t?: Translate
+): NativeChatMessageSlot | undefined {
+  return slots.findLast(
+    (slot): slot is NativeChatMessageSlot =>
+      slot.kind === 'message' &&
+      slot.drawsMessage &&
+      !slot.receipt &&
+      slot.message.role === 'assistant' &&
+      (slot.endsResponse === true ||
+        (slot.endsResponse === undefined && nativeChatAgentRowWords(slot.message, t).length > 0))
+  )
 }
