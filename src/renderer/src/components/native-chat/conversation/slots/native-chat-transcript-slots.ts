@@ -97,8 +97,7 @@ export type NativeChatMessageSlot = {
   inAutomationTurn?: boolean
   /** Its turn did something others see, such as changing an item or posting. */
   inActingTurn?: boolean
-  /** In a turn: whether this row holds its response actions, even when tools or thoughts follow:
-   *  the last drawn response with words, else the last with images. Absent outside a turn. */
+  /** Whether this row holds response actions. Unscoped replies normally decide at render time. */
   endsResponse?: boolean
   /** This response is the newest one in the conversation. */
   latestResponse?: boolean
@@ -160,6 +159,7 @@ export function buildNativeChatTranscript(
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
   const actingTurns = nativeChatActingTurnKeys(messages, turnKeys)
   const working = isWorking || lifecycleWorking
+  const liveTurnStart = working && liveTurnKey !== undefined ? turnKeys.indexOf(liveTurnKey) : -1
   const workingRows = messages.map((message, index) =>
     isNativeChatRowInLiveWorkingTurn(
       turnKeys[index],
@@ -245,11 +245,19 @@ export function buildNativeChatTranscript(
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
+      // Thread-scoped prose after the live opener can still be followed by more of the reply.
+      const deferResponse =
+        message.role === 'assistant' &&
+        turnKey === undefined &&
+        !unresolvedRowIds?.has(message.id) &&
+        liveTurnStart !== -1 &&
+        index > liveTurnStart
       slots.push({
         kind: 'message',
         message,
         turnKey,
         activeTurnIsWorking: workingRows[index]!,
+        ...(deferResponse && { endsResponse: false }),
         trailingRun: index === trailingRunIndex,
         receipt,
         status: status ?? undefined,
