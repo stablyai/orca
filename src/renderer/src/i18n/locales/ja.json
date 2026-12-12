@@ -9115,7 +9115,7 @@
           "c34fb1098d": "ターミナルタブが閉じられ、シャットダウンリクエストが送信されました。",
           "d9657ac204": "ターミナルセッションのシャットダウンリクエストが送信されました。",
           "e8f25bd903": "ターミナルクリーンアップを完了できませんでした。",
-          "01d6b7c64e": "ターミナルを開くと Agent が再起動します。リモートホスト上のターミナルは影響を受けません。",
+          "01d6b7c64e": "開いているターミナルと Agent が再起動します。リモートホスト上のターミナルは影響を受けません。",
           "922548bc66": "ターミナルサービスを再起動しますか?",
           "confirmRestart": "再起動",
           "busyRestarting": "再起動中…",
@@ -25369,7 +25369,7 @@
       "useDaemonActions": {
         "restartFailed": "ターミナルサービスを再起動できませんでした。",
         "killAllSessionsDescription": "すべてのターミナルセッションとその Agent を終了します（タブが開いていないものも含む）。未保存の作業は失われます。",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "一部のセッションを確認できませんでした。"
       }
     },
     "sidebar": {
@@ -27693,7 +27693,7 @@
       "alsoStop": "実行中のサーバーも停止する（Orca の外も含め、それを使うすべての Codex セッションが閉じます）",
       "couldNotTurnOff": "共有をオフにできませんでした。",
       "stopFailedAfterOff": "共有はオフになりましたが、サーバーは停止しませんでした。",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "共有をオフにしてサーバーを停止"
     },
     "paneMove": {
       "failed": "ペインを新規タブに移動できませんでした。"
@@ -34088,7 +34088,7 @@
   "crashReport": {
     "freeze": {
       "includeRedacted": "保存済みのフリーズレポートと最近のログを含める（秘匿化済み）",
-      "uncheckAttachments": "Uncheck \"Include the saved freeze report and recent logs (redacted)\" and try again, or copy the details.",
+      "uncheckAttachments": "「保存済みのフリーズレポートと最近のログを含める（秘匿化済み）」のチェックを外してもう一度試すか、詳細をコピーしてください。",
       "attachmentsOmitted": "保存済みのフリーズレポートと診断ログは添付されませんでした: {{value0}}",
       "description": "何が起きたのかを把握するため、保存済みのフリーズレポートを送信してください。",
       "notSent": "フリーズレポートを送信できませんでした",

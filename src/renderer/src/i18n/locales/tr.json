@@ -26288,7 +26288,7 @@
       "useDaemonActions": {
         "restartFailed": "Terminal hizmeti yeniden başlatılamadı.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi."
       }
     },
     "sidebar": {
@@ -27339,7 +27339,7 @@
       "alsoStop": "Çalışan sunucuyu da durdur (Orca dışındakiler dahil onu kullanan tüm Codex oturumlarını kapatır)",
       "couldNotTurnOff": "Paylaşım kapatılamadı.",
       "stopFailedAfterOff": "Paylaşım kapalı ancak sunucu durmadı.",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "Paylaşımı kapat ve sunucuyu durdur"
     },
     "paneMove": {
       "failed": "Bölme yeni bir sekmeye taşınamadı."

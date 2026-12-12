@@ -16545,7 +16545,7 @@
             "f61af83316": "Nouveau dossier",
             "37c875d827": "Nouveau fichier",
             "b3e288bf41": "Échec du téléchargement de « {{value0}} ».",
-            "1a3df04ae1": "Ouvert",
+            "1a3df04ae1": "Ouvrir",
             "bce4d4e44f": "« {{value0}} » téléchargé",
             "e26010014a": "Ignoré par .gitignore",
             "a06551beee": "Enter",
@@ -26423,7 +26423,7 @@
       "useDaemonActions": {
         "restartFailed": "Impossible de redémarrer le service du terminal.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
       }
     },
     "sidebar": {
@@ -28201,7 +28201,7 @@
       "alsoStop": "Arrêter aussi le serveur en cours (ferme toutes les sessions Codex qui l'utilisent, y compris hors d'Orca)",
       "couldNotTurnOff": "Impossible de désactiver le partage.",
       "stopFailedAfterOff": "Le partage est désactivé, mais le serveur ne s'est pas arrêté.",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "Désactiver et arrêter le serveur"
     },
     "paneMove": {
       "failed": "Impossible de déplacer le volet vers un nouvel onglet."
@@ -34673,7 +34673,7 @@
       "summary": "Orca a cessé de répondre",
       "title": "Signaler un blocage",
       "includeRedacted": "Inclure le rapport de blocage enregistré et les journaux récents (expurgés)",
-      "uncheckAttachments": "Uncheck \"Include the saved freeze report and recent logs (redacted)\" and try again, or copy the details."
+      "uncheckAttachments": "Décochez « Inclure le rapport de blocage enregistré et les journaux récents (expurgés) » et réessayez, ou copiez les détails."
     },
     "includeRecentLogsRedacted": "Inclure les journaux récents (expurgés)",
     "details": "Détails",

@@ -25804,7 +25804,7 @@
       "useDaemonActions": {
         "restartFailed": "No se pudo reiniciar el servicio de terminal.",
         "killAllSessionsDescription": "Termina todas las sesiones de terminal y sus agentes, incluidas las que no tienen una pestaña abierta. Se pierde el trabajo sin guardar.",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "No se pudieron comprobar algunas sesiones."
       }
     },
     "sidebar": {
@@ -27770,7 +27770,7 @@
       "alsoStop": "Detener también el servidor en ejecución (cierra todas las sesiones de Codex que lo usan, también fuera de Orca)",
       "couldNotTurnOff": "No se pudo desactivar el uso compartido.",
       "stopFailedAfterOff": "El uso compartido está desactivado, pero el servidor no se detuvo.",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "Desactivar y detener el servidor"
     },
     "sessionSaveFailure": {
       "title": "No se pudo guardar la sesión del terminal",
@@ -34665,7 +34665,7 @@
   "crashReport": {
     "freeze": {
       "includeRedacted": "Incluir el informe de bloqueo guardado y los registros recientes (anonimizados)",
-      "uncheckAttachments": "Uncheck \"Include the saved freeze report and recent logs (redacted)\" and try again, or copy the details.",
+      "uncheckAttachments": "Desmarca «Incluir el informe de bloqueo guardado y los registros recientes (anonimizados)» e inténtalo de nuevo, o copia los detalles.",
       "attachmentsOmitted": "No se adjuntaron el informe de bloqueo guardado ni los registros de diagnóstico: {{value0}}",
       "description": "Envía el informe de bloqueo guardado para ayudarnos a entender qué pasó.",
       "notSent": "No se envió el informe de bloqueo",

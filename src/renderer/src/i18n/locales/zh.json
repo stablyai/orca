@@ -25353,7 +25353,7 @@
       "useDaemonActions": {
         "restartFailed": "无法重新启动终端服务",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "无法检查部分会话。"
       }
     },
     "ui": {
