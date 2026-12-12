@@ -49,6 +49,7 @@ export type PreviewUrl = {
 }
 
 const REMOTE_STAT_REUSE_MS = 1_000
+const MAX_GRANTS_PER_SENDER = 512
 export const grants = new Map<string, PreviewGrant>()
 const senders = new Map<number, Map<string, string>>()
 
@@ -86,8 +87,21 @@ export function mintPreviewUrl(
   let token = owned.get(key)
   if (!token || !grants.has(token)) {
     token = randomUUID()
+    owned.delete(key)
     owned.set(key, token)
     grants.set(token, { target, store, preview, mimeType, senderId: sender.id, key })
+    while (owned.size > MAX_GRANTS_PER_SENDER) {
+      const oldest = owned.entries().next().value
+      if (!oldest) {
+        break
+      }
+      owned.delete(oldest[0])
+      grants.delete(oldest[1])
+    }
+  } else {
+    // Refresh insertion order so active previews are not evicted first.
+    owned.delete(key)
+    owned.set(key, token)
   }
   const grant = grants.get(token)
   if (grant && snapshot && 'remote' in target) {
