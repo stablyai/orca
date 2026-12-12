@@ -10,6 +10,7 @@ import {
   sameBrowserPages
 } from './state-equality-tabs'
 import { writableWebSessionTabsRecord } from './state-equality-core'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/web-session-browser-placement'
 import { mirrorBrowserAgentPageActive } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
@@ -164,8 +165,11 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
       }
     }
     markWebSessionBrowserPlacementAdopted({ environmentId, worktreeId, remotePageId })
+    // A paired machine's WSL host page is hosted on that machine, so its row is the only source here.
+    const hostedOnClient =
+      placement?.kind === 'client' && !parseRelayedWslHostEnvironmentId(environmentId)
     if (
-      placement?.kind !== 'client' &&
+      !hostedOnClient &&
       !browserCertificateFailureEqual(
         nextBrowserCertificateFailuresByPageId[page.id],
         certificateFailure
@@ -182,7 +186,7 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
       }
     }
     // A streamed page plays on its host, so the host's row is the only source of its sound state.
-    if (placement?.kind !== 'client') {
+    if (!hostedOnClient) {
       nextBrowserAudiblePageIds = withAudioFlag(
         state,
         batchContext,

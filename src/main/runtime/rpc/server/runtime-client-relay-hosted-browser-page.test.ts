@@ -25,7 +25,7 @@ const methods = [
   })
 ]
 
-function desktop() {
+function desktop(options: { ownsWslHost?: boolean } = {}) {
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     methods,
@@ -35,7 +35,10 @@ function desktop() {
   const forward = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these members of the relay.
   server['mobileDesktopRelay'] = {
-    runtimeHosts: { owns: async (environmentId: string) => environmentId === 'wsl-ubuntu' },
+    runtimeHosts: {
+      owns: async (environmentId: string) =>
+        options.ownsWslHost !== false && environmentId === 'wsl-ubuntu'
+    },
     binaryLanes: { expect: () => () => {} },
     forward,
     localRequestFor: (request: Parameters<typeof localHostedBrowserPageRequest>[0], id: string) =>
@@ -57,7 +60,7 @@ function desktop() {
     transport: { transport: 'direct' }
   } as unknown as AuthenticatedMobileSocket
   const call = async (page: string) => {
-    const replies: { ok: boolean; result?: unknown }[] = []
+    const replies: { ok: boolean; result?: unknown; error?: { code: string } }[] = []
     await server['handleWebSocketMessage'](
       JSON.stringify({
         id: `call-${page}`,
@@ -90,4 +93,13 @@ it('runs a call to a page this desktop hosts for its WSL host here, and relays a
   expect(handler).not.toHaveBeenCalled()
   expect(forward).toHaveBeenCalledTimes(1)
   expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
+})
+
+it('refuses a hosted page call that admission refuses, without running it here or relaying it', async () => {
+  handler.mockClear()
+  const { forward, call } = desktop({ ownsWslHost: false })
+
+  expect(await call('hosted-page')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+  expect(handler).not.toHaveBeenCalled()
+  expect(forward).not.toHaveBeenCalled()
 })
