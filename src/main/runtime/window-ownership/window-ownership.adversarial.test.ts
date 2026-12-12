@@ -84,13 +84,14 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
   /** 'auto' answers at once with no held input; 'manual' parks the request for the test to answer. */
   let releaseMode: 'auto' | 'manual' = 'auto'
   let openMainWindowBehavior: (() => Promise<boolean> | boolean) | undefined
+  let isReadyBehavior: ((key: string) => boolean) | undefined
   let waitUntilReadyBehavior: ((key: string) => Promise<boolean>) | undefined
   const opened: string[] = []
 
   const ports: WindowOwnershipPorts = {
     windows: {
       isLive: (key) => live.has(key),
-      isReady: (key) => live.has(key),
+      isReady: (key) => (isReadyBehavior ? isReadyBehavior(key) : live.has(key)),
       openMainWindow: () =>
         openMainWindowBehavior ? openMainWindowBehavior() : (live.add(MAIN_WINDOW_KEY), true),
       openWindow: (req) => {
@@ -220,6 +221,9 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
     violations,
     setOpenMainWindow: (fn: (() => Promise<boolean> | boolean) | undefined) => {
       openMainWindowBehavior = fn
+    },
+    setIsReady: (fn: ((key: string) => boolean) | undefined) => {
+      isReadyBehavior = fn
     },
     setWaitUntilReady: (fn: ((key: string) => Promise<boolean>) | undefined) => {
       waitUntilReadyBehavior = fn
@@ -418,12 +422,13 @@ describe('REVIEW-55819 adversarial: one owner per workspace at every step', () =
     expect(popped.ok).toBe(true)
     const sourceKey = popped.ok ? popped.windowKey : ''
 
-    // Main is closed and fails to become ready before the timeout.
+    // Main is closed; first attempt opens main but its load fails (registered/live without layout subscription).
     h.live.delete(MAIN_WINDOW_KEY)
     h.setOpenMainWindow(() => {
       h.live.add(MAIN_WINDOW_KEY)
       return true
     })
+    h.setIsReady((key) => key !== MAIN_WINDOW_KEY && h.live.has(key))
     h.setWaitUntilReady(async () => false)
 
     await h.service.release(sourceKey)
@@ -434,6 +439,16 @@ describe('REVIEW-55819 adversarial: one owner per workspace at every step', () =
     expect(h.holders.get('pty-1')).toBe(sourceKey)
     expect(h.moveFailed).toHaveLength(1)
     expect(h.moveFailed[0]?.windowKey).toBe(sourceKey)
+
+    // Retry while main is registered (live) but still has no layout subscription must also refuse and keep source open.
+    await h.service.release(sourceKey)
+
+    expect(h.closed).toEqual([])
+    expect(h.live.has(sourceKey)).toBe(true)
+    expect(h.service.ownerOf(ID_1)).toBe(sourceKey)
+    expect(h.holders.get('pty-1')).toBe(sourceKey)
+    expect(h.moveFailed).toHaveLength(2)
+    expect(h.moveFailed[1]?.windowKey).toBe(sourceKey)
     expect(h.violations()).toEqual([])
   })
 

@@ -336,4 +336,91 @@ describe('desktop window ownership adapter crashed secondary recovery (Row 88)',
     })
     expect(state.openMainWindowSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('aborts crash recovery if the secondary window recovers (did-finish-load) while awaiting main', async () => {
+    const { ownership, adapter, mainWin, readyWindows, markReady, openClaimedWorkspaceWindow } =
+      createAdapterRig()
+    disposeAdapter = adapter.dispose
+
+    const { secKey, secWin } = await openClaimedWorkspaceWindow()
+    expect(ownership.ownerOf(ID_1)).toBe(secKey)
+
+    // Main is closed so crash recovery must await main reopening.
+    mainWin.destroy()
+    readyWindows.delete(MAIN_WINDOW_KEY)
+
+    let resolveMainOpen!: (opened: boolean) => void
+    state.openMainWindowSpy.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveMainOpen = resolve
+        })
+    )
+
+    secWin.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+    await vi.waitFor(() => expect(state.openMainWindowSpy).toHaveBeenCalledTimes(1))
+
+    // Before main finishes opening, the secondary renderer finishes reloading and becomes live again.
+    secWin.webContents.emit('did-finish-load')
+
+    const reopenedMain = new FakeWindow()
+    registerAppWindow(asBrowserWindow(reopenedMain), {
+      kind: 'main',
+      restore: 'window-list',
+      windowKey: MAIN_WINDOW_KEY
+    })
+    markReady(MAIN_WINDOW_KEY)
+    resolveMainOpen(true)
+
+    await ownership.waitForOwnershipSettled()
+
+    // Recovered secondary must NOT be released without flush or destroyed.
+    expect(secWin.isDestroyed()).toBe(false)
+    expect(ownership.ownerOf(ID_1)).toBe(secKey)
+    expect(ownership.claimsSnapshot().claims.map((entry) => entry.windowKey)).toEqual([secKey])
+  })
+
+  it('aborts crash recovery if the secondary window was replaced by a different renderer before recovery runs', async () => {
+    const { ownership, adapter, mainWin, readyWindows, markReady, openClaimedWorkspaceWindow } =
+      createAdapterRig()
+    disposeAdapter = adapter.dispose
+
+    const { secKey, secWin } = await openClaimedWorkspaceWindow()
+    mainWin.destroy()
+    readyWindows.delete(MAIN_WINDOW_KEY)
+
+    let resolveMainOpen!: (opened: boolean) => void
+    state.openMainWindowSpy.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveMainOpen = resolve
+        })
+    )
+
+    secWin.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+    await vi.waitFor(() => expect(state.openMainWindowSpy).toHaveBeenCalledTimes(1))
+
+    // Original crashed window is destroyed and a different renderer registers under the same windowKey.
+    secWin.destroy()
+    const replacementWin = new FakeWindow()
+    replacementWin.webContents.crashed = false
+    registerAppWindow(asBrowserWindow(replacementWin), {
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: secKey
+    })
+
+    const reopenedMain = new FakeWindow()
+    registerAppWindow(asBrowserWindow(reopenedMain), {
+      kind: 'main',
+      restore: 'window-list',
+      windowKey: MAIN_WINDOW_KEY
+    })
+    markReady(MAIN_WINDOW_KEY)
+    resolveMainOpen(true)
+
+    await ownership.waitForOwnershipSettled()
+
+    expect(replacementWin.isDestroyed()).toBe(false)
+  })
 })

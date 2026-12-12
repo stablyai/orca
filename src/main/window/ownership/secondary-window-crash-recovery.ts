@@ -14,7 +14,7 @@ import {
 export function focusRegisteredDesktopWindow(
   windowKey: string,
   mode: 'focus' | 'show-inactive',
-  onSecondaryRendererGone: (windowKey: string) => void
+  onSecondaryRendererGone: (windowKey: string, webContentsId: number) => void
 ): boolean {
   const entry = appWindowByKey(windowKey)
   if (!entry) {
@@ -29,7 +29,7 @@ export function focusRegisteredDesktopWindow(
         return false
       }
     } else {
-      onSecondaryRendererGone(windowKey)
+      onSecondaryRendererGone(windowKey, entry.webContentsId)
       return false
     }
   }
@@ -54,7 +54,7 @@ export function focusRegisteredDesktopWindow(
 export function createSecondaryWindowCrashWatcher(deps: {
   readonly isQuitting: () => boolean
   readonly bypassCloseKeys: ReadonlySet<string>
-  readonly onSecondaryRendererGone: (windowKey: string) => void
+  readonly onSecondaryRendererGone: (windowKey: string, webContentsId: number) => void
 }) {
   const { isQuitting, bypassCloseKeys, onSecondaryRendererGone } = deps
   const detachByWebContentsId = new Map<number, () => void>()
@@ -83,7 +83,7 @@ export function createSecondaryWindowCrashWatcher(deps: {
       ) {
         return
       }
-      onSecondaryRendererGone(entry.windowKey)
+      onSecondaryRendererGone(entry.windowKey, entry.webContentsId)
     }
     contents.on('render-process-gone', onProcessGone)
     detachByWebContentsId.set(entry.webContentsId, () => {

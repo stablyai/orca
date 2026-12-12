@@ -25,15 +25,20 @@ vi.mock('@/components/editor/save/flush/editor-pending-flush', () => ({
   hasEditorFrameFlush: vi.fn(() => false)
 }))
 
-vi.mock('@/components/native-chat/drafts/native-chat-composer-draft-persistence', () => ({
-  flushNativeChatComposerDrafts: vi.fn(),
-  nativeChatComposerDraftWritesSettled: vi.fn(async () => {})
-}))
-
 vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-scheduler', () => ({
   cancelPendingSimulatorPaneShutdown: vi.fn()
 }))
 
+import {
+  installNativeChatDraftRecord,
+  nextSavedAt
+} from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+import { persistNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
 import { captureOwnershipHeldInput } from './pty-ownership-release-hold'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
 
@@ -77,11 +82,14 @@ describe('window ownership release listener draft flush budget', () => {
         }
       }
     })
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
   })
 
   afterEach(() => {
     dispose?.()
     dispose = null
+    clearNativeChatComposerDraftsForTests()
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
@@ -135,5 +143,42 @@ describe('window ownership release listener draft flush budget', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     expect(replies).toEqual([{ transferId: 'tx-fast', heldInput: {} }])
+  })
+
+  it('marks flushIncomplete when a chat draft write is refused by storage', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const storage = createMemoryNativeChatComposerDraftStorage()
+      storage.refuseWrites = true
+      setNativeChatComposerDraftStorageForTests(storage)
+
+      installNativeChatDraftRecord('scope-refused', {
+        text: 'do not lose this unsaved prompt',
+        images: [],
+        savedAt: nextSavedAt()
+      })
+      persistNativeChatComposerDraft('scope-refused', 'deferred')
+
+      dispose = installWindowOwnershipReleaseListener({
+        flushPendingSessionWrite: async () => {},
+        flushBudgetMs: 100
+      })
+
+      onReleaseHandler?.({
+        transferId: 'tx-refused-draft',
+        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+      })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(replies).toEqual([
+        {
+          transferId: 'tx-refused-draft',
+          heldInput: {},
+          flushIncomplete: true
+        }
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

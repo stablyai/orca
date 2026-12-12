@@ -115,6 +115,7 @@ export function installDesktopWindowOwnershipAdapter(
         const entry = appWindowByKey(windowKey)
         return entry !== null && isAppWindowRendererCrashed(entry)
       },
+      getRendererId: (windowKey) => appWindowByKey(windowKey)?.webContentsId ?? null,
       isReady: (windowKey) => {
         const entry = appWindowByKey(windowKey)
         return (
@@ -198,8 +199,8 @@ export function installDesktopWindowOwnershipAdapter(
         }
       },
       focusWindow: (windowKey, mode) =>
-        focusRegisteredDesktopWindow(windowKey, mode, (deadKey) => {
-          void runtime.windowOwnership.handleWindowRendererGone(deadKey)
+        focusRegisteredDesktopWindow(windowKey, mode, (deadKey, webContentsId) => {
+          void runtime.windowOwnership.handleWindowRendererGone(deadKey, webContentsId)
         }),
       requestRelease: ipc.requestWindowRelease,
       notifyReleaseAborted: (windowKey, transferId) => {
@@ -268,8 +269,8 @@ export function installDesktopWindowOwnershipAdapter(
   const crashWatcher = createSecondaryWindowCrashWatcher({
     isQuitting,
     bypassCloseKeys,
-    onSecondaryRendererGone: (windowKey) => {
-      void runtime.windowOwnership.handleWindowRendererGone(windowKey)
+    onSecondaryRendererGone: (windowKey, webContentsId) => {
+      void runtime.windowOwnership.handleWindowRendererGone(windowKey, webContentsId)
     }
   })
 

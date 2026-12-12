@@ -44,6 +44,7 @@ export type OpenOwnedWindowRequest = {
 export type WindowOwnershipWindowPort = {
   isLive(windowKey: string): boolean
   isCrashed?(windowKey: string): boolean
+  getRendererId?(windowKey: string): number | null
   isReady(windowKey: string): boolean
   isFocused?(windowKey: string): boolean
   openMainWindow?(): Promise<boolean> | boolean

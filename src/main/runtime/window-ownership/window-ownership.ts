@@ -122,13 +122,13 @@ export class WindowOwnershipService {
   get ready(): Promise<void> {
     return this.readyPromise
   }
-  setPorts(ports: Partial<WindowOwnershipPorts>): void {
+  setPorts = (ports: Partial<WindowOwnershipPorts>): void => {
     this.ports = mergeWindowOwnershipPorts(this.ports, ports)
   }
-  setBotHomeTabGuard(guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void {
+  setBotHomeTabGuard = (guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void => {
     this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
   }
-  setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
+  setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void => {
     this.state.setOnHasClaimsChanged(listener)
   }
 
@@ -174,8 +174,8 @@ export class WindowOwnershipService {
   }
 
   focusWindowOrReopenMain = (windowKey: string): Promise<boolean> =>
-    runFocusWindowOrReopenMain(this.ports, windowKey, (deadKey) =>
-      this.handleWindowRendererGone(deadKey)
+    runFocusWindowOrReopenMain(this.ports, windowKey, (deadKey, expectedRendererId) =>
+      this.handleWindowRendererGone(deadKey, expectedRendererId)
     )
 
   activeWorkspaceOf = (windowKey: string): WindowWorkspaceRef | null =>
@@ -195,7 +195,7 @@ export class WindowOwnershipService {
     bindWindowPty(this.state, this.ports, ptyId, ws, tabId)
   }
 
-  unbindPty(ptyId: string): void {
+  unbindPty = (ptyId: string): void => {
     unbindWindowPty(this.state, this.ports, ptyId)
   }
 
@@ -223,11 +223,10 @@ export class WindowOwnershipService {
     return run
   }
 
-  getRestoredWindowRecord(windowKey: string): RestoredWindowClaimRecord | undefined {
-    return this.state.restoredRecordsByKey.get(windowKey)
-  }
+  getRestoredWindowRecord = (windowKey: string): RestoredWindowClaimRecord | undefined =>
+    this.state.restoredRecordsByKey.get(windowKey)
 
-  async finishRestore(registeredWindowKeys?: ReadonlySet<string>): Promise<void> {
+  finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
     await this.readyPromise
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
@@ -241,21 +240,15 @@ export class WindowOwnershipService {
     opts: ClaimOptions
   ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
 
-  async release(windowKey: string, item?: WindowClaim): Promise<void> {
-    if (windowKey === MAIN_WINDOW_KEY) {
-      return
-    }
-    await this.enqueueMutation(() =>
-      runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item })
-    )
-  }
+  release = (windowKey: string, item?: WindowClaim): Promise<void> =>
+    windowKey === MAIN_WINDOW_KEY
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item }))
 
-  async releaseItems(items: readonly WindowClaim[]): Promise<void> {
-    if (items.length === 0) {
-      return
-    }
-    await this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
-  }
+  releaseItems = (items: readonly WindowClaim[]): Promise<void> =>
+    items.length === 0
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
 
   handleWindowClosing = (windowKey: string, bounds: WindowBoundsRect | null): Promise<boolean> =>
     runGuardedWindowClosing({
@@ -275,16 +268,27 @@ export class WindowOwnershipService {
           await runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true })
         })
 
-  handleWindowRendererGone = (windowKey: string): Promise<void> =>
-    windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit
-      ? Promise.resolve()
-      : this.enqueueMutation(() => runReleaseDeadSecondaryWindow({ ...this.claimCtx(), windowKey }))
-
-  itemGone(item: ItemGoneEvent): void {
-    if (this.state.claimsByWindow.size === 0) {
-      return
+  handleWindowRendererGone = (
+    windowKey: string,
+    expectedRendererId?: number | null
+  ): Promise<void> => {
+    if (windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit) {
+      return Promise.resolve()
     }
-    void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
+    const rendererId = expectedRendererId ?? this.ports.windows.getRendererId?.(windowKey) ?? null
+    return this.enqueueMutation(() =>
+      runReleaseDeadSecondaryWindow({
+        ...this.claimCtx(),
+        windowKey,
+        expectedRendererId: rendererId
+      })
+    )
+  }
+
+  itemGone = (item: ItemGoneEvent): void => {
+    if (this.state.claimsByWindow.size > 0) {
+      void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
+    }
   }
 
   /** Drop every bot claim in one mutation (for example when Bots is turned off). */
@@ -298,27 +302,15 @@ export class WindowOwnershipService {
     return owner !== MAIN_WINDOW_KEY && this.focusWindow(owner)
   }
 
-  /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). Returns true if async reconciliation is still needed. */
-  reconcileNewProjectWorkspacesIfDirty(): boolean {
-    return this.reconciler.reconcileNewProjectWorkspacesIfDirty()
-  }
-
-  /** Place a newly created or re-created worktree into its owning window immediately (N6, Owner Decision 5). */
-  reconcileCreatedWorktree(
+  reconcileNewProjectWorkspacesIfDirty = (): boolean =>
+    this.reconciler.reconcileNewProjectWorkspacesIfDirty()
+  reconcileCreatedWorktree = (
     hostId: ExecutionHostId,
     workspaceKey: string,
     instanceId?: string
-  ): Promise<void> {
-    return this.reconciler.reconcileCreatedWorktree(hostId, workspaceKey, instanceId)
-  }
-
-  scheduleMembershipReconcile(): void {
-    this.reconciler.schedule()
-  }
-
-  reconcileMembershipNow(): Promise<void> {
-    return this.reconciler.reconcileNow()
-  }
+  ): Promise<void> => this.reconciler.reconcileCreatedWorktree(hostId, workspaceKey, instanceId)
+  scheduleMembershipReconcile = (): void => this.reconciler.schedule()
+  reconcileMembershipNow = (): Promise<void> => this.reconciler.reconcileNow()
 
   freezeForQuit = (): void => {
     this.state.frozenForQuit = true

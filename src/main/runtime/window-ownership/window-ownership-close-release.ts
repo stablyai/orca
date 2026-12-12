@@ -63,16 +63,20 @@ export async function reopenMainWindowIfNeeded(params: {
   const { state, ports, releasedByWindow, targetReadyTimeoutMs, logLabel } = params
   if (
     state.frozenForQuit ||
-    ports.windows.isLive(MAIN_WINDOW_KEY) ||
-    !ports.windows.openMainWindow ||
+    ports.windows.isReady(MAIN_WINDOW_KEY) ||
     !anyReleasedClaimReturnsToMain(state, ports, releasedByWindow)
   ) {
     return true
   }
   try {
-    const opened = await Promise.resolve(ports.windows.openMainWindow())
-    if (!opened) {
-      return false
+    if (!ports.windows.isLive(MAIN_WINDOW_KEY)) {
+      if (!ports.windows.openMainWindow) {
+        return true
+      }
+      const opened = await Promise.resolve(ports.windows.openMainWindow())
+      if (!opened) {
+        return false
+      }
     }
     return await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
   } catch (error) {
