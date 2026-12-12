@@ -146,6 +146,7 @@ export function PullRequestTab({
         <PullRequestTabView
           model={model}
           refreshError={refreshError}
+          coldChecks={coldChecks}
           coldComments={coldComments}
           commentsError={commentsError}
         />
