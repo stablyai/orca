@@ -24,6 +24,8 @@ export type StructuredSessionTaskStop = {
   stoppingTaskIds: ReadonlySet<string>
   stoppingAll: boolean
   onStop: (taskId?: string) => void
+  /** Settle a command the provider cannot report on; it is never sent a stop. */
+  onDismiss?: (taskId: string) => void
 }
 
 export function useStructuredSessionTaskStop(
@@ -31,6 +33,7 @@ export function useStructuredSessionTaskStop(
   tasks: {
     backgroundTasks: StructuredSessionBackgroundTasksView
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
+    dismissBackgroundTask?: (taskId: string) => Promise<AgentSessionCancelResult | null>
   }
 ): StructuredSessionTaskStop {
   // Kept with the chat tab: a view released mid-Stop returns with its Stop buttons still pending.
@@ -110,8 +113,39 @@ export function useStructuredSessionTaskStop(
   )
 
   const stoppingAll = activeStopping?.all ?? false
+  const hasDismiss = Boolean(tasks.dismissBackgroundTask)
+  const onDismiss = useCallback(
+    (taskId: string) => {
+      const { sessionId, tasks } = latest.current
+      const dismiss = tasks.dismissBackgroundTask
+      if (!dismiss) {
+        return
+      }
+      setStopping((current) => ({
+        sessionId,
+        taskIds: new Set([
+          ...(current?.sessionId === sessionId ? current.taskIds : NO_STOPPING_TASKS),
+          taskId
+        ]),
+        all: current?.sessionId === sessionId && current.all
+      }))
+      void dismiss(taskId)
+        .catch(() => undefined)
+        .finally(() => {
+          setStopping((current) => {
+            if (current?.sessionId !== sessionId) {
+              return current
+            }
+            const taskIds = new Set(current.taskIds)
+            taskIds.delete(taskId)
+            return taskIds.size === 0 && !current.all ? null : { ...current, taskIds }
+          })
+        })
+    },
+    [setStopping]
+  )
   return useMemo(
-    () => ({ stoppingTaskIds, stoppingAll, onStop }),
-    [stoppingTaskIds, stoppingAll, onStop]
+    () => ({ stoppingTaskIds, stoppingAll, onStop, ...(hasDismiss ? { onDismiss } : {}) }),
+    [stoppingTaskIds, stoppingAll, onStop, hasDismiss, onDismiss]
   )
 }

@@ -33,6 +33,10 @@ export class AcpBackgroundTaskTimeline {
     return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
   }
 
+  isRunning(taskId: string): boolean {
+    return this.running.has(taskId)
+  }
+
   /** Tasks still running, by the id their agent names them. */
   get runningIds(): string[] {
     return [...this.running.keys()]
@@ -89,9 +93,17 @@ export class AcpBackgroundTaskTimeline {
     return this.event(block, { thread })
   }
 
-  reconcile(taskId: string, thread: string): ProviderTimelineEvent[] {
+  reconcile(taskId: string, thread: string, at?: number): ProviderTimelineEvent[] {
     this.tools.backgrounded.releaseUnverifiableHold(taskId)
-    return this.translate([{ taskId, state: 'unverifiable', summary: '', error: '' }], { thread })
+    const update: AcpBackgroundTaskUpdate = {
+      taskId,
+      state: 'unverifiable',
+      summary: '',
+      error: '',
+      ...(at === undefined ? {} : { settledAt: at })
+    }
+    this.tools.backgrounded.settleExternal(update)
+    return this.translate([update], { thread })
   }
 
   /** Translate a handed-off call's task update plus any independent shell metadata it carried. */

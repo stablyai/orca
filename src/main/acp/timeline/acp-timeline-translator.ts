@@ -185,8 +185,8 @@ export class AcpTimelineTranslator {
     this.children.reconcile(id, state, at)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
-  reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
-    this.backgroundTasks.reconcile(taskId, this.options.sessionId)
+  reconcileBackgroundTask = (taskId: string, at?: number): ProviderTimelineEvent[] =>
+    this.backgroundTasks.reconcile(taskId, this.options.sessionId, at)
 
   sessionEvent(event: AcpSessionEvent, at: number): ProviderTimelineEvent[] {
     const params = event.kind === 'known' ? event.notification : event.raw

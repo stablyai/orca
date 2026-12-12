@@ -29,6 +29,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { useStructuredAgentSessionTransportState } from './use-structured-agent-session-transport-state'
 import {
+  dismissStructuredAgentSessionBackgroundTask,
   stopStructuredAgentSessionBackgroundTask,
   useStructuredAgentSessionStop
 } from './writes/use-structured-agent-session-stop'
@@ -312,6 +313,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       cancelStructuredAgentSessionPrompt(admit(), turnId, prompt),
     stopBackgroundTask: (taskId?: string) =>
       stopStructuredAgentSessionBackgroundTask(mutate, taskId),
+    dismissBackgroundTask: (taskId: string) =>
+      dismissStructuredAgentSessionBackgroundTask(mutate, taskId),
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,

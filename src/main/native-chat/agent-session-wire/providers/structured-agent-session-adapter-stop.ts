@@ -52,6 +52,8 @@ export type StructuredAgentSessionAdapterStop = {
     fence: number
     taskIds: readonly string[]
     acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
+    /** Settle the named tasks locally instead of asking the provider to stop them. */
+    dismiss?: true
   }): Promise<{ cancelled: boolean; stillRunning?: true }>
   /** Undefined when no live session exposes stop support. */
   backgroundTaskStops?(sessionId: string): AgentSessionBackgroundTaskStops | undefined

@@ -42,7 +42,7 @@ export function WorkerDockGroupedRows({
   visible: boolean
   pending: ReadonlySet<string>
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
   /** The Other chats rows, after `items` in the list's index order. */
   elsewhere: readonly { id: string; entry: WorkerDockElsewhereEntry }[]
   /** A line sets Other chats apart from the background commands above them. */
