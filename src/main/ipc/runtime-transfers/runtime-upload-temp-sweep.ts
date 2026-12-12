@@ -1,6 +1,6 @@
 import { setTimeout } from 'node:timers/promises'
 import type { RuntimeUploadFileStreamRequest } from '../../../shared/file-import/runtime-upload-staging-contract'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeUploadFileMutation } from './runtime-upload-file-mutation'
 
 const RUNTIME_UPLOAD_SWEEP_ATTEMPTS = 2
 const RUNTIME_UPLOAD_SWEEP_SETTLE_MS = 250
@@ -15,11 +15,10 @@ export async function sweepAbandonedRuntimeUploadTempPath(
       await setTimeout(RUNTIME_UPLOAD_SWEEP_SETTLE_MS)
     }
     try {
-      await callRuntimeEnvironment(
-        userDataPath,
-        args.environmentId,
-        'files.delete',
-        {
+      await callRuntimeUploadFileMutation(userDataPath, {
+        selector: args.environmentId,
+        method: 'files.delete',
+        params: {
           worktree: args.worktree,
           relativePath: args.relativePath,
           recursive: false,
@@ -27,11 +26,10 @@ export async function sweepAbandonedRuntimeUploadTempPath(
           expectedSshConnectionGeneration: args.expectedSshConnectionGeneration,
           expectedExecutionHostId: args.expectedExecutionHostId
         },
-        15_000,
-        args.expectedEnvironmentPairingRevision,
-        undefined,
-        { expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId }
-      )
+        timeoutMs: 15_000,
+        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+        expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId
+      })
     } catch {
       // Nothing to escalate; the next pass (if any) still runs.
     }
