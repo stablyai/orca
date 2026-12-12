@@ -317,7 +317,9 @@ export class AcpStructuredOptions {
     if (!values) {
       return this.applied.get('permissionMode') ?? null
     }
-    const current = this.select(this.permissionCategory())?.currentValue
+    const current =
+      this.select(this.permissionCategory())?.currentValue ??
+      this.idSelect(this.dialect.permissionConfig?.defaultId)?.currentValue
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
