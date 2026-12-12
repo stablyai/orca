@@ -145,6 +145,7 @@ export class MobileDesktopRelay {
             prepareBrowserHost: this.options.prepareBrowserHost,
             link,
             request,
+            background: request.idlePassive === true,
             outgoing,
             socket,
             host,

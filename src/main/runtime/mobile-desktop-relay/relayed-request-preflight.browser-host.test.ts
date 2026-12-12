@@ -3,7 +3,7 @@
 import { expect, it, vi } from 'vitest'
 import { runRelayedRequestPreflight } from './relayed-request-preflight'
 
-function preflight(request: { id: string; method: string; idlePassive?: true }) {
+function preflight(request: { id: string; method: string }, background = false) {
   const prepareBrowserHost = vi.fn(async () => null)
   const args = {
     hosts: {},
@@ -15,6 +15,7 @@ function preflight(request: { id: string; method: string; idlePassive?: true }) 
       abortController: new AbortController()
     },
     request,
+    background,
     outgoing: JSON.stringify(request),
     socket: {},
     host: { environmentId: 'wsl-ubuntu' },
@@ -37,7 +38,7 @@ it('prepares the browser host for a person’s status read, never for a backgrou
   expect(await person.run()).not.toBeNull()
   expect(person.prepareBrowserHost).toHaveBeenCalledTimes(1)
 
-  const poll = preflight({ id: '2', method: 'status.get', idlePassive: true })
+  const poll = preflight({ id: '2', method: 'status.get' }, true)
   expect(await poll.run()).not.toBeNull()
   expect(poll.prepareBrowserHost).not.toHaveBeenCalled()
 })
