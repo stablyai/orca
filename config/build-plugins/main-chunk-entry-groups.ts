@@ -106,7 +106,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
-    pattern: /\/src\/(?:main|shared)\/(?:browser|computer)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:browser|computer)\/(?!extensions\/declarative-net-request\/)/
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser-dnr`,
+    pattern: /\/src\/main\/browser\/extensions\/declarative-net-request\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
