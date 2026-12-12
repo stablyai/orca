@@ -77,6 +77,9 @@ describe('empty selector flags', () => {
     ['orchestration check', 'types', ['orchestration', 'check'], []],
     ['orchestration check', 'types', ['orchestration', 'check'], [], '   '],
     ['orchestration check', 'terminal', ['orchestration', 'check'], [], '   '],
+    // A whitespace-only --question passed the server's presence check and delivered a blank question.
+    ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']]],
+    ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']], '   '],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],

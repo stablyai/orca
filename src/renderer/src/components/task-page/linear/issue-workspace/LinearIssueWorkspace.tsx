@@ -21,7 +21,7 @@ import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
 import { LinearIssueWorkspaceHeader } from './linear-issue-workspace-header'
 import { LinearIssueWorkspaceSidebar } from './linear-issue-workspace-sidebar'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 

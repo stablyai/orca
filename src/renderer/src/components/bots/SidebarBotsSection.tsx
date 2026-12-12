@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -54,6 +55,7 @@ import { botErrorText } from './bot-presentation'
 import { useBotSidebarDragging } from './use-bot-sidebar-interactions'
 import { BOT_SIDEBAR_LEAVE_GROUP_TARGET } from './bot-sidebar-drop-targets'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
+
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
   onOpenBot,
@@ -66,7 +68,7 @@ export function SidebarBotsSection({
   const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const activeWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { applyAgentViewport } from './agent-browser-viewport'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
@@ -268,13 +269,10 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
       )
       const device = AgentBrowserDevice.safeParse(result)
       if (device.success) {
-        // Like `viewport`: a pane smaller than the device clips what the page draws and captures.
-        this.browserManager.showAgentViewportInPane(target.webContentsId, {
-          width: device.data.width,
-          height: device.data.height,
-          deviceScaleFactor: device.data.deviceScaleFactor,
-          mobile
-        })
+        // Held across loads like `viewport`, but the page keeps the device's own user agent.
+        const override = { ...device.data, mobile }
+        const options = { hold: true, keepUserAgent: true }
+        await applyAgentViewport(this.browserManager, wc, target, override, options)
       }
       return result
     })

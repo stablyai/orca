@@ -4,7 +4,6 @@ import { homedir } from 'node:os'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
-  type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
@@ -19,8 +18,12 @@ import {
   type AgentCliUpdateSettings,
   type OwnAgentCli
 } from './agent-cli-own-install'
-import { latestAgentCliRelease } from './agent-cli-latest-release'
-import { readModelsNeedingCliUpdate } from './agent-cli-model-requirements'
+import { invalidateAgentCliReleaseCache, latestAgentCliRelease } from './agent-cli-latest-release'
+import { buildAgentCliCheck, type AgentCliCheck } from './agent-cli-channel-lag'
+import {
+  refreshModelRequirementsOnDemand,
+  type AgentCliModelRequirementList
+} from './agent-cli-model-requirements'
 import {
   agentCliUpdateDefinition,
   isNpmInstall,
@@ -32,10 +35,8 @@ import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { plainUpdaterOutput } from './agent-cli-updater-output'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
-import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
-import { englishTranslate } from '../../shared/i18n/english-translate'
-import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import { agentCliVersionReadNote } from './agent-cli-version-read-note'
 
 export {
   announceAgentCliUpdatesFinished,
@@ -51,8 +52,6 @@ const versionReads = new PrioritySemaphore(3)
 const installers = new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE)
 
 const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
-// 'current': the CLI read at its latest release; null: no CLI of the user's own, or its versions unread.
-type AgentCliCheck = AgentCliUpdate | 'current' | null
 
 const checks = new Map<AgentCliUpdateAgent, Promise<AgentCliCheck>>()
 const runs = new Map<AgentCliUpdateAgent, Promise<AgentCliUpdateRunResult>>()
@@ -124,50 +123,60 @@ async function readReleaseState(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
   recheck: boolean
-): Promise<{ version: string; latest: string } | 'current' | null> {
+): Promise<{ version: string; latest: string; behind: boolean } | null> {
   const version = await installedVersion(agent, cli, recheck)
   // Which release line is latest can depend on the installed major and installation channel.
   const latest = version ? await latestRelease(agent, version, cli.realPath, cli.env) : null
   if (!version || !latest) {
     return null
   }
-  return compareAppVersions(version, latest) < 0 ? { version, latest } : 'current'
+  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
 }
 
 async function readAgentCliUpdate(
   agent: AgentCliUpdateAgent,
-  settings: AgentCliUpdateSettings
+  settings: AgentCliUpdateSettings,
+  list?: AgentCliModelRequirementList
 ): Promise<AgentCliCheck> {
   const cli = await findOwnAgentCli(agent, settings)
   if (!cli) {
     return null
   }
   let release = await readReleaseState(agent, cli, false)
-  // A launcher that runs a copy updated elsewhere only looks behind until its version is read again.
-  if (release && release !== 'current' && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
+  if (release?.behind && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
     release = await readReleaseState(agent, cli, true)
   }
-  if (release === null || release === 'current') {
-    return release
+  if (!release) {
+    return null
   }
-  const { version, latest } = release
-  const plan = updatePlan(agent, cli, version)
-  const models = await readModelsNeedingCliUpdate(agent, version, latest)
-  return {
+  const { version, latest, behind } = release
+  return buildAgentCliCheck(
     agent,
-    installedVersion: version,
-    latestVersion: latest,
-    command: planCommand(cli, plan),
-    runnable: plan.runnable,
-    ...(models.length > 0 ? { models } : {})
-  }
+    cli,
+    version,
+    latest,
+    behind,
+    (models) => {
+      const plan = updatePlan(agent, cli, version)
+      return {
+        agent,
+        installedVersion: version,
+        latestVersion: latest,
+        command: planCommand(cli, plan),
+        runnable: plan.runnable,
+        ...(models ? { models } : {})
+      }
+    },
+    list
+  )
 }
 
 /** Enabled agents among `requested` whose own CLI is behind its latest release, and those read at it. */
 export async function checkAgentCliUpdates(
   settings: AgentCliUpdateSettings,
-  requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS
-): Promise<Required<AgentCliUpdateCheckResult>> {
+  requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS,
+  options?: { refreshModelList?: boolean }
+): Promise<AgentCliUpdateCheckResult & { current: AgentCliUpdateAgent[] }> {
   if (settings.checkAgentCliUpdates === false) {
     return { updates: [], current: [] }
   }
@@ -175,10 +184,22 @@ export async function checkAgentCliUpdates(
     (agent): agent is AgentCliUpdateAgent =>
       isAgentCliUpdateAgent(agent) && isTuiAgentEnabled(agent, settings.disabledTuiAgents)
   )
+  if (agents.length === 0) {
+    return { updates: [], current: [] }
+  }
+  let list: AgentCliModelRequirementList | undefined
+  if (options?.refreshModelList) {
+    const refreshed = await refreshModelRequirementsOnDemand()
+    list = refreshed.list
+    if (refreshed.changed) {
+      invalidateAgentCliReleaseCache()
+      checks.clear()
+    }
+  }
   const call = { agents, updated: new Set<AgentCliUpdateAgent>() }
   answering.add(call)
   try {
-    const reads = await Promise.all(agents.map((agent) => sharedCheck(agent, settings)))
+    const reads = await Promise.all(agents.map((agent) => sharedCheck(agent, settings, list)))
     // An agent updated while this was out is read again, after its update.
     while (call.updated.size > 0) {
       const again = [...call.updated]
@@ -188,9 +209,11 @@ export async function checkAgentCliUpdates(
         reads[agents.indexOf(agent)] = fresh[index]
       })
     }
+    const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
     return {
-      updates: reads.filter((read): read is AgentCliUpdate => read !== null && read !== 'current'),
-      current: agents.filter((_agent, index) => reads[index] === 'current')
+      updates: reads.flatMap((read) => (read?.update ? [read.update] : [])),
+      current: agents.filter((_agent, index) => reads[index]?.current === true),
+      ...(channelLags.length > 0 ? { channelLags } : {})
     }
   } finally {
     answering.delete(call)
@@ -200,11 +223,12 @@ export async function checkAgentCliUpdates(
 /** Clients asking at once share one read of each agent. */
 function sharedCheck(
   agent: AgentCliUpdateAgent,
-  settings: AgentCliUpdateSettings
+  settings: AgentCliUpdateSettings,
+  list?: AgentCliModelRequirementList
 ): Promise<AgentCliCheck> {
   let check = checks.get(agent)
   if (!check) {
-    check = checkThroughGate(agent, () => readAgentCliUpdate(agent, settings))
+    check = checkThroughGate(agent, () => readAgentCliUpdate(agent, settings, list))
       .catch((error: unknown) => {
         console.warn(`[agent-cli-update] ${agent} not checked:`, error)
         return null
@@ -293,38 +317,8 @@ async function updateAgentCli(
     updated.realPath === updated.program
       ? updated.program
       : `${updated.program} (${updated.realPath})`
-  const reads = versionReadNote(agent, location, after, latest)
+  const reads = agentCliVersionReadNote(agent, location, after, latest)
   return { ok: false, output: [output, reads].filter(Boolean).join('\n\n'), command }
-}
-
-// In this host's UI language, as its notifications are; a headless host sends the English.
-function versionReadNote(
-  agent: AgentCliUpdateAgent,
-  location: string,
-  version: string | null,
-  latest: string | null
-): string {
-  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-  const product = AGENT_CLI_PRODUCT_NAMES[agent]
-  if (!version) {
-    return translate(
-      'agentCliUpdate.unreadAfterUpdate',
-      'Orca could not read the version of {{location}} after the update.',
-      { location }
-    )
-  }
-  if (!latest) {
-    return translate(
-      'agentCliUpdate.readsVersion',
-      'Orca reads {{agent}} {{version}} from {{location}}.',
-      { agent: product, version, location }
-    )
-  }
-  return translate(
-    'agentCliUpdate.readsBehindLatest',
-    'Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.',
-    { agent: product, version, location, latest }
-  )
 }
 
 /** Joins an update of `agent` already running on this host. */

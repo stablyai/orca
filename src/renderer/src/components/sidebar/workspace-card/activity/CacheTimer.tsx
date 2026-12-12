@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { usePromptCacheCountdownNow } from './prompt-cache-countdown-clock'
 import {
   getMostUrgentPromptCacheStartedAt,

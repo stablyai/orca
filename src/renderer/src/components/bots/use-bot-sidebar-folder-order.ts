@@ -1,12 +1,12 @@
 import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { reorderBotSidebarFolders } from '../../../../shared/bots/bot-sidebar-folders'
 import { botSidebarFolderRowId } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import { botErrorMessage } from './bot-presentation'
 
 export function useBotSidebarFolderOrder() {
-  const setBotSidebarFolders = useAppStore((state) => state.setBotSidebarFolders)
+  const setBotSidebarFolders = appStoreActions.setBotSidebarFolders
   const pendingOrder = useRef<Map<string, number> | null>(null)
   return useCallback(
     (rowId: string, tabOrder: number) => {

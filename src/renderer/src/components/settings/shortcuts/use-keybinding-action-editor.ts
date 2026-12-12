@@ -34,6 +34,7 @@ import {
   sameBindings
 } from './keybinding-override-edits'
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
+import { appStoreActions } from '@/store/actions'
 
 const isMac = navigator.userAgent.includes('Mac')
 const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
@@ -55,8 +56,8 @@ export function useKeybindingActionEditor() {
   const disabledTuiAgents = useAppStore(
     (state) => state.settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
   )
-  const setKeybindingOverride = useAppStore((state) => state.setKeybindingOverride)
-  const resetKeybindingOverride = useAppStore((state) => state.resetKeybindingOverride)
+  const setKeybindingOverride = appStoreActions.setKeybindingOverride
+  const resetKeybindingOverride = appStoreActions.resetKeybindingOverride
   const pluginCommands = useEditableRunnablePluginCommands()
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})

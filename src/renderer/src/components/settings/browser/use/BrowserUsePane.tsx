@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
 import {
@@ -34,6 +34,7 @@ import {
   selectBrowserUseImportTarget
 } from './browser-use-import-target'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserUseSetupProps = {
   /** The host the pane's host picker shows; the skill is checked and installed there. */
@@ -67,10 +68,10 @@ function BrowserUseSetupContent({
   const computerUseBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.computerUse)
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
-  const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
+  const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
 
   const hostLabel = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
   const parsedHostId = parseExecutionHostId(hostId)
