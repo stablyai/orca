@@ -54,9 +54,10 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
-import { useBotsKeyboardCyclePublication } from './bots-keyboard-cycle-publication'
-import type { Bot } from '../../../../shared/bot-types'
-import { useSidebarKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
+import {
+  useBotsActiveHome,
+  useBotsKeyboardCyclePublication
+} from './bots-keyboard-cycle-publication'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -217,19 +218,9 @@ export function SidebarBotsSection({
   })
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
-  // Previous/Next workspace reaches the rows on screen. A held key previews a row before it opens, as
-  // in Projects: the preview stands for the open workspace, so only the previewed row is highlighted.
-  useBotsKeyboardCyclePublication({ entries: rows, listRef, listShown, onOpenBot })
-  const keyboardPreview = useSidebarKeyboardPreview()
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const isActiveHome = (bot: Bot, homeId: string): boolean => {
-    const key = folderWorkspaceKey(homeId)
-    // The same home id on two computers is two rows, and only the open one's computer lights. An
-    // activation that recorded no computer can't tell them apart, so it lights both, as before.
-    return keyboardPreview
-      ? keyboardPreview.worktreeId === key && keyboardPreview.executionHostId === bot.hostId
-      : activeWorkspaceId === key && (activeHostId === null || activeHostId === bot.hostId)
-  }
+  // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
+  useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
+  const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeWorkspaceId)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
       setPendingRenameKey(entryKey)

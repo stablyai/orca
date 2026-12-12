@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
+import { useSidebarKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   clearBotsKeyboardCycleEntries,
   publishBotsKeyboardCycleEntries,
@@ -9,13 +12,15 @@ import { botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-row
 import { openBotFromSidebar } from './BotRow'
 
 type CycleBotEntry = { id: string; bot: Bot; home: { id: string } }
+/** A list entry: a bot's row, or a group's, which is not a stop. */
+type CycleListEntry = ({ kind: 'bot' } & CycleBotEntry) | { kind: 'group' }
 
 /**
  * Hands the Previous/Next workspace shortcut the Bots rows on screen, in order: one per bot, read
  * at key press so folds, search and reordering apply. Worker lines under a bot are not stops.
  */
 export function useBotsKeyboardCyclePublication(args: {
-  entries: readonly CycleBotEntry[]
+  entries: readonly CycleListEntry[]
   listRef: React.RefObject<HTMLDivElement | null>
   /** The list is unfolded and has rows. */
   listShown: boolean
@@ -33,7 +38,7 @@ export function useBotsKeyboardCyclePublication(args: {
 }
 
 function readCycleEntries(args: {
-  entries: readonly CycleBotEntry[]
+  entries: readonly CycleListEntry[]
   listRef: React.RefObject<HTMLDivElement | null>
   listShown: boolean
   onOpenBot: () => void
@@ -48,12 +53,14 @@ function readCycleEntries(args: {
     return []
   }
   const rows = planBotsCycleRows(
-    args.entries.map((entry) => ({
-      entryKey: entry.id,
-      homeId: entry.home.id,
-      hostId: entry.bot.hostId,
-      bot: entry.bot
-    }))
+    args.entries
+      .flatMap((entry) => (entry.kind === 'bot' ? [entry] : []))
+      .map((entry) => ({
+        entryKey: entry.id,
+        homeId: entry.home.id,
+        hostId: entry.bot.hostId,
+        bot: entry.bot
+      }))
   )
   return rows.map((row) => ({
     entryKey: row.owner.entryKey,
@@ -61,4 +68,25 @@ function readCycleEntries(args: {
     executionHostId: row.executionHostId,
     open: () => openBotFromSidebar(row.owner.bot, args.onOpenBot)
   }))
+}
+
+/**
+ * Which bot row lights. A held key previews a row before it opens, as in Projects: the preview
+ * stands for the open workspace, so only the previewed row is highlighted.
+ */
+export function useBotsActiveHome(activeWorkspaceId: string | null): {
+  keyboardPreview: ReturnType<typeof useSidebarKeyboardPreview>
+  isActiveHome: (bot: Bot, homeId: string) => boolean
+} {
+  const keyboardPreview = useSidebarKeyboardPreview()
+  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const isActiveHome = (bot: Bot, homeId: string): boolean => {
+    const key = folderWorkspaceKey(homeId)
+    // The same home id on two computers is two rows, and only the open one's computer lights. An
+    // activation that recorded no computer can't tell them apart, so it lights both, as before.
+    return keyboardPreview
+      ? keyboardPreview.worktreeId === key && keyboardPreview.executionHostId === bot.hostId
+      : activeWorkspaceId === key && (activeHostId === null || activeHostId === bot.hostId)
+  }
+  return { keyboardPreview, isActiveHome }
 }
