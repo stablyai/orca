@@ -64,7 +64,8 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
                 closedReview: review.optional(),
                 headInDefaultBranch: z.boolean(),
                 aheadOfDefault: count,
-                headInCoordinatorBranch: z.boolean().optional()
+                headInCoordinatorBranch: z.boolean().optional(),
+                branchHadCommittedWork: z.boolean().optional()
               })
               .optional(),
             unpushed: z.enum(['unpushed-commits', 'unknown-base']).nullable(),
