@@ -104,6 +104,8 @@ export type RuntimeWorktreePsSummary = {
   workspaceLineage?: WorkspaceLineageEdge | null
   displayName: string
   workspaceStatus: string
+  /** Sidebar row color, `#rrggbb`; absent for none and from older hosts. */
+  rowColor?: string
   sortOrder: number
   manualOrder?: number
   lastActivityAt?: number

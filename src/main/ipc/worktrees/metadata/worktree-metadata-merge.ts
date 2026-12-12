@@ -4,6 +4,7 @@ import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status
 import { getLinkedWorkItemMetadata } from './worktree-linked-work-item-metadata'
 import { normalizeWorkspaceCreatorProvenance } from '../../../../shared/workspace/identity/workspace-creator-provenance'
 import { createWorktreeIdentity } from '../../../../shared/worktree/identity'
+import { workspaceRowColorField } from '../../../../shared/workspace/appearance/workspace-row-color'
 import { automaticWorktreeDisplayName } from '../../../../shared/worktree/metadata/display-name-provenance'
 
 export function mergeWorktree(
@@ -119,6 +120,7 @@ export function mergeWorktree(
     ...(meta?.pushTarget !== undefined ? { pushTarget: meta.pushTarget } : {}),
     ...(meta?.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...workspaceRowColorField(meta?.rowColor),
     diffComments: meta?.diffComments,
     mobileDiffReview: meta?.mobileDiffReview
   }

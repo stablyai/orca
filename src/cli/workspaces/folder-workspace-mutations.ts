@@ -27,6 +27,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { assertRowColorSupported, getOptionalRowColorFlag } from './worktree-row-color-flag'
 import {
   callerStopUnsupportedError,
   findCallerInRemovalTarget
@@ -119,7 +120,11 @@ async function setFolderWorkspace(
   const comment = getOptionalStringFlagAllowingEmpty(flags, 'comment')
   const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
-  await assertUniqueIdMutationSupported(client)
+  const rowColor = getOptionalRowColorFlag(flags)
+  const status = await assertUniqueIdMutationSupported(client)
+  if (rowColor !== undefined) {
+    await assertRowColorSupported(client, status)
+  }
   const updated = await client.call<{ folderWorkspace: FolderWorkspace | null }>(
     'folderWorkspace.update',
     {
@@ -129,7 +134,8 @@ async function setFolderWorkspace(
         ...(displayName !== undefined ? { name: displayName } : {}),
         ...(comment !== undefined ? { comment } : {}),
         ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-        ...(isUnread !== undefined ? { isUnread } : {})
+        ...(isUnread !== undefined ? { isUnread } : {}),
+        ...(rowColor !== undefined ? { rowColor } : {})
       }
     }
   )

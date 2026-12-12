@@ -30,6 +30,7 @@ import {
 const ROW_WRITE_FIELDS = [
   'manualOrder',
   'workspaceStatus',
+  'rowColor',
   'isPinned',
   'isArchived',
   'isUnread',
