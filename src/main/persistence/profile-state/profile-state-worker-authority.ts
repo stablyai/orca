@@ -124,14 +124,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.run((writer) => writer.writeSerializedState(payload)).then(() => {})
   }
 
-  writeJsonExport(targetPath: string): Promise<number> {
-    return this.run((writer) => writer.writeJsonExport(targetPath))
-  }
-
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined> {
-    return this.run((writer) => writer.writeLatestJsonExport(dataFile))
-  }
-
   scheduleBackup(): void {
     if (!this.closing) {
       this.backups.schedule()

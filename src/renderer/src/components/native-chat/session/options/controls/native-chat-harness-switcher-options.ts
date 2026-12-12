@@ -6,6 +6,7 @@ import type {
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -157,6 +158,9 @@ function mergeLiveActiveCatalog(
           isDefault: isCurrent,
           ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
           efforts: isCurrent ? liveEfforts : [],
+          ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
+            ? { effortsKnown: false as const }
+            : {}),
           ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
           ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
           ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
@@ -203,7 +207,12 @@ export function buildHarnessSwitcherChatEntries(
     if (entry.agent !== activeAgent) {
       return entry
     }
-    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const merged = mergeLiveActiveCatalog(
+      // The running agent is in a chat, whatever the host's roster says of its chat.
+      entry.surfaces.includes('chat') ? entry : { ...entry, surfaces: ['chat', ...entry.surfaces] },
+      liveModel,
+      liveOptions
+    )
     return liveEffort
       ? {
           ...merged,

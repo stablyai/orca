@@ -38,7 +38,7 @@ function RailShell({
   const help = useHelpMenuController(null, 'grouped')
   return (
     <div className="flex" style={{ height }}>
-      <div className="flex w-10 shrink-0 flex-col items-center justify-end bg-worktree-sidebar pb-1">
+      <div className="flex w-10 shrink-0 flex-col items-center justify-end border-r border-worktree-sidebar-border bg-worktree-sidebar pb-1">
         <AppRailAccountMenu
           help={help}
           milestones={milestones}

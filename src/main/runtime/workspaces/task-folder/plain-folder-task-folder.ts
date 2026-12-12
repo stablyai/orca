@@ -16,7 +16,7 @@ import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
-import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { linkTaskFolderRootEntry, removeSymlinkOrJunction } from './task-folder-symlink'
 import { prepareTaskFolderMemberBaseRefresh } from './task-folder-member-base-refresh'
 
 function pathsOverlap(left: string, right: string): boolean {
@@ -283,9 +283,7 @@ export async function materializePlainFolderTaskFolder(args: {
                 .then((s) => s.isDirectory())
                 .catch(() => false)
             ))
-        const symlinkType =
-          process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
-        await fs.symlink(sourceEntryPath, targetEntryPath, symlinkType)
+        await linkTaskFolderRootEntry(sourceEntryPath, targetEntryPath, isDir)
         rollbacks.push({ kind: 'symlink', targetPath: targetEntryPath })
         linkedRootEntries.push(entry.name)
       } catch {

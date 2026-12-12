@@ -133,6 +133,9 @@ export type AgentStatusEntry = {
   orcaSessionId?: string | null
   /** The launch owner's last word: its admitted launch runs (true) or none (false); absent from older hosts. */
   launchAttested?: boolean
+  /** Host-only: the host saw its user end this pane's agent, so the conversation is not resumed.
+   *  Clients drop their saved record of it. Older hosts omit it. */
+  resumeRetired?: true
   /** False when the status belongs to a non-terminal owner that restores itself. */
   terminalResumeEligible?: false
   /** A tmux or shared server, not this pane, runs this conversation: never the pane's resume. */
@@ -262,12 +265,18 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { error, message } = value as Record<string, unknown>
+  const { error, message, resetsAt } = value as Record<string, unknown>
   if (typeof error !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(error)) {
     return undefined
   }
   const text = normalizeOptionalMultilineField(message, MAX_PROVIDER_DIAGNOSTIC_CHARS)
-  return { error, ...(text ? { message: text } : {}) }
+  const reset =
+    typeof resetsAt === 'number' && Number.isFinite(resetsAt) && resetsAt > 0 ? resetsAt : undefined
+  return {
+    error,
+    ...(text ? { message: text } : {}),
+    ...(reset !== undefined ? { resetsAt: reset } : {})
+  }
 }
 
 /** Drop malformed mainAgent alone; combined state remains valid, matching the older-host fallback. */

@@ -19,7 +19,7 @@ export type GpuFallbackEngagementHandlers = {
   onPromptFailed: (error: unknown) => void
   onEngaged: (engagement: GpuFallbackEngagement) => void
   onRestartDeferred: (engagement: GpuFallbackEngagement) => void
-  restartIntoSafeGraphics: (engagement: GpuFallbackEngagement) => void
+  restartIntoSafeGraphics: (engagement: GpuFallbackEngagement) => void | Promise<void>
 }
 
 /** Persist before prompting: Chromium may abort before the user answers. */
@@ -51,5 +51,5 @@ export async function engageGpuFallbackAfterCrashBurst(
     return
   }
   handlers.confirmMarker(engagement)
-  handlers.restartIntoSafeGraphics(engagement)
+  await handlers.restartIntoSafeGraphics(engagement)
 }

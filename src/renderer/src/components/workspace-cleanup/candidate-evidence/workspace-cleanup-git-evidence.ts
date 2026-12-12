@@ -27,10 +27,13 @@ const GIT_DERIVED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'unknown-base'
 ])
 
-// Targeted scans also refresh open-pr from the latest PR cache without forcing Git reads for the open-pr filter.
+// Targeted scans also refresh open-pr and bot holds without forcing Git reads for those filters.
 const EVIDENCE_REFRESHED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   ...GIT_DERIVED_BLOCKERS,
-  'open-pr'
+  'open-pr',
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified'
 ])
 
 const GIT_DERIVED_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([

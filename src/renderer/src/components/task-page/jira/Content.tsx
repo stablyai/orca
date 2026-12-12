@@ -231,8 +231,10 @@ export function TaskPageJiraContent({
               getIssueWorkspaces={getJiraIssueWorkspaces}
               onOpenWorkspace={(workspace) => {
                 if (
-                  activateAndRevealWorktree(workspace.id, { navigationIntent: 'user-open' }) ===
-                  false
+                  activateAndRevealWorktree(workspace.id, {
+                    navigationIntent: 'user-open',
+                    ...(workspace.hostId ? { executionHostId: workspace.hostId } : {})
+                  }) === false
                 ) {
                   toast.error(
                     t(
