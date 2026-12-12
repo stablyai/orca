@@ -82,15 +82,18 @@ function labelFragments(buffer: IBuffer, row: number): LabelFragment[] {
   return fragments
 }
 
-function matchesWrappedLabel(label: string, parts: string[]): boolean {
-  let remaining = label
-  for (const part of parts) {
-    if (!remaining.startsWith(part)) {
-      return false
+function matchesWrappedLabel(label: string, parts: string[], hovered: number): boolean {
+  // Adjacent rows can be separate links. Only consider spans containing the hovered row.
+  for (let start = hovered; start >= 0; start--) {
+    let remaining = label
+    for (let i = start; i < parts.length && remaining.startsWith(parts[i]); i++) {
+      remaining = remaining.slice(parts[i].length).trimStart()
+      if (!remaining && i >= hovered) {
+        return true
+      }
     }
-    remaining = remaining.slice(part.length).trimStart()
   }
-  return remaining === ''
+  return false
 }
 
 // The transcript wraps at spaces and splits long words. Keep only the hovered row clickable.
@@ -114,6 +117,7 @@ function labelDestination(
     parts.unshift(previous.text)
     first = previous
   }
+  const hovered = parts.length - 1
   while (last.endsLine && parts.length < MAX_LABEL_ROWS) {
     const next = labelFragments(buffer, last.range.start.y + 1)[0]
     if (!next?.startsLine) {
@@ -127,7 +131,7 @@ function labelDestination(
   }
   let match = direct
   for (const [label, href] of targets) {
-    if (!matchesWrappedLabel(label, parts)) {
+    if (!matchesWrappedLabel(label, parts, hovered)) {
       continue
     }
     if (!href || (match && match !== href)) {
