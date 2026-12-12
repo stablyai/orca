@@ -18,7 +18,7 @@ export async function runRelayedRequestPreflight(args: {
   hosts: MobileDesktopRelayHosts
   prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
   link: RelayLink
-  request: { id: string; method: string; binaryChannel?: unknown }
+  request: { id: string; method: string; binaryChannel?: unknown; idlePassive?: unknown }
   outgoing: string
   socket: RemoteRuntimePassthroughSocket
   host: MobileDesktopRelayHost
@@ -38,7 +38,9 @@ export async function runRelayedRequestPreflight(args: {
       link.replies.cancel(request.id)
       return null
     }
-    if (request.method === 'status.get') {
+    // A poll's status read (tagged background) starts no browser-host lease: the lease would hold
+    // the host awake for as long as this app runs, with no one using it (E9).
+    if (request.method === 'status.get' && request.idlePassive !== true) {
       await args.prepareBrowserHost?.(host)
     }
     if (request.method === 'status.get' || request.method.startsWith('updater.')) {
