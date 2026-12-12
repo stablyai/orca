@@ -22,7 +22,7 @@ import {
   pickedSkillNames,
   unpackableSkills
 } from '../../../../src/shared/bots/bot-share-skill-picks'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
@@ -204,7 +204,7 @@ export function ShareOverview(props: {
               : undefined
           }
           accessory={
-            <MobileSwitch
+            <Switch
               value={memoryOn}
               disabled={available.memory.length === 0 || !props.online}
               accessibilityLabel={t('bots.share.includeMemory', 'Include memory')}

@@ -187,7 +187,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     overflow: 'hidden'
   },
-  // Monochrome like MobileSwitch's on state, so a page's controls share one ink.
+  // Monochrome, so a page's controls share one ink.
   fill: {
     height: TRACK_HEIGHT,
     backgroundColor: colors.textPrimary

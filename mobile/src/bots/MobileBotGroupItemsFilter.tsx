@@ -2,7 +2,7 @@
 // Needs you only, as the desktop's group filter offers them.
 import { ScrollView, View } from 'react-native'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
@@ -60,7 +60,7 @@ export function MobileBotGroupItemsFilter({
           <ListRow
             title={t('bots.items.filter.needsYou', 'Needs you only')}
             accessory={
-              <MobileSwitch
+              <Switch
                 value={needsYouOnly}
                 onValueChange={setNeedsYouOnly}
                 accessibilityLabel={t('bots.items.filter.needsYou', 'Needs you only')}

@@ -3,7 +3,7 @@ import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -211,7 +211,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
               <Text style={styles.enableLabel}>
                 {t('components.dictationSetupSheet.enabled', 'Dictation enabled')}
               </Text>
-              <MobileSwitch
+              <Switch
                 accessibilityLabel={t(
                   'components.dictationSetupSheet.enabled',
                   'Dictation enabled'

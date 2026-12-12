@@ -5,7 +5,7 @@ import type { NotificationSettingsOperations } from './notification-settings-ope
 import { ListRow } from '../components/list/ListGroup'
 import type { NotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 
 const DEFAULT_PERMISSION_STATE: NotificationPermissionState = {
@@ -144,7 +144,7 @@ export default function NotificationsScreen({
             'Enable notifications'
           )}
           accessory={
-            <MobileSwitch
+            <Switch
               value={switchEnabled}
               testID="notification-enabled"
               accessibilityLabel={t(

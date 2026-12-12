@@ -1,5 +1,5 @@
 import { ListRow } from '../../components/list/ListGroup'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import type { NotificationDeliveryPreferences } from './notification-delivery-preferences'
@@ -18,7 +18,7 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
       title={label}
       subtitle={hint}
       accessory={
-        <MobileSwitch
+        <Switch
           accessibilityLabel={label}
           testID={`notification-${key}`}
           value={value[key]}

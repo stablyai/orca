@@ -12,7 +12,7 @@ import {
   groupAgentSessionMcpServers,
   ORCA_MCP_SOURCE
 } from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { Switch } from '../../../ui/components/Switch'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { spacing } from '../../../theme/mobile-theme'
@@ -297,7 +297,7 @@ function McpServerRow({
               />
             ) : null}
             {server.canToggle && server.orcaChange !== 'removed' ? (
-              <MobileSwitch
+              <Switch
                 value={enabled}
                 disabled={busy}
                 accessibilityLabel={t('chat.mcp.toggleLabel', 'Use {{name}}', {

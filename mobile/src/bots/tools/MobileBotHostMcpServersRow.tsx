@@ -7,7 +7,7 @@ import {
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
 } from '../../../../src/shared/mcp-servers/mcp-servers'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
+import { Switch } from '../../ui/components/Switch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -109,7 +109,7 @@ export function MobileBotHostMcpServersRow(props: {
       subtitleLines={1}
       leading={<Server size={17} color={colors.textMuted} />}
       accessory={
-        <MobileSwitch
+        <Switch
           value={pending ?? props.enabled}
           disabled={!props.online || pending !== null}
           accessibilityLabel={label}

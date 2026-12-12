@@ -182,7 +182,7 @@ export const mobileTasksWorkspaceReviewStylesSheet = themedStyleSheet((colors) =
     borderColor: colors.statusRed
   },
   pipelineStatusActive: {
-    borderColor: colors.accentBlue
+    borderColor: colors.accentFill
   },
   pipelineStatusText: {
     fontSize: 10,

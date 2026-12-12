@@ -20,7 +20,9 @@ vi.mock('lucide-react-native', () => {
     Plus: Icon
   }
 })
-vi.mock('../../../components/controls/MobileSwitch', () => ({ MobileSwitch: () => null }))
+vi.mock('../../../ui/components/Switch', () => ({
+  Switch: () => null
+}))
 vi.mock('../../../components/nav-bar/SheetHeader', () => ({ SheetHeader: () => null }))
 vi.mock('../../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => {} }))
 

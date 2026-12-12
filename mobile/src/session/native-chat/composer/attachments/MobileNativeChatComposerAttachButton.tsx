@@ -17,7 +17,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { Switch } from '../../../../ui/components/Switch'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
   composerInputStylesSheet as inputStylesSheet
@@ -204,7 +204,7 @@ function AddToMessageSheet({
               title={planLabel}
               leading={icon(PencilRuler)}
               accessory={
-                <MobileSwitch
+                <Switch
                   value={planOn}
                   disabled={plan.disabled || planPending !== null}
                   accessibilityLabel={planLabel}

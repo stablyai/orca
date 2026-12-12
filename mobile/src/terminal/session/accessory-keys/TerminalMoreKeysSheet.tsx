@@ -10,7 +10,7 @@ import {
   SectionHeader
 } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { Switch } from '../../../ui/components/Switch'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
@@ -253,7 +253,7 @@ export function TerminalMoreKeysSheet({
             leading={icon(Monitor)}
             disabled={!canSend}
             accessory={
-              <MobileSwitch
+              <Switch
                 accessibilityLabel={t('session.terminalMoreKeys.desktopWidth', 'Desktop width')}
                 value={!phoneDisplay}
                 disabled={!canSend}

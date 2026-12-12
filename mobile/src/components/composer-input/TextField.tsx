@@ -82,7 +82,7 @@ export function TextField({
       <TextInput
         ref={bindInputRef}
         editable={editable}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={colors.textFaint}
         selectionColor={colors.accentBlue}
         style={[styles.fieldText, monospace && styles.mono]}
         accessibilityLabel={label}

@@ -4,7 +4,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { CalendarClock } from 'lucide-react-native'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
@@ -72,7 +72,7 @@ export function AutomationList(props: {
             accessibilityLabel={`${automation.name}, ${subtitle}`}
             onPress={() => props.onOpen(row)}
             accessory={
-              <MobileSwitch
+              <Switch
                 accessibilityLabel={t(
                   'automations.mobile.runOnSchedule',
                   'Run {{name}} on schedule',

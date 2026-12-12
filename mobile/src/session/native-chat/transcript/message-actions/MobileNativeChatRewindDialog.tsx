@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { Switch } from '../../../../ui/components/Switch'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
@@ -90,7 +90,7 @@ function MobileNativeChatFileRewindSheet({
             <Text style={styles.toggleTitle}>{toggleLabel}</Text>
             <Text style={styles.toggleNote}>{toggleNote}</Text>
           </View>
-          <MobileSwitch
+          <Switch
             value={willRestoreFiles}
             onValueChange={setRestoreFiles}
             disabled={!canRestoreFiles}

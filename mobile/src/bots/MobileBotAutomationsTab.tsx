@@ -16,7 +16,7 @@ import { useNow } from '../hooks/use-now'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { botWaitTimeFormat } from '../../../src/shared/bots/bot-row-line'
 import { MobileStateButton, MobileStateView } from '../components/feedback/MobileStateView'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -138,7 +138,7 @@ function AutomationRow(props: {
         onPress={() => setMenuOpen(true)}
         detail={wontFire ? <Text style={optionStyles.optionRowDetail}>{wontFire}</Text> : undefined}
         accessory={
-          <MobileSwitch
+          <Switch
             value={automation.enabled}
             onValueChange={props.onSetEnabled}
             disabled={props.disabled}

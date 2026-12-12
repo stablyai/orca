@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
+import { Switch } from '../../../ui/components/Switch'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import type { SetupRunPolicy } from './new-worktree-modal-types'
@@ -73,7 +73,7 @@ export function NewWorkspaceSetupScriptField({
             subtitleMono
             subtitleLines={0}
             accessory={
-              <MobileSwitch
+              <Switch
                 value={runSetup}
                 onValueChange={onRunSetupChange}
                 accessibilityLabel={runLabel}
@@ -88,7 +88,7 @@ export function NewWorkspaceSetupScriptField({
             title={waitLabel}
             wrapTitle
             accessory={
-              <MobileSwitch
+              <Switch
                 value={waitForSetup}
                 onValueChange={onWaitForSetupChange}
                 accessibilityLabel={waitLabel}

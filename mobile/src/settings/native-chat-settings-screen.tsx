@@ -4,7 +4,7 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Switch } from '../ui/components/Switch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -137,7 +137,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             key="chatDefault"
             title={label}
             accessory={
-              <MobileSwitch
+              <Switch
                 accessibilityLabel={label}
                 value={chatDefault}
                 onValueChange={(next) => setDefaultView(next ? 'chat' : 'terminal')}
