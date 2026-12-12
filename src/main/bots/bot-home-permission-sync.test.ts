@@ -17,6 +17,45 @@ import {
   HOST_TEST_NOW
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
+/** Home chats by session; moving `home-b` waits for `releaseB`. */
+function heldHomeHost(modes: Record<string, string>) {
+  const records = new Map(
+    Object.entries(modes).map(([id, permissionMode]) => [
+      id,
+      { provider: 'claude', permissionMode, lease: { runtimeFence: null } }
+    ])
+  )
+  let releaseB = (): void => {}
+  const bHeld = new Promise<void>((resolve) => {
+    releaseB = resolve
+  })
+  const host = {
+    deps: {
+      store: {
+        readOnly: false,
+        deletedChats: { hasSession: () => false },
+        isSessionUnreadable: () => false,
+        getRecord: (id: string) => records.get(id)
+      }
+    },
+    mutations: {
+      setOption: async (
+        _caller: unknown,
+        params: { envelope: { sessionId: string }; value: string }
+      ) => {
+        if (params.envelope.sessionId === 'home-b') {
+          await bHeld
+        }
+        records.get(params.envelope.sessionId)!.permissionMode = params.value
+        return { ok: true }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  return { records, releaseB: () => releaseB() }
+}
+
 describe("a bot's Permissions pick applies to its existing Home chat", () => {
   it('moves the Home chat to the pick, to the default on reset, and refuses a teammate', async () => {
     let saved = makeTestBot({
@@ -188,38 +227,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
   })
 
   it("resets a bot to Default without waiting on another bot's Home still being moved", async () => {
-    const records = new Map(
-      ['home-a', 'home-b'].map((id) => [
-        id,
-        { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }
-      ])
-    )
-    let releaseB = (): void => {}
-    const bHeld = new Promise<void>((resolve) => {
-      releaseB = resolve
-    })
-    const host = {
-      deps: {
-        store: {
-          readOnly: false,
-          deletedChats: { hasSession: () => false },
-          isSessionUnreadable: () => false,
-          getRecord: (id: string) => records.get(id)
-        }
-      },
-      mutations: {
-        setOption: async (
-          _caller: unknown,
-          params: { envelope: { sessionId: string }; value: string }
-        ) => {
-          if (params.envelope.sessionId === 'home-b') {
-            await bHeld
-          }
-          records.get(params.envelope.sessionId)!.permissionMode = params.value
-          return { ok: true }
-        }
-      }
-    }
+    const { records, releaseB } = heldHomeHost({ 'home-a': 'ask', 'home-b': 'ask' })
     const pinned = makeTestBot({ id: 'bot-a', agent: 'claude', chatSessionId: 'home-a' })
     const { permissionMode: _pinned, ...onDefault } = makeTestBot({
       id: 'bot-b',
@@ -235,8 +243,6 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
     const syncRuntime = runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
     try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
-      setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
       const pass = syncDefaultBotHomePermissions(syncRuntime)
 
       const { permissionMode: _reset, ...reset } = bots[0]!
@@ -248,6 +254,51 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       releaseB()
       await pass
       expect(records.get('home-b')?.permissionMode).toBe('full-access')
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('lets a pass read the entries the pass before it saves', async () => {
+    const { records, releaseB } = heldHomeHost({ 'home-a': 'ask', 'home-b': 'ask' })
+    const homeBot = (id: string, chatSessionId: string): Bot => {
+      const { permissionMode: _pinned, ...bot } = makeTestBot({
+        id,
+        agent: 'claude',
+        chatSessionId
+      })
+      return bot
+    }
+    let bots: Bot[] = [
+      { ...homeBot('bot-a', 'home-a'), homePermissionFollowed: { 'home-a': 'ask' } },
+      homeBot('bot-b', 'home-b')
+    ]
+    let settings = { agentPermissionDefault: 'full-access' }
+    const runtime = {
+      bots: {
+        list: () => bots,
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          bots = bots.map((bot) => {
+            const changes = byBot.get(bot.id)
+            return changes ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) } : bot
+          })
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => settings })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+    const syncRuntime = runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+    try {
+      const first = syncDefaultBotHomePermissions(syncRuntime)
+      await vi.waitFor(() => expect(records.get('home-a')?.permissionMode).toBe('full-access'))
+      settings = { agentPermissionDefault: 'ask' }
+      const second = syncDefaultBotHomePermissions(syncRuntime)
+      releaseB()
+      await Promise.all([first, second])
+
+      expect(records.get('home-a')?.permissionMode).toBe('ask')
+      expect(bots[0]?.homePermissionFollowed).toEqual({ 'home-a': 'ask' })
     } finally {
       setStructuredAgentSessionHost(null)
     }

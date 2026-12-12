@@ -24,6 +24,7 @@ type HomePermissionRuntime = Pick<
 >
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
+const defaultPassQueue = new Map<string, Promise<void>>()
 /** Counts each bot's syncs asked for: a pass drops what it found for a bot synced since it looked. */
 const syncRequests = new Map<string, number>()
 
@@ -182,7 +183,12 @@ const PERMISSION_DEFAULT_SETTINGS = [
 /** A bot on Default runs its Home chats on the Settings default as it is now, not as it was when
  *  each chat started; a Home whose mode was picked in the chat keeps it. Runs at the chat host's
  *  start, for Homes made under an older default, and on every change to the default. */
-export async function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
+export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
+  // Whole passes in turn, through their save: a pass must not read entries the last one has yet to save.
+  return runKeyedSerializedOperation(defaultPassQueue, 'pass', () => defaultPass(runtime))
+}
+
+async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
   const found = await Promise.all(
     runtime.bots
       .list()
