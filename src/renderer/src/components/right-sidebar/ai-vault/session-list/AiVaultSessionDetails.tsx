@@ -6,7 +6,7 @@ import {
   Folder,
   FolderGit2,
   MessageSquare,
-  MessageSquarePlus,
+  MessageSquareShare,
   Play,
   SquareTerminal
 } from 'lucide-react'
@@ -218,7 +218,7 @@ export function SessionInlineDetails({
               }}
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
-              <MessageSquarePlus className="size-3.5" />
+              <MessageSquareShare className="size-3.5" />
               {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
             </Button>
           ) : null}
