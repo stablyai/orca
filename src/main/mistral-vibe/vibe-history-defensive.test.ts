@@ -4,23 +4,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolatedScanRoots } from '../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../ai-vault/session-scanner'
-import type * as transcriptFs from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import * as transcriptFs from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import * as accounts from '../managed-data-accounts/service'
 import { resolveVibeHistoryStores } from './vibe-history-stores'
 import { readVibeLegacyRecords } from './vibe-legacy-session'
 import { readVibeSessionLogging } from './vibe-session-paths'
 
-const listed = vi.hoisted(() => [] as string[])
-
 vi.mock('../native-chat/transcript-filesystem/wsl-transcript-fs-access', async (original) => {
   const actual = await original<typeof transcriptFs>()
-  return {
-    ...actual,
-    wslGatedReaddir: ((path, ...rest) => {
-      listed.push(path)
-      return actual.wslGatedReaddir(path, ...rest)
-    }) as typeof actual.wslGatedReaddir
-  }
+  return { ...actual, wslGatedReaddir: vi.fn(actual.wslGatedReaddir) }
 })
 
 const LEGACY_ID = '11111111-aaaa-4aaa-8aaa-000000000001'
@@ -47,7 +39,6 @@ async function writeLegacy(saveDir: string, folder: string, sessionId: string, l
 }
 
 beforeEach(async () => {
-  listed.length = 0
   root = await mkdtemp(join(tmpdir(), 'orca-vibe-history-defensive-'))
   home = join(root, 'home')
   await mkdir(home)
@@ -111,6 +102,7 @@ it('finds both Vibe stores in a workspace-wide save_dir without listing its othe
   expect(stores).toEqual([
     { home, rootDir: join(workspace, 'unified'), legacyRootDir: workspace, prefix: 'vibe' }
   ])
+  const readdir = vi.mocked(transcriptFs.wslGatedReaddir).mockClear()
   const result = await scanAiVaultSessions({
     ...isolatedScanRoots(root),
     wslHomeDirs: [],
@@ -124,6 +116,7 @@ it('finds both Vibe stores in a workspace-wide save_dir without listing its othe
       .map((row) => row.filePath)
       .sort()
   ).toEqual([join(legacy, 'meta.json'), join(unified, 'CURRENT')].sort())
+  const listed = readdir.mock.calls.map(([path]) => path)
   expect(listed).toEqual(expect.arrayContaining([workspace, legacy, join(workspace, 'unified')]))
   expect(listed.filter((path) => unrelated.some((dir) => path.startsWith(dir)))).toEqual([])
 })
