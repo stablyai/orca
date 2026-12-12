@@ -11,6 +11,7 @@ import {
   useHomeBotOrder
 } from './bots/home-bot-order'
 import type { HomeBotRow } from './bots/home-bot-rows'
+import { retryHomeBotOrderAction } from './bots/home-bot-order-actions'
 import { MobileHomeBotRows } from './bots/MobileHomeBotRow'
 import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
@@ -27,7 +28,7 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
 }) {
   const t = useMobileTranslation()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const order = useHomeBotOrder()
+  const order = useHomeBotOrder(props.rows)
   const [actionRow, setActionRow] = useState<HomeBotRow | null>(null)
   const {
     shownRows: shown,
@@ -46,9 +47,13 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
       ),
     [shown]
   )
-  const handleTogglePin = useCallback((row: HomeBotRow, pinned: boolean) => {
-    void setHomeBotPinned(homeBotOrderKey(row), pinned)
-  }, [])
+  const handleTogglePin = useCallback(
+    (row: HomeBotRow, pinned: boolean) => {
+      const key = homeBotOrderKey(row)
+      void retryHomeBotOrderAction(() => setHomeBotPinned(key, pinned), t)
+    },
+    [t]
+  )
   const handleLongPress = useCallback((row: HomeBotRow) => {
     triggerMediumImpact()
     setActionRow(row)
@@ -92,7 +97,10 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
                   icon: actionRowPinned ? PinOff : Pin,
                   onPress: () => {
                     triggerSelection()
-                    void setHomeBotPinned(homeBotOrderKey(actionRow), !actionRowPinned)
+                    void retryHomeBotOrderAction(
+                      () => setHomeBotPinned(homeBotOrderKey(actionRow), !actionRowPinned),
+                      t
+                    )
                     setActionRow(null)
                   }
                 }

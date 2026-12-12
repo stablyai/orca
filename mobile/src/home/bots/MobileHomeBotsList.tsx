@@ -25,6 +25,7 @@ import {
   useHomeBotOrder
 } from './home-bot-order'
 import type { HomeBotRow } from './home-bot-rows'
+import { retryHomeBotOrderAction } from './home-bot-order-actions'
 import { MobileHomeBotRow, MobileHomeBotRows } from './MobileHomeBotRow'
 
 // Matches MobileBotRowView's title inset: row horizontal padding + 32 pt avatar + gap.
@@ -52,7 +53,7 @@ export function MobileHomeBotsList(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(homeListStylesSheet)
-  const order = useHomeBotOrder()
+  const order = useHomeBotOrder(rows)
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const scrollOffsetY = useSharedValue(0)
@@ -81,15 +82,21 @@ export function MobileHomeBotsList(props: {
     },
     [scrollRef]
   )
-  const handleTogglePin = useCallback((row: HomeBotRow, pinned: boolean) => {
-    void setHomeBotPinned(homeBotOrderKey(row), pinned)
-  }, [])
-  const handleReorderPinned = useCallback((keys: string[]) => {
-    void reorderPinnedHomeBots(keys)
-  }, [])
-  const handleReorderUnpinned = useCallback((keys: string[]) => {
-    void reorderUnpinnedHomeBots(keys)
-  }, [])
+  const handleTogglePin = useCallback(
+    (row: HomeBotRow, pinned: boolean) => {
+      const key = homeBotOrderKey(row)
+      void retryHomeBotOrderAction(() => setHomeBotPinned(key, pinned), t)
+    },
+    [t]
+  )
+  const handleReorderPinned = useCallback(
+    (keys: string[]) => retryHomeBotOrderAction(() => reorderPinnedHomeBots(keys), t),
+    [t]
+  )
+  const handleReorderUnpinned = useCallback(
+    (keys: string[]) => retryHomeBotOrderAction(() => reorderUnpinnedHomeBots(keys), t),
+    [t]
+  )
 
   const { pinnedRows, unpinnedRows } = useMemo(
     () => partitionHomeBotRows(rows, order),
@@ -131,7 +138,7 @@ export function MobileHomeBotsList(props: {
     scopeKey: string
     pinned: boolean
     named?: ReadonlySet<string>
-    onReorder: (keys: string[]) => void
+    onReorder: (keys: string[]) => Promise<boolean>
   }) =>
     reorderable && section.items.length > 1 ? (
       <DragReorderList

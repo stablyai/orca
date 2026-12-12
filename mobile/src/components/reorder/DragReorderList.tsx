@@ -53,7 +53,7 @@ export type DragReorderListProps<ItemT> = {
   separatorInset?: number
   renderRow: (item: ItemT, handle: ReactNode, moveBy?: (delta: -1 | 1) => void) => ReactNode
   /** Called with every item key in the new order after a drop changes it. */
-  onReorder?: (orderedKeys: string[]) => void
+  onReorder?: (orderedKeys: string[]) => boolean | void | Promise<boolean | void>
   /** False refuses this proposal synchronously, before local positions are committed. */
   onMove?: (move: DragReorderMove) => boolean | void
   /** Lets the owning screen disable its ScrollView while a row is held. */
@@ -155,6 +155,22 @@ export function DragReorderList<ItemT>({
 
   const catalog = useMemo(() => ({ keySignature, scopeKey }), [keySignature, scopeKey])
   const currentCatalog = useRef<typeof catalog | null>(catalog)
+  const pendingReorder = useRef(0)
+  useEffect(
+    () => () => {
+      pendingReorder.current += 1
+    },
+    []
+  )
+  const resetPositions = useCallback(
+    (nextKeys: string[]) => {
+      runOnUI((nextPositions: DragReorderPositions) => {
+        'worklet'
+        positions.value = nextPositions
+      })(dragReorderPositionsFromKeys(nextKeys))
+    },
+    [positions]
+  )
   useLayoutEffect(() => {
     currentCatalog.current = catalog
     const present = new Set(keySignature ? keySignature.split(KEY_SEPARATOR) : [])
@@ -277,12 +293,21 @@ export function DragReorderList<ItemT>({
         return
       }
       // Protected rows retain their slots even when the drop needs no host move.
-      runOnUI((nextPositions: DragReorderPositions) => {
-        'worklet'
-        positions.value = nextPositions
-      })(dragReorderPositionsFromKeys(next))
+      resetPositions(next)
       if (changed) {
-        onReorder?.(next)
+        const request = ++pendingReorder.current
+        void Promise.resolve(onReorder?.(next)).then(
+          (result) => {
+            if (result === false && request === pendingReorder.current) {
+              resetPositions(currentCatalog.current?.keySignature.split(KEY_SEPARATOR) ?? [])
+            }
+          },
+          () => {
+            if (request === pendingReorder.current) {
+              resetPositions(currentCatalog.current?.keySignature.split(KEY_SEPARATOR) ?? [])
+            }
+          }
+        )
       }
     },
     [
@@ -295,7 +320,8 @@ export function DragReorderList<ItemT>({
       itemKey,
       keys,
       positions,
-      initialPositions
+      initialPositions,
+      resetPositions
     ]
   )
 

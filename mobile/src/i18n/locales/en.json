@@ -967,7 +967,9 @@
       "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
       "new": "New bot or group",
-      "pinned": "Pinned"
+      "pinned": "Pinned",
+      "orderFailed": "Couldn’t save bot order",
+      "orderFailedRetry": "Your pins and order weren’t saved. Try again."
     },
     "computers": {
       "pairComputer": "Pair a computer"

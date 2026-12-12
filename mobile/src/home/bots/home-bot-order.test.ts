@@ -9,7 +9,11 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 
 const STORAGE_KEY = 'orca:home-bot-order:v1'
 
-function botRow(id: string, key: string, installationId?: string): HomeBotOrderRow {
+function botRow(
+  id: string,
+  key: string,
+  installationId?: string
+): Extract<HomeBotOrderRow, { kind: 'bot' }> {
   return {
     key,
     kind: 'bot',
@@ -36,6 +40,10 @@ beforeEach(async () => {
   const { default: storage } = await import('@react-native-async-storage/async-storage')
   await storage.removeItem(STORAGE_KEY)
 })
+
+function storeRaw(pinnedKeys: string[], customOrderKeys: string[]): string {
+  return JSON.stringify({ v: 1, pinnedKeys, customOrderKeys })
+}
 
 async function openStore(savedRaw?: string): Promise<{
   store: typeof HomeBotOrderModule
@@ -105,6 +113,38 @@ describe('home bot pin and reorder state', () => {
       'install:inst-mac\nbot:b2',
       'install:inst-mac\nbot:b1'
     ])
+  })
+
+  it('migrates saved fallback pins and order when an installation ID appears', async () => {
+    const fallbackRows = [
+      botRow('b1', 'host-1\nlocal\nbot:b1'),
+      botRow('b2', 'host-1\nlocal\nbot:b2'),
+      botRow('b3', 'host-1\nlocal\nbot:b3')
+    ]
+    const { store, storage } = await openStore(
+      storeRaw(['host-1\nlocal\nbot:b3'], ['host-1\nlocal\nbot:b2', 'host-1\nlocal\nbot:b1'])
+    )
+    const identifiedRows = fallbackRows.map((row) => ({ ...row, installationId: 'inst-mac' }))
+
+    expect(store.migrateHomeBotOrderKeys(identifiedRows, store.getHomeBotOrderSnapshot())).toEqual({
+      pinnedKeys: ['install:inst-mac\nbot:b3'],
+      customOrderKeys: ['install:inst-mac\nbot:b2', 'install:inst-mac\nbot:b1']
+    })
+    const directView = store.partitionHomeBotRows(identifiedRows, store.getHomeBotOrderSnapshot())
+    expect(directView.pinnedRows.map((row) => row.bot.id)).toEqual(['b3'])
+    expect(directView.unpinnedRows.map((row) => row.bot.id)).toEqual(['b2', 'b1'])
+
+    await store.migrateHomeBotOrderForRows(identifiedRows)
+    const relayedRows = identifiedRows.map((row) => ({
+      ...row,
+      key: store.homeBotOrderKey(row)
+    }))
+    const relayedView = store.partitionHomeBotRows(relayedRows, store.getHomeBotOrderSnapshot())
+    expect(relayedView.pinnedRows.map((row) => row.bot.id)).toEqual(['b3'])
+    expect(relayedView.unpinnedRows.map((row) => row.bot.id)).toEqual(['b2', 'b1'])
+    expect(store.parseHomeBotOrder(await storage.getItem(STORAGE_KEY))).toEqual(
+      store.getHomeBotOrderSnapshot()
+    )
   })
 
   it('merges a single section reorder without moving hidden or other-computer bots', async () => {
@@ -388,8 +428,12 @@ describe('home bot pin and reorder state', () => {
 
     const store = await import('./home-bot-order')
     await Promise.resolve()
+    const writeSpy = vi.spyOn(storage, 'setItem')
     // Storage is still failing: pin must not wipe previously persisted pins or order.
-    await store.setHomeBotPinned('host-a:new-pin', true)
+    await expect(store.setHomeBotPinned('host-a:new-pin', true)).resolves.toBe(false)
+    await expect(store.reorderPinnedHomeBots(['host-a:saved-pin'])).resolves.toBe(false)
+    await expect(store.reorderUnpinnedHomeBots(['host-a:bot-a'])).resolves.toBe(false)
+    expect(writeSpy).not.toHaveBeenCalled()
     expect(store.parseHomeBotOrder(await realGetItem(STORAGE_KEY))).toEqual({
       pinnedKeys: ['host-a:saved-pin'],
       customOrderKeys: ['host-a:bot-b', 'host-a:bot-a']
