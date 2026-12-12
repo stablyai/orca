@@ -93,6 +93,8 @@ export class RuntimeBrowserScreencasts {
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
       isBotShare?: boolean
+      /** Providers that open their own connection (the Electron sidecar proxy) cancel it on abort. */
+      signal?: AbortSignal
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
@@ -199,12 +201,9 @@ export class RuntimeBrowserScreencasts {
         })
         .catch(() => {})
     }
-    const pageStream = active
     const lane = createdPageStream
-      ? pageStream.lanes[0]!
-      : joinScreencastLane(pageStream, budget, (viewers) =>
-          screencastLaneViewers(pageStream, viewers)
-        )
+      ? active.lanes[0]!
+      : joinScreencastLane(active, budget, (viewers) => screencastLaneViewers(active, viewers))
     const subscriber: ActiveBrowserScreencastSubscriber = {
       sendBinary: stream.sendBinary,
       emit: stream.emit,

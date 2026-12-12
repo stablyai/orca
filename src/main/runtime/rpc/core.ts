@@ -91,9 +91,7 @@ export type PairingAdminRpcContext = {
   revokeDevice(deviceId: string): PairingRevokeDeviceResult
 }
 
-export type RpcEnvelopeMeta = {
-  runtimeId: string
-}
+export type RpcEnvelopeMeta = { runtimeId: string }
 
 export type RpcSuccess = {
   id: string
@@ -121,6 +119,8 @@ export type RpcRequest = {
   authToken: string
   method: string
   params?: unknown
+  /** Local-socket opt-in: dispatch a streaming method with multi-response replies and binary frames. */
+  stream?: true
   orchestrationContractVersion?: number
   orchestrationRequestId?: string
   // Untrusted wire input; only a paired Orca's runtime pairing admits it (orchestration-peer-caller).

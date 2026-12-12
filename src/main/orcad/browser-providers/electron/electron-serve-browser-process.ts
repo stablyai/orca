@@ -34,6 +34,7 @@ import {
   rewriteSidecarExpectUrlError,
   TARGETLESS_BROWSER_METHODS
 } from './electron-sidecar-method-routing'
+import { proxyElectronSidecarScreencast } from './electron-sidecar-screencast-proxy'
 
 const START_TIMEOUT_MS = 120_000
 type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
@@ -193,10 +194,7 @@ export class ElectronServeBrowserProcess {
     args: unknown[]
   ): Promise<unknown> {
     if (method === 'browserScreencast') {
-      throw new BrowserError(
-        'browser_screencast_unavailable',
-        'The orcad Electron provider does not proxy screencast.'
-      )
+      return proxyElectronSidecarScreencast(host, this.metadata, this.tabs, args)
     }
     const metadata = this.metadata
     if (!metadata) {

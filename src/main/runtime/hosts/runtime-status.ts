@@ -20,7 +20,7 @@ import {
 } from '../../google/google-connect-slot'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
-  runtimeBrowserCommandsFactorySupportsEngineCapability,
+  runtimeBrowserCommandsFactorySupportsEngineCapability as engineSupports,
   runtimeBrowserEngineIdentity,
   runtimeBrowserCommandsFactorySupportsClientHosting,
   runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile,
@@ -114,12 +114,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
     const clientPagesTakeAnyProfile =
       !runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile()
-    const supportsGoogleCookieClear = runtimeBrowserCommandsFactorySupportsEngineCapability(
-      BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
-    )
-    const supportsProfileCookieClear = runtimeBrowserCommandsFactorySupportsEngineCapability(
-      BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
-    )
+    const supportsGoogleCookieClear = engineSupports(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
+    const supportsProfileCookieClear = engineSupports(BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY)
+    // orcad streams through its Electron sidecar when the engine itself can screencast.
+    const sidecarCap = engineSupports('browser.screencast.v1')
     const disableSharedControl = process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
     const disablePairedParking = process.env.ORCA_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
     const disableAuthSessionTabs =
@@ -172,7 +170,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (olderUnreadHost ? 1 << 21 : 0) |
       (mobileWebBundle ? 1 << 22 : 0) |
       (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
-      (floatingWorkspaceEnabled ? 1 << 24 : 0)
+      (floatingWorkspaceEnabled ? 1 << 24 : 0) |
+      (sidecarCap ? 1 << 25 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -181,7 +180,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
           (capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY || supportsGoogleCookieClear) &&
           (capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY || supportsProfileCookieClear) &&
-          (capability !== 'browser.screencast.v1' || canBrowse) &&
+          (capability !== 'browser.screencast.v1' || canBrowse || sidecarCap) &&
           (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&
           // A host whose client pages all take Default cannot apply a Profile switch; hide the submenu.
           (capability !== BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY ||

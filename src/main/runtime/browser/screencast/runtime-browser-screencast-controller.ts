@@ -197,7 +197,10 @@ export class RuntimeBrowserScreencastController {
         registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
         pairedDeviceId: options.pairedDeviceId,
-        isBotShare: options.isBotShare
+        isBotShare: options.isBotShare,
+        // Lets a provider that opens its own connection (the sidecar proxy) cancel it when the
+        // caller aborts before the stream becomes ready.
+        signal: options.signal
       })
       if (cancelledBeforeStart || !isCurrentOwner() || options.signal?.aborted) {
         end(false)
