@@ -35,14 +35,19 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
   const workspaceId = folderWorkspaceKey(home.id)
   const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId), bot.paused)
-  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
-  const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
+  const pairedAsk = useBotPairedServerAsk(bot)
+  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner, but a
+  // failed or unconfirmed bot keeps that status ahead of the ask.
+  const status =
+    pairedAsk && !bot.paused && activity !== 'failed' && activity !== 'unconfirmed'
+      ? 'permission'
+      : activity
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath })
-  const { line, limit, now } = useBotRowLine(bot, home)
-  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
+  const { line, limit, now, attention } = useBotRowLine(bot, home)
+  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now, attention }
 }
 
 export function BotHoverDetails({

@@ -77,7 +77,8 @@ export function BotRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home)
-  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
+  const { workspaceId, status, hostLabel, down, offline, description, line, limit, now, attention } =
+    details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(bot)
   const age = offline ? null : botRowLineAge(line, now, intlLocale)
@@ -112,6 +113,7 @@ export function BotRow({
         status={offline ? null : status}
         // The badge alone says it: its tip names the limit and when it resumes.
         stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
+        attention={!offline && attention}
         isUnread={isUnread}
         isActive={isActive || opening}
         expanded={fold ? !fold.folded : undefined}

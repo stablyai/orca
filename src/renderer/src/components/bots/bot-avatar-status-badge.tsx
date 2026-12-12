@@ -1,6 +1,7 @@
 // A bot picture's corner badge, drawn the same in both card styles: worktree cards size theirs per style.
 import type React from 'react'
 import { Moon } from 'lucide-react'
+import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -27,6 +28,19 @@ export type BotAvatarBadgeState = {
   sleeping: boolean
   /** Stopped on a usage limit while quiet: a solid amber gauge badge, with this as its tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
+  /** Asks or items wait on the owner outside its home: the folded bar's question badge. */
+  attention?: boolean
+}
+
+/** Statuses that already say the owner is needed; their own badge says it better. */
+const ATTENTION_STATUSES = new Set<WorktreeStatus | null>(['permission', 'failed', 'unconfirmed'])
+
+function attentionBadgeShown({
+  status,
+  stopTip = null,
+  attention = false
+}: BotAvatarBadgeState): boolean {
+  return Boolean(attention) && !stopTip && !ATTENTION_STATUSES.has(status)
 }
 
 // Why: screen readers get the tip's two lines as two sentences, stopped in the title's language
@@ -48,27 +62,28 @@ export function useBotAvatarBadgeSleeping(
   return useAppStore((s) => QUIET_STATUSES.has(status) && selectIsSleepingWorktree(s, workspaceId))
 }
 
-function hasAvatarStatusBadge({ status, sleeping, stopTip }: BotAvatarBadgeState): boolean {
+function hasAvatarStatusBadge(state: BotAvatarBadgeState): boolean {
+  const { status, sleeping, stopTip } = state
   return (
     Boolean(stopTip) ||
+    attentionBadgeShown(state) ||
     (status !== null && (sleeping || (status !== 'active' && status !== 'done')))
   )
 }
 
 /** A 2px gap around the badge, cut from the picture so the row's own background (hover and
  *  selection included) shows through instead of a painted disc. */
-export function botAvatarBadgeCutout({
-  status,
-  sleeping,
-  stopTip = null
-}: BotAvatarBadgeState): React.CSSProperties | undefined {
-  if (!hasAvatarStatusBadge({ status, sleeping, stopTip })) {
+export function botAvatarBadgeCutout(state: BotAvatarBadgeState): React.CSSProperties | undefined {
+  const { status, sleeping, stopTip = null } = state
+  if (!hasAvatarStatusBadge(state)) {
     return undefined
   }
   // The usage-limit badge is a 16px disc; status icons are 12px and dots 8px.
   const radius = stopTip
     ? 10
-    : ICON_STATUSES.has(status) || (sleeping && QUIET_STATUSES.has(status))
+    : ICON_STATUSES.has(status) ||
+        attentionBadgeShown(state) ||
+        (sleeping && QUIET_STATUSES.has(status))
       ? 8
       : 6
   return {
@@ -82,7 +97,8 @@ export function botAvatarBadgeCutout({
 export function BotAvatarStatusBadge({
   status,
   sleeping,
-  stopTip = null
+  stopTip = null,
+  attention = false
 }: BotAvatarBadgeState): React.JSX.Element | null {
   const t = useTranslate()
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
@@ -107,6 +123,16 @@ export function BotAvatarStatusBadge({
             <div className="text-background/70">{stopTip.detail}</div>
           </TooltipContent>
         </Tooltip>
+      </span>
+    )
+  }
+  if (attentionBadgeShown({ status, sleeping, stopTip, attention })) {
+    return (
+      <span data-worktree-card-status-slot="" className={anchor}>
+        <span className="flex size-3 shrink-0 items-center justify-center" aria-hidden>
+          <AgentQuestionIcon className="size-3" />
+        </span>
+        <span className="sr-only">{t('sidebar.cardSlot.needsYou', 'Needs you')}</span>
       </span>
     )
   }

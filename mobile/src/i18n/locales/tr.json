@@ -6181,7 +6181,9 @@
       "title": "Bu çalışma ağacı için dal"
     },
     "activity": {
-      "permission": "İzin gerekiyor"
+      "permission": "İzin gerekiyor",
+      "failed": "Başarısız",
+      "unconfirmed": "Doğrulanamadı"
     }
   },
   "worktree": {

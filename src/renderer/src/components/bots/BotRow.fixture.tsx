@@ -1,7 +1,7 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { publishBotNeedsYou, publishBots } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -53,6 +53,7 @@ const paused = bot('paused', 'Disk Space', { paused: true })
 const docs = bot('docs', 'Docs bot')
 const linear = bot('linear', 'Triage bot')
 const replying = bot('replying', 'Orca bot')
+const inbox = bot('inbox', 'Inbox assistant')
 const cos = bot('cos', 'CoS')
 const quiet = bot('quiet', 'Quarterly planning and investor update assistant')
 
@@ -144,7 +145,8 @@ const sessions = [
     state: 'done',
     updatedAt: now - 30 * MIN,
     lastAssistantMessage: 'Done'
-  })
+  }),
+  session(inbox, 'chat-inbox', { state: 'done', updatedAt: now - 20 * MIN })
 ]
 
 const repo: Repo = {
@@ -242,6 +244,7 @@ const replyingRow = (folded?: boolean) =>
 
 const CASES: [string, number, React.ReactNode][] = [
   ['Idle bot', 280, row(disk)],
+  ['Idle bot, 2 Needs you items', 280, row(inbox)],
   ['Working in its Chat', 280, row(triage, { isActive: true })],
   ['3 threads, one unread', 280, releaseRow],
   [
@@ -345,7 +348,7 @@ export const botRowCases = defineFixture({
   },
   setup: () => {
     publishBots(
-      [disk, triage, release, waiting, builder, paused, docs, linear, replying, cos, quiet],
+      [disk, triage, release, waiting, builder, paused, docs, linear, replying, inbox, cos, quiet],
       {
         threadReplies: false,
         webhooks: undefined,
@@ -354,6 +357,7 @@ export const botRowCases = defineFixture({
         }
       }
     )
+    publishBotNeedsYou('local', { counts: { [inbox.id]: 2 }, at: now })
     stubSoulFiles({
       cos: "Keeps the team's week on track: plans, follow-ups and status.",
       quiet: "Drafts the quarterly plan and the investor update from the team's notes."
