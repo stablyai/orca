@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 
-vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
-
 function fakeStore(ids: string[]) {
   const listeners = new Set<(updates: Partial<GlobalSettings>) => void>()
   return {

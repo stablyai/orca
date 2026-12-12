@@ -26,7 +26,8 @@ import {
   driveLetterToLookUp,
   freshDriveLocality,
   knownDriveLocality,
-  type DriveLocality
+  type DriveLocality,
+  type DriveLookup
 } from './wsl-drive-project-drive-locality'
 
 export type NewWindowsDriveProjectDefaultArgs = {
@@ -113,8 +114,14 @@ function planNewWindowsDriveProjectDefault(
 }
 
 type NoticeUpdate = Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'>
+/** A pin written after `addRepo` returned: save and broadcast `update`, and re-route `repoIds`. */
+export type LaterDrivePin = (update: NoticeUpdate, repoIds: readonly string[]) => void
 
-function pin(state: NewDriveState, repo: NewDriveRepo, env: NewDriveEnv): NoticeUpdate | null {
+function pin(
+  state: NewDriveState,
+  repo: NewDriveRepo,
+  env: NewDriveEnv
+): { update: NoticeUpdate; repoIds: readonly string[] } | null {
   const plan = planNewWindowsDriveProjectDefault(state, repo, env)
   if (!plan) {
     return null
@@ -125,7 +132,7 @@ function pin(state: NewDriveState, repo: NewDriveRepo, env: NewDriveEnv): Notice
     wslRuntimeRetiredNoticeRepoIds: queued.includes(repo.id) ? queued : [...queued, repo.id]
   }
   state.settings.wslRuntimeRetiredNoticeRepoIds = update.wslRuntimeRetiredNoticeRepoIds
-  return update
+  return { update, repoIds: [...plan.project.sourceRepoIds] }
 }
 
 /** A drive other than C: waits for a fresh lookup; an undecided one, or one mapped into WSL, is left alone. */
@@ -133,43 +140,64 @@ async function pinAfterDriveLookup(
   readState: () => NewDriveState,
   repo: NewDriveRepo,
   env: NewDriveEnv,
-  lookUp: (letter: string) => Promise<DriveLocality>
-): Promise<NoticeUpdate | null> {
+  lookUp: (letter: string) => Promise<DriveLookup>,
+  onLaterPin: LaterDrivePin
+): Promise<void> {
   const letter = driveLetterToLookUp(repo.path)
   const asWindows: NewDriveEnv = { ...env, driveLocality: () => 'windows' }
-  // Asks Windows only when a Windows drive would be pinned at all.
+  // Asks Windows only when a Windows drive would be pinned at all. No `.git` is read before the
+  // answer: the drive may be a distro's share, and this runs on the main thread.
   if (
     !letter ||
     env.driveLocality(repo.path) !== 'unknown' ||
-    !planNewWindowsDriveProjectDefault(readState(), repo, asWindows)
+    !planNewWindowsDriveProjectDefault(readState(), repo, {
+      ...asWindows,
+      readWorktreeLinks: () => []
+    })
   ) {
-    return null
+    return
   }
-  // Re-planned on the state after the lookup: a choice made meanwhile is never written over.
-  return (await lookUp(letter)) === 'windows' ? pin(readState(), repo, asWindows) : null
+  // Re-planned on the state after the lookup: a removal or a choice made meanwhile is never written over.
+  const pinIfWindows = (lookup: DriveLookup): void => {
+    const pinned = lookup.locality === 'windows' ? pin(readState(), repo, asWindows) : null
+    if (pinned) {
+      onLaterPin(pinned.update, pinned.repoIds)
+    }
+  }
+  const first = await lookUp(letter)
+  pinIfWindows(first)
+  if (first.locality === 'unknown' && first.retryInMs !== null) {
+    // Once, when the classifier's backoff ends; the add has long returned, so nothing waits on it.
+    setTimeout(() => {
+      lookUp(letter).then(pinIfWindows, (error: unknown) =>
+        console.warn('[wsl] Could not check a new project’s drive again:', error)
+      )
+    }, first.retryInMs).unref?.()
+  }
 }
 
 /**
  * Sets the default on the project `addRepo` just made for `repo` and queues its notice. `now` is
- * the settings change written at once (C:, known to be this computer's); `later` resolves with the
- * one written after a fresh, non-opening lookup of any other letter says it is this computer's (an
- * add is the user's act). Either is null when nothing was written.
+ * the settings change written at once (C:, known to be this computer's). Any other letter is
+ * pinned through `onLaterPin` once a fresh, non-opening lookup says it is this computer's (an add
+ * is the user's act); `settled` resolves after that first lookup, so the add can wait for it.
  */
 export function applyNewWindowsDriveProjectDefault(
   readState: () => NewDriveState,
   repo: NewDriveRepo,
+  onLaterPin: LaterDrivePin,
   env: NewDriveEnv = {
     platform: process.platform,
     readWorktreeLinks: readMainCheckoutWorktreeLinks,
     driveLocality: knownDriveLocality,
     wslHostsTakeNewWork: () => wslHostsTakeNewWork(readState().settings)
   },
-  lookUp: (letter: string) => Promise<DriveLocality> = freshDriveLocality
-): { now: NoticeUpdate | null; later: Promise<NoticeUpdate | null> } {
-  const now = pin(readState(), repo, env)
+  lookUp: (letter: string) => Promise<DriveLookup> = freshDriveLocality
+): { now: NoticeUpdate | null; settled: Promise<void> } {
+  const now = pin(readState(), repo, env)?.update ?? null
   return {
     now,
-    later: now ? Promise.resolve(null) : pinAfterDriveLookup(readState, repo, env, lookUp)
+    settled: now ? Promise.resolve() : pinAfterDriveLookup(readState, repo, env, lookUp, onLaterPin)
   }
 }
 

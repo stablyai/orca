@@ -45,9 +45,9 @@ vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOrigi
   return {
     ...actual,
     applyNewWindowsDriveProjectDefault: (
-      ...[readState, repo]: Parameters<typeof actual.applyNewWindowsDriveProjectDefault>
+      ...[readState, repo, onLaterPin]: Parameters<typeof actual.applyNewWindowsDriveProjectDefault>
     ) =>
-      actual.applyNewWindowsDriveProjectDefault(readState, repo, {
+      actual.applyNewWindowsDriveProjectDefault(readState, repo, onLaterPin, {
         platform: process.platform,
         readWorktreeLinks: () => [],
         driveLocality: () => 'windows',

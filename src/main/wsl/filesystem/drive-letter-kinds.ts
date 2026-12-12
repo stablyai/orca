@@ -155,6 +155,11 @@ export function driveLetterClassifiedAt(letter: string): number | undefined {
   return answers.get(letter.toUpperCase())?.at
 }
 
+/** How long until a failed run's backoff ends and the classifier asks Windows again; 0 when not backing off. */
+export function driveLetterBackoffRemainingMs(now = Date.now()): number {
+  return failure ? Math.max(0, failure.at + failure.backoffMs - now) : 0
+}
+
 /** This session's classified letters; a letter the classifier couldn't name is left out. */
 export function settledDriveLetterKinds(): DriveLetterKind[] {
   return [...answers.values()].flatMap(({ kind }) => (kind ? [kind] : []))

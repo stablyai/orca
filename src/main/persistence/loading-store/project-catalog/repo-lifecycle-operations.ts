@@ -42,6 +42,7 @@ import {
   applyNewWindowsDriveProjectDefault,
   withoutWslRuntimeRetiredNotices
 } from '../../../wsl/filesystem/wsl-drive-project-new-default'
+import { trackNewDriveProjectPin } from '../../../wsl/filesystem/wsl-drive-project-pending-pin'
 
 function saveSettingsChange(
   context: RepoLifecycleOperationsContext,
@@ -101,14 +102,22 @@ export class RepoLifecycleOperations {
     getRepoOrderOperations(this).addRepo(repo)
     const context = this[repoLifecycleOperationsContext]
     // Every add path lands here (clone, create, CLI, mobile); the desktop shows the notice once.
-    const notice = applyNewWindowsDriveProjectDefault(() => context.runtime.state, repo)
+    const notice = applyNewWindowsDriveProjectDefault(
+      () => context.runtime.state,
+      repo,
+      (update, repoIds) => {
+        // A runtime write re-routes the project's worktrees, as every other runtime write does.
+        for (const repoId of repoIds) {
+          bumpLocalWorktreeScanGeneration(repoId)
+        }
+        saveSettingsChange(context, update, ['projects', 'settings'])
+      }
+    )
     if (notice.now) {
       saveSettingsChange(context, notice.now, ['projects', 'settings'])
     }
-    void notice.later.then(
-      (later) => later && saveSettingsChange(context, later, ['projects', 'settings']),
-      (error: unknown) => console.warn('[wsl] Could not check a new project’s drive:', error)
-    )
+    // Root preparation, which every add path runs next, waits for the lookup (5 s at most).
+    trackNewDriveProjectPin(repo.id, notice.settled)
   }
 
   reorderRepos(orderedIds: string[]): boolean {

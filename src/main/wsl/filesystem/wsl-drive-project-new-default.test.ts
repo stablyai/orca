@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Project } from '../../../shared/project/project-types'
 import {
@@ -41,6 +41,7 @@ function apply(project: ProjectRow, settings: NoticeSettings, hostsTakeNewWork =
   return applyNewWindowsDriveProjectDefault(
     () => state,
     { id: 'r1', ...GIT_REPO },
+    () => {},
     {
       platform: 'win32',
       readWorktreeLinks: () => [],
@@ -140,63 +141,118 @@ describe('new Windows-drive projects under a WSL default', () => {
 
   describe('a drive other than C:, with no last-known answer for the letter', () => {
     const W_REPO = { id: 'r1', path: 'W:\\home\\qa\\mapapp', kind: 'git' as const }
+    const readWorktreeLinks = vi.fn((): string[] | null => [])
     const COLD = {
       platform: 'win32' as const,
-      readWorktreeLinks: () => [],
+      readWorktreeLinks,
       // As shipped: only C: is known without asking Windows.
       driveLocality: knownDriveLocality,
       wslHostsTakeNewWork: () => true
     }
+    type Answer = { locality: 'windows' | 'wsl' | 'unknown'; retryInMs: number | null }
+    const answer = (locality: Answer['locality'], retryInMs: number | null = null): Answer => ({
+      locality,
+      retryInMs
+    })
     function state() {
-      const project: ProjectRow = { sourceRepoIds: ['r1'] }
+      const project: ProjectRow = { sourceRepoIds: ['r1', 'r2'] }
       const settings: NoticeSettings = { localWindowsRuntimeDefault: UBUNTU }
       return { projects: [project], settings }
     }
     function addW(
       s: ReturnType<typeof state>,
-      lookUp: (letter: string) => Promise<'windows' | 'wsl' | 'unknown'>,
+      lookUp: (letter: string) => Promise<Answer>,
       env = COLD
     ) {
-      return applyNewWindowsDriveProjectDefault(() => s, W_REPO, env, lookUp)
+      const laterPins: { update: unknown; repoIds: readonly string[] }[] = []
+      const notice = applyNewWindowsDriveProjectDefault(
+        () => s,
+        W_REPO,
+        (update, repoIds) => laterPins.push({ update, repoIds }),
+        env,
+        lookUp
+      )
+      return { ...notice, laterPins }
     }
 
-    it('a drive freshly found mapped into WSL gets no pin and no notice', async () => {
+    afterEach(() => {
+      readWorktreeLinks.mockClear()
+      vi.useRealTimers()
+    })
+
+    it('a drive freshly found mapped into WSL gets no pin and no notice, and no `.git` read', async () => {
       const s = state()
-      const lookUp = vi.fn(async () => 'wsl' as const)
-      const notice = addW(s, lookUp)
-      expect(notice.now).toBeNull()
-      await expect(notice.later).resolves.toBeNull()
+      const lookUp = vi.fn(async () => answer('wsl'))
+      const add = addW(s, lookUp)
+      expect(add.now).toBeNull()
+      await add.settled
       expect(lookUp).toHaveBeenCalledWith('W')
+      expect(add.laterPins).toEqual([])
       expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
       expect(s.settings.wslRuntimeRetiredNoticeRepoIds).toBeUndefined()
+      // The share may be the distro's: nothing on it is read before Windows answers.
+      expect(readWorktreeLinks).not.toHaveBeenCalled()
     })
 
-    it('a lookup that cannot decide pins nothing', async () => {
+    it("a drive found to be this computer's is pinned once the lookup answers, re-routing every repo", async () => {
       const s = state()
-      await expect(addW(s, async () => 'unknown').later).resolves.toBeNull()
+      const add = addW(s, async () => answer('windows'))
       expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
-    })
-
-    it("a drive found to be this computer's is pinned with its notice once the lookup answers", async () => {
-      const s = state()
-      const notice = addW(s, async () => 'windows')
-      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
-      await expect(notice.later).resolves.toEqual({ wslRuntimeRetiredNoticeRepoIds: ['r1'] })
+      await add.settled
+      expect(add.laterPins).toEqual([
+        { update: { wslRuntimeRetiredNoticeRepoIds: ['r1'] }, repoIds: ['r1', 'r2'] }
+      ])
       expect(s.projects[0].localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
+      // Only after the answer are its worktree links read (a WSL-made worktree keeps it on WSL).
+      expect(readWorktreeLinks).toHaveBeenCalled()
     })
 
-    it('asks nothing when no pin could follow, and never writes over a choice made meanwhile', async () => {
-      const lookUp = vi.fn(async () => 'windows' as const)
-      await addW(state(), lookUp, { ...COLD, wslHostsTakeNewWork: () => false }).later
+    it('an undecided lookup pins nothing; one backing off asks once more when the backoff ends', async () => {
+      const undecided = state()
+      await addW(undecided, async () => answer('unknown')).settled
+      expect(undecided.projects[0].localWindowsRuntimePreference).toBeUndefined()
+
+      vi.useFakeTimers()
+      const s = state()
+      const lookUp = vi
+        .fn<(letter: string) => Promise<Answer>>()
+        .mockResolvedValueOnce(answer('unknown', 60_000))
+        .mockResolvedValue(answer('windows'))
+      const add = addW(s, lookUp)
+      await add.settled
+      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(lookUp).toHaveBeenCalledTimes(2)
+      expect(s.projects[0].localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
+      expect(add.laterPins).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(lookUp).toHaveBeenCalledTimes(2)
+    })
+
+    it('asks nothing when no pin could follow, and never writes over a removal or a choice made meanwhile', async () => {
+      const lookUp = vi.fn(async () => answer('windows'))
+      await addW(state(), lookUp, { ...COLD, wslHostsTakeNewWork: () => false }).settled
       expect(lookUp).not.toHaveBeenCalled()
 
-      const s = state()
+      const chosen = state()
       const chooseDuringLookup = vi.fn(async () => {
-        s.projects[0].localWindowsRuntimePreference = UBUNTU
-        return 'windows' as const
+        chosen.projects[0].localWindowsRuntimePreference = UBUNTU
+        return answer('windows')
       })
-      await expect(addW(s, chooseDuringLookup).later).resolves.toBeNull()
-      expect(s.projects[0].localWindowsRuntimePreference).toEqual(UBUNTU)
+      const choice = addW(chosen, chooseDuringLookup)
+      await choice.settled
+      expect(choice.laterPins).toEqual([])
+      expect(chosen.projects[0].localWindowsRuntimePreference).toEqual(UBUNTU)
+
+      const removed = state()
+      const removeDuringLookup = vi.fn(async () => {
+        removed.projects.length = 0
+        return answer('windows')
+      })
+      const removal = addW(removed, removeDuringLookup)
+      await removal.settled
+      expect(removal.laterPins).toEqual([])
+      expect(removed.settings.wslRuntimeRetiredNoticeRepoIds).toBeUndefined()
     })
   })
 })

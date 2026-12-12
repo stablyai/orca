@@ -39,7 +39,6 @@ import { seedWslMappedDriveAnswers } from '../../wsl/filesystem/wsl-mapped-drive
 
 const store = {
   getSettings: () => ({}),
-  onSettingsChanged: () => () => {},
   getProjects: () => [],
   getRepos: () => []
 }
@@ -110,7 +109,6 @@ describe('acknowledging "runs on Windows" notices', () => {
     let saved: readonly string[] = ['shown', 'queued-meanwhile']
     const noticeStore = {
       getSettings: () => ({ wslRuntimeRetiredNoticeRepoIds: saved }),
-      onSettingsChanged: () => () => {},
       updateSettings: vi.fn((updates: { wslRuntimeRetiredNoticeRepoIds: readonly string[] }) => {
         saved = updates.wslRuntimeRetiredNoticeRepoIds
       })

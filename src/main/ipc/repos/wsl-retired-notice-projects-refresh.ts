@@ -1,6 +1,5 @@
 // A new project on a drive other than C: is pinned to Windows after its drive lookup settles, which is
-// after `addRepo` returned and windows re-read the catalog; the queued notice is the sign to re-read it.
-import { BrowserWindow } from 'electron'
+// after `addRepo` returned and clients re-read the catalog; the queued notice is the sign to re-read it.
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
 type NoticeStore = {
@@ -10,18 +9,10 @@ type NoticeStore = {
 
 let stopRefreshing: (() => void) | null = null
 
-function sendReposChanged(): void {
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send('repos:changed')
-    }
-  }
-}
-
 /** Only a newly queued id refetches; an acknowledgement (ids removed) does not. */
 export function refreshProjectsWhenRetiredNoticeQueued(
   store: NoticeStore,
-  reposChanged: () => void = sendReposChanged
+  reposChanged: () => void
 ): void {
   stopRefreshing?.()
   let queued = new Set(store.getSettings().wslRuntimeRetiredNoticeRepoIds ?? [])
