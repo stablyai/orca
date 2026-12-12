@@ -3134,7 +3134,8 @@
       "upgradeUnavailable": "此群組沒有可供升級的本機存放庫。",
       "upgradeBannerTitle": "升級為多存放庫專案",
       "upgradeBannerDescription": "將此資料夾群組轉換為單一多存放庫專案，以協調管理各存放庫的工作樹並統一原始碼控制。你的自訂掛鉤與工作區都會保留。",
-      "upgradeButton": "升級為多存放庫專案"
+      "upgradeButton": "升級為多存放庫專案",
+      "upgradedToMultiRepoSessionRekeyWarning": "已將「{{name}}」升級為多存放庫專案，但現有聊天尚未重新連結。請重新啟動 Orca 以完成連結。"
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3580,6 +3581,9 @@
           "removeProjectFailed": "刪除專案失敗",
           "wslFilesystemBoundaryTitle": "此專案儲存在 Windows 磁碟機上",
           "wslFilesystemBoundaryDescription": "此專案的 Git 在 {{distro}} 中執行，透過 WSL 檔案系統橋接存取 Windows 磁碟機。預期 git 的速度會比使用儲存在 {{distro}} 內的副本慢約 20 倍。",
+          "wslMappedDriveBoundaryTitle": "{{name}} 是透過磁碟機代號開啟的 {{distro}} 本身檔案",
+          "wslMappedDriveBoundaryDescription": "{{drive}} 透過網路共用對應到 {{distro}}。此專案的 Git 在 {{gitDistro}} 中透過 /mnt/{{letter}} 執行，速度較慢，且若該磁碟機未掛載於此處則會失敗。",
+          "wslMappedDriveBoundaryNoHost": "請改從 \\\\wsl.localhost\\{{distro}} 新增，以在其本身路徑上執行 Git。",
           "moveProjectFailed": "無法移動專案",
           "moveToGroupOtherHost": "無法將專案移至群組",
           "moveToGroupOtherHostDesc": "執行此專案的電腦上沒有此群組。專案只能加入儲存在同一台電腦上的群組。",
@@ -4129,7 +4133,9 @@
         "chatOpenHideDetails": "隱藏詳細資料"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "使用已佈建根目錄的環境範本不支援稀疏檢出。"
+        "sparseCheckoutUnsupported": "使用已佈建根目錄的環境範本不支援稀疏檢出。",
+        "hostLocalProjectUnsupported": "臨時虛擬機器需要具有網路 Git 遠端存放庫（例如 GitHub）的專案。請為此存放庫新增一個遠端存放庫，等待 Orca 重新檢查後再試（可能需要幾分鐘）。",
+        "remoteIdentityPending": "Orca 仍在檢查此存放庫的 Git 遠端存放庫。請稍後再試。"
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "此工作樹被側邊欄篩選器隱藏。工作區已開啟，但未在空間中顯示。"
@@ -16315,7 +16321,8 @@
         },
         "PluginSettingsSection": {
           "reset": "重設",
-          "title": "設定"
+          "title": "設定",
+          "resetSetting": "將 {{title}} 重設為預設"
         },
         "editorTypography": {
           "fontSizeUnit": "px",
@@ -29225,6 +29232,13 @@
     "updateHost": "請更新 {{distro}} 中的 Orca，以便在 Windows 磁碟機上的資料夾中執行代理程式。",
     "warning": "僅用於代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。在 Windows 中所做的編輯會在重新整理時顯示。在大型資料夾中，搜尋和快速開啟可能較慢或逾時。 代理程式在那裡自行執行的 Git 可能會回報錯誤的換行字元變更，而且速度較慢。"
   },
+  "wslRuntimeRetired": {
+    "hint": "若要在 WSL 中執行代理程式，請改在對應的 WSL 主機上新增該專案。",
+    "addedTitle": "{{name}} 在 Windows 上執行",
+    "pinnedBody": "Orca 不再於 WSL 中執行儲存在 Windows 磁碟機上的專案，因此此專案的 Git、終端機和代理程式都會在 Windows 上執行。若也要在 {{distro}} 中執行代理程式，請一併將該資料夾新增至 {{distro}}。",
+    "leaveProject": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增該專案。",
+    "leaveDefault": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
+  },
   "wslDriveUnc": {
     "label": "位置",
     "description": "Orca 目前透過 WSL 開啟此專案。請改在 {{drivePath}} 開啟：Git 會在 Windows 上執行，在這裡快得多，終端機與代理程式仍會留在 {{distro}} 中。",
@@ -29759,6 +29773,7 @@
       "botFolderMissing": "機器人的資料夾已無法使用。",
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",

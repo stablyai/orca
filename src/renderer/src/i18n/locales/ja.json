@@ -791,7 +791,13 @@
         "title": "コマンドライン",
         "otherTerminals": "他のターミナルでの {{command}}",
         "skillTitle": "Agent 用の Orca スキル",
-        "description": "Orca 自身のターミナルではすでに使用できます。"
+        "description": "Orca 自身のターミナルではすでに使用できます。",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows ユーザー PATH レジストリは Windows でのみ利用できます。",
+          "readKeyFailed": "Orca は Windows ユーザー PATH レジストリキーを読み取れませんでした。",
+          "unsupportedFormat": "Windows ユーザー PATH レジストリの値はサポートされていない形式です。",
+          "readValueFailed": "Orca は Windows ユーザー PATH レジストリの値を読み取れませんでした。"
+        }
       },
       "previewTabs": {
         "title": "プレビュータブ",
@@ -2145,7 +2151,8 @@
       "upgradeUnavailable": "このグループにはアップグレード可能なローカルリポジトリがありません。",
       "upgradeBannerTitle": "マルチリポジトリプロジェクトにアップグレード",
       "upgradeBannerDescription": "このフォルダーグループを、連携したワークツリーと統合されたソース管理を備えた 1 つのマルチリポジトリプロジェクトに変換します。カスタムフックとワークスペースは保持されます。",
-      "upgradeButton": "マルチリポジトリプロジェクトにアップグレード"
+      "upgradeButton": "マルチリポジトリプロジェクトにアップグレード",
+      "upgradedToMultiRepoSessionRekeyWarning": "「{{name}}」をマルチリポジトリプロジェクトにアップグレードしましたが、既存のチャットはまだ再リンクできませんでした。Orca を再起動してリンクを完了してください。"
     },
     "experimental": {
       "bunAotRuntime": {
@@ -2591,6 +2598,9 @@
           "removeProjectFailed": "プロジェクトの削除に失敗しました",
           "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
           "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
+          "wslMappedDriveBoundaryTitle": "{{name}} はドライブ文字経由で開かれた {{distro}} 自身のファイルです",
+          "wslMappedDriveBoundaryDescription": "{{drive}} はネットワーク共有経由で {{distro}} に割り当てられています。このプロジェクトの Git は {{gitDistro}} 内で /mnt/{{letter}} 経由で実行されるため動作が遅く、そのドライブがそこにマウントされていない場合は失敗します。",
+          "wslMappedDriveBoundaryNoHost": "Git を本来のパスで実行するには、代わりに \\\\wsl.localhost\\{{distro}} から追加してください。",
           "moveProjectFailed": "プロジェクトを移動できませんでした",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
           "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
@@ -3140,7 +3150,9 @@
         "chatOpenHideDetails": "詳細を非表示"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "プロビジョニングされたルートレシピはスパースチェックアウトをサポートしません。"
+        "sparseCheckoutUnsupported": "プロビジョニングされたルートレシピはスパースチェックアウトをサポートしません。",
+        "hostLocalProjectUnsupported": "一時的なVMには、GitHub のようなネットワーク Git リモートを持つプロジェクトが必要です。このリポジトリにリモートを追加し、Orca の再確認後にもう一度お試しください（数分かかる場合があります）。",
+        "remoteIdentityPending": "Orca はこのリポジトリの Git リモートをまだ確認しています。しばらくしてからもう一度お試しください。"
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "このワークツリーはサイドバーフィルターによって非表示になります。ワークスペースが開かれましたが、スペースに表示されません。"
@@ -15430,7 +15442,8 @@
         },
         "PluginSettingsSection": {
           "reset": "リセット",
-          "title": "設定"
+          "title": "設定",
+          "resetSetting": "{{title}} をデフォルトにリセット"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "インストール済みのフォントを一覧表示できませんでした。使用するには、インストール済みのフォント名を入力してください。"
@@ -24685,6 +24698,7 @@
         "models": {
           "retired": "提供終了。削除すると空き容量が増えます。",
           "sendsToOpenAi": "音声を OpenAI に送信します。",
+          "openAiCompatibleLabel": "OpenAI 互換",
           "delete": "削除",
           "inUse": "使用中",
           "use": "使用",
@@ -29133,6 +29147,13 @@
     "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
     "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },
+  "wslRuntimeRetired": {
+    "hint": "WSL で Agent を実行するには、代わりにその WSL ホストにプロジェクトを追加してください。",
+    "addedTitle": "{{name}} は Windows で実行されます",
+    "pinnedBody": "Orca では Windows ドライブに保存されたプロジェクトを WSL で実行できなくなったため、このプロジェクトの Git、ターミナル、Agent は Windows で実行されます。{{distro}} でも Agent を実行するには、このフォルダーを {{distro}} にも追加してください。",
+    "leaveProject": "WSL は再選択できません。代わりにその WSL ホストにプロジェクトを追加できます。",
+    "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
+  },
   "wslDriveUnc": {
     "label": "場所",
     "description": "Orca はこのプロジェクトを WSL 経由で開いています。代わりに {{drivePath}} で開いてください。Git が Windows 上で実行されるため、ここではずっと高速になります。ターミナルと Agent は {{distro}} のままです。",
@@ -29797,6 +29818,7 @@
         "prompt": "Agent は応答が必要なプロンプトで停止しました。"
       },
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
