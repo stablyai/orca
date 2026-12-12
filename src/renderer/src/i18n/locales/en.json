@@ -10465,7 +10465,11 @@
           "d2b4ddbea0": "Show Orca Mobile button",
           "657a7230a2": "IDE font",
           "95a5581f66": "Minimize to tray on close",
-          "e90c5d745a": "Window & sidebar"
+          "e90c5d745a": "Window & sidebar",
+          "groupSingleRepoFolders": {
+            "title": "Group folders that hold a single repository",
+            "description": "When importing a folder into a sidebar group, keep each repository inside its parent folder group, even when that folder holds only one repository."
+          }
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -12711,6 +12715,15 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "groupSingleRepoFolders": {
+              "title": "Group folders that hold a single repository",
+              "description": "When importing a folder into a sidebar group, keep each repository inside its parent folder group, even when that folder holds only one repository.",
+              "folder": "folder",
+              "nested": "nested",
+              "import": "import",
+              "repository": "repository",
+              "group": "group"
             }
           }
         },
