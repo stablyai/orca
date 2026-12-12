@@ -30,7 +30,8 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
-import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
+import { itemsAccess, itemsReader, itemsWriter, type BotItemWriter } from './bots-items-caller'
+import { reassignNoticeFields } from './bots-items-reassign-notice'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
@@ -163,7 +164,7 @@ async function runReassign(
   target: BotItemReassignTarget,
   actor: Parameters<ReturnType<OrcaRuntimeService['botItems']['store']>['reassign']>[2],
   base: { note?: string; expectedVersion?: number },
-  writerSessionId?: string
+  writer?: BotItemWriter
 ) {
   const { runtime } = context
   const store = runtime.botItems.store()
@@ -194,20 +195,24 @@ async function runReassign(
     return { item: shown!, eventId: null, unchanged: true as const }
   }
   const updated = (await store.get(item.uid)) ?? item
-  if (writerSessionId) {
+  if (writer) {
     runtime.botItems.numbers.saw(updated.number)
   }
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId
   runtime.botItems.changed(moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated])
   const [shown] = botItemsForClient(await runtime.botItems.views([updated]), context)
-  if (writerSessionId && out.eventId !== null) {
-    await noteBotItemWrite(store, writerSessionId, updated, out.eventId, shown!.links)
+  if (writer && out.eventId !== null) {
+    await noteBotItemWrite(store, writer.sessionId, updated, out.eventId, shown!.links)
   }
   if (out.eventId !== null && target.kind === 'bot') {
     await runtime.botItems.sendOwedMail()
   }
-  return { item: shown!, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
+  return {
+    item: shown!,
+    eventId: out.eventId === null ? null : botItemEventId(out.eventId),
+    ...reassignNoticeFields(context, writer, out, updated, shown!.links)
+  }
 }
 
 const REASSIGN = defineMethod({
@@ -249,7 +254,7 @@ const REASSIGN = defineMethod({
       target,
       writer.actor,
       { note: params.note, expectedVersion: params.expectedVersion },
-      writer.sessionId
+      writer
     )
   }
 })
