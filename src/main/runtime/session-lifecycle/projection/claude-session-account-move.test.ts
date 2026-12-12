@@ -212,12 +212,16 @@ function mockRouter(overrides: {
   login?: boolean
   coveredBySystemDefault?: boolean
   prepared?: string
+  onPrepare?: () => void
 }): void {
   const router = {
     savedAccount: (id: string) => ({ id, managedAuthRuntime: 'host' }),
     coveredBySystemDefault: () => overrides.coveredBySystemDefault === true,
     accountLogin: () => (overrides.login === false ? null : { email: 'b@example.com' }),
-    prepareAccount: async () => overrides.prepared ?? '/profiles/b'
+    prepareAccount: async () => {
+      overrides.onPrepare?.()
+      return overrides.prepared ?? '/profiles/b'
+    }
   }
   vi.spyOn(installedRouter, 'getClaudeProfileRouter').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move reads only these four router methods.
@@ -314,6 +318,39 @@ describe('moveClaudeSessionToAccount', () => {
       await runtime.moveClaudeSessionToAccount({
         paneKey: PANE_KEY,
         accountId: null,
+        stopWork: true
+      })
+    ).toEqual({ ok: true })
+    expect(stopped).toEqual(['pty-1'])
+  })
+
+  it('asks to stop a turn that starts while the account is prepared', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, rows, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    mockRouter({
+      prepared: b.managedAuthPath,
+      onPrepare: () => {
+        rows[0].state = 'working'
+      }
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'working' })
+    expect(stopped).toEqual([])
+    expect(
+      await runtime.moveClaudeSessionToAccount({
+        paneKey: PANE_KEY,
+        accountId: b.id,
         stopWork: true
       })
     ).toEqual({ ok: true })

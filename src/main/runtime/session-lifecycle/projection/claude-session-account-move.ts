@@ -101,6 +101,8 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (targetTranscript && !(await isReadable(targetTranscript))) {
       return refused('history_unreachable')
     }
+    // A turn that starts while the folder is prepared asks for consent, as one before it does.
+    let turnStarted = false
     const result = await this.restartAgentPaneInPlace(
       pty.ptyId,
       {
@@ -116,15 +118,18 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       // Last before the stop: the same conversation, outside Agent Teams, and a new turn only with consent.
       (current) => {
         const currentHandle = this.handleByPtyId.get(current.ptyId)
-        return (
-          this.claudePaneOf(current)?.session?.id === session.id &&
-          !(currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle)) &&
-          (args.stopWork === true || !isWorking())
-        )
+        if (
+          this.claudePaneOf(current)?.session?.id !== session.id ||
+          (currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle))
+        ) {
+          return false
+        }
+        turnStarted = args.stopWork !== true && isWorking()
+        return !turnStarted
       }
     )
     if (!result.ok) {
-      return refused(RESTART_REFUSALS[result.reason])
+      return refused(turnStarted ? 'working' : RESTART_REFUSALS[result.reason])
     }
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
     this.restartedClaudePanes.set(result.ptyId, { session, accountId: choice.accountId })
