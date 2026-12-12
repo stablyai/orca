@@ -11779,7 +11779,7 @@
           "c2bb9fc528": "Floating workspace",
           "f1fddf7764": "Input & editing",
           "d60b7f0e58": "Quick commands",
-          "mistralUsageDescription": "Orca stats, Claude, Codex, OpenCode and Muse token analytics, plus Grok and Mistral Vibe subscription usage."
+          "mistralUsageDescription": "Orca stats and token analytics for Claude, Codex, OpenCode, Muse and Mistral Vibe. Includes local Vibe cost estimates and reported Grok and Vibe subscription usage."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No matching fonts.",

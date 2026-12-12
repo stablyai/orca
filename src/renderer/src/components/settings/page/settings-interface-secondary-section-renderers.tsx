@@ -182,7 +182,7 @@ export function renderStatsSettingsSection(
       title={t('auto.components.settings.Settings.084f34826d', 'Stats & usage')}
       description={t(
         'auto.components.settings.Settings.mistralUsageDescription',
-        'Orca stats, Claude, Codex, OpenCode and Muse token analytics, plus Grok and Mistral Vibe subscription usage.'
+        'Orca stats and token analytics for Claude, Codex, OpenCode, Muse and Mistral Vibe. Includes local Vibe cost estimates and reported Grok and Vibe subscription usage.'
       )}
       searchEntries={navigation.getSectionSearchEntries('stats')}
     >

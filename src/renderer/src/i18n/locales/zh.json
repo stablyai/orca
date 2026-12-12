@@ -7024,6 +7024,37 @@
           "remoteCaption": "统计和使用情况记录于 {{value0}}。“启用”和“刷新”将作用于 {{value0}}",
           "tooOldTitle": "{{value0}} 暂时无法报告用量",
           "tooOldBody": "它运行的是旧版 Orca。请在 {{value0}} 上更新 Orca，以便在此处查看其 Token 用量"
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "刷新",
+          "allowance": "每月额度已使用",
+          "reset": "重置时间",
+          "loading": "正在读取 Mistral Vibe 使用情况…",
+          "empty": "请在“AI 提供商账户”中设置 Mistral Vibe，以读取你的额度",
+          "accounts": "AI 提供商账户",
+          "error": "无法从此主机读取 Mistral Vibe 使用情况。请检查连接和主机版本后重试",
+          "recentSessionsDescription": "最后活动时间在所选时间段内的会话在此范围内的累计使用量"
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "所有本地 Mistral Vibe 使用情况",
+          "title": "Mistral Vibe 使用情况跟踪",
+          "enableLabel": "启用 Mistral Vibe 使用情况分析",
+          "disabledDescription": "即使未启用分析，Orca 也会记录此主机上原生 Vibe 聊天的 Token 数量。启用扫描后，可按日期、模型和项目查看使用情况",
+          "optionsLabel": "Mistral Vibe 使用情况选项",
+          "refreshAriaLabel": "刷新 Mistral Vibe 使用情况",
+          "emptyMessage": "尚未找到此范围内的本地 Mistral Vibe 使用情况",
+          "sessionsTurns": "会话/已记录轮次"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "每日使用量",
+          "c756cda6a8": "按天汇总的输入、输出和缓存读取 Token",
+          "e4bdcf0071": "Token",
+          "99a91d3143": "输入",
+          "7b596a88b2": "输出",
+          "c646e1783c": "缓存输入"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "已记录轮次"
         }
       },
       "sparse": {
@@ -10663,7 +10694,8 @@
           "742ca66ea6": "隐私与遥测",
           "c2bb9fc528": "浮动工作区",
           "f1fddf7764": "输入与编辑",
-          "d60b7f0e58": "快捷命令"
+          "d60b7f0e58": "快捷命令",
+          "mistralUsageDescription": "Claude、Codex、OpenCode、Muse 和 Mistral Vibe 的 Orca 统计和 Token 分析。包含本地 Vibe 成本估算，以及上报的 Grok 和 Vibe 订阅使用情况"
         },
         "SettingsFormControls": {
           "42a4d15a30": "没有匹配的字体",
@@ -21924,6 +21956,7 @@
         "noMatchingChats": "没有匹配的聊天",
         "noOtherChats": "没有其他聊天",
         "retryChats": "重试",
+        "permissionUnconfirmed": "已选择 {{saved}} · 未确认",
         "permissionAppliesNextMessage": "{{saved}} 从下一条消息起生效；当前使用 {{active}}",
         "modelAndEffort": "模型和推理强度",
         "modelsLoading": "正在加载模型…",
@@ -29351,6 +29384,10 @@
       "enableProvider": "启用 {{provider}}",
       "noUsage": "暂无本地 Token 使用情况。已启用的提供商记录用量后，概览将会更新",
       "dailyActivity": "已启用提供商的近期 Token 活动"
+    },
+    "usageCost": {
+      "unpriced": "未定价",
+      "partial": "{{cost}}（部分）"
     },
     "vibeCost": {
       "row": "{{cost}}（API 等效）",

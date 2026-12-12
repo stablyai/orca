@@ -7024,6 +7024,37 @@
           "remoteCaption": "{{value0}} で記録された統計と使用量です。有効化と更新は {{value0}} に対して行われます。",
           "tooOldTitle": "{{value0}} はまだ使用量を報告できません",
           "tooOldBody": "古いバージョンの Orca が動作しています。ここでトークン使用量を確認するには、{{value0}} の Orca を更新してください。"
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "更新",
+          "allowance": "月間利用枠の使用率",
+          "reset": "リセット",
+          "loading": "Mistral Vibe の使用状況を読み取り中…",
+          "empty": "利用枠を読み取るには、AI プロバイダーアカウントで Mistral Vibe を設定してください。",
+          "accounts": "AI プロバイダーアカウント",
+          "error": "このホストから Mistral Vibe の使用状況を読み取れませんでした。接続とホストのバージョンを確認してから再試行してください。",
+          "recentSessionsDescription": "選択した期間内に最後にアクティブだったセッションの、このスコープでの累計使用量。"
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "ローカルの Mistral Vibe 使用状況すべて",
+          "title": "Mistral Vibe 使用状況のトラッキング",
+          "enableLabel": "Mistral Vibe の使用状況分析を有効にする",
+          "disabledDescription": "Orca は、分析がオフの場合でも、このホストのネイティブ Vibe チャットのトークン数を記録します。日別、モデル別、プロジェクト別の使用状況を表示するには、スキャンを有効にしてください。",
+          "optionsLabel": "Mistral Vibe 使用状況のオプション",
+          "refreshAriaLabel": "Mistral Vibe の使用状況を更新",
+          "emptyMessage": "このスコープではローカルの Mistral Vibe 使用状況がまだ見つかりません。",
+          "sessionsTurns": "セッション/記録されたターン"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "毎日の使用量",
+          "c756cda6a8": "日別の入力、出力、キャッシュ読み取りトークン。",
+          "e4bdcf0071": "トークン",
+          "99a91d3143": "入力",
+          "7b596a88b2": "出力",
+          "c646e1783c": "キャッシュされた入力"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "記録されたターン"
         }
       },
       "sparse": {
@@ -10702,7 +10733,8 @@
           "742ca66ea6": "プライバシーとテレメトリ",
           "c2bb9fc528": "フローティングワークスペース",
           "f1fddf7764": "入力と編集",
-          "d60b7f0e58": "クイックコマンド"
+          "d60b7f0e58": "クイックコマンド",
+          "mistralUsageDescription": "Claude、Codex、OpenCode、Muse、Mistral Vibe の Orca 統計とトークン分析。Vibe のローカルコスト見積もりと、Grok と Vibe のサブスクリプションの報告された使用量を含みます。"
         },
         "SettingsFormControls": {
           "42a4d15a30": "一致するフォントがありません。",
@@ -22152,6 +22184,7 @@
         "noMatchingChats": "一致するチャットがありません",
         "noOtherChats": "ほかのチャットはありません",
         "retryChats": "再試行",
+        "permissionUnconfirmed": "{{saved}} を選択 · 未確認",
         "uploadStalled": "アップロードが停止しました — 接続を確認して再試行してください",
         "botCount_one": "{{count}} 個のボット",
         "fileCount_one": "{{count}} 個のファイル",
@@ -29430,6 +29463,10 @@
       "enableProvider": "{{provider}} を有効にする",
       "noUsage": "ローカルのトークン使用状況はまだありません。有効なプロバイダーが使用状況を記録すると、概要が更新されます。",
       "dailyActivity": "有効なプロバイダー全体の最近のトークンアクティビティ。"
+    },
+    "usageCost": {
+      "unpriced": "価格なし",
+      "partial": "{{cost}} (部分)"
     },
     "vibeCost": {
       "row": "API 相当 {{cost}}",

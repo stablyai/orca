@@ -8069,7 +8069,8 @@
           "742ca66ea6": "Privacidade e Telemetria",
           "c2bb9fc528": "Espaço de Trabalho Flutuante",
           "f1fddf7764": "Entrada e Edição",
-          "d60b7f0e58": "Comandos Rápidos"
+          "d60b7f0e58": "Comandos Rápidos",
+          "mistralUsageDescription": "Estatísticas do Orca e análise de tokens do Claude, Codex, OpenCode, Muse e Mistral Vibe. Inclui estimativas locais de custo do Vibe e o uso informado das assinaturas do Grok e do Vibe."
         },
         "experimental": {
           "search": {
@@ -19345,6 +19346,37 @@
           "remoteCaption": "Estatísticas e uso registrados em {{value0}}. Ativar e Atualizar agem em {{value0}}.",
           "tooOldTitle": "{{value0}} ainda não consegue informar o uso",
           "tooOldBody": "Ele executa uma versão mais antiga do Orca. Atualize o Orca em {{value0}} para ver o uso de tokens dele aqui."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Atualizar",
+          "allowance": "Cota mensal usada",
+          "reset": "Redefinição",
+          "loading": "Lendo uso do Mistral Vibe…",
+          "empty": "Configure o Mistral Vibe em Contas de Provedores de IA para ler sua cota.",
+          "accounts": "Contas de Provedores de IA",
+          "error": "Não foi possível ler o uso do Mistral Vibe neste host. Verifique a conexão e a versão do host e tente novamente.",
+          "recentSessionsDescription": "Uso acumulado neste escopo das sessões cuja última atividade está no intervalo selecionado."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "Todo o uso local do Mistral Vibe",
+          "title": "Acompanhamento de uso do Mistral Vibe",
+          "enableLabel": "Ativar análise de uso do Mistral Vibe",
+          "disabledDescription": "O Orca registra as contagens de tokens dos chats nativos do Vibe neste host mesmo com a análise desativada. Ative a varredura para ver o uso por dia, modelo e projeto.",
+          "optionsLabel": "Opções de uso do Mistral Vibe",
+          "refreshAriaLabel": "Atualizar uso do Mistral Vibe",
+          "emptyMessage": "Nenhum uso local do Mistral Vibe encontrado ainda neste escopo.",
+          "sessionsTurns": "Sessões / turnos registrados"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Uso diário",
+          "c756cda6a8": "Tokens de entrada, saída e leitura de cache por dia.",
+          "e4bdcf0071": "tokens",
+          "99a91d3143": "Entrada",
+          "7b596a88b2": "Saída",
+          "c646e1783c": "Entrada em cache"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Turnos registrados"
         }
       },
       "github": {
@@ -24173,6 +24205,7 @@
         "noMatchingChats": "Nenhum chat correspondente",
         "noOtherChats": "Nenhum outro chat",
         "retryChats": "Tentar novamente",
+        "permissionUnconfirmed": "{{saved}} selecionado · não confirmado",
         "botChats": "Chats",
         "botChatsCount": "Chats de {{name}}, {{chatCount}}",
         "changeChat": "Trocar chat",
@@ -29881,6 +29914,10 @@
       "enableProvider": "Ativar {{provider}}",
       "noUsage": "Nenhum uso local de tokens ainda. A visão geral é atualizada quando um provedor ativado registra uso.",
       "dailyActivity": "Atividade recente de tokens entre os provedores ativados."
+    },
+    "usageCost": {
+      "unpriced": "Sem preço definido",
+      "partial": "{{cost}} (parcial)"
     },
     "vibeCost": {
       "row": "{{cost}} equivalente de API",

@@ -8028,6 +8028,37 @@
           "remoteCaption": "記錄於 {{value0}} 的統計與用量。「啟用」和「重新整理」會作用於 {{value0}}。",
           "tooOldTitle": "{{value0}} 目前還無法回報用量",
           "tooOldBody": "它執行的是舊版 Orca。請更新 {{value0}} 上的 Orca，才能在這裡查看其 token 用量。"
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "重新整理",
+          "allowance": "每月額度已使用",
+          "reset": "重設時間",
+          "loading": "正在讀取 Mistral Vibe 用量…",
+          "empty": "請在「AI 供應商帳戶」中設定 Mistral Vibe，以讀取你的額度。",
+          "accounts": "AI 供應商帳戶",
+          "error": "無法從此主機讀取 Mistral Vibe 用量。請檢查連線與主機版本後再重試。",
+          "recentSessionsDescription": "最後活動時間落在所選期間內的工作階段，於此範圍的累計用量。"
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "所有本機 Mistral Vibe 用量",
+          "title": "Mistral Vibe 用量追蹤",
+          "enableLabel": "啟用 Mistral Vibe 用量分析",
+          "disabledDescription": "即使未啟用分析，Orca 仍會記錄此主機上原生 Vibe 聊天的 Token 數量。啟用掃描後，即可依日期、模型與專案檢視用量。",
+          "optionsLabel": "Mistral Vibe 用量選項",
+          "refreshAriaLabel": "重新整理 Mistral Vibe 用量",
+          "emptyMessage": "此範圍目前沒有本機 Mistral Vibe 用量資料。",
+          "sessionsTurns": "工作階段 / 已記錄輪次"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "每日用量",
+          "c756cda6a8": "按天彙總的輸入、輸出和快取讀取 token。",
+          "e4bdcf0071": "token",
+          "99a91d3143": "輸入",
+          "7b596a88b2": "輸出",
+          "c646e1783c": "快取輸入"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "已記錄輪次"
         }
       },
       "sparse": {
@@ -11727,7 +11758,8 @@
           "742ca66ea6": "隱私與遙測",
           "c2bb9fc528": "浮動工作區",
           "f1fddf7764": "輸入與編輯",
-          "d60b7f0e58": "快速命令"
+          "d60b7f0e58": "快速命令",
+          "mistralUsageDescription": "Claude、Codex、OpenCode、Muse 與 Mistral Vibe 的 Orca 統計與 Token 分析。包含本機 Vibe 成本估計，以及回報的 Grok 與 Vibe 訂閱用量。"
         },
         "SettingsFormControls": {
           "42a4d15a30": "沒有符合的字型。",
@@ -23242,6 +23274,7 @@
         "noMatchingChats": "沒有符合的聊天",
         "noOtherChats": "沒有其他聊天",
         "retryChats": "重試",
+        "permissionUnconfirmed": "已選取 {{saved}} · 未確認",
         "uploadStalled": "上傳停滯 — 請檢查連線後重試",
         "botCount_one": "{{count}} 個機器人",
         "fileCount_one": "{{count}} 個檔案",
@@ -29437,6 +29470,10 @@
       "enableProvider": "啟用 {{provider}}",
       "noUsage": "目前尚無本機 Token 用量。已啟用的供應商記錄用量後，概覽就會更新。",
       "dailyActivity": "已啟用供應商的近期 Token 活動。"
+    },
+    "usageCost": {
+      "unpriced": "未定價",
+      "partial": "{{cost}}（部分）"
     },
     "vibeCost": {
       "row": "{{cost}}（API 等效）",

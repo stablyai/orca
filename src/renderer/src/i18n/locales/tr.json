@@ -8022,6 +8022,37 @@
           "remoteCaption": "İstatistikler ve kullanım verileri {{value0}} üzerinde kaydedilir. Etkinleştir ve Yenile işlemleri {{value0}} üzerinde çalışır.",
           "tooOldTitle": "{{value0}} henüz kullanım bilgisi bildiremiyor",
           "tooOldBody": "Bu cihazda eski bir Orca sürümü çalışıyor. Token kullanımını burada görmek için {{value0}} üzerindeki Orca’yı güncelleyin."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Yenile",
+          "allowance": "Kullanılan aylık kota",
+          "reset": "Sıfırlanma",
+          "loading": "Mistral Vibe kullanımı okunuyor…",
+          "empty": "Kotanızı okumak için AI Sağlayıcı Hesapları bölümünde Mistral Vibe kurulumunu yapın.",
+          "accounts": "AI Sağlayıcı Hesapları",
+          "error": "Mistral Vibe kullanımı bu ana makineden okunamadı. Bağlantıyı ve ana makine sürümünü kontrol edip yeniden deneyin.",
+          "recentSessionsDescription": "Son etkinliği seçili aralıkta olan oturumların bu kapsamdaki toplam kullanımı."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "Tüm yerel Mistral Vibe kullanımı",
+          "title": "Mistral Vibe Kullanım Takibi",
+          "enableLabel": "Mistral Vibe kullanım analizlerini etkinleştir",
+          "disabledDescription": "Orca, analiz kapalıyken bile bu ana makinedeki yerleşik Vibe sohbetlerinin token sayılarını kaydeder. Kullanımı güne, modele ve projeye göre görmek için taramayı etkinleştirin.",
+          "optionsLabel": "Mistral Vibe kullanım seçenekleri",
+          "refreshAriaLabel": "Mistral Vibe kullanımını yenile",
+          "emptyMessage": "Bu kapsam için henüz yerel Mistral Vibe kullanımı bulunamadı.",
+          "sessionsTurns": "Oturum / Kaydedilen tur"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Günlük kullanım",
+          "c756cda6a8": "Güne göre girdi, çıktı ve önbellekten okunan token'lar.",
+          "e4bdcf0071": "token",
+          "99a91d3143": "Girdi",
+          "7b596a88b2": "Çıktı",
+          "c646e1783c": "Önbelleğe alınmış girdi"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Kaydedilen turlar"
         }
       },
       "sparse": {
@@ -11724,7 +11755,8 @@
           "742ca66ea6": "Gizlilik ve Telemetri",
           "c2bb9fc528": "Yüzen Çalışma Alanı",
           "f1fddf7764": "Girdi ve Düzenleme",
-          "d60b7f0e58": "Hızlı Komutlar"
+          "d60b7f0e58": "Hızlı Komutlar",
+          "mistralUsageDescription": "Claude, Codex, OpenCode, Muse ve Mistral Vibe için Orca istatistikleri ve token analizleri. Yerel Vibe maliyet tahminlerini ve bildirilen Grok ve Vibe abonelik kullanımını içerir."
         },
         "SettingsFormControls": {
           "42a4d15a30": "Eşleşen yazı tipi yok.",
@@ -23235,6 +23267,7 @@
         "noMatchingChats": "Eşleşen sohbet yok",
         "noOtherChats": "Başka sohbet yok",
         "retryChats": "Yeniden dene",
+        "permissionUnconfirmed": "{{saved}} seçili · doğrulanmadı",
         "modelAndEffort": "Model ve akıl yürütme düzeyi",
         "modelsLoading": "Modeller yükleniyor…",
         "signInForModels": "Kullanabileceğiniz modelleri görmek için oturum açın.",
@@ -29351,6 +29384,10 @@
       "enableProvider": "{{provider}} sağlayıcısını etkinleştir",
       "noUsage": "Henüz yerel token kullanımı yok. Etkin bir sağlayıcı kullanım kaydettiğinde genel görünüm güncellenir.",
       "dailyActivity": "Etkin sağlayıcılardaki son token etkinliği."
+    },
+    "usageCost": {
+      "unpriced": "Fiyatı yok",
+      "partial": "{{cost}} (kısmi)"
     },
     "vibeCost": {
       "row": "{{cost}} API eşdeğeri",

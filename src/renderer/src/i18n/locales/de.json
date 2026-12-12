@@ -8019,6 +8019,37 @@
           "remoteCaption": "Statistiken und Nutzung erfasst auf {{value0}}. Aktivieren und Aktualisieren wirken auf {{value0}}.",
           "tooOldTitle": "{{value0}} kann noch keine Nutzung melden",
           "tooOldBody": "Dort läuft eine ältere Orca-Version. Aktualisiere Orca auf {{value0}}, um die Token-Nutzung hier zu sehen."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Aktualisieren",
+          "allowance": "Monatliches Kontingent verbraucht",
+          "reset": "Zurücksetzung",
+          "loading": "Nutzung von Mistral Vibe wird gelesen…",
+          "empty": "Richte Mistral Vibe unter „Konten bei KI-Anbietern“ ein, um dein Kontingent zu lesen.",
+          "accounts": "Konten bei KI-Anbietern",
+          "error": "Die Nutzung von Mistral Vibe konnte von diesem Host nicht gelesen werden. Prüfe die Verbindung und die Host-Version und versuche es erneut.",
+          "recentSessionsDescription": "Gesamtnutzung in diesem Geltungsbereich für Sitzungen, die zuletzt im ausgewählten Zeitraum aktiv waren."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "Gesamte lokale Mistral Vibe-Nutzung",
+          "title": "Erfassung der Mistral Vibe-Nutzung",
+          "enableLabel": "Nutzungsanalyse für Mistral Vibe aktivieren",
+          "disabledDescription": "Orca erfasst die Token-Anzahl nativer Vibe-Chats auf diesem Host auch dann, wenn die Analyse deaktiviert ist. Aktiviere das Scannen, um die Nutzung nach Tag, Modell und Projekt zu sehen.",
+          "optionsLabel": "Optionen zur Mistral Vibe-Nutzung",
+          "refreshAriaLabel": "Mistral Vibe-Nutzungsdaten aktualisieren",
+          "emptyMessage": "Bisher wurde keine lokale Mistral Vibe-Nutzung in diesem Geltungsbereich gefunden.",
+          "sessionsTurns": "Sitzungen / erfasste Runden"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Tägliche Nutzung",
+          "c756cda6a8": "Eingabe-, Ausgabe- und Cache-Lese-Token pro Tag.",
+          "e4bdcf0071": "Token",
+          "99a91d3143": "Eingabe",
+          "7b596a88b2": "Ausgabe",
+          "c646e1783c": "Zwischengespeicherte Eingabe"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Erfasste Runden"
         }
       },
       "sparse": {
@@ -11718,7 +11749,8 @@
           "742ca66ea6": "Datenschutz & Telemetrie",
           "c2bb9fc528": "Schwebender Arbeitsbereich",
           "f1fddf7764": "Eingabe & Bearbeitung",
-          "d60b7f0e58": "Schnellbefehle"
+          "d60b7f0e58": "Schnellbefehle",
+          "mistralUsageDescription": "Orca-Statistiken und Token-Analysen für Claude, Codex, OpenCode, Muse und Mistral Vibe. Enthält lokale Kostenschätzungen für Vibe sowie die gemeldete Nutzung der Grok- und Vibe-Abonnements."
         },
         "SettingsFormControls": {
           "42a4d15a30": "Keine passenden Schriftarten.",
@@ -23235,6 +23267,7 @@
         "noMatchingChats": "Keine passenden Chats",
         "noOtherChats": "Keine anderen Chats",
         "retryChats": "Erneut versuchen",
+        "permissionUnconfirmed": "{{saved}} ausgewählt · unbestätigt",
         "uploadStalled": "Upload hängt — Verbindung prüfen und erneut versuchen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",
@@ -29673,6 +29706,10 @@
       "enableProvider": "{{provider}} aktivieren",
       "noUsage": "Bisher wurde keine lokale Token-Nutzung gefunden. Die Übersicht wird aktualisiert, sobald ein aktivierter Anbieter Nutzung erfasst.",
       "dailyActivity": "Jüngste Token-Aktivität aller aktivierten Anbieter."
+    },
+    "usageCost": {
+      "unpriced": "Preis unbekannt",
+      "partial": "{{cost}} (Teilschätzung)"
     },
     "vibeCost": {
       "row": "{{cost}} bei API-Nutzung",
