@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -11,6 +12,9 @@ import { openPluginChat } from './plugin-view-chat-open'
 import type { ChatOpenRequest } from './plugin-view-chat-open-operation'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { signalWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { selectFocusedTab } from '@/lib/focused-chat-workers'
+import { useTabGroupActivationCommands } from '@/components/tab-group/workspace-model/useTabGroupActivationCommands'
 
 afterEach(() => {
   if (vi.isFakeTimers()) {
@@ -143,7 +147,7 @@ const CHAT_TAB = {
   createdAt: 0
 }
 
-function liveChatFixture(authorizeChatOpen: (id: string) => Promise<boolean>): void {
+function liveChatFixture(authorizeChatOpen: (id: string) => Promise<boolean>): HTMLElement {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   useAppStore.setState({
     worktreesByRepo: {
@@ -184,6 +188,7 @@ function liveChatFixture(authorizeChatOpen: (id: string) => Promise<boolean>): v
   renderedChat.dataset.nativeChatTabId = CHAT_TAB.id
   renderedChat.checkVisibility = () => true
   document.body.append(renderedChat)
+  return renderedChat
 }
 
 function request(requestId: string): ChatOpenRequest {
@@ -232,3 +237,137 @@ it('continues shared navigation with the surviving caller after cancellations on
   expect(useAppStore.getState().activeWorktreeId).toBe(TARGET)
   permit.resolve(true)
 })
+
+it.each([
+  { visible: true, expected: { focused: true, restored: false } },
+  {
+    visible: false,
+    expected: { focused: false, restored: false, reason: 'host-unreachable' }
+  }
+])(
+  'reports the committed chat at the deadline when visibility is $visible',
+  async ({ visible, expected }) => {
+    const permit = Promise.withResolvers<boolean>()
+    const surface = liveChatFixture(() => permit.promise)
+    surface.checkVisibility = () => visible
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    const result = openPluginChat(request('late'), new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(9_950)
+    permit.resolve(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(selectFocusedTab(useAppStore.getState(), TARGET)?.id).toBe(CHAT_TAB.id)
+    expect(useAppStore.getState().activeWorktreeId).toBe(TARGET)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(await result).toEqual({ requestId: 'late', ok: true, chatOpen: expected })
+  }
+)
+
+it.each([false, undefined])(
+  'keeps the workspace when authorization replies %s near the deadline',
+  async (allowed) => {
+    const permit = Promise.withResolvers<boolean>()
+    liveChatFixture(() => permit.promise)
+    const result = openPluginChat(request('guarded'), new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(9_950)
+    if (allowed !== undefined) {
+      permit.resolve(allowed)
+    }
+    await vi.advanceTimersByTimeAsync(50)
+    expect(await result).toMatchObject(
+      allowed === undefined
+        ? { ok: true, chatOpen: { focused: false, restored: false, reason: 'host-unreachable' } }
+        : { ok: false, code: 'chat_open_unauthorized' }
+    )
+    expect(useAppStore.getState().activeWorktreeId).toBe(START)
+    permit.resolve(true)
+  }
+)
+
+it.each(['cancelled', 'replaced'] as const)(
+  'lets a %s request lose its visible acknowledgement at the deadline',
+  async (action) => {
+    const permit = Promise.withResolvers<boolean>()
+    liveChatFixture((id) => (id === 'old' ? permit.promise : Promise.resolve(true)))
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    const caller = new AbortController()
+    const old = openPluginChat(request('old'), caller.signal)
+    await vi.advanceTimersByTimeAsync(9_950)
+    permit.resolve(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAppStore.getState().activeWorktreeId).toBe(TARGET)
+    vi.advanceTimersByTime(50)
+    if (action === 'cancelled') {
+      caller.abort()
+      expect(await old).toMatchObject({ ok: false, code: 'chat_open_unauthorized' })
+    } else {
+      const newer = openPluginChat(
+        { ...request('new'), restore: false },
+        new AbortController().signal
+      )
+      expect(await old).toMatchObject({
+        ok: true,
+        chatOpen: { focused: false, restored: false, reason: 'superseded' }
+      })
+      await vi.advanceTimersByTimeAsync(200)
+      expect(await newer).toMatchObject({ ok: true, chatOpen: { focused: true } })
+    }
+  }
+)
+
+it.each(['terminal', 'missing-terminal'])(
+  'respects terminal selection while opening a chat when collapsing %s',
+  async (terminalId) => {
+    const permit = Promise.withResolvers<boolean>()
+    liveChatFixture(() => permit.promise)
+    const terminal = makeUnifiedTab({ id: 'terminal', worktreeId: START, groupId: 'start-group' })
+    const group = makeTabGroup({
+      id: terminal.groupId,
+      worktreeId: START,
+      activeTabId: terminal.id,
+      tabOrder: [terminal.id]
+    })
+    const state = useAppStore.getState()
+    useAppStore.setState({
+      activeTabId: terminal.entityId,
+      groupsByWorktree: { ...state.groupsByWorktree, [START]: [group] },
+      unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, [START]: [terminal] },
+      activeGroupIdByWorktree: { ...state.activeGroupIdByWorktree, [START]: group.id }
+    })
+    const { result: commands, unmount } = renderHook(() =>
+      useTabGroupActivationCommands({
+        groupId: group.id,
+        worktreeId: START,
+        groupTabs: [terminal],
+        worktreeState: {
+          groups: [group],
+          groupTabs: [terminal],
+          terminalTabs: [],
+          browserTabs: [],
+          expandedPaneByTabId: {},
+          terminalLayoutsByTabId: {},
+          generatedTabTitlesEnabled: false,
+          mobileEmulatorEnabled: false
+        }
+      })
+    )
+    try {
+      const reply = openPluginChat(request('pending'), new AbortController().signal)
+      expect(selectFocusedTab(useAppStore.getState(), START)?.id).toBe(terminal.id)
+      act(() => commands.current.toggleTerminalPaneExpand(terminalId))
+      permit.resolve(true)
+      const valid = terminalId === terminal.entityId
+      expect(await reply).toMatchObject({
+        ok: true,
+        chatOpen: valid
+          ? { focused: false, restored: false, reason: 'superseded' }
+          : { focused: true, restored: false }
+      })
+      expect(useAppStore.getState().activeWorktreeId).toBe(valid ? START : TARGET)
+      if (valid) {
+        expect(selectFocusedTab(useAppStore.getState(), START)?.id).toBe(terminal.id)
+      }
+    } finally {
+      unmount()
+    }
+  }
+)

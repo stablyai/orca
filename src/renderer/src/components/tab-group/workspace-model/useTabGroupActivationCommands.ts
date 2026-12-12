@@ -10,6 +10,7 @@ import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remo
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 import { signalExplicitTerminalSelection } from '@/lib/workspace/activation/workspace-activation-signal'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 
 export function useTabGroupActivationCommands({
   groupId,
@@ -37,6 +38,7 @@ export function useTabGroupActivationCommands({
       if (!item) {
         return
       }
+      cancelPendingChatOpen()
       focusGroup(worktreeId, groupId)
       activateTab(item.id)
       const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(

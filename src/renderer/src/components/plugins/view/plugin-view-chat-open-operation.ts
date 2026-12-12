@@ -23,7 +23,10 @@ import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 import { preparePluginChatRecovery } from './plugin-chat-recovery'
 import { nextPaintedFrames } from './plugin-view-panel-settle'
 import type { PluginChatOpenResult } from '../../../../../shared/plugins/workers/plugin-host-api-chat-navigation'
@@ -254,11 +257,23 @@ export async function runPluginChatOpen(
     try {
       const selector = `[data-native-chat-tab-id="${CSS.escape(tab.id)}"]`
       while (chatIsFocused(workspace, orcaSessionId)) {
-        await waitForPromiseWithSignal(nextPaintedFrames(), signal)
-        signal.throwIfAborted()
-        if (document.querySelector(selector)?.checkVisibility()) {
+        try {
+          await waitForPromiseWithSignal(nextPaintedFrames(), signal)
+        } catch (error) {
+          if (!timeout.signal.aborted || !isAbortSignalReason(signal, error)) {
+            throw error
+          }
+        }
+        callerSignal.throwIfAborted()
+        intent.signal.throwIfAborted()
+        // The chat can already be visible when the deadline interrupts the paint wait.
+        if (
+          chatIsFocused(workspace, orcaSessionId) &&
+          document.querySelector(selector)?.checkVisibility()
+        ) {
           return success({ focused: true, restored })
         }
+        timeout.signal.throwIfAborted()
       }
       return refused('superseded')
     } finally {
