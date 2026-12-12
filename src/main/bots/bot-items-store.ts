@@ -18,6 +18,13 @@ import { agentSessionAttachmentReferences } from '../native-chat/agent-session-a
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import type { BotItemListQuery } from './bot-items-reads'
+import {
+  dropBotItemRows,
+  exportBotItemRows,
+  importBotItemRows,
+  type BotMoveItemRows,
+  type BotMoveRekey
+} from './moving/bot-move-rows'
 
 export { BotItemError }
 
@@ -95,6 +102,32 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+  /** A moving bot's items with their links and events, for its package. */
+  exportMoveRows(botId: string): BotMoveItemRows {
+    return exportBotItemRows(this.db, botId)
+  }
+
+  /** A moved bot's items, written under its new id in one transaction; old number → new. */
+  importMoveRows(rows: BotMoveItemRows, rekey: BotMoveRekey): Record<number, number> {
+    if (this.readOnly) {
+      throw new BotItemError(
+        'items_read_only',
+        'Items were updated by a newer Orca; update Orca to move a bot here.'
+      )
+    }
+    return importBotItemRows(this.db, rows, rekey)
+  }
+
+  /** Takes back what importMoveRows wrote, by the uids it gave the items. */
+  dropMoveRows(uids: string[]): void {
+    if (this.readOnly) {
+      throw new BotItemError(
+        'items_read_only',
+        'Items were updated by a newer Orca; update Orca to change them.'
+      )
+    }
+    dropBotItemRows(this.db, uids)
+  }
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

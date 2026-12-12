@@ -67,6 +67,25 @@ describe('trackDispatchLinks', () => {
     ])
   })
 
+  it('holds a Dispatch a moved bot’s imported rows link', async () => {
+    // The old computer's store: the bot's item links a Dispatch this one has never seen.
+    const source = openTracked()
+    const uid = await addItem(source, ['d-moved'])
+    const rows = await source.remote.exportMoveRows(BOT.botId)
+    const target = openTracked()
+    await addItem(target, ['d-here'])
+    expect([...(await target.linkedDispatches())]).toEqual(['d-here'])
+
+    await target.remote.importMoveRows(rows, {
+      ids: { [BOT.botId]: 'b2' },
+      fallbackChatId: 'c2',
+      newIds: { [uid]: 'moved-uid' },
+      ownerBotId: BOT.botId
+    })
+
+    expect([...(await target.linkedDispatches())].sort()).toEqual(['d-here', 'd-moved'])
+  })
+
   it('holds a Dispatch linked while the load from the file is in flight', async () => {
     const tracked = openTracked()
     const uid = await addItem(tracked, ['d-stored'])

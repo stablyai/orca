@@ -12,6 +12,7 @@ type BotItemMarkReach = 'none' | 'uid' | 'add' | 'ownerStatus' | 'ownerSnooze' |
 
 const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   // Reads
+  exportMoveRows: 'none',
   get: 'none',
   getStatus: 'none',
   byNumber: 'none',
@@ -64,7 +65,10 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
   waitingCheckBacks: 'all',
-  forgetBot: 'all'
+  forgetBot: 'all',
+  // A moved bot's rows: written and taken back in bulk.
+  importMoveRows: 'all',
+  dropMoveRows: 'all'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */
