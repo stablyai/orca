@@ -112,7 +112,7 @@ export function buildBotSidebarTree<T extends { id: string }>(
       trailing: chatTrailing(
         chat,
         foldable && !open,
-        movedCounts(workspaces.filter(moved), lineLive)
+        movedCounts(chat, workspaces.filter(moved), lineLive)
       ),
       lines: page.visible,
       paging:
@@ -139,10 +139,20 @@ export function buildBotSidebarTree<T extends { id: string }>(
   }
 }
 
-/** A chat's moved lines as its folded line counts them: waiting on the owner, else running. */
-function movedCounts(lines: readonly { id: string }[], lineLive: BotLineLive): ChatFoldCounts {
-  const waiting = lines.filter((line) => lineLive.get(line.id) === 0).length
-  return { waiting, running: lines.length - waiting }
+/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; one a worker
+ *  the chat already counts runs in is not counted twice. */
+function movedCounts(
+  chat: BotChatTreeChat,
+  lines: readonly { id: string }[],
+  lineLive: BotLineLive
+): ChatFoldCounts {
+  if (lines.length === 0) {
+    return { waiting: 0, running: 0 }
+  }
+  const counted = new Set(chat.running.map((worker) => worker.worktreeId))
+  const own = lines.filter((line) => !counted.has(line.id))
+  const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
+  return { waiting, running: own.length - waiting }
 }
 
 /** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that

@@ -148,25 +148,14 @@ export function useLiveWorkspaceStatuses(
 
 /** The viewer's live lines (`botLineLive`), the same Map until which lines are live, or how, changes. */
 export function useBotLineLive(statuses: ReadonlyMap<string, WorktreeStatus>): BotLineLive {
-  // Worktree ids hold ':', so the key joins with NUL and newline, which no id holds.
+  // JSON keeps any id whole: worktree ids hold paths, which may hold any character.
   const key = useMemo(
     () =>
-      [...botLineLive(statuses)]
-        .map(([id, rank]) => `${id}\0${rank}`)
-        .sort()
-        .join('\n'),
+      JSON.stringify([...botLineLive(statuses)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     [statuses]
   )
-  return useMemo(
-    () =>
-      key === ''
-        ? EMPTY_LINE_LIVE
-        : new Map(
-            key.split('\n').map((entry) => {
-              const [id, rank] = entry.split('\0')
-              return [id!, rank === '0' ? 0 : 1] as const
-            })
-          ),
-    [key]
-  )
+  return useMemo(() => {
+    const entries: [string, 0 | 1][] = JSON.parse(key)
+    return entries.length === 0 ? EMPTY_LINE_LIVE : new Map(entries)
+  }, [key])
 }
