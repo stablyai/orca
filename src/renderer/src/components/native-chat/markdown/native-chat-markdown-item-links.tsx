@@ -9,14 +9,19 @@ import { openBotHome, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import type { BotRef } from '@/lib/bot-hosts'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
+import { workspaceMayHaveAgent } from '../../../../../shared/bots/workspace-agent-resolution'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  useNativeChatVisualOwner,
+  type NativeChatVisualOwner
+} from '../media/visuals/native-chat-visual-owner'
 
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'
@@ -39,13 +44,15 @@ function markItemLinks(node: MarkdownNode): void {
   }
 }
 
+type ChatHome = { bot: Bot; group: false } | { bot: BotGroup; group: true }
+
 /** The bot or group whose home the chat is in, on the chat's own host; null for any other chat. */
 function chatHome(
   bots: readonly Bot[],
   groups: readonly BotGroup[],
   workspaceId: string | null,
   hostId: ExecutionHostId | null
-): { bot: BotRef; group: boolean } | null {
+): ChatHome | null {
   const bot = findBotByWorkspace(bots, workspaceId, hostId ?? undefined)
   if (bot) {
     return { bot, group: false }
@@ -55,12 +62,20 @@ function chatHome(
   return group ? { bot: group, group: true } : null
 }
 
-function openChatItem(home: { bot: BotRef; group: boolean }, number: number): void {
+function openChatItem(home: ChatHome, number: number, owner: NativeChatVisualOwner | null): void {
+  const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
+  // The Items sidebar follows the active workspace, which can still point to another host.
+  const showHomeFirst =
+    !home.group &&
+    owner?.target.kind === 'environment' &&
+    owner.worktreeId === folderWorkspaceKey(home.bot.folderWorkspaceId) &&
+    (activeWorktreeId !== owner.worktreeId || activeWorkspaceExecutionHostId !== home.bot.hostId)
   // A newer click or navigation cancels it, so a slower read can't replace the item shown.
   void runBotThreadOpen(JSON.stringify([home.bot.hostId, home.bot.id, 'item', number]), (signal) =>
-    openBotItemNumber(home, number, openBotHome, { signal }).then((outcome) =>
-      sayBotItemNotOpened(outcome, home.bot.hostId)
-    )
+    openBotItemNumber(home, number, openBotHome, {
+      signal,
+      always: showHomeFirst ? home.bot : undefined
+    }).then((outcome) => sayBotItemNotOpened(outcome, home.bot.hostId))
   )
 }
 
@@ -72,16 +87,18 @@ export function createNativeChatItemLinkExtension(
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   const Span: ElementType = span ?? 'span'
   function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
-    const workspaceId = useAppStore((state) => state.activeWorktreeId)
-    const hostId = useAppStore((state) => state.activeWorkspaceExecutionHostId ?? null)
-    // Only a folder workspace can be an agent's home, so no other chat reads the lists; subscribed,
-    // so a link drawn before they load becomes one when they do.
-    const homes = useBotsEnabled() && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
+    const owner = useNativeChatVisualOwner()
+    // A paired chat's tab can belong to a different workspace or host than the window's selection.
+    const workspaceId = useAppStore((state) => owner?.worktreeId ?? state.activeWorktreeId)
+    const hostId = useAppStore((state) =>
+      owner ? getRuntimeTargetHostId(owner.target) : state.activeWorkspaceExecutionHostId
+    )
+    const homes = useBotsEnabled() && workspaceMayHaveAgent(workspaceId)
     const home = chatHome(useBots(homes), useBotGroups(homes), workspaceId, hostId)
     if (!home) {
       return <>{children}</>
     }
-    const open = (): void => openChatItem(home, number)
+    const open = (): void => openChatItem(home, number, owner)
     return (
       <a
         role="link"
