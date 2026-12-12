@@ -80,7 +80,9 @@ const dialogContentVariants = cva('', {
   variants: {
     density: {
       default: '',
-      compact: 'gap-3.5 p-4'
+      compact: 'gap-3.5 p-4',
+      setup:
+        'gap-5 [&_[data-slot=dialog-title]]:text-base [&_[data-slot=dialog-title]]:leading-5 [&_[data-slot=dialog-description]]:text-[13px] [&_[data-slot=dialog-description]]:leading-[18px] [&_[data-slot=dialog-header]_[data-size=lg]]:size-[42px]'
     },
     surface: {
       default: '',

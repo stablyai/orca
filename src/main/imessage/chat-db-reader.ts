@@ -23,7 +23,7 @@ export type SelfRow = {
   text: string
 }
 
-function identity(path: string): string {
+export function identity(path: string): string {
   const stat = statSync(path, { bigint: true })
   return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
 }
@@ -68,7 +68,7 @@ export function connect(
   )
 }
 
-function loadRows(
+export function loadRows(
   source: Snapshot,
   target: SelfChat,
   after: number,

@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
@@ -5,7 +6,13 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { ComponentType } from 'react'
-import { Webhook } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
+import {
+  readLocalRuntimeCapabilitiesOrUnknown,
+  subscribeLocalRuntimeCapabilityObservation
+} from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { IMESSAGE_HOST_CAPABILITY } from '../../../../shared/connector-imessage-contract'
+import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
@@ -30,7 +37,16 @@ import { TelegramIcon } from '../icons/TelegramIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
-  id: 'slack' | 'discord' | 'telegram' | 'lark' | 'google' | 'linear' | 'github' | 'webhooks'
+  id:
+    | 'imessage'
+    | 'slack'
+    | 'discord'
+    | 'telegram'
+    | 'lark'
+    | 'google'
+    | 'linear'
+    | 'github'
+    | 'webhooks'
   label: string
   Icon: ComponentType<{ className?: string }>
   /** False shows the connector as "Coming soon"; see useBotConnectorAvailable for Linear and GitHub. */
@@ -140,12 +156,32 @@ export function useBotConnectorState(bot: Bot): {
   available: (connector: BotConnector) => boolean
   added: (connector: BotConnector) => boolean
 } {
+  const t = useTranslate()
+  const local = useSyncExternalStore(
+    subscribeLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilitiesOrUnknown
+  )
+  const server = useBotHostHas(bot.hostId, IMESSAGE_HOST_CAPABILITY)
+  const supported =
+    bot.hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
+  const catalog: readonly BotConnector[] = supported
+    ? [
+        ...BOT_CONNECTORS,
+        {
+          id: 'imessage',
+          label: t('bots.imessage.name', 'iMessage'),
+          Icon: MessageCircle,
+          available: true,
+          add: 'link'
+        }
+      ]
+    : BOT_CONNECTORS
   const accountAvailable = useBotConnectorAvailable(bot.hostId)
   const webhooks = useWebhooksConnector(bot)
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   return {
-    catalog: BOT_CONNECTORS.filter(
+    catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
         (connector.id !== 'telegram' || accountAvailable(connector)) &&
