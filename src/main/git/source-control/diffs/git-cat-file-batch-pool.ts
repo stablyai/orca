@@ -70,9 +70,8 @@ function evictIdleWorkersForCapacity(): boolean {
     if (!oldestIdleKey) {
       return false
     }
-    const evicted = workers.get(oldestIdleKey)
+    workers.get(oldestIdleKey)?.closeGracefully()
     workers.delete(oldestIdleKey)
-    evicted?.closeGracefully()
   }
   return liveWorkers.size < MAX_POOLED_WORKERS
 }
@@ -87,40 +86,58 @@ export function invalidateMutableGitCatFileBatchWorkers(): void {
   }
 }
 
-/** Evict and terminate every live pooled/draining worker so worktree removal/move/pack-maintenance hits no Windows handle locks. */
-export async function terminateAllGitCatFileBatchWorkers(): Promise<void> {
+/** Evict and terminate every live pooled/draining worker; returns whether every live worker closed. */
+export async function terminateAllGitCatFileBatchWorkers(): Promise<boolean> {
   mutablePoolGeneration += 1
   terminationGeneration += 1
   workers.clear()
-  const targets = Array.from(liveWorkers)
-  if (targets.length === 0) {
-    return
+  if (liveWorkers.size === 0) {
+    return true
   }
-  const waits = targets.map((worker) => worker.terminateNow())
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, TERMINATE_WAIT_MS)
+      timer.unref?.()
+    })
     await Promise.race([
-      Promise.allSettled(waits),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, TERMINATE_WAIT_MS)
-        timer.unref?.()
-      })
+      Promise.allSettled(Array.from(liveWorkers, (worker) => worker.terminateNow())),
+      deadline
     ])
   } finally {
-    if (timer) {
-      clearTimeout(timer)
+    clearTimeout(timer)
+  }
+  return liveWorkers.size === 0
+}
+
+/** Suspend new batch worker spawns and drain existing workers; returns whether every live worker closed. */
+export async function acquireGitCatFileBatchPoolSuspension(): Promise<{
+  drained: boolean
+  release: () => void
+}> {
+  suspensionDepth += 1
+  let released = false
+  const release = (): void => {
+    if (!released) {
+      released = true
+      suspensionDepth = Math.max(0, suspensionDepth - 1)
     }
+  }
+  try {
+    return { drained: await terminateAllGitCatFileBatchWorkers(), release }
+  } catch (error) {
+    release()
+    throw error
   }
 }
 
 /** Suspend new batch worker spawns and drain existing workers for the duration of a worktree remove/move/pack-maintenance. */
 export async function withGitCatFileBatchPoolSuspended<T>(run: () => Promise<T>): Promise<T> {
-  suspensionDepth += 1
+  const { release } = await acquireGitCatFileBatchPoolSuspension()
   try {
-    await terminateAllGitCatFileBatchWorkers()
     return await run()
   } finally {
-    suspensionDepth = Math.max(0, suspensionDepth - 1)
+    release()
   }
 }
 
@@ -180,15 +197,12 @@ export async function tryReadGitBlobFromBatchPool(params: {
       await admitWslGit(failureDistro ? { ...routed, wslDistro: failureDistro } : routed)
     }
 
+    const hostProbe = <T>(promise: Promise<T>): Promise<T | null> =>
+      withDeadlineAndSignal(promise, HOST_FS_PROBE_DEADLINE_MS, options.signal, null)
     // Single gitdir/commondir lookup feeds both mutable stamping and --git-dir spawning to avoid pointer-edit skew.
     const located =
       !effectiveWsl && !RELATIVE_CWD_SPEC_RE.test(spec)
-        ? await withDeadlineAndSignal(
-            findEnclosingGitDir(worktreePath, {}),
-            HOST_FS_PROBE_DEADLINE_MS,
-            options.signal,
-            null
-          )
+        ? await hostProbe(findEnclosingGitDir(worktreePath, {}))
         : null
     if ((!isImmutableOid || (process.platform === 'win32' && !effectiveWsl)) && !located) {
       return { kind: 'fallback' }
@@ -196,12 +210,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
 
     const mutableStamp =
       !isImmutableOid && located
-        ? await withDeadlineAndSignal(
-            readHeadAndIndexStampForGitDir(located.gitDir),
-            HOST_FS_PROBE_DEADLINE_MS,
-            options.signal,
-            null
-          )
+        ? await hostProbe(readHeadAndIndexStampForGitDir(located.gitDir))
         : null
     if (!isImmutableOid && (!mutableStamp || !canProveUnchangedByStamp(mutableStamp))) {
       return { kind: 'fallback' }
@@ -209,12 +218,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
 
     const fixedOidReplaceStamp =
       isImmutableOid && located
-        ? await withDeadlineAndSignal(
-            readFixedOidReplaceSafeStamp(located.commonDir),
-            HOST_FS_PROBE_DEADLINE_MS,
-            options.signal,
-            null
-          )
+        ? await hostProbe(readFixedOidReplaceSafeStamp(located.commonDir))
         : null
     if (isImmutableOid && !effectiveWsl && located && fixedOidReplaceStamp === null) {
       return { kind: 'fallback' }

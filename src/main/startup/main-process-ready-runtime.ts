@@ -154,7 +154,7 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     servedOrcaProfileId: () => state.activeOrcaProfile?.profile.id,
     openExternal: (url) => shell.openExternal(url),
     startObservers: () => initializeMainProcessObservers(store),
-    getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0,
+    getWorkingAgentCount: () => state.agentAwakeService?.getMaintenanceWorkingAgentCount() ?? 0,
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
