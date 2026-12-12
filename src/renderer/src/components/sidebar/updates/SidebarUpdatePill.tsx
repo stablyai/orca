@@ -20,12 +20,13 @@ const TRIG =
   'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 type Props = {
+  rev?: number
   session: model.PillSession | null
   onSessionChange: React.Dispatch<React.SetStateAction<model.PillSession | null>>
   onDismissed: () => void
 }
 
-export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Props) {
+export function SidebarUpdatePill({ rev = 0, session, onSessionChange, onDismissed }: Props) {
   const t = useTranslate()
   const updateStatus = useAppStore((x) => x.updateStatus)
   const dismissedUpdateVersion = useAppStore((x) => x.dismissedUpdateVersion)
@@ -36,7 +37,7 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
   const [focused, setFocused] = useState(false)
 
   const st = { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, agentCliUpdates }
-  const v = model.deriveSidebarUpdatePillView(st, groups, session, undefined, { t })
+  const v = model.deriveSidebarUpdatePillView(st, groups, session, undefined, { t, rev })
   const exiting = session?.exiting === true
   const paused = open || focused
 

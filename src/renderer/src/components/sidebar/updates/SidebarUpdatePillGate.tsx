@@ -15,9 +15,9 @@ export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate()
   const [session, setSession] = useState<PillSession | null>(null)
   const [rev, setRev] = useState(0)
   const show = useAppStore(
-    useCallback((s) => (void rev, selectHasSidebarUpdatePill(s, session)), [session, rev])
+    useCallback((s) => selectHasSidebarUpdatePill(s, session, undefined, rev), [session, rev])
   )
-  const wakeAt = useAppStore(useCallback((s) => (void rev, selectPillCooldownWakeAt(s)), [rev]))
+  const wakeAt = useAppStore(useCallback((s) => selectPillCooldownWakeAt(s, undefined, rev), [rev]))
   useEffect(() => {
     if (!wakeAt) {
       return
@@ -29,6 +29,7 @@ export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate()
   return show ? (
     <Suspense fallback={null}>
       <SidebarUpdatePill
+        rev={rev}
         session={session}
         onSessionChange={setSession}
         onDismissed={() => setRev((n) => n + 1)}
