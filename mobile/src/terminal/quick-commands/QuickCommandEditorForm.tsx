@@ -13,6 +13,7 @@ import {
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 
 import { type QuickCommandDraft, isQuickCommandDraftPromptTooLong } from './quick-command-draft'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -98,13 +99,15 @@ export function QuickCommandEditorForm({
       {/* A failed save shows under the header, beside the Save the user just tapped. */}
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
       <SectionHeader title={t('session.quickCommandEditorForm.label', 'Label')} first />
+      {/* Why: a native maxLength cuts by UTF-16 unit and can split an emoji, so cap in JS instead. */}
       <TextField
         value={draft.label}
-        onChangeText={(label) => onChange({ label })}
+        onChangeText={(label) =>
+          onChange({ label: sliceAtCodeUnitLimit(label, MAX_QUICK_COMMAND_LABEL_LENGTH) })
+        }
         placeholder={t('session.quickCommandEditorForm.labelPlaceholder', 'Start dev server')}
         autoCapitalize="none"
         autoCorrect={false}
-        maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
       />
 
       <SectionHeader title={t('session.quickCommandEditorForm.action', 'Action')} />
@@ -148,10 +151,17 @@ export function QuickCommandEditorForm({
             : t('session.quickCommandEditorForm.commandText', 'Command Text')
         }
       />
+      {/* Why: the command caps in JS so an emoji is never split; an over-long prompt shows a refusal. */}
       <MessageBox
         monospace={!isAgent}
         value={isAgent ? draft.prompt : draft.command}
-        onChangeText={(text) => onChange(isAgent ? { prompt: text } : { command: text })}
+        onChangeText={(text) =>
+          onChange(
+            isAgent
+              ? { prompt: text }
+              : { command: sliceAtCodeUnitLimit(text, MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH) }
+          )
+        }
         placeholder={
           isAgent
             ? t(
@@ -162,8 +172,6 @@ export function QuickCommandEditorForm({
         }
         autoCapitalize="none"
         autoCorrect={false}
-        // Why: maxLength drops the tail of a paste silently, so prompts show a refusal instead.
-        maxLength={isAgent ? undefined : MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH}
       />
       {promptTooLong ? (
         <>
