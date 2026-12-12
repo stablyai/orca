@@ -9184,6 +9184,19 @@
           "5f5142a62a": "前のアイコン"
         },
         "AppearancePane": {
+          "sidebarBackgroundImage": {
+            "change": "画像を変更",
+            "choose": "画像を選択",
+            "remove": "削除",
+            "mode": "画像モード",
+            "autoTranslucency": "ターミナルとチャットが半透明になり、画像が透けて表示されます。ターミナル → 背景の不透明度で調整できます。",
+            "modeDescription": "すべての領域で同じ画像を使うか、領域ごとに画像を選択します。",
+            "shared": "同じ画像",
+            "separate": "個別の画像",
+            "left": "左サイドバーの画像",
+            "right": "右サイドバーの画像",
+            "center": "チャットとターミナルの画像"
+          },
           "0cd9b8228f": "Dock とウィンドウのスイッチャーに表示されるアプリのアイコンを選択します。",
           "61d842eca0": "Orca Mobile のショートカットをサイドバーに表示します。ツールボックスから引き続き利用できます。",
           "dc29f3cc0d": "サイドバー",
@@ -11229,6 +11242,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "背景画像",
+              "backgroundImageDescription": "サイドバーとチャットまたはターミナル領域の背景に画像を表示します。"
+            },
             "468448bba4": "水彩",
             "f586abfa35": "青",
             "651f35b2c6": "スイッチャー",

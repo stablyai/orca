@@ -57,6 +57,7 @@ import type {
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { BackgroundImageSettings } from './background-image-settings'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -70,6 +71,7 @@ type DesktopWindowSettings = {
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PairingInterfaceSettings &
+  BackgroundImageSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &

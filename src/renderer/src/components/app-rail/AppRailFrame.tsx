@@ -34,6 +34,7 @@ export function AppRailFrame({
       <nav
         ref={navRef}
         aria-label={label}
+        data-app-rail=""
         // A peeking rail can overlap a browser pane whose docked DevTools, a native view, would paint over it; this
         // makes the dock swap to a snapshot while they overlap. Off-screen when hidden, so it covers nothing then.
         // Not on the lip: it spans the full height while the rail is hidden and would snapshot DevTools all the time.

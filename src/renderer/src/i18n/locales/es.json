@@ -9404,6 +9404,19 @@
           "5f5142a62a": "Icono anterior"
         },
         "AppearancePane": {
+          "sidebarBackgroundImage": {
+            "change": "Cambiar imagen",
+            "choose": "Elegir imagen",
+            "remove": "Quitar",
+            "mode": "Modo de imagen",
+            "autoTranslucency": "Los terminales y chats se vuelven translúcidos para que se vea la imagen. Ajústalo en Terminal → Opacidad del fondo.",
+            "modeDescription": "Usa una imagen en todas partes o elige una para cada área.",
+            "shared": "Misma imagen",
+            "separate": "Imágenes separadas",
+            "left": "Imagen de la barra lateral izquierda",
+            "right": "Imagen de la barra lateral derecha",
+            "center": "Imagen del chat y la terminal"
+          },
           "0cd9b8228f": "Elige el icono de la app que se muestra en el Dock y en el selector de ventanas.",
           "61d842eca0": "Muestra el acceso directo de Orca Mobile en la barra lateral. Sigue estando disponible en Toolbox.",
           "dc29f3cc0d": "Barra lateral",
@@ -11412,6 +11425,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "Imagen de fondo",
+              "backgroundImageDescription": "Muestra una imagen detrás de las barras laterales y del área de chat o terminal."
+            },
             "468448bba4": "acuarela",
             "f586abfa35": "azul",
             "651f35b2c6": "conmutador",

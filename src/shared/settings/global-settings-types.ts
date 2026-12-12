@@ -60,13 +60,11 @@ export type GlobalSettings = GlobalSettingsBase & {
   localBaseRefSuggestionDismissed: boolean
   /** Rename generated creature branches from first-prompt work; users can disable this in global Git settings. */
   autoRenameBranchFromWork: boolean
-  /** One-shot migration guard for the default-on rollout. Existing profiles
-   *  without the guard are flipped on once; later explicit opt-outs stick. */
+  /** One-shot guard for the default-on rollout; later explicit opt-outs stick. */
   autoRenameBranchFromWorkDefaultedOn?: boolean
   branchPrefix: BranchPrefixStrategy
   branchPrefixCustom: string
-  /** Jira key casing for newly generated Jira-linked workspace and branch names.
-   *  Existing workspaces and user-typed names are never rewritten. */
+  /** Jira key casing for new Jira-linked names; existing names are never rewritten. */
   jiraIssueKeyCasing?: JiraIssueKeyCasing
   theme: 'system' | 'dark' | 'light'
   /** Controls the left sidebar surface without changing terminal brightness. */

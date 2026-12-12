@@ -10,6 +10,7 @@ import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { useWindowActive } from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
+import { resolveBackgroundImagePaths } from '../../../../shared/settings/background-image-settings'
 import {
   findCodeEditorTheme,
   paintCodeEditorColors,
@@ -21,6 +22,7 @@ import {
   tintedSidebarHostPillOutlineMix
 } from './left-sidebar-appearance'
 import { useCodeEditorThemeStore } from '../../store/appearance/code-editor-theme'
+import { useWorkspaceBackgroundStore } from '../../store/appearance/theme-background'
 import { useAppThemePaint } from './use-app-theme-paint'
 import {
   usePluginAppThemeSync,
@@ -31,6 +33,24 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+
+const BACKGROUND_IMAGE_SLOTS = [
+  { area: 'left', variable: '--orca-sidebar-background-image', dataset: 'sidebarBackground' },
+  {
+    area: 'right',
+    variable: '--orca-right-sidebar-background-image',
+    dataset: 'rightSidebarBackground'
+  },
+  { area: 'center', variable: '--orca-workspace-background-image', dataset: 'workspaceBackground' }
+] as const
+
+const WINDOW_BACKGROUND = {
+  variable: '--orca-window-background-image',
+  dataset: 'windowBackground'
+} as const
+
+/** Reuse the minted media URL while the app runs; a path change still reads the new file. */
+const backgroundImageUrls = new Map<string, string>()
 
 export function useDocumentAppearance(): void {
   const {
@@ -134,6 +154,89 @@ export function useDocumentAppearance(): void {
       syncThemeBackgroundVideo(video, windowActive)
     }
   }, [pluginThemesLoaded, video, windowActive])
+
+  // Why primitive paths: unrelated settings updates replace the settings object, and a new URL would
+  // reload the image and flash the translucent surfaces.
+  const backgroundSettings = useAppStore(
+    useShallow((s) => {
+      const paths = resolveBackgroundImagePaths(s.settings)
+      return {
+        mode: s.settings?.backgroundImageMode === 'separate' ? 'separate' : 'shared',
+        left: paths.left,
+        right: paths.right,
+        center: paths.center
+      }
+    })
+  )
+  useEffect(() => {
+    const root = document.documentElement
+    const readFile = window.api?.fs?.readFile
+    let cancelled = false
+    const setImage = (variable: string, dataset: string, url: string | null): boolean => {
+      if (!url) {
+        root.style.removeProperty(variable)
+        delete root.dataset[dataset]
+        return false
+      }
+      root.style.setProperty(variable, `url(${JSON.stringify(url)})`)
+      root.dataset[dataset] = ''
+      return true
+    }
+    const readImage = async (path: string): Promise<string | null> => {
+      const cached = backgroundImageUrls.get(path)
+      if (cached) {
+        return cached
+      }
+      if (typeof readFile !== 'function') {
+        return null
+      }
+      const file = await readFile({
+        filePath: path,
+        access: { kind: 'user-file' },
+        rangePreview: true
+      }).catch(() => null)
+      const url = file?.mediaUrl ?? null
+      if (url) {
+        backgroundImageUrls.set(path, url)
+      }
+      return url
+    }
+    const apply = async (): Promise<void> => {
+      const { mode, left, right, center } = backgroundSettings
+      if (mode === 'shared') {
+        for (const slot of BACKGROUND_IMAGE_SLOTS) {
+          setImage(slot.variable, slot.dataset, null)
+        }
+        const url = center ? await readImage(center) : null
+        if (!cancelled) {
+          useWorkspaceBackgroundStore.setState({
+            active: setImage(WINDOW_BACKGROUND.variable, WINDOW_BACKGROUND.dataset, url)
+          })
+        }
+        return
+      }
+      setImage(WINDOW_BACKGROUND.variable, WINDOW_BACKGROUND.dataset, null)
+      const paths = { left, right, center }
+      const unique = [
+        ...new Set(Object.values(paths).filter((path): path is string => Boolean(path)))
+      ]
+      const urls = new Map(
+        await Promise.all(unique.map(async (path) => [path, await readImage(path)] as const))
+      )
+      if (cancelled) {
+        return
+      }
+      for (const slot of BACKGROUND_IMAGE_SLOTS) {
+        const path = paths[slot.area]
+        setImage(slot.variable, slot.dataset, path ? (urls.get(path) ?? null) : null)
+      }
+      useWorkspaceBackgroundStore.setState({ active: Boolean(center && urls.get(center)) })
+    }
+    void apply()
+    return () => {
+      cancelled = true
+    }
+  }, [backgroundSettings])
 
   // Why after useAppThemePaint: a followed editor reads the colors it just painted. Built-in
   // choices resolve before the plugin list loads; a plugin choice follows the app until then.

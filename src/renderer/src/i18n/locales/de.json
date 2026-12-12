@@ -10065,6 +10065,19 @@
           "5f5142a62a": "Vorheriges Symbol anzeigen"
         },
         "AppearancePane": {
+          "sidebarBackgroundImage": {
+            "change": "Bild ändern",
+            "choose": "Bild auswählen",
+            "remove": "Entfernen",
+            "mode": "Bildmodus",
+            "autoTranslucency": "Terminals und Chats werden halbtransparent, damit das Bild durchscheint. Anpassen unter Terminal → Hintergrunddeckkraft.",
+            "modeDescription": "Ein Bild überall verwenden oder für jeden Bereich ein eigenes auswählen.",
+            "shared": "Gleiches Bild",
+            "separate": "Getrennte Bilder",
+            "left": "Bild der linken Seitenleiste",
+            "right": "Bild der rechten Seitenleiste",
+            "center": "Bild für Chat und Terminal"
+          },
           "b707773a0d": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
           "0cd9b8228f": "Das im Dock und im Fensterwechsler angezeigte App-Symbol auswählen.",
           "61d842eca0": "Die Verknüpfung zu Orca Mobile in der Seitenleiste anzeigen. Sie bleibt über den Werkzeugkasten verfügbar.",
@@ -12120,6 +12133,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "Hintergrundbild",
+              "backgroundImageDescription": "Ein Bild hinter den Seitenleisten und dem Chat- oder Terminalbereich anzeigen."
+            },
             "4d5b9427b5": "Wenn aktiviert, läuft Orca beim Schließen des Fensters im Infobereich weiter, statt beendet zu werden.",
             "468448bba4": "Aquarell",
             "f586abfa35": "blau",

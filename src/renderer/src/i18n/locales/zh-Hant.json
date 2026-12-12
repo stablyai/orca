@@ -10317,6 +10317,19 @@
             "ba1d9a0607": "側邊欄色調",
             "tintOpacityRange": "0 至 {{max}}"
           },
+          "sidebarBackgroundImage": {
+            "change": "更換圖片",
+            "choose": "選擇圖片",
+            "remove": "移除",
+            "mode": "圖片模式",
+            "autoTranslucency": "終端機與聊天會半透明，讓圖片透出來。可在 終端機 → 背景不透明度 中調整。",
+            "modeDescription": "所有區域共用一張圖片，或為每個區域分別選擇。",
+            "shared": "同一張圖片",
+            "separate": "分別設定",
+            "left": "左側邊欄圖片",
+            "right": "右側邊欄圖片",
+            "center": "聊天與終端機圖片"
+          },
           "interfaceTitle": "介面",
           "terminalTitle": "終端機",
           "windowSidebarSummary": "側邊欄、狀態列和檔案瀏覽器",
@@ -12385,6 +12398,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "背景圖片",
+              "backgroundImageDescription": "在側邊欄以及聊天或終端機區域後方顯示圖片。"
+            },
             "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
             "468448bba4": "水彩",
             "f586abfa35": "藍色",

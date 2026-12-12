@@ -6822,6 +6822,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "Imagem de fundo",
+              "backgroundImageDescription": "Mostra uma imagem atrás das barras laterais e da área de chat ou terminal."
+            },
             "4d5b9427b5": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
             "468448bba4": "aquarela",
             "f586abfa35": "azul",
@@ -8140,6 +8144,19 @@
           }
         },
         "AppearancePane": {
+          "sidebarBackgroundImage": {
+            "change": "Alterar imagem",
+            "choose": "Escolher imagem",
+            "remove": "Remover",
+            "mode": "Modo de imagem",
+            "autoTranslucency": "Os terminais e chats ficam translúcidos para mostrar a imagem. Ajuste em Terminal → Opacidade do Fundo.",
+            "modeDescription": "Use uma imagem em todos os lugares ou escolha uma para cada área.",
+            "shared": "Mesma imagem",
+            "separate": "Imagens separadas",
+            "left": "Imagem da barra lateral esquerda",
+            "right": "Imagem da barra lateral direita",
+            "center": "Imagem do chat e do terminal"
+          },
           "b707773a0d": "Quando ativado, fechar a janela mantém o Orca em execução na bandeja do sistema em vez de encerrá-lo.",
           "0cd9b8228f": "Escolha o ícone do app exibido no Dock e no alternador de janelas.",
           "61d842eca0": "Mostra o atalho do Orca Mobile na barra lateral. Ele continua disponível na Caixa de Ferramentas.",
