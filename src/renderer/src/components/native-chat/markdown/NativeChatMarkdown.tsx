@@ -37,6 +37,7 @@ import {
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import { rehypeNativeChatInlineCodeLinks } from './native-chat-inline-code-links'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -123,6 +124,7 @@ function withFileDestinations(
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins
     ],
+    rehypePlugins: [...(visualExtension?.rehypePlugins ?? []), rehypeNativeChatInlineCodeLinks],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],

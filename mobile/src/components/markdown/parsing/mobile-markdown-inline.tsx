@@ -2,6 +2,7 @@ import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { isInlineCodeHttpUrl } from '../../../../../src/shared/markdown/inline-code-http-url'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
@@ -26,8 +27,7 @@ export type MarkdownInlineContext = {
   tone: MarkdownTone
   styles: MarkdownStyles
   textScale: number
-  /** Chat text: desktop chat's math delimiters and sizes; otherwise GitHub's. */
-  chatMath: boolean
+  nativeChat: boolean
 }
 
 type SpanStyle = TextProps['style']
@@ -158,6 +158,11 @@ function renderPhrasing(
       )
     }
     case 'inlineCode':
+      if (ctx.nativeChat && isInlineCodeHttpUrl(node.value)) {
+        return renderInlineCode(key, node.value, ctx, outer, () =>
+          openMarkdownHref(node.value, ctx)
+        )
+      }
       return ctx.onOpenFile && !ctx.filePathsLinkedInTree && isFilePathCodeSpan(node.value)
         ? renderInlineCode(key, node.value, ctx, outer, () =>
             ctx.onOpenFile?.(normalizeFilePath(node.value.trim()))
@@ -210,7 +215,7 @@ function renderPhrasing(
           value={node.value}
           source={node.source}
           display={false}
-          githubSizes={!ctx.chatMath}
+          githubSizes={!ctx.nativeChat}
           style={outer}
         />
       )
