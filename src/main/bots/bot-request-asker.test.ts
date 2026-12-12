@@ -19,6 +19,8 @@ import {
   type BotRequestActsFor
 } from './bot-request-asker'
 import { firstMessageActsFor } from './first-message-acts-for'
+import { readTurnWindow } from './bot-turn-window'
+import { parseBotItemMailOwnerChange } from '../../shared/bots/bot-item-owner'
 
 const t = (_key: string, fallback: string): string => fallback
 
@@ -447,5 +449,35 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
   it('asks as the owner from their own phone or computer, and as no teammate it is not shared with', () => {
     expect(turnActsForOwner(ownerChatTyped(typedBy('acct-owner', true)))).toBe(true)
     expect(turnActsForOwner(ownerChatTyped(typedBy('acct-stranger', false)))).toBe(false)
+  })
+})
+
+// The owner's item answer reaches the chat as mail; its turn still acts for the owner (#60991).
+describe('a turn the owner’s item change woke', () => {
+  const itemMail = (messageId: string) => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Scout answered item 3.' }],
+    from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } }
+  })
+  const readAccepted = (payloads: Record<string, string | null>) =>
+    readTurnWindow(
+      [journalRow('u1', itemMail('msg_item_e1'))],
+      0,
+      {
+        ...lookups,
+        conversationActsFor: OWNER_ACTS_FOR,
+        itemMailByOwner: (messageId: string) => parseBotItemMailOwnerChange(payloads[messageId])
+      },
+      () => false
+    )
+
+  it('acts for the owner when the owner answered on the item', () => {
+    const turn = readAccepted({ msg_item_e1: JSON.stringify({ ownerChange: true }) })
+    expect(turn !== null && turnActsForOwner(turn)).toBe(true)
+  })
+
+  it('asks as no one when a teammate’s change sent the mail', () => {
+    expect(readAccepted({ msg_item_e1: JSON.stringify({ botItems: [] }) })).toBeNull()
   })
 })

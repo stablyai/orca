@@ -89,3 +89,18 @@ export function parseBotItemMailOwner(payload: string | null | undefined): BotIt
   }
   return readBotItemOwner(parsed.itemOwner)
 }
+
+/** Whether an item-mail payload carries a change the human owner made; a teammate's states none. */
+export function parseBotItemMailOwnerChange(payload: string | null | undefined): boolean {
+  if (!payload || !payload.includes('"ownerChange"')) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    return typeof parsed === 'object' && parsed !== null && 'ownerChange' in parsed
+      ? parsed.ownerChange === true
+      : false
+  } catch {
+    return false
+  }
+}

@@ -42,10 +42,13 @@ export function botRequestIdsOf(
   body: AgentJournalItemBody,
   isBotRequest: (messageId: string) => boolean
 ): string[] {
+  return mailIdsOf(body).filter(isBotRequest)
+}
+
+/** Every mail one notice delivered, a bot request or not. */
+function mailIdsOf(body: AgentJournalItemBody): string[] {
   const mail = body.kind === 'message' ? body.from?.orchestration : undefined
-  return mail?.message === 'mail-notice'
-    ? mail.messages.map((message) => message.messageId).filter(isBotRequest)
-    : []
+  return mail?.message === 'mail-notice' ? mail.messages.map((message) => message.messageId) : []
 }
 
 function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): ItemReading {
@@ -54,7 +57,13 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   }
   if (body.from) {
     const messageIds = botRequestIdsOf(body, lookups.isBotRequest)
-    return messageIds.length > 0 ? { kind: 'request', messageIds } : { kind: 'agent' }
+    if (messageIds.length > 0) {
+      return { kind: 'request', messageIds }
+    }
+    // The owner's own item change acts for the owner; a teammate's, another agent's or Orca's asks as no one.
+    return mailIdsOf(body).some((id) => lookups.itemMailByOwner?.(id) === true)
+      ? { kind: 'asker', asker: { kind: 'owner' } }
+      : { kind: 'agent' }
   }
   if (body.asker) {
     return { kind: 'asker', ...stampedAsker(body.asker, lookups.conversationWorkspaceId) }

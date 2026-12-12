@@ -410,7 +410,10 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(sent).toBeDefined()
     expect(sent?.from_handle).toBe(BOT_ITEM_MAIL_SENDER)
     expect(sent?.to_handle).toBe(`orca_session_id:${THREAD}`)
-    expect(JSON.parse(sent!.payload!)).toMatchObject({ askedInConversation: THREAD })
+    expect(JSON.parse(sent!.payload!)).toMatchObject({
+      askedInConversation: THREAD,
+      ownerChange: true
+    })
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
 
     const notes = await rig.readNotes(THREAD)
@@ -420,6 +423,55 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       event: 'commented',
       question: { id: questionId, text: 'Send the refund?' }
     })
+  })
+
+  it('does not mark a teammate’s item change as the owner’s', async () => {
+    const rig = await createRig()
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: THREAD,
+        source: { kind: 'thread', title: 'Support Thread' },
+        title: 'Reply to customer thread',
+        status: 'working',
+        links: []
+      },
+      THREAD_ACTOR,
+      1_000
+    )
+
+    rig.items.ownerComment(uid, 'Looks good', {
+      kind: 'owner',
+      person: { accountId: 'acct-kim', name: 'Kim' }
+    })
+    const [owed] = rig.items.owedMail(0).mails
+
+    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))
+    expect(JSON.parse(sent!.payload!)).not.toHaveProperty('ownerChange')
+  })
+
+  it('does not mark a paired device’s item change as the owner’s', async () => {
+    const rig = await createRig()
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: THREAD,
+        source: { kind: 'thread', title: 'Support Thread' },
+        title: 'Reply to customer thread',
+        status: 'working',
+        links: []
+      },
+      THREAD_ACTOR,
+      1_000
+    )
+
+    rig.items.ownerComment(uid, 'Ship it', { kind: 'owner', device: 'phone-1' })
+    const [owed] = rig.items.owedMail(0).mails
+
+    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))
+    expect(JSON.parse(sent!.payload!)).not.toHaveProperty('ownerChange')
   })
 
   it('inserts orca:items mail and wakes immediately for a mixed batch with same-bot and owner changes', async () => {

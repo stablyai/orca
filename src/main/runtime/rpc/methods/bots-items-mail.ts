@@ -214,6 +214,13 @@ export async function sendBotItemMail(
     const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
+    // The owner's own writes only, at the host's window: a teammate's or a paired device's never
+    // counts as the owner's (bot-typed-in-orca.ts).
+    const ownerWrites = owed.changes.flatMap(({ event }) =>
+      event.actor.kind === 'owner' ? [event.actor] : []
+    )
+    const ownerChange =
+      ownerWrites.length > 0 && ownerWrites.every((actor) => !actor.person && !actor.device)
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -222,6 +229,7 @@ export async function sendBotItemMail(
         kind: event.kind
       })),
       ...(itemOwner ? { itemOwner } : {}),
+      ...(ownerChange ? { ownerChange: true } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
