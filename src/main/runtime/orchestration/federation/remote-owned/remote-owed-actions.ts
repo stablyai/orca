@@ -10,7 +10,10 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   deferRemoteDispatchStop,
+  getRemoteDispatch,
+  isRemoteDispatchTerminal,
   listOwedRemoteStops,
+  recordRemoteDispatchState,
   remoteResendRetryAt,
   remoteStopKey,
   settleRemoteDispatchStop,
@@ -92,6 +95,28 @@ export function isRemoteStopProof(receipt: unknown): boolean {
   )
 }
 
+const SETTLED_STOP_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
+
+/** A stop's receipt proves the server's worker settled even when its worker_state item never arrived here. */
+function recordSettledByStop(db: OrchestrationDb, dispatchId: string, receipt: unknown): void {
+  const parsed = StopReceipt.safeParse(receipt)
+  const record = getRemoteDispatch(db, dispatchId)
+  if (
+    !parsed.success ||
+    !record ||
+    isRemoteDispatchTerminal(record) ||
+    !SETTLED_STOP_STATES.includes(parsed.data.state)
+  ) {
+    return
+  }
+  recordRemoteDispatchState(db, dispatchId, {
+    status: record.status,
+    worker_state: parsed.data.state,
+    last_failure: record.last_failure,
+    agent: null
+  })
+}
+
 /**
  * Sends the stop owed for a remote Dispatch under its current key and returns the server's receipt.
  * Only proof for the count it was sent under clears the debt; anything else leaves it owed.
@@ -116,6 +141,7 @@ export async function sendOwedRemoteStop(
     })
     if (isRemoteStopProof(receipt)) {
       settleRemoteDispatchStop(runtime.getOrchestrationDb(), record.dispatch_id, record.stop_count)
+      recordSettledByStop(runtime.getOrchestrationDb(), record.dispatch_id, receipt)
     } else {
       deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
         answered: true,
