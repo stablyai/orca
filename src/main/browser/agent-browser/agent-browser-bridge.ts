@@ -29,6 +29,10 @@ import {
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
 } from './observation/agent-browser-log-entries'
+import {
+  assertBrowserPasswordAgentMayRead,
+  claimBrowserPasswordAgentScript
+} from '../../browser-passwords/browser-password-agent-page-guard'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport } from './commands/agent-browser-viewport'
 
@@ -143,7 +147,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserInterceptEnableResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
+      // A route sees the sign-in request, password included.
+      assertBrowserPasswordAgentMayRead(target.webContentsId, '`intercept enable`')
       const urlPattern = patterns?.[0] ?? '**/*'
       const args = ['network', 'route', urlPattern]
       const result = (await this.execAgentBrowser(
@@ -194,7 +200,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserCaptureStartResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
+      // A HAR records request bodies, so it would keep the sign-in request's password.
+      assertBrowserPasswordAgentMayRead(target.webContentsId, '`capture start`')
       const result = (await this.execAgentBrowser(sessionName, [
         'network',
         'har',
@@ -255,6 +263,19 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     })
   }
 
+  /**
+   * Runs work in the page's command turn, between the agent's commands, without starting an
+   * agent-browser session. A saved-login fill runs here, so a capture, route, screenshot or download
+   * queued before it has ended, and published its state, before the fill checks for one.
+   */
+  async runInPageTurn<T>(
+    worktreeId: string | undefined,
+    browserPageId: string,
+    work: () => Promise<T>
+  ): Promise<T> {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, work, { ensureSession: false })
+  }
+
   async exec(
     command: string,
     worktreeId?: string,
@@ -268,6 +289,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
+        claimBrowserPasswordAgentScript(target.webContentsId, 'exec')
         try {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
