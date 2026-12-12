@@ -3,6 +3,8 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { hasNonAsciiPath } from './file-explorer-paths'
 
 type UseFileExplorerAutoRevealParams = {
   activeFileId: string | null
@@ -96,19 +98,24 @@ export function useFileExplorerAutoReveal({
     if (getRelativePathInsideRoot(filePath, displayRootPath) === null) {
       return
     }
+    const listedPath = rowProjection.resolveListedPath(filePath, {
+      foldUnicode:
+        hasNonAsciiPath(filePath) &&
+        worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+    })
     // Why: after the name filter clears, keep a row the user selected since the file was handled.
     if (
       sameActiveFile &&
-      selectedPath !== filePath &&
+      selectedPath !== (listedPath ?? filePath) &&
       selectedPath !== handledSelectionRef.current
     ) {
       return
     }
 
-    if (rowProjection.hasPath(filePath)) {
-      setSelectedPath(filePath)
-      handledSelectionRef.current = filePath
-      const targetIndex = rowProjection.getIndexByPath(filePath)
+    if (listedPath !== null) {
+      setSelectedPath(listedPath)
+      handledSelectionRef.current = listedPath
+      const targetIndex = rowProjection.getIndexByPath(listedPath)
       if (targetIndex !== null) {
         cancelScrollFrame()
         const scrollGeneration = scrollGenerationRef.current

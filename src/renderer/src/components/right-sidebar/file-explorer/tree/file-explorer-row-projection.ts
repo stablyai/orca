@@ -7,6 +7,8 @@ export type FileExplorerRowProjection = {
   getRowByPath: (path: string) => TreeNode | null
   getIndexByPath: (path: string) => number | null
   hasPath: (path: string) => boolean
+  /** The path a row is listed under: exact first, then, when folding, its NFC-equal spelling. */
+  resolveListedPath: (path: string, options: { foldUnicode: boolean }) => string | null
   getOrderedPaths: () => string[]
   getRowsByPaths: (paths: Set<string>) => TreeNode[]
   countVisiblePaths: (paths: Set<string>) => number
@@ -46,6 +48,26 @@ export function createFileExplorerRowProjectionFromParts(
     return nextIndexByPath
   }
 
+  let pathsByFoldedPath: Map<string, string> | null = null
+  const resolveListedPath = (path: string, { foldUnicode }: { foldUnicode: boolean }) => {
+    if (rowsByPath.has(path)) {
+      return path
+    }
+    if (!foldUnicode || !/[\u0080-\uffff]/.test(path)) {
+      return null
+    }
+    if (pathsByFoldedPath === null) {
+      pathsByFoldedPath = new Map()
+      for (const row of visibleFlatRows) {
+        const folded = row.path.normalize('NFC')
+        if (!pathsByFoldedPath.has(folded)) {
+          pathsByFoldedPath.set(folded, row.path)
+        }
+      }
+    }
+    return pathsByFoldedPath.get(path.normalize('NFC')) ?? null
+  }
+
   const getRowAtIndex = (index: number): TreeNode | null => visibleFlatRows[index] ?? null
   const getRowByPath = (path: string): TreeNode | null => rowsByPath.get(path) ?? null
   const getIndexByPath = (path: string): number | null => getIndexByPathMap().get(path) ?? null
@@ -57,6 +79,7 @@ export function createFileExplorerRowProjectionFromParts(
     getRowByPath,
     getIndexByPath,
     hasPath: (path) => rowsByPath.has(path),
+    resolveListedPath,
     getOrderedPaths: () => visibleFlatRows.map((row) => row.path),
     getRowsByPaths: (paths) =>
       getRowsByPathsInProjectionOrder(visibleFlatRows, rowsByPath, getIndexByPathMap, paths),
