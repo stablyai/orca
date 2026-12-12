@@ -137,6 +137,36 @@ function WorkspaceCleanupDialogContent({
     [evidencedCandidates, liveSelection, removal.confirmCandidates, removal.confirming]
   )
 
+  // The stop-agents screen lists only rows that are still live picks; a retry keeps its own row.
+  const stopRequest = useMemo(() => {
+    const request = removal.agentStopRequest
+    return request && !request.unverifiedCandidate
+      ? {
+          ...request,
+          candidates: getLiveWorkspaceCleanupConfirmCandidates(
+            request.candidates,
+            liveConfirmCandidates,
+            liveSelection
+          )
+        }
+      : request
+  }, [liveConfirmCandidates, liveSelection, removal.agentStopRequest])
+  const stopEmptied =
+    stopRequest !== null && !stopRequest.unverifiedCandidate && stopRequest.candidates.length === 0
+  const { backToList, cancelStopAgents } = removal
+  const nothingLeftToConfirm = liveConfirmCandidates.length === 0
+  useEffect(() => {
+    if (!stopEmptied) {
+      return
+    }
+    // Why: with nothing left to delete, go back to the list (ticks kept) instead of a dead-end prompt.
+    if (nothingLeftToConfirm) {
+      backToList()
+    } else {
+      cancelStopAgents()
+    }
+  }, [backToList, cancelStopAgents, nothingLeftToConfirm, stopEmptied])
+
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && closeModal()}>
       <DialogContent
@@ -144,9 +174,9 @@ function WorkspaceCleanupDialogContent({
         size="flush"
         className="flex h-[min(720px,90vh)] w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] flex-col overflow-hidden sm:w-[640px] sm:max-w-[640px]"
       >
-        {removal.agentStopRequest ? (
+        {stopRequest && !stopEmptied ? (
           <WorkspaceCleanupConfirmStopAgents
-            request={removal.agentStopRequest}
+            request={stopRequest}
             onBack={removal.cancelStopAgents}
             onConfirm={() => removal.confirmStopAgents(liveConfirmCandidates)}
           />

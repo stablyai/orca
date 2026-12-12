@@ -181,6 +181,14 @@ describe('workspace cleanup selection', () => {
         })
       ).map((candidate) => candidate.displayName)
     expect(confirmable([id(fresh), id(dirty)])).toEqual(['dirty'])
+    // The stop-agents list narrows the same way, and empties when its only row is held.
+    const stillSelected = pruneWorkspaceCleanupSelection(selected, [held, dirty], {
+      loading: false,
+      bulkPicked: new Set([id(fresh)]),
+      isBusy: () => false
+    })
+    expect(getLiveWorkspaceCleanupConfirmCandidates([fresh], [dirty], stillSelected)).toEqual([])
+    expect([...stillSelected]).toEqual([id(dirty)])
     // A row the person ticked themselves stays in the confirmation.
     expect(confirmable([])).toEqual(['fresh', 'dirty'])
   })
