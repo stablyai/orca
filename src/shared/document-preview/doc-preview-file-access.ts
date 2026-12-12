@@ -54,8 +54,8 @@ const DOC_PREVIEW_BINARY_MIME_TYPES: Record<string, string> = {
   ...FONT_FILE_MIME_TYPES,
   '.pdf': 'application/pdf'
 }
-const DOC_PREVIEW_MAX_TEXT_BYTES = 10 * 1024 * 1024
-const DOC_PREVIEW_MAX_BINARY_BYTES = 50 * 1024 * 1024
+export const DOC_PREVIEW_MAX_TEXT_BYTES = 10 * 1024 * 1024
+export const DOC_PREVIEW_MAX_BINARY_BYTES = 50 * 1024 * 1024
 
 const OPEN_NOFOLLOW = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0
 // Nonblocking open prevents writer-less FIFOs pinning a threadpool slot before regular-file checks; regular reads are unaffected.
@@ -76,7 +76,7 @@ function sameFileIdentity(opened: Stats, current: Stats): boolean {
   return opened.dev === current.dev && opened.ino === current.ino
 }
 
-function docPreviewBinaryMimeType(filePath: string): string | undefined {
+export function docPreviewBinaryMimeType(filePath: string): string | undefined {
   return DOC_PREVIEW_BINARY_MIME_TYPES[extname(filePath).toLowerCase()]
 }
 

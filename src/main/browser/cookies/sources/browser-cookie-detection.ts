@@ -86,7 +86,7 @@ async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
-  const root = browserRootPath(browser)
+  const root = await browserRootPath(browser)
   if (!root) {
     return null
   }
@@ -133,7 +133,8 @@ async function detectChromiumBrowser(
     cookiesPath:
       defaultEntry.cookiesPath ?? join(root, defaultEntry.profile.directory, 'Network', 'Cookies'),
     profiles: eligibleEntries.map((entry) => entry.profile),
-    selectedProfile: defaultEntry.profile.directory
+    selectedProfile: defaultEntry.profile.directory,
+    rootPath: root
   }
 }
 
@@ -204,7 +205,7 @@ export async function selectBrowserProfile(
   if (!browserDef) {
     return null
   }
-  const root = browserRootPath(browserDef)
+  const root = browser.rootPath ?? (await browserRootPath(browserDef))
   if (!root) {
     return null
   }

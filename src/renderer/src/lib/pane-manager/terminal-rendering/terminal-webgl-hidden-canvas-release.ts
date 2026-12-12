@@ -8,6 +8,7 @@ type CanvasRelease = {
   resize: ResizeObserver
   mutation: MutationObserver
   timer: number | null
+  unsubscribeReleasable: (() => void) | null
   // A zero-size element yields no initial ResizeObserver entry, so "no box" is the default until one reports.
   hasBox: boolean
   occluded: boolean
@@ -83,7 +84,8 @@ export function releaseWebglCanvasBackingWhileHidden(
   canRelease: () => boolean,
   restore: (devicePixelSize: { width: number; height: number } | null) => void,
   onRelease?: () => void,
-  terminalKey?: object
+  terminalKey?: object,
+  subscribeReleasable?: (onReleasable: () => void) => (() => void) | null
 ): void {
   const view = canvas.ownerDocument.defaultView
   if (!view?.ResizeObserver || !view.MutationObserver || releasesByCanvas.has(canvas)) {
@@ -94,7 +96,12 @@ export function releaseWebglCanvasBackingWhileHidden(
   }
   const initiallyOccluded = terminalKey ? occludedTerminals.has(terminalKey) : false
   const isEffectivelyHidden = (): boolean => !release.hasBox || release.occluded
+  const clearReleasableSubscription = (): void => {
+    release.unsubscribeReleasable?.()
+    release.unsubscribeReleasable = null
+  }
   const cancelRelease = (): void => {
+    clearReleasableSubscription()
     if (release.timer !== null) {
       view.clearTimeout(release.timer)
       release.timer = null
@@ -117,6 +124,14 @@ export function releaseWebglCanvasBackingWhileHidden(
         return
       }
       if (!canRelease()) {
+        if (subscribeReleasable) {
+          clearReleasableSubscription()
+          release.unsubscribeReleasable = subscribeReleasable(() => {
+            clearReleasableSubscription()
+            scheduleRelease()
+          })
+          return
+        }
         scheduleRelease()
         return
       }
@@ -159,6 +174,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     // Why: a resize while hidden regrows the backing without a box change, so no resize entry follows.
     mutation: new view.MutationObserver(() => scheduleRelease()),
     timer: null,
+    unsubscribeReleasable: null,
     hasBox: false,
     occluded: initiallyOccluded,
     released: false,
@@ -204,6 +220,8 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   if (!release) {
     return
   }
+  release.unsubscribeReleasable?.()
+  release.unsubscribeReleasable = null
   if (release.timer !== null) {
     release.view.clearTimeout(release.timer)
   }
