@@ -178,9 +178,8 @@ async function launchDesktopMode(
   scheduleAgentLaunchRecordWarmup(win)
   // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
   void appWindowList
-    .restoreSecondaryWindowsAfterPrimary(win)
-    .then(async (restoreResult) => {
-      if (!restoreResult.aborted) {
+    .restoreSecondaryWindowsAfterPrimary(win, {
+      onComplete: async () => {
         await state.core.runtime?.windowOwnership.finishRestore()
       }
     })

@@ -159,6 +159,7 @@ export function createRendererShutdownCheckpointService(
                   senderWindowKey,
                   hostId,
                   ownerOf: ownershipFence.ownerOf,
+                  shareOf: ownershipFence.shareOf,
                   hasSecondaryClaims: secondaryClaims,
                   runtimeRehydration: ownershipFence.runtimeRehydration
                 })
@@ -175,6 +176,7 @@ export function createRendererShutdownCheckpointService(
                       gate.ownerOf,
                       gate.hasSecondaryOrBarrier,
                       undefined,
+                      gate.shareOf,
                       gate.canDropStoredWorkspace
                     )
                     rejectedForeign = fenced.rejectedForeignWrite
@@ -185,12 +187,6 @@ export function createRendererShutdownCheckpointService(
                   })()
                 : state
             const parsedView = withoutTeammateWindowView(parseWindowViewRecord(view))
-            const gatedShareOf =
-              ownershipFence?.shareOf &&
-              ((windowKey: string, ws: WorkspaceIdentity) =>
-                ownershipFence.runtimeRehydration?.isAwaitingRehydration(windowKey, ws)
-                  ? ({ kind: 'none' } as const)
-                  : ownershipFence.shareOf!(windowKey, ws))
             const fencedView =
               ownershipFence && gate
                 ? fenceWindowViewRecord(
@@ -200,7 +196,7 @@ export function createRendererShutdownCheckpointService(
                     senderWindowKey,
                     gate.ownerOf,
                     gate.hasSecondaryOrBarrier,
-                    gatedShareOf,
+                    gate.shareOf,
                     store,
                     gate.canDropStoredWorkspace
                   )

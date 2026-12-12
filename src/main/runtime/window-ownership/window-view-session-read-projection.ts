@@ -10,8 +10,13 @@ import {
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
 } from '../../../shared/workspace/identity/workspace-scope'
+import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
+import {
+  createBrowserWorkspaceOwnershipPredicate,
+  resolveWorkspaceShareForKey,
+  type SplitWorkspaceShareContext
+} from './browser-workspace-ownership-predicate'
 import { createMarkdownFileOwnershipClassifier } from './window-view-close-intent-frontmatter-fence'
 import {
   collectOwnedTabAndLeafIds,
@@ -20,6 +25,7 @@ import {
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
 import { projectScopedWorkspacesForRead } from './window-view-session-scoped-read'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 function filterRecordByEntries<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -42,6 +48,38 @@ function filterRecordByEntries<T>(
   return filtered
 }
 
+function projectWorkspaceTabRowsByShare<T extends { readonly id: string }>(
+  record: Readonly<Record<string, T[]>> | undefined,
+  ownsWorkspace: (ws: string) => boolean,
+  ownsRow: (id: string) => boolean,
+  splitShare: SplitWorkspaceShareContext | undefined
+): Record<string, T[]> | undefined {
+  if (!record) {
+    return undefined
+  }
+  if (!splitShare) {
+    return filterRecordByKeys(record, ownsWorkspace)
+  }
+  const projected: Record<string, T[]> = {}
+  for (const [workspaceKey, rows] of Object.entries(record)) {
+    const share = resolveWorkspaceShareForKey(splitShare, workspaceKey)
+    if (share.kind === 'none') {
+      continue
+    }
+    if (share.kind === 'all') {
+      if (ownsWorkspace(workspaceKey)) {
+        setSafeProp(projected, workspaceKey, rows)
+      }
+      continue
+    }
+    const ownedRows = rows.filter((row) => ownsRow(row.id))
+    if (ownedRows.length > 0 || (rows.length === 0 && ownsWorkspace(workspaceKey))) {
+      setSafeProp(projected, workspaceKey, ownedRows)
+    }
+  }
+  return projected
+}
+
 /**
  * Project a stored WorkspaceSessionState to only the workspaces owned by `senderWindowKey`
  * so main and restored secondary windows never hydrate each other's layouts or open files.
@@ -53,6 +91,7 @@ export function projectWindowSessionForRead(
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims: boolean,
   windowView?: WindowOwnershipView,
+  shareOf?: WorkspaceShareLookup,
   onlyWorkspaceKeys?: ReadonlySet<string>
 ): WorkspaceSessionState {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
@@ -64,8 +103,22 @@ export function projectWindowSessionForRead(
   if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
     return stored
   }
-  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(stored, ownsWorkspace)
-  const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
+  const splitShare = shareOf ? { senderWindowKey, partition, shareOf } : undefined
+  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
+    stored,
+    ownsWorkspace,
+    undefined,
+    undefined,
+    splitShare
+  )
+  const { ownedTabIds } = collectOwnedTabAndLeafIds(
+    stored,
+    ownerOf,
+    senderWindowKey,
+    partition,
+    undefined,
+    shareOf
+  )
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
   const isMainSender = senderWindowKey === MAIN_WINDOW_KEY
   const markdownFrontmatterVisible =
@@ -131,7 +184,9 @@ export function projectWindowSessionForRead(
     activeWorkspaceExecutionHostId,
     activeWorktreeId,
     activeTabId,
-    tabsByWorktree: filterRecordByKeys(stored.tabsByWorktree, ownsWorkspace) ?? {},
+    tabsByWorktree:
+      projectWorkspaceTabRowsByShare(stored.tabsByWorktree, ownsWorkspace, ownsTab, splitShare) ??
+      {},
     terminalLayoutsByTabId: filterRecordByKeys(stored.terminalLayoutsByTabId, ownsTab) ?? {},
     ...(stored.localOnlyScrollbackByTabId !== undefined
       ? {
@@ -148,7 +203,14 @@ export function projectWindowSessionForRead(
       ? { activeFileIdByWorktree: filterRecordByKeys(stored.activeFileIdByWorktree, ownsWorkspace) }
       : {}),
     ...(stored.browserTabsByWorktree !== undefined
-      ? { browserTabsByWorktree: filterRecordByKeys(stored.browserTabsByWorktree, ownsWorkspace) }
+      ? {
+          browserTabsByWorktree: projectWorkspaceTabRowsByShare(
+            stored.browserTabsByWorktree,
+            ownsWorkspace,
+            ownsBrowserWorkspace,
+            splitShare
+          )
+        }
       : {}),
     ...(stored.browserPagesByWorkspace !== undefined
       ? {

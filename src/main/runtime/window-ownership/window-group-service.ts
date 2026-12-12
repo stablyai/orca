@@ -190,12 +190,19 @@ export class WindowGroupOwnership {
     windowKey: string,
     item: WindowClaim | undefined,
     reason: TransferReason,
-    skipQuiesce: boolean
-  ): Promise<void> {
+    skipQuiesce: boolean,
+    beforeCommit?: () => boolean
+  ): Promise<boolean> {
     if (item && item.kind !== 'group') {
-      return
+      return false
     }
-    await executeGroupRelease(this.ctx(), { windowKey, item, reason, skipQuiesce })
+    return await executeGroupRelease(this.ctx(), {
+      windowKey,
+      item,
+      reason,
+      skipQuiesce,
+      beforeCommit
+    })
   }
 
   /**

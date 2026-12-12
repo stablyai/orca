@@ -23,7 +23,8 @@ import {
 import {
   getVisibleWorktreeBrowserActivityTabs,
   getVisibleWorktreeTerminalActivityTabs,
-  getStructuredChatWorktreeIds
+  getStructuredChatWorktreeIds,
+  getWorktreeIdsWithLivePty
 } from './visible-worktree-activity-inputs'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
@@ -124,7 +125,11 @@ export function useVisibleSidebarWorktrees(args: {
   const tabsByWorktree = useAppStore((s) =>
     needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
-  const ptyIdsByTabId = useAppStore((s) => (needsActivityMaps ? s.ptyIdsByTabId : null))
+  const worktreeIdsWithLivePty = useAppStore((s) =>
+    needsActivityMaps
+      ? getWorktreeIdsWithLivePty(s.tabsByWorktree, s.ptyIdsByTabId)
+      : EMPTY_WORKTREE_ID_SET
+  )
   const browserTabsByWorktree = useAppStore((s) =>
     !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(s.browserTabsByWorktree) : null
   )
@@ -153,7 +158,7 @@ export function useVisibleSidebarWorktrees(args: {
     worktreesByRepo,
     restoringWorktreeIds,
     tabsByWorktree,
-    ptyIdsByTabId,
+    worktreeIdsWithLivePty,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat
@@ -175,7 +180,7 @@ export function useVisibleSidebarWorktrees(args: {
           filterRepoIds,
           showSleepingWorkspaces,
           tabsByWorktree,
-          ptyIdsByTabId,
+          worktreeIdsWithLivePty,
           browserTabsByWorktree,
           worktreeIdsWithStructuredChat,
           worktreeIdsWithLiveAgent,
@@ -232,7 +237,7 @@ export function useVisibleSidebarWorktrees(args: {
       repoMap,
       hiddenProjects,
       tabsByWorktree,
-      ptyIdsByTabId,
+      worktreeIdsWithLivePty,
       browserTabsByWorktree,
       sortedIds,
       preserveLineageParentOrder,

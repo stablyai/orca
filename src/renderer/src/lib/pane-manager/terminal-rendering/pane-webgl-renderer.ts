@@ -17,7 +17,10 @@ import {
   shrinkHiddenWebglAtlasTextures,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
-import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
+import {
+  canReleaseHiddenWorktreeWebglBacking,
+  subscribeHiddenWorktreeSurfaceReleasable
+} from './hidden-worktree-webgl-budget'
 
 import {
   getTerminalWebglAddonConstructor,
@@ -310,7 +313,13 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
         },
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
         () => shrinkHiddenWebglAtlasTextures(addon),
-        pane.terminal
+        pane.terminal,
+        (onReleasable) => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface
+            ? subscribeHiddenWorktreeSurfaceReleasable(hiddenSurface, onReleasable)
+            : null
+        }
       )
     }
     refreshTerminalAfterWebglAttach(pane)

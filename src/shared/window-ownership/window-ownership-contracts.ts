@@ -99,6 +99,8 @@ export type OwnershipReleaseRequest = {
 export type OwnershipReleaseResponse = {
   readonly transferId: string
   readonly heldInput: Readonly<Record<string, string>>
+  /** Set when the source renderer could not finish flushing drafts within budget or a flush failed. */
+  readonly flushIncomplete?: boolean
 }
 
 export type OwnershipMovedNotice = {
@@ -176,6 +178,7 @@ export type OtherWindowTabOverview = {
   readonly faviconUrl?: string | null
   readonly pageId?: string
   readonly agentSessionAgent?: AgentType
+  readonly isDirty?: boolean
   readonly lastFocusedAt?: number
   readonly createdAt: number
 }

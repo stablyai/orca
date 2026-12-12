@@ -25,9 +25,9 @@ import type { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import {
   applyRemoteDirectCommand,
   applyRemoteOwnershipCommand,
-  buildRemoteWorkspaceTabOverview,
   environmentIdOfHost,
   environmentIdOfWorkspace,
+  readRemoteWorkspaceTabOverview,
   remoteTabLabel
 } from './remote-server-layout-ownership-port'
 import {
@@ -186,9 +186,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       : null
 
   readWorkspaceTabOverview = (ws: WorkspaceIdentity): WorkspaceTabOverviewEntry[] =>
-    this.activeSessionOf(ws)?.cache
-      ? buildRemoteWorkspaceTabOverview(ws, this.activeSessionOf(ws)!.cache)
-      : []
+    readRemoteWorkspaceTabOverview(ws, this.activeSessionOf(ws), this.partitions.readDesktopOverlay)
 
   applyInCommit = async (
     ws: WorkspaceIdentity,

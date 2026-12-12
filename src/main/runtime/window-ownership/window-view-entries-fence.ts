@@ -30,6 +30,7 @@ import {
   WORKSPACE_KEYED_FIELD_SET,
   type FencedWindowViewUpdate
 } from './window-view-save-fence'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -44,6 +45,7 @@ export function fenceWindowSessionEntriesPatch(
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
   closeIntentProvenance?: CloseIntentProvenanceTracker,
+  shareOf?: WorkspaceShareLookup,
   canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
 ): {
   readonly entriesPatch: WorkspaceSessionEntriesPatch
@@ -95,7 +97,8 @@ export function fenceWindowSessionEntriesPatch(
         ownerOf,
         senderWindowKey,
         partition,
-        resolveIncomingTabsByWorktree()
+        resolveIncomingTabsByWorktree(),
+        shareOf
       ).ownedTabIds
     }
     return ownedTabIdsCache.has(tabId)
@@ -108,7 +111,8 @@ export function fenceWindowSessionEntriesPatch(
           canDropOwnerOf,
           senderWindowKey,
           partition,
-          resolveIncomingTabsByWorktree()
+          resolveIncomingTabsByWorktree(),
+          shareOf
         ).ownedTabIds
         return droppableTabIdsCache.has(tabId)
       }
@@ -155,6 +159,7 @@ export function fenceWindowSessionEntriesPatch(
         ownerOf,
         hasSecondaryClaims,
         closeIntentProvenance,
+        shareOf,
         canDropStoredWorkspace
       )
     : { patch: incoming.fields, windowViewUpdate: null, rejectedForeignWrite: false }
@@ -191,7 +196,8 @@ export function fenceWindowSessionEntriesPatch(
               stored,
               ownsWorkspace,
               incoming.fields,
-              isPlainRecord(rawSet) ? rawSet : undefined
+              isPlainRecord(rawSet) ? rawSet : undefined,
+              shareOf ? { senderWindowKey, partition, shareOf } : undefined
             )
           : field === 'localOnlyScrollbackByTabId' || field === 'terminalLayoutsByTabId'
             ? ownsTab
@@ -211,7 +217,8 @@ export function fenceWindowSessionEntriesPatch(
               stored,
               canDropWorkspace,
               incoming.fields,
-              isPlainRecord(rawSet) ? rawSet : undefined
+              isPlainRecord(rawSet) ? rawSet : undefined,
+              shareOf ? { senderWindowKey, partition, shareOf } : undefined
             )
           : field === 'localOnlyScrollbackByTabId' || field === 'terminalLayoutsByTabId'
             ? canDropTab!

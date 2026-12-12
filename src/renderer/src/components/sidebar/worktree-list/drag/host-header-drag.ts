@@ -17,7 +17,7 @@ import {
   type HostHeaderRect
 } from './host-header-drag-dom'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachHeaderDragWindowListeners } from './header-drag-pointer-match'
+import { attachDragPointerWindowListeners, type DragPointerSession } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
 export type HostDragState = {
@@ -61,20 +61,20 @@ export function useHostHeaderDrag({
   const getContainerRef = useRef(getScrollContainer)
   getContainerRef.current = getScrollContainer
 
-  const dragSessionRef = useRef<{
-    hostId: ExecutionHostId
-    pointerId: number
-    pointerType: string
-    aliasedPointerId: number | null
-    headerRects: HostHeaderRect[]
-    handleEl: HTMLElement
-    startX: number
-    startY: number
-    promoted: boolean
-    preview: HTMLElement | null
-    previewOffsetX: number
-    previewOffsetY: number
-  } | null>(null)
+  const dragSessionRef = useRef<
+    | (DragPointerSession & {
+        hostId: ExecutionHostId
+        headerRects: HostHeaderRect[]
+        handleEl: HTMLElement
+        startX: number
+        startY: number
+        promoted: boolean
+        preview: HTMLElement | null
+        previewOffsetX: number
+        previewOffsetY: number
+      })
+    | null
+  >(null)
   const deferredComputeFrameRef = useRef<number | null>(null)
 
   const clearDeferredComputeFrame = useCallback(() => {
@@ -195,7 +195,7 @@ export function useHostHeaderDrag({
     if (!sessionArmed) {
       return
     }
-    return attachHeaderDragWindowListeners({
+    return attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
         if (hasPointerBeenReleased(e)) {
@@ -257,6 +257,7 @@ export function useHostHeaderDrag({
         pointerId: event.pointerId,
         pointerType: event.pointerType,
         aliasedPointerId: null,
+        ignoredPenPointerIds: new Set(),
         headerRects,
         handleEl: event.currentTarget,
         startX: event.clientX,

@@ -180,6 +180,7 @@ export function registerSessionReadAndFlushHandlers(
         (ws) => runtime.windowOwnership.ownerOf(ws),
         runtime.windowOwnership.hasSecondaryClaims(),
         runtime.windowOwnership.getWindowView(senderWindowKey),
+        (windowKey, ws) => runtime.windowOwnership.shareOf(windowKey, ws),
         requestedWorkspaceKeys ? new Set(requestedWorkspaceKeys) : undefined
       )
       noteHydrated(senderWindowKey, projected)

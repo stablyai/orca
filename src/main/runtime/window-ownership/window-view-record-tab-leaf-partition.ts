@@ -1,5 +1,11 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
+  workspaceIdentityOf,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import {
   collectLayoutLeafIdsInOrder,
   collectTerminalLayoutPaneLeafIds,
   resolveRootlessTerminalLayoutLeafId
@@ -26,6 +32,80 @@ import {
   readSavedPartition,
   type SavedPartitionCacheOwner
 } from '../terminal/surface/saved-partition-layout-cache'
+import {
+  buildTerminalGroupIdByEntityId,
+  resolveWorkspaceShareForKey,
+  type SplitWorkspaceShareContext
+} from './browser-workspace-ownership-predicate'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
+
+export type WorkspaceOwnerLookup = (workspace: WorkspaceIdentity) => string
+
+export function isOwnedBySender(
+  ownerOf: WorkspaceOwnerLookup,
+  senderWindowKey: string,
+  partition: ExecutionHostId,
+  rawKey: string
+): boolean {
+  const hostId = getExecutionHostIdFromWorktreeHostIdentity(rawKey) ?? partition
+  const workspaceKey = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
+  return ownerOf(workspaceIdentityOf(hostId, workspaceKey)) === senderWindowKey
+}
+
+export function collectOwnedTabAndLeafIds(
+  stored: WorkspaceSessionState,
+  ownerOf: WorkspaceOwnerLookup,
+  senderWindowKey: string,
+  partition: ExecutionHostId,
+  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree'],
+  shareOf?: WorkspaceShareLookup
+): { ownedTabIds: Set<string>; ownedLeafIds: Set<string> } {
+  const ownedTabIds = new Set<string>()
+  const ownedLeafIds = new Set<string>()
+  const foreignTabIds = new Set<string>()
+  const splitShare: SplitWorkspaceShareContext | undefined = shareOf
+    ? { senderWindowKey, partition, shareOf }
+    : undefined
+  for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
+    const share = splitShare ? resolveWorkspaceShareForKey(splitShare, workspaceKey) : undefined
+    if (share?.kind === 'groups') {
+      const groupByEntity = buildTerminalGroupIdByEntityId(stored, workspaceKey)
+      const ownsWhole = isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+      const ownedTabs: typeof tabs = []
+      for (const tab of tabs ?? []) {
+        const groupId = groupByEntity.get(tab.id)
+        if (groupId !== undefined ? share.groupIds.has(groupId) : ownsWhole) {
+          ownedTabs.push(tab)
+        } else {
+          foreignTabIds.add(tab.id)
+        }
+      }
+      if (ownedTabs.length > 0) {
+        addStoredTabsAndLeaves(stored, ownedTabs, ownedTabIds, ownedLeafIds)
+      }
+    } else if (
+      share?.kind !== 'none' &&
+      isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+    ) {
+      addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
+    } else {
+      for (const tab of tabs ?? []) {
+        foreignTabIds.add(tab.id)
+      }
+    }
+  }
+  for (const [workspaceKey, tabs] of Object.entries(incomingTabsByWorktree ?? {})) {
+    if (!isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
+      continue
+    }
+    for (const tab of tabs ?? []) {
+      if (typeof tab?.id === 'string' && !foreignTabIds.has(tab.id)) {
+        ownedTabIds.add(tab.id)
+      }
+    }
+  }
+  return { ownedTabIds, ownedLeafIds }
+}
 
 export function addStoredTabsAndLeaves(
   stored: WorkspaceSessionState,
