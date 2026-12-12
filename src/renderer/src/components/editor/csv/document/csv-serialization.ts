@@ -9,7 +9,8 @@ export function serializeCsvRecord(
   delimiter: string,
   originalValues: readonly string[] = [],
   originalTokens: readonly string[] = [],
-  atDocumentStart = false
+  atDocumentStart = false,
+  isHeader = false
 ): string {
   return values
     .map((value, index) => {
@@ -27,7 +28,13 @@ export function serializeCsvRecord(
       ) {
         return token
       }
-      return serializeCsvCell(value, delimiter, token?.startsWith('"') || quoteSingleField)
+      // An unquoted header comma can make Auto reopen a semicolon or tab file as comma-separated.
+      const quoteHeaderComma = isHeader && delimiter !== ',' && value.includes(',')
+      return serializeCsvCell(
+        value,
+        delimiter,
+        token?.startsWith('"') || quoteSingleField || quoteHeaderComma
+      )
     })
     .join(delimiter)
 }

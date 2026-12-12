@@ -50,6 +50,7 @@ export function editCsvTextCells(
       ).byteLength,
     document.byteLength
   )
+  const headerIndex = document.rows.findIndex((row) => row.some((value) => value.trim()))
   let previousEnd = 0
   const parts: string[] = []
   for (const [index, values] of entries) {
@@ -58,7 +59,9 @@ export function editCsvTextCells(
       values,
       document.delimiter,
       original,
-      csvRecordTokens(document, index)
+      csvRecordTokens(document, index),
+      false,
+      index === headerIndex
     )
     cells += values.length - original.length
     bytes += measureUtf8ByteLength(record).byteLength
