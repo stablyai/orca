@@ -1,4 +1,5 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { DaemonLaunchNoteChange } from '../../protocol/daemon-launch-note-protocol'
 import {
   PTY_FOREGROUND_OBSERVATION_PROTOCOL_VERSION,
@@ -150,13 +151,8 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     await this.ensureConnected()
     const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
 
-    const alive: string[] = []
-    const killed: string[] = []
-
-    for (const session of result.sessions) {
-      if (!session.isAlive) {
-        continue
-      }
+    const liveSessions = result.sessions.filter((session) => session.isAlive)
+    const outcomes = await mapWithConcurrency(liveSessions, 8, async (session) => {
       // Unminted IDs cannot establish workspace membership and are treated as orphans.
       const { worktreeId } = parsePtySessionId(session.sessionId)
 
@@ -167,10 +163,19 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         } catch {
           /* Orphan cleanup is best-effort. */
         }
-        killed.push(session.sessionId)
+        return { kind: 'killed' as const, sessionId: session.sessionId }
+      }
+      await this.adoptLiveSession(session)
+      return { kind: 'alive' as const, sessionId: session.sessionId }
+    })
+
+    const alive: string[] = []
+    const killed: string[] = []
+    for (const outcome of outcomes) {
+      if (outcome.kind === 'killed') {
+        killed.push(outcome.sessionId)
       } else {
-        alive.push(session.sessionId)
-        await this.adoptLiveSession(session)
+        alive.push(outcome.sessionId)
       }
     }
 

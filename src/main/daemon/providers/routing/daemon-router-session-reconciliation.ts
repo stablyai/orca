@@ -9,8 +9,13 @@ export async function reconcileDaemonRouterSessions(
   const alive: string[] = []
   const killed: string[] = []
   const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
-  for (const adapter of adapters) {
-    const result = await adapter.reconcileOnStartup(validWorktreeIds)
+  const reconciled = await Promise.all(
+    adapters.map(async (adapter) => ({
+      adapter,
+      result: await adapter.reconcileOnStartup(validWorktreeIds)
+    }))
+  )
+  for (const { adapter, result } of reconciled) {
     // Avoid the argument limit when reconciling large restored-session inventories.
     for (const id of result.alive) {
       alive.push(id)
