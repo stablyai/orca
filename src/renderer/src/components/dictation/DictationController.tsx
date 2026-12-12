@@ -16,17 +16,7 @@ import { useDictationControls } from './use-dictation-controls'
 import { useDictationQueuedSend } from './use-dictation-queued-send'
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
 import { createDictationStoppedSessions } from './dictation-stopped-sessions'
-import {
-  showDictationNoModelToast,
-  showCloudLimitToast,
-  dictationStartFailureKind,
-  showDictationStartErrorToast,
-  type DictationFailureKind,
-  showMicrophoneDisconnectedToast,
-  showMicrophoneFallbackToast,
-  showNoSpeechDetectedToast,
-  showSpeechErrorToast
-} from './dictation-toasts'
+import * as dictationToasts from './dictation-toasts'
 import { useHoldDictationGesture } from './use-hold-dictation-gesture'
 import { publishDictationMeter } from './dictation-meter-store'
 import { useDictationSilenceStop } from './use-dictation-silence-stop'
@@ -79,7 +69,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
   const [pillAnchor, setPillAnchor] = useState<DictationPillAnchor | null>(null)
   // The session's audio, kept until it lands, is retried, dismissed or replaced.
   const keptRef = useRef<DictationKeptRecording | null>(null)
-  const [failure, setFailure] = useState<DictationFailureKind | null>(null)
+  const [failure, setFailure] = useState<dictationToasts.DictationFailureKind | null>(null)
   // A new recording gets a fresh pill (timer and all); a retry keeps the one it failed in.
   const [recordingKey, setRecordingKey] = useState(0)
   const isIdle = useCallback(() => sessionRef.current.phase === 'idle', [])
@@ -143,7 +133,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
       if (preview && keptRef.current?.target?.kind === 'composer') {
         deliverRef.current?.(preview)
       } else if (!sessionRef.current.heardFinalText && getCapturedChunkCount() > 0) {
-        showNoSpeechDetectedToast()
+        dictationToasts.showNoSpeechDetectedToast()
       }
       await releaseQueuedSend(
         run,
@@ -165,7 +155,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
 
   /** The error pill when the recording can be retried; otherwise the toast, as nothing is left to retry. */
   const showFailure = useCallback(
-    (kind: DictationFailureKind | null, showToast: () => void) => {
+    (kind: dictationToasts.DictationFailureKind | null, showToast: () => void) => {
       interruptCleanup()
       dispatch({ type: 'fail' })
       if (kind && canRetryDictation(keptRef.current)) {
@@ -220,7 +210,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     const modelId = voice?.sttModel
     if (!modelId || !voice?.enabled) {
       if (!setup()) {
-        showDictationNoModelToast()
+        dictationToasts.showDictationNoModelToast()
       }
       return
     }
@@ -272,23 +262,26 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
               micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId
             ) {
               micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
-              showMicrophoneFallbackToast()
+              dictationToasts.showMicrophoneFallbackToast()
             }
           },
           onInterrupted: () => {
             captureInterrupted.current = true
           },
-          onCaptureLost: () => stopIfCurrent(showMicrophoneDisconnectedToast),
+          onCaptureLost: () => stopIfCurrent(dictationToasts.showMicrophoneDisconnectedToast),
           onAudioLimitReached: () => {
             kept.reachedHostLimit()
-            stopIfCurrent(showCloudLimitToast)
+            stopIfCurrent(dictationToasts.showCloudLimitToast)
           }
         },
         () => isCurrent() && sessionRef.current.phase === 'starting'
       )
       if (!started) {
         if (stopQueued()) {
-          dispatch({ type: 'ended' })
+          await releaseQueuedSend(run, false)
+          if (isCurrent()) {
+            dispatch({ type: 'ended' })
+          }
         }
         return
       }
@@ -327,7 +320,9 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
         dispatch({ type: 'cancel' })
         return
       }
-      showFailure(dictationStartFailureKind(message), () => showDictationStartErrorToast(message))
+      showFailure(dictationToasts.dictationStartFailureKind(message), () =>
+        dictationToasts.showDictationStartErrorToast(message)
+      )
     }
   }, [
     voice,
@@ -337,6 +332,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     stopCapture,
     stopDictation,
     finishDictationSession,
+    releaseQueuedSend,
     stoppedSessions,
     recordFeatureInteraction,
     showFailure,
@@ -422,7 +418,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
         if (sessionRef.current.run !== run) {
           return
         }
-        showFailure('transcribe', () => showSpeechErrorToast(error))
+        showFailure('transcribe', () => dictationToasts.showSpeechErrorToast(error))
       })()
     }
   })
