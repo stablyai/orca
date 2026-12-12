@@ -237,12 +237,13 @@ export function editReplacesTriggerToken(
 const MAX_SPACED_MENTION = 64
 
 /** The `@` token before the caret: one word, or several while `nameMatches` says a pickable room
- *  member's name still matches them (`@eng n`). A space after a completed name ends the suggestion. */
+ *  member's name still matches them (`@eng n`). The `@` may follow any non-ASCII-word character
+ *  (CJK text triggers without a space); a space after a completed name ends the suggestion. */
 export function matchMentionTrigger(
   before: string,
   nameMatches?: (query: string) => boolean
 ): { query: string; start: number } | null {
-  const single = before.match(/(?:^|\s)@(\S*)$/)
+  const single = before.match(/(?:^|[^\w/.-])@([^\s@]*)$/)
   if (single) {
     return { query: single[1], start: before.length - single[1].length - 1 }
   }
@@ -254,7 +255,7 @@ export function matchMentionTrigger(
   if (
     start === -1 ||
     query.length > MAX_SPACED_MENTION ||
-    (start > 0 && !/\s/.test(before[start - 1])) ||
+    (start > 0 && /[\w/.-]/.test(before[start - 1])) ||
     !/^[^\s][^\n]*$/.test(query) ||
     !nameMatches(query)
   ) {
