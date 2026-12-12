@@ -1,3 +1,4 @@
+import type { RemoteRepoWebLink } from '../../../../shared/git/remotes/remote-repo-web-link'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
@@ -16,6 +17,7 @@ import {
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
+import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 
 export class RuntimeGitDiffCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -140,6 +142,13 @@ export class RuntimeGitDiffCommands {
   ): Promise<string | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha)
+  }
+
+  async getRuntimeGitRemoteRepoLink(worktreeSelector: string): Promise<RemoteRepoWebLink | null> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Looked up when the row menu opens, so it must not boot a stopped WSL distro (E9).
+    await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
+    return requireRuntimeGitProvider(target).getRemoteRepoLink(target.worktree.path)
   }
 
   async getRuntimeGitBlame(
