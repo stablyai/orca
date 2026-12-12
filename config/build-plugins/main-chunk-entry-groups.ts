@@ -94,8 +94,10 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//
   },
   {
+    // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
-    pattern: /\/src\/(?:main|shared)\/(?:bots|automations|orchestration|runtime\/orchestration)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
@@ -122,7 +124,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ipc|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+  },
+  {
+    // The Windows-only reporter statically imports the WSL move orchestrator from IPC.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,
+    pattern: /\/src\/main\/(?:ipc\/wsl\/|telemetry\/wsl-usage-reporter\.ts$)/
   }
 ]
 
