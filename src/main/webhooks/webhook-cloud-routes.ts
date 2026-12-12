@@ -99,7 +99,7 @@ export type WebhookCloudCalls = ReturnType<typeof webhookCloudCalls>
 /** What the card and row show, from the cloud's hook and the automation that lists it here. */
 export function webhookSummary(
   hook: WebhookView,
-  automation: Pick<Automation, 'name' | 'bot' | 'on' | 'dtstart'>
+  automation: Pick<Automation, 'name' | 'bot' | 'on' | 'dtstart' | 'once'>
 ): WebhookSummary {
   const {
     id: _id,

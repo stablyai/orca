@@ -56,12 +56,12 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
   }
 }
 
-/** Cards are declined and askers of admitted asks are told. */
+/** Held asks get an unpair notice and askers of admitted asks are told. */
 function settleHeldAsks(runtime: OrcaRuntimeService, environmentId: string): void {
   const db = runtime.getOrchestrationDb()
   for (const state of ['card', 'admit'] as const) {
     for (const row of listPairedServerAsks(db, { state, environmentId })) {
-      declineHeldPairedServerAsk(runtime, row)
+      declineHeldPairedServerAsk(runtime, row, { kind: 'unpaired' })
     }
   }
   tellUnansweredAskers(runtime, environmentId)

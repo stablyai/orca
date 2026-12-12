@@ -1,6 +1,5 @@
 // Orca's own sign-in to a bot's app run on the bot's host for this window (`bots.tools.signIn.*`):
 // the page opens routed through the host, or on this device with its address pasted back.
-import { useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   createKeyedOwnedLoopbacks,
@@ -8,6 +7,8 @@ import {
   type OwnedRemoteLoopbackHandle
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { translate } from '@/i18n/i18n'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
@@ -18,7 +19,7 @@ import {
   type BotToolSignInAttemptView
 } from '../../../../shared/bot-tool-sign-in'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import { changed, subscribe } from './bot-tools-revision'
+import { changed } from './bot-tools-revision'
 import {
   begin,
   connecting,
@@ -36,28 +37,7 @@ export class BotToolPasteRefused extends Error {}
 // A dropped connection retries the wait this often; the attempt lives on the host until it expires.
 const HOST_RETRY_MS = 2_000
 
-export type BotToolHostSignInView = {
-  state: 'waiting' | 'finishing'
-  paste: boolean
-  /** Reopening the page uses this device's regular browser instead of the host's workspace browser. */
-  regularBrowser: boolean
-  /** The page, while it can be opened again. */
-  url: string | null
-}
-
-/** How a host-run sign-in of the tool stands for this window; null when none is under way. */
-export function useBotToolHostSignIn(bot: BotRef, name: string): BotToolHostSignInView | null {
-  const attempt = useSyncExternalStore(subscribe, () => hostAttempts.get(startedKey(bot, name)))
-  if (!attempt || (attempt.view.state !== 'waiting' && attempt.view.state !== 'finishing')) {
-    return null
-  }
-  return {
-    state: attempt.view.state,
-    paste: attempt.paste,
-    regularBrowser: attempt.regularBrowser ?? attempt.paste,
-    url: attempt.view.state === 'waiting' ? attempt.view.authorizationUrl : null
-  }
-}
+export { useBotToolHostSignIn, type BotToolHostSignInView } from './bot-tool-sign-in-state'
 
 /** The name of each bot host's computer as it last said it, for "Update Orca on …". */
 const hostNames = new Map<ExecutionHostId, string>()
@@ -163,11 +143,17 @@ export async function signInOnHost(
       (mode === 'paste'
         ? 'regular'
         : connectorBrowserChoices('loopback', { hostId: bot.hostId })[0])
+    let openedPage: BrowserOpenResult | undefined
     const opened = await openConnectorPageIn(
       target,
       bot,
       view.authorizationUrl,
-      pending.controller.signal
+      pending.controller.signal,
+      {
+        onOpenedInOrca: (page) => {
+          openedPage = page
+        }
+      }
     ).catch(() => false)
     if (newestStart.get(key) !== start || !opened) {
       hostLoopbacks.cancelHandle(key, loopback)
@@ -177,11 +163,16 @@ export async function signInOnHost(
       }
       return null
     }
+    if (openedPage) {
+      const page = openedPage
+      requestAnimationFrame(() => focusOpenedBrowserLink(page))
+    }
     hostAttempts.set(key, {
       bot,
       view,
       paste: mode === 'paste' && (!relayed || listenerEnded),
-      regularBrowser: mode === 'paste' || target === 'regular'
+      regularBrowser: mode === 'paste' || target === 'regular',
+      openedPage
     })
     changed()
     void followOnHost(key, view.flowId)

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { appStoreActions } from '@/store/actions'
 
 /** Workspace size measuring: the store's scan state plus a runner that reports failures as a toast. */
 export function useWorkspaceCleanupSpaceScan(): {
@@ -11,7 +12,7 @@ export function useWorkspaceCleanupSpaceScan(): {
   progress: ReturnType<typeof useAppStore.getState>['workspaceSpaceScanProgress']
   error: string | null
 } {
-  const refreshWorkspaceSpace = useAppStore((s) => s.refreshWorkspaceSpace)
+  const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
   const scanning = useAppStore((s) => s.workspaceSpaceScanning)
   const progress = useAppStore((s) => s.workspaceSpaceScanProgress)
   const error = useAppStore((s) => s.workspaceSpaceScanError)

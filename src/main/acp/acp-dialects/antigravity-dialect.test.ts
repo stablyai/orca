@@ -70,6 +70,7 @@ it('folds colon-suffixed gateway variants with or without a base id while keepin
   expect(withBase.map((model) => ({ id: model.id, label: model.label }))).toEqual([
     { id: 'magpie/copilot/gemini-4-neon', label: 'magpie/copilot/gemini-4-neon' }
   ])
+  expect(withBase[0]?.levelVariants).toBe(true)
   expect(withBase[0]?.efforts).toEqual([
     { value: 'low', label: 'Low' },
     { value: 'medium', label: 'Medium' },
@@ -504,6 +505,8 @@ it('collapses flat agy acp colon variants and writes effort through the model co
   ])
   expect(initial.models[1]?.efforts.map((effort) => effort.value)).toEqual(['low', 'high', 'xhigh'])
   expect(initial.models[2]?.efforts.map((effort) => effort.value)).toEqual(['low', 'high'])
+  // Gateway rows are marked, the running one included; agy's own grouped family is not.
+  expect(initial.models.map((model) => model.levelVariants)).toEqual([undefined, true, true])
   expect(options.offersEffort('xhigh')).toBe(true)
   expect(options.offersEffort('max')).toBe(false)
   expect(options.refusesEffort('max')).toBe(true)

@@ -1,8 +1,10 @@
 import { createElement } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it } from 'vitest'
 import { BotItemsOwnerList } from '../../../../src/shared/rpc-contract/bots-items-params'
 import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
+import { createOrcaQueryClient } from '../../query/orca-query-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { groupItemsFresh } from '../phone-group-items-freshness'
@@ -21,6 +23,7 @@ let renderer: ReactTestRenderer | undefined
 let current: PhoneBotItems
 let reads = 0
 let client: RpcClient
+let queryClient = createOrcaQueryClient()
 function Harness() {
   current = usePhoneBotItems({
     client,
@@ -32,6 +35,8 @@ function Harness() {
   })
   return null
 }
+const view = () =>
+  createElement(QueryClientProvider, { client: queryClient }, createElement(Harness))
 const fresh = () => groupItemsFresh(members, notices(reads), new Map([['bot-a', current]]))
 const reply = (items: ReturnType<typeof makeTestBotItem>[], cursor?: string): RpcResponse => ({
   id: '1',
@@ -59,6 +64,8 @@ afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
   reads = 0
+  queryClient.clear()
+  queryClient = createOrcaQueryClient()
 })
 
 it('keeps old rows but withholds all-clear through a notice, failed refresh, and retry', async () => {
@@ -71,7 +78,7 @@ it('keeps old rows but withholds all-clear through a notice, failed refresh, and
   }
   client = makeClient(port.sendRequest)
   await act(async () => {
-    renderer = create(createElement(Harness))
+    renderer = create(view())
   })
   await act(async () => {
     settle!(reply([planned]))
@@ -79,7 +86,7 @@ it('keeps old rows but withholds all-clear through a notice, failed refresh, and
   expect(fresh()).toBe(true)
   reads = 1
   await act(async () => {
-    renderer!.update(createElement(Harness))
+    renderer!.update(view())
   })
   expect(current.read?.items.map((item) => item.uid)).toEqual(['uid-1'])
   expect(fresh()).toBe(false)
@@ -122,7 +129,7 @@ it.each([false, true])(
     }
     client = makeClient(port.sendRequest)
     await act(async () => {
-      renderer = create(createElement(Harness))
+      renderer = create(view())
     })
     await tick()
     await act(async () => {
@@ -134,7 +141,7 @@ it.each([false, true])(
     expect(openReads).toBe(oldHost ? 3 : 1)
     reads = 1
     await act(async () => {
-      renderer!.update(createElement(Harness))
+      renderer!.update(view())
     })
     await tick()
     await tick()
@@ -166,7 +173,7 @@ it('drops a kept answer card when the list read shows its item closed, not one t
       })
   )
   await act(async () => {
-    renderer = create(createElement(Harness))
+    renderer = create(view())
   })
   // Typed while the read was out: the item may have reopened since the host answered.
   saveBotItemAskCardDraft(reopened, 'e1', words)
@@ -188,7 +195,7 @@ it('drops a kept answer card when a Closed page read past the first shows its it
       : reply([planned, closed(4)], 'c1')
   )
   await act(async () => {
-    renderer = create(createElement(Harness))
+    renderer = create(view())
   })
   await tick()
   expect(readBotItemAskCardDraft(deeper, 'e1')).toEqual(words)

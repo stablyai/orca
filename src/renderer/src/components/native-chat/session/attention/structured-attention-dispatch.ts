@@ -41,6 +41,7 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
+import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
@@ -120,6 +121,26 @@ function dispatchStructuredAttention(
     (subscriptionTarget?.kind === 'environment'
       ? toRuntimeExecutionHostId(subscriptionTarget.environmentId)
       : undefined)
+  const row = state.agentStatusByPaneKey.get(paneKey)
+  const statusSummary = subscriptionTarget
+    ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
+    : undefined
+  const rawLastAssistantMessage = statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  const botHostId = tab.executionHostId ?? readExecutionHostId()
+  const isBotSession =
+    botHome !== null ||
+    isBotGroupMemberSession(sessionId) ||
+    findBotByWorkspace(bots, tab.worktreeId, botHostId) !== null
+  if (
+    isBotSession &&
+    edge.type === 'completion' &&
+    news.agentState === 'done' &&
+    news.outcome === 'success' &&
+    rawLastAssistantMessage &&
+    isQuietBotResult(rawLastAssistantMessage)
+  ) {
+    return
+  }
   const decision = resolveAgentAttention(
     {
       // Address the renderer tab’s workspace; host scope ids may name different remote workspaces.
@@ -158,10 +179,9 @@ function dispatchStructuredAttention(
     }
     return
   }
-  const row = state.agentStatusByPaneKey.get(paneKey)
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
   const tabLabel = isOwnBotHome(
-    findBotByWorkspace(readBots(), tab.worktreeId, tab.executionHostId),
+    findBotByWorkspace(bots, tab.worktreeId, tab.executionHostId),
     tab.entityId
   )
     ? 'Home'
@@ -213,14 +233,18 @@ function dispatchStructuredAttention(
             ? { agentFailure: edge.completion.failure }
             : {}),
           ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
-          ...(news.agentState === 'blocked' && subscriptionTarget
-            ? agentSessionPendingQuestionFields(
-                getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
-              )
+          ...(news.agentState === 'blocked' && statusSummary
+            ? agentSessionPendingQuestionFields(statusSummary)
             : {}),
-          ...(row?.lastAssistantMessage
-            ? { agentLastAssistantMessage: row.lastAssistantMessage }
+          ...(rawLastAssistantMessage
+            ? (() => {
+                const text = isBotSession
+                  ? quietBotResultText(rawLastAssistantMessage).trim()
+                  : rawLastAssistantMessage
+                return text ? { agentLastAssistantMessage: text } : {}
+              })()
             : {}),
+          ...(isBotSession ? { agentBotSession: true as const } : {}),
           ...(isSlackThreadSession(state, tab.worktreeId, sessionId)
             ? { agentRepliesInSlack: true as const }
             : {})

@@ -18,11 +18,8 @@ export function queuedMessageCardSendNow(
   action: QueuedMessageSendNowAction
   label: string
   hint: string
-} | null {
+} {
   const action = queuedMessageCardSendNowAction(card, agentWorking, steerInterrupts)
-  if (action === null) {
-    return null
-  }
   if (action === 'send') {
     return {
       action,
