@@ -11,11 +11,19 @@ import type {
 } from './types'
 import type { VibeSessionReading } from './session-reader'
 import { reconcileVibeProjection } from './ledger-baseline'
+import { estimateVibeCost } from './model-pricing'
 export const aggregation = createUsageEventAggregation<
   MistralVibeUsageAttributedEvent,
   MistralVibeUsageMetric
 >({
-  metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
+  metric: {
+    empty: () => ({ estimatedCostUsd: 0, unpricedTokens: 0 }),
+    fromEvent: estimateVibeCost,
+    fold: (target, row) => {
+      target.estimatedCostUsd += row.estimatedCostUsd
+      target.unpricedTokens += row.unpricedTokens
+    }
+  },
   cloneSessionForMerge: (session) => structuredClone(session)
 })
 
@@ -123,7 +131,11 @@ export function aggregateVibeSession(
   let reading = projection ? structuredClone(projection) : undefined
   const earliest = chronological[0]
   if (!reading && earliest) {
-    reading = { event: { ...earliest, model: null }, startedAt: earliest.timestamp, turns: 0 }
+    reading = {
+      event: { ...earliest, model: null, rates: null },
+      startedAt: earliest.timestamp,
+      turns: 0
+    }
   }
   if (reading) {
     reconcileVibeProjection(reading.event, chronological)

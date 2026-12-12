@@ -1,3 +1,4 @@
+import type { UsageProviderId } from './usage-overview-types'
 import { UsageOverviewProviders } from './UsageOverviewProviders'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
@@ -8,7 +9,8 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import { buildUsageOverview, formatUsageTokens } from './usage-overview-model'
+import { formatCostWithCoverage } from './usage-formatters'
 import { DailyIntensityGrid, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -161,6 +163,17 @@ export function UsageOverviewPane(): React.JSX.Element {
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
+  const handleEnable = (provider: UsageProviderId): void => {
+    recordFeatureInteraction('usage-tracking')
+    const enable = {
+      claude: enableClaudeUsage,
+      codex: enableCodexUsage,
+      opencode: enableOpenCodeUsage,
+      'mistral-vibe': enableMistralVibeUsage,
+      muse: enableMuseUsage
+    }
+    void enable[provider]()
+  }
   const handleRefresh = (): void => {
     void Promise.all([
       mistralVibeScanState?.enabled || mistralVibeFailure || !mistralVibeScanState
@@ -240,49 +253,25 @@ export function UsageOverviewPane(): React.JSX.Element {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
-                  }}
-                  disabled={!claudeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
-                  }}
-                  disabled={!codexScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
-                  }}
-                  disabled={!openCodeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
-                  }}
-                  disabled={!museScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
-                </Button>
+                {overview.providers.map((provider) => (
+                  <Button
+                    key={provider.id}
+                    size="sm"
+                    variant={
+                      provider.id === 'claude'
+                        ? 'default'
+                        : provider.id === 'codex'
+                          ? 'secondary'
+                          : 'outline'
+                    }
+                    onClick={() => handleEnable(provider.id)}
+                    disabled={!knownProviders[provider.id]}
+                  >
+                    {t('stats.overview.enableProvider', 'Enable {{provider}}', {
+                      provider: provider.label
+                    })}
+                  </Button>
+                ))}
               </div>
             </div>
           </div>
@@ -296,7 +285,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
-                value={formatUsageCost(overview.estimatedCostUsd)}
+                value={formatCostWithCoverage(overview, overview.hasPartialCost, t)}
                 icon={<Coins className="size-4" />}
               />
               <StatCard
@@ -314,8 +303,8 @@ export function UsageOverviewPane(): React.JSX.Element {
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
-                  'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'stats.overview.noUsage',
+                  'No local token usage yet. The overview updates after an enabled provider records usage.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -337,17 +326,7 @@ export function UsageOverviewPane(): React.JSX.Element {
           'mistral-vibe': !!mistralVibeScanState,
           muse: !!museScanState
         }}
-        onEnable={(provider) => {
-          recordFeatureInteraction('usage-tracking')
-          const enable = {
-            claude: enableClaudeUsage,
-            codex: enableCodexUsage,
-            opencode: enableOpenCodeUsage,
-            'mistral-vibe': enableMistralVibeUsage,
-            muse: enableMuseUsage
-          }
-          void enable[provider]()
-        }}
+        onEnable={handleEnable}
       />
     </div>
   )

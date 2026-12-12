@@ -7,7 +7,8 @@ import type {
 import { MistralVibeDailyChart } from './MistralVibeDailyChart'
 import { UsageBreakdownSection, type UsageBreakdownRow } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
-import { useTranslate } from '@/i18n/use-translate'
+import { vibeCostLabel } from './vibe-cost-label'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 type MistralVibeUsageDetailsProps = {
   daily: MistralVibeUsageDailyPoint[]
@@ -17,10 +18,11 @@ type MistralVibeUsageDetailsProps = {
   summary: MistralVibeUsageSummary | null | undefined
 }
 
-function toBreakdownRows(rows: MistralVibeUsageBreakdownRow[]): UsageBreakdownRow[] {
+function toBreakdownRows(rows: MistralVibeUsageBreakdownRow[], t: Translate): UsageBreakdownRow[] {
   return rows.map((row) => ({
     key: row.key,
     label: row.label,
+    costLabel: vibeCostLabel(row, t),
     tokens: row.totalTokens,
     sessions: row.sessions,
     eventsOrTurns: row.events
@@ -44,14 +46,14 @@ export function MistralVibeUsageDetails({
           title={t('auto.components.stats.OpenCodeUsagePane.040c044d39', 'By model')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.a15206a63a', 'Top model:')}
           topValue={summary?.topModel}
-          rows={toBreakdownRows(modelBreakdown)}
+          rows={toBreakdownRows(modelBreakdown, t)}
           eventsOrTurns="turns"
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.OpenCodeUsagePane.0f0a1684bb', 'By project')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.048ffe4d65', 'Top project:')}
           topValue={summary?.topProject}
-          rows={toBreakdownRows(projectBreakdown)}
+          rows={toBreakdownRows(projectBreakdown, t)}
           eventsOrTurns="turns"
         />
       </div>
@@ -60,7 +62,7 @@ export function MistralVibeUsageDetails({
         title={t('auto.components.stats.OpenCodeUsagePane.4799177b1c', 'Recent sessions')}
         description={t(
           'auto.components.stats.MistralVibeUsagePane.recentSessionsDescription',
-          'Saved totals for the most recently active Mistral Vibe sessions in this scope.'
+          'Lifetime usage in this scope for sessions last active in the selected range.'
         )}
         headings={[
           t('auto.components.stats.OpenCodeUsagePane.d97bdf6e27', 'Last active'),
@@ -74,6 +76,7 @@ export function MistralVibeUsageDetails({
         unknownModel={t('auto.components.stats.OpenCodeUsagePane.362231082f', 'Unknown')}
         rows={recentSessions}
         getActivity={(row) => row.events}
+        getModelSuffix={(row) => ` · ${vibeCostLabel(row, t)}`}
         getTrailingTokens={(row) => row.cachedInputTokens}
       />
     </>

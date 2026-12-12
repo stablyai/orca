@@ -17,6 +17,7 @@ type UsageDailyTokenChartProps<T extends { day: string }> = {
   title: string
   description: string
   tokensLabel: string
+  dayDetail?: (entry: T) => string
   daily: T[]
   // Listed in legend order.
   series: UsageDailyTokenSeries<T>[]
@@ -30,6 +31,7 @@ export function UsageDailyTokenChart<T extends { day: string }>({
   title,
   description,
   tokensLabel,
+  dayDetail,
   daily,
   series,
   firstSeriesAt,
@@ -89,6 +91,7 @@ export function UsageDailyTokenChart<T extends { day: string }>({
                             <TooltipContent side="top" sideOffset={8}>
                               <div className="text-xs">
                                 <div>{entry.day}</div>
+                                {dayDetail && <div>{dayDetail(entry)}</div>}
                                 <div>
                                   {item.label}: {tooltipValue.toLocaleString(intlLocale)}{' '}
                                   {tokensLabel}

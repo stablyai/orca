@@ -1,6 +1,7 @@
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
-import { Activity, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
+import { vibeCostLabel } from './vibe-cost-label'
+import { Coins, Activity, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
 import type {
   MistralVibeUsageRange,
   MistralVibeUsageScope
@@ -111,7 +112,7 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
     return (
       <ClaudeUsageLoadingState
         title={title}
-        summaryCardCount={6}
+        summaryCardCount={7}
         summaryGridClassName="@md:grid-cols-2 @2xl:grid-cols-3"
       />
     )
@@ -219,11 +220,16 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
             }
             icon={<DatabaseZap className="size-4" />}
           />
+          <StatCard
+            label={t('stats.vibeCost.label', 'API-equivalent cost (USD)')}
+            value={vibeCostLabel(summary, t)}
+            icon={<Coins className="size-4" />}
+          />
         </div>
         <p className="px-1 text-xs text-muted-foreground">
           {t(
-            'auto.components.stats.MistralVibeAnalyticsPane.noCostNote',
-            'New Orca activity records usage by turn, model and day. Older Vibe session totals use their last activity date and latest model/project. Cache-write and cost totals are unavailable.'
+            'stats.vibeCost.note',
+            'Estimates use rates in each Vibe home’s config.toml or rates saved in older session logs. Partial estimates exclude unpriced tokens. Vibe session totals use the last activity date and latest model and project when turn-level usage is unavailable.'
           )}
         </p>
 

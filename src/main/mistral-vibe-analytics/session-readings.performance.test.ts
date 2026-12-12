@@ -27,7 +27,7 @@ it.skipIf(process.platform === 'win32')(
         await writeFile(join(directory(id), 'usage'), '12')
       }
       const scan = async () =>
-        [...(await readVibeSessionReadings([root], undefined, root)).values()]
+        [...(await readVibeSessionReadings([root], undefined, root)).readings.values()]
           .map((row) => row.event.totalTokens)
           .sort()
       const started = async () =>

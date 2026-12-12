@@ -185,9 +185,11 @@ export function createMistralVibeProvider(
     outputTokens: summary?.outputTokens ?? 0,
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
-    // Muse logs carry no price.
-    estimatedCostUsd: null,
-    hasPartialCost: false,
+    estimatedCostUsd:
+      summary && summary.totalTokens > summary.unpricedTokens ? summary.estimatedCostUsd : null,
+    hasPartialCost: Boolean(
+      summary && summary.unpricedTokens > 0 && summary.unpricedTokens < summary.totalTokens
+    ),
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
     activeDays: countActiveDays(dailyActiveDays)

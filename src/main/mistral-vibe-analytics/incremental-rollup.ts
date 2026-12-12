@@ -1,3 +1,4 @@
+import type { VibeRates } from './model-pricing'
 import type SyncDatabase from '../sqlite/sync-database'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
@@ -13,7 +14,8 @@ export function incrementalVibeRollup(
   source: string,
   reading: VibeSessionReading | undefined,
   cached: VibeSessionRollup | undefined,
-  resolve: UsageWorktreeResolver
+  resolve: UsageWorktreeResolver,
+  pricing: ReadonlyMap<string, VibeRates | null>
 ) {
   if (db.prepare('SELECT 1 FROM legacy WHERE session_id=? LIMIT 1').get(id)) {
     return null
@@ -54,6 +56,7 @@ export function incrementalVibeRollup(
     ) {
       return null
     }
+    event.rates = event.model ? pricing.get(event.model) : null
     const attributed = attributeUsageEvent(event, resolve)
     if (!attributed) {
       return null

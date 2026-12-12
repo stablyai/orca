@@ -6,8 +6,9 @@ import type {
   UsageSession
 } from '../usage/rollups/usage-rollup-records'
 
-// MistralVibe supplies no prices for rollups.
-export type MistralVibeUsageMetric = Record<never, never>
+import type { VibeRates } from './model-pricing'
+import type { VibeCostEstimate } from '../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+export type MistralVibeUsageMetric = VibeCostEstimate & { estimatedCostUsd: number }
 
 export type MistralVibeUsageLocationBreakdown = UsageLocationBreakdown<MistralVibeUsageMetric>
 export type MistralVibeUsageModelBreakdown = UsageModelBreakdown<MistralVibeUsageMetric>
@@ -55,6 +56,8 @@ export type VibeLedgerBatch = {
 }
 
 export type MistralVibeUsageParsedEvent = {
+  /** Attached on the scan worker after source selection. */
+  rates?: VibeRates | null
   previousEventHash?: string
   previousCounts?: { inputTokens: number; outputTokens: number; cachedInputTokens: number }
   turnId?: string

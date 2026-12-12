@@ -1,8 +1,9 @@
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { AlertCircle } from 'lucide-react'
+import { formatCostWithCoverage } from './usage-formatters'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import { formatUsageTokens } from './usage-overview-model'
 import type {
   UsageOverviewDailyPoint,
   UsageOverviewModel,
@@ -186,10 +187,7 @@ export function DailyIntensityGrid({
             {t('auto.components.stats.usage.overview.sections.69e2b50427', 'Daily intensity')}
           </h4>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
-            )}
+            {t('stats.overview.dailyActivity', 'Recent token activity across enabled providers.')}
           </p>
         </div>
         {bestDay && bestDay.totalTokens > 0 ? (
@@ -257,6 +255,7 @@ export function ProviderUsageRow({
       ? t('auto.components.stats.usage.overview.sections.statusScanning', 'Scanning')
       : t('auto.components.stats.usage.overview.sections.statusEnabled', 'Enabled')
     : t('auto.components.stats.usage.overview.sections.statusOff', 'Off')
+  const cost = formatCostWithCoverage(provider, provider.hasPartialCost, t)
   const statusVariant = provider.enabled ? 'secondary' : 'outline'
 
   return (
@@ -292,7 +291,11 @@ export function ProviderUsageRow({
           })}
         </span>
         <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
-        <span>{formatUsageCost(provider.estimatedCostUsd)}</span>
+        <span>
+          {provider.id === 'mistral-vibe' && provider.estimatedCostUsd !== null
+            ? t('stats.vibeCost.row', '{{cost}} API-equivalent', { cost })
+            : cost}
+        </span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
         <div

@@ -3,6 +3,8 @@ import { MistralVibeAnalyticsPane } from './MistralVibeAnalyticsPane'
 import { MistralVibeUsageDetails } from './MistralVibeUsageDetails'
 
 const totals = {
+  estimatedCostUsd: 0.24,
+  unpricedTokens: 0,
   inputTokens: 100000,
   cachedInputTokens: 80000,
   outputTokens: 20000,
@@ -11,10 +13,12 @@ const totals = {
 }
 const daily = [
   { day: '2026-12-08', ...totals },
-  { day: '2026-12-09', ...totals }
+  { day: '2026-12-09', ...totals, unpricedTokens: 20000 }
 ]
 const summary = {
   ...totals,
+  estimatedCostUsd: 0.48,
+  unpricedTokens: 20000,
   inputTokens: 200000,
   cachedInputTokens: 160000,
   outputTokens: 40000,

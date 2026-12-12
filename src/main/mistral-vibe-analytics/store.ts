@@ -67,7 +67,7 @@ export class MistralVibeUsageStore extends UsageProviderStoreLifecycle<
       daily: buildMistralVibeUsageDailyPoints(daily),
       modelBreakdown: buildMistralVibeUsageBreakdownRows('model', scope, daily, sessions),
       projectBreakdown: buildMistralVibeUsageBreakdownRows('project', scope, daily, sessions),
-      recentSessions: buildMistralVibeUsageRecentSessions(sessions, recentSessionLimit)
+      recentSessions: buildMistralVibeUsageRecentSessions(sessions, scope, recentSessionLimit)
     }
   }
 
@@ -102,7 +102,7 @@ export class MistralVibeUsageStore extends UsageProviderStoreLifecycle<
     limit = 10
   ): Promise<MistralVibeUsageSessionRow[]> {
     await this.refresh(false)
-    return buildMistralVibeUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildMistralVibeUsageRecentSessions(this.getFilteredSessions(scope, range), scope, limit)
   }
 
   private buildSummary(

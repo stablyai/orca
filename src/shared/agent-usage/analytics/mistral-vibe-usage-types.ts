@@ -11,7 +11,10 @@ export type MistralVibeUsageScanState = {
   hasAnyMistralVibeData: boolean
 }
 
-type MistralVibeUsageTokenTotals = {
+/** The subtotal at current local rates, or null when none of the tokens has a known price. */
+export type VibeCostEstimate = { estimatedCostUsd: number | null; unpricedTokens: number }
+
+type MistralVibeUsageTokenTotals = VibeCostEstimate & {
   inputTokens: number
   /** Subset of `inputTokens`, as MistralVibe reports it. */
   cachedInputTokens: number

@@ -1,6 +1,6 @@
 import type { MistralVibeUsagePersistedState } from './types'
 
-const MISTRAL_VIBE_USAGE_SCHEMA_VERSION = 1
+const MISTRAL_VIBE_USAGE_SCHEMA_VERSION = 2
 
 export function getDefaultMistralVibeUsageState(): MistralVibeUsagePersistedState {
   return {

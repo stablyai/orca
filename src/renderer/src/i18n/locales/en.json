@@ -8064,7 +8064,7 @@
           "empty": "Set up Mistral Vibe in AI provider accounts to read your allowance.",
           "accounts": "AI provider accounts",
           "error": "Could not read Mistral Vibe usage from this host. Check the connection and host version, then retry.",
-          "recentSessionsDescription": "Saved totals for the most recently active Mistral Vibe sessions in this scope."
+          "recentSessionsDescription": "Lifetime usage in this scope for sessions last active in the selected range."
         },
         "MistralVibeAnalyticsPane": {
           "scopeAll": "All local Mistral Vibe usage",
@@ -8074,8 +8074,7 @@
           "optionsLabel": "Mistral Vibe usage options",
           "refreshAriaLabel": "Refresh Mistral Vibe usage",
           "emptyMessage": "No local Mistral Vibe usage found yet for this scope.",
-          "sessionsTurns": "Sessions / recorded turns",
-          "noCostNote": "New Orca activity records usage by turn, model and day. Older Vibe session totals use their last activity date and latest model/project. Cache-write and cost totals are unavailable."
+          "sessionsTurns": "Sessions / recorded turns"
         },
         "MistralVibeDailyChart": {
           "609aa96e8b": "Daily usage",
@@ -29755,6 +29754,21 @@
     "unresolvedBanner": "Unresolved conflict · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Orca stats and token analytics for Claude, Codex, OpenCode, Muse and Mistral Vibe. Includes local Vibe cost estimates and reported Grok and Vibe subscription usage.",
+      "enableProvider": "Enable {{provider}}",
+      "noUsage": "No local token usage yet. The overview updates after an enabled provider records usage.",
+      "dailyActivity": "Recent token activity across enabled providers."
+    },
+    "usageCost": {
+      "unpriced": "Unpriced",
+      "partial": "{{cost}} (partial)"
+    },
+    "vibeCost": {
+      "row": "{{cost}} API-equivalent",
+      "label": "API-equivalent cost (USD)",
+      "note": "Estimates use rates in each Vibe home’s config.toml or rates saved in older session logs. Partial estimates exclude unpriced tokens. Vibe session totals use the last activity date and latest model and project when turn-level usage is unavailable."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} turn",
       "events_one": "{{count}} event",

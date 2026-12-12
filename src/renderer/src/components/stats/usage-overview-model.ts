@@ -38,13 +38,14 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
   const sessions = providers.reduce((sum, provider) => sum + provider.sessions, 0)
   const activityCount = providers.reduce((sum, provider) => sum + provider.activityCount, 0)
   const knownCost = providers.reduce((sum, provider) => sum + (provider.estimatedCostUsd ?? 0), 0)
-  const hasKnownCost = providers.some((provider) => provider.estimatedCostUsd !== null)
-  // Why: with no priced provider the total already reads n/a; "some prices unavailable" would mislead.
+  const hasKnownCost = providers.some(
+    (provider) => provider.totalTokens > 0 && provider.estimatedCostUsd !== null
+  )
   const hasPartialCost =
     hasKnownCost &&
     providers.some(
       (provider) =>
-        provider.hasPartialCost || (provider.hasData && provider.estimatedCostUsd === null)
+        provider.totalTokens > 0 && (provider.hasPartialCost || provider.estimatedCostUsd === null)
     )
   const lastUpdatedAt =
     providers.reduce<number | null>(
@@ -92,11 +93,4 @@ export function formatUsageTokens(value: number, intlLocale: string = getIntlLoc
     return `${(value / 1_000).toFixed(1)}k`
   }
   return value.toLocaleString(intlLocale)
-}
-
-export function formatUsageCost(value: number | null): string {
-  if (value === null) {
-    return 'n/a'
-  }
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
 }

@@ -4,30 +4,31 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { MistralVibeUsageParsedEvent } from './types'
 
 const tokens = () => z.number().int().nonnegative().safe()
+const publicSession = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    createdAt: tokens(),
+    updatedAt: tokens(),
+    tokenUsage: z
+      .object({
+        inputTokens: tokens(),
+        outputTokens: tokens(),
+        cachedInputTokens: tokens().default(0)
+      })
+      .nullable()
+  })
+)
 const projectionSchema = lazyZodSchema(() =>
   z.object({
     session_id: z.string(),
     session_api: z.object({
       agent_config: z.object({
-        workdir: z.string(),
+        workdir: z.string().nullable(),
         completion: z.object({ model: z.string().optional() }).optional()
       }),
       turn_outcomes: z.record(z.string(), z.unknown()).optional()
     }),
-    snapshot: z.object({
-      session: z.object({
-        id: z.string(),
-        createdAt: tokens(),
-        updatedAt: tokens(),
-        tokenUsage: z
-          .object({
-            inputTokens: tokens(),
-            outputTokens: tokens(),
-            cachedInputTokens: tokens().default(0)
-          })
-          .nullable()
-      })
-    })
+    snapshot: z.object({ session: z.unknown() })
   })
 )
 
@@ -46,9 +47,32 @@ export function parseVibeSessionProjection(
     return null
   }
   const { snapshot, session_api: api, session_id: id } = parsed.data
-  const session = snapshot.session
+  if (id !== expectedSessionId) {
+    return null
+  }
+  return parseVibeSessionTotals(
+    snapshot.session,
+    id,
+    api.agent_config.workdir,
+    api.agent_config.completion?.model ?? null,
+    Object.keys(api.turn_outcomes ?? {}).length
+  )
+}
+
+export function parseVibeSessionTotals(
+  value: unknown,
+  id: string,
+  cwd: string | null,
+  model: string | null,
+  turns = 0
+): VibeSessionReading | null {
+  const parsed = publicSession.safeParse(value)
+  if (!parsed.success) {
+    return null
+  }
+  const session = parsed.data
   const usage = session.tokenUsage
-  if (id !== expectedSessionId || session.id !== id || !usage) {
+  if (session.id !== id || !usage) {
     return null
   }
   const totalTokens = usage.inputTokens + usage.outputTokens
@@ -62,13 +86,13 @@ export function parseVibeSessionProjection(
   }
   return {
     startedAt: start.toISOString(),
-    turns: Object.keys(api.turn_outcomes ?? {}).length,
+    turns,
     event: {
       sessionId: id,
       eventKey: id,
       timestamp: at.toISOString(),
-      cwd: api.agent_config.workdir,
-      model: api.agent_config.completion?.model ?? null,
+      cwd,
+      model,
       inputTokens: usage.inputTokens,
       cachedInputTokens: Math.min(usage.inputTokens, usage.cachedInputTokens),
       outputTokens: usage.outputTokens,

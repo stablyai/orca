@@ -61,6 +61,15 @@ export async function createUsageWorktreeResolver(
   worktrees: readonly UsageScanWorktreeRef[]
 ): Promise<UsageWorktreeResolver> {
   const canonicalized = await canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
+  // Providers can report the registered path as typed, including a symlinked workspace root.
+  const aliases = canonicalized.flatMap((worktree) => {
+    const registered = normalizeFsPath(worktree.path)
+    return registered === worktree.canonicalPath ? [] : [{ ...worktree, canonicalPath: registered }]
+  })
+  if (aliases.length) {
+    canonicalized.push(...aliases)
+    canonicalized.sort((a, b) => b.canonicalPath.length - a.canonicalPath.length)
+  }
   // Most sessions run at a worktree root; skip the linear containment scan for those.
   const worktreeByPath = new Map<string, UsageScanWorktreeRef>()
   for (const worktree of canonicalized) {

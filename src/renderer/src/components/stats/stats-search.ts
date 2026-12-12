@@ -5,8 +5,8 @@ export const getStatsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.stats.stats.search.cb2430ae6a', 'Stats & Usage'),
     description: translate(
-      'auto.components.stats.stats.search.mistralUsageDescription',
-      'Orca stats, Claude, Codex, OpenCode and Muse token analytics, plus Grok and Mistral Vibe subscription usage.'
+      'stats.overview.searchDescription',
+      'Orca stats and token analytics for Claude, Codex, OpenCode, Muse and Mistral Vibe. Includes local Vibe cost estimates and reported Grok and Vibe subscription usage.'
     ),
     keywords: [
       translate('auto.components.stats.stats.search.372debfac0', 'stats'),
