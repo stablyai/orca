@@ -1,5 +1,6 @@
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
+import { REFUSE_UNKNOWN_KEYS } from './rpc-params-tolerant-parse'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -146,8 +147,8 @@ const BotMemberKeySchema = lazyZodSchema(() =>
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
-    updates: z
-      .object({
+    updates: z.strictObject(
+      {
         name: BotNameSchema.optional(),
         agent: z.enum(BOT_AGENTS).optional(),
         avatar: SettableBotAvatar.optional(),
@@ -197,9 +198,10 @@ export const BotUpdate = lazyZodSchema(() =>
         itemsStale: BotItemsStaleSchema.optional(),
         slackMirror: z.boolean().optional(),
         telegramMirror: z.boolean().optional()
-      })
-      // Strict so a phone's unknown key fails the phone gate instead of being dropped.
-      .strict()
+      },
+      // A phone's unknown key fails the phone gate instead of being dropped.
+      REFUSE_UNKNOWN_KEYS
+    )
   })
 )
 
