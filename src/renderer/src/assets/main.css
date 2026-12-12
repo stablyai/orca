@@ -2181,6 +2181,18 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
+/* A pinned header covers rows scrolling beneath it; reuse the window image crop instead of an opaque fill. */
+:root[data-window-background] [data-worktree-sticky-header][data-worktree-sticky-header-active] {
+  background-color: var(--worktree-sidebar);
+  background-image: linear-gradient(var(--orca-left-veil) 0 0), var(--orca-window-background-image);
+  background-attachment: scroll, fixed;
+  background-position:
+    0 0,
+    center;
+  background-size: auto, cover;
+  background-repeat: no-repeat;
+}
+
 :root[data-window-background] [data-right-sidebar-panel-card] {
   background-color: transparent;
   background-image: linear-gradient(var(--orca-right-veil) 0 0);

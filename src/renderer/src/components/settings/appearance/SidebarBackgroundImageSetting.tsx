@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { AUTO_BACKGROUND_IMAGE_OPACITY } from '../../../../../shared/settings/background-image-settings'
@@ -11,6 +11,24 @@ import { clearBackgroundImageCache } from '@/app-shell/appearance/background-ima
 import { getSidebarBackgroundImageEntry } from './appearance-sidebar-search'
 
 type ImageArea = 'shared' | 'left' | 'right' | 'center'
+
+async function saveOnce(
+  savingRef: { current: boolean },
+  setSaving: (saving: boolean) => void,
+  write: () => void | Promise<void>
+): Promise<void> {
+  if (savingRef.current) {
+    return
+  }
+  savingRef.current = true
+  setSaving(true)
+  try {
+    await write()
+  } finally {
+    savingRef.current = false
+    setSaving(false)
+  }
+}
 
 function imageUpdate(
   settings: GlobalSettings,
@@ -33,6 +51,7 @@ type BackgroundImageRowProps = {
   label: string
   description?: string
   value?: string
+  disabled?: boolean
   onChange: (path: string) => void
   onRemove: () => void
 }
@@ -41,6 +60,7 @@ function BackgroundImageRow({
   label,
   description,
   value,
+  disabled,
   onChange,
   onRemove
 }: BackgroundImageRowProps): React.JSX.Element {
@@ -55,6 +75,13 @@ function BackgroundImageRow({
       onChange(path)
     }
   }
+  const changeLabel = value
+    ? t('auto.components.settings.AppearancePane.sidebarBackgroundImage.change', 'Change image')
+    : t('auto.components.settings.AppearancePane.sidebarBackgroundImage.choose', 'Choose image')
+  const removeLabel = t(
+    'auto.components.settings.AppearancePane.sidebarBackgroundImage.remove',
+    'Remove'
+  )
   return (
     <SettingsRow
       label={label}
@@ -66,22 +93,27 @@ function BackgroundImageRow({
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif"
             className="hidden"
+            disabled={disabled}
             onChange={pickImage}
           />
-          <Button size="sm" variant="outline" onClick={() => inputRef.current?.click()}>
-            {value
-              ? t(
-                  'auto.components.settings.AppearancePane.sidebarBackgroundImage.change',
-                  'Change image'
-                )
-              : t(
-                  'auto.components.settings.AppearancePane.sidebarBackgroundImage.choose',
-                  'Choose image'
-                )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            aria-label={`${label}: ${changeLabel}`}
+            onClick={() => inputRef.current?.click()}
+          >
+            {changeLabel}
           </Button>
           {value ? (
-            <Button size="sm" variant="ghost" onClick={onRemove}>
-              {t('auto.components.settings.AppearancePane.sidebarBackgroundImage.remove', 'Remove')}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              aria-label={`${label}: ${removeLabel}`}
+              onClick={onRemove}
+            >
+              {removeLabel}
             </Button>
           ) : null}
         </div>
@@ -92,7 +124,7 @@ function BackgroundImageRow({
 
 type SidebarBackgroundImageSettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   forceVisible?: boolean
 }
 
@@ -103,10 +135,15 @@ export function SidebarBackgroundImageSetting({
 }: SidebarBackgroundImageSettingProps): React.JSX.Element | null {
   const t = useTranslate()
   const entry = getSidebarBackgroundImageEntry()
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   if (isWebClientLocation()) {
     return null
   }
   const mode = settings.backgroundImageMode === 'separate' ? 'separate' : 'shared'
+  // Why: overlapping image writes copy the same settings.backgroundImages and can resurrect a removed area.
+  const save = (updates: Partial<GlobalSettings>): Promise<void> =>
+    saveOnce(savingRef, setSaving, () => updateSettings(updates))
   const applyImage = (area: ImageArea, path: string): void => {
     const updates = imageUpdate(settings, area, path)
     // Why: reselecting an overwritten file must reload it, even when the path is unchanged.
@@ -116,10 +153,11 @@ export function SidebarBackgroundImageSetting({
     if ((settings.terminalBackgroundOpacity ?? 1) >= 1) {
       updates.terminalBackgroundOpacity = AUTO_BACKGROUND_IMAGE_OPACITY
     }
-    updateSettings(updates)
+    void save(updates)
   }
-  const clearImage = (area: ImageArea): void =>
-    updateSettings(imageUpdate(settings, area, undefined))
+  const clearImage = (area: ImageArea): void => {
+    void save(imageUpdate(settings, area, undefined))
+  }
   const selectMode = (nextMode: 'shared' | 'separate'): void => {
     if (nextMode === mode) {
       return
@@ -135,7 +173,7 @@ export function SidebarBackgroundImageSetting({
       if (shared && (settings.terminalBackgroundOpacity ?? 1) >= 1) {
         updates.terminalBackgroundOpacity = AUTO_BACKGROUND_IMAGE_OPACITY
       }
-      updateSettings(updates)
+      void save(updates)
       return
     }
     const center = images?.center ?? settings.sidebarBackgroundImage
@@ -152,7 +190,7 @@ export function SidebarBackgroundImageSetting({
     if (anyImage && (settings.terminalBackgroundOpacity ?? 1) >= 1) {
       updates.terminalBackgroundOpacity = AUTO_BACKGROUND_IMAGE_OPACITY
     }
-    updateSettings(updates)
+    void save(updates)
   }
   const modeLabel = t(
     'auto.components.settings.AppearancePane.sidebarBackgroundImage.mode',
@@ -227,6 +265,7 @@ export function SidebarBackgroundImageSetting({
           label={entry.title}
           description={autoTranslucency}
           value={settings.sidebarBackgroundImage}
+          disabled={saving}
           onChange={(path) => applyImage('shared', path)}
           onRemove={() => clearImage('shared')}
         />
@@ -237,6 +276,7 @@ export function SidebarBackgroundImageSetting({
             label={label}
             description={description}
             value={value}
+            disabled={saving}
             onChange={(path) => applyImage(area, path)}
             onRemove={() => clearImage(area)}
           />
