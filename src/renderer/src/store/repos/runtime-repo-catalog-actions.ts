@@ -13,6 +13,7 @@ import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-row
 import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
+  isHostCatalogIdentityCurrent,
   isPublishedRepoCatalogCurrent,
   withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
@@ -39,12 +40,15 @@ export function createRuntimeRepoCatalogActions(
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<RepoSlice, 'fetchRuntimeEnvironmentRepos'> {
+  const pendingCatalogs = new Map<string, Promise<void>>()
   return {
     fetchRuntimeEnvironmentRepos: async (environmentId, discoverWorkspaces) => {
       set((s) => ({ reposFetchGeneration: s.reposFetchGeneration + 1 }))
       const target = { kind: 'environment' as const, environmentId }
       const targetHostId = getRuntimeTargetHostId(target)
       const fence = claimHostCatalogFence(get, 'repos', target)
+      const publication = Promise.withResolvers<void>()
+      pendingCatalogs.set(environmentId, publication.promise)
       let finalizedHostRepos: Repo[] = []
       let pendingIcons: PendingIcons | undefined
       try {
@@ -58,9 +62,6 @@ export function createRuntimeRepoCatalogActions(
           readRuntimeWorktreeVisibilitySnapshot(environmentId)
         ])
         const visibilityDefaults = visibilitySnapshot.defaults
-        if (!isHostCatalogFenceCurrent(get, fence)) {
-          return []
-        }
         set((s) => {
           if (!isHostCatalogFenceCurrent(get, fence)) {
             return s
@@ -158,30 +159,43 @@ export function createRuntimeRepoCatalogActions(
             )
           }
         })
-        noteLiveRepoCatalogApplied(get, targetHostId)
-        dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
-        scheduleSafeAutoForkSync(finalizedHostRepos)
+        if (isHostCatalogFenceCurrent(get, fence)) {
+          noteLiveRepoCatalogApplied(get, targetHostId)
+          dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
+          scheduleSafeAutoForkSync(finalizedHostRepos)
+        }
       } catch (err) {
         console.error(`Failed to fetch repos for runtime environment ${environmentId}:`, err)
-        await discoverWorkspaces?.([])
-        return []
+      } finally {
+        publication.resolve()
+        if (pendingCatalogs.get(environmentId) === publication.promise) {
+          pendingCatalogs.delete(environmentId)
+        }
       }
       if (!discoverWorkspaces) {
         return finalizedHostRepos
       }
       // Let React publish the new viewport before choosing the first projects.
       await yieldToEventLoop()
-      const isCurrent = () => isPublishedRepoCatalogCurrent(get(), fence)
-      if (!isCurrent()) {
+      // A repo-only read can replace this catalog without refreshing worktrees, groups or folders.
+      await pendingCatalogs.get(environmentId)
+      const state = get()
+      if (!isHostCatalogIdentityCurrent(state, fence)) {
         return []
       }
+      const repos = isHostCatalogFenceCurrent(get, fence)
+        ? finalizedHostRepos
+        : state.repos.filter((repo) => getRepoExecutionHostId(repo) === targetHostId)
       try {
-        await discoverWorkspaces(finalizedHostRepos)
+        await discoverWorkspaces(repos)
       } finally {
         if (pendingIcons?.size) {
-          void loadCatalogIcons(environmentId, pendingIcons, isCurrent, set).catch((error) =>
-            console.warn('Failed to load runtime project icons:', error)
-          )
+          void loadCatalogIcons(
+            environmentId,
+            pendingIcons,
+            () => isPublishedRepoCatalogCurrent(get(), fence),
+            set
+          ).catch((error) => console.warn('Failed to load runtime project icons:', error))
         }
       }
       return finalizedHostRepos
