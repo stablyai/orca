@@ -22,10 +22,14 @@ import {
 } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
 import { isHtmlFilePath } from '../links/files/local-html-file-destinations'
+import type { ExplicitFileOpenDestination } from '../links/files/terminal-file-open-failure'
+import { hasActiveBytesCustomEditorForFile } from '@/store/plugins/file-editors/plugin-custom-editors'
 import {
   grantServesInPlace,
+  grantServesReadOnlyPreviewInPlace,
   hostOpensGrantedFilesInPlace,
   hostSavesGrantedFiles,
+  hostStreamsGrantedFiles,
   isSshWorkspaceGrantRefusal
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 
@@ -112,7 +116,9 @@ async function statClientLocalFile(
  */
 async function resolveInClickedWorkspace(
   resolveOnHost: (crossWorkspace: boolean) => Promise<RuntimeTerminalPathResolution>,
-  clickedWorktreeId: string
+  clickedWorktreeId: string,
+  canStreamGrantedFiles: () => Promise<boolean>,
+  allowReadOnlyPreview: boolean
 ): Promise<RuntimeTerminalPathResolution> {
   const holder = await resolveOnHost(true)
   if (
@@ -133,9 +139,26 @@ async function resolveInClickedWorkspace(
     }
     throw error
   }
-  return inPlace.openTarget?.kind === 'absolute-file' && grantServesInPlace(inPlace.openTarget)
-    ? inPlace
-    : holder
+  if (inPlace.openTarget?.kind !== 'absolute-file') {
+    return holder
+  }
+  if (grantServesInPlace(inPlace.openTarget)) {
+    return inPlace
+  }
+  // Why: built-in media, raster image, and PDF previews stay in place through a read-only grant,
+  // unless an explicit editor open or an active bytes custom editor plugin needs writable ownership.
+  if (
+    allowReadOnlyPreview &&
+    grantServesReadOnlyPreviewInPlace(inPlace.openTarget.absolutePath) &&
+    !(await hasActiveBytesCustomEditorForFile(inPlace.openTarget.absolutePath)) &&
+    (await canStreamGrantedFiles())
+  ) {
+    return {
+      ...inPlace,
+      openTarget: { ...inPlace.openTarget, readOnly: true }
+    }
+  }
+  return holder
 }
 
 /** An unanswered probe opens the file where it lives, as before. */
@@ -169,6 +192,7 @@ export async function resolveHostWorkspaceFile(
     hostFileOnly?: boolean
     existenceOnly?: boolean
     openWithSystemDefault?: boolean
+    explicitDestination?: ExplicitFileOpenDestination
   } = {}
 ): Promise<HostWorkspaceFile | HostGrantedFile | ClientLocalFile | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
@@ -201,7 +225,12 @@ export async function resolveHostWorkspaceFile(
     !source.openWithSystemDefault &&
     !isHtmlFilePath(absolutePath) &&
     (await opensInPlace(environmentId))
-      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId)
+      ? await resolveInClickedWorkspace(
+          resolveOnHost,
+          context.worktreeId,
+          () => hostStreamsGrantedFiles(environmentId),
+          source.explicitDestination !== 'editor'
+        )
       : await resolveOnHost(true)
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {

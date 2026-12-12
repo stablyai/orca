@@ -13,11 +13,6 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import {
   WORKTREE_OWNER_NOT_READY_ERROR,
   type EditorPanelFileContentLoader,
   type UseEditorPanelFileContentLoaderParams
@@ -28,7 +23,6 @@ import {
 } from '../file-ownership/migrate-restored-editor-file-owner'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/restored-editor-workspace-runtime-owner'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
-import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import {
@@ -40,6 +34,10 @@ import {
   isSameEditorFileOperationIdentity
 } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
+import {
+  reconcileLoadedEditorFileGrant,
+  resolveRestoredAbsoluteTabLoad
+} from './reconcile-loaded-editor-grant'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
@@ -84,8 +82,8 @@ export function useEditorPanelFileContentLoader({
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
         const connectionId = resolvedConnectionId ?? undefined
-        const liveAtStart = useAppStore.getState().openFiles.find((file) => file.id === id)
-        const restoredOpenFile = liveAtStart ?? openFilesRef.current.find((file) => file.id === id)
+        let liveAtStart = useAppStore.getState().openFiles.find((file) => file.id === id)
+        let restoredOpenFile = liveAtStart ?? openFilesRef.current.find((file) => file.id === id)
         requestedFile = restoredOpenFile
         requiredLive = liveAtStart !== undefined
         if (restoredOpenFile && restoredOpenFile.filePath !== filePath) {
@@ -110,12 +108,19 @@ export function useEditorPanelFileContentLoader({
         readConnectionId = connectionId
         let readGrantId = restoredOpenFile?.terminalArtifactGrantId
         let readGrantPairing: number | undefined
+        let readGrantReadOnly = false
         // Re-owning re-keys the tab, which starts a fresh load under the new owner.
         const reownRestoredFile = async (
           route: RuntimeWorkspaceFileRoute,
-          runtimeEnvironmentId: string | null
+          runtimeEnvironmentId: string | null,
+          clearReadOnly = false
         ): Promise<void> => {
-          const migration = await migrateRestoredEditorFileOwner(id, route, runtimeEnvironmentId)
+          const migration = await migrateRestoredEditorFileOwner(
+            id,
+            route,
+            runtimeEnvironmentId,
+            clearReadOnly ? { clearReadOnly: true } : undefined
+          )
           if (!migration.ok) {
             throw new Error(restoredOwnerMigrationErrorMessage(migration.reason))
           }
@@ -154,43 +159,30 @@ export function useEditorPanelFileContentLoader({
           throw new Error(WORKTREE_OWNER_NOT_READY_ERROR)
         }
         if (restoredOpenFile?.filePath === filePath && restoredOpenFile.relativePath === filePath) {
-          // Absolute paths in SSH workspaces belong to their resolved host, including legacy tabs without terminal-link stamps.
-          const externalSshOwnerId =
-            restoredOpenFile.externalSshTargetId?.trim() ||
-            (isClientLocalTab ? undefined : connectionId)
-          const runtimeEnvironmentId = isClientLocalTab ? undefined : readOwnerEnvironmentId
-          if (isClientLocalTab) {
-            readConnectionId = undefined
-          } else {
-            const executionHostId = externalSshOwnerId
-              ? toSshExecutionHostId(externalSshOwnerId)
-              : runtimeEnvironmentId
-                ? toRuntimeExecutionHostId(runtimeEnvironmentId)
-                : LOCAL_EXECUTION_HOST_ID
-            const placement = await placeAbsoluteTab({
-              state: useAppStore.getState(),
-              worktreeId,
-              tab: { ...restoredOpenFile, terminalArtifactGrantId: readGrantId },
-              executionHostId,
-              readTarget,
-              runtimeEnvironmentId
-            })
-            if (placement.kind === 'move') {
-              await reownRestoredFile(placement.route, runtimeEnvironmentId ?? null)
-              return
-            }
-            if (placement.kind === 'grant') {
-              readGrantId = placement.grantId
-              readGrantPairing = placement.pairing
-              // Why: a read-only grant stays off the tab, so its save asks the host again and is refused.
-              if (!placement.readOnly) {
-                useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
-              }
-            }
-            if (!externalSshOwnerId) {
-              // Client-local external tabs must stay off the workspace’s SSH host.
-              readConnectionId = undefined
-            }
+          const placed = await resolveRestoredAbsoluteTabLoad({
+            id,
+            worktreeId,
+            connectionId,
+            isClientLocalTab,
+            readOwnerEnvironmentId,
+            readTarget,
+            readGrantId,
+            restoredOpenFile,
+            requestCurrent,
+            matchesRequest,
+            reownRestoredFile
+          })
+          if (placed.done) {
+            return
+          }
+          readConnectionId = placed.readConnectionId
+          readGrantId = placed.readGrantId
+          readGrantPairing = placed.readGrantPairing
+          readGrantReadOnly = placed.readGrantReadOnly
+          if (placed.converged) {
+            liveAtStart = placed.converged
+            restoredOpenFile = placed.converged
+            requestedFile = placed.converged
           }
         }
         if (restoredOpenFile && !matchesRequest(restoredOpenFile)) {
@@ -225,7 +217,8 @@ export function useEditorPanelFileContentLoader({
           expectedEnvironmentPairingRevision: readGrantPairing,
           pageOversizedBinary: true,
           // Why: only an editable tab can show a notebook in the notebook view; raw views keep 50 MB.
-          notebookLimit: restoredOpenFile !== undefined && !restoredOpenFile.readOnly,
+          notebookLimit:
+            restoredOpenFile !== undefined && !restoredOpenFile.readOnly && !readGrantReadOnly,
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
@@ -248,31 +241,17 @@ export function useEditorPanelFileContentLoader({
           useAppStore.getState().setCsvPreviewOnly(id, Boolean(result.csvPreview))
         }
         delete fileLoadRetryAttemptsRef.current[id]
-        const servedGrantId = result.terminalArtifactGrantId
-        const state = useAppStore.getState()
-        const tabGrantId = state.openFiles.find((file) => file.id === id)?.terminalArtifactGrantId
-        // Why: the read renews a lapsed grant; keep the tab on it, as a save that renews one does. A
-        // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
-        if (
-          servedGrantId &&
-          !result.readOnly &&
-          tabGrantId === readGrantId &&
-          tabGrantId &&
-          servedGrantId !== tabGrantId
-        ) {
-          state.setTerminalArtifactGrant(id, servedGrantId)
-        }
-        // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
-        const byteSource = result.isBinary
-          ? servedGrantId
-            ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
-            : readArgs
-          : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const { effectiveResult, loaded } = reconcileLoadedEditorFileGrant({
+          fileId: id,
+          readArgs,
+          readGrantId,
+          readGrantReadOnly,
+          result
+        })
         setFileContents((prev) =>
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
-        stampCleanTabDiskBaseline(id, result)
+        stampCleanTabDiskBaseline(id, effectiveResult)
       } catch (err) {
         if (!requestCurrent()) {
           return

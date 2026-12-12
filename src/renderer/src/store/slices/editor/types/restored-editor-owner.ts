@@ -8,6 +8,8 @@ export type RestoredEditorOwnerMigration = {
   targetExecutionHostId: ExecutionHostId
   targetRuntimeEnvironmentId: string | null
   targetOperationProvenance: EditorFileOperationProvenance
+  /** Clears cross-workspace preview read-only status when moving to a writable holding workspace. */
+  clearReadOnly?: true
 }
 
 export type RestoredEditorOwnerResult =

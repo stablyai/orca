@@ -1,5 +1,7 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
+import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import { isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
 import {
   SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
   TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES,
@@ -159,6 +161,14 @@ export function grantServesInPlace(grant: { byteLength?: number; binary?: true }
     grant.byteLength <= TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES &&
     !grant.binary
   )
+}
+
+/**
+ * Whether a file opens in Orca's read-only media, raster image, or PDF viewer (not editable SVG
+ * markup), so a grant can serve it in place without needing text-editor save support.
+ */
+export function grantServesReadOnlyPreviewInPlace(filePath: string): boolean {
+  return filePreviewForPath(filePath) !== null && !isSvgFilePath(filePath)
 }
 
 /** The host's refusal to grant outside its SSH workspaces; any other failure may be transient. */

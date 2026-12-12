@@ -6,6 +6,7 @@ export type EditorDraftState = {
   editorDrafts: Record<string, string>
   setEditorDraft: (fileId: string, content: string) => void
   setCsvPreviewOnly: (fileId: string, enabled: boolean) => void
+  markCleanFileReadOnly: (fileId: string, runtimeEnvironmentId?: string) => void
   clearEditorDraft: (fileId: string) => void
   clearEditorDrafts: (fileIds: string[]) => void
 }
@@ -40,6 +41,42 @@ export function createEditorDraftState(set: EditorSet): EditorDraftState {
           openFiles: state.openFiles.map((candidate) =>
             candidate.id === fileId
               ? { ...candidate, csvPreviewOnly: enabled || undefined }
+              : candidate
+          )
+        }
+      }),
+    markCleanFileReadOnly: (fileId, runtimeEnvironmentId) =>
+      set((state) => {
+        const file = state.openFiles.find((candidate) => candidate.id === fileId)
+        if (
+          !file ||
+          file.liveTail === true ||
+          file.isDirty ||
+          [fileId, ...editorBufferSiblingViewIds(state, fileId)].some(
+            (viewId) => state.editorDrafts[viewId] !== undefined
+          )
+        ) {
+          return state
+        }
+        const nextRuntimeEnvironmentId =
+          file.runtimeEnvironmentId !== null &&
+          !file.runtimeEnvironmentId?.trim() &&
+          runtimeEnvironmentId?.trim()
+            ? runtimeEnvironmentId.trim()
+            : file.runtimeEnvironmentId
+        if (file.readOnly === true && file.runtimeEnvironmentId === nextRuntimeEnvironmentId) {
+          return state
+        }
+        return {
+          openFiles: state.openFiles.map((candidate) =>
+            candidate.id === fileId
+              ? {
+                  ...candidate,
+                  readOnly: true,
+                  ...(nextRuntimeEnvironmentId !== candidate.runtimeEnvironmentId
+                    ? { runtimeEnvironmentId: nextRuntimeEnvironmentId }
+                    : {})
+                }
               : candidate
           )
         }

@@ -247,6 +247,8 @@ export function openDetectedFilePath(
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
           worktreeId,
+          placementWorkspaceId:
+            deps.worktreeId !== worktreeId ? deps.worktreeId || undefined : undefined,
           clientLocal,
           canOpenWithSystemDefault,
           ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),

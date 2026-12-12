@@ -32,6 +32,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
+import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 
 export type OpenFileApplyScratch = {
@@ -131,13 +132,19 @@ export function applyOpenFileToState(
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {
+    const hasUnsavedDraft =
+      existing.isDirty === true ||
+      [existing.id, ...editorBufferSiblingViewIds(s, existing.id)].some(
+        (viewId) => s.editorDrafts[viewId] !== undefined
+      )
     const refreshed = refreshExistingOpenFile({
       existing,
       file,
       options,
       isPreview,
       runtimeEnvironmentId,
-      operationProvenance
+      operationProvenance,
+      hasUnsavedDraft
     })
     if (!refreshed) {
       return { ...splitState, ...activeResult }

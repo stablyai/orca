@@ -10,6 +10,7 @@ export function refreshExistingOpenFile(args: {
   isPreview: boolean
   runtimeEnvironmentId: OpenFile['runtimeEnvironmentId']
   operationProvenance: OpenFile['operationProvenance']
+  hasUnsavedDraft?: boolean
 }): OpenFile | null {
   const { existing, file, options, runtimeEnvironmentId, operationProvenance } = args
   const updatedPreview = args.isPreview ? existing.isPreview : false
@@ -18,8 +19,17 @@ export function refreshExistingOpenFile(args: {
   const nextOperationProvenance = refreshExternalSshProvenance
     ? operationProvenance
     : (existing.operationProvenance ?? operationProvenance)
+  const incomingReadOnlyGrant =
+    file.terminalArtifactGrantId !== undefined && file.readOnly === true && file.liveTail !== true
+  // Never downgrade or replace the grant of a writable tab holding unsaved edits.
+  const preserveWritableDraft =
+    (args.hasUnsavedDraft === true || existing.isDirty === true) &&
+    existing.readOnly !== true &&
+    file.readOnly === true
   // Why: a re-click mints a fresh grant; the old one may have expired.
-  const nextGrantId = file.terminalArtifactGrantId ?? existing.terminalArtifactGrantId
+  const nextGrantId = preserveWritableDraft
+    ? existing.terminalArtifactGrantId
+    : (file.terminalArtifactGrantId ?? existing.terminalArtifactGrantId)
   const fileContentReloadNonce = shouldRequestExistingFileContentReload(
     existing,
     file.mode,
@@ -27,8 +37,15 @@ export function refreshExistingOpenFile(args: {
   )
     ? (existing.fileContentReloadNonce ?? 0) + 1
     : existing.fileContentReloadNonce
-  // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
-  const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
+  // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already
+  // writable tab, while a clean tab re-opened with a read-only host grant converges to readOnly.
+  const nextReadOnly = preserveWritableDraft
+    ? undefined
+    : existing.readOnly === true && file.readOnly === true
+      ? true
+      : incomingReadOnlyGrant
+        ? true
+        : undefined
   const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
   const needsExistingUpdate =
     existing.mode !== file.mode ||

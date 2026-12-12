@@ -10,9 +10,13 @@ import {
   installedPluginDisplayNames,
   isLivePlugin,
   keyedPluginContribution,
-  usePluginListDerived
+  usePluginListDerived,
+  usePluginPanelsStore
 } from '../catalog/plugin-contribution-catalog'
-import { usePluginFramesIsolated } from '../frames/plugin-frame-isolation'
+import {
+  resolvePluginFramesIsolated,
+  usePluginFramesIsolated
+} from '../frames/plugin-frame-isolation'
 
 /** A custom editor from an enabled plugin. `key` is unique across plugins; `iconUrl` is its own
  *  tab icon, else the plugin's. */
@@ -97,6 +101,59 @@ export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) =>
 /** Custom editors of enabled plugins, sharing the plugin-list refresh. */
 export function usePluginCustomEditors(): ActivePluginCustomEditor[] {
   return usePluginListDerived(collectActivePluginCustomEditors)
+}
+
+async function waitForPluginPanelsLoaded(): Promise<readonly PluginHostListEntry[]> {
+  while (true) {
+    const state = usePluginPanelsStore.getState()
+    if (state.fetchStatus === 'ready' || state.fetchStatus === 'error') {
+      return state.plugins
+    }
+    if (state.fetchStatus === 'idle') {
+      if (typeof window === 'undefined' || !window.api?.plugins?.list) {
+        return state.plugins
+      }
+      await state.fetchPlugins()
+      continue
+    }
+    await new Promise<void>((resolve) => {
+      const unsubscribe = usePluginPanelsStore.subscribe((next) => {
+        if (next.fetchStatus !== 'loading') {
+          unsubscribe()
+          resolve()
+        }
+      })
+      if (usePluginPanelsStore.getState().fetchStatus !== 'loading') {
+        unsubscribe()
+        resolve()
+      }
+    })
+  }
+}
+
+/** True when an enabled bytes custom editor can open `filePath` writably in this window. */
+export async function hasActiveBytesCustomEditorForFile(filePath: string): Promise<boolean> {
+  const plugins = await waitForPluginPanelsLoaded()
+  if (plugins.length === 0) {
+    return false
+  }
+  const activeEditors = collectActivePluginCustomEditors(plugins)
+  const matchingBytes = customEditorsForFile(filePath, activeEditors, true).filter(
+    (editor) => editor.contentKind === 'bytes'
+  )
+  if (matchingBytes.length === 0) {
+    return false
+  }
+  if (matchingBytes.some((editor) => editor.frame !== 'isolated')) {
+    return true
+  }
+  const isolatedFrames = await resolvePluginFramesIsolated()
+  return customEditorsForFile(filePath, activeEditors, isolatedFrames).some(
+    (editor) =>
+      editor.contentKind === 'bytes' &&
+      !editor.frameUnavailable &&
+      !(editor.frame === 'isolated' && !isolatedFrames)
+  )
 }
 
 /** The enabled editors for one file and the user's pick among them. */

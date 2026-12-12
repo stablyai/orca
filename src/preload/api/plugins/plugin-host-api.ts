@@ -154,6 +154,8 @@ export type PluginMarketplaceHostInstallPreview = {
 
 export type PluginsApi = {
   list: () => Promise<PluginHostListEntry[]>
+  /** Whether this desktop host serves isolated plugin frames (setting + env override). */
+  isFrameIsolationEnabled?: () => Promise<boolean>
   listLanguagePacks: () => Promise<PluginLanguagePackRegistration[]>
   listThemes: () => Promise<PluginThemeRegistration[]>
   listTerminalThemes: () => Promise<PluginTerminalThemeRegistration[]>

@@ -14,14 +14,20 @@ import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environm
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import {
   grantServesInPlace,
+  grantServesReadOnlyPreviewInPlace,
   hostOpensGrantedFilesInPlace,
+  hostStreamsGrantedFiles,
   isSshWorkspaceGrantRefusal
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { hasActiveBytesCustomEditorForFile } from '@/store/plugins/file-editors/plugin-custom-editors'
+import { buildOwnedEditorFileId } from '@/store/slices/editor/file-ids/editor-file-ids'
+import { getFileExplorerOperationOwnerFromState } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import { fileExplorerOwnerReadOnly } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 import { grantRestoredHostFile } from './restored-host-file-grant'
 
 /** Where an absolute-path tab reads from: moved to the workspace holding it, granted by its host, or read as it is. */
 export type AbsoluteTabPlacement =
-  | { kind: 'move'; route: RuntimeWorkspaceFileRoute }
+  | { kind: 'move'; route: RuntimeWorkspaceFileRoute; clearReadOnly?: true }
   | { kind: 'grant'; grantId: string; readOnly: boolean; pairing: number | undefined }
   | { kind: 'read' }
 
@@ -29,10 +35,56 @@ type AbsoluteTabPlacementArgs = {
   state: AppState
   /** The workspace the load is for; a conflict review loads a nested workspace's tab. */
   worktreeId: string | null | undefined
-  tab: Pick<OpenFile, 'worktreeId' | 'filePath' | 'terminalArtifactGrantId'>
+  tab: Pick<
+    OpenFile,
+    'worktreeId' | 'filePath' | 'terminalArtifactGrantId' | 'readOnly' | 'liveTail'
+  >
   executionHostId: ExecutionHostId
   readTarget: RuntimeClientTarget
   runtimeEnvironmentId: string | undefined
+}
+
+function hasHoldingWorkspaceTabCollision(
+  state: AppState,
+  filePath: string,
+  targetWorktreeId: string,
+  runtimeEnvironmentId: string
+): boolean {
+  const targetRuntime = runtimeEnvironmentId.trim() || null
+  const targetId = buildOwnedEditorFileId(filePath, targetWorktreeId, targetRuntime)
+  return state.openFiles.some(
+    (file) =>
+      file.id === targetId ||
+      (file.filePath === filePath &&
+        file.worktreeId === targetWorktreeId &&
+        (file.runtimeEnvironmentId?.trim() || null) === targetRuntime)
+  )
+}
+
+function shouldClearPreviewReadOnlyOnMove(
+  state: AppState,
+  tab: Pick<OpenFile, 'worktreeId' | 'filePath' | 'readOnly' | 'liveTail'>,
+  route: RuntimeWorkspaceFileRoute,
+  executionHostId: ExecutionHostId,
+  leavesTabWorkspace: boolean,
+  grantsHere: boolean
+): boolean {
+  if (
+    !leavesTabWorkspace ||
+    !grantsHere ||
+    tab.readOnly !== true ||
+    tab.liveTail === true ||
+    !grantServesReadOnlyPreviewInPlace(tab.filePath)
+  ) {
+    return false
+  }
+  const sourceOwner = getFileExplorerOperationOwnerFromState(state, tab.worktreeId, executionHostId)
+  const targetOwner = getFileExplorerOperationOwnerFromState(
+    state,
+    route.worktreeId,
+    route.executionHostId
+  )
+  return !fileExplorerOwnerReadOnly(sourceOwner) && !fileExplorerOwnerReadOnly(targetOwner)
 }
 
 /**
@@ -57,15 +109,38 @@ export async function placeAbsoluteTab(
   }
   const grantsHere = runtimeEnvironmentId !== undefined && !chatScratchFileAddress(tab.filePath)
   if (leavesTabWorkspace && grantsHere && readTarget.kind === 'environment') {
+    const previewInPlace = grantServesReadOnlyPreviewInPlace(tab.filePath)
+    const hasBytesEditor = previewInPlace
+      ? await hasActiveBytesCustomEditorForFile(tab.filePath)
+      : false
+    const previewTargetCollides =
+      hasBytesEditor &&
+      tab.readOnly === true &&
+      tab.liveTail !== true &&
+      hasHoldingWorkspaceTabCollision(state, tab.filePath, route.worktreeId, runtimeEnvironmentId)
     if (tab.terminalArtifactGrantId) {
-      return { kind: 'read' }
-    }
-    // Why unswallowed: an unreachable host fails the load retryably; moving would be permanent.
-    if (await hostOpensGrantedFilesInPlace(readTarget.environmentId)) {
+      if (
+        !(
+          tab.readOnly === true &&
+          tab.liveTail !== true &&
+          hasBytesEditor &&
+          !previewTargetCollides
+        )
+      ) {
+        return { kind: 'read' }
+      }
+    } else if (await hostOpensGrantedFilesInPlace(readTarget.environmentId)) {
       try {
         const granted = await grantHere(args.readTarget, worktreeId, tab.filePath)
         if (grantServesInPlace(granted)) {
           return granted
+        }
+        if (
+          previewInPlace &&
+          (!hasBytesEditor || previewTargetCollides) &&
+          (await hostStreamsGrantedFiles(readTarget.environmentId))
+        ) {
+          return { ...granted, readOnly: true }
         }
       } catch (error) {
         // Why: moving is permanent, so only the SSH refusal moves; anything else fails retryably.
@@ -76,7 +151,16 @@ export async function placeAbsoluteTab(
     }
   }
   if (movesOut) {
-    return { kind: 'move', route }
+    return shouldClearPreviewReadOnlyOnMove(
+      state,
+      tab,
+      route,
+      executionHostId,
+      leavesTabWorkspace,
+      grantsHere
+    )
+      ? { kind: 'move', route, clearReadOnly: true }
+      : { kind: 'move', route }
   }
   return route === null && grantsHere && !tab.terminalArtifactGrantId
     ? grantHere(readTarget, worktreeId, tab.filePath)

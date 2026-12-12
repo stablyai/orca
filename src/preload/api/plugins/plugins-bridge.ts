@@ -30,6 +30,8 @@ import type { PreloadApi } from '../../api-types'
 
 export const pluginsApi = {
   list: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:list'),
+  isFrameIsolationEnabled: (): Promise<boolean> =>
+    ipcRenderer.invoke('plugins:isFrameIsolationEnabled'),
   listLanguagePacks: () => ipcRenderer.invoke('plugins:listLanguagePacks'),
   listThemes: () => ipcRenderer.invoke('plugins:listThemes'),
   listTerminalThemes: () => ipcRenderer.invoke('plugins:listTerminalThemes'),
