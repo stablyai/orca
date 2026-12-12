@@ -7480,7 +7480,12 @@
             "machine": "Machine",
             "currentWorkspace": "Espace de travail actuel",
             "unreachable": "Injoignable",
-            "show": "Afficher"
+            "show": "Afficher",
+            "order": "Ordre",
+            "leastLeft": "Le moins restant",
+            "mostLeft": "Le plus restant",
+            "soonestReset": "Prochaine réinitialisation",
+            "fixedOrder": "Ordre fixe"
           }
         }
       },

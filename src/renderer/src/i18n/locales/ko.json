@@ -6730,7 +6730,12 @@
             "machine": "컴퓨터",
             "currentWorkspace": "현재 워크스페이스",
             "unreachable": "연결할 수 없음",
-            "show": "표시"
+            "show": "표시",
+            "order": "정렬",
+            "leastLeft": "적게 남은 순",
+            "mostLeft": "많이 남은 순",
+            "soonestReset": "초기화 빠른 순",
+            "fixedOrder": "고정 순서"
           }
         }
       },

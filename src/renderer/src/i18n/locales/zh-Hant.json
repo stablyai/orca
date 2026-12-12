@@ -7728,7 +7728,12 @@
             "machine": "機器",
             "currentWorkspace": "目前工作區",
             "unreachable": "無法連線",
-            "show": "顯示"
+            "show": "顯示",
+            "order": "排序",
+            "leastLeft": "剩餘最少優先",
+            "mostLeft": "剩餘最多優先",
+            "soonestReset": "最快重設優先",
+            "fixedOrder": "固定順序"
           }
         }
       },

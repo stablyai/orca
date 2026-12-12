@@ -32,6 +32,8 @@ import {
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
+import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { useSortedUsageProviders } from './usage/use-sorted-usage-providers'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
@@ -61,7 +63,7 @@ export function StatusBarUsageArea({
     isRefreshing,
     ownerUsage,
     remoteOwner,
-    rosterProviders,
+    rosterProviders: unsortedProviders,
     setStatusBarUsageMode,
     showEmptyUsageCta,
     statusBarUsageMode,
@@ -71,9 +73,11 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
+  const rosterProviders = useSortedUsageProviders(unsortedProviders)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
+  // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.
+  const chipFacts: UsageChipFacts[] = sortUsageRosterProviders(unsortedProviders).map((p) => ({
     provider: p.provider,
     urgent: isUsageUrgent(p),
     percentage: [
@@ -197,7 +201,7 @@ export function StatusBarUsageArea({
                     remoteOwner.environmentId !== null ||
                     remoteOwner.wslDistro !== undefined
                   }
-                  providers={rosterProviders}
+                  providers={unsortedProviders}
                   display={usagePercentageDisplay}
                   machine={usageMachine}
                   statusBarUsageMode={statusBarUsageMode}

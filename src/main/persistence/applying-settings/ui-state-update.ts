@@ -13,6 +13,7 @@ import {
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
+import { normalizeUsageOrder } from '../../../shared/agent-usage/display/usage-order'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
@@ -182,6 +183,7 @@ export function updatePersistedUI(
         ? sanitizedUpdates.usageMachine
         : operations.state.ui?.usageMachine
     ),
+    usageOrder: normalizeUsageOrder(sanitizedUpdates.usageOrder ?? operations.state.ui?.usageOrder),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
     ),
