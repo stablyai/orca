@@ -14,6 +14,10 @@ on:
         description: Build standalone Bun zero-Node orcad template instead of pinned Node
         type: boolean
         default: false
+      disable_cache:
+        description: Skip restoring or saving the cached orcad template (for credentialed signing workflows)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,7 +33,8 @@ jobs:
       key: ${{ steps.identity.outputs.key }}
       hit: ${{ steps.validate.outputs.valid }}
     steps:
-      - uses: actions/checkout@v6
+      - if: ${{ !inputs.disable_cache }}
+        uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
           filter: blob:none
@@ -41,6 +46,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Checkout the workflow policy
+        if: ${{ !inputs.disable_cache }}
         uses: actions/checkout@v6
         with:
           ref: ${{ github.workflow_sha }}
@@ -50,13 +56,15 @@ jobs:
           persist-credentials: false
       # The CLI embeds its source commit; tree equality alone cannot identify its bytes.
       - name: Identify today's exact source tree
+        if: ${{ !inputs.disable_cache }}
         id: identity
         shell: bash
         env:
           RUNNER_PROFILE: github-hosted
           ORCAD_RUNTIME_MODE: ${{ inputs.standalone_bun && 'bun' || 'node' }}
         run: echo "key=orcad-qualified-template-v2-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v5
+      - if: ${{ !inputs.disable_cache }}
+        uses: actions/cache/restore@v5
         id: restore
         continue-on-error: true
         with:
@@ -64,7 +72,7 @@ jobs:
           key: ${{ steps.identity.outputs.key }}
       - name: Validate the restored template
         id: validate
-        if: steps.restore.outputs.cache-hit == 'true' && steps.restore.outcome == 'success'
+        if: ${{ !inputs.disable_cache && steps.restore.outputs.cache-hit == 'true' && steps.restore.outcome == 'success' }}
         shell: bash
         env:
           ORCA_ORCAD_STANDALONE_BUN: ${{ inputs.standalone_bun && '1' || '0' }}
@@ -76,7 +84,7 @@ jobs:
             echo '::warning::Cached template failed validation; qualifying a fresh build.'
           fi
       - name: Reuse the qualified template in this run
-        if: steps.validate.outputs.valid == 'true'
+        if: ${{ !inputs.disable_cache && steps.validate.outputs.valid == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: orcad-template
@@ -97,10 +105,11 @@ jobs:
       build_template: true
       reuse_windows_prebuild_cache: ${{ inputs.reuse_windows_prebuild_cache }}
       standalone_bun: ${{ inputs.standalone_bun }}
+      disable_cache: ${{ inputs.disable_cache }}
 
   save:
     needs: [cache, qualify]
-    if: needs.qualify.result == 'success'
+    if: ${{ !inputs.disable_cache && needs.qualify.result == 'success' }}
     runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:

@@ -31,7 +31,7 @@ import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
-import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { createBotSleepingIdsSelector } from './bot-sleeping-workspace-ids'
 import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
@@ -121,20 +121,12 @@ export function BotSidebarEntry({
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter(
-            (worktree) =>
-              worktree !== activeLine &&
-              !placement.roots.includes(worktree) &&
-              selectIsSleepingWorktree(s, worktree.id)
-          )
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
+  // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.
+  const selectSleepingIds = useMemo(
+    () => createBotSleepingIdsSelector(hideSleeping, ordered, activeLine, placement.roots),
+    [hideSleeping, ordered, activeLine, placement.roots]
   )
+  const sleepingIds = useAppStore(selectSleepingIds)
   const workspaces = useMemo(() => {
     if (!sleepingIds) {
       return ordered
