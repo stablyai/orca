@@ -29,6 +29,7 @@ import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-in
 import { findBot } from '../bots/bot'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
@@ -222,7 +223,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
       { ...result, result: { path } },
       ctx.json,
       ({ path: saved }) =>
-        `Saved to ${saved}. A teammate adds it with \`${resolveInvokedCliCommand()} google client import ${saved}\`.`
+        `Saved to ${saved}. A teammate adds it with \`${resolveInvokedCliCommand()} google client import ${quoteCliCommandArgument(saved)}\`.`
     )
   },
   'google connect': (ctx) => runGoogleConnect(ctx),
