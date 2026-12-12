@@ -12,21 +12,6 @@ const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
 
 let cachedHelperPath: Promise<string | null> | undefined
 let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
-let cacheEnabled = false
-let cachedSnapshot: KeyboardLayoutSnapshot | null | undefined
-let cacheEpoch = 0
-
-export function setMacKeyboardLayoutSnapshotCacheEnabled(enabled: boolean): void {
-  cacheEnabled = enabled
-  if (!enabled) {
-    invalidateMacKeyboardLayoutSnapshotCache()
-  }
-}
-
-export function invalidateMacKeyboardLayoutSnapshotCache(): void {
-  cacheEpoch += 1
-  cachedSnapshot = undefined
-}
 
 function resolveHelperPath(): Promise<string | null> {
   if (cachedHelperPath === undefined) {
@@ -79,23 +64,11 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
 }
 
 export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
-  if (cacheEnabled && cachedSnapshot !== undefined) {
-    return Promise.resolve(cachedSnapshot)
-  }
-  if (!readInFlight) {
-    const epoch = cacheEpoch
-    readInFlight = resolveHelperPath()
-      .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
-      .then((snapshot) => {
-        if (cacheEnabled && epoch === cacheEpoch) {
-          cachedSnapshot = snapshot
-        }
-        return snapshot
-      })
-      .finally(() => {
-        readInFlight = null
-      })
-  }
+  readInFlight ??= resolveHelperPath()
+    .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
+    .finally(() => {
+      readInFlight = null
+    })
   return readInFlight
 }
 

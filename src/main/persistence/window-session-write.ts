@@ -37,16 +37,12 @@ const OWNERSHIP_BY_FIELD = new Map(Object.entries(WORKSPACE_SESSION_FIELD_OWNERS
 const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map()
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
-function hasAnyPersonKey(record: Record<string, unknown> | undefined): boolean {
-  if (!record) {
-    return false
-  }
-  for (const key of Object.keys(record)) {
-    if (isPersonWorkspaceKey(key)) {
-      return true
-    }
-  }
-  return false
+function hasPersonRows(
+  record: Readonly<Record<string, readonly { worktreeId: string }[]>> | undefined
+): boolean {
+  return Object.values(record ?? {}).some((rows) =>
+    rows.some((row) => isPersonWorkspaceKey(row.worktreeId))
+  )
 }
 
 function saveTouchesTabFields(save: Partial<WorkspaceSessionState>): boolean {
@@ -131,14 +127,14 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
   save: T,
   stored?: Partial<WorkspaceSessionState>
 ): T {
-  // Only build full tab/file indexes when either snapshot actually contains a person workspace key.
+  // Unified tabs and open files take their owner from the row, even under a mismatched map key.
   const hasPersonTabs =
-    hasAnyPersonKey(stored?.tabsByWorktree) ||
-    hasAnyPersonKey(save.tabsByWorktree) ||
-    hasAnyPersonKey(stored?.unifiedTabs) ||
-    hasAnyPersonKey(save.unifiedTabs)
+    Object.keys(stored?.tabsByWorktree ?? {}).some(isPersonWorkspaceKey) ||
+    Object.keys(save.tabsByWorktree ?? {}).some(isPersonWorkspaceKey) ||
+    hasPersonRows(stored?.unifiedTabs) ||
+    hasPersonRows(save.unifiedTabs)
   const hasPersonFiles =
-    hasAnyPersonKey(stored?.openFilesByWorktree) || hasAnyPersonKey(save.openFilesByWorktree)
+    hasPersonRows(stored?.openFilesByWorktree) || hasPersonRows(save.openFilesByWorktree)
   const index = {
     worktreeIdByTabId: hasPersonTabs
       ? buildWorktreeIdByTabId({
