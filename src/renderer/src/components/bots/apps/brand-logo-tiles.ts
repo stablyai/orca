@@ -25,7 +25,8 @@ export const LOGO_TILES: {
     neon: '#000000',
     supabase: '#1c1c1c',
     granola: '#b2c248',
-    intercom: DARK_TILE
+    intercom: DARK_TILE,
+    thingweave: '#225748'
   },
   composio: {
     composio: '#000000',
