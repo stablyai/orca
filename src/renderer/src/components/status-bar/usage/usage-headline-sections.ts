@@ -76,7 +76,13 @@ function soonestPrimaryReset(p: ProviderRateLimits): number | null {
       window && !isScopedUsageWindow(p, window) ? validResetAt(window.resetsAt) : null
     return resetsAt === null ? [] : [resetsAt]
   })
-  return resets.length > 0 ? Math.min(...resets) : null
+  if (resets.length === 0) {
+    return null
+  }
+  // Why: like the reset caption, a passed reset in a stale snapshot must not outrank the next pending one.
+  const now = Date.now()
+  const pending = resets.filter((resetAt) => resetAt > now)
+  return Math.min(...(pending.length > 0 ? pending : resets))
 }
 
 function usageOrderRank(p: ProviderRateLimits, order: UsageOrder): number {
