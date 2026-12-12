@@ -260,8 +260,14 @@ describe('withStatusTransaction proxied status handles', () => {
         if (key !== 'prepare') {
           return undefined
         }
-        return (base?: AppState['agentStatusByPaneKey']) =>
-          new Proxy(rawWrapCommitDraft.prepare(base), {})
+        return (base?: AppState['agentStatusByPaneKey']) => {
+          const commit = rawWrapCommitDraft.prepare(base)
+          // Preparing and mutating an unrelated sibling draft must not steal freshness from commit
+          const sibling = base?.refresh([])
+          sibling?.prepare(base)
+          sibling?.refresh([])
+          return new Proxy(commit, {})
+        }
       })
       useAppStore.setState({ agentStatusByPaneKey: wrapCommitProxy })
       expect([
@@ -269,6 +275,80 @@ describe('withStatusTransaction proxied status handles', () => {
         useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey1),
         useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey2)
       ]).toEqual([true, true, true])
+
+      // Foreign iterator Proxy filtering via next() (while binding other methods to target) must not be bypassed by reacquiring Symbol.iterator
+      const filterDropKey = 'tab-filter:21212121-2121-4212-8212-212121212121'
+      const filterKeepKey = 'tab-filter:22222222-2222-4222-8222-222222222222'
+      const makeFilteredForeignProxy = () => {
+        const rawForeign = acceptedAgentStatuses().replace([
+          [filterDropKey, { ...entry, paneKey: filterDropKey }],
+          [filterKeepKey, { ...entry, paneKey: filterKeepKey }]
+        ])
+        return wrapStringForwardingProxy(rawForeign, (key) => {
+          if (key !== Symbol.iterator) {
+            return undefined
+          }
+          return () => {
+            const inner = rawForeign[Symbol.iterator]()
+            return new Proxy(inner, {
+              get(t, prop) {
+                if (prop === 'next') {
+                  return () => {
+                    while (true) {
+                      const step = t.next()
+                      if (step.done || step.value[0] === filterKeepKey) {
+                        return step
+                      }
+                    }
+                  }
+                }
+                const value = Reflect.get(t, prop, t)
+                return typeof value === 'function' ? value.bind(t) : value
+              }
+            })
+          }
+        })
+      }
+      useAppStore.setState({ agentStatusByPaneKey: makeFilteredForeignProxy() })
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.keys())).toEqual([
+        filterKeepKey
+      ])
+      useAppStore.setState(
+        { ...useAppStore.getState(), agentStatusByPaneKey: makeFilteredForeignProxy() },
+        true
+      )
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.keys())).toEqual([
+        filterKeepKey
+      ])
+
+      // Superseded historical entries with throwing providerSession getters must not abort commits on merge or replace=true
+      const supersededKey = 'tab-superseded:23232323-2323-4232-8232-232323232323'
+      const throwingSupersededEntry = {
+        ...entry,
+        paneKey: supersededKey,
+        get providerSession(): undefined {
+          throw new Error('superseded getter must never run')
+        }
+      }
+      const supersededDraft = useAppStore.getState().agentStatusByPaneKey.replace([
+        [supersededKey, throwingSupersededEntry],
+        [supersededKey, { ...entry, paneKey: supersededKey, prompt: 'surviving' }]
+      ])
+      useAppStore.setState({ agentStatusByPaneKey: supersededDraft })
+      expect(useAppStore.getState().agentStatusByPaneKey.get(supersededKey)?.prompt).toBe(
+        'surviving'
+      )
+      const supersededReplaceDraft = useAppStore.getState().agentStatusByPaneKey.replace([
+        [supersededKey, throwingSupersededEntry],
+        [supersededKey, { ...entry, paneKey: supersededKey, prompt: 'surviving-replace' }]
+      ])
+      useAppStore.setState(
+        { ...useAppStore.getState(), agentStatusByPaneKey: supersededReplaceDraft },
+        true
+      )
+      expect(useAppStore.getState().agentStatusByPaneKey.get(supersededKey)?.prompt).toBe(
+        'surviving-replace'
+      )
     } finally {
       unsubProxyA()
       unsubProxyB()

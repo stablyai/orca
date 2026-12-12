@@ -37,17 +37,28 @@ type RegisteredStatusHandle = {
   readonly rows: Map<string, AgentStatusEntry>
 }
 
-// Module-private WeakMap for trusted O(1) internal access on unproxied handles without exposing any fields on instances.
+// Module-private registries for trusted O(1) internal access and lexical freshness checks (zero ambient capture stacks).
 const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
-// Maps each prepared commit closure directly to its owning draft's lexical freshness check.
 const preparedCommitFreshness = new WeakMap<() => void, () => boolean>()
-// Maps each returned entry iterator directly to its owning draft's lexical freshness check (zero ambient scope).
 const iteratorDraftFreshness = new WeakMap<object, () => boolean>()
-// Fallback capture only when a Proxy wraps the commit function returned by prepare() itself.
-const prepareCaptureStack: {
-  readonly expectedRows: Map<string, AgentStatusEntry> | null
-  lastMatch: (() => boolean) | null
-}[] = []
+// Maps non-function token objects to lexical freshness closures so forwarding Proxies never .bind() or trip data-descriptor invariants.
+const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
+const COMMIT_FRESHNESS = Symbol('agent-status-commit-freshness')
+const ITERATOR_FRESHNESS = Symbol('agent-status-iterator-freshness')
+
+function attachTrustedFreshness(target: object, key: symbol, isFresh: () => boolean): void {
+  const token = {}
+  trustedFreshnessTokens.set(token, isFresh)
+  Object.defineProperty(target, key, { get: () => token, configurable: true })
+}
+
+function readTrustedFreshness(target: object, key: symbol): (() => boolean) | null {
+  const token: unknown = Reflect.get(target, key)
+  if (typeof token !== 'object' || token === null) {
+    return null
+  }
+  return trustedFreshnessTokens.get(token) ?? null
+}
 
 export function registerAcceptedAgentStatusHandle(
   handle: object,
@@ -72,27 +83,18 @@ export function captureRegisteredDraftFreshness(handle: object): (() => boolean)
 }
 
 export function getIteratorDraftFreshness(iterator: object): (() => boolean) | null {
-  return iteratorDraftFreshness.get(iterator) ?? null
+  return iteratorDraftFreshness.get(iterator) ?? readTrustedFreshness(iterator, ITERATOR_FRESHNESS)
 }
 
-export function capturePreparedCommitFreshness(
-  expectedBase: object,
-  run: () => () => void
-): { commit: () => void; isFresh: () => boolean } {
-  const expectedRows = registeredHandles.get(expectedBase)?.rows ?? null
-  const frame: {
-    readonly expectedRows: Map<string, AgentStatusEntry> | null
-    lastMatch: (() => boolean) | null
-  } = { expectedRows, lastMatch: null }
-  prepareCaptureStack.push(frame)
-  let commit: () => void
-  try {
-    commit = run()
-  } finally {
-    prepareCaptureStack.pop()
+export function getPreparedCommitFreshness(commit: () => void): () => boolean {
+  if (commit === NOOP_STATUS_COMMIT) {
+    return ALWAYS_FRESH
   }
-  const direct = commit === NOOP_STATUS_COMMIT ? ALWAYS_FRESH : preparedCommitFreshness.get(commit)
-  return { commit, isFresh: direct ?? frame.lastMatch ?? ALWAYS_FRESH }
+  return (
+    preparedCommitFreshness.get(commit) ??
+    readTrustedFreshness(commit, COMMIT_FRESHNESS) ??
+    ALWAYS_FRESH
+  )
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -153,7 +155,9 @@ export function iterateStatusEntries(
 ): MapIterator<[string, AgentStatusEntry]> {
   const version = internal.draftVersion
   const iterator = iterateStatusEntriesGen(rows, internal)
-  iteratorDraftFreshness.set(iterator, () => internal.draftVersion === version)
+  const isFresh = (): boolean => internal.draftVersion === version
+  iteratorDraftFreshness.set(iterator, isFresh)
+  attachTrustedFreshness(iterator, ITERATOR_FRESHNESS, isFresh)
   return iterator
 }
 
@@ -258,7 +262,14 @@ export function prepareAcceptedAgentStatusCommit(args: {
   } = args
   // Copy into independent internal tuples so caller mutations to external tuples cannot affect finalization.
   const operations = internal.operations.map(([key, value]) => [key, value] as const)
-  const opTabIds = operations.map(([, v]) => (v?.providerSession?.id ? sessionTabIdOf(v) : null))
+  const lastOpIndexByKey = new Map<string, number>()
+  for (let i = 0; i < operations.length; i += 1) {
+    lastOpIndexByKey.set(operations[i][0], i)
+  }
+  // Only inspect surviving entries so superseded historical entries never trigger getters.
+  const opTabIds = operations.map(([key, value], index) =>
+    index === lastOpIndexByKey.get(key) && value?.providerSession?.id ? sessionTabIdOf(value) : null
+  )
   const revisionDelta =
     changes.length > 0
       ? collectSessionRevisionChanges(changes, internal.moved)
@@ -296,9 +307,6 @@ export function prepareAcceptedAgentStatusCommit(args: {
   }
   const isFresh = (): boolean => internal.draftVersion === preparedVersion
   preparedCommitFreshness.set(commit, isFresh)
-  const activeFrame = prepareCaptureStack.at(-1)
-  if (activeFrame && (activeFrame.expectedRows === null || activeFrame.expectedRows === rows)) {
-    activeFrame.lastMatch = isFresh
-  }
+  attachTrustedFreshness(commit, COMMIT_FRESHNESS, isFresh)
   return commit
 }

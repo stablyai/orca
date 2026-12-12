@@ -2,9 +2,9 @@ import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
-  capturePreparedCommitFreshness,
   captureRegisteredDraftFreshness,
-  getIteratorDraftFreshness
+  getIteratorDraftFreshness,
+  getPreparedCommitFreshness
 } from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
@@ -12,6 +12,14 @@ export type StagedAgentStatusDraft = {
   readonly projectionChanged: boolean
   readonly isFresh: () => boolean
   readonly commit: () => void
+}
+
+function drainIterator<T>(iterator: Iterator<T>): T[] {
+  const items: T[] = []
+  for (let step = iterator.next(); !step.done; step = iterator.next()) {
+    items.push(step.value)
+  }
+  return items
 }
 
 function normalizeAgentStatuses(
@@ -33,7 +41,8 @@ function normalizeAgentStatuses(
         : (() => {
             const iterator = incoming[Symbol.iterator]()
             isIncomingFresh = getIteratorDraftFreshness(iterator)
-            return Array.from(iterator)
+            // Consume the acquired iterator directly via next() without reacquiring Symbol.iterator.
+            return drainIterator(iterator)
           })()
     next.agentStatusByPaneKey = currentStatuses.replace([
       ...Array.from(currentStatuses.keys(), (key) => [key, null] as const),
@@ -59,10 +68,8 @@ export function createAgentStatusTransactionOwner() {
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
-      const { commit: preparedStatuses, isFresh: isPreparedFresh } = capturePreparedCommitFreshness(
-        current.agentStatusByPaneKey,
-        () => statuses.prepare(current.agentStatusByPaneKey)
-      )
+      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
+      const isPreparedFresh = getPreparedCommitFreshness(preparedStatuses)
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),
