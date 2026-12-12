@@ -365,6 +365,101 @@ describe('worktree removal against the real Git binary', () => {
     expect(await readFile(join(vendorPath, 'dirty.txt'), 'utf8')).toBe('keep this work\n')
   })
 
+  it('still refuses when the private-only submodule commit is on a branch', async () => {
+    const { subWorktreePath, vendorPath, localCommit } = await addSubmoduleCheckoutWithLocalCommit()
+    await git(['checkout', '-qb', 'work'], vendorPath)
+    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
+
+    const refusal = await removeWorktree(repoPath, subWorktreePath, false).catch((error) => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(await isRegistered(subWorktreePath)).toBe(true)
+    expect((await git(['cat-file', '-t', localCommit], vendorPath)).trim()).toBe('commit')
+  })
+
+  it('still refuses when the private-only submodule history is a stash', async () => {
+    const { subWorktreePath, vendorPath } = await addSubmoduleCheckoutWithLocalCommit()
+    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
+    await writeFile(join(vendorPath, 'stashme.txt'), 'wip\n')
+    await git(['stash', 'push', '-q', '-u', '-m', 'wip'], vendorPath)
+
+    const refusal = await removeWorktree(repoPath, subWorktreePath, false).catch((error) => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(await isRegistered(subWorktreePath)).toBe(true)
+    expect((await git(['rev-parse', 'refs/stash'], vendorPath)).trim()).toMatch(/^[0-9a-f]{40}$/)
+  })
+
+  it('still refuses a deinitialized submodule whose private store keeps a local branch', async () => {
+    const { subWorktreePath, vendorPath } = await addSubmoduleCheckoutWithLocalCommit()
+    await git(['checkout', '-qb', 'work'], vendorPath)
+    await git(['commit', '-qam', 'bump vendor'], subWorktreePath)
+    await git(['submodule', 'deinit', '--all'], subWorktreePath)
+    expect(existsSync(join(vendorPath, '.git'))).toBe(false)
+
+    const refusal = await removeWorktree(repoPath, subWorktreePath, false).catch((error) => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(await isRegistered(subWorktreePath)).toBe(true)
+    const store = join(repoPath, '.git', 'worktrees', 'with-sub', 'modules', 'vendor')
+    const refs = await git(
+      ['--git-dir', store, '--work-tree', subWorktreePath, 'for-each-ref', '--format=%(refname)'],
+      repoPath
+    )
+    expect(refs).toContain('refs/heads/work')
+  })
+
+  it('still refuses a clean checkout whose nested submodule commit lives only in its private store', async () => {
+    const identity = ['-c', 'user.name=o', '-c', 'user.email=o@example.invalid']
+    const initRepo = async (path: string): Promise<void> => {
+      await mkdir(path, { recursive: true })
+      await git(['init', '-q'], path)
+      await git(['config', 'user.email', 'o@example.invalid'], path)
+      await git(['config', 'user.name', 'o'], path)
+      await git(['config', 'gc.auto', '0'], path)
+    }
+    const innerOrigin = join(scratchDir, 'inner-origin')
+    await initRepo(innerOrigin)
+    await git([...identity, 'commit', '-q', '--allow-empty', '-m', 'inner'], innerOrigin)
+    const outerOrigin = join(scratchDir, 'outer-origin')
+    await initRepo(outerOrigin)
+    await git([...identity, 'commit', '-q', '--allow-empty', '-m', 'outer'], outerOrigin)
+    await git(
+      ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', innerOrigin, 'inner'],
+      outerOrigin
+    )
+    await git([...identity, 'commit', '-qm', 'add inner'], outerOrigin)
+    const nestedRepo = join(scratchDir, 'nested-repo')
+    await initRepo(nestedRepo)
+    await git(
+      ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', outerOrigin, 'outer'],
+      nestedRepo
+    )
+    await git([...identity, 'commit', '-qm', 'add outer'], nestedRepo)
+    const nestedWt = join(scratchDir, 'nested-wt')
+    await git(['worktree', 'add', '-q', nestedWt, '-b', 'nested-feature'], nestedRepo)
+    await git(
+      ['-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init', '--recursive'],
+      nestedWt
+    )
+    const innerWt = join(nestedWt, 'outer', 'inner')
+    await writeFile(join(innerWt, 'inner.txt'), 'local\n')
+    await git([...identity, 'add', '-A'], innerWt)
+    await git([...identity, 'commit', '-qm', 'inner local'], innerWt)
+    const innerLocal = (await git(['rev-parse', 'HEAD'], innerWt)).trim()
+    await git([...identity, 'commit', '-qam', 'bump inner'], join(nestedWt, 'outer'))
+    await git([...identity, 'commit', '-qam', 'bump outer'], nestedWt)
+    expect(
+      (await git(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'], nestedWt)).trim()
+    ).toBe('')
+
+    const refusal = await removeWorktree(nestedRepo, nestedWt, false).catch((error) => error)
+    expect(refusal).toBeInstanceOf(Error)
+    expect(
+      (await listWorktreesStrict(nestedRepo)).some((worktree) =>
+        areWorktreePathsEqual(worktree.path, nestedWt)
+      )
+    ).toBe(true)
+    expect((await git(['cat-file', '-t', innerLocal], innerWt)).trim()).toBe('commit')
+  })
+
   it('names a changed file with a non-ASCII name as written when it refuses a dirty checkout', async () => {
     await writeFile(join(worktreePath, '회의록.md'), 'notes\n')
 

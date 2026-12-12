@@ -1,4 +1,4 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -178,7 +178,6 @@ async function performRemoveWorktree(
             error,
             targetPath,
             worktreePath,
-            repoPath,
             options,
             execOptions
           ))
@@ -218,12 +217,11 @@ async function performRemoveWorktree(
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
 }
 
-/** Git refuses submodule worktrees even when clean, force included; re-verify clean and that no submodule history lives only in the private store, then deinit and force-remove. */
+/** Git refuses submodule worktrees even when clean, force included; re-verify clean and that every submodule store tip is remote-reachable, then deinit and force-remove. */
 async function retryCleanSubmoduleWorktreeRemove(
   error: unknown,
   targetPath: string,
   worktreePath: string,
-  repoPath: string,
   options: RemoveWorktreeOptions,
   execOptions: Parameters<typeof gitExecFileAsync>[1]
 ): Promise<boolean> {
@@ -246,11 +244,7 @@ async function retryCleanSubmoduleWorktreeRemove(
   if (!status || status.stdout.trim()) {
     return false
   }
-  if (
-    !(await submoduleTipsReachableElsewhere(targetPath, repoPath, options, execOptions).catch(
-      () => false
-    ))
-  ) {
+  if (!(await submoduleTipsReachableElsewhere(targetPath, options, execOptions).catch(() => false))) {
     return false
   }
   await gitExecFileAsync(['submodule', 'deinit', '--all'], { ...execOptions, cwd: targetPath })
@@ -258,30 +252,21 @@ async function retryCleanSubmoduleWorktreeRemove(
   return true
 }
 
-/** A linked worktree's submodule git dir is private and force-remove deletes it; every ref tip must live elsewhere first. */
+/** A linked worktree's submodule stores are private and force-remove deletes them; every ref tip must be reachable on a remote first. */
 async function submoduleTipsReachableElsewhere(
   targetPath: string,
-  repoPath: string,
   options: RemoveWorktreeOptions,
   execOptions: Parameters<typeof gitExecFileAsync>[1]
 ): Promise<boolean> {
-  const gitlinks = await readGitlinkPaths({
-    ...execOptions,
-    cwd: targetPath,
-    timeout: execOptions.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
-  })
-  for (const gitlink of gitlinks) {
-    const subPath = join(targetPath, gitlink)
-    if (await isWorktreePathMissing(join(subPath, '.git'))) {
-      continue
-    }
-    const tips = await submoduleRefTips(subPath, execOptions)
-    if (tips.size === 0) {
-      continue
-    }
-    const mainStore = await mainSubmoduleStore(subPath, options).catch(() => null)
+  const stores = await collectSubmoduleStores(targetPath, options, execOptions)
+  for (const store of stores) {
+    const tips = await submoduleStoreRefTips(store, targetPath, execOptions)
     for (const tip of tips) {
-      if (!(await isReachableOutsidePrivateStore(subPath, repoPath, mainStore, tip, execOptions))) {
+      const remote = await gitExecFileAsync(
+        ['--git-dir', store, '--work-tree', targetPath, 'branch', '-r', '--contains', tip],
+        { ...execOptions, cwd: targetPath }
+      ).catch(() => null)
+      if (!remote?.stdout.trim()) {
         return false
       }
     }
@@ -289,66 +274,90 @@ async function submoduleTipsReachableElsewhere(
   return true
 }
 
-async function submoduleRefTips(
-  subPath: string,
+/** Initialized submodule stores (recursing nested gitlinks) plus retained stores whose checkout was deinitialized. */
+async function collectSubmoduleStores(
+  targetPath: string,
+  options: RemoveWorktreeOptions,
+  execOptions: Parameters<typeof gitExecFileAsync>[1]
+): Promise<string[]> {
+  const stores = new Map<string, string>()
+  const add = (store: string): void => {
+    const key = store.replaceAll('\\', '/').replace(/\/+$/, '')
+    if (!stores.has(key)) {
+      stores.set(key, store)
+    }
+  }
+  const visited = new Set<string>()
+  const queue = [targetPath]
+  while (queue.length > 0) {
+    const dir = queue.shift() as string
+    const visitKey = dir.replaceAll('\\', '/').replace(/\/+$/, '')
+    if (visited.has(visitKey)) {
+      continue
+    }
+    visited.add(visitKey)
+    const gitlinks = await readGitlinkPaths({
+      ...execOptions,
+      cwd: dir,
+      timeout: execOptions.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
+    }).catch(() => [] as string[])
+    for (const gitlink of gitlinks) {
+      const subPath = join(dir, gitlink)
+      if (await isWorktreePathMissing(join(subPath, '.git'))) {
+        continue
+      }
+      add(await resolveGitDir(subPath, options))
+      queue.push(subPath)
+    }
+  }
+  const adminDir = (
+    await gitExecFileAsync(['rev-parse', '--absolute-git-dir'], {
+      ...execOptions,
+      cwd: targetPath
+    }).catch(() => null)
+  )?.stdout.trim()
+  if (adminDir) {
+    await collectRetainedSubmoduleStores(join(adminDir, 'modules'), add, 0)
+  }
+  return [...stores.values()]
+}
+
+async function collectRetainedSubmoduleStores(
+  modulesDir: string,
+  add: (store: string) => void,
+  depth: number
+): Promise<void> {
+  if (depth > 32) {
+    return
+  }
+  const entries = await readdir(modulesDir, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) {
+      continue
+    }
+    const store = join(modulesDir, entry.name)
+    if (!(await isWorktreePathMissing(join(store, 'HEAD')))) {
+      add(store)
+    }
+    await collectRetainedSubmoduleStores(join(store, 'modules'), add, depth + 1)
+  }
+}
+
+async function submoduleStoreRefTips(
+  store: string,
+  targetPath: string,
   execOptions: Parameters<typeof gitExecFileAsync>[1]
 ): Promise<ReadonlySet<string>> {
-  const { stdout } = await gitExecFileAsync(['for-each-ref', '--format=%(objectname)'], {
-    ...execOptions,
-    cwd: subPath
-  })
+  const { stdout } = await gitExecFileAsync(
+    ['--git-dir', store, '--work-tree', targetPath, 'for-each-ref', '--format=%(objectname)'],
+    { ...execOptions, cwd: targetPath }
+  )
   const tips = new Set(stdout.split('\n').map((line) => line.trim()).filter(Boolean))
-  const head = await gitExecFileAsync(['rev-parse', 'HEAD'], {
-    ...execOptions,
-    cwd: subPath
-  }).catch(() => null)
-  if (head?.stdout.trim()) {
-    tips.add(head.stdout.trim())
+  const head = (await readFile(join(store, 'HEAD'), 'utf8').catch(() => '')).trim()
+  if (/^[0-9a-f]{40,64}$/i.test(head)) {
+    tips.add(head)
   }
   return tips
-}
-
-/** The shared modules store for a linked worktree's private submodule git dir; null when it is the store itself. */
-async function mainSubmoduleStore(
-  subPath: string,
-  options: RemoveWorktreeOptions
-): Promise<string | null> {
-  const privateStore = await resolveGitDir(subPath, options)
-  const segments = privateStore.split(/[\\/]+/).filter(Boolean)
-  const modulesIndex = segments.lastIndexOf('modules')
-  if (modulesIndex !== segments.length - 2) {
-    return null
-  }
-  const derived = [...segments.slice(0, modulesIndex + 1), segments[segments.length - 1]].join('/')
-  const normalized = privateStore.replaceAll('\\', '/')
-  if (derived === normalized || derived === `/${normalized}`) {
-    return null
-  }
-  return normalized.startsWith('/') ? `/${derived}` : derived
-}
-
-async function isReachableOutsidePrivateStore(
-  subPath: string,
-  repoPath: string,
-  mainStore: string | null,
-  tip: string,
-  execOptions: Parameters<typeof gitExecFileAsync>[1]
-): Promise<boolean> {
-  const remote = await gitExecFileAsync(['branch', '-r', '--contains', tip], {
-    ...execOptions,
-    cwd: subPath
-  }).catch(() => null)
-  if (remote?.stdout.trim()) {
-    return true
-  }
-  if (!mainStore) {
-    return false
-  }
-  const main = await gitExecFileAsync(
-    ['--git-dir', mainStore, 'for-each-ref', '--format=%(refname)', '--contains', tip],
-    { ...execOptions, cwd: repoPath }
-  ).catch(() => null)
-  return Boolean(main?.stdout.trim())
 }
 
 async function assertWindowsCheckoutMissing(worktreePath: string): Promise<void> {
