@@ -112,7 +112,7 @@ async function collectSubmoduleStores(
       ...execution,
       cwd: dir,
       timeout: execution.timeout ?? WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS
-    }).catch((): string[] => [])
+    })
     for (const gitlink of gitlinks) {
       const subPath = join(dir, gitlink)
       if (await isWorktreePathMissing(join(subPath, '.git'))) {
