@@ -57,13 +57,29 @@ function isTypeOnlyExport(node) {
   )
 }
 
+const VALUE_DEF_TYPES = new Set([
+  'Variable',
+  'FunctionName',
+  'Parameter',
+  'ClassName',
+  'CatchClause',
+  'TSEnumName'
+])
+
+function isValueDefinition(def) {
+  if (VALUE_DEF_TYPES.has(def.type)) {
+    return true
+  }
+  if (def.type === 'ImportBinding') {
+    return def.node?.importKind !== 'type' && def.parent?.importKind !== 'type'
+  }
+  return false
+}
+
 function isShadowedIdentifier(context, node, name) {
   for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
-    if (scope.type === 'global') {
-      return false
-    }
     const variable = scope.set.get(name)
-    if (variable && variable.defs.length > 0) {
+    if (variable && variable.defs.some(isValueDefinition)) {
       return true
     }
   }

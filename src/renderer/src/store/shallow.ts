@@ -33,8 +33,14 @@ function hasOwnMethodOverride(obj: object, keys: readonly (string | symbol)[]): 
 }
 
 const ARRAY_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries']
-const MAP_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries', 'has', 'get', Symbol.iterator]
-const SET_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries', 'has', Symbol.iterator]
+const MAP_OVERRIDE_KEYS: readonly (string | symbol)[] = [
+  'entries',
+  'has',
+  'get',
+  'size',
+  Symbol.iterator
+]
+const SET_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries', 'has', 'size', Symbol.iterator]
 
 /** Zero-allocation shallow equality for plain objects, standard arrays, Maps and Sets (avoids zustand/vanilla/shallow's per-call Map allocations while preserving exact parity). */
 export function shallow<T>(valueA: T, valueB: T): boolean {
