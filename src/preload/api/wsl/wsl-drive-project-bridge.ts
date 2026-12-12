@@ -25,14 +25,8 @@ export type WslDriveProjectApi = {
   ) => Promise<WslWorktreeRepairResult>
   /** After a `windows` conversion is saved: the opt-in `core.autocrlf` write; returns aligned repo ids. */
   alignLineEndings: (projectId: string) => Promise<string[]>
-  /**
-   * Each drive letter's known share (null: a local disk); `letters` not yet known are classified
-   * without reading them, unless `knownOnly`, which answers from settled answers alone.
-   */
-  mappedDrives: (
-    letters: readonly string[],
-    options?: { knownOnly?: boolean }
-  ) => Promise<{ letter: string; share: string | null }[]>
+  /** Each drive letter's known share (null: a local disk); `letters` not yet known are classified without reading them. */
+  mappedDrives: (letters: readonly string[]) => Promise<{ letter: string; share: string | null }[]>
   /** Drops these repo ids from the queued "runs on Windows" notices, and only these. */
   ackRetiredNotices: (repoIds: readonly string[]) => Promise<void>
 }
@@ -43,7 +37,6 @@ export const wslDriveProjectApi: WslDriveProjectApi = {
   repairWorktrees: (request) => ipcRenderer.invoke('wslDriveProject:repairWorktrees', request),
   alignLineEndings: (projectId) =>
     ipcRenderer.invoke('wslDriveProject:alignLineEndings', projectId),
-  mappedDrives: (letters, options) =>
-    ipcRenderer.invoke('wslDriveProject:mappedDrives', letters, options),
+  mappedDrives: (letters) => ipcRenderer.invoke('wslDriveProject:mappedDrives', letters),
   ackRetiredNotices: (repoIds) => ipcRenderer.invoke('wslDriveProject:ackRetiredNotices', repoIds)
 }
