@@ -1,7 +1,7 @@
 import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
-import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
+import { OrcaRuntimeWithPerforceCommands } from './runtime-perforce-command-layer'
 import {
   persistClientHostedBrowserPages,
   rehydrateClientHostedBrowserPages
@@ -46,7 +46,7 @@ import { bindCallerStop, type RemovalPtyStop } from '../workspaces/removal/reply
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
-export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithStateFields {
+export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithPerforceCommands {
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
 
   abstract getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null

@@ -8,6 +8,7 @@ import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
 import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-method-groups'
+import { PERFORCE_LAZY_RPC_METHOD_GROUP } from './source-control/perforce/perforce-lazy-rpc-method-group'
 
 export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
@@ -132,6 +133,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     streamingNames: ['files.watch']
   }),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
+  PERFORCE_LAZY_RPC_METHOD_GROUP,
   group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS),
   group(
     ['notifications.'],

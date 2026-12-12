@@ -5,10 +5,10 @@ import { useAppStore } from '@/store/index'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
   getRuntimeGitBranchDiff,
-  getRuntimeGitCommitDiff,
-  getRuntimeGitDiff
+  getRuntimeGitCommitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
+import { getRuntimeWorktreeFileDiff } from '@/runtime/runtime-worktree-file-diff'
 import type {
   DiffContent,
   InFlightContentRead,
@@ -178,7 +178,7 @@ export function useEditorPanelDiffContentLoader({
                         },
                         readOptions
                       )
-                    : getRuntimeGitDiff(
+                    : getRuntimeWorktreeFileDiff(
                         {
                           target: fileTarget,
                           worktreeId: taskFolderMember ? null : file.worktreeId,

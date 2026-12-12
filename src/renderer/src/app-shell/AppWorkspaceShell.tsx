@@ -11,6 +11,7 @@ import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMoun
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import Sidebar from '../components/sidebar/index'
+import { PerforceSidebarModals } from '../components/perforce-copies/PerforceSidebarModals'
 import { AppRail } from '../components/app-rail/AppRail'
 import RightSidebar from '../components/right-sidebar/RightSidebar'
 import { SharedBotPendingPage } from '../components/bots/SharedBotPendingPage'
@@ -98,6 +99,7 @@ function WorktreeSidebar({
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
       />
+      <PerforceSidebarModals />
     </RecoverableRenderErrorBoundary>
   )
 }

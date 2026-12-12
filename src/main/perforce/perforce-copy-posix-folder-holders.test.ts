@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest'
+import { parseLsofCwdHolders } from './perforce-copy-posix-folder-holders'
+
+describe('parseLsofCwdHolders', () => {
+  it('reports every process working in the copy, not just the first few', () => {
+    const copy = '/Users/a/ws.wt/one'
+    const shells = [101, 102, 103, 104, 105, 106, 107]
+      .map((pid) => `p${pid}\nczsh\nfcwd\nn${copy}/Assets`)
+      .join('\n')
+    const stdout = [
+      shells,
+      // A sibling copy whose name starts with this one's.
+      `p200\nczsh\nfcwd\nn${copy}0`,
+      // A shell whose folder was deleted under it still holds the copy.
+      `p300\ncbash\nfcwd\nn${copy} (deleted)`,
+      `p400\ncFinder\nfcwd\nn/`
+    ].join('\n')
+    expect(parseLsofCwdHolders(stdout, [copy])).toEqual([101, 102, 103, 104, 105, 106, 107, 300])
+  })
+})

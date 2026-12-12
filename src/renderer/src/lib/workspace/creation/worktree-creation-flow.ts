@@ -174,6 +174,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     error: undefined,
     errorHelp: undefined,
     provisioningLog: undefined,
+    progressDetail: undefined,
     environmentCheck: undefined,
     checkoutProgress: undefined,
     worktreeId: undefined,

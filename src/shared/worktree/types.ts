@@ -168,6 +168,8 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** Stream of a Perforce copy; shown where Git worktrees show their branch. */
+  perforceStream?: string
   /** Owning bot stamped by the host at create or Hand to bot; missing means legacy/non-bot. */
   botOwner?: WorkspaceBotOwner
   /** Multi-repo TaskFolder root directory when created from a multi-member Project. */

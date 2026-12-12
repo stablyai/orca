@@ -24,6 +24,10 @@ import {
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import {
+  isPerforceCopyWorktreeIdForRepo,
+  PERFORCE_COPY_GENERIC_REMOVAL_MESSAGE
+} from '../../../../shared/worktree/perforce-copy-worktree'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
@@ -133,6 +137,9 @@ export async function removeOrphanOrFolderWorktree({
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
   if (removalTarget.id === getRuntimeFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
+  }
+  if (isPerforceCopyWorktreeIdForRepo(repo, removalTarget.id)) {
+    throw new Error(PERFORCE_COPY_GENERIC_REMOVAL_MESSAGE)
   }
   const existingMeta =
     readWorktreeMetaForRepo(store, removalTarget.id, repo) ??

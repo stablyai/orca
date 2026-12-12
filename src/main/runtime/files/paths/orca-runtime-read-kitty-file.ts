@@ -1,4 +1,4 @@
-import { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
+import { RuntimeWorkspaceSelectorsWithCopyAdoption } from '../../workspaces/perforce-copy-selector-adoption'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { getProviderForPty } from '../../../ipc/pty/provider/registry'
 import { readTerminalKittyFile } from '../../terminal/output/terminal-kitty-file-read'
@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/terminal/images/terminal-kitty-file'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelectors {
+export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelectorsWithCopyAdoption {
   async readKittyFile(
     handle: string,
     request: TerminalKittyFileRequest,

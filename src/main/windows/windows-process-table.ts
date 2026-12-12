@@ -36,6 +36,8 @@ type NativeProcessInfo = {
   creationTimeMs?: number
 }
 
+/** Pids with a handle open on each path; null where a path could not be queried. */
+type PathUsersQuery = (paths: string[]) => Promise<(number[] | null)[]>
 /** node-addon-api's default OnError hands the callback an Error (e.g. bad_alloc) instead of rows. */
 type NativeProcessSnapshot = NativeProcessInfo[] | Error | undefined
 
@@ -49,6 +51,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   supportedProcessDataFlags?: number
   getProcessCreationTime?: (pid: number) => number | undefined
   getSnapshotProcessCreationTime?: (pid: number) => number | undefined
+  getProcessIdsUsingPaths?: PathUsersQuery
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
@@ -66,6 +69,7 @@ let requireNative: NativeRequire = requireFromMain
 type WindowsProcessTreeAddon = {
   getProcessCreationTime?: (pid: number) => number | undefined
   getSnapshotProcessCreationTime?: (pid: number) => number | undefined
+  getProcessIdsUsingPaths?: PathUsersQuery
   getProcessList: (callback: (processes: NativeProcessSnapshot) => void, flags: number) => void
   supportedProcessDataFlags?: number
 }
@@ -108,6 +112,7 @@ function adaptAddon(addon: WindowsProcessTreeAddon): WindowsProcessTreeModule {
     ProcessDataFlag: PROCESS_DATA_FLAG,
     supportedProcessDataFlags: addon.supportedProcessDataFlags,
     getProcessCreationTime: addon.getProcessCreationTime,
+    getProcessIdsUsingPaths: addon.getProcessIdsUsingPaths,
     getAllProcesses: (callback, flags) => addon.getProcessList(callback, flags ?? 0)
   }
 }
@@ -354,3 +359,12 @@ export function readWindowsProcessCreationTimeAnyOwner(pid: number): number | nu
 
 /** The loaded addon (npm package or relay addon), for its exports beyond the process table. */
 export const windowsProcessTreeAddon = (): Partial<WindowsJobObjectApi> | null => moduleLoader()
+
+/**
+ * The pids with a handle open on each path, from the kernel's per-file list; opens only the paths,
+ * never another process. Null when this host's addon predates the query (rebuild with pnpm install).
+ */
+export function readProcessIdsUsingPaths(paths: string[]): ReturnType<PathUsersQuery> | null {
+  const query = process.platform === 'win32' ? moduleLoader()?.getProcessIdsUsingPaths : undefined
+  return query ? query(paths) : null
+}
