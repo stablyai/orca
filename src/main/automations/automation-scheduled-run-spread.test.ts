@@ -10,7 +10,11 @@ import {
 import { assertAutomationOnce, WAIT_EXPIRY_MS } from '../../shared/automation-once'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { earliestWslHostAutomationDue } from '../wsl/host-lifecycle/wsl-host-automation-wake'
+import {
+  earliestWslHostAutomationDue,
+  WslHostAutomationWake,
+  type WslHostAutomationDue
+} from '../wsl/host-lifecycle/wsl-host-automation-wake'
 import {
   pickRestartCatchUpRuns,
   restartCatchUpDecision
@@ -147,6 +151,51 @@ describe('restart inside the held occurrence own spread', () => {
 })
 
 describe('WSL host wake during a run spread', () => {
+  it.each([
+    [10, 1],
+    [70, 1],
+    [100, 0]
+  ])(
+    'wakes %i minutes after the first due run only if the latest slot is still in grace',
+    async (minutesSinceFirstRun, expectedWakes) => {
+      let now = HOUR_START - 5 * 60_000
+      let saved: Record<string, WslHostAutomationDue> = {}
+      let fire = () => {}
+      const wakes: string[] = []
+      const deps = {
+        load: () => saved,
+        save: (due: typeof saved) => {
+          saved = due
+        },
+        listAutomations: async () => [{ ...hourly(HOUR_START), missedRunGraceMinutes: 30 }],
+        now: () => now,
+        setTimer: (_delay: number, task: () => void) => {
+          fire = task
+          return () => {}
+        },
+        isConnected: async () => false,
+        wake: async (host: string) => {
+          wakes.push(host)
+        }
+      }
+      const learner = new WslHostAutomationWake(deps)
+      await learner.learn('synthetic')
+      learner.dispose()
+
+      now = HOUR_START + minutesSinceFirstRun * 60_000
+      const reboot = new WslHostAutomationWake(deps)
+      reboot.start()
+      fire()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      reboot.dispose()
+
+      expect(wakes).toEqual(expectedWakes ? ['synthetic'] : [])
+      expect(saved.synthetic.nextRunAt).toBe(
+        HOUR_START + (minutesSinceFirstRun < 60 ? 1 : 2) * 3_600_000
+      )
+    }
+  )
+
   it('waits for the next occurrence once the ready host owns the due one', () => {
     const readyAt = HOUR_START + 30_000
     const due = earliestWslHostAutomationDue([hourly(HOUR_START)], readyAt)
