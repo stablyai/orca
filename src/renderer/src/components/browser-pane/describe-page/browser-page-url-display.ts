@@ -53,6 +53,24 @@ export function getSshRoutedOpenableExternalUrl(
   return forwarded ? normalizeExternalBrowserUrl(forwarded) : null
 }
 
+export function createBrowserPageExternalOpeners(
+  sshRouted: boolean,
+  sshPortForwards: readonly PortForwardEntry[],
+  openExternalUrl: (url: string) => void
+): {
+  sshRoutedExternalUrl: ((url: string) => string | null) | undefined
+  resolveOpenExternal: (url: string) => (() => void) | null
+} {
+  const sshRoutedExternalUrl = sshRouted
+    ? (url: string) => getSshRoutedOpenableExternalUrl(url, sshPortForwards)
+    : undefined
+  const resolveOpenExternal = (url: string): (() => void) | null => {
+    const resolved = (sshRoutedExternalUrl ?? getOpenableExternalUrl)(url)
+    return resolved ? () => openExternalUrl(resolved) : null
+  }
+  return { sshRoutedExternalUrl, resolveOpenExternal }
+}
+
 export function retryBrowserTabLoad(
   webview: Electron.WebviewTag | null,
   browserTab: BrowserPageState,

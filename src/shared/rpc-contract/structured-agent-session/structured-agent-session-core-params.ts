@@ -89,6 +89,15 @@ export const CreateSupportParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const PickedAgent = lazyZodSchema(() =>
+  z
+    .object({
+      agent: StructuredAgent,
+      permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
+    })
+    .strict()
+)
+
 export const SendParams = lazyZodSchema(() =>
   z
     .object({
@@ -100,16 +109,9 @@ export const SendParams = lazyZodSchema(() =>
       /** Preserve composer options until dispatch; requires agent-session.send-options.v1. Operation fingerprint only. */
       options: AgentSessionOptions.optional(),
       selection: AgentSessionSelectionSchema.optional(),
-      /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v1. */
+      /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v2. */
       optionsAgent: StructuredAgent.optional(),
-      targetSelection: z
-        .object({
-          agent: StructuredAgent,
-          options: AgentSessionOptions.optional(),
-          permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
-        })
-        .strict()
-        .optional(),
+      targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z

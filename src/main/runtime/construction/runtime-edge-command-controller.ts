@@ -23,6 +23,7 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      isBotShare?: boolean
       sendBinary?: RpcBinarySender
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
@@ -54,6 +55,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserZoom',
   'browserSiteDisplay',
   'browserSetSiteColorScheme',
+  'browserSetSiteFitWidth',
   'browserStop',
   'browserFindInPage',
   'browserStopFindInPage',
@@ -146,6 +148,9 @@ const BROWSER_COMMAND_NAMES = [
   'browserCloseServerPagesOfMissingProfiles',
   'browserProfileDetectBrowsers',
   'browserProfileImportFromBrowser',
+  'browserProfileListSourceSites',
+  'browserProfileCookieRefreshSource',
+  'browserProfileRefreshCookies',
   'browserProfileClearGoogleCookies',
   'browserProfileClearDefaultCookies',
   'browserProfileClearCookies',

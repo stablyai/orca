@@ -23,7 +23,10 @@ import {
   showRuntimeDisconnectedToast
 } from './runtime-environment-disconnect-toast'
 import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
-import { createRuntimeStatusHydration } from './runtime-status-hydration'
+import {
+  createRuntimeStatusHydration,
+  createUnprobedRuntimeStatusProbe
+} from './runtime-status-hydration'
 import { refreshRuntimeEnvironmentStatus } from './runtime-status-refresh'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
@@ -42,6 +45,7 @@ import {
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -83,8 +87,8 @@ export const createRuntimeStatusSlice: (
       const keep = new Set(environments.map((environment) => environment.id))
       const removedStatusIds = new Set<string>()
       for (const [id, entry] of s.runtimeStatusByEnvironmentId) {
-        // A shared host's status follows its share, not this catalog.
-        if (!keep.has(id) && !entry.snapshot?.sharedHost) {
+        // A shared host's status follows its share, and a relayed WSL host's its machine's list.
+        if (!keep.has(id) && !entry.snapshot?.sharedHost && !isRelayedThroughAny(id, keep)) {
           removedStatusIds.add(id)
           runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
         }
@@ -144,6 +148,7 @@ export const createRuntimeStatusSlice: (
     for (const id of new Set([...removedIds, ...replacedEnvironmentIds])) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
+    get().forgetRemoteServerUpdates?.([...removedIds, ...replacedEnvironmentIds])
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
@@ -301,5 +306,12 @@ export const createRuntimeStatusSlice: (
       get().refreshRuntimeEnvironmentStatus(environmentId),
     // Why: failed reads release catalog waiters without claiming routing is safe.
     markCatalogSettled: () => set({ runtimeEnvironmentCatalogSettled: true })
+  }),
+
+  probeUnprobedRuntimeEnvironments: createUnprobedRuntimeStatusProbe({
+    getCurrentEnvironments: () => get().runtimeEnvironments,
+    getStatuses: () => get().runtimeStatusByEnvironmentId,
+    refreshEnvironmentStatus: (environmentId) =>
+      get().refreshRuntimeEnvironmentStatus(environmentId)
   })
 })

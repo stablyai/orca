@@ -13,6 +13,7 @@ export const BOT_WORK_OPS = [
   'close',
   'closeBatch',
   'makeCurrent',
+  'pruneClosed',
   'exportMoveRows',
   'importMoveRows',
   'dropMoveRows'

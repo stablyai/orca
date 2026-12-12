@@ -16,6 +16,7 @@ export type ServeSimRuntimeMaterializerOptions = {
   bundledPackageDir: string
   targetRootDir: string
   version: string
+  arch?: string
   clearQuarantine?: (dir: string) => void
 }
 
@@ -88,17 +89,19 @@ export function materializeServeSimRuntime(
   options: ServeSimRuntimeMaterializerOptions
 ): string | null {
   const { bundledPackageDir, targetRootDir, version } = options
+  const arch = options.arch ?? process.arch
+  const runtimeKey = `${version}-${arch}`
   const clearQuarantine = options.clearQuarantine ?? defaultClearQuarantine
-  const targetDir = join(targetRootDir, version)
+  const targetDir = join(targetRootDir, runtimeKey)
   const packageDir = join(targetDir, 'node_modules', 'serve-sim')
   if (isMaterializedRuntimeCurrent(bundledPackageDir, targetDir)) {
     return packageDir
   }
-  const stagingDir = join(targetRootDir, `.staging-${version}-${process.pid}`)
+  const stagingDir = join(targetRootDir, `.staging-${runtimeKey}-${process.pid}`)
   const stagingNodeModulesDir = join(stagingDir, 'node_modules')
   try {
     mkdirSync(targetRootDir, { recursive: true })
-    pruneStaleServeSimRuntimes(targetRootDir, version)
+    pruneStaleServeSimRuntimes(targetRootDir, runtimeKey)
     rmSync(stagingDir, { recursive: true, force: true })
     rmSync(targetDir, { recursive: true, force: true })
     const stagingPackageDir = join(stagingNodeModulesDir, 'serve-sim')

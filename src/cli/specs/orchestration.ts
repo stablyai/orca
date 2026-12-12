@@ -1,7 +1,7 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
-import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
+import { ORCHESTRATION_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
@@ -160,7 +160,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ],
     identityFlagRoles: { from: 'caller' },
     notes: [
-      `${AGENT_STATUS_RULE} A worker's is task-update --note; a bot's is its item (orca bot item comment). Between a worker and its coordinator, every send wakes the other, status included.`,
+      ORCHESTRATION_STATUS_RULE,
       '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
       'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
       'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
@@ -232,36 +232,6 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { from: 'caller' },
     notes: [
       'From a worker, a new question goes to its coordinator and ask returns at once: end your turn, and Orca wakes you with the answer as mail. A worker that already finished waits for the answer instead. --wait and --resume block until the answer instead; --timeout-ms accepts 1 to 1800000 ms per wait (default 600000 = 10 minutes, max 30 minutes), and a timeout leaves the question pending.'
-    ]
-  },
-  {
-    path: ['orchestration', 'coordinator-start'],
-    aliases: [['orchestration', 'run']],
-    summary: 'Retired: load the current orchestration skill',
-    usage:
-      'orca orchestration coordinator-start --spec <text> [--from <handle>] [--poll-interval-ms <n>] [--max-concurrent <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'spec',
-      'from',
-      'poll-interval-ms',
-      'max-concurrent',
-      'worktree'
-    ],
-    identityFlagRoles: { from: 'caller' },
-    notes: [
-      'This command performs no effects and returns the exact `skills get orchestration --full` recovery action.',
-      'Use the lightweight Run, Task, and worker-start primitives described by the current skill.'
-    ]
-  },
-  {
-    path: ['orchestration', 'coordinator-stop'],
-    aliases: [['orchestration', 'run-stop']],
-    summary: 'Retired: load the current orchestration skill',
-    usage: 'orca orchestration coordinator-stop [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
-    notes: [
-      'This command performs no effects and returns the exact `skills get orchestration --full` recovery action.'
     ]
   },
   ...ORCHESTRATION_GATE_COMMAND_SPECS,

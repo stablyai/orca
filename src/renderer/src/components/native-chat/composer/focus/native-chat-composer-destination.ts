@@ -14,6 +14,7 @@ type Destination = {
 }
 const destinations = new WeakMap<HTMLElement, Destination>()
 const descendants = new WeakMap<HTMLElement, Set<Destination>>()
+const primaryObservers = new WeakMap<HTMLElement, Set<() => void>>()
 const scopes = new Map<string, Set<Destination>>()
 let activation = 0
 
@@ -50,6 +51,16 @@ export function registerNativeChatComposerDestination(
     }
     entries.add(entry)
     descendants.set(parent, entries)
+  }
+  if (primary) {
+    for (const parent of ancestors) {
+      const observers = primaryObservers.get(parent)
+      if (observers) {
+        for (const notify of observers) {
+          notify()
+        }
+      }
+    }
   }
   const activate = (): void => {
     entry.active = ++activation
@@ -94,15 +105,57 @@ export function nativeChatComposerDestination(
   root: HTMLElement | null,
   fallback: NativeChatComposerHandle | null
 ): NativeChatComposerHandle | null {
-  return selectDestination(root ? descendants.get(root) : undefined, true) ?? fallback
+  return selectDestination(root ? descendants.get(root) : undefined, true)?.handle ?? fallback
+}
+
+/** The shown message box in `root` that takes input, with the element it registered from. */
+export function nativeChatComposerDestinationIn(
+  root: HTMLElement
+): { handle: NativeChatComposerHandle; element: HTMLElement } | null {
+  const selected = selectDestination(descendants.get(root), true)
+  return selected ? { handle: selected.handle, element: selected.entry.root } : null
+}
+
+/** The chat's primary message box in `root` (never a temporary queued-edit composer), preferring
+ *  one that is currently shown and falling back to a mounted primary box hidden behind a card. */
+export function nativeChatPrimaryComposerDestinationIn(
+  root: HTMLElement
+): { handle: NativeChatComposerHandle; element: HTMLElement } | null {
+  const primaries = [...(descendants.get(root) ?? [])].filter(
+    (entry) => entry.primary && entry.handle.current?.notesBlocked?.() !== 'editing'
+  )
+  const selected = selectDestination(primaries, true) ?? selectDestination(primaries, false)
+  return selected ? { handle: selected.handle, element: selected.entry.root } : null
+}
+
+/** The live handle registered for `element`, or null if `element` is no longer registered. */
+export function nativeChatComposerHandleForElement(
+  element: HTMLElement
+): NativeChatComposerHandle | null {
+  return destinations.get(element)?.handle.current ?? null
+}
+
+/** Notifies when a primary message box registers under `root`. */
+export function observeNativeChatPrimaryComposerIn(
+  root: HTMLElement,
+  onRegistered: () => void
+): () => void {
+  const observers = primaryObservers.get(root) ?? new Set<() => void>()
+  observers.add(onRegistered)
+  primaryObservers.set(root, observers)
+  return () => {
+    observers.delete(onRegistered)
+    if (observers.size === 0) {
+      primaryObservers.delete(root)
+    }
+  }
 }
 
 function selectDestination(
   entries: Iterable<Destination> = [],
   shownOnly = false
-): NativeChatComposerHandle | null {
-  let selected: Destination | undefined
-  let handle: NativeChatComposerHandle | null = null
+): { entry: Destination; handle: NativeChatComposerHandle } | null {
+  let selected: { entry: Destination; handle: NativeChatComposerHandle } | null = null
   for (const entry of entries) {
     const current = entry.handle.current
     // A composer hidden behind a question card keeps its draft but must not take its keys or paste.
@@ -111,20 +164,19 @@ function selectDestination(
     }
     if (
       !selected ||
-      entry.active > selected.active ||
-      (entry.active === selected.active && entry.primary)
+      entry.active > selected.entry.active ||
+      (entry.active === selected.entry.active && entry.primary)
     ) {
-      selected = entry
-      handle = current
+      selected = { entry, handle: current }
     }
   }
-  return handle
+  return selected
 }
 
 export function nativeChatComposerScopeDestination(
   scopeKey: string
 ): NativeChatComposerHandle | null {
-  return selectDestination(scopes.get(currentDraftScope(scopeKey)) ?? [])
+  return selectDestination(scopes.get(currentDraftScope(scopeKey)) ?? [])?.handle ?? null
 }
 
 export function moveNativeChatComposerDestinations(from: string, to: string): void {

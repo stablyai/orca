@@ -94,8 +94,10 @@ function readLogin(
   const read = fetchActiveClaudeRateLimits({
     signal: options.signal,
     authPreparation,
+    includeResetGrants: false,
     networkProxySettings: options.networkProxySettings,
-    rejectedTokensByHome: options.rejectedTokensByHome
+    rejectedTokensByHome: options.rejectedTokensByHome,
+    ignoreRejectedTokenHold: options.ignoreRejectedTokenHold
   })
   options.readsByHome?.set(authPreparation.configDir, read)
   return read

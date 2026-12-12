@@ -69,24 +69,31 @@ export function reduceAgentStatusLiveUpdate(
     state.terminalLayoutsByTabId,
     paneKey,
     updatedAt,
-    MAX_LIVE_AGENT_STATUSES
+    MAX_LIVE_AGENT_STATUSES,
+    state.activeWorktreeId
   )
   const evictedOrphans = evictedPaneKeys.length > 0
   const evictedEntries = evictedPaneKeys.flatMap((key) => {
     const row = nextLive.get(key)
     return row ? [row] : []
   })
+  // Preserve resume/launch records for placed panes evicted over capacity; only drop records for unplaced/dead panes.
+  const evictedUnplacedPaneKeys = evictedOrphans
+    ? evictedPaneKeys.filter(
+        (key) => !nextLive.projection.isLivePaneKey(key, state.terminalLayoutsByTabId)
+      )
+    : evictedPaneKeys
   const launchConfigReplacements = paneRecordReplacements(
     state.agentLaunchConfigByPaneKey,
     paneKey,
     launchConfig,
-    evictedPaneKeys
+    evictedUnplacedPaneKeys
   )
   const sleepingRecordReplacements = paneRecordReplacements<SleepingAgentSessionRecord>(
     state.sleepingAgentSessionsByPaneKey,
     paneKey,
     recordChange === 'clear' ? null : recordChange?.set,
-    evictedPaneKeys
+    evictedUnplacedPaneKeys
   )
   nextLive.replace(evictedPaneKeys.map((key) => [key, null] as const))
   const nextConversations = projectConversation(

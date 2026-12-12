@@ -50,11 +50,16 @@ it('accepts a bare-store project registered at its root or its worktrees folder 
   await git(scratch, 'clone', '-q', join(project, '.bare'), seed)
   await git(seed, 'commit', '--allow-empty', '-qm', 'seed')
   await git(seed, 'push', '-q', 'origin', 'HEAD:main')
-  // Before any worktree sits in wt/, only the sibling bare store ties the folder to the project.
+  // Before any worktree sits in wt/, the project root is proven by its .bare store, while an empty
+  // sibling folder (such as an unmounted volume directly inside project/) must be rejected.
   await mkdir(join(project, 'wt'))
+  await mkdir(join(project, 'mount'))
   const outside = join(scratch, 'outside')
   await git(project, 'worktree', 'add', '-q', '-b', 'outside', outside, 'main')
-  expect(await listsWorktree(join(project, 'wt'), outside)).toBe(true)
+  expect(await listsWorktree(project, outside)).toBe(true)
+  await expect(listRegisteredWorktreeCatalog(join(project, 'mount'))).rejects.toBeInstanceOf(
+    WorktreeCatalogUnavailableError
+  )
   await git(project, 'worktree', 'add', '-q', join('wt', 'main'), 'main')
   // Outside the project's parent, so only the realpath fallback can tie the link to the project.
   await mkdir(join(scratch, 'links'))
@@ -64,11 +69,13 @@ it('accepts a bare-store project registered at its root or its worktrees folder 
   for (const registered of [join(project, 'wt'), project, link]) {
     expect(await listsWorktree(registered, join(project, 'wt', 'main'))).toBe(true)
   }
-  // The bare store vouches only for its sibling folders, not an empty mount nested deeper.
+  // Empty mounts must be rejected whether directly inside the bare-store project or nested deeper.
   await mkdir(join(project, 'wt', 'mount'))
-  await expect(listRegisteredWorktreeCatalog(join(project, 'wt', 'mount'))).rejects.toBeInstanceOf(
-    WorktreeCatalogUnavailableError
-  )
+  for (const emptyMount of [join(project, 'mount'), join(project, 'wt', 'mount')]) {
+    await expect(listRegisteredWorktreeCatalog(emptyMount)).rejects.toBeInstanceOf(
+      WorktreeCatalogUnavailableError
+    )
+  }
 })
 
 it('lists external checkouts only while their bare store is available', async () => {

@@ -1,5 +1,6 @@
 ---
 title: Diff viewer
+description: Review AI-generated code in Orca's diff viewer with combined diffs, image comparisons, HTML previews, whitespace markers, and collapsible unchanged regions.
 ---
 
 Orca's diff viewer is designed for serious review of AI-generated code — not a quick glance. Every worktree has a built-in diff against its start-from ref.
@@ -12,6 +13,8 @@ Orca's diff viewer is designed for serious review of AI-generated code — not a
 - **HTML preview** — in **View all** / combined diffs, HTML sections that still exist in the working tree show **Open Preview to the Side** (eye) next to the always-visible open-file control. Preview opens the working-tree HTML in a side browser split. Deleted HTML and commit-only combined surfaces skip the eye.
 - **Merge-conflict UI** with three-way view and inline resolution.
 - **File staging** from the Source Control panel.
+- **Show Whitespace** — reveal spaces, tabs, and other whitespace characters when reviewing a diff. Toggle it from the diff viewer actions menu.
+- **Collapse unchanged regions** — optionally fold long runs of context in a file diff so the changed lines stay in view. Turn it on from the diff editor actions menu; it is off by default.
 
 ## Scoping
 
@@ -20,6 +23,8 @@ The diff shows changes against the worktree's start-from ref by default. You can
 ## Word wrap
 
 Long lines wrap in place when diff word wrap is on, so wide diffs read top-to-bottom without horizontal scrolling. It's off by default. Toggle **Word Wrap** from the **⋯** actions menu in the diff editor header, or set the global default under **Settings → General → Diff Word Wrap**. Both controls share the same setting — toggling from the editor flips it everywhere.
+
+Collapsed unchanged regions and word wrap apply to file diffs; combined diffs keep their own file-tree and hunk controls.
 
 ## File tree
 

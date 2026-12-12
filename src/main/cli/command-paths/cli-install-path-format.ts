@@ -72,7 +72,8 @@ export function normalizeWindowsPath(
 }
 
 export function escapeWindowsBatchValue(value: string): string {
-  return value.replaceAll('"', '""')
+  // cmd.exe expands %VAR% and %0-%9 inside double quotes during batch parsing.
+  return value.replaceAll('%', '%%').replaceAll('"', '""')
 }
 
 export function isAbsoluteForPlatform(platform: NodeJS.Platform, value: string): boolean {

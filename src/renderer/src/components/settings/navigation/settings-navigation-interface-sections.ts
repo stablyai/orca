@@ -28,7 +28,8 @@ export function buildInterfaceSettingsSections(
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
     worktreeCardStyleInSettings,
-    floatingWorkspaceShortcutsActive
+    floatingWorkspaceShortcutsActive,
+    workspaceBoardAvailable = true
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -45,7 +46,7 @@ export function buildInterfaceSettingsSections(
       searchEntries: [
         ...getAppearancePaneSearchEntries({
           showDesktopThemeImports: showDesktopOnlySettings,
-          showSystemTray: showDesktopOnlySettings && isWindows,
+          showSystemTray: showDesktopOnlySettings && !isMac,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
           showWorkspaceCardLayout
@@ -110,7 +111,8 @@ export function buildInterfaceSettingsSections(
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
         includeMobileEmulator: mobileEmulatorCreationEnabled,
-        includeFloatingWorkspace: floatingWorkspaceShortcutsActive
+        includeFloatingWorkspace: floatingWorkspaceShortcutsActive,
+        includeWorkspaceBoard: workspaceBoardAvailable
       }),
       group: 'interface'
     },

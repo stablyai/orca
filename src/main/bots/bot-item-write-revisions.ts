@@ -28,11 +28,14 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   linkedDispatchRefs: 'none',
   workingDispatchItemUids: 'none',
   list: 'none',
+  chatsHoldingItems: 'none',
+  openInChats: 'none',
   needsYou: 'none',
   markFacts: 'none',
   viewRows: 'none',
   showRows: 'none',
   closes: 'none',
+  nextWaitingCheckBackAt: 'none',
   usageLimitWaitUids: 'none',
   ownerCommentByRequest: 'none',
   latestEventId: 'none',
@@ -59,8 +62,10 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   add: 'add',
   ownerStatus: 'ownerStatus',
   ownerSnooze: 'ownerSnooze',
-  // Writes to whichever items link an automation: not known until the worker reads them.
+  // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
+  waitingCheckBacks: 'all',
+  forgetBot: 'all',
   // A moved bot's rows: written and taken back in bulk.
   importMoveRows: 'all',
   dropMoveRows: 'all'
