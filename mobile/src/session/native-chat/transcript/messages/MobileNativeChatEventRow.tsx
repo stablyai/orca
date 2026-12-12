@@ -115,7 +115,7 @@ export function MobileNativeChatEventRow({
           ? workerActivityBadgeLabel(badge, t)
           : null
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
-  const time = useMobileNativeChatMessageTimeLabel(timestamp)
+  const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
   const previewWords = typeof preview === 'function' ? preview(open) : preview
   const large = fontScale >= PREVIEW_MAX_SCALE
   const after = large ? null : previewWords
@@ -142,8 +142,10 @@ export function MobileNativeChatEventRow({
             accessibilityState={{ expanded: open }}
             onPress={() => setOpen(!open)}
             onLongPress={onLongPress}
-            style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
-          />
+            style={styles.toggle}
+          >
+            {({ pressed }) => <View style={[styles.toggleFill, pressed && styles.pressed]} />}
+          </Pressable>
         ) : null}
         {/* A row with no button says its state on its mark, read just before its words. */}
         <View
@@ -165,7 +167,7 @@ export function MobileNativeChatEventRow({
           </Text>
           {subtitle}
         </View>
-        {chevron}
+        {subtitle ? null : chevron}
         {after ? (
           <Text pointerEvents="none" numberOfLines={1} style={[styles.preview, type]}>
             {after}
@@ -174,10 +176,11 @@ export function MobileNativeChatEventRow({
         {action ? (
           <View style={subtitle ? styles.trailing : [styles.action, line]}>{action}</View>
         ) : null}
+        {subtitle ? chevron : null}
         {subtitle || after ? null : <View pointerEvents="none" style={styles.spacer} />}
         {time ? (
           <Text pointerEvents="none" style={[styles.time, chatMetaType(fontScale)]}>
-            {time.compact}
+            {time.short}
           </Text>
         ) : null}
       </View>
@@ -202,16 +205,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
+    // Pinched-small text keeps the toggle at 44 pt.
+    minHeight: spacing.lgx,
     gap: spacing.xsm
   },
+  // 44 pt to tap; the pressed fill keeps to the row.
   toggle: {
     position: 'absolute',
-    top: -spacing.xsm,
-    bottom: -spacing.xsm,
+    top: -spacing.md,
+    bottom: -spacing.md,
     left: -spacing.xs,
     right: -spacing.xs,
-    borderRadius: radii.mark
+    paddingVertical: spacing.xsm
   },
+  toggleFill: { flex: 1, borderRadius: radii.mark },
   pressed: { backgroundColor: colors.translucentFill },
   icon: { flexShrink: 0, justifyContent: 'center' },
   // With the row's 6 pt gap its words start on the text column.

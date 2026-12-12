@@ -296,6 +296,13 @@ function HostBotRequestRow({
 const stylesSheet = themedStyleSheet((colors) => ({
   answer: { color: colors.textPrimary },
   subject: { color: colors.textMuted },
-  open: { alignSelf: 'flex-start', paddingVertical: spacing.sm },
+  open: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minWidth: 44,
+    minHeight: 44,
+    paddingVertical: spacing.md,
+    marginVertical: -spacing.xs
+  },
   openText: { color: colors.textPrimary, textDecorationLine: 'underline' }
 }))

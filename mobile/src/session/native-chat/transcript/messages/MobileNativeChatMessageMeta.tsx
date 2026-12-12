@@ -44,7 +44,9 @@ export function MobileNativeChatMessageMeta({
             accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
           />
         ) : null}
-        {rewindable ? <MobileNativeChatRewindButton itemId={message.id} /> : null}
+        {rewindable ? (
+          <MobileNativeChatRewindButton itemId={message.id} first={copyText.length === 0} />
+        ) : null}
         {/* Last, on the bubble's edge, so Rewind coming or going never moves it. */}
         <Pressable
           style={({ pressed }) => [chatActionButton, chatActionEnd, pressed && pressedStyle]}
