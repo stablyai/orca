@@ -11,13 +11,22 @@ import {
   reverifyWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { holdWslDistroStopped, isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
+import { wslBridgeOfflineDistroOfPath } from '../host-lifecycle/wsl-bridge-offline'
+import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-running'
 
 // Any 9P touch of `\\wsl.localhost\<distro>` boots a stopped distro, so background reads ask first.
 // Most stops are signalled (watcher or relay exit, or a read that saw it), but one with no Orca
 // process in the distro is not, so a running read is trusted only this long: at most four wsl.exe a minute.
 export const WSL_UNC_RUNNING_LEASE_MS = 15_000
 
-export type BlockedWslDistro = { distro: string; state: Exclude<WslDistroRunningState, 'running'> }
+/**
+ * `offline`: a local bridge project once the bridge is offline (slice 10). Not a running state: no
+ * act lifts it and nothing should wait for the distro, so callers must not offer to start it.
+ */
+export type BlockedWslDistro = {
+  distro: string
+  state: Exclude<WslDistroRunningState, 'running'> | 'offline'
+}
 
 async function blockedDistro(
   distro: string | null | undefined,
@@ -29,6 +38,11 @@ async function blockedDistro(
   }
   if (!fresh && isWslDistroStoppedHeld(distro)) {
     return { distro, state: 'stopped' }
+  }
+  // A process in the distro reported in within the lease (say, its WSL watcher): no list needed.
+  // Quick Open and search after an idle gap must not wait on a fresh wsl.exe list.
+  if (!fresh && wasWslDistroSeenRunningWithin(distro, leaseMs)) {
+    return null
   }
   const readStartedAt = performance.now()
   const state = await readWslDistroRunningState(distro, {
@@ -56,6 +70,11 @@ export async function blockedWslDistroForPath(
 ): Promise<BlockedWslDistro | null> {
   if (process.platform !== 'win32') {
     return null
+  }
+  // Before the user-act pass and any probe: offline refuses every touch, and asks WSL nothing.
+  const offlineDistro = wslBridgeOfflineDistroOfPath(path)
+  if (offlineDistro) {
+    return { distro: offlineDistro, state: 'offline' }
   }
   const leaseMs = options.leaseMs ?? WSL_UNC_RUNNING_LEASE_MS
   const fresh = options.fresh === true

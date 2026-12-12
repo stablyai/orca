@@ -1,4 +1,3 @@
-import { agentSessionExecutionLocationsEqual } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
@@ -11,9 +10,10 @@ import {
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type {
-  StructuredAttentionOrigin,
-  StructuredAttentionState
+import {
+  structuredPromptNoLongerPending,
+  type StructuredAttentionOrigin,
+  type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
@@ -79,7 +79,7 @@ export type OwnerNotice = {
   id: string
   title: string
   body: string
-  /** Where a phone opens on tap. */
+  /** Where a tap on a phone or a click on the desktop banner opens. */
   worktreeId?: string
   paneKey?: string
   /** False when the phone already hears it another way, like a failed turn's own push. */
@@ -265,15 +265,9 @@ export class RuntimeMobileNotificationController {
   }
 
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
-    const pending = new Set(state.pendingPromptIds)
     for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
-      const origin = delivery.structuredOrigin
       if (
-        origin?.cause.kind === 'prompt' &&
-        origin.sessionId === state.sessionId &&
-        agentSessionExecutionLocationsEqual(origin.scope, state.scope) &&
-        delivery.executionHost === state.executionHost &&
-        !pending.has(origin.cause.promptId)
+        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, state)
       ) {
         this.retireDelivery(delivery)
       }
@@ -324,7 +318,7 @@ export class RuntimeMobileNotificationController {
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound })
+        getRuntimeDesktopSurface().showNotification({ title, body, sound, worktreeId, paneKey })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

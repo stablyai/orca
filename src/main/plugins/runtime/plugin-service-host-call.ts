@@ -42,20 +42,22 @@ function loadPluginHostCallRuntime(): Promise<PluginHostCallRuntime> {
     const pending = Promise.all([
       import('../workers/host-api/plugin-host-call-adapter'),
       import('../workers/host-api/plugin-host-service-bindings')
-    ]).then(([adapter, bindings]) => {
-      const loaded: PluginHostCallRuntime = {
-        executePluginHostCallRequest: adapter.executePluginHostCallRequest,
-        bindPluginHostServices: bindings.bindPluginHostServices
-      }
-      hostCallRuntime = loaded
-      return loaded
-    })
-    hostCallRuntimePromise = pending.catch((error: unknown) => {
-      if (hostCallRuntimePromise === pending) {
-        hostCallRuntimePromise = null
-      }
-      throw error
-    })
+    ])
+      .then(([adapter, bindings]) => {
+        const loaded: PluginHostCallRuntime = {
+          executePluginHostCallRequest: adapter.executePluginHostCallRequest,
+          bindPluginHostServices: bindings.bindPluginHostServices
+        }
+        hostCallRuntime = loaded
+        return loaded
+      })
+      .catch((error: unknown) => {
+        if (hostCallRuntimePromise === pending) {
+          hostCallRuntimePromise = null
+        }
+        throw error
+      })
+    hostCallRuntimePromise = pending
   }
   return hostCallRuntimePromise
 }

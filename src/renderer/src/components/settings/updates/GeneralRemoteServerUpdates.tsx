@@ -4,6 +4,7 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getUpdateCheckClickOptions,
@@ -18,6 +19,7 @@ import { RemoteServerAboutRow } from './RemoteServerAboutRow'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
+import { appStoreActions } from '@/store/actions'
 
 const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
   entry.phase === 'available' || entry.phase === 'failed'
@@ -58,14 +60,14 @@ export function GeneralRemoteServerUpdates({
   forceVisible = false
 }: { forceVisible?: boolean } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const entryMap = useAppStore((state) => state.remoteServerUpdates)
+  const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
-  const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const start = useAppStore((state) => state.startRemoteServerUpdates)
-  const setDialogOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
+  const refresh = appStoreActions.refreshRemoteServerUpdates
+  const start = appStoreActions.startRemoteServerUpdates
+  const setDialogOpen = appStoreActions.setRemoteServerUpdateDialogOpen
   const [open, setOpen] = useState(false)
   const [armed, setArmed] = useState<Armed | null>(null)
   const disarm = useCallback((): void => setArmed(null), [])
@@ -77,9 +79,7 @@ export function GeneralRemoteServerUpdates({
   const [snapshot, setSnapshot] = useState<Snapshot>({ phase: 'owed' })
   const refreshSnapshot = useCallback(
     (options?: UpdateCheckOptions): void => {
-      const request = refresh(options, {
-        preserveFailureDetails: options === undefined
-      })
+      const request = refresh(options)
       setSnapshot({ phase: 'running', request })
       const settle = (next: Snapshot): void => {
         // Folding or another Check disowns this result, even if it settles during a reopen.

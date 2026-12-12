@@ -197,7 +197,7 @@ describe('Windows PTY startup-command control-byte handling', () => {
       platform: 'win32',
       shell: 'powershell'
     })
-    expect(plan?.launchCommand).toBe('claude \'--\' "func main() {`n`tfmt.Println(`"`$HOME`")`n}"')
+    expect(plan?.launchCommand).toBe('claude \'--\' "func main() {`n`tfmt.Println(""`$HOME"")`n}"')
     expect(plan?.followupPrompt).toBeNull()
     expect(hasControlByte(plan!.launchCommand)).toBe(false)
     const parsed = tokenizeStartupCommand(plan!.launchCommand, 'powershell')

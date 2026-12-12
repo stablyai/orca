@@ -25,8 +25,16 @@ import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { SidebarFeedbackImageAttachments } from './SidebarFeedbackImageAttachments'
 import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-environment-prefill'
 import { useSidebarFeedbackImages } from './use-sidebar-feedback-images'
+import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
+import {
+  getKnownNewerUpdate,
+  saveFeedbackTextForRestart,
+  takeFeedbackTextSavedForRestart,
+  useRestoreFeedbackTextAfterUpdate
+} from './feedback-update-prompt'
 import { openHelpLink } from '../chrome/help-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const GITHUB_ISSUES_URL = 'https://github.com/stablyai/orca/issues/'
 const DISCORD_URL = 'https://discord.gg/fzjDKHxv8Q'
@@ -64,9 +72,10 @@ export function SidebarFeedbackDialog({
   // Store drafts survive sidebar collapse, which unmounts this dialog.
   const feedback = useAppStore((s) => s.feedbackDraft.feedback)
   const submitAnonymously = useAppStore((s) => s.feedbackDraft.submitAnonymously)
-  const setFeedbackDraft = useAppStore((s) => s.setFeedbackDraft)
-  const clearFeedbackDraft = useAppStore((s) => s.clearFeedbackDraft)
+  const setFeedbackDraft = appStoreActions.setFeedbackDraft
+  const clearFeedbackDraft = appStoreActions.clearFeedbackDraft
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false)
   const [viewer, setViewer] = useState<GitHubViewer | null>(null)
   const [isViewerLoading, setIsViewerLoading] = useState(false)
   const mountedRef = useMountedRef()
@@ -91,6 +100,8 @@ export function SidebarFeedbackDialog({
     },
     [setFeedbackDraft]
   )
+
+  useRestoreFeedbackTextAfterUpdate(open)
 
   useSidebarFeedbackEnvironmentPrefill({
     open,
@@ -131,7 +142,9 @@ export function SidebarFeedbackDialog({
     }
   }, [open])
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (options?: { skipUpdatePrompt?: boolean }): Promise<void> => {
+    setUpdatePromptOpen(false)
+    takeFeedbackTextSavedForRestart()
     if (isSubmitting || hasPendingImageReads()) {
       return
     }
@@ -144,6 +157,13 @@ export function SidebarFeedbackDialog({
           'Please enter feedback before submitting.'
         )
       )
+      return
+    }
+    // Reuse the updater's last result; never block sending on a fresh network check.
+    if (!options?.skipUpdatePrompt && getKnownNewerUpdate(useAppStore.getState().updateStatus)) {
+      // Saved while asking: an automatic update can restart before the user answers.
+      saveFeedbackTextForRestart(userText)
+      setUpdatePromptOpen(true)
       return
     }
 
@@ -398,6 +418,13 @@ export function SidebarFeedbackDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      {updatePromptOpen ? (
+        <FeedbackUpdatePromptDialog
+          hasImages={images.length > 0}
+          onSendAnyway={() => void handleSubmit({ skipUpdatePrompt: true })}
+          onClose={() => setUpdatePromptOpen(false)}
+        />
+      ) : null}
     </Dialog>
   )
 }

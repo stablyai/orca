@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
-import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getNextConflictNavigationIndex } from './ConflictComponents'
 import {
   findGitConflictBlocks,
   getGitConflictMarkerLineLength
 } from '../monaco/monaco-conflict-decorations'
+import { appStoreActions } from '@/store/actions'
 
 export type EditorConflictNavigation = {
   currentIndex: number | null
@@ -18,7 +18,7 @@ export function useEditorConflictNavigation(): (
   content: string,
   viewStateId: string
 ) => EditorConflictNavigation | undefined {
-  const setPendingEditorReveal = useAppStore((state) => state.setPendingEditorReveal)
+  const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
   const [navigationIndexByFile, setNavigationIndexByFile] = useState<Record<string, number>>({})
 
   return useCallback(

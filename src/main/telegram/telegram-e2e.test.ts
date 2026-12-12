@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import { BOT_TELEGRAM_LINK_LIMIT } from '../../shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -15,6 +16,7 @@ import { TelegramHostService } from './telegram-host-service'
 import { TELEGRAM_MEDIA_ERROR_NOTICE, TELEGRAM_OVERSIZED_FILE_NOTICE } from './telegram-media'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
+  cancelTelegramPairing,
   clearActiveTelegramPairings,
   disconnectTelegramBot,
   pollTelegramPairing,
@@ -266,7 +268,12 @@ describe('Telegram connector offline E2E', () => {
   it('completes one-tap pairing with 10-hex tag, enforces burn-on-read, and handles expiry', async () => {
     const cloud = makeFakeCloud(fake.baseUrl)
     const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
-    const started = await startTelegramPairing(pairingClient, 'bot-scout', 'Scout', FIXED_NOW_MS)
+    const started = await startTelegramPairing(
+      pairingClient,
+      { id: 'bot-scout', name: 'Scout' },
+      undefined,
+      FIXED_NOW_MS
+    )
     expect(started.ok).toBe(true)
     if (!started.ok) {
       return
@@ -305,7 +312,12 @@ describe('Telegram connector offline E2E', () => {
     })
 
     // Pairing expiry path.
-    const exp = await startTelegramPairing(pairingClient, 'bot-pip', 'Pip', FIXED_NOW_MS)
+    const exp = await startTelegramPairing(
+      pairingClient,
+      { id: 'bot-pip', name: 'Pip' },
+      undefined,
+      FIXED_NOW_MS
+    )
     expect(exp.ok).toBe(true)
     if (exp.ok) {
       fake.expirePairing(exp.value.pairingId)
@@ -588,5 +600,194 @@ describe('Telegram connector offline E2E', () => {
     await host.forgetBot('bot-pip')
     expect(host.listBotStatuses()).toEqual([])
     expect(await host.credentialStore.listBots()).toEqual([])
+  })
+
+  describe('Reconnect', () => {
+    const OLD = '800101'
+    const OTHER = '800505'
+    const NEW = '800303'
+    const NEW_TOKEN = fakeToken(NEW, 'scout_new')
+    const link = (telegramBotId: string) => ({
+      telegramBotId,
+      botUsername: `scout_${telegramBotId}_bot`,
+      ownerTelegramUserId: '5001'
+    })
+    const cred = (telegramBotId: string) => ({
+      telegramBotId,
+      botToken: fakeToken(telegramBotId, 'cred'),
+      botUsername: `scout_${telegramBotId}_bot`,
+      botId: 'bot-scout',
+      ownerUserId: '5001',
+      updatedAt: FIXED_ISO
+    })
+    let updateId = 100
+    const canAsk = async (telegramBotId: string, userId: number) => {
+      updateId += 1
+      const routed = await host.router.routeUpdate(cred(telegramBotId), {
+        update_id: updateId,
+        message: {
+          message_id: updateId,
+          date: FIXED_NOW_SEC,
+          chat: { id: userId, type: 'private' },
+          from: { id: userId, is_bot: false, first_name: `Person ${userId}` },
+          text: 'status?'
+        }
+      })
+      return routed.kind === 'message'
+    }
+    const scout = () => bots.find((b) => b.id === 'bot-scout')!
+
+    beforeEach(() => {
+      bots = [
+        {
+          ...makeBot('bot-scout', 'Scout', [
+            { id: '6001', name: 'Daniel Cho', source: 'telegram', workspaceId: OLD },
+            { id: '6002', name: 'Priya Nair', source: 'telegram', workspaceId: OLD },
+            { id: '6003', name: 'Lee Park', source: 'telegram' }
+          ]),
+          telegramBots: [link(OLD), link(OTHER)]
+        }
+      ]
+    })
+
+    async function startReconnect(save: typeof updateBot = updateBot) {
+      const pairingClient = createTelegramPairingClient({
+        cloud: () => makeFakeCloud(fake.baseUrl)
+      })
+      const started = await startTelegramPairing(pairingClient, scout(), OLD, FIXED_NOW_MS)
+      if (!started.ok) {
+        throw new Error(started.error)
+      }
+      const poll = () =>
+        pollTelegramPairing({
+          pairingClient,
+          host,
+          updateBot: save,
+          pairingId: started.value.pairingId,
+          apiBaseUrl: fake.baseUrl,
+          now: FIXED_NOW_MS
+        })
+      return { pairingId: started.value.pairingId, poll }
+    }
+
+    it('moves only the replaced link’s people to the new bot, once it pairs', async () => {
+      const { pairingId, poll } = await startReconnect()
+      // Until the new bot pairs, the old link and its people stand, and only there.
+      expect(await canAsk(OLD, 6001)).toBe(true)
+      expect(await canAsk(OTHER, 6001)).toBe(false)
+
+      // The owner removes Priya while Reconnect waits.
+      await updateBot('bot-scout', (saved) => ({
+        members: saved.members.filter((m) => m.id !== '6002')
+      }))
+      const username = fake.getPairing(pairingId)!.suggestedUsername
+      fake.registerBot(NEW_TOKEN, {
+        id: Number(NEW),
+        is_bot: true,
+        first_name: 'Scout',
+        username,
+        can_join_groups: true,
+        can_read_all_group_messages: true,
+        supports_inline_queries: false
+      })
+      fake.completePairing(pairingId, {
+        token: NEW_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin'
+      })
+      expect((await poll()).status).toBe('connected')
+
+      expect(scout().telegramBots?.map((b) => b.telegramBotId)).toEqual([OTHER, NEW])
+      expect(scout().members.map((m) => [m.id, m.workspaceId])).toEqual([
+        ['6001', NEW],
+        ['6003', undefined]
+      ])
+      expect(await canAsk(NEW, 6001)).toBe(true)
+      expect(await canAsk(OTHER, 6001)).toBe(false)
+      expect(await canAsk(NEW, 6002)).toBe(false)
+      // A grant with no link id applies to no Telegram bot.
+      expect(await canAsk(OTHER, 6003)).toBe(false)
+      expect(host.getCredential(OLD)).toBeNull()
+    })
+
+    function handOver(pairingId: string, register: boolean) {
+      const username = fake.getPairing(pairingId)!.suggestedUsername
+      if (register) {
+        fake.registerBot(NEW_TOKEN, {
+          id: Number(NEW),
+          is_bot: true,
+          first_name: 'Scout',
+          username,
+          can_join_groups: true,
+          can_read_all_group_messages: true,
+          supports_inline_queries: false
+        })
+      }
+      fake.completePairing(pairingId, {
+        token: NEW_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin'
+      })
+    }
+
+    it('leaves the old link and its people as they were when Telegram rejects the new token', async () => {
+      const before = structuredClone(scout())
+      const { pairingId, poll } = await startReconnect()
+      handOver(pairingId, false)
+      expect(await poll()).toEqual({ status: 'error', error: 'unauthorized' })
+      expect(scout()).toEqual(before)
+      expect(host.getCredential(NEW)).toBeNull()
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
+
+    it('takes the new credential back when the record cannot be saved, so no link is half made', async () => {
+      const before = structuredClone(scout())
+      const failingSave = async () => {
+        throw new Error('disk full')
+      }
+      const { pairingId, poll } = await startReconnect(failingSave)
+      handOver(pairingId, true)
+      await expect(poll()).rejects.toThrow('disk full')
+      expect(scout()).toEqual(before)
+      expect(host.getCredential(NEW)).toBeNull()
+      expect(await host.credentialStore.listBots()).toEqual([])
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
+
+    it('leaves the record as it was when the new credential cannot be saved', async () => {
+      const before = structuredClone(scout())
+      vi.spyOn(host.credentialStore, 'saveBot').mockRejectedValueOnce(new Error('disk full'))
+      const { pairingId, poll } = await startReconnect()
+      handOver(pairingId, true)
+      await expect(poll()).rejects.toThrow('disk full')
+      expect(scout()).toEqual(before)
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
+
+    it('leaves the old link and its people as they were when the pairing is cancelled', async () => {
+      const before = structuredClone(scout())
+      const { pairingId } = await startReconnect()
+      cancelTelegramPairing(pairingId)
+      expect(scout()).toEqual(before)
+      expect(await canAsk(OLD, 6001)).toBe(true)
+      expect(await canAsk(OTHER, 6001)).toBe(false)
+    })
+
+    it('refuses a ninth Telegram bot but lets one of eight be replaced', async () => {
+      const ids = Array.from({ length: 8 }, (_, i) => String(800600 + i))
+      bots = [{ ...scout(), telegramBots: ids.map(link) }]
+      const pairingClient = createTelegramPairingClient({
+        cloud: () => makeFakeCloud(fake.baseUrl)
+      })
+      expect(await startTelegramPairing(pairingClient, scout(), undefined, FIXED_NOW_MS)).toEqual({
+        ok: false,
+        error: BOT_TELEGRAM_LINK_LIMIT
+      })
+      expect((await startTelegramPairing(pairingClient, scout(), ids[0], FIXED_NOW_MS)).ok).toBe(
+        true
+      )
+    })
   })
 })

@@ -1,6 +1,6 @@
 import { Readable, Writable } from 'node:stream'
 import { net, type Session } from 'electron'
-import { getElectronProxyCredentialsForChallenge } from '../network/electron-proxy-credentials'
+import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 
 function abortReason(signal: AbortSignal): unknown {
@@ -8,7 +8,11 @@ function abortReason(signal: AbortSignal): unknown {
 }
 
 /** Mirror Electron net.fetch with proxy login support; its internal request cancels challenges without a listener. */
-export function fetchWithProxyLogin(request: Request, proxySession: Session): Promise<Response> {
+export function fetchWithProxyLogin(
+  request: Request,
+  proxySession: Session,
+  credentialsMode?: RequestCredentials
+): Promise<Response> {
   const { signal } = request
   if (signal.aborted) {
     void request.body?.cancel(abortReason(signal)).catch(() => {})
@@ -16,13 +20,14 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
   }
   return new Promise((resolve, reject) => {
     const origin = request.headers.get('origin') ?? undefined
+    const effectiveCredentials = credentialsMode ?? request.credentials
     const native = net.request({
       session: proxySession,
       method: request.method,
       url: request.url,
       origin,
       credentials:
-        request.credentials === 'same-origin' && !origin ? 'include' : request.credentials,
+        effectiveCredentials === 'same-origin' && !origin ? 'include' : effectiveCredentials,
       cache: request.cache,
       referrerPolicy: request.referrerPolicy,
       redirect: request.redirect
@@ -38,19 +43,7 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
       },
       { once: true }
     )
-    let challenged = false
-    native.on('login', (authInfo, callback) => {
-      // A repeat challenge means the proxy rejected the credentials; cancel rather than loop.
-      const credentials = challenged
-        ? null
-        : getElectronProxyCredentialsForChallenge(proxySession, authInfo)
-      challenged = true
-      if (credentials) {
-        callback(credentials.username, credentials.password)
-      } else {
-        callback()
-      }
-    })
+    answerProxyLoginOnce(native, proxySession)
     native.on('response', (response) => {
       if (aborted) {
         return

@@ -3,6 +3,7 @@ import {
   TelegramApiError,
   type TelegramBotFullInfo,
   type TelegramChatMember,
+  type TelegramChatType,
   type TelegramFile,
   type TelegramInlineKeyboardMarkup,
   type TelegramMessage,
@@ -10,20 +11,24 @@ import {
   type TelegramWebhookInfo
 } from './telegram-api-types'
 import {
+  buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
   TelegramHttpTransport,
   type TelegramFetchFn
 } from './telegram-http-transport'
 
 export {
+  buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_API_BASE_URL,
   TELEGRAM_API_BASE_URL_ENV,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
-  resolveTelegramApiBaseUrl
+  resolveTelegramApiBaseUrl,
+  type TelegramReplyParameters
 } from './telegram-http-transport'
 
 export const TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES = 10 * 1024 * 1024
 export const TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES = 50 * 1024 * 1024
+export const TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS = 5_000
 
 export type TelegramParseMode = 'HTML'
 
@@ -36,6 +41,7 @@ export type TelegramBotApiClientOptions = {
 
 type TelegramMediaUploadCommon = {
   chatId: number | string
+  chatType?: TelegramChatType
   filename: string
   mimeType?: string
   caption?: string
@@ -67,6 +73,21 @@ export class TelegramBotApiClient {
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
     return this.transport.callJson('getMe', {}, signal)
+  }
+
+  setMySettings(params: {
+    canReadAllGroupMessages?: boolean
+    signal?: AbortSignal
+    timeoutMs?: number
+  }): Promise<boolean> {
+    return this.transport.callJson(
+      'setMySettings',
+      stripUndefined({
+        can_read_all_group_messages: params.canReadAllGroupMessages
+      }),
+      params.signal,
+      params.timeoutMs
+    )
   }
 
   getWebhookInfo(signal?: AbortSignal): Promise<TelegramWebhookInfo> {
@@ -107,6 +128,7 @@ export class TelegramBotApiClient {
 
   sendMessage(params: {
     chatId: number | string
+    chatType?: TelegramChatType
     text: string
     parseMode?: TelegramParseMode
     messageThreadId?: number
@@ -122,10 +144,7 @@ export class TelegramBotApiClient {
         text: params.text,
         parse_mode: params.parseMode,
         message_thread_id: params.messageThreadId,
-        reply_parameters:
-          params.replyToMessageId !== undefined
-            ? { message_id: params.replyToMessageId, allow_sending_without_reply: true }
-            : undefined,
+        reply_parameters: buildTelegramReplyParameters(params),
         reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined
       }),
@@ -254,8 +273,8 @@ export class TelegramBotApiClient {
     return this.transport.callJson('getFile', { file_id: fileId }, signal)
   }
 
-  downloadFile(filePath: string, signal?: AbortSignal): Promise<Uint8Array> {
-    return this.transport.downloadFile(filePath, signal)
+  downloadFile(filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> {
+    return this.transport.downloadFile(filePath, signal, maxBytes)
   }
 
   getChatAdministrators(

@@ -14,19 +14,33 @@ export type HourlyLookup<T> = {
   latest: () => T | undefined
   /** Look up again after an hour; cancel the shared lookup only when its last caller leaves. */
   refresh: (signal?: AbortSignal) => Promise<void>
+  /** Marks the cached answer stale so the next refresh looks up again, keeping the last value until it answers. */
+  invalidate: () => void
 }
 
 /** A failed lookup keeps the last known value and is retried on the next refresh. */
 export function hourlyLookup<T>(
   fetchLatest: (signal?: AbortSignal) => Promise<T>
 ): HourlyLookup<T> {
-  let latest: { value: T; at: number } | null = null
-  let lookup: { controller: AbortController; waiters: PromiseSettlementWaiters<void> } | null = null
-  return {
+  let latest: { value: T; at: number; invalidated?: boolean } | null = null
+  let lookup: {
+    controller: AbortController
+    waiters: PromiseSettlementWaiters<void>
+    generation: number
+  } | null = null
+  let generation = 0
+  const api: HourlyLookup<T> = {
     latest: () => latest?.value,
+    invalidate: () => {
+      generation += 1
+      if (latest) {
+        latest.invalidated = true
+      }
+    },
     refresh: async (signal) => {
       throwIfSignalAborted(signal)
-      if (latest && Date.now() - latest.at < REFRESH_MS) {
+      const targetGeneration = generation
+      if (latest && !latest.invalidated && Date.now() - latest.at < REFRESH_MS) {
         return
       }
       const current = (lookup ??= lookUp())
@@ -40,17 +54,26 @@ export function hourlyLookup<T>(
           }
         }
       })
+      if (current.generation < targetGeneration) {
+        return api.refresh(signal)
+      }
     }
   }
+  return api
 
   function lookUp() {
     const controller = new AbortController()
     const deadline = AbortSignal.timeout(LOOKUP_DEADLINE_MS)
     const signal = AbortSignal.any([controller.signal, deadline])
+    const startedGeneration = generation
     const promise = fetchLatest(signal)
       .then((value) => {
         throwIfSignalAborted(signal)
-        latest = { value, at: Date.now() }
+        latest = {
+          value,
+          at: Date.now(),
+          ...(startedGeneration !== generation ? { invalidated: true } : {})
+        }
       })
       .catch((error: unknown) => {
         // Install surfaces show this text, so say what stalled instead of a bare timeout.
@@ -65,14 +88,18 @@ export function hourlyLookup<T>(
         lookup = null
       }
     })
-    return { controller, waiters }
+    return { controller, waiters, generation: startedGeneration }
   }
 }
 
 /** Follow a published latest release, looked up at most hourly; a failed lookup keeps the last known release. */
 export function followLatestRelease(
   fetchLatest: (signal?: AbortSignal) => Promise<ManagedRuntimePin | null>
-): Required<Pick<ManagedRuntime, 'pin' | 'refreshPin'>> {
+): Required<Pick<ManagedRuntime, 'pin' | 'refreshPin' | 'invalidatePin'>> {
   const release = hourlyLookup(fetchLatest)
-  return { pin: () => release.latest() ?? null, refreshPin: release.refresh }
+  return {
+    pin: () => release.latest() ?? null,
+    refreshPin: release.refresh,
+    invalidatePin: release.invalidate
+  }
 }

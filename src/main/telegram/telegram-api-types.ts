@@ -67,6 +67,7 @@ export type TelegramMessage = {
   document?: TelegramDocument
   voice?: TelegramMediaFile
   audio?: TelegramMediaFile
+  video?: TelegramMediaFile
   video_note?: TelegramMediaFile
   forum_topic_created?: { name?: string }
   migrate_to_chat_id?: number

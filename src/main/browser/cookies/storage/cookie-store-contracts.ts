@@ -18,6 +18,17 @@ export type CookieClearIdentity = {
   sameSite: Cookie['sameSite']
   expirationDate?: number
   partitionKey?: CookieClearPartitionKey
+  priority?: CookiePriority
+}
+
+export type CookiePriority = 'Low' | 'Medium' | 'High'
+
+/** One exact cookie slot as CDP names it; the domain keeps its leading dot when it has one. */
+export type CdpCookieSlot = {
+  name: string
+  domain: string
+  path: string
+  partitionKey?: CdpCookie['partitionKey']
 }
 
 export type CookieClearStore = Pick<Cookies, 'get' | 'remove'> & {
@@ -32,6 +43,7 @@ export type CookieImportWriteStore = Pick<Cookies, 'get' | 'remove'> & {
   writeCookieIdentity(identity: CookieClearIdentity): Promise<void>
   writeCookieIdentities?(identities: readonly CookieClearIdentity[]): Promise<void>
   readAllCdpCookies?(): Promise<CdpCookie[]>
+  deleteCdpCookie?(slot: CdpCookieSlot): Promise<void>
 }
 
 // Why: cookies.get() leaves out partitionKey, so a whole-jar copy reads through CDP too.
