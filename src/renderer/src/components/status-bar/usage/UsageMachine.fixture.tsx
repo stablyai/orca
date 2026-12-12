@@ -12,6 +12,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { isUsageOptionsMenuTarget } from './UsageOptionsMenu'
 import {
@@ -64,6 +65,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
   const shownHostId = pickedHostId ?? follow
   const followLabel = useAppStore((s) => selectUsageMachineLabel(s, follow))
   const shownLabel = useAppStore((s) => selectUsageMachineLabel(s, shownHostId))
+  const mode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
   const machine: UsageMachineView = {
     pickedHostId,
     followHostId: follow,
@@ -92,8 +94,7 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
             providers={PROVIDERS}
             display="used"
             machine={machine}
-            statusBarUsageMode="compact"
-            onStatusBarUsageModeChange={noop}
+            statusBarUsageMode={mode}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}
@@ -143,7 +144,11 @@ function machineFixture(
   return defineFixture({ width: 520, store, render: () => <Harness follow={follow} />, interact })
 }
 
-const REMOTE: Partial<AppState> = { runtimeEnvironments: MACHINES, usageMachine: null }
+const REMOTE: Partial<AppState> = {
+  runtimeEnvironments: MACHINES,
+  usageMachine: null,
+  statusBarUsageMode: 'compact'
+}
 
 export const localOnlyMenu = machineFixture(
   LOCAL_EXECUTION_HOST_ID,

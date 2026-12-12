@@ -7523,9 +7523,6 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "detailedTooltip": "Full usage with bars, labels, and percentages",
-            "compactTooltip": "Condensed usage: one summary per provider",
-            "footerDetailAria": "Usage footer detail",
             "notChecked": "Not checked",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
@@ -7738,7 +7735,8 @@
             "machine": "Machine",
             "currentWorkspace": "Current workspace",
             "unreachable": "Can’t reach",
-            "show": "Show"
+            "show": "Show",
+            "view": "View"
           }
         }
       },

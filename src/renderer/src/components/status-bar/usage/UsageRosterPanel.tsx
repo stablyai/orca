@@ -2,7 +2,6 @@ import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -192,7 +191,6 @@ export function UsageRosterPanel({
   providers,
   display,
   statusBarUsageMode,
-  onStatusBarUsageModeChange,
   isRefreshing,
   onRefresh,
   isProviderRefreshing,
@@ -210,7 +208,6 @@ export function UsageRosterPanel({
   display: UsagePercentageDisplay
   machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
-  onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
   onRefresh: () => void
   isProviderRefreshing?: (provider: ProviderId) => boolean
@@ -280,37 +277,6 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         </div>
         <UsageOptionsMenu machine={machine} />
-      </div>
-      {/* Keep the density picker in the popover so both usage modes are discoverable. */}
-      <div className="px-3.5 pb-2.5">
-        <SettingsSegmentedControl<StatusBarUsageMode>
-          value={statusBarUsageMode}
-          onChange={onStatusBarUsageModeChange}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
-          )}
-          size="sm"
-          equalWidth
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {

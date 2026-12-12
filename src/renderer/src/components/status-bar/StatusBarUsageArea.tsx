@@ -62,7 +62,6 @@ export function StatusBarUsageArea({
     ownerUsage,
     remoteOwner,
     rosterProviders,
-    setStatusBarUsageMode,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMachine,
@@ -201,7 +200,6 @@ export function StatusBarUsageArea({
                   display={usagePercentageDisplay}
                   machine={usageMachine}
                   statusBarUsageMode={statusBarUsageMode}
-                  onStatusBarUsageModeChange={setStatusBarUsageMode}
                   isRefreshing={isRefreshing || anyFetching}
                   onRefresh={handleRefresh}
                   isProviderRefreshing={isProviderRefreshing}

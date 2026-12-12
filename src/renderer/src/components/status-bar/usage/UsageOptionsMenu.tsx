@@ -26,6 +26,7 @@ import {
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
 
@@ -62,7 +63,7 @@ export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
 }
 
-/** Header options button (sliders) for the usage popover: which machine, and Left/Used. */
+/** Header options button (sliders) for the usage popover: which machine, Detailed/Compact, and Left/Used. */
 export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -92,7 +93,6 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
 }
 
 function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
-  const t = useTranslate()
   const options = useUsageMachineOptions(machine?.pickedHostId ?? null)
   // Why not the option count: an unreachable machine is left out, but a pick must stay changeable.
   const showMachine =
@@ -108,12 +108,8 @@ function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): R
       className={showMachine ? 'w-72' : 'w-60'}
     >
       {showMachine && machine ? <MachineSection machine={machine} options={options} /> : null}
-      <DropdownMenuLabel>
-        {t('auto.components.status.bar.UsageOptionsMenu.show', 'Show')}
-      </DropdownMenuLabel>
-      <div className="px-2 pt-0.5 pb-1">
-        <DisplayToggle />
-      </div>
+      <ViewToggle />
+      <DisplayToggle />
     </DropdownMenuContent>
   )
 }
@@ -208,48 +204,96 @@ function MachineSection({
   )
 }
 
+function ViewToggle(): React.JSX.Element {
+  const t = useTranslate()
+  const mode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
+  const setMode = useAppStore((s) => s.setStatusBarUsageMode)
+  return (
+    <MenuSegmentedToggle
+      label={t('auto.components.status.bar.UsageOptionsMenu.view', 'View')}
+      value={mode}
+      onChange={setMode}
+      options={[
+        ['verbose', t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed')],
+        ['compact', t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact')]
+      ]}
+    />
+  )
+}
+
 function DisplayToggle(): React.JSX.Element {
   const t = useTranslate()
   const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
   const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
-  const item = (value: UsagePercentageDisplay, text: string): React.JSX.Element => (
-    <DropdownMenuItem
-      asChild
-      onSelect={(event) => {
-        // Why: keep the menu open so the flipped numbers are visible right away.
-        event.preventDefault()
-        setDisplay(value)
-      }}
-    >
-      <ToggleGroupItem
-        value={value}
-        // Why: the menu item's role would otherwise replace the toggle's.
-        role="radio"
-        // Capture primary pointer intent before Radix roving focus can consume the click.
-        onPointerDownCapture={(event) => {
-          if (event.button === 0) {
-            setDisplay(value)
-          }
-        }}
-      >
-        {text}
-      </ToggleGroupItem>
-    </DropdownMenuItem>
-  )
   return (
-    <ToggleGroup
-      type="single"
+    <MenuSegmentedToggle<UsagePercentageDisplay>
+      label={t('auto.components.status.bar.UsageOptionsMenu.show', 'Show')}
       value={display}
-      onValueChange={(value) => {
-        if (value === 'remaining' || value === 'used') {
-          setDisplay(value)
-        }
-      }}
-      variant="segmented-card"
-      size="sm"
-    >
-      {item('remaining', t('auto.components.status.bar.AccountSwitchList.left', 'Left'))}
-      {item('used', t('auto.components.status.bar.AccountSwitchList.used', 'Used'))}
-    </ToggleGroup>
+      onChange={setDisplay}
+      options={[
+        ['remaining', t('auto.components.status.bar.AccountSwitchList.left', 'Left')],
+        ['used', t('auto.components.status.bar.AccountSwitchList.used', 'Used')]
+      ]}
+    />
+  )
+}
+
+function MenuSegmentedToggle<T extends string>({
+  label,
+  value,
+  onChange,
+  options
+}: {
+  label: string
+  value: T
+  onChange: (value: T) => void
+  options: readonly (readonly [T, string])[]
+}): React.JSX.Element {
+  const labelId = React.useId()
+  return (
+    <>
+      <DropdownMenuLabel id={labelId}>{label}</DropdownMenuLabel>
+      <div className="px-2 pt-0.5 pb-1">
+        <ToggleGroup
+          aria-labelledby={labelId}
+          type="single"
+          value={value}
+          onValueChange={(next) => {
+            const match = options.find(([option]) => option === next)
+            if (match) {
+              onChange(match[0])
+            }
+          }}
+          variant="segmented-card"
+          size="sm"
+        >
+          {options.map(([option, text]) => (
+            <DropdownMenuItem
+              key={option}
+              asChild
+              onSelect={(event) => {
+                // Why: keep the menu open so the change is visible right away.
+                event.preventDefault()
+                onChange(option)
+              }}
+            >
+              <ToggleGroupItem
+                value={option}
+                // Why: the menu item's role would otherwise replace the toggle's.
+                role="radio"
+                // Capture primary pointer intent before Radix roving focus can consume the click.
+                onPointerDownCapture={(event) => {
+                  if (event.button === 0) {
+                    onChange(option)
+                  }
+                }}
+              >
+                {text}
+              </ToggleGroupItem>
+            </DropdownMenuItem>
+          ))}
+        </ToggleGroup>
+      </div>
+    </>
   )
 }
