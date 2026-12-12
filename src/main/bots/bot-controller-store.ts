@@ -2,6 +2,7 @@ import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import {
   botHome,
+  botHomes,
   withBotHome,
   withUnrecordedBotHomeAgents,
   type BotHomeOf,
@@ -81,7 +82,7 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  pointer: BotHomePointer,
+  { followedMode, ...pointer }: BotHomeSave,
   agent?: BotAgent
 ): Promise<{ previous: Bot; next: Bot }> {
   const bot = requireStoredBot(store, botId)
@@ -93,9 +94,15 @@ export async function saveBotHomeChange(
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), { agent })
     : base
   const now = Date.now()
+  const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
-    ...updatedBot,
-    ...withBotHome(updatedBot, of, pointer, now),
+    ...placed,
+    homePermissionFollowed: homesFollowed(
+      placed,
+      placed.permissionMode || previousHome === pointer.sessionId
+        ? undefined
+        : { entries: { [pointer.sessionId]: followedMode ?? null } }
+    ),
     updatedAt: now
   }
   if (home?.known) {
@@ -120,6 +127,60 @@ export async function saveBotHomeChange(
     })
   }
   return { previous: bot, next }
+}
+
+type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
+
+/** A Home pointer to save, with the entry a Default bot's new Home starts with. */
+export type BotHomeSave = BotHomePointer & { followedMode?: BotHomeFollowEntry }
+
+/** Per-Home entry changes (null removes one); `replace` starts from none. */
+export type BotHomeFollowChanges = {
+  replace?: true
+  entries: Record<string, BotHomeFollowEntry | null>
+}
+
+/** The bot's per-Home follow entries after `changes`, kept to its current Homes. */
+export function homesFollowed(
+  bot: Bot,
+  changes?: BotHomeFollowChanges
+): Bot['homePermissionFollowed'] {
+  const entries = changes?.replace ? {} : { ...bot.homePermissionFollowed }
+  for (const [sessionId, entry] of Object.entries(changes?.entries ?? {})) {
+    // Only a reset to Default undoes a pick; a pass's change comes from an older read.
+    if (!changes?.replace && entries[sessionId] === 'picked') {
+      continue
+    }
+    if (entry) {
+      entries[sessionId] = entry
+    } else {
+      delete entries[sessionId]
+    }
+  }
+  const homes = new Set(botHomes(bot).map((home) => home.sessionId))
+  const kept = Object.entries(entries).filter(([sessionId]) => homes.has(sessionId))
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/** Applies follow-entry changes to the stored bot, under the controller's write order. */
+export function saveHomePermissionFollowed(
+  deps: {
+    getStore: () => RuntimeStore | null
+    notifyBotsWritten: (catalogChanged: boolean) => void
+  },
+  botId: string,
+  changes: BotHomeFollowChanges
+): void {
+  const store = requireBotStore(deps.getStore())
+  const bot = store.getBots().find((entry) => entry.id === botId)
+  if (!bot) {
+    return
+  }
+  const next = homesFollowed(bot, changes)
+  if (JSON.stringify(next) !== JSON.stringify(bot.homePermissionFollowed)) {
+    store.saveBot({ ...bot, homePermissionFollowed: next, updatedAt: Date.now() })
+    deps.notifyBotsWritten(false)
+  }
 }
 
 export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
