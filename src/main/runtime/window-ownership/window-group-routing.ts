@@ -12,6 +12,7 @@ import {
   finishHeld,
   noClaimChange,
   quiesceTabs,
+  reportQuiesceTabsFailure,
   runCommit,
   type GroupLayoutCommand,
   type Committed,
@@ -98,6 +99,11 @@ export async function executeSplitWorkspaceCommand(
   try {
     const moved = crossesOwners ? movedTabIdsOf(command) : []
     const held = await quiesceTabs(ctx, ws, moved, new Set())
+    if (held.failedSources.length > 0) {
+      finishHeld(ctx, held, held.transfers, false)
+      reportQuiesceTabsFailure(ctx, ws, destination ?? '', held.transfers, held.failedSources)
+      return BUSY
+    }
     let committed: Committed & { reply?: LayoutApplyReply } = { ok: false, code: 'commit_failed' }
     try {
       // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.

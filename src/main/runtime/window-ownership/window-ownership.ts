@@ -55,7 +55,10 @@ import {
   unbindWindowPty
 } from './window-ownership-pty-binding'
 import { WindowMembershipReconciler } from './window-ownership-created-worktree'
-import { runFocusWindowOrReopenMain } from './window-ownership-reopen'
+import {
+  runFocusWindowOrReopenMain,
+  runReleaseDeadSecondaryWindow
+} from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
@@ -171,7 +174,9 @@ export class WindowOwnershipService {
   }
 
   focusWindowOrReopenMain = (windowKey: string): Promise<boolean> =>
-    runFocusWindowOrReopenMain(this.ports, windowKey)
+    runFocusWindowOrReopenMain(this.ports, windowKey, (deadKey) =>
+      this.handleWindowRendererGone(deadKey)
+    )
 
   activeWorkspaceOf = (windowKey: string): WindowWorkspaceRef | null =>
     windowViewOf(this.state, this.ports, windowKey).activeWorkspace
@@ -194,16 +199,11 @@ export class WindowOwnershipService {
     unbindWindowPty(this.state, this.ports, ptyId)
   }
 
-  hasPtyBinding(ptyId: string): boolean {
-    return this.state.workspaceByPty.has(ptyId)
-  }
-
-  workspaceOfPty(ptyId: string): WorkspaceIdentity | undefined {
-    return this.state.workspaceByPty.get(ptyId)
-  }
-
+  hasPtyBinding = (ptyId: string): boolean => this.state.workspaceByPty.has(ptyId)
+  workspaceOfPty = (ptyId: string): WorkspaceIdentity | undefined =>
+    this.state.workspaceByPty.get(ptyId)
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
-  syncWindowPtyHolders(windowKey: string): void {
+  syncWindowPtyHolders = (windowKey: string): void => {
     syncWindowPtyHolders(this.state, this.ports, windowKey)
   }
 
@@ -257,26 +257,28 @@ export class WindowOwnershipService {
     await this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
   }
 
-  async handleWindowClosing(windowKey: string, bounds: WindowBoundsRect | null): Promise<void> {
-    await runGuardedWindowClosing({
+  handleWindowClosing = (windowKey: string, bounds: WindowBoundsRect | null): Promise<boolean> =>
+    runGuardedWindowClosing({
       ...this.baseCtx(),
       windowKey,
       bounds,
       enqueueMutation: (task) => this.enqueueMutation(task)
     })
-  }
 
-  async handleWindowUnregistered(
+  handleWindowUnregistered = (
     windowKey: string,
     bounds: WindowBoundsRect | null = null
-  ): Promise<void> {
-    if (windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit) {
-      return
-    }
-    await this.enqueueMutation(() =>
-      runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true })
-    )
-  }
+  ): Promise<void> =>
+    windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit
+      ? Promise.resolve()
+      : this.enqueueMutation(async () => {
+          await runWindowClosedTransfer({ ...this.baseCtx(), windowKey, bounds, skipQuiesce: true })
+        })
+
+  handleWindowRendererGone = (windowKey: string): Promise<void> =>
+    windowKey === MAIN_WINDOW_KEY || this.state.frozenForQuit
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseDeadSecondaryWindow({ ...this.claimCtx(), windowKey }))
 
   itemGone(item: ItemGoneEvent): void {
     if (this.state.claimsByWindow.size === 0) {
@@ -318,13 +320,10 @@ export class WindowOwnershipService {
     return this.reconciler.reconcileNow()
   }
 
-  freezeForQuit(): void {
+  freezeForQuit = (): void => {
     this.state.frozenForQuit = true
   }
-
-  isFrozenForQuit(): boolean {
-    return this.state.frozenForQuit
-  }
+  isFrozenForQuit = (): boolean => this.state.frozenForQuit
 
   resumeAfterQuitAborted(): void {
     if (!this.state.frozenForQuit) {

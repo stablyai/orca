@@ -43,6 +43,7 @@ export type OpenOwnedWindowRequest = {
 /** Window operations supplied by the desktop adapter; headless hosts provide no-op ports. */
 export type WindowOwnershipWindowPort = {
   isLive(windowKey: string): boolean
+  isCrashed?(windowKey: string): boolean
   isReady(windowKey: string): boolean
   isFocused?(windowKey: string): boolean
   openMainWindow?(): Promise<boolean> | boolean

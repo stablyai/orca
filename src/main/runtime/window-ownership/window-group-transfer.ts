@@ -22,6 +22,7 @@ import {
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
+  reportQuiesceTabsFailure,
   runCommit,
   type Committed,
   type GroupTransferContext,
@@ -120,6 +121,11 @@ export async function executeTabsMove(
         : failMove(ctx, windowKey, createdWindow, 'commit_failed')
     }
     const held = await quiesceTabs(ctx, ws, quiescing, new Set([windowKey]))
+    if (held.failedSources.length > 0) {
+      finishHeld(ctx, held, held.transfers, false)
+      reportQuiesceTabsFailure(ctx, ws, windowKey, held.transfers, held.failedSources)
+      return failMove(ctx, windowKey, createdWindow, 'commit_failed')
+    }
     let committed: Committed = { ok: false, code: 'commit_failed' }
     // The receiver of a move back is the workspace's owner now, which may have changed during quiesce.
     let receiver = windowKey

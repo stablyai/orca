@@ -110,6 +110,7 @@ export function createSecondaryFullWindowOpener(deps: {
 }) {
   const { runtime, nativeSettings, isQuitting, bypassCloseKeys, getKeybindings } = deps
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
+  const closingInFlight = new Set<string>()
 
   const installCloseInterceptor = (windowKey: string, window: BrowserWindow): void => {
     if (wiredCloseWindows.has(window)) {
@@ -120,20 +121,42 @@ export function createSecondaryFullWindowOpener(deps: {
       if (bypassCloseKeys.has(windowKey) || isQuitting()) {
         return
       }
-      // Prevent default once so quiesce can flush drafts before destroying the window (§6.1).
+      // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window (§6.1).
       event.preventDefault()
-      bypassCloseKeys.add(windowKey)
+      if (closingInFlight.has(windowKey)) {
+        return
+      }
+      closingInFlight.add(windowKey)
       const bounds = safeWindowBoundsOf(window)
       void runtime.windowOwnership
         .handleWindowClosing(windowKey, bounds)
+        .then((transferred) => {
+          if (!transferred || window.isDestroyed()) {
+            return
+          }
+          bypassCloseKeys.add(windowKey)
+          try {
+            window.destroy()
+          } finally {
+            bypassCloseKeys.delete(windowKey)
+          }
+        })
         .catch((error: unknown) => {
           console.warn(`[window-ownership] close transfer failed for "${windowKey}":`, error)
+          if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+            try {
+              window.webContents.send('ownership:moveFailed', {
+                workspaces: [],
+                targetWindowKey: MAIN_WINDOW_KEY,
+                reason: 'close_transfer_failed'
+              })
+            } catch {
+              // Ignore send failure on a disposing window.
+            }
+          }
         })
         .finally(() => {
-          if (!window.isDestroyed()) {
-            window.destroy()
-          }
-          bypassCloseKeys.delete(windowKey)
+          closingInFlight.delete(windowKey)
         })
     })
   }

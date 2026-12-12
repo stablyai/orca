@@ -16,6 +16,7 @@ import {
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
+  reportQuiesceTabsFailure,
   runCommit,
   moveSteps,
   type CommitExtra,
@@ -223,8 +224,24 @@ export async function executeGroupRelease(
   state.lockWorkspaces([ws])
   try {
     const held = params.skipQuiesce
-      ? { byPty: new Map<string, string>(), delivered: new Set<string>(), transfers: [] }
+      ? {
+          byPty: new Map<string, string>(),
+          delivered: new Set<string>(),
+          transfers: [],
+          failedSources: []
+        }
       : await quiesceTabs(ctx, ws, tabsOf(), new Set())
+    if (held.failedSources.length > 0) {
+      finishHeld(ctx, held, held.transfers, false)
+      reportQuiesceTabsFailure(
+        ctx,
+        ws,
+        ownerOfWorkspace(state, ws),
+        held.transfers,
+        held.failedSources
+      )
+      return false
+    }
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
     const claims = claimsOf()
     const tabIds = tabsOf()
