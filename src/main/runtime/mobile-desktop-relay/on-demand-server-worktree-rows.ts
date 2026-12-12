@@ -88,7 +88,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   ): Promise<MobileDesktopRelayListing | undefined> {
     const host = describedHost ?? describeRelayHost(await this.hosts.list(), environmentId)
     if (!host) {
-      return null
+      return undefined
     }
     if (retryTooLarge) {
       this.tooLargeEpochs.delete(host.environmentId)
@@ -226,7 +226,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
       }
       return postListing
     } catch {
-      return null
+      return undefined
     }
   }
 }

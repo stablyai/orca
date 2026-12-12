@@ -24,7 +24,7 @@ export type ServerEntry = {
   catalogStale: boolean
   watch: MobileDesktopRelayHostWatch | null
   watchSetup: object | null
-  refreshing: Promise<MobileDesktopRelayListing | null> | null
+  refreshing: Promise<MobileDesktopRelayListing | undefined> | null
   refreshAgain: boolean
 }
 

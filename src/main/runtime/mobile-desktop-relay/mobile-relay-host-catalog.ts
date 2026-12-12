@@ -18,8 +18,7 @@ import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import { announceRowChanges, refreshRelayedRows } from './mobile-relay-host-rows-reads'
 import type { ServerReadsInParts } from './server-reads-in-parts'
 import { PairedWorktreeIndex } from './paired-worktree-index'
-import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
-import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
+import { resolvePairedWorktreeIdForHost, type PairedWorktreeResolution } from './paired-lookup'
 import {
   findPairedWorkspaceContext,
   pairedWorkspaceRowSource,
@@ -63,12 +62,7 @@ export type ServerRowsMode = 'exact' | 'coarse'
 /** Sidebar live rows or per-phone-request fetches, always read as the desktop. Mode defaults to exact. */
 export type ServerWorktreeRows = {
   sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
-  /**
-   * Fetch now or join the in-flight fetch. Resolves with the post-fetch host listing when this
-   * call's fetch confirmed the server's rows, and null when it did not (unreachable server, a
-   * failed fetch, or a pairing that moved while the fetch ran) — callers must not treat null as
-   * fresh rows.
-   */
+  /** Fetch now or join the in-flight fetch; may return the post-fetch host listing it verified. */
   refresh: (
     environmentId: string,
     host?: DescribedRelayHost,
@@ -135,20 +129,15 @@ export class MobileRelayHostCatalog {
     hostId: ExecutionHostId,
     instanceId: string
   ): Promise<PairedWorktreeResolution | null> {
-    const parsed = parseExecutionHostId(hostId)
-    return parsed?.kind === 'runtime'
-      ? await resolvePairedWorktreeId(
-          {
-            hosts: this.options.hosts,
-            serverRows: this.options.serverRows,
-            worktreeIndex: this.worktreeIndex,
-            missFetchedAt: this.contextMissFetchedAt,
-            ...(this.options.now ? { now: this.options.now } : {})
-          },
-          parsed.environmentId,
-          instanceId
-        )
-      : null
+    return resolvePairedWorktreeIdForHost(
+      this.options.hosts,
+      this.options.serverRows,
+      this.worktreeIndex,
+      this.contextMissFetchedAt,
+      this.options.now,
+      hostId,
+      instanceId
+    )
   }
 
   /**

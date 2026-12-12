@@ -234,15 +234,15 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   }
 
   /** Fetches now, or joins the fetch in flight; the host listing only when this call confirmed the rows. */
-  refresh(environmentId: string): Promise<MobileDesktopRelayListing | null> {
+  refresh(environmentId: string): Promise<MobileDesktopRelayListing | undefined> {
     const entry = this.servers.get(environmentId)
     if (!entry || !this.hosts) {
-      return Promise.resolve(null)
+      return Promise.resolve(undefined)
     }
     if (!entry.refreshing) {
       const hosts = this.hosts
       entry.refreshing = this.fetchUntilCurrent(hosts, entry)
-        .then((confirmed) => (confirmed ? hosts.list() : null))
+        .then((confirmed) => (confirmed ? hosts.list() : undefined))
         .finally(() => (entry.refreshing = null))
     }
     return entry.refreshing
