@@ -38,6 +38,7 @@ import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identi
 
 export type SessionTabsFrameCacheInputs = {
   readonly readHostMobileTerminalTheme: () => unknown
+  readonly readLivePtyWorktrees: () => ReadonlySet<string>
   readonly savedWorkspaceTabsForWorktree: (worktreeId: string) => unknown
   readonly projectFresh: (
     snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -106,10 +107,6 @@ export type RuntimeSessionTabsFrameCollectorHost = {
 function captureSliceContext(
   host: RuntimeSessionTabsFrameCollectorHost
 ): SessionTabsFrameSliceContext {
-  const livePtyWorktrees = new Set<string>()
-  for (const pty of host.ptysById.values()) {
-    livePtyWorktrees.add(pty.worktreeId)
-  }
   const store = host.readStore()
   return {
     graphStatus: host.readGraphStatus(),
@@ -121,7 +118,7 @@ function captureSliceContext(
       ? store.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
       : null,
     ownedWorkspaces: startedMainTerminalSurfaces(host.runtime)?.ownedWorkspaces() ?? null,
-    livePtyWorktrees,
+    livePtyWorktrees: host.frameCacheInputs.readLivePtyWorktrees(),
     hasProviderSnapshotFallback:
       !host.getAgentProviderSessionRowsForPaneFn && Boolean(host.getAgentProviderSessionSnapshotFn),
     structuredStore: getStructuredAgentSessionHost()?.deps?.store ?? null

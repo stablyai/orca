@@ -104,16 +104,14 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   protected readSessionTabsFrameCacheInputs() {
     return {
       readHostMobileTerminalTheme: () => this.hostMobileTerminalTheme.read(),
-      savedWorkspaceTabsForWorktree: (workspaceId: string) =>
-        this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId],
-      projectFresh: (
-        snapshot: RuntimeMobileSessionTabsSnapshot,
-        projectionHost?: RuntimeMobileSessionProjectionHost
-      ): RuntimeMobileSessionTabsResult =>
+      readLivePtyWorktrees: () => this.createPtyLookup().liveWorktrees(),
+      savedWorkspaceTabsForWorktree: (w: string) =>
+        this.getWorkspaceSessionForWorktree(w)?.unifiedTabs?.[w],
+      projectFresh: (s: RuntimeMobileSessionTabsSnapshot, h?: RuntimeMobileSessionProjectionHost) =>
         this.titledSessionTabsResult(
-          inlineRuntimeBrowserTabFavicons(this, snapshot),
-          this.savedWorkspaceTabs(snapshot.worktree),
-          projectionHost
+          inlineRuntimeBrowserTabFavicons(this, s),
+          this.savedWorkspaceTabs(s.worktree),
+          h
         ),
       canVerifyOracle:
         (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
