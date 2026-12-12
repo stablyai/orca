@@ -1,14 +1,31 @@
 // Keep the reload guard across landed reloads, but let a surviving document clear its own token.
 const RELOAD_GUARD_KEY = 'orca:lazy-chunk-reload-attempted'
-// Kept across the session once a replaced-bundle restart runs so reload-landed recovery cannot loop.
+// Kept across the session up to MAX_RESTART_ATTEMPTS_PER_SESSION so reload-landed recovery cannot loop.
 const RESTART_GUARD_KEY = 'orca:lazy-chunk-restart-attempted'
+const MAX_RESTART_ATTEMPTS_PER_SESSION = 2
 // Reloading reevaluates this fallback, giving the new document a different token.
 const FALLBACK_RELOAD_TOKEN = `doc-${Math.random().toString(36).slice(2)}`
 
 type ReloadGuardState = 'not-attempted' | 'reload-landed' | 'reload-not-landed' | 'unavailable'
-type RestartGuardState = 'not-attempted' | 'attempted' | 'unavailable'
+type RestartGuardState = 'available' | 'exhausted' | 'unavailable'
 
-let restartAttemptedThisDocument = false
+let restartAttemptsThisDocument = 0
+
+function parseRestartAttemptCount(stored: string | null): number {
+  if (stored === null) {
+    return 0
+  }
+  // Only accept non-negative decimal integers; corrupt or legacy tokens exhaust restarts.
+  return /^\d+$/.test(stored) ? Number(stored) : MAX_RESTART_ATTEMPTS_PER_SESSION
+}
+
+function readSessionRestartAttempts(): number | null {
+  const entry = readStorageGuard(RESTART_GUARD_KEY)
+  if (!entry.ok) {
+    return null
+  }
+  return Math.max(restartAttemptsThisDocument, parseRestartAttemptCount(entry.value))
+}
 
 function currentDocumentReloadToken(): string {
   const timeOrigin = typeof performance === 'undefined' ? Number.NaN : performance.timeOrigin
@@ -26,9 +43,9 @@ function readStorageGuard(key: string): { ok: true; value: string | null } | { o
   }
 }
 
-function writeStorageGuard(key: string): boolean {
+function writeStorageGuard(key: string, value: string = currentDocumentReloadToken()): boolean {
   try {
-    window.sessionStorage.setItem(key, currentDocumentReloadToken())
+    window.sessionStorage.setItem(key, value)
     return true
   } catch {
     return false
@@ -64,25 +81,24 @@ export function clearChunkReloadGuard(): void {
 }
 
 export function readChunkRestartGuardState(): RestartGuardState {
-  if (typeof window === 'undefined') {
+  const attempts = readSessionRestartAttempts()
+  if (attempts === null) {
     return 'unavailable'
   }
-  if (restartAttemptedThisDocument) {
-    return 'attempted'
-  }
-  const entry = readStorageGuard(RESTART_GUARD_KEY)
-  if (!entry.ok) {
-    return 'unavailable'
-  }
-  return entry.value === null ? 'not-attempted' : 'attempted'
+  return attempts < MAX_RESTART_ATTEMPTS_PER_SESSION ? 'available' : 'exhausted'
 }
 
 export function markChunkRestartAttempted(): boolean {
-  if (!writeStorageGuard(RESTART_GUARD_KEY)) {
+  const attempts = readSessionRestartAttempts()
+  if (attempts === null || attempts >= MAX_RESTART_ATTEMPTS_PER_SESSION) {
+    return false
+  }
+  const nextAttempts = attempts + 1
+  if (!writeStorageGuard(RESTART_GUARD_KEY, String(nextAttempts))) {
     // A restart without a durable session guard could loop across reloads, so refuse it.
     return false
   }
-  restartAttemptedThisDocument = true
+  restartAttemptsThisDocument = nextAttempts
   return true
 }
 

@@ -103,7 +103,7 @@ async function isBundleReplacedForFailureContainment(lastError: unknown): Promis
 }
 
 function claimRestartAttempt(onClaimed?: () => void): boolean {
-  if (readChunkRestartGuardState() !== 'not-attempted' || !markChunkRestartAttempted()) {
+  if (readChunkRestartGuardState() !== 'available' || !markChunkRestartAttempted()) {
     return false
   }
   onClaimed?.()
@@ -133,7 +133,7 @@ async function recoverWithRestartWhenReloadExhausted(
     return settled.bundleReplaced
   }
 
-  if (readChunkRestartGuardState() !== 'not-attempted') {
+  if (readChunkRestartGuardState() !== 'available') {
     return isBundleReplacedForFailureContainment(lastError)
   }
 
@@ -199,7 +199,7 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
     typeof window !== 'undefined' &&
     reloadGuardState === 'not-attempted' &&
     reloadRequestsThisDocument < MAX_RELOAD_REQUESTS_PER_DOCUMENT &&
-    readChunkRestartGuardState() === 'not-attempted'
+    readChunkRestartGuardState() === 'available'
   ) {
     if (!markChunkReloadAttempted()) {
       // No recovery was attempted, so keep normal reporting rather than containing.
