@@ -1,3 +1,4 @@
+import type * as FsPromises from 'node:fs/promises'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,6 +22,19 @@ const { find, eligible, refresh, policy, pin, run } = vi.hoisted(() => ({
   pin: vi.fn(),
   run: vi.fn()
 }))
+const receiptRead = vi.hoisted(() => vi.fn<() => void>())
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return {
+    ...fs,
+    readFile: async (...args: Parameters<typeof readFile>) => {
+      if (String(args[0]).endsWith('agent-cli-auto-update-receipts.json')) {
+        receiptRead()
+      }
+      return fs.readFile(...args)
+    }
+  }
+})
 let root: string
 vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath: () => root }))
 vi.mock('./agent-cli-update-service', () => ({ runAgentCliUpdate: run }))
@@ -249,6 +263,60 @@ describe.skipIf(process.platform === 'win32')('host auto updates', () => {
   const base = { agent: 'claude', targetVersion, requestId: 'first' } as const
   const retry = { ...base, requestId: 'second', retryOfRequestId: 'first' }
   const receipts = () => join(root, 'agent-cli-auto-update-receipts.json')
+
+  function failNextReceiptRead() {
+    receiptRead.mockImplementationOnce(() => {
+      throw Object.assign(new Error('receipt read failed'), { code: 'EIO' })
+    })
+  }
+
+  it('preserves history and request bindings across transient lookup and save failures', async () => {
+    const { runner } = setup()
+    const failed = await runner.autoRun(base)
+    const before = await readFile(receipts(), 'utf8')
+    failNextReceiptRead()
+    expect(await runner.autoResult(base.requestId)).toBeNull()
+    failNextReceiptRead()
+    await expect(runner.autoRun({ ...base, targetVersion: '3.0.0' })).rejects.toThrow(
+      'receipt read failed'
+    )
+    failNextReceiptRead()
+    await expect(attempts.saveReceipt({ ...failed, requestId: 'other' })).rejects.toThrow(
+      'receipt read failed'
+    )
+    await expect(attempts.saveReceipt({ ...failed, targetVersion: '3.0.0' })).rejects.toThrow(
+      /conflict/
+    )
+    expect(await readFile(receipts(), 'utf8')).toBe(before)
+    expect(await runner.autoRun(base)).toEqual(failed)
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('keeps an interrupted attempt non-retryable after an unreadable recovery and a restart', async () => {
+    await attempts.saveReceipt({
+      ...base,
+      installKey: attempts.installKey(install),
+      attemptedAt: 1000,
+      outcome: 'pending',
+      retryUsed: false
+    })
+    await recordAgentCliAutoUpdateAttempt(install, {
+      highestTargetVersion: targetVersion,
+      attemptedAt: 1000,
+      outcome: 'pending',
+      noticeShown: false
+    })
+    failNextReceiptRead()
+    find.mockResolvedValueOnce({ ...cli, program: '/other/claude' })
+    const first = setup().runner
+    await first.evaluate()
+    expect(run).toHaveBeenCalledOnce()
+    expect(await first.autoResult(base.requestId)).toMatchObject({ outcome: 'interrupted' })
+    const second = setup().runner
+    expect(await second.autoRun(retry)).toMatchObject({ outcome: 'manual' })
+    expect(await second.autoResult(base.requestId)).toMatchObject({ outcome: 'interrupted' })
+    expect(run).toHaveBeenCalledOnce()
+  })
 
   it('commits the receipt around both strict attempt writes', async () => {
     const write = vi.spyOn(durable, 'writeDurableSecureJsonFile')

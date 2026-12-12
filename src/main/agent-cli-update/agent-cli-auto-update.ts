@@ -274,7 +274,8 @@ export function createAgentCliAutoUpdate(
   return {
     autoPlan,
     autoRun,
-    autoResult: async (id: string) => (await readReceipt(id, !flights.has(id))) ?? null,
+    autoResult: async (id: string) =>
+      (await readReceipt(id, !flights.has(id)).catch(() => null)) ?? null,
     claimPrompt,
     evaluate: () => evaluate(),
     cancel: () => localController?.abort()

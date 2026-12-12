@@ -156,7 +156,10 @@ export function reconcileAgentCliAutoUpdateAttempts(): Promise<void> {
   const file = ledgerPath()
   return runKeyedSerializedOperation(writes, file, async () => {
     const ledger = await readLedger(file)
-    await reconcileReceipts(ledger)
+    // A synthetic failure would look retryable if a pending receipt reappeared later.
+    if (!(await reconcileReceipts(ledger))) {
+      return
+    }
     const pending = Object.values(ledger).filter((entry) => entry.outcome === 'pending')
     if (!pending.length) {
       return
@@ -196,10 +199,22 @@ function receiptFile() {
 }
 
 async function readReceipts(file: string) {
+  let raw: string
   try {
-    return receiptsSchema.parse(JSON.parse(await readFile(file, 'utf8')))
-  } catch {
-    return []
+    raw = await readFile(file, 'utf8')
+  } catch (error) {
+    if (typeof error === 'object' && error && 'code' in error && error.code === 'ENOENT') {
+      return []
+    }
+    throw error
+  }
+  try {
+    return receiptsSchema.parse(JSON.parse(raw))
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof z.ZodError) {
+      return null
+    }
+    throw error
   }
 }
 
@@ -218,7 +233,7 @@ function settle(row: Receipt, ledger: Record<string, Attempt>): Receipt {
 export async function readReceipt(id: string, recover = false) {
   const file = receiptFile()
   await writes.get(file)
-  const row = (await readReceipts(file)).find((r) => r.requestId === id)
+  const row = (await readReceipts(file))?.find((r) => r.requestId === id)
   return recover && row?.outcome === 'pending'
     ? settle(row, await readLedger(ledgerPath()).catch(() => ({})))
     : row
@@ -226,7 +241,10 @@ export async function readReceipt(id: string, recover = false) {
 
 async function reconcileReceipts(ledger: Record<string, Attempt>) {
   const file = receiptFile()
-  const rows = await readReceipts(file)
+  const rows = await readReceipts(file).catch(() => null)
+  if (!rows) {
+    return false
+  }
   const pending = rows.filter((r) => r.outcome === 'pending')
   for (const row of pending) {
     row.outcome = settle(row, ledger).outcome
@@ -234,12 +252,17 @@ async function reconcileReceipts(ledger: Record<string, Attempt>) {
   if (pending.length && !(await writeDurableSecureJsonFile(file, rows))) {
     throw new Error('Could not reconcile CLI receipts')
   }
+  return true
 }
 
 export function saveReceipt(row: Receipt, release = false, retryAt?: number) {
   const file = receiptFile()
   return runKeyedSerializedOperation(writes, file, async () => {
-    const rows = await readReceipts(file)
+    const rows = (await readReceipts(file)) ?? []
+    const existing = rows.find((r) => r.requestId === row.requestId)
+    if (existing) {
+      checkRequest(existing, row)
+    }
     const parent = rows.find((r) => r.requestId === row.retryOfRequestId)
     if (row.retryOfRequestId && row.outcome === 'pending') {
       if (
