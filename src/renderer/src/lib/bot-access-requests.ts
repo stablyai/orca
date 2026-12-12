@@ -208,8 +208,14 @@ export function takeAccessReview(
 const readRequests = (): readonly HostAccessRequest[] => requests
 const readReview = (): HostAccessRequest | null => review
 
-export function useAccessRequests(): readonly HostAccessRequest[] {
-  return useSyncExternalStore(subscribe, readRequests)
+const subscribeToNothing = (): (() => void) => () => {}
+const readNoRequests = (): readonly HostAccessRequest[] => NO_REQUESTS
+
+export function useAccessRequests(enabled = true): readonly HostAccessRequest[] {
+  return useSyncExternalStore(
+    enabled ? subscribe : subscribeToNothing,
+    enabled ? readRequests : readNoRequests
+  )
 }
 
 export function useAccessReview(): HostAccessRequest | null {

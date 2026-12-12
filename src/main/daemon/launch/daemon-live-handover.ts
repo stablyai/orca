@@ -15,6 +15,7 @@ import {
   logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
 import {
+  canHandOverWindowsSource,
   checkCanImportHandover,
   rebindCanonicalEndpoint,
   recoverAmbiguousSameProtocolHandover,
@@ -109,6 +110,11 @@ export async function trySameProtocolDaemonHandover(params: {
 
   try {
     await incumbent.ensureConnectedWithin(HANDOVER_CONNECT_TIMEOUT_MS)
+    if (!canHandOverWindowsSource(incumbent)) {
+      logKeepingRunningDaemon(describeHandoverDeclineReason('windows_host_job_unreleasable'))
+      incumbent.disconnect()
+      return null
+    }
     stage = 'staged_launch'
     stagedHandle = await params.launchStaged(stagingSocket, stagingTokenPath, stagingPidPath)
     if (!stagedHandle) {
@@ -248,6 +254,10 @@ export async function tryCrossProtocolDaemonHandover(params: {
       legacyClient.ensureConnectedWithin(HANDOVER_CONNECT_TIMEOUT_MS),
       currentClient.ensureConnectedWithin(HANDOVER_CONNECT_TIMEOUT_MS)
     ])
+    if (!canHandOverWindowsSource(legacyClient)) {
+      logKeepingRunningDaemon(describeHandoverDeclineReason('windows_host_job_unreleasable'))
+      return false
+    }
     stage = 'export'
     const canImport = await checkCanImportHandover(currentClient)
     if (!canImport?.ok) {

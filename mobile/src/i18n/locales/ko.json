@@ -1698,8 +1698,8 @@
       "copyNotes": "메모 복사",
       "deleteNote": "메모 삭제",
       "discard": "버리기",
-      "discardMessage": "\"{{filePath}}\"의 변경사항을 취소하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "discardTitle": "파일 변경사항 취소",
+      "discardMessage": "\"{{filePath}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "discardTitle": "파일 변경 사항 버리기",
       "editNote": "메모 편집",
       "fileNote": "파일 메모",
       "loadingSessions": "에이전트 세션 로드 중…",
@@ -1716,7 +1716,7 @@
       "unstageFile": "언스테이지",
       "addFileNote": "파일 메모 추가",
       "pullRequest": "PR",
-      "discardChanges": "변경사항 취소",
+      "discardChanges": "변경 사항 버리기",
       "rangeLine": "{{line}}행",
       "rangeLines": "{{startLine}}–{{line}}행",
       "rangePlaceholder": "여기를 어떻게 바꿀까요?",
@@ -2083,6 +2083,23 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "botFold": {
+        "count": "업데이트 {{count}}개",
+        "memoryUpdated": "메모리 업데이트됨",
+        "toolAdded": "도구 추가됨",
+        "importDone": "가져오기 완료",
+        "ran": "실행됨",
+        "automationCreated": "자동화 생성됨",
+        "automationUpdated": "자동화 업데이트됨",
+        "waitOver": "대기 종료"
+      },
+      "botRequest": {
+        "asked": "질문 대상",
+        "handedTo": "인계 대상"
+      },
+      "clientAsk": {
+        "pairedComputer": "페어링된 컴퓨터"
+      },
       "slashCommandDescriptions": {
         "newChat": "새 채팅 시작",
         "compactContext": "대화 컨텍스트 압축",
@@ -2624,7 +2641,7 @@
       "discard": "버리기",
       "discardMessage": "저장하지 않은 편집 내용은 사라집니다.",
       "discardMessageSaving": "진행 중인 저장이 완료되지 않을 수 있습니다. 저장하지 않은 편집 내용은 사라집니다.",
-      "discardTitle": "변경사항을 삭제하시겠습니까?",
+      "discardTitle": "변경 사항을 버리시겠습니까?",
       "fileTitle": "파일",
       "loadFailed": "미리보기를 불러올 수 없습니다.",
       "loading": "미리보기 로드 중…",
@@ -2755,7 +2772,7 @@
       "openTasksOn": "작업을 열 호스트"
     },
     "listHeader": {
-      "computersHeading": "데스크탑"
+      "computersHeading": "컴퓨터"
     },
     "screen": {
       "pairingCheckFailed": "페어링 확인 실패",
@@ -4091,7 +4108,7 @@
       "copyNotesFailed": "메모를 복사하지 못했습니다.",
       "copyPath": "경로 복사",
       "discard": "버리기",
-      "discardChanges": "변경사항 취소",
+      "discardChanges": "변경 사항 버리기",
       "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
@@ -5082,7 +5099,7 @@
     "modals": {
       "discardButton": "버리기",
       "discardConfirmMessage": "\"{{path}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "discardTitle": "변경사항 취소",
+      "discardTitle": "변경 사항 버리기",
       "openPrMessage": "브라우저에서 여시겠습니까?",
       "openPrWithWarning": "브라우저에서 여시겠습니까?\n\n{{warning}}",
       "prCreatedTitle": "PR 생성 완료",
@@ -6214,14 +6231,14 @@
       "all": "모두",
       "closed": "닫힘",
       "done": "완료",
-      "inProgress": "진행중",
+      "inProgress": "진행 중",
       "inReview": "리뷰 중",
       "pinned": "고정됨"
     },
     "workspaceStatus": {
       "todo": "할 일",
       "inProgress": "진행 중",
-      "inReview": "검토 중",
+      "inReview": "리뷰 중",
       "done": "완료"
     }
   },

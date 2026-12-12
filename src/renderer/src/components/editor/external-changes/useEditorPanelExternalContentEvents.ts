@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -269,10 +270,10 @@ export function usePruneClosedEditorContent(
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>,
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 ): void {
-  const previousOpenFileIdsRef = useRef<Set<string>>(new Set())
+  const previousOpenFileIdsRef = useRef<ReadonlyMap<string, OpenFile> | null>(null)
 
   useEffect(() => {
-    const openIds = new Set(openFiles.map((f) => f.id))
+    const openIds = openFileIndex(openFiles)
     for (const fileId of Object.keys(fileLoadRetryAttemptsRef.current)) {
       if (!openIds.has(fileId)) {
         delete fileLoadRetryAttemptsRef.current[fileId]
@@ -280,12 +281,12 @@ export function usePruneClosedEditorContent(
     }
     // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
     for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
+      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
         delete fileReadGenerationRef.current[fileId]
       }
     }
     for (const fileId of Object.keys(diffReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
+      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
         delete diffReadGenerationRef.current[fileId]
       }
     }

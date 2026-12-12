@@ -8,6 +8,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { ConversationBots } from '../external-conversations/external-conversation-bots'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeBotChats, startBotSession } from './bot-chat-session'
+import { handleBotItemAskPress, runtimeBotItemAskPress } from './bot-item-ask-press'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
@@ -24,6 +25,7 @@ export function botConversations(deps: {
   /** Live provider of an existing session; absent falls back to `bot.agent`. */
   sessionProvider?: (sessionId: string) => string | undefined
   botWork: Pick<BotWorkRecord, 'pullRequests'>
+  pressItemAsk?: ConversationBots['pressItemAsk']
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
   return {
@@ -60,7 +62,8 @@ export function botConversations(deps: {
             })
             return link.success ? [link.data] : []
           })
-        : []
+        : [],
+    ...(deps.pressItemAsk ? { pressItemAsk: deps.pressItemAsk } : {})
   }
 }
 
@@ -74,6 +77,7 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
       startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
-    botWork: runtime.botWork
+    botWork: runtime.botWork,
+    pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)
   })
 }
