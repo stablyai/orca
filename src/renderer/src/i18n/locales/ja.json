@@ -6635,8 +6635,7 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}",
-            "showingMachine": "{{machine}} の使用量を表示中"
+            "apiSpendToday": "本日 {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}}を更新中",
@@ -6835,10 +6834,16 @@
           "UsageOptionsMenu": {
             "title": "使用量オプション",
             "machine": "マシン",
-            "currentWorkspace": "現在のワークスペース",
             "unreachable": "接続できません",
             "show": "表示",
             "view": "表示形式"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },

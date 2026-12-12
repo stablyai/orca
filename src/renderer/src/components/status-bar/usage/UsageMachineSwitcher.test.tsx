@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
 import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -89,43 +88,49 @@ it('hides the switcher when local-only and places Refresh beside Usage options o
 })
 
 it('renders real machine names with Local/Active badges, no generic rows, and switches pick vs follow', () => {
-  const setUsageMachine = vi.spyOn(appStoreActions, 'setUsageMachine').mockImplementation(() => {})
+  const originalSetUsageMachine = useAppStore.getState().setUsageMachine
+  const setUsageMachine = vi.fn()
   seedStore([
     { id: 'env-m4-air', name: 'm4-air' },
     { id: 'env-gpu-01', name: 'gpu-01' }
   ])
-  renderPanel({
-    pickedHostId: null,
-    followHostId: M4_AIR,
-    followLabel: 'm4-air',
-    shownHostId: M4_AIR,
-    shownLabel: 'm4-air',
-    hasOtherMachines: true
-  })
+  useAppStore.setState({ setUsageMachine })
+  try {
+    renderPanel({
+      pickedHostId: null,
+      followHostId: M4_AIR,
+      followLabel: 'm4-air',
+      shownHostId: M4_AIR,
+      shownLabel: 'm4-air',
+      hasOtherMachines: true
+    })
 
-  const trigger = document.querySelector<HTMLElement>('[data-usage-machine-trigger]')
-  expect(trigger).not.toBeNull()
-  expect(trigger?.textContent).toContain('m4-air')
+    const trigger = document.querySelector<HTMLElement>('[data-usage-machine-trigger]')
+    expect(trigger).not.toBeNull()
+    expect(trigger?.textContent).toContain('m4-air')
 
-  fireEvent.click(trigger!)
+    fireEvent.click(trigger!)
 
-  const picker = document.querySelector('[data-usage-machine-picker]')
-  expect(picker).not.toBeNull()
-  expect(picker?.textContent).toContain('MacBook Pro')
-  expect(picker?.textContent).toContain('Local')
-  expect(picker?.textContent).toContain('m4-air')
-  expect(picker?.textContent).toContain('Active')
-  expect(picker?.textContent).not.toContain('Current workspace')
-  expect(picker?.textContent).not.toContain('This computer')
+    const picker = document.querySelector('[data-usage-machine-picker]')
+    expect(picker).not.toBeNull()
+    expect(picker?.textContent).toContain('MacBook Pro')
+    expect(picker?.textContent).toContain('Local')
+    expect(picker?.textContent).toContain('m4-air')
+    expect(picker?.textContent).toContain('Active')
+    expect(picker?.textContent).not.toContain('Current workspace')
+    expect(picker?.textContent).not.toContain('This computer')
 
-  // Selecting another machine pins it.
-  fireEvent.click(document.querySelector<HTMLElement>(`[data-machine-option="${GPU_01}"]`)!)
-  expect(setUsageMachine).toHaveBeenCalledWith(GPU_01)
+    // Selecting another machine pins it.
+    fireEvent.click(document.querySelector<HTMLElement>(`[data-machine-option="${GPU_01}"]`)!)
+    expect(setUsageMachine).toHaveBeenCalledWith(GPU_01)
 
-  // Re-open and select the active workspace's machine to resume following (null).
-  fireEvent.click(trigger!)
-  fireEvent.click(document.querySelector<HTMLElement>(`[data-machine-option="${M4_AIR}"]`)!)
-  expect(setUsageMachine).toHaveBeenCalledWith(null)
+    // Re-open and select the active workspace's machine to resume following (null).
+    fireEvent.click(trigger!)
+    fireEvent.click(document.querySelector<HTMLElement>(`[data-machine-option="${M4_AIR}"]`)!)
+    expect(setUsageMachine).toHaveBeenCalledWith(null)
+  } finally {
+    useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
+  }
 })
 
 it('shows inline filter search for 20+ machines and narrows matching options', () => {

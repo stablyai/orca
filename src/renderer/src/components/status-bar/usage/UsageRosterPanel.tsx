@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
@@ -290,15 +291,25 @@ export function UsageRosterPanel({
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <DropdownMenuItem
+            asChild
             onSelect={(event) => {
               event.preventDefault()
               onRefresh()
             }}
             disabled={!actionsAvailable}
-            aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0 text-muted-foreground hover:text-foreground"
           >
-            <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              type="button"
+              disabled={!actionsAvailable}
+              aria-label={t(
+                'auto.components.status.bar.StatusBar.3325d996cb',
+                'Refresh rate limits'
+              )}
+            >
+              <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+            </Button>
           </DropdownMenuItem>
           <UsageOptionsMenu />
         </div>

@@ -6635,8 +6635,7 @@
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API 密钥 · 估算",
-            "apiSpendToday": "今日 {{value}}",
-            "showingMachine": "正在显示 {{machine}} 的使用量"
+            "apiSpendToday": "今日 {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -6835,10 +6834,16 @@
           "UsageOptionsMenu": {
             "title": "使用量选项",
             "machine": "计算机",
-            "currentWorkspace": "当前工作区",
             "unreachable": "无法连接",
             "show": "显示",
             "view": "视图"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "当前",
+            "filterPlaceholder": "搜索计算机…",
+            "localActive": "本机 · 当前",
+            "localBadge": "本机",
+            "noMachines": "无匹配计算机"
           }
         }
       },

@@ -160,12 +160,12 @@ function UsageMachinePickerContent({
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
       {...OPTIONS_MENU_ATTR}
       data-usage-machine-picker=""
-      tone="menu"
+      tone="panel"
       side="bottom"
       align="start"
       sideOffset={5}
       collisionPadding={COLLISION_PADDING}
-      className="w-[268px] max-w-[calc(100vw-2rem)] p-0"
+      className="w-[268px] max-w-[calc(100vw-2rem)]"
       onKeyDown={handleKeyDown}
       onEscapeKeyDown={(event) => {
         event.stopPropagation()
@@ -239,7 +239,7 @@ function UsageMachinePickerContent({
                       <span
                         className={cn(
                           'size-1.5 rounded-full',
-                          option.unreachable ? 'bg-destructive' : 'bg-emerald-500'
+                          option.unreachable ? 'bg-destructive' : 'bg-status-success'
                         )}
                         aria-hidden
                       />

@@ -7977,8 +7977,7 @@
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
             "apiKeyEstimate": "API-ключ · прибл.",
-            "apiSpendToday": "сегодня {{value}}",
-            "showingMachine": "Показано использование с {{machine}}"
+            "apiSpendToday": "сегодня {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Обновление {{value0}}/{{value1}}",
@@ -8209,10 +8208,16 @@
           "UsageOptionsMenu": {
             "title": "Параметры использования",
             "machine": "Компьютер",
-            "currentWorkspace": "Текущее рабочее пространство",
             "unreachable": "Не удаётся связаться",
             "show": "Показать",
             "view": "Вид"
+          },
+          "UsageMachineSwitcher": {
+            "activeBadge": "Active",
+            "filterPlaceholder": "Filter machines…",
+            "localActive": "Local · Active",
+            "localBadge": "Local",
+            "noMachines": "No matching machines"
           }
         }
       },
