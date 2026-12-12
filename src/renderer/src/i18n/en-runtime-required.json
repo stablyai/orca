@@ -3499,10 +3499,16 @@
         "count_other": "{{count}} skills"
       },
       "tidyUp": {
+        "alsoTidied_one": "Also tidied {{count}} line",
+        "alsoTidied_other": "Also tidied {{count}} lines",
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
         "filed_other": "Filed {{count}} lines into memory/{{topic}}.md",
+        "fromChatsAt_one": "From {{count}} chat · {{at}}",
+        "fromChatsAt_other": "From {{count}} chats · {{at}}",
+        "learnedCount_one": "Learned {{count}} thing",
+        "learnedCount_other": "Learned {{count}} things",
         "merged_one": "Merged {{count}} repeated line",
         "merged_other": "Merged {{count}} repeated lines",
         "moved_one": "Moved {{count}} old line to memory/archive.md",
