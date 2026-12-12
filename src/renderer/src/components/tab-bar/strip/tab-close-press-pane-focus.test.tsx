@@ -30,7 +30,7 @@ function Pane({ onFocusPane, children }: { onFocusPane: () => void; children: Re
   return (
     <div
       onPointerDown={(event) => {
-        if (!isFocusKeepingPress(event.target)) {
+        if (!isFocusKeepingPress(event)) {
           onFocusPane()
         }
       }}
@@ -92,6 +92,19 @@ it.each([
   fireEvent.click(button)
 
   expect(onClose).toHaveBeenCalledOnce()
+  expect(onFocusPane).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(terminalInput)
+})
+
+it('middle-clicking a tab keeps focus in the other pane', () => {
+  const onFocusPane = vi.fn()
+  const terminalInput = renderBesideFocusedTerminal(
+    <Pane onFocusPane={onFocusPane}>
+      <div data-tab-id="t" data-testid="tab" />
+    </Pane>
+  )
+  fireEvent.pointerDown(screen.getByTestId('tab'), { button: 1 })
+
   expect(onFocusPane).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(terminalInput)
 })
