@@ -28,11 +28,8 @@ import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-hos
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
-import {
-  botPurposeSnippet,
-  matchBotSearchText,
-  type BotSearchRange
-} from '../../../src/shared/bots/bot-sidebar-search'
+import { matchBotSearchText } from '../../../src/shared/bots/bot-sidebar-search'
+import { phonePurposeSnippet } from './host-bot-purpose-snippet'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
 import type { ListedHostBots, HostBotListing } from './host-bot-listing'
 import {
@@ -94,26 +91,6 @@ export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline
 /** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
 function isLiveStatus(status: WorktreeStatus): boolean {
   return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
-}
-
-/** About what a row's line shows of a purpose before it cuts. */
-const PURPOSE_SHOWN = 32
-
-function phonePurposeSnippet(
-  purpose: string,
-  ranges: BotSearchRange[]
-): { text: string; ranges: BotSearchRange[] } {
-  if ((ranges[0]?.start ?? 0) <= PURPOSE_SHOWN) {
-    return { text: purpose, ranges }
-  }
-  const cut = botPurposeSnippet(purpose, ranges)
-  // The snippet leads with a one-unit "…" when it cuts.
-  return cut.text.startsWith('…')
-    ? {
-        text: cut.text.slice(1),
-        ranges: cut.ranges.map(({ start, end }) => ({ start: start - 1, end: end - 1 }))
-      }
-    : cut
 }
 
 const matches = (row: Worktree, query: string): boolean =>
