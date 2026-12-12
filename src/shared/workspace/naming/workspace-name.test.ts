@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName,
   getWorkspaceIntentName,
   slugifyForWorkspaceName
@@ -37,11 +38,24 @@ describe('getWorkspaceIntentName work item titles', () => {
 })
 
 describe('getLinkedWorkItemWorkspaceName', () => {
+  it.each(['#123 Fix login', 'Fix #123 login', 'Fix (#123) login', 'Fix login #123'])(
+    'removes the linked issue reference from %s',
+    (title) => {
+      const item = { type: 'issue', number: 123, title } as const
+      expect(getLinkedWorkItemWorkspaceName(item)).toEqual({
+        displayName: 'Fix login',
+        seedName: 'fix-login'
+      })
+      expect(getLinkedWorkItemSuggestedName(item)).toBe('fix-login')
+    }
+  )
+
   it.each([
     [12, 'Upgrade C#12 analyzer', 'Upgrade C#12 analyzer'],
     [123, 'owner/repo#123 x', 'owner/repo#123 x'],
     [12, 'Café#12 x', 'Café#12 x'],
     [123, 'Revert #4500', 'Revert #4500'],
+    [123, '#123 Revert #4500', 'Revert #4500'],
     [123, 'Fix login crash (#123)', 'Fix login crash']
   ])('#%i %s -> %s', (number, title, displayName) => {
     expect(getLinkedWorkItemWorkspaceName({ type: 'issue', number, title })?.displayName).toBe(

@@ -39,9 +39,16 @@ export function slugifyForWorkspaceName(input: string): string {
   )
 }
 
-export function getLinkedWorkItemSuggestedName(item: { title: string }): string {
-  const seed = getLinkedWorkItemTitleSubject(item) || item.title.trim()
-  return slugifyForWorkspaceName(seed)
+type LinkedWorkItemTitle = {
+  title: string
+  number?: number
+  type?: WorkspaceIntentWorkItem['type']
+}
+
+export function getLinkedWorkItemSuggestedName(item: LinkedWorkItemTitle): string {
+  const subject = getLinkedWorkItemTitleSubject(item)
+  const seed = slugifyForWorkspaceName(subject)
+  return !seed && subject !== item.title ? slugifyForWorkspaceName(item.title) : seed
 }
 
 export type WorkspaceIntentWorkItem = {
@@ -85,13 +92,17 @@ const LEADING_WORK_ITEM_REFERENCE = new RegExp(
   'i'
 )
 
-function getLinkedWorkItemTitleSubject(item: { title: string }): string {
-  return item.title
+function getLinkedWorkItemTitleSubject(item: LinkedWorkItemTitle): string {
+  const title = item.title
     .trim()
     .replace(LEADING_WORK_ITEM_REFERENCE, '')
     .replace(/^#\d+\s*[:-]\s*/, '')
-    .replace(/\([#!]?\d+\)/g, '')
-    .trim()
+  // GitLab merge requests use !N, so #N can refer to a separate issue.
+  const ownReference = item.number && item.type !== 'mr' ? `#${item.number}` : null
+  const subject = title.replace(/\([#!]?\d+\)|(?<!\S)#\d+(?!\S)/g, (reference) =>
+    reference.startsWith('(') || reference === ownReference ? '' : reference
+  )
+  return subject === title ? title : subject.replace(/\s+/g, ' ').trim()
 }
 
 // Hyphenated generated seeds such as issue-123-fix-title do not express a new fix request.
