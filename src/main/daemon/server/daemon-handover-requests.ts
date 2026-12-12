@@ -10,6 +10,7 @@ import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import {
   abortTerminalHostHandover,
+  canImportTerminalHostHandover,
   detachTerminalHostSessionsForHandover,
   exportTerminalHostHandover,
   importTerminalHostHandover,
@@ -62,6 +63,24 @@ export class DaemonHandoverController {
     clientId: string,
     ctx: DaemonHandoverContext
   ): Promise<unknown> | null {
+    if (request.type === 'canImportHandover') {
+      if (this.exporting || this.retired) {
+        return Promise.resolve({
+          ok: false as const,
+          reason: 'handover_export_in_progress' as const
+        })
+      }
+      if (this.inFlightImports > 0) {
+        return Promise.resolve({
+          ok: false as const,
+          reason: 'handover_import_in_progress' as const
+        })
+      }
+      if (ctx.admission().inFlight > 0) {
+        return Promise.resolve({ ok: false as const, reason: 'spawns_in_flight' as const })
+      }
+      return Promise.resolve(canImportTerminalHostHandover(ctx.hostHandover()))
+    }
     if (request.type === 'exportHandoverState') {
       return this.exportState(clientId, ctx)
     }
@@ -216,6 +235,12 @@ export class DaemonHandoverController {
     },
     ctx: DaemonHandoverContext
   ): Promise<{ ok: true; importedCount: number }> {
+    if (this.exporting || this.retired) {
+      throw new Error('Handover export or retirement in progress')
+    }
+    if (this.inFlightImports > 0) {
+      throw new Error('Handover import already in progress')
+    }
     this.inFlightImports += 1
     try {
       const result = await importTerminalHostHandover(ctx.hostHandover(), {
