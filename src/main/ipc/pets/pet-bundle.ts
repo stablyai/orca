@@ -52,7 +52,7 @@ export function applyCodexPetDefaults<T extends PetManifestLike>(
     frame: manifest.frame ?? CODEX_PET_FRAME,
     fps: manifest.fps ?? CODEX_PET_DEFAULT_FPS,
     defaultAnimation: manifest.defaultAnimation ?? CODEX_PET_DEFAULT_ANIMATION,
-    // Explicit fps overrides Codex timing with uniform durations and avoids legacy retiming.
+    // Explicit fps overrides Codex timing with uniform durations and avoids legacy retiming; v2 look rows join later in buildBundleSprite once sheet rows are known.
     animations:
       manifest.animations ??
       (manifest.fps === undefined

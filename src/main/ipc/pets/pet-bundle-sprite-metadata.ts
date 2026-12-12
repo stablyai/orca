@@ -2,6 +2,13 @@ import { nativeImage } from 'electron'
 import { PetImportError } from '../../../shared/pets/pet-import-failure-copy'
 import { readFile } from 'node:fs/promises'
 import type { CustomPet } from '../../../shared/pets/pet-types'
+import {
+  CODEX_PET_DEFAULT_COLUMNS,
+  CODEX_PET_FRAME,
+  codexPetAnimationsForRows,
+  hasCodexPetLookRows,
+  withCodexPetLookAnimations
+} from '../../../shared/pets/codex-pet-sprite-defaults'
 import { MAX_BYTES } from './pet-import-size-limits'
 import {
   readWebpDimensionsFromBuffer,
@@ -62,10 +69,11 @@ export async function buildBundleSprite<T extends PetManifestLike>(
         if (anim.row >= rows) {
           throw new PetImportError('animationRowOutOfRange', { name, row: anim.row, rows })
         }
-        if (anim.frames > columns) {
+        const startColumn = anim.startColumn ?? 0
+        if (startColumn + anim.frames > columns) {
           throw new PetImportError('animationTooManyFrames', {
             name,
-            frames: anim.frames,
+            frames: startColumn + anim.frames,
             columns
           })
         }
@@ -81,6 +89,17 @@ export async function buildBundleSprite<T extends PetManifestLike>(
         throw new PetImportError('defaultAnimationMissing', { name: manifest.defaultAnimation })
       }
     }
+    // Sheet shape decides v2 look defaults; animation-less manifests get them only on v2 Codex sheets.
+    const isCodexFrame =
+      fw === CODEX_PET_FRAME.width &&
+      fh === CODEX_PET_FRAME.height &&
+      columns === CODEX_PET_DEFAULT_COLUMNS
+    const animations =
+      manifest.animations !== undefined
+        ? withCodexPetLookAnimations(manifest.animations, rows, columns)
+        : isCodexFrame && hasCodexPetLookRows(rows, columns)
+          ? codexPetAnimationsForRows(rows, columns, manifest.fps)
+          : manifest.animations
     sprite = {
       frameWidth: fw,
       frameHeight: fh,
@@ -90,7 +109,7 @@ export async function buildBundleSprite<T extends PetManifestLike>(
       sheetHeight: dims.height,
       fps: manifest.fps ?? 8,
       defaultAnimation: manifest.defaultAnimation,
-      animations: manifest.animations
+      animations
     }
   }
   return sprite

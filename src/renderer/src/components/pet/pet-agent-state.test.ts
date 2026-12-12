@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { createPetBaseAnimationSelector, selectPetAnimationName } from './pet-agent-state'
+import {
+  createPetBaseAnimationSelector,
+  resolvePetAnimationName,
+  selectPetAnimationName,
+  type PetAgentBaseAnimation
+} from './pet-agent-state'
 
 const NOW = 10_000
 
@@ -44,6 +49,53 @@ describe('selectPetAnimationName acknowledgement', () => {
     })
     expect(select([boundary], { a: NOW - 500 })).toBe('idle')
     expect(select([boundary], {})).toBe('review')
+  })
+})
+
+describe('resolvePetAnimationName look direction', () => {
+  const resolve = (
+    base: PetAgentBaseAnimation,
+    overrides: Partial<Parameters<typeof resolvePetAnimationName>[1]> = {}
+  ) =>
+    resolvePetAnimationName(base, {
+      dragging: false,
+      dragAnimation: null,
+      hovering: false,
+      lookDirection: null,
+      ...overrides
+    })
+
+  it('overrides idle only, never working, waiting, or review rows', () => {
+    expect(resolve('idle', { lookDirection: 0 })).toBe('look-0')
+    expect(resolve('idle', { lookDirection: 15 })).toBe('look-15')
+    expect(resolve('running', { lookDirection: 4 })).toBe('running')
+    expect(resolve('waiting', { lookDirection: 4 })).toBe('waiting')
+    expect(resolve('review', { lookDirection: 4 })).toBe('review')
+    expect(resolve('idle')).toBe('idle')
+    expect(resolve('idle', { lookDirection: undefined })).toBe('idle')
+  })
+
+  it('never overrides dragging or hover', () => {
+    expect(resolve('idle', { dragging: true, lookDirection: 4 })).toBe('idle')
+    expect(
+      resolve('idle', { dragging: true, dragAnimation: 'running-left', lookDirection: 4 })
+    ).toBe('running-left')
+    expect(resolve('idle', { hovering: true, lookDirection: 4 })).toBe('jumping')
+  })
+
+  it('passes look direction through selectPetAnimationName', () => {
+    expect(
+      selectPetAnimationName({
+        entries: [],
+        acknowledgedAgentsByPaneKey: {},
+        dragging: false,
+        dragAnimation: null,
+        hovering: false,
+        lookDirection: 8,
+        now: NOW,
+        staleAfterMs: 1_000
+      })
+    ).toBe('look-8')
   })
 })
 

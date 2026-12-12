@@ -26,15 +26,106 @@ export const CODEX_PET_ANIMATIONS: Record<string, SpriteAnimation> = {
   review: { row: 8, frames: 6, frameDurationsMs: appStateDurations(6, 150, 280) }
 }
 
+// v2 sheets add rows 9-10: 16 stills starting at up, proceeding clockwise in 22.5 degree steps.
+export const CODEX_PET_LOOK_FIRST_ROW = 9
+export const CODEX_PET_LOOK_DIRECTIONS_PER_ROW = 8
+export const CODEX_PET_LOOK_DIRECTION_COUNT = 16
+
+/** Direction 0 = up, increasing clockwise; the suffix is that direction index. */
+export function codexPetLookAnimationName(direction: number): string {
+  return `look-${direction}`
+}
+
+/** Cell holding one look direction: directions 0-7 on row 9, 8-15 on row 10. */
+export function codexPetLookCell(direction: number): { row: number; startColumn: number } {
+  const normalized =
+    ((direction % CODEX_PET_LOOK_DIRECTION_COUNT) + CODEX_PET_LOOK_DIRECTION_COUNT) %
+    CODEX_PET_LOOK_DIRECTION_COUNT
+  return {
+    row: CODEX_PET_LOOK_FIRST_ROW + Math.floor(normalized / CODEX_PET_LOOK_DIRECTIONS_PER_ROW),
+    startColumn: normalized % CODEX_PET_LOOK_DIRECTIONS_PER_ROW
+  }
+}
+
+export const CODEX_PET_LOOK_ANIMATIONS: Record<string, SpriteAnimation> = Object.fromEntries(
+  Array.from({ length: CODEX_PET_LOOK_DIRECTION_COUNT }, (_, direction) => [
+    codexPetLookAnimationName(direction),
+    { ...codexPetLookCell(direction), frames: 1 }
+  ])
+)
+
+/** Look rows exist only on 11-row sheets; derive support from the sheet, not spriteVersionNumber. */
+export function hasCodexPetLookRows(rows: number, columns: number): boolean {
+  return rows >= CODEX_PET_LOOK_FIRST_ROW + 2 && columns >= CODEX_PET_LOOK_DIRECTIONS_PER_ROW
+}
+
+function matchesPreset(anim: SpriteAnimation | undefined, preset: SpriteAnimation): boolean {
+  // Guard untrusted animation entries so corrupt persisted data cannot throw during render.
+  return (
+    !!anim &&
+    anim.row === preset.row &&
+    anim.frames === preset.frames &&
+    (anim.startColumn ?? 0) === (preset.startColumn ?? 0)
+  )
+}
+
+/** True when the nine base animations match the Codex layout (durations may differ). */
+export function isCodexPetBaseAnimations(
+  animations: Record<string, SpriteAnimation> | undefined
+): boolean {
+  return (
+    !!animations &&
+    Object.entries(CODEX_PET_ANIMATIONS).every(([name, preset]) =>
+      matchesPreset(animations[name], preset)
+    )
+  )
+}
+
+/** Add missing v2 look stills to a Codex-base layout; author-defined look entries win. */
+export function withCodexPetLookAnimations(
+  animations: Record<string, SpriteAnimation> | undefined,
+  rows: number,
+  columns: number
+): Record<string, SpriteAnimation> | undefined {
+  if (!animations || !hasCodexPetLookRows(rows, columns) || !isCodexPetBaseAnimations(animations)) {
+    return animations
+  }
+  let result = animations
+  for (const [name, look] of Object.entries(CODEX_PET_LOOK_ANIMATIONS)) {
+    if (result[name] === undefined) {
+      if (result === animations) {
+        result = { ...animations }
+      }
+      result[name] = look
+    }
+  }
+  return result
+}
+
 /** Bake explicit fps as durations (preferred by SpriteFrame), honoring uniform timing while distinguishing these bundles from legacy no-duration fingerprints. */
 export function codexAnimationsAtUniformFps(fps: number): Record<string, SpriteAnimation> {
   const frameMs = 1000 / fps
   return Object.fromEntries(
-    Object.entries(CODEX_PET_ANIMATIONS).map(([name, { row, frames }]) => [
+    Object.entries(CODEX_PET_ANIMATIONS).map(([name, { row, frames, startColumn }]) => [
       name,
-      { row, frames, frameDurationsMs: Array.from({ length: frames }, () => frameMs) }
+      {
+        row,
+        frames,
+        ...(startColumn === undefined ? {} : { startColumn }),
+        frameDurationsMs: Array.from({ length: frames }, () => frameMs)
+      }
     ])
   )
+}
+
+/** Full Codex defaults for a known sheet shape: base nine rows, plus look stills on v2 sheets. */
+export function codexPetAnimationsForRows(
+  rows: number,
+  columns: number,
+  fps?: number
+): Record<string, SpriteAnimation> {
+  const base = fps === undefined ? { ...CODEX_PET_ANIMATIONS } : codexAnimationsAtUniformFps(fps)
+  return withCodexPetLookAnimations(base, rows, columns) ?? base
 }
 
 export type CustomPetSprite = NonNullable<CustomPet['sprite']>
@@ -52,28 +143,31 @@ function isLegacyCodexSprite(sprite: CustomPetSprite): boolean {
   ) {
     return false
   }
+  const baseNames = Object.keys(CODEX_PET_ANIMATIONS)
+  const lookNames = Object.keys(CODEX_PET_LOOK_ANIMATIONS)
   const names = Object.keys(animations)
-  if (names.length !== Object.keys(CODEX_PET_ANIMATIONS).length) {
+  const lookCount = names.filter((name) => Object.hasOwn(CODEX_PET_LOOK_ANIMATIONS, name)).length
+  // Legacy sprites carry the base nine, or all sixteen look stills alongside them.
+  if (
+    names.length !== baseNames.length + lookCount ||
+    (lookCount !== 0 && lookCount !== lookNames.length)
+  ) {
     return false
   }
   return names.every((name) => {
     const anim = animations[name]
-    const preset = CODEX_PET_ANIMATIONS[name]
-    // Guard untrusted animation entries so corrupt persisted data cannot throw during render.
-    return (
-      !!preset &&
-      !!anim &&
-      anim.row === preset.row &&
-      anim.frames === preset.frames &&
-      anim.frameDurationsMs === undefined
-    )
+    const preset = CODEX_PET_ANIMATIONS[name] ?? CODEX_PET_LOOK_ANIMATIONS[name]
+    return !!preset && matchesPreset(anim, preset) && anim.frameDurationsMs === undefined
   })
 }
 
 /** Upgrade legacy flat-8fps imports at render time only; never rewrite persisted data, preserving downgrade reversibility. */
 export function applyCodexSpriteTimingDefaults(sprite: CustomPetSprite): CustomPetSprite {
-  if (!isLegacyCodexSprite(sprite)) {
+  const animations = isLegacyCodexSprite(sprite) ? { ...CODEX_PET_ANIMATIONS } : sprite.animations
+  if (!animations) {
     return sprite
   }
-  return { ...sprite, animations: { ...CODEX_PET_ANIMATIONS } }
+  // Already-imported v2 sprites predate look entries; add them from the sheet shape without persisting.
+  const withLook = withCodexPetLookAnimations(animations, sprite.rows, sprite.columns)
+  return withLook === sprite.animations ? sprite : { ...sprite, animations: withLook }
 }

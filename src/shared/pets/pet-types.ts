@@ -27,10 +27,12 @@ export type CustomPet = {
   spriteFps?: number
 }
 
-/** One animation strip in a sprite sheet: `row` = 0-based y-index, `frames` = consecutive cells played left-to-right. */
+/** One animation strip in a sprite sheet: `row` = 0-based y-index, `frames` = consecutive cells played left-to-right from `startColumn`. */
 export type SpriteAnimation = {
   row: number
   frames: number
+  /** First column of the strip; absent = 0. Lets one row hold separate stills (v2 look frames). */
+  startColumn?: number
   /** Per-frame holds in ms (length === frames). Absent means uniform sheet fps. */
   frameDurationsMs?: number[]
 }

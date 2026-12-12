@@ -10,23 +10,32 @@ import {
   createPetBaseAnimationSelector,
   resolvePetAnimationName,
   type PetAnimationName,
-  type PetDragAnimation
+  type PetDragAnimation,
+  type PetLookDirection
 } from './pet-agent-state'
 import { usePetPointerInteraction } from './usePetPointerInteraction'
-import { buildSpriteAnimationCss } from './sprite-animation-css'
+import { usePetLookDirection } from './usePetLookDirection'
+import { hasPetLookAnimations, petLookAnimationName } from './pet-look-direction'
+import { buildSpriteAnimationCss, spriteStartColumn } from './sprite-animation-css'
 
 type Sprite = NonNullable<CustomPet['sprite']>
 
 function usePetAnimationName(
   dragging: boolean,
   dragAnimation: PetDragAnimation,
-  hovering: boolean
+  hovering: boolean,
+  lookDirection: PetLookDirection | null
 ): PetAnimationName {
   const [selectBaseAnimation] = useState(() =>
     createPetBaseAnimationSelector(getAgentStatusEpochNow, AGENT_STATUS_STALE_AFTER_MS)
   )
   const baseAnimation = useAppStore(selectBaseAnimation)
-  return resolvePetAnimationName(baseAnimation, { dragging, dragAnimation, hovering })
+  return resolvePetAnimationName(baseAnimation, {
+    dragging,
+    dragAnimation,
+    hovering,
+    lookDirection
+  })
 }
 
 // Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
@@ -54,15 +63,16 @@ function SpriteFrame({
   const row = anim?.row ?? 0
   // steps(0) is invalid CSS; tolerate empty/invalid manifests with at least one frame.
   const frames = Math.max(1, anim?.frames ?? sprite.columns ?? 1)
+  const startColumn = spriteStartColumn(anim?.startColumn)
   // Key by resolved track/grab generation so actual changes restart, but same-row fallbacks do not.
-  const animKeyframesId = `${baseId}-${row}-${frames}-${restartKey}`
+  const animKeyframesId = `${baseId}-${animationName}-${row}-${startColumn}-${frames}-${restartKey}`
   // Allow fractional scaling so oversized frames fit the overlay.
   const scale = Math.min(maxSize / sprite.frameWidth, maxSize / sprite.frameHeight)
   const renderedW = sprite.frameWidth * scale
   const renderedH = sprite.frameHeight * scale
   const bgW = sprite.sheetWidth * scale
   const bgH = sprite.sheetHeight * scale
-  const startX = 0
+  const startX = -(startColumn * sprite.frameWidth * scale)
   const startY = -(row * sprite.frameHeight * scale)
   const { keyframesCss, animationCss } = buildSpriteAnimationCss({
     keyframesId: animKeyframesId,
@@ -71,6 +81,7 @@ function SpriteFrame({
     frameWidth: sprite.frameWidth,
     scale,
     rowOffsetY: startY,
+    startColumn,
     frameDurationsMs: anim?.frameDurationsMs
   })
   return (
@@ -343,7 +354,18 @@ export function PetOverlay(): React.JSX.Element {
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
   const bobAnimate = motionAllowed && !dragging
-  const animationName = usePetAnimationName(dragging, dragAnimation, hovering)
+  const trackedLookDirection = usePetLookDirection(
+    position,
+    size,
+    sprite !== null && hasPetLookAnimations(sprite.animations)
+  )
+  // Sheets without the still for this direction keep their idle row.
+  const lookDirection =
+    trackedLookDirection !== null &&
+    sprite?.animations?.[petLookAnimationName(trackedLookDirection)] !== undefined
+      ? trackedLookDirection
+      : null
+  const animationName = usePetAnimationName(dragging, dragAnimation, hovering, lookDirection)
 
   return (
     // Only the content-fit wrapper takes pointer events so empty overlay space cannot block app chrome.

@@ -7,7 +7,36 @@ import {
 
 export type PetAgentBaseAnimation = 'idle' | 'running' | 'waiting' | 'review'
 
-export type PetAnimationName = PetAgentBaseAnimation | 'jumping' | 'running-right' | 'running-left'
+/** 0 = up, increasing clockwise in 22.5 degree steps. */
+export type PetLookDirection = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
+
+export type PetLookAnimationName = `look-${PetLookDirection}`
+
+const PET_LOOK_ANIMATION_NAMES: PetLookAnimationName[] = [
+  'look-0',
+  'look-1',
+  'look-2',
+  'look-3',
+  'look-4',
+  'look-5',
+  'look-6',
+  'look-7',
+  'look-8',
+  'look-9',
+  'look-10',
+  'look-11',
+  'look-12',
+  'look-13',
+  'look-14',
+  'look-15'
+]
+
+export type PetAnimationName =
+  | PetAgentBaseAnimation
+  | 'jumping'
+  | 'running-right'
+  | 'running-left'
+  | PetLookAnimationName
 
 export type PetDragAnimation = 'running-right' | 'running-left' | null
 
@@ -36,6 +65,8 @@ export type PetAnimationInput = PetAgentBaseAnimationInput & {
   dragging: boolean
   dragAnimation: PetDragAnimation
   hovering: boolean
+  /** Pointer direction, already gated to sheets that define that look still. */
+  lookDirection?: PetLookDirection | null
 }
 
 export function selectPetAgentBaseAnimation({
@@ -82,11 +113,13 @@ export function resolvePetAnimationName(
   {
     dragging,
     dragAnimation,
-    hovering
+    hovering,
+    lookDirection
   }: {
     dragging: boolean
     dragAnimation: PetDragAnimation
     hovering: boolean
+    lookDirection?: PetLookDirection | null
   }
 ): PetAnimationName {
   // Horizontal drags run toward the pointer; stationary grabs retain live agent state, and plain hover jumps.
@@ -95,6 +128,10 @@ export function resolvePetAnimationName(
   }
   if (hovering) {
     return 'jumping'
+  }
+  // Look follows the pointer only from idle; working/blocked/waiting/review keep their rows.
+  if (base === 'idle' && lookDirection !== null && lookDirection !== undefined) {
+    return PET_LOOK_ANIMATION_NAMES[lookDirection] ?? base
   }
   return base
 }
@@ -105,6 +142,7 @@ export function selectPetAnimationName({
   dragging,
   dragAnimation,
   hovering,
+  lookDirection,
   now,
   staleAfterMs
 }: PetAnimationInput): PetAnimationName {
@@ -114,7 +152,7 @@ export function selectPetAnimationName({
     now,
     staleAfterMs
   })
-  return resolvePetAnimationName(base, { dragging, dragAnimation, hovering })
+  return resolvePetAnimationName(base, { dragging, dragAnimation, hovering, lookDirection })
 }
 
 export type PetBaseAnimationStoreSlice = {

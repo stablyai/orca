@@ -33,6 +33,8 @@ export const PetManifestSchema = lazyZodSchema(() =>
           z.object({
             row: z.number().int().min(0).max(256),
             frames: z.number().int().positive().max(512),
+            // First column of the strip; v2 look stills sit mid-row on rows 9-10.
+            startColumn: z.number().int().min(0).max(512).optional(),
             // Bound frame holds so malformed manifests cannot freeze the overlay.
             frameDurationsMs: z.array(z.number().positive().max(60_000)).max(512).optional()
           })
