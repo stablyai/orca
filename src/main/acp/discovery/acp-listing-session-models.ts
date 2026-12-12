@@ -1,3 +1,4 @@
+import { acpCatalogModels } from '../options/acp-catalog-models'
 import { retryAcpRequest } from '../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
@@ -126,7 +127,11 @@ export async function readSessionModels(
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
     spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
-  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
+  let models = applyConfigModelEfforts(
+    acpCatalogModels(spec.dialect, options),
+    configEfforts,
+    'unknown-only'
+  )
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {

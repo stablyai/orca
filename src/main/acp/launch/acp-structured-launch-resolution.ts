@@ -27,6 +27,7 @@ import type { resolveCliCommand } from '../../../shared/shell/command-resolution
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
+import { acpLaunchLineModel } from './acp-launch-line-model'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
@@ -272,7 +273,7 @@ export function acpStructuredLaunchPart(
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    const model = acpLaunchLineModel(spec, head ? undefined : record.options?.model)
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
     const args = [
@@ -281,6 +282,7 @@ export function acpStructuredLaunchPart(
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
     ]
+    const hostMcpAbsent = tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
     return {
       launch: {
         spec: effectiveSpec,
@@ -296,9 +298,7 @@ export function acpStructuredLaunchPart(
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
-        ...(tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
-          ? { hostMcpConfigAbsent: true as const }
-          : {}),
+        ...(hostMcpAbsent ? { hostMcpConfigAbsent: true as const } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
