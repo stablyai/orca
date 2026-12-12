@@ -3,7 +3,7 @@
 import {
   RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
   type RustNativeDaemonLaunchDetail
-} from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+} from '../../../shared/telemetry/schemas/rust-native-daemon-launch-details'
 import type { RustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'

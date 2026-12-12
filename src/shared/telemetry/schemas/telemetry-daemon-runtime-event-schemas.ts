@@ -3,6 +3,11 @@ import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agen
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
+export {
+  RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
+  type RustNativeDaemonLaunchDetail
+} from './rust-native-daemon-launch-details'
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
@@ -234,23 +239,6 @@ export const agentHookUnattributedSchema = lazyZodSchema(() =>
 export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
-
-export const RUST_NATIVE_DAEMON_LAUNCH_DETAILS = [
-  'spawn_failed',
-  'exited_early',
-  'connect_failed',
-  'ping_failed',
-  'private_host_active',
-  'connect_timeout',
-  'rpc_timeout',
-  'adopt_failed',
-  'export_incomplete',
-  'staged_launch_failed',
-  'rebind_failed',
-  'other'
-] as const
-
-export type RustNativeDaemonLaunchDetail = (typeof RUST_NATIVE_DAEMON_LAUNCH_DETAILS)[number]
 
 // Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
 export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
