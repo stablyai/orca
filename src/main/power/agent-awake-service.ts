@@ -9,7 +9,7 @@ import { MacosSystemSleepAssertion } from './macos-system-sleep-assertion'
 import { AgentAwakeStatusLease, type AgentAwakeStatus } from './agent-awake-status-lease'
 
 /** A pane working on a WSL host, stamped with this machine's receipt time, never the host's clock. */
-export type WslHostAwakeStatus = { paneKey: string; receivedAt: number }
+export type WslHostAwakeStatus = { paneKey: string; receivedAt: number; monitoring?: boolean }
 
 type PowerSaveBlocker = {
   start: (type: 'prevent-app-suspension' | 'prevent-display-sleep') => number
@@ -143,7 +143,8 @@ export class AgentAwakeService {
         state: 'working',
         // Why clamp: a future stamp would overflow the expiry timer and re-arm it every millisecond.
         receivedAt: Math.min(status.receivedAt, now),
-        observedInCurrentRuntime: true
+        observedInCurrentRuntime: true,
+        ...(status.monitoring ? { monitoring: true } : {})
       })
     }
     if (keys.length > 0) {
@@ -175,9 +176,17 @@ export class AgentAwakeService {
     return this.statusLease.countEligible()
   }
 
-  /** Working agents across both native and WSL hosts (shared Windows drives may be mutated by WSL-host agents). */
+  /** Recently active, non-monitoring local/WSL agents for repo maintenance (silent panes age out after 10m). */
+  getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
+    return [
+      ...this.statusLease.listActiveMaintenanceWorktreeIds(),
+      ...this.wslHostStatusLease.listActiveMaintenanceWorktreeIds()
+    ]
+  }
+
+  /** Count of recently active, non-monitoring local/WSL agents for repo maintenance. */
   getMaintenanceWorkingAgentCount(): number {
-    return this.getEligibleRunningStatusCount()
+    return this.getMaintenanceActiveWorktreeIds().length
   }
 
   subscribe(listener: (status: ComputerAwakeStatus) => void): () => void {
@@ -210,8 +219,13 @@ export class AgentAwakeService {
     let held = false
     if (shouldBlock) {
       // First: a failing Linux assertion re-enters refresh, and this call's result must publish last.
-      this.startLinuxAssertion(reason)
-      const macosAssertionActive = this.startMacosAssertion(reason)
+      this.runAssertion(this.linuxAssertion, 'start', 'Linux lid', reason)
+      const macosAssertionActive = this.runAssertion(
+        this.macosAssertion,
+        'start',
+        'macOS system',
+        reason
+      )
       if (this.platform !== 'darwin' || !macosAssertionActive) {
         held = this.startBlocker(reason, runningStatusCount)
       } else {
@@ -220,8 +234,8 @@ export class AgentAwakeService {
       }
     } else {
       this.stopBlocker(reason, runningStatusCount)
-      this.stopMacosAssertion(reason)
-      this.stopLinuxAssertion(reason)
+      this.runAssertion(this.macosAssertion, 'stop', 'macOS system', reason)
+      this.runAssertion(this.linuxAssertion, 'stop', 'Linux lid', reason)
     }
     this.publishStatus(held)
   }
@@ -266,22 +280,6 @@ export class AgentAwakeService {
       })
       return false
     }
-  }
-
-  private startMacosAssertion(reason: string): boolean {
-    return this.runAssertion(this.macosAssertion, 'start', 'macOS system', reason)
-  }
-
-  private startLinuxAssertion(reason: string): void {
-    this.runAssertion(this.linuxAssertion, 'start', 'Linux lid', reason)
-  }
-
-  private stopMacosAssertion(reason: string): void {
-    this.runAssertion(this.macosAssertion, 'stop', 'macOS system', reason)
-  }
-
-  private stopLinuxAssertion(reason: string): void {
-    this.runAssertion(this.linuxAssertion, 'stop', 'Linux lid', reason)
   }
 
   private runAssertion(
