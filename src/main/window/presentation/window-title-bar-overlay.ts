@@ -28,16 +28,17 @@ export function usesNativeTitleBarOverlay(
   return platform === 'win32' || (platform === 'linux' && !linuxTilingWindowMode)
 }
 
-/** Native WCO cannot read CSS variables; use the renderer's painted hex colors when valid, else built-in defaults. */
+/** Native WCO cannot read CSS variables; use the renderer's painted hex colors when valid, else built-in frame defaults. */
 export function titleBarOverlayOptions(
   dark: boolean,
   zoomFactor: number,
   colors?: TitleBarOverlayColors
 ): TitleBarOverlayOptions {
   return {
-    color: validHexColor(colors?.color) ?? (dark ? '#171717' : '#ffffff'),
-    symbolColor: validHexColor(colors?.symbolColor) ?? (dark ? '#fafafa' : '#0a0a0a'),
-    height: Math.max(1, Math.round(TITLEBAR_CSS_HEIGHT * zoomFactor))
+    color: validHexColor(colors?.color) ?? (dark ? '#2a2a2a' : '#f5f5f5'),
+    symbolColor: validHexColor(colors?.symbolColor) ?? (dark ? '#f0f0f0' : '#0a0a0a'),
+    // Leave the bottom 1px uncovered so the header's border-b hairline stays continuous under the controls.
+    height: Math.max(1, Math.round(TITLEBAR_CSS_HEIGHT * zoomFactor) - 1)
   }
 }
 

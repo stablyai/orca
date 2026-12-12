@@ -87,7 +87,43 @@ export type CssVariableReader = {
   getPropertyValue: (name: string) => string
 }
 
-/** Resolves the titlebar surface (--tab-bar -> --card -> --background) and --foreground into opaque #rrggbb hex. */
+const SURFACE_TOKENS = [
+  '--shell-frame',
+  '--worktree-sidebar',
+  '--tab-bar',
+  '--card',
+  '--background'
+] as const
+
+const FRAME_SURFACE_TOKENS: ReadonlySet<string> = new Set(['--shell-frame', '--worktree-sidebar'])
+
+const FRAME_SYMBOL_TOKENS = [
+  '--worktree-sidebar-foreground',
+  '--sidebar-foreground',
+  '--foreground'
+] as const
+
+const FALLBACK_SYMBOL_TOKENS = ['--foreground'] as const
+
+function resolveFirstColor(
+  style: CssVariableReader,
+  tokens: readonly string[],
+  probe: ColorProbe
+): { token: string; rgba: Rgba } | null {
+  for (const token of tokens) {
+    const raw = style.getPropertyValue(token).trim()
+    if (!raw) {
+      continue
+    }
+    const rgba = parseCssColorToRgba(raw, probe)
+    if (rgba) {
+      return { token, rgba }
+    }
+  }
+  return null
+}
+
+/** Resolves the painted frame surface (--shell-frame -> --worktree-sidebar -> --tab-bar -> --card -> --background) and its symbol color into opaque #rrggbb hex. */
 export function resolveTitleBarOverlayColorsFromStyle(
   style: CssVariableReader,
   options?: { dark?: boolean; probe?: ColorProbe }
@@ -96,23 +132,21 @@ export function resolveTitleBarOverlayColorsFromStyle(
   const fallbackBackdrop = options?.dark === false ? WHITE : BLACK
 
   const rawBackground = style.getPropertyValue('--background').trim()
-  const rawSurface =
-    style.getPropertyValue('--tab-bar').trim() ||
-    style.getPropertyValue('--card').trim() ||
-    rawBackground
-  const rawForeground = style.getPropertyValue('--foreground').trim()
-
   const parsedBackground = parseCssColorToRgba(rawBackground, probe)
   const opaqueBackground = parsedBackground
     ? toOpaque(parsedBackground, fallbackBackdrop)
     : fallbackBackdrop
 
-  const parsedSurface = parseCssColorToRgba(rawSurface, probe)
-  const opaqueSurface = parsedSurface ? toOpaque(parsedSurface, opaqueBackground) : null
+  const parsedSurface = resolveFirstColor(style, SURFACE_TOKENS, probe)
+  const opaqueSurface = parsedSurface ? toOpaque(parsedSurface.rgba, opaqueBackground) : null
 
-  const parsedForeground = parseCssColorToRgba(rawForeground, probe)
+  const symbolTokens =
+    !parsedSurface || FRAME_SURFACE_TOKENS.has(parsedSurface.token)
+      ? FRAME_SYMBOL_TOKENS
+      : FALLBACK_SYMBOL_TOKENS
+  const parsedForeground = resolveFirstColor(style, symbolTokens, probe)
   const opaqueForeground = parsedForeground
-    ? toOpaque(parsedForeground, opaqueSurface ?? opaqueBackground)
+    ? toOpaque(parsedForeground.rgba, opaqueSurface ?? opaqueBackground)
     : null
 
   return {
