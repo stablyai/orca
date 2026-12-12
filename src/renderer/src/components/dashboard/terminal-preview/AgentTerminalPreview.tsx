@@ -1,7 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from '@/store/shallow'
-import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
-import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
@@ -12,11 +9,7 @@ import {
 } from '../../standalone-terminal/rendering/preview-terminal-options'
 import { syncPreviewTerminalLigatures } from '../../standalone-terminal/rendering/preview-terminal-ligatures'
 import { terminalPreviewUnavailableMessage } from './terminal-preview-unavailable-message'
-import {
-  resolveEffectiveTerminalAppearance,
-  terminalSettingsUnderForcedColors
-} from '@/lib/terminal/appearance/terminal-theme'
-import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
+import { usePreviewTerminalAppearance } from './use-preview-terminal-appearance'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
@@ -31,7 +24,7 @@ import type { LinkActionRequest } from '@/components/link-actions/link-action-re
 import { installDashboardPreviewLinkInteraction } from './links/dashboard-preview-link-interaction'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PreviewTerminalLinkHandler } from '../../standalone-terminal/rendering/preview-terminal-links'
-import type { ITheme, Terminal } from '@xterm/xterm'
+import type { Terminal } from '@xterm/xterm'
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { TerminalPreviewDataPayload } from '../../../../../shared/terminal/replay/terminal-preview'
 import type { DashboardPreviewLinkSource } from './links/dashboard-preview-http-actions'
@@ -54,7 +47,9 @@ export function AgentTerminalPreview({
   className,
   onRequestClose,
   linkSource,
-  onBrowserForeground
+  onBrowserForeground,
+  autoFocus = true,
+  focusRequest = 0
 }: {
   ptyId: string
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
@@ -63,6 +58,10 @@ export function AgentTerminalPreview({
   onRequestClose?: () => void
   linkSource?: DashboardPreviewLinkSource
   onBrowserForeground?: () => void
+  /** Takes the keyboard on connect; an inline view waits for a click or `focusRequest` instead. */
+  autoFocus?: boolean
+  /** Each new value hands the keyboard to the terminal. */
+  focusRequest?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -72,36 +71,17 @@ export function AgentTerminalPreview({
   const browserForegroundRef = useRef(onBrowserForeground)
   const settings = useAppStore((state) => state.settings)
   const terminalFontLoadKey = usePluginFontLoadKey(settings?.terminalFontFamily)
-  const systemPrefersDark = useSystemPrefersDark()
   const macOptionAsAlt = useEffectiveMacOptionAsAlt(settings?.terminalMacOptionAsAlt)
   // Read live settings without terminal remount, PTY reconnect or snapshot repaint.
   const settingsRef = useRef(settings)
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
-  const forcedColors = useForcedColorsPalette()
-  const {
-    terminalTheme: composedTheme,
-    terminalMode,
-    terminalForcedColors
-  } = useMemo(() => {
-    if (!settings) {
-      return { terminalTheme: null, terminalMode: 'dark' as const, terminalForcedColors: false }
-    }
-    const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
-    const theme = composeActiveTerminalTheme(
-      appearance.theme,
-      terminalSettingsUnderForcedColors(settings, appearance)
-    )
-    return {
-      terminalTheme: theme,
-      terminalMode: appearance.mode,
-      terminalForcedColors: appearance.forcedColors
-    }
-  }, [settings, systemPrefersDark, forcedColors])
-  // Settings arrive as cloned snapshots; compare theme values before reapplying.
-  const retainTheme = useShallow((theme: ITheme | null) => theme)
-  const terminalTheme = retainTheme(composedTheme)
+  const autoFocusRef = useRef(autoFocus)
+  // A focus request made before the terminal connected, honored once on connect.
+  const pendingFocusRef = useRef(false)
+  const { terminalTheme, terminalMode, terminalForcedColors } =
+    usePreviewTerminalAppearance(settings)
   // The terminal opens with the latest appearance; later changes, an OS contrast switch too, apply in place.
   const appearanceRef = useRef({ theme: terminalTheme, mode: terminalMode, terminalForcedColors })
   // A null snapshot means the serializer cannot find the PTY; show unavailable instead of a blank terminal.
@@ -299,7 +279,10 @@ export function AgentTerminalPreview({
       }
       boxFit.schedule()
       gridClaim.schedule()
-      terminal.focus()
+      if (autoFocusRef.current || pendingFocusRef.current) {
+        pendingFocusRef.current = false
+        terminal.focus()
+      }
     }
 
     const releaseTerminal = (): void => {
@@ -373,6 +356,14 @@ export function AgentTerminalPreview({
     settings?.terminalLineHeight,
     settings?.terminalLigatures
   ])
+
+  useEffect(() => {
+    if (focusRequest > 0) {
+      const terminal = terminalRef.current
+      pendingFocusRef.current = !terminal
+      terminal?.focus()
+    }
+  }, [focusRequest])
 
   // Apply appearance, theme and OS Option-as-Alt changes without reconnecting the PTY or repainting its snapshot.
   useEffect(() => {
