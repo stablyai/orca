@@ -5,6 +5,7 @@ import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/work
 import { DAY, FACET_NOW, makeFacetCandidate } from '../query/workspace-cleanup-facet.test.fixture'
 import {
   buildWorkspaceCleanupPickRows,
+  getLiveWorkspaceCleanupConfirmCandidates,
   isWorkspaceCleanupBulkExcluded,
   pruneWorkspaceCleanupSelection,
   queryWorkspaceCleanupPickRows,
@@ -163,6 +164,25 @@ describe('workspace cleanup selection', () => {
     expect(prune([id(fresh)], [offline])).toEqual([])
     expect(prune([id(fresh)], [offline], { loading: true })).toEqual([])
     expect(prune([id(fresh)], [fresh], { busy: [id(fresh)] })).toEqual([])
+  })
+
+  it('keeps a select-all pick that gains a hold out of an open confirmation', () => {
+    const confirming = [fresh, dirty]
+    const selected = new Set([id(fresh), id(dirty)])
+    const held = { ...fresh, blockers: ['bot-work-active' as const] }
+    const confirmable = (bulkPicked: string[]): string[] =>
+      getLiveWorkspaceCleanupConfirmCandidates(
+        confirming,
+        [held, dirty],
+        pruneWorkspaceCleanupSelection(selected, [held, dirty], {
+          loading: false,
+          bulkPicked: new Set(bulkPicked),
+          isBusy: () => false
+        })
+      ).map((candidate) => candidate.displayName)
+    expect(confirmable([id(fresh), id(dirty)])).toEqual(['dirty'])
+    // A row the person ticked themselves stays in the confirmation.
+    expect(confirmable([])).toEqual(['fresh', 'dirty'])
   })
 
   it('drops a select-all pick that gains a hold, and keeps a manual tick', () => {

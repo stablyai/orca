@@ -145,3 +145,16 @@ export function pruneWorkspaceCleanupSelection(
   }
   return next
 }
+
+/** Confirmation rows re-resolved against live rows and the live selection, so a pick that turned unsafe never reaches a delete. */
+export function getLiveWorkspaceCleanupConfirmCandidates(
+  confirmCandidates: readonly WorkspaceCleanupCandidate[],
+  candidates: readonly WorkspaceCleanupCandidate[],
+  liveSelection: ReadonlySet<string>
+): WorkspaceCleanupCandidate[] {
+  const confirmIds = new Set(confirmCandidates.map(getWorkspaceCleanupCandidateIdentity))
+  return candidates.filter((candidate) => {
+    const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+    return confirmIds.has(identity) && liveSelection.has(identity)
+  })
+}

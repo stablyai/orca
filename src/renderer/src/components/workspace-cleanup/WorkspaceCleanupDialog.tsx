@@ -22,9 +22,10 @@ import {
   type WorkspaceCleanupDialogLifecycle
 } from './dialog/use-workspace-cleanup-dialog-lifecycle'
 import { useWorkspaceCleanupGitEvidence } from './candidate-evidence/use-workspace-cleanup-git-evidence'
-import { canQueueWorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { pruneWorkspaceCleanupSelection } from './browse/workspace-cleanup-presets'
+import {
+  getLiveWorkspaceCleanupConfirmCandidates,
+  pruneWorkspaceCleanupSelection
+} from './browse/workspace-cleanup-presets'
 import {
   DEFAULT_WORKSPACE_CLEANUP_PICK_VIEW,
   WorkspaceCleanupPickStep
@@ -44,7 +45,8 @@ function WorkspaceCleanupDialogContent({
   closeModal,
   selectedIds,
   setSelectedIds,
-  bulkPickedRef,
+  bulkPickedIds,
+  setBulkPickedIds,
   selectionsKept,
   openedAt,
   removal,
@@ -91,20 +93,27 @@ function WorkspaceCleanupDialogContent({
     () => applyWorkspaceCleanupGitEvidence(candidates, gitEvidence.evidenceByIdentity),
     [candidates, gitEvidence.evidenceByIdentity]
   )
-  // Runs on every step, so a pick that turns unsafe is dropped during confirmation too.
+  // Pruned during render so confirmation never sees a pick that just turned unsafe.
+  const liveSelection = useMemo(
+    () =>
+      scan
+        ? pruneWorkspaceCleanupSelection(selectedIds, evidencedCandidates, {
+            loading,
+            bulkPicked: bulkPickedIds,
+            isBusy: (identity) => Boolean(deletionPhaseByIdentity[identity])
+          })
+        : selectedIds,
+    [bulkPickedIds, deletionPhaseByIdentity, evidencedCandidates, loading, scan, selectedIds]
+  )
   useEffect(() => {
-    if (!scan) {
-      return
+    if (liveSelection.size !== selectedIds.size) {
+      setSelectedIds(liveSelection)
     }
-    setSelectedIds((current) => {
-      const next = pruneWorkspaceCleanupSelection(current, evidencedCandidates, {
-        loading,
-        bulkPicked: bulkPickedRef.current,
-        isBusy: (identity) => Boolean(deletionPhaseByIdentity[identity])
-      })
+    setBulkPickedIds((current) => {
+      const next = new Set([...current].filter((identity) => liveSelection.has(identity)))
       return next.size === current.size ? current : next
     })
-  }, [bulkPickedRef, deletionPhaseByIdentity, evidencedCandidates, loading, scan, setSelectedIds])
+  }, [liveSelection, selectedIds, setBulkPickedIds, setSelectedIds])
   // Use the newer of scan/open time: stable across renders without aging a fresh scan back to stale hydration.
   const now = Math.max(scan?.scannedAt ?? 0, openedAt)
   const scanNoticeMessage = useMemo(
@@ -118,21 +127,15 @@ function WorkspaceCleanupDialogContent({
   // Back returns focus to whichever control opened confirmation.
   const confirmOpenerRef = useRef<WorkspaceCleanupConfirmOpener | null>(null)
   // Re-resolve against live rows so a stale snapshot never reaches a delete.
-  const liveConfirmCandidates = useMemo(() => {
-    const confirmIds = new Set(
-      (removal.confirming ? removal.confirmCandidates : []).map(
-        getWorkspaceCleanupCandidateIdentity
-      )
-    )
-    return evidencedCandidates.filter((candidate) => {
-      const identity = getWorkspaceCleanupCandidateIdentity(candidate)
-      return (
-        confirmIds.has(identity) &&
-        canQueueWorkspaceCleanupCandidate(candidate) &&
-        !deletionPhaseByIdentity[identity]
-      )
-    })
-  }, [deletionPhaseByIdentity, evidencedCandidates, removal.confirmCandidates, removal.confirming])
+  const liveConfirmCandidates = useMemo(
+    () =>
+      getLiveWorkspaceCleanupConfirmCandidates(
+        removal.confirming ? removal.confirmCandidates : [],
+        evidencedCandidates,
+        liveSelection
+      ),
+    [evidencedCandidates, liveSelection, removal.confirmCandidates, removal.confirming]
+  )
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && closeModal()}>
@@ -173,16 +176,16 @@ function WorkspaceCleanupDialogContent({
             loading={loading}
             view={view}
             onViewChange={setView}
-            selectedIds={selectedIds}
+            selectedIds={liveSelection}
             setSelectedIds={setSelectedIds}
-            bulkPickedRef={bulkPickedRef}
+            setBulkPickedIds={setBulkPickedIds}
             deletionPhaseByIdentity={deletionPhaseByIdentity}
             rowFailures={removal.rowFailures}
             deleteBlocked={removal.removalInFlight}
             header={{
               scannedAt: scan?.scannedAt,
               now,
-              selectionsKept,
+              selectionsKept: selectionsKept && liveSelection.size > 0,
               checking: gitEvidence.pendingWorktreeIds.size > 0,
               onRefresh: () => startWorkspaceCleanupScan({ notifyWhenReady: true })
             }}

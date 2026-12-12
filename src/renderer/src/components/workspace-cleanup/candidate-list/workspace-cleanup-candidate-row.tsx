@@ -7,13 +7,15 @@ import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { WorkspaceCleanupRetryButton } from '../removal/workspace-cleanup-retry-button'
 import type {
   WorkspaceCleanupPickRow,
   WorkspaceCleanupPreset
 } from '../browse/workspace-cleanup-presets'
-import { getWorkspaceCleanupCandidateAccessibleName } from './workspace-cleanup-host-label'
+import {
+  getWorkspaceCleanupCandidateAccessibleName,
+  getWorkspaceCleanupCandidateHostLabel
+} from './workspace-cleanup-host-label'
 import { formatWorkspaceCleanupRelativeTime } from './workspace-cleanup-relative-time'
 import { getWorkspaceCleanupRowNotice } from './workspace-cleanup-row-notice'
 
@@ -64,7 +66,9 @@ export const CandidateRow = React.memo(function CandidateRow({
               count: dirtyFiles,
               defaultValue_one: '{{count}} unsaved file'
             })
-          : getWorkspaceCleanupRowNotice(candidate, 'local-files', t)?.text
+          : (getWorkspaceCleanupRowNotice(candidate, 'local-files', t)?.text ??
+            // Why: a changed row always carries a tag, even when evidence names no specific kind.
+            t('components.workspace.cleanup.browse.presetChanged', 'Has changes'))
         : reason === 'merged'
           ? t('components.workspace.cleanup.row.prMerged', 'PR merged')
           : reason === 'idle'

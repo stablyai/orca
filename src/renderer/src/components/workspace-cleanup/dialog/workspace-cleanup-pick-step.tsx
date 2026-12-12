@@ -50,7 +50,7 @@ export function WorkspaceCleanupPickStep({
   onViewChange,
   selectedIds,
   setSelectedIds,
-  bulkPickedRef,
+  setBulkPickedIds,
   deletionPhaseByIdentity,
   rowFailures,
   deleteBlocked,
@@ -70,7 +70,7 @@ export function WorkspaceCleanupPickStep({
   selectedIds: ReadonlySet<string>
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
   /** Rows Select-all ticked, so a later hold can untick them without touching manual ticks. */
-  bulkPickedRef: React.RefObject<Set<string>>
+  setBulkPickedIds: Dispatch<SetStateAction<Set<string>>>
   deletionPhaseByIdentity: Readonly<Record<string, WorkspaceCleanupDeletionPhase>>
   rowFailures: Readonly<Record<string, WorkspaceCleanupFailure>>
   deleteBlocked: boolean
@@ -100,13 +100,16 @@ export function WorkspaceCleanupPickStep({
   const anyShownSelected = shown.some((row) => selectedIds.has(row.identity))
   const toggleSelected = useCallback(
     (identity: string) => {
-      bulkPickedRef.current.delete(identity)
+      setBulkPickedIds((current) => {
+        const next = new Set(current)
+        return next.delete(identity) ? next : current
+      })
       setSelectedIds((current) => {
         const next = new Set(current)
         return next.delete(identity) ? next : next.add(identity)
       })
     },
-    [bulkPickedRef, setSelectedIds]
+    [setBulkPickedIds, setSelectedIds]
   )
   const presetLabels: Record<WorkspaceCleanupPreset, string> = {
     all: t('components.workspace.cleanup.browse.presetAll', 'All'),
@@ -139,11 +142,10 @@ export function WorkspaceCleanupPickStep({
                 shown.map((row) => row.identity),
                 bulk.map((row) => row.identity)
               )
-              for (const row of bulk) {
-                if (!selectedIds.has(row.identity)) {
-                  bulkPickedRef.current.add(row.identity)
-                }
-              }
+              const added = bulk.filter((row) => !selectedIds.has(row.identity))
+              setBulkPickedIds(
+                (current) => new Set([...current, ...added.map((row) => row.identity)])
+              )
               setSelectedIds(next)
             }}
           />

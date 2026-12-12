@@ -1,15 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type RefObject,
-  type SetStateAction
-} from 'react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { useAppStore } from '@/store'
-import { canQueueWorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { pruneWorkspaceCleanupSelection } from '../browse/workspace-cleanup-presets'
 import {
   useWorkspaceCleanupRemoval,
   type WorkspaceCleanupRemovalController
@@ -32,7 +23,8 @@ export type WorkspaceCleanupDialogLifecycle = {
   selectedIds: Set<string>
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
   /** Rows Select-all ticked; lives with the selection so it survives close and reopen. */
-  bulkPickedRef: RefObject<Set<string>>
+  bulkPickedIds: Set<string>
+  setBulkPickedIds: Dispatch<SetStateAction<Set<string>>>
   /** True when reopening reused a scan while keeping prior row selections. */
   selectionsKept: boolean
   /** Timestamp of the latest dialog open; keeps relative labels stable across renders. */
@@ -59,7 +51,7 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
   const loading = useAppStore((s) => s.workspaceCleanupLoading)
   const open = activeModal === 'workspace-cleanup'
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
-  const bulkPickedRef = useRef(new Set<string>())
+  const [bulkPickedIds, setBulkPickedIds] = useState<Set<string>>(() => new Set())
   const [selectionsKept, setSelectionsKept] = useState(false)
   const [openedAt, setOpenedAt] = useState(() => Date.now())
 
@@ -91,14 +83,15 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     // Reopening preserves in-flight batch progress and review selections, but drops stale agent-stop confirmation.
     resetForReopen()
     setOpenedAt(Date.now())
-    // Why: count only picks that are still deletable; stale ids must not claim a kept selection.
-    const reusedCandidates = useAppStore.getState().workspaceCleanupScan?.candidates ?? []
+    // Why: count only picks that are still safe to hold; stale ids must not claim a kept selection.
+    const reused = useAppStore.getState().workspaceCleanupScan
     setSelectionsKept(
-      reusedCandidates.some(
-        (candidate) =>
-          canQueueWorkspaceCleanupCandidate(candidate) &&
-          selectedIds.has(getWorkspaceCleanupCandidateIdentity(candidate))
-      )
+      reused !== null &&
+        pruneWorkspaceCleanupSelection(selectedIds, reused.candidates, {
+          loading: false,
+          bulkPicked: bulkPickedIds,
+          isBusy: () => false
+        }).size > 0
     )
     // A finished run stays until dismissed, but only the card's Show reopens it; a fresh open starts clean.
     const { run, dismissRun } = useWorkspaceCleanupRunStore.getState()
@@ -110,7 +103,7 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     ) {
       dismissRun()
     }
-  }, [resetForReopen, selectedIds])
+  }, [bulkPickedIds, resetForReopen, selectedIds])
 
   const { startWorkspaceCleanupScan } = useWorkspaceCleanupScanLifecycle({
     open,
@@ -140,7 +133,8 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     closeModal,
     selectedIds,
     setSelectedIds,
-    bulkPickedRef,
+    bulkPickedIds,
+    setBulkPickedIds,
     selectionsKept,
     openedAt,
     removal,
