@@ -19,6 +19,8 @@ type RemoteServerUpdaterAdapter = {
     runtimeId: string,
     options?: RemoteServerUpdateInstallOptions
   ) => MaybePromise<RemoteServerUpdateInstallResult>
+  /** Stops admitting operations, cancels the one in flight and resolves once its work has settled. */
+  close?: () => Promise<void>
 }
 
 let configuredInstallMode: RemoteServerUpdateInstallMode = 'unsupported-headless-serve'
@@ -57,6 +59,11 @@ export function configureRemoteServerUpdater(
   adapter = next
   configuredInstallMode = installMode
   configured = advertisesCapability
+}
+
+/** Host shutdown joins the updater's in-flight work here; a host whose updater owns none resolves at once. */
+export async function closeRemoteServerUpdater(): Promise<void> {
+  await adapter.close?.()
 }
 
 // Why: a host without an enabled updater must not advertise updater.remote-control.v1 or updater.pinned-version.v1.

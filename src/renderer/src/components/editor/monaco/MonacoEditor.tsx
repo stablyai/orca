@@ -23,6 +23,7 @@ import { monacoFindOptions } from './monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { buildEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
 import { useMonacoRevealScheduler } from './use-monaco-reveal-scheduler'
+import { modelRevealPosition } from './monaco-reveal-range'
 import type { MonacoContentSyncMode } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-monaco-content-sync-bridge'
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
@@ -37,9 +38,11 @@ import {
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
+import { registerNavigationModelContext } from '@/lib/editor/navigation/monaco-code-navigation'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
+import { useTranslate } from '@/i18n/use-translate'
 
 type MonacoEditorProps = {
   fileId: string
@@ -91,6 +94,7 @@ export default function MonacoEditor({
   liveTail = false,
   autoHeight = false
 }: MonacoEditorProps): React.JSX.Element {
+  const t = useTranslate()
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const editorContainerRef = useRef<HTMLDivElement | null>(null)
   const [mountedEditor, setMountedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
@@ -131,6 +135,30 @@ export default function MonacoEditor({
     () => toEditorModelUri(filePath, modelOwnerKey),
     [filePath, modelOwnerKey]
   )
+  useEffect(() => {
+    if (!mountedEditor || !worktreeId) {
+      return
+    }
+    const registerCurrent = (): (() => void) => {
+      const model = mountedEditor.getModel()
+      return model
+        ? registerNavigationModelContext(model.uri.toString(), {
+            worktreeId,
+            filePath,
+            relativePath
+          })
+        : () => {}
+    }
+    let unregister = registerCurrent()
+    const modelSub = mountedEditor.onDidChangeModel(() => {
+      unregister()
+      unregister = registerCurrent()
+    })
+    return () => {
+      modelSub.dispose()
+      unregister()
+    }
+  }, [mountedEditor, modelUri, worktreeId, filePath, relativePath])
   useEditorModelRekeyCarry(fileId, modelUri)
   useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
@@ -268,10 +296,15 @@ export default function MonacoEditor({
     if (reveal?.viewStateId && (reveal.fileId !== fileId || reveal.viewStateId !== viewStateId)) {
       return
     }
+    const target = modelRevealPosition(contentRef.current, {
+      line: revealLine,
+      column: revealColumn ?? 1,
+      lfPosition: reveal?.lfPosition
+    })
     queueReveal(
       editorRef.current,
-      revealLine,
-      revealColumn ?? 1,
+      target.line,
+      target.column,
       revealMatchLength ?? 0,
       () => {
         reveal?.onApplied?.()
@@ -316,6 +349,7 @@ export default function MonacoEditor({
         // Use defaultValue because Orca owns later content sync; controlled values would duplicate setValue.
         defaultValue={content}
         theme={monacoTheme}
+        loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
         onMount={handleMount}
         options={{
           dropIntoEditor: { enabled: false },

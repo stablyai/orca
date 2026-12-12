@@ -12,19 +12,10 @@ import {
   type NewBrowserTabPopupRequest
 } from '../../popups/browser-popup-new-tab-intent'
 import { openPopupInSystemBrowser } from '../../popups/browser-popup-system-browser'
-import { SAFE_POPUP_WINDOW_OPTIONS } from '../../popups/presentation/browser-popup-window-policy'
 import { safeOrigin } from '../../browser-event-origin'
-import {
-  discardPopupChildWindow,
-  openPopupWithOriginBar,
-  popupChildOpener
-} from '../../popups/presentation/popup-origin-bar-window'
+import { openPopupWithOriginBar } from '../../popups/presentation/popup-origin-bar-window'
 import type { PopupChildWindowOptions } from '../../popups/presentation/browser-popup-window-contract'
 import { BrowserManagerNavigation } from '../navigation/browser-manager-navigation'
-import {
-  allowNativeBrowserPopup,
-  isNativeBrowserPopupRequest
-} from '../../popups/presentation/browser-popup-native-window'
 import type {
   PopupOwnerContext,
   ServerPagePopupPresentation
@@ -38,6 +29,10 @@ import {
   isLocalFileLinkFromLocalPage,
   openLocalFileLinkAfterCheck
 } from './browser-local-file-link-policy'
+import {
+  buildManagedGuestChildPopupResponse,
+  resolveGuestNoOpenerPopup
+} from '../../popups/browser-guest-noopener-popup'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   private serverPagePopupPresenter: ((popup: ServerPagePopupPresentation) => void) | null = null
@@ -70,6 +65,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       // Spend activation even on popups so it cannot fund a later tab.
       const observed = gesture.consume()
       const request = { url, frameName, disposition, postBody }
+      const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
       const externalUrl = normalizeExternalBrowserUrl(url)
       const shownToViewers = this.isListedAsServerPage(guest.id)
       const openExternal = (targetUrl: string): void => {
@@ -82,7 +78,11 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         openExternal(externalUrl)
         return { action: 'deny' }
       }
-      if (this.openNewTabPopup(guest, request, observed)) {
+      const allowTab = !noOpener.preserveSandbox
+      if (
+        allowTab &&
+        this.openNewTabPopup(guest, request, observed, noOpener.isGuestNoOpener ? null : undefined)
+      ) {
         return { action: 'deny' }
       }
       // Only the desktop user's own click may bring a popup forward; agents and late opens wait.
@@ -94,42 +94,29 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       // Native popups must not target local files.
       const canOpenAsChild = normalizeBrowserPopupUrl(url) !== null
       if (browserTabId && canOpenAsChild) {
-        const openAsTabWithoutOpener = (
-          options: PopupChildWindowOptions
-        ): Electron.WebContents | null =>
-          this.openNewTabPopup(guest, request, observed, popupChildOpener(options))
-            ? discardPopupChildWindow(options, url)
-            : null
-        if (isNativeBrowserPopupRequest({ disposition, features, frameName })) {
-          return allowNativeBrowserPopup({
-            opener: guest,
-            options: shownToViewers
-              ? { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
-              : SAFE_POPUP_WINDOW_OPTIONS,
-            background: disposition === 'background-tab',
-            showWhenAppActive,
-            canPresent: () => Boolean(this.resolvePopupOwnerContext(guest.id)),
-            onCreated: (options) =>
-              openAsTabWithoutOpener(options) ??
-              this.createPopupChildWindowWithOriginBar(guest, url, options)
-          })
-        }
-        // Restrict page-requested chrome so native popups remain verifiable and escapable.
-        return {
-          action: 'allow',
-          overrideBrowserWindowOptions: SAFE_POPUP_WINDOW_OPTIONS,
-          // Host child windows with an origin bar so users can verify the destination.
-          createWindow: (options: PopupChildWindowOptions) =>
-            openAsTabWithoutOpener(options) ??
-            this.createPopupChildWindowWithOriginBar(guest, url, {
-              ...options,
-              ...(shownToViewers ? { show: false } : {}),
-              showWhenAppActive,
-              // Bind link-created contents to the opener's session.
-              webPreferences: { ...options.webPreferences, session: guest.session }
-            })
-        }
-      } else if (externalUrl && !postBody && !shownToViewers && observed?.byAgent === false) {
+        return buildManagedGuestChildPopupResponse({
+          guest,
+          url,
+          frameName,
+          disposition,
+          features,
+          referrer,
+          noOpener,
+          shownToViewers,
+          showWhenAppActive,
+          hasOwner: () => Boolean(this.resolvePopupOwnerContext(guest.id)),
+          tryOpenAsTabWithoutOpener: (childOpener) =>
+            this.openNewTabPopup(guest, request, observed, childOpener),
+          createChildWindow: (options) =>
+            this.createPopupChildWindowWithOriginBar(guest, url, options)
+        })
+      } else if (
+        allowTab &&
+        externalUrl &&
+        !postBody &&
+        !shownToViewers &&
+        observed?.byAgent === false
+      ) {
         openExternal(externalUrl)
       } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
         // Report only the origin: popup URLs can contain one-time tokens.
@@ -218,7 +205,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest: Electron.WebContents,
     rawUrl: string | undefined,
     requestingUrl: () => string | null,
-    pageInitiated?: boolean
+    initiation?: { pageInitiated: boolean; unattended: boolean }
   ): boolean {
     // Credit the requesting frame, not the trusted top-level site.
     return requestBrowserExternalAppLaunch({
@@ -226,7 +213,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       target: this.resolvePagePromptTarget(guest),
       rawUrl,
       requestingUrl,
-      pageInitiated
+      ...initiation
     })
   }
 
@@ -314,7 +301,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       this.inheritAgentLead(openerGuest.id, contents.id)
       return true
     })
-    const opened = Boolean(options.webContents || options.nativeWindow)
+    const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
     this.forwardOrQueuePopupEvent(openerGuest.id, {
       origin: safeOrigin(targetUrl),
       action: opened ? 'opened-in-orca' : 'blocked'

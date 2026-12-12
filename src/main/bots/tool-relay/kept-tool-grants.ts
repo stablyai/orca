@@ -16,7 +16,8 @@ export type KeptToolGrantsConfig = {
 }
 
 let config: KeptToolGrantsConfig | null = null
-let serving: Promise<void> | null = null
+let serving: Promise<boolean> | null = null
+let needed = false
 
 /** Desktop startup, where agents can outlive the app; elsewhere nothing is kept. */
 export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
@@ -53,13 +54,35 @@ export function keptGrantOwnerFolders(): (owner: string) => RelayFolders | null 
 
 /** A daemon start keeps some agent's grants: every start's front is served, once per run. */
 export function serveKeptToolGrants(listed?: Iterable<{ toolGrants?: true }>): void {
-  if (!config || (listed && ![...listed].some((info) => info.toolGrants))) {
+  if (listed && ![...listed].some((info) => info.toolGrants)) {
+    return
+  }
+  needed = true
+  if (!config) {
     return
   }
   serving ??= import('./bot-tool-relay')
     .then(({ botToolRelay }) => botToolRelay.kept.serveFronts())
+    .then((ok) => {
+      if (!ok) {
+        serving = null
+      }
+      return ok
+    })
     .catch((error: unknown) => {
       serving = null
       console.warn('[bot-tool-relay] kept agents’ fronts could not be served', error)
+      return false
     })
+}
+
+/** True when no daemon relays needed kept grants, or every front finished serving cleanly. */
+export async function keptToolGrantsReady(): Promise<boolean> {
+  if (!needed) {
+    return true
+  }
+  if (!serving && config) {
+    serveKeptToolGrants()
+  }
+  return serving ? await serving : false
 }

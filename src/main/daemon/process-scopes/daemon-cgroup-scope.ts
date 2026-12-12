@@ -1,8 +1,7 @@
 // Detached process groups still inherit service cgroups; a separate user scope survives service shutdown.
-// Keep launch probes synchronous so readiness listeners attach in the spawn tick.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { runProcessSync } from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { cgroupPathFromProcLine, userManagerOutlivesCaller } from './daemon-user-manager-lifetime'
@@ -48,18 +47,18 @@ function resolveUserRuntimeDir(env: NodeJS.ProcessEnv, canonicalDir: string | nu
 type SystemdRunVersionProbe = (
   binary: string,
   timeoutMs: number
-) => Pick<ProcessResult, 'code' | 'timedOut'>
+) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>> | Pick<ProcessResult, 'code' | 'timedOut'>
 
 export type SystemdScopeMigrationRunner = (
   command: DurableDaemonScopeCommand,
   timeoutMs: number
-) => Pick<ProcessResult, 'code' | 'timedOut'>
+) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>> | Pick<ProcessResult, 'code' | 'timedOut'>
 
 function runSystemdRunVersionProbe(
   binary: string,
   timeoutMs: number
-): Pick<ProcessResult, 'code' | 'timedOut'> {
-  return runProcessSync({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
+): Promise<Pick<ProcessResult, 'code' | 'timedOut'>> {
+  return runProcess({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
 }
 
 export type ScopeProbeDeps = {
@@ -68,7 +67,7 @@ export type ScopeProbeDeps = {
   canonicalRuntimeDir?: string | null
   systemdBootPath?: string
   runVersionProbe?: SystemdRunVersionProbe
-  outlivesCaller?: () => boolean
+  outlivesCaller?: () => Promise<boolean> | boolean
 }
 
 // Explicit null disables the canonical directory; undefined uses the host default.
@@ -78,7 +77,7 @@ function resolveCanonicalRuntimeDir(deps: ScopeProbeDeps): string | null {
     : CANONICAL_USER_RUNTIME_DIR
 }
 
-export function isDurableDaemonScopeSupported(deps: ScopeProbeDeps = {}): boolean {
+export async function isDurableDaemonScopeSupported(deps: ScopeProbeDeps = {}): Promise<boolean> {
   const {
     env = process.env,
     platform = process.platform,
@@ -96,12 +95,12 @@ export function isDurableDaemonScopeSupported(deps: ScopeProbeDeps = {}): boolea
   if (!resolveUserRuntimeDir(env, canonicalRuntimeDir)) {
     return false
   }
-  if (!outlivesCaller()) {
+  if (!(await outlivesCaller())) {
     // A live user bus alone does not prove the manager survives logout.
     return false
   }
   try {
-    const probe = runVersionProbe(SYSTEMD_RUN_BINARY, SYSTEMD_RUN_PROBE_TIMEOUT_MS)
+    const probe = await runVersionProbe(SYSTEMD_RUN_BINARY, SYSTEMD_RUN_PROBE_TIMEOUT_MS)
     // Timeouts and non-zero exits cannot establish usable scope support.
     return probe.code === 0 && !probe.timedOut
   } catch {
@@ -123,6 +122,13 @@ export type DurableDaemonScopeCommand = {
   command: string
   args: string[]
   env: NodeJS.ProcessEnv
+}
+
+export function isDaemonScopeUnit(unit: string): boolean {
+  return (
+    (unit.startsWith(DAEMON_SCOPE_UNIT_PREFIX) && unit.endsWith('.scope')) ||
+    isLegacyDaemonScopeUnit(unit)
+  )
 }
 
 export function isLegacyDaemonScopeUnit(unit: string | null): boolean {
@@ -217,20 +223,20 @@ export function buildLegacyScopeMigrationCommand(
   }
 }
 
-export function migrateLegacyDaemonScope(
+export async function migrateLegacyDaemonScope(
   pid: number,
   launchNonce: string,
   deps: ScopeProbeDeps & {
     readProcesses?: typeof readLegacyDaemonScopeProcesses
     runMigration?: SystemdScopeMigrationRunner
   } = {}
-): boolean {
+): Promise<boolean> {
   const {
     env = process.env,
     platform = process.platform,
     readProcesses = readLegacyDaemonScopeProcesses,
     runMigration = (command, timeoutMs) =>
-      runProcessSync({
+      runProcess({
         program: command.command,
         args: command.args,
         env: command.env,
@@ -238,7 +244,7 @@ export function migrateLegacyDaemonScope(
         stdio: 'ignore'
       })
   } = deps
-  if (platform !== 'linux' || !isDurableDaemonScopeSupported(deps)) {
+  if (platform !== 'linux' || !(await isDurableDaemonScopeSupported(deps))) {
     return false
   }
   const legacy = readProcesses(pid)
@@ -246,7 +252,7 @@ export function migrateLegacyDaemonScope(
     return false
   }
   try {
-    const result = runMigration(
+    const result = await runMigration(
       buildLegacyScopeMigrationCommand(
         launchNonce,
         legacy.pids,
@@ -261,14 +267,15 @@ export function migrateLegacyDaemonScope(
   }
 }
 
-/** Place the daemon in a sibling user scope so unit-scoped parent shutdown cannot kill it. */
+/** Place the daemon or terminal host in a sibling user scope so unit-scoped parent shutdown cannot kill it. */
 export function buildDurableDaemonScopeCommand(
   execPath: string,
   scriptArgs: string[],
-  launchNonce: string,
+  unitOrNonce: string,
   env: NodeJS.ProcessEnv,
   canonicalRuntimeDir: string | null = CANONICAL_USER_RUNTIME_DIR
 ): DurableDaemonScopeCommand {
+  const unit = unitOrNonce.endsWith('.scope') ? unitOrNonce : daemonScopeUnitName(unitOrNonce)
   const runtimeDir = resolveUserRuntimeDir(env, canonicalRuntimeDir)
   const scopeEnv: NodeJS.ProcessEnv = runtimeDir
     ? { ...env, XDG_RUNTIME_DIR: runtimeDir }
@@ -280,7 +287,7 @@ export function buildDurableDaemonScopeCommand(
     args: [
       '--user',
       '--scope',
-      `--unit=${daemonScopeUnitName(launchNonce)}`,
+      `--unit=${unit}`,
       '--property=TimeoutStopSec=5s',
       // Remove systemd's 15% DefaultTasksMax on the multi-agent daemon scope; parent slice limits still apply.
       '--property=TasksMax=infinity',

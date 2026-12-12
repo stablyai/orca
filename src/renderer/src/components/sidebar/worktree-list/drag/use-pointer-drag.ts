@@ -173,7 +173,8 @@ export function useWorktreePointerDrag(args: {
       if (!sourceGroupKey || !container) {
         return
       }
-      const rects = session.getRects(sourceGroupKey)
+      const worktreeKey = getWorktreeHostIdentity(worktree)
+      const rects = session.getRects(sourceGroupKey, [], worktreeKey)
       const canPreviewWorkspaceBoardOnDrag =
         !workspaceBoardOpen &&
         onWorkspaceBoardDragPreviewStart !== NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK
@@ -196,17 +197,21 @@ export function useWorktreePointerDrag(args: {
       const reorderDraggedKeys = uniqueDraggedKeys(reorderDraggedCopies)
       const reorderUnitDraggedKeys = session.getReorderUnitDraggedKeys(
         sourceGroupKey,
-        reorderDraggedKeys
+        reorderDraggedKeys,
+        worktreeKey
       )
       worktreePointerDragRef.current = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        aliasedPointerId: null,
+        ignoredPenPointerIds: new Set(),
         sourceRow,
         startX: event.clientX,
         startY: event.clientY,
         currentX: event.clientX,
         currentY: event.clientY,
         worktreeId,
-        worktreeKey: getWorktreeHostIdentity(worktree),
+        worktreeKey,
         draggedIds,
         pickedCopies: draggedCopies,
         draggedCopies: reorderDraggedCopies,
