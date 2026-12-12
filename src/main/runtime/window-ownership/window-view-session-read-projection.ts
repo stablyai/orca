@@ -19,6 +19,7 @@ import {
   isOwnedBySender,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 function filterRecordByEntries<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -51,7 +52,8 @@ export function projectWindowSessionForRead(
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims: boolean,
-  windowView?: WindowOwnershipView
+  windowView?: WindowOwnershipView,
+  shareOf?: WorkspaceShareLookup
 ): WorkspaceSessionState {
   if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
     return stored
@@ -59,8 +61,21 @@ export function projectWindowSessionForRead(
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
-  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(stored, ownsWorkspace)
-  const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
+  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
+    stored,
+    ownsWorkspace,
+    undefined,
+    undefined,
+    shareOf ? { senderWindowKey, partition, shareOf } : undefined
+  )
+  const { ownedTabIds } = collectOwnedTabAndLeafIds(
+    stored,
+    ownerOf,
+    senderWindowKey,
+    partition,
+    undefined,
+    shareOf
+  )
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
   const isMainSender = senderWindowKey === MAIN_WINDOW_KEY
   const markdownFrontmatterVisible =

@@ -17,7 +17,13 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
-import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
+import {
+  buildTerminalGroupIdByEntityId,
+  createBrowserWorkspaceOwnershipPredicate,
+  resolveWorkspaceShareForKey,
+  type SplitWorkspaceShareContext
+} from './browser-workspace-ownership-predicate'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
 import {
   addStoredTabsAndLeaves,
   collectPartitionedTabAndLeafIds
@@ -42,13 +48,36 @@ export function collectOwnedTabAndLeafIds(
   ownerOf: WorkspaceOwnerLookup,
   senderWindowKey: string,
   partition: ExecutionHostId,
-  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree']
+  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree'],
+  shareOf?: WorkspaceShareLookup
 ): { ownedTabIds: Set<string>; ownedLeafIds: Set<string> } {
   const ownedTabIds = new Set<string>()
   const ownedLeafIds = new Set<string>()
   const foreignTabIds = new Set<string>()
+  const splitShare: SplitWorkspaceShareContext | undefined = shareOf
+    ? { senderWindowKey, partition, shareOf }
+    : undefined
   for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
-    if (isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
+    const share = splitShare ? resolveWorkspaceShareForKey(splitShare, workspaceKey) : undefined
+    if (share?.kind === 'groups') {
+      const groupByEntity = buildTerminalGroupIdByEntityId(stored, workspaceKey)
+      const ownsWhole = isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+      const ownedTabs: typeof tabs = []
+      for (const tab of tabs ?? []) {
+        const groupId = groupByEntity.get(tab.id)
+        if (groupId !== undefined ? share.groupIds.has(groupId) : ownsWhole) {
+          ownedTabs.push(tab)
+        } else {
+          foreignTabIds.add(tab.id)
+        }
+      }
+      if (ownedTabs.length > 0) {
+        addStoredTabsAndLeaves(stored, ownedTabs, ownedTabIds, ownedLeafIds)
+      }
+    } else if (
+      share?.kind !== 'none' &&
+      isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+    ) {
       addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
     } else {
       for (const tab of tabs ?? []) {
@@ -130,14 +159,17 @@ export function mergeOwnedWorkspaceMaps(
   ownsWorkspace: (key: string) => boolean,
   ownsTab: (tabId: string) => boolean,
   requireOwn: boolean,
-  onForeignRejected?: () => void
+  onForeignRejected?: () => void,
+  splitShare?: SplitWorkspaceShareContext
 ): void {
   let ownsBrowserWorkspaceCache: ((key: string) => boolean) | null = null
   const ownsBrowserWorkspace = (key: string): boolean => {
     ownsBrowserWorkspaceCache ??= createBrowserWorkspaceOwnershipPredicate(
       stored,
       ownsWorkspace,
-      incoming
+      incoming,
+      undefined,
+      splitShare
     )
     return ownsBrowserWorkspaceCache(key)
   }

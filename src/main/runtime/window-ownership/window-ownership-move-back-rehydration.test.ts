@@ -23,6 +23,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
@@ -616,5 +617,151 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     clock += 5_000
     expect(barrier.hasPendingRehydration(MAIN_WINDOW_KEY, SHARED_BOT_HOST)).toBe(false)
     expect(logs.some((line) => line.includes('expired'))).toBe(true)
+  })
+
+  it('persists popped-out browser tab window pages through shutdown checkpoints without main wiping them', async () => {
+    const localWs = 'repo-main::/tmp/repo-main'
+    const mainGroupId = '10000000-0000-4000-8000-000000000011'
+    const popGroupId = '10000000-0000-4000-8000-000000000022'
+    const poppedBrowserId = 'bw-popped'
+    const page1 = makeBrowserPage(
+      'page-popped-1',
+      poppedBrowserId,
+      localWs,
+      'https://example.invalid/proof'
+    )
+    const page2 = makeBrowserPage(
+      'page-popped-2',
+      poppedBrowserId,
+      localWs,
+      'https://example.invalid/second'
+    )
+    const termTab = {
+      id: 'term-main',
+      ptyId: null,
+      worktreeId: localWs,
+      title: 'zsh',
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 100
+    }
+    store = createStore()
+    store.setWorkspaceSession(
+      {
+        ...getDefaultWorkspaceSession(),
+        tabsByWorktree: { [localWs]: [termTab] },
+        terminalLayoutsByTabId: {
+          'term-main': {
+            root: { type: 'leaf' as const, leafId: 'leaf-main' },
+            activeLeafId: 'leaf-main',
+            expandedLeafId: null
+          }
+        },
+        browserTabsByWorktree: {
+          [localWs]: [
+            {
+              ...makeBrowserTab(
+                poppedBrowserId,
+                localWs,
+                'https://example.invalid/proof',
+                'Rollback proof'
+              ),
+              activePageId: page1.id,
+              pageIds: [page1.id, page2.id]
+            }
+          ]
+        },
+        browserPagesByWorkspace: { [poppedBrowserId]: [page1] },
+        unifiedTabs: {
+          [localWs]: [
+            makeUnifiedTab('term-main', 'term-main', localWs, mainGroupId, 'terminal', 'zsh'),
+            makeUnifiedTab(
+              'tab-browser-popped',
+              poppedBrowserId,
+              localWs,
+              popGroupId,
+              'browser',
+              'Rollback proof'
+            )
+          ]
+        },
+        tabGroups: {
+          [localWs]: [
+            makeGroup(mainGroupId, localWs, ['term-main']),
+            makeGroup(popGroupId, localWs, ['tab-browser-popped'])
+          ]
+        },
+        tabGroupLayouts: {
+          [localWs]: {
+            type: 'split' as const,
+            direction: 'horizontal' as const,
+            first: { type: 'leaf' as const, groupId: mainGroupId },
+            second: { type: 'leaf' as const, groupId: popGroupId },
+            ratio: 0.5
+          }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID
+    )
+
+    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
+      ownerOf: () => MAIN_WINDOW_KEY,
+      shareOf: (windowKey, ws) => {
+        if (ws !== workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, localWs)) {
+          return { kind: 'none' }
+        }
+        return windowKey === MAIN_WINDOW_KEY
+          ? { kind: 'groups', groupIds: new Set([mainGroupId]) }
+          : windowKey === 'win-tab'
+            ? { kind: 'groups', groupIds: new Set([popGroupId]) }
+            : { kind: 'none' }
+      },
+      updateWindowView: () => {},
+      hasSecondaryClaims: () => true
+    })
+
+    // Main checkpoints with empty browserPagesByWorkspace: popped tab window's pages survive.
+    const mainStage = checkpoint.stage(
+      {
+        sessions: [
+          {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            state: { ...getDefaultWorkspaceSession(), browserPagesByWorkspace: {} }
+          }
+        ],
+        ui: {}
+      },
+      MAIN_WINDOW_KEY,
+      { windowKey: MAIN_WINDOW_KEY, windowKind: 'main', webContentsId: 101 }
+    )
+    expect(mainStage.staged).toEqual({ ok: true })
+    expect(await mainStage.durable).toEqual({ ok: true })
+    expect(
+      store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).browserPagesByWorkspace?.[poppedBrowserId]
+    ).toEqual([page1])
+
+    // Pop-out tab window checkpoints with active and inactive pages: both persist cleanly.
+    const tabStage = checkpoint.stage(
+      {
+        sessions: [
+          {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            state: {
+              ...getDefaultWorkspaceSession(),
+              browserPagesByWorkspace: { [poppedBrowserId]: [page1, page2] }
+            }
+          }
+        ],
+        ui: {}
+      },
+      'win-tab',
+      { windowKey: 'win-tab', windowKind: 'tab', webContentsId: 303 }
+    )
+    expect(tabStage.staged).toEqual({ ok: true })
+    expect(await tabStage.durable).toEqual({ ok: true })
+    expect(
+      store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).browserPagesByWorkspace?.[poppedBrowserId]
+    ).toEqual([page1, page2])
   })
 })

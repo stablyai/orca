@@ -49,12 +49,16 @@ export function createWindowSessionFencer(
     }
   }
   const ownerOf: WorkspaceOwnerLookup = (ws) => ownership.ownerOf(ws)
+  const shareOf: WorkspaceShareLookup | undefined = ownership.shareOf
+    ? (windowKey, ws) => ownership.shareOf!(windowKey, ws)
+    : undefined
   const hasSecondary = (): boolean => ownership.hasSecondaryClaims()
   const ownerLookupForWrite = (key: string, hostId: string | null | undefined) =>
     resolveSessionWriteOwnerGate({
       senderWindowKey: key,
       hostId,
       ownerOf,
+      shareOf,
       hasSecondaryClaims: hasSecondary(),
       runtimeRehydration: ownership.runtimeRehydration
     })
@@ -77,7 +81,8 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.shareOf
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -100,7 +105,8 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.shareOf
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -123,7 +129,8 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.shareOf
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -144,7 +151,7 @@ export function createWindowSessionFencer(
         key,
         ownerOf,
         hasSecondary(),
-        ownership.shareOf && ((windowKey, ws) => ownership.shareOf!(windowKey, ws)),
+        shareOf,
         cacheOwner
       )
   }
