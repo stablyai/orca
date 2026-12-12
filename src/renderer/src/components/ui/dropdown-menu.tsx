@@ -210,19 +210,26 @@ function DropdownMenuRadioItem({
   children,
   density,
   indicator = 'dot',
+  variant = 'default',
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
   indicator?: 'dot' | 'check'
+  variant?: 'default' | 'segment'
 }) {
   const rowDensity = useMenuDensity(density)
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      className={cn(
+        menuIndicatorItemVariants({ density: rowDensity }),
+        variant === 'segment' &&
+          'min-h-0 min-w-0 flex-1 justify-center rounded-sm px-2.5 py-0.5 text-center text-xs text-muted-foreground min-[440px]:whitespace-nowrap data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-accent-foreground',
+        className
+      )}
       {...props}
     >
-      <span className={MENU_ITEM_INDICATOR_CLASS}>
+      <span className={cn(MENU_ITEM_INDICATOR_CLASS, variant === 'segment' && 'hidden')}>
         <DropdownMenuPrimitive.ItemIndicator>
           {indicator === 'check' ? (
             <CheckIcon className="size-3.5" />

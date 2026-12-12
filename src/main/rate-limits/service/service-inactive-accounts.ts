@@ -70,7 +70,15 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     )
   }
 
-  async fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
+  /** A request made while a saved-account fetch runs joins it instead of returning early. */
+  fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
+    this.inactiveCodexFetchInFlight ??= this.readInactiveCodexAccounts(force).finally(() => {
+      this.inactiveCodexFetchInFlight = null
+    })
+    return this.inactiveCodexFetchInFlight
+  }
+
+  private async readInactiveCodexAccounts(force: boolean): Promise<void> {
     if (!this.isProviderUsageEnabled('codex')) {
       return
     }
@@ -78,9 +86,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       return
     }
     this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
-      return
-    }
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
       (account) => !this.isRetryAfterActive(this.inactiveCodexCache.get(account.id) ?? null)
     )
@@ -93,7 +98,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const signal = this.providerUsageFetchSignal('codex', controller.signal)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
-    this.inactiveCodexFetchInFlight = true
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -131,7 +135,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     } finally {
       await Promise.all(concurrentReads)
-      this.inactiveCodexFetchInFlight = false
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {

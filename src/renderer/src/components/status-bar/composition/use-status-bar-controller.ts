@@ -7,16 +7,11 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  isAntigravityStatusBarItemAvailable,
-  isStatusBarItemAvailable,
-  isZcodeStatusBarItemAvailable
-} from './status-bar-agent-gating'
-import {
   buildStatusBarUsageSettings,
-  getVisibleUsageProvider,
   isAnyUsageProviderFetching,
   isUsageEmptyState
 } from './status-bar-provider-visibility'
+import { selectRosterProviders } from './status-bar-roster-providers'
 import {
   getUsageProviderAccountsSectionId,
   usageRowSignInOpensSettings
@@ -30,7 +25,6 @@ import {
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
-import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
@@ -114,86 +108,21 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isWslOwner: remoteOwner?.wslDistro !== undefined,
     detectedAgentIds
   })
-  const visibleClaude = getVisibleUsageProvider('claude', rateLimits.claude, usageSettings)
-  const visibleCodex = getVisibleUsageProvider('codex', rateLimits.codex, usageSettings)
-  const visibleGemini = getVisibleUsageProvider('gemini', rateLimits.gemini, usageSettings)
-  const visibleKimi = getVisibleUsageProvider('kimi', rateLimits.kimi, usageSettings)
-  const visibleAntigravity = getVisibleUsageProvider(
-    'antigravity',
-    rateLimits.antigravity,
-    usageSettings
+  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
+  const rosterProviders = selectRosterProviders(
+    rateLimits,
+    usageSettings,
+    statusBarItems,
+    detectedAgentIds
   )
-  const visibleMiniMax = getVisibleUsageProvider('minimax', rateLimits.minimax, usageSettings)
-  const visibleGrok = getVisibleUsageProvider('grok', rateLimits.grok, usageSettings)
-  const visibleCursor = getVisibleUsageProvider('cursor', rateLimits.cursor, usageSettings)
-  const visibleCopilot = getVisibleUsageProvider('copilot', rateLimits.copilot, usageSettings)
-  const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
-  const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
-  const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
-  const showCliProvider = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
-    visible: ProviderRateLimits | null
-  ): boolean =>
-    visible !== null &&
-    statusBarItems.includes(id) &&
-    isStatusBarItemAvailable(id, detectedAgentIds)
-  const showClaude = showCliProvider('claude', visibleClaude)
-  const showCodex = showCliProvider('codex', visibleCodex)
-  const showGemini = showCliProvider('gemini', visibleGemini)
-  const showKimi = showCliProvider('kimi', visibleKimi)
-  const showAntigravity =
-    visibleAntigravity !== null &&
-    statusBarItems.includes('antigravity') &&
-    isAntigravityStatusBarItemAvailable(
-      detectedAgentIds,
-      visibleAntigravity,
-      rateLimits.antigravityTarget,
-      usageSettings.antigravityConfigured
-    )
-  // MiniMax supports cookie/API-key usage without an installed CLI.
-  const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
-  const showGrok = showCliProvider('grok', visibleGrok)
-  // Cursor IDE sessions can supply usage without cursor-agent on PATH.
-  const showCursor = visibleCursor !== null && statusBarItems.includes('cursor')
-  const showCopilot = visibleCopilot !== null && statusBarItems.includes('copilot')
-  const showZcode =
-    visibleZcode !== null &&
-    statusBarItems.includes('zcode') &&
-    isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
-  const showMuse = showCliProvider('muse', visibleMuse)
-  // DeepSeek balance uses an API key (saved or env) without requiring an installed CLI.
-  const showDeepSeek = visibleDeepSeek !== null && statusBarItems.includes('deepseek')
-  // OpenCode Go usage can use web credentials independently of CLI detection.
-  const visibleOpencodeGo = getVisibleUsageProvider(
-    'opencode-go',
-    rateLimits.opencodeGo,
-    usageSettings
-  )
-  const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
+  const showClaude = rosterProviders.some((p) => p.provider === 'claude')
+  const showCodex = rosterProviders.some((p) => p.provider === 'codex')
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
-  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    [
-      showClaude ? visibleClaude : null,
-      showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
-      showAntigravity ? visibleAntigravity : null,
-      showOpencodeGo ? visibleOpencodeGo : null,
-      showKimi ? visibleKimi : null,
-      showMiniMax ? visibleMiniMax : null,
-      showGrok ? visibleGrok : null,
-      showCursor ? visibleCursor : null,
-      showCopilot ? visibleCopilot : null,
-      showZcode ? visibleZcode : null,
-      showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
-    ].filter((p): p is ProviderRateLimits => p !== null)
-  )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,

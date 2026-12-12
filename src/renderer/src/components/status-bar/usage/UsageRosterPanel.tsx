@@ -1,8 +1,6 @@
 import React from 'react'
-import { ChevronRight, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -23,9 +21,9 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
-import { UsageOptionsMenu } from './UsageOptionsMenu'
+import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
+import { UsagePopoverFooter } from './UsagePopoverFooter'
 import type { UsageMachineView } from './use-usage-host-options'
-import { UsageMachineIcon } from './UsageMachineIcon'
 import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
@@ -41,6 +39,7 @@ export function UsageRow({
   now,
   mode = 'verbose',
   noteId,
+  caption,
   onRefresh,
   isRefreshing = false,
   action
@@ -48,6 +47,8 @@ export function UsageRow({
   p: ProviderRateLimits
   display: UsagePercentageDisplay
   noteId?: string
+  /** Which account and host the row reads, when one provider has several rows. */
+  caption?: string | null
   state: UsageRosterRowState
   showSignInAction: boolean
   now: number
@@ -158,6 +159,9 @@ export function UsageRow({
           </span>
         )}
       </div>
+      {caption ? (
+        <span className="break-words pl-[30px] text-2xs text-muted-foreground">{caption}</span>
+      ) : null}
       {state.detail ? (
         <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
           {state.detail}
@@ -204,7 +208,9 @@ export function UsageRosterPanel({
   onUsageDetails,
   actionsAvailable = true,
   machine,
-  renderRow
+  renderRow,
+  hostView,
+  onHostViewChange
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
@@ -227,6 +233,8 @@ export function UsageRosterPanel({
     row: React.ReactNode,
     renderRowWithAction: (action: React.ReactNode) => React.ReactNode
   ) => React.ReactNode
+  hostView?: UsageHostView
+  onHostViewChange?: (view: UsageHostView) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
@@ -258,60 +266,16 @@ export function UsageRosterPanel({
 
   return (
     <div className="@container w-full text-xs">
-      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
-        <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-          <span className="text-[13px] font-semibold text-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-          </span>
-          {machine ? <UsageMachineIcon machine={machine} /> : null}
-          <span className="truncate text-[11px]">
-            · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
-          </span>
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault()
-              onRefresh()
-            }}
-            disabled={!actionsAvailable}
-            aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0"
-          >
-            <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
-          </DropdownMenuItem>
-        </div>
-        <UsageOptionsMenu machine={machine} />
-      </div>
-      {/* Keep the density picker in the popover so both usage modes are discoverable. */}
-      <div className="px-3.5 pb-2.5">
-        <SettingsSegmentedControl<StatusBarUsageMode>
-          value={statusBarUsageMode}
-          onChange={onStatusBarUsageModeChange}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
-          )}
-          size="sm"
-          equalWidth
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
-      </div>
+      <UsagePopoverHeader
+        hostView={hostView}
+        onHostViewChange={onHostViewChange}
+        machine={machine}
+        statusBarUsageMode={statusBarUsageMode}
+        onStatusBarUsageModeChange={onStatusBarUsageModeChange}
+        isRefreshing={isRefreshing}
+        onRefresh={onRefresh}
+        actionsAvailable={actionsAvailable}
+      />
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
         const hasAnyWindow = hasUsageData(p)
@@ -371,23 +335,11 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
-      <div className="border-t border-border/70" />
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onUsageDetails}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
-        {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details & history')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onManageAccounts}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
-        {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
+      <UsagePopoverFooter
+        actionsAvailable={actionsAvailable}
+        onUsageDetails={onUsageDetails}
+        onManageAccounts={onManageAccounts}
+      />
     </div>
   )
 }

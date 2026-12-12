@@ -172,15 +172,20 @@ export class RuntimeAccountController {
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
-    const refresh = () =>
-      Promise.allSettled([
-        rateLimits.refresh(displayedAccounts),
-        // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
-        withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
-        rateLimits.fetchInactiveCodexAccountsOnOpen()
-      ])
     // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
-    await (displayedAccounts ? withCodexUsageRetry(refresh) : refresh())
+    const duringPhoneRefresh = <T>(read: () => Promise<T>): Promise<T> =>
+      displayedAccounts ? withCodexUsageRetry(read) : read()
+    await Promise.allSettled([
+      duringPhoneRefresh(() => rateLimits.refresh(displayedAccounts)),
+      // Keep the RPC within the mobile 30s timeout while the shared passes finish and stream results.
+      withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
+      // The Codex pass keeps the Refresh retry window open after the RPC stops waiting.
+      withTimeout(
+        duringPhoneRefresh(() => rateLimits.fetchInactiveCodexAccountsOnOpen()),
+        10_000,
+        undefined
+      )
+    ])
     void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
