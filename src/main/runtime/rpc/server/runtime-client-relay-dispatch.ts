@@ -7,6 +7,7 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
+import { isRenderedBrowserPageMethod } from '../../mobile-desktop-relay/hosted-browser-page-route'
 import {
   admitRuntimeClientRelay,
   type RuntimeClientRelayAdmissionInput
@@ -19,8 +20,9 @@ export type RuntimeClientRelayDeps = {
   buildError: (id: string, code: string, message: string) => RpcResponse
 }
 
-/** True once the call was answered or relayed: a paired desktop/web client's call that names a
- *  host is either relayed after admission or refused, never run here in its place. */
+/** Null once the call was answered or relayed: a paired desktop/web client's call that names a
+ *  host is relayed after admission or refused, never run here in its place. Otherwise the request
+ *  to run here: unchanged, or a call to a page this computer hosts for that WSL host. */
 export async function relayRuntimeClientCall(
   deps: RuntimeClientRelayDeps,
   call: {
@@ -32,7 +34,7 @@ export async function relayRuntimeClientCall(
     callerScope: RpcCallerScope
     authenticatedSocket: AuthenticatedMobileSocket | undefined
   }
-): Promise<boolean> {
+): Promise<RpcRequest | null> {
   const { relay } = deps
   const { request, authenticatedSocket: socket, device } = call
   // Before the first await: a Close the client sends while this call is routed is kept for its claim.
@@ -53,7 +55,7 @@ export async function relayRuntimeClientCall(
       methodPolicy: deps.methodPolicy
     })
     if (admission.kind === 'run-here') {
-      return false
+      return request
     }
     if (admission.kind === 'refused' || !relay || !socket) {
       const refusal =
@@ -64,10 +66,18 @@ export async function relayRuntimeClientCall(
               message: 'This computer does not relay'
             }
       call.reply(JSON.stringify(deps.buildError(request.id, refusal.code, refusal.message)))
-      return true
+      return null
+    }
+    // This computer renders the host's client-placed pages; the host itself can't screencast them.
+    // Only calls on the render are served here; the host owns the page's record.
+    const hostedHere = isRenderedBrowserPageMethod(request.method)
+      ? relay.localRequestFor(request, admission.environmentId)
+      : null
+    if (hostedHere) {
+      return hostedHere
     }
     forwarding = forwardRelayedCall(relay, socket, admission.environmentId, deps, call)
-    return true
+    return null
   } finally {
     // The lane is claimed inside forward, once its link is found.
     if (forwarding) {
