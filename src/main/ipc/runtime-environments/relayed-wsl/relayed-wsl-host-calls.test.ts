@@ -65,7 +65,9 @@ vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', a
 }))
 
 const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
-const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
+const { listRelayedWslHosts } = await import('./relayed-wsl-host-list')
+const { relayedWslHostsFrom } =
+  await import('../../../../shared/remote-runtime/relay/relayed-wsl-host-rows')
 const { relayedWslMachineOffline } = await import('./relayed-wsl-host-calls')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 

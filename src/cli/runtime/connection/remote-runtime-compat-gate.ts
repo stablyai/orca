@@ -17,6 +17,9 @@ import { recordRuntimeEnvironmentUsage } from '../../../shared/remote-runtime/ho
 import { prepareRecipeVmEnvironmentCall } from '../pairing/recipe-vm-wake-gate'
 import { resolveRemoteConnection } from '../pairing/runtime-remote-pairing'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { assertMachineRelays, relayedRefusalForCli } from './relayed-wsl-route'
+import type { RelayedWslRoute } from './relayed-wsl-route-id'
 
 import type {
   sendWebSocketRequest,
@@ -31,10 +34,13 @@ type WebSocketTransport = {
 export class RemoteRuntimeCompatGate {
   private checked = false
   private connectionAfterWake: PairedRuntimeConnection | null = null
+  private relayMachineName: Promise<string> | null = null
 
   constructor(
     private readonly userDataPath: string,
-    private readonly environmentSelector: string | null
+    /** For a relayed WSL host, the paired machine it is reached through. */
+    private readonly environmentSelector: string | null,
+    private readonly relayed: RelayedWslRoute | null = null
   ) {}
 
   async send<TResult>(args: {
@@ -64,6 +70,9 @@ export class RemoteRuntimeCompatGate {
       )
     }
     const connection = this.connectionAfterWake ?? args.connection
+    if (this.relayed) {
+      return await this.sendRelayed(args, connection, this.relayed)
+    }
     if (!args.requestSelection && (this.checked || args.method === 'status.get')) {
       return args.transport.sendWebSocketRequest<TResult>(
         connection,
@@ -93,6 +102,44 @@ export class RemoteRuntimeCompatGate {
       args.envelope,
       args.requestSelection,
       args.signal
+    )
+  }
+
+  // Every relayed call is vetted on its own socket: the status that vouches is the one it rides on.
+  private async sendRelayed<TResult>(
+    args: Parameters<RemoteRuntimeCompatGate['send']>[0],
+    connection: PairedRuntimeConnection,
+    route: RelayedWslRoute
+  ): Promise<RuntimeRpcResponse<TResult>> {
+    const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
+    let machineRuntimeId: string | null = null
+    const response = await args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
+      connection,
+      args.method,
+      args.params,
+      args.timeoutMs,
+      (status) => {
+        if (status.ok === false) {
+          throw new RuntimeRpcFailureError(status)
+        }
+        assertMachineRelays(status, name)
+        this.noteVerifiedStatus(status.result)
+        machineRuntimeId = status._meta.runtimeId
+        recordRuntimeEnvironmentUsage(this.userDataPath, route.pairedEnvironmentId, {
+          runtimeId: status._meta.runtimeId
+        })
+      },
+      { ...args.envelope, executionHost: route.executionHost },
+      args.requestSelection,
+      args.signal
+    )
+    return relayedRefusalForCli(response, { name, runtimeId: machineRuntimeId })
+  }
+
+  private async readMachineName(pairedEnvironmentId: string): Promise<string> {
+    const environments = await listEnvironments(this.userDataPath).catch(() => [])
+    return (
+      environments.find((saved) => saved.id === pairedEnvironmentId)?.name ?? pairedEnvironmentId
     )
   }
 

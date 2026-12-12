@@ -3,13 +3,15 @@ import type { RuntimeTerminalShow } from '../../shared/terminal/runtime/runtime-
 import type { RuntimeTerminalReveal } from '../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { RuntimeClient } from '../runtime/client'
 import { resolveEnvironment } from '../runtime/pairing/environments'
+import { relayedWslRouteFor } from '../runtime/connection/relayed-wsl-route-id'
 
 /** When a paired server did not confirm showing a terminal, ask this machine's desktop app to reveal it. */
 export async function revealPairedTerminalOnLocalDesktop(
   client: RuntimeClient,
   handle: string
 ): Promise<boolean> {
-  if (!client.environmentSelector) {
+  // A relayed WSL host's terminal shows on the computer it runs on; this desktop has no row for it.
+  if (!client.environmentSelector || relayedWslRouteFor(client.environmentSelector)) {
     return false
   }
   try {
