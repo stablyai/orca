@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
 import type { PtyProviderBufferSnapshot } from '../../../../providers/pty/provider-contract'
+import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
+import { verifyDeferredPointerOnProviderScreen } from '../../../terminal/input/agent-composer-draft-reader'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import {
   createBoundRun,
@@ -79,6 +81,116 @@ function stagedPointerText(write: ReturnType<typeof vi.fn>): string {
 }
 
 describe('Deferred mail Enter composer ownership verification (STA-23136)', () => {
+  it('requires the complete notice on a reattached OMP screen before resuming Enter', () => {
+    const first = 'You have 1 orchestration message. Run'
+    const last = '`orca orchestration check --run run_123 --terminal term_456`.'
+    const check = (lines: string[]) =>
+      verifyDeferredPointerOnProviderScreen(
+        { lines, isAlternateScreen: false },
+        `${first} ${last}`,
+        'omp',
+        false
+      )
+    const wrapped = ['╰─', `   ${first}`, `   ${last}`]
+    expect(check(wrapped)).toBe('matched')
+    expect(check(['╰─', `   ${last}`])).toBe('missing')
+    expect(check([...wrapped, '   my draft'])).toBe('missing')
+    expect(check([' π > Proof'])).toBe('unreadable')
+  })
+
+  it('keeps mail unread while OMP holds user text before or after the notice is pasted', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-omp-mail-draft-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'omp',
+      foregroundProcess: 'omp',
+      size: { cols: 100, rows: 30 }
+    })
+    let seq = 0
+    const paint = async (body: string) => {
+      runtime.onPtyData(
+        PTY_ID,
+        `\x1b[H\x1b[2J\x1b]0;π > demo\x07 π > Proof ─────\r\n╰─ ${body}`,
+        ++seq
+      )
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+    }
+    try {
+      await runtime.listTerminals()
+      const run = createBoundRun(db, 'OMP draft')
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'hello')
+      await paint('hello')
+      await vi.advanceTimersByTimeAsync(11 * 60_000)
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+
+      await paint(`\x1b7${' '.repeat(69)}⇧⇥ to change thinking effort\x1b8`)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
+      const message = insertDirectRunMessage(db, run.id, 'Do not submit user text')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(db.getMessageById(message.id)?.pointer_enter_pending).toBe(
+        MAILBOX_POINTER_WRITE_ATTEMPTED
+      )
+      const notice = stagedPointerText(write).replace(' --terminal', '\r\n   --terminal')
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'my words')
+      await paint(`\r\n   ${notice}\x1b7\r\n   my words\x1b8`)
+      await vi.advanceTimersByTimeAsync(8_000)
+      expect(db.getMessageById(message.id)).toMatchObject({
+        delivered_at: null,
+        pointer_enter_pending: 0
+      })
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('uses the latest OMP draft when a busy reattached pane redraws during every capture', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-omp-redraw-')
+    const size = { cols: 100, rows: 30 }
+    const { runtime } = await createRuntime(db, {
+      launchAgent: 'omp',
+      foregroundProcess: 'omp',
+      size
+    })
+    const frame = '\x1b[H\x1b[2J\x1b]0;π : demo\x07  ⎋ Working…\r\n ⠋ 2s > Proof\r\n╰─ '
+    let draft = 'my draft'
+    let screen = frame
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, screen, Date.now())
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', draft)
+      await vi.advanceTimersByTimeAsync(4_000)
+      const run = createBoundRun(db, 'Busy OMP')
+      runtime['providerSnapshotPreferredPtys'].add(PTY_ID)
+      runtime['ptyController']!.serializeProviderBuffer = async () => {
+        const seq = runtime.getPtyOutputSequence(PTY_ID)
+        const data = screen
+        screen = frame + draft
+        runtime.onPtyData(PTY_ID, screen, Date.now())
+        return { data, seq, ...size, source: 'headless', alternateScreen: false }
+      }
+
+      const message = insertDirectRunMessage(db, run.id, 'Steer the busy turn')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+      expect(db.getMessageById(message.id)).toMatchObject({
+        delivered_at: null,
+        pointer_enter_pending: 0
+      })
+
+      draft = ''
+      runtime.onPtyData(PTY_ID, '\x1b]0;π : demo\x07', Date.now())
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
   it('never submits a paused user draft on deferred agy Enter resume and delivers once the draft clears', async () => {
     vi.useFakeTimers()
     const db = createDatabase('orca-agy-deferred-user-draft-')
