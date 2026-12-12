@@ -26,15 +26,16 @@ export function acpReplyNoticeFailure(
   ) =>
     | Partial<Pick<AcpTurnEnding, 'failureDetail' | 'failureFrame' | 'stopReason' | 'usageLimit'>>
     | undefined,
-  options?: { provisional?: boolean; unkeyedOnly?: boolean }
+  options?: { provisional?: boolean; keyedNotice?: Pick<RegExp, 'test'> }
 ): AcpDialectNotification | undefined {
   const update =
     method === 'session/update' ? replyTextSchema.safeParse(params).data?.update : undefined
-  if (!update || (options?.unkeyedOnly && update.messageId)) {
+  if (!update) {
     return undefined
   }
+  const matcher = update.messageId ? (options?.keyedNotice ?? notice) : notice
   const { text } = update.content
-  if (!text || !notice.test(text)) {
+  if (!text || !matcher.test(text)) {
     return undefined
   }
   const words = readable?.(text.trim()) ?? { failureDetail: text.trim() }

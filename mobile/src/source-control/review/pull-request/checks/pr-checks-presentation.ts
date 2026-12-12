@@ -129,8 +129,11 @@ export function checkOutcomeToken(outcome: CheckPresentationOutcome | 'none'): M
   }
 }
 
-// Cache detail by numeric run id, falling back to name (unique per head), so re-expansion avoids refetch.
+// Cache detail by numeric run/job id, falling back to name (unique per head), so re-expansion avoids refetch.
 export function prCheckKey(check: PRCheckDetail): string {
+  if (typeof check.gitlabJobId === 'number') {
+    return `gitlab-job:${check.gitlabJobId}`
+  }
   if (typeof check.checkRunId === 'number') {
     return `run:${check.checkRunId}`
   }

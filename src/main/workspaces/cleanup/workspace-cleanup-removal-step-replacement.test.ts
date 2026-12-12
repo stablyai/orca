@@ -6,6 +6,7 @@ import { partialRuntimeStore } from '../../runtime/construction/test-context/run
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import type * as WorkspaceCleanupRunEvidence from './workspace-cleanup-run-evidence'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
+import type * as WorkspaceCleanupTerminalActivity from './workspace-cleanup-terminal-activity'
 
 const { collectWorkspacesMock } = vi.hoisted(() => ({
   collectWorkspacesMock: vi.fn()
@@ -19,7 +20,8 @@ vi.mock('./workspace-cleanup-run-evidence', async (importOriginal) => {
   }
 })
 
-vi.mock('./workspace-cleanup-terminal-activity', () => ({
+vi.mock('./workspace-cleanup-terminal-activity', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorkspaceCleanupTerminalActivity>()),
   readWorkspaceCleanupTerminalActivity: async () => 'idle'
 }))
 

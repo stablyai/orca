@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { forgetViewportOnlyDebuggerAttach } from './electron-debugger-lease'
 import { BrowserError } from '../../browser-error'
 import type { CdpTabState } from '../commands/cdp-tab-state'
 import type { CdpCommandSender } from './cdp-command-sender'
@@ -45,6 +46,7 @@ export class CdpDebuggerLifecycle {
         guest.debugger.attach('1.3')
         invalidateBrowserGuestDiscardProtection(guest)
       }
+      forgetViewportOnlyDebuggerAttach(guest)
     } catch {
       throw new BrowserError(
         'browser_cdp_error',

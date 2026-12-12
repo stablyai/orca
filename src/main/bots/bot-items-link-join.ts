@@ -6,7 +6,7 @@ import {
   hasAutomationSchedule,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
-import { onceDueAt } from '../../shared/automation-once'
+import { waitRunsAt } from '../../shared/automation-once'
 import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
@@ -301,12 +301,8 @@ function automationWakesAt(
   automation: Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>
 ): number | undefined {
   if (automation.once) {
-    // A bot wait without an explicit deadline runs at expiry. Other waits just expire.
-    const due =
-      automation.bot && automation.createdAt !== undefined
-        ? onceDueAt({ once: automation.once, createdAt: automation.createdAt })
-        : automation.once.by
-    return typeof due === 'number' && Number.isFinite(due) && due > 0 ? due : undefined
+    const due = waitRunsAt(automation)
+    return due !== undefined && Number.isFinite(due) && due > 0 ? due : undefined
   }
   if (
     typeof automation.dtstart === 'number' &&

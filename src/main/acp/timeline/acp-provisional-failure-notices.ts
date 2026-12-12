@@ -14,6 +14,14 @@ export type PendingAcpFailureNotice = {
   lossTaken?: true
 }
 
+function chunkMessageId(update: SessionUpdate | undefined): string | undefined {
+  return (update?.sessionUpdate === 'agent_message_chunk' ||
+    update?.sessionUpdate === 'agent_thought_chunk') &&
+    update.messageId
+    ? update.messageId
+    : undefined
+}
+
 /** True only for new model output, never tool status updates, wakeups, or blank text chunks. */
 function isModelOutputUpdate(update: SessionUpdate | undefined): boolean {
   if (!update) {
@@ -32,8 +40,19 @@ function isModelOutputUpdate(update: SessionUpdate | undefined): boolean {
 export class AcpProvisionalFailureNotices {
   private readonly pending = new Map<string, PendingAcpFailureNotice[]>()
   private readonly openLines = new Set<string>()
+  private readonly seenMessageIds = new Map<string, Set<string>>()
 
   constructor(private readonly dialect: AcpDialect) {}
+
+  private continuesPendingMessage(turn: string, update: SessionUpdate | undefined): boolean {
+    const messageId = chunkMessageId(update)
+    return (
+      messageId !== undefined &&
+      this.pending
+        .get(turn)
+        ?.some((entry) => chunkMessageId(entry.standard.update) === messageId) === true
+    )
+  }
 
   private hold(
     turn: string,
@@ -42,6 +61,16 @@ export class AcpProvisionalFailureNotices {
     extension: Extract<AcpDialectNotification, { disposition: 'map' }>,
     join: ProviderTimelineJoin
   ): boolean {
+    const messageId = chunkMessageId(standard.update)
+    const queued = this.pending.get(turn)
+    // A keyed chunk sharing a messageId with prior output or a held chunk belongs to a model stream.
+    if (
+      messageId !== undefined &&
+      (this.seenMessageIds.get(turn)?.has(messageId) === true ||
+        queued?.some((entry) => chunkMessageId(entry.standard.update) === messageId) === true)
+    ) {
+      return false
+    }
     const text =
       standard.update.sessionUpdate === 'agent_message_chunk' &&
       standard.update.content.type === 'text'
@@ -57,9 +86,9 @@ export class AcpProvisionalFailureNotices {
     ) {
       return false
     }
-    const queued = this.pending.get(turn) ?? []
-    queued.push({ turn, at, standard, extension, join })
-    this.pending.set(turn, queued)
+    const entries = queued ?? []
+    entries.push({ turn, at, standard, extension, join })
+    this.pending.set(turn, entries)
     return true
   }
 
@@ -107,7 +136,7 @@ export class AcpProvisionalFailureNotices {
     if (turn === undefined || !this.pending.has(turn)) {
       return { handled: false, events: [] }
     }
-    if (isModelOutputUpdate(update)) {
+    if (isModelOutputUpdate(update) || this.continuesPendingMessage(turn, update)) {
       return { handled: false, events: this.take(turn).flatMap(emit) }
     }
     if (extension?.disposition === 'map' && (extension.failure || extension.failureDetail)) {
@@ -119,6 +148,15 @@ export class AcpProvisionalFailureNotices {
   observeEmitted(turn: string | undefined, update: SessionUpdate, emittedText: boolean): void {
     if (turn === undefined) {
       return
+    }
+    const messageId = chunkMessageId(update)
+    if (messageId !== undefined) {
+      let seen = this.seenMessageIds.get(turn)
+      if (!seen) {
+        seen = new Set()
+        this.seenMessageIds.set(turn, seen)
+      }
+      seen.add(messageId)
     }
     if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
       if (emittedText && update.content.text.length > 0) {
@@ -164,10 +202,12 @@ export class AcpProvisionalFailureNotices {
   clearTurn(turn: string): void {
     this.pending.delete(turn)
     this.openLines.delete(turn)
+    this.seenMessageIds.delete(turn)
   }
 
   dispose(): void {
     this.pending.clear()
     this.openLines.clear()
+    this.seenMessageIds.clear()
   }
 }

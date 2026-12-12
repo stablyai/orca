@@ -21,7 +21,7 @@ export const pathCard = defineFixture({
   render: () => (
     <ConfirmationDialogProvider>
       <div className="p-4">
-        <GoogleSetupPathCard bot={{ hostId: 'local', id: 'ivy' }} botName="Ivy" run={run} />
+        <GoogleSetupPathCard bot={{ hostId: 'local', id: 'ivy' }} botName="Ivy" run={run} newest />
       </div>
     </ConfirmationDialogProvider>
   )
