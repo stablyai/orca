@@ -137,7 +137,7 @@ async function stopIdleChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
   records: readonly AgentSessionRecord[]
-): Promise<'stopped' | 'busy' | 'unavailable'> {
+): Promise<'stopped' | 'busy' | 'starting' | 'unavailable'> {
   for (const { sessionId } of records) {
     if (
       host.hasSession(sessionId) &&
@@ -146,20 +146,44 @@ async function stopIdleChat(
       return 'busy'
     }
   }
-  let busy = false
+  const atRest = await chatIsAtRest(host, records)
+  let refusal: 'busy' | 'starting' | null = null
   const stopped = await stopChat(runtime, host, records, {
     // The lane's own read of the turn, so a reply that starts as the close begins is not cut.
     admitClose: (work) => {
-      // Only a proven idle admits: 'unknown' means delivery work, a start or an unreleased claim.
-      const idle = work.state === 'idle'
-      busy ||= !idle
-      return idle
+      // 'busy' is a turn, delivery work, a start in flight or queued input; 'unknown' is none of
+      // those, so it admits only when the chat is proven at rest: no agent alive, only its tab.
+      if (work.state === 'idle' || (work.state === 'unknown' && atRest)) {
+        return true
+      }
+      refusal = work.state === 'busy' ? 'busy' : 'starting'
+      return false
     }
   })
   if (stopped) {
     return 'stopped'
   }
-  return busy ? 'busy' : 'unavailable'
+  return refusal ?? 'unavailable'
+}
+
+/** No agent process is alive for any session of the chat, so closing it stops nothing. */
+async function chatIsAtRest(
+  host: ChatHost,
+  records: readonly AgentSessionRecord[]
+): Promise<boolean> {
+  for (const record of records) {
+    const claim = host.deps.store.getConversation(record.sessionId)?.ownerObservation.claimStatus
+    if (
+      !agentSessionLeaseIsReleased(record.lease) ||
+      claim !== 'released' ||
+      keptProviderRelay(record.sessionId) !== undefined ||
+      (await providerRelayRunLiveness(record, { waitMs: KEPT_AGENT_WAIT_MS, observe: true })) !==
+        'gone'
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 async function moveInLanes(
