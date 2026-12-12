@@ -52,6 +52,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   zcode: 'zcode',
   dsh: 'dsh',
   reasonix: 'reasonix',
+  atomcode: 'atomcode',
   jcode: 'jcode'
 } satisfies Record<TuiAgent, ConcreteAgentKind>
 
