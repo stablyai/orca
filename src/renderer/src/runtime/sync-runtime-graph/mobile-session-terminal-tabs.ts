@@ -130,6 +130,9 @@ export function buildMobileTerminalSurfaceTabs(
       ...(inputs.terminalTheme ? { terminalTheme: inputs.terminalTheme } : {}),
       statusSuppressionTitle: agentStatusTitle,
       ...(launchAgent ? { launchAgent } : {}),
+      ...(terminal.parentSessionId ? { parentSessionId: terminal.parentSessionId } : {}),
+      ...(terminal.parentSessionTitle ? { parentSessionTitle: terminal.parentSessionTitle } : {}),
+      ...(terminal.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
       ...(publishedLaunchDraft
         ? {
             launchDraft: publishedLaunchDraft.text,

@@ -128,6 +128,9 @@ const ROW = {
   forceHostRuntime: own('tab.terminal', 'forceHostRuntime'),
   startupCwd: own('tab.terminal', 'startupCwd'),
   launchAgent: own('tab.terminal', 'launchAgent'),
+  parentSessionId: own('tab.terminal', 'parentSessionId'),
+  parentSessionTitle: own('tab.terminal', 'parentSessionTitle'),
+  parentSessionKeepOpen: own('tab.terminal', 'parentSessionKeepOpen'),
   // Drop transient legacy pendingActivationSpawn writes. agentLaunchPane may survive a window reload while pending, but restart treats the pane as ordinary.
   agentLaunchPane: 'unwritten',
   pendingActivationSpawn: 'unwritten',

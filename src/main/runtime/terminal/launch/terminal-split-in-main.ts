@@ -1,4 +1,5 @@
 // Main writes and starts its owned splits under the proposed pane id; every view attaches to that terminal.
+import { inheritParentSessionFromSource } from '../ownership/terminal-parent-session'
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
@@ -148,6 +149,12 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       this.getWorkspaceSessionHostIdsForTab(source.worktreeId, source.tabId)[0]
     )
     const connectionId = tabHost?.kind === 'ssh' ? tabHost.targetId : null
+    const initialSourceSession = this.getWorkspaceSessionForWorktree(source.worktreeId)
+    const initialSourcePtyId =
+      opts.inheritCwd?.ptyId ??
+      this.leaves.get(this.getLeafKey(source.tabId, source.leafId))?.ptyId ??
+      initialSourceSession?.terminalLayoutsByTabId?.[source.tabId]?.ptyIdsByLeafId?.[source.leafId]
+    const initialSourcePty = initialSourcePtyId ? this.ptysById.get(initialSourcePtyId) : undefined
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
     const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
     // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
@@ -217,6 +224,19 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       source.tabId,
       makePaneKey(source.tabId, leafId),
       spawnSurfaceClaimSequence(this.graphSequence)
+    )
+    const sourceSession = this.getWorkspaceSessionForWorktree(source.worktreeId)
+    const sourcePtyId =
+      initialSourcePtyId ??
+      this.leaves.get(this.getLeafKey(source.tabId, source.leafId))?.ptyId ??
+      sourceSession?.terminalLayoutsByTabId?.[source.tabId]?.ptyIdsByLeafId?.[source.leafId]
+    const sourcePty = (sourcePtyId ? this.ptysById.get(sourcePtyId) : undefined) ?? initialSourcePty
+    inheritParentSessionFromSource(
+      createdPty,
+      sourcePty,
+      sourceSession,
+      source.worktreeId,
+      source.tabId
     )
     this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
       tabId: source.tabId,

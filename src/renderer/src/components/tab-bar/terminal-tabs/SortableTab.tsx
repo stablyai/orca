@@ -3,6 +3,11 @@ import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/s
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
+import {
+  sortableTabHoverDescription,
+  terminalParentSessionHoverAlert,
+  TerminalParentSessionIndicator
+} from './TerminalParentSessionHoverLink'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
@@ -77,7 +82,8 @@ export default function SortableTab({
   identityIcon,
   identityDetail,
   unread = false,
-  fork
+  fork,
+  parentSession
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
   const canClose = closable && !isPinned
@@ -199,6 +205,7 @@ export default function SortableTab({
       data-active={isActive ? 'true' : 'false'}
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
+      data-parent-session-id={parentSession?.sessionId}
       // The drag handle's describedby owns the description, so the names join the tab's name.
       aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
@@ -276,6 +283,7 @@ export default function SortableTab({
           style={{ backgroundColor: tab.color }}
         />
       )}
+      {!isEditing && <TerminalParentSessionIndicator parentSession={parentSession} />}
       {isExpanded && !isEditing && (
         <button
           className={`mr-1 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
@@ -323,9 +331,9 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
-              showWhenUnclipped={identityDetail !== undefined}
+              showWhenUnclipped={identityDetail !== undefined || parentSession !== undefined}
               programNameIsProse={identityDetail !== undefined}
-              {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
+              {...sortableTabHoverDescription(t, fork, parentSession)}
               programName={
                 identityDetail ??
                 (tabAgent
@@ -344,7 +352,7 @@ export default function SortableTab({
                         <LazyNativeChatNamingErrorBlock naming={naming} onDismiss={dismiss} />
                       </React.Suspense>
                     )
-                  : undefined
+                  : terminalParentSessionHoverAlert(parentSession)
               }
             >
               {tabRoot}
@@ -384,6 +392,7 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            parentSession={parentSession}
           />
         </React.Suspense>
       ) : null}

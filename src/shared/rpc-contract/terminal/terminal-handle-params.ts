@@ -4,6 +4,19 @@ import { TERMINAL_KITTY_FILE_MAX_BYTES } from '../../terminal/images/terminal-ki
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import { AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
+import {
+  parseOrcaSessionReference,
+  type OrcaSessionId
+} from '../../agent-session/identity/orca-session-address'
+
+export const ParentSessionIdParam = lazyZodSchema(() =>
+  z
+    .string()
+    .transform((value) => parseOrcaSessionReference(value))
+    .refine((value): value is OrcaSessionId => value !== null, {
+      message: 'parentSessionId must be an Orca session ID or orca_session_id:<id> address'
+    })
+)
 
 const TerminalSurfaceCloseIdentity = lazyZodSchema(() =>
   z.object({
@@ -107,7 +120,9 @@ export const TerminalListParams = lazyZodSchema(() =>
     includeAttention: z.boolean().optional(),
     // Layout-owner hosts show the workspace's unshown live terminals before listing (a window's
     // activation sweep); other hosts drop it, as they did before it existed.
-    placeUnshownLiveTerminals: z.boolean().optional()
+    placeUnshownLiveTerminals: z.boolean().optional(),
+    // Filter terminals bound to a specific Orca agent session.
+    parentSessionId: ParentSessionIdParam.optional()
   })
 )
 

@@ -24862,7 +24862,8 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat"
+        "untitledChat": "Untitled chat",
+        "terminal": "Terminal"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -25035,6 +25036,7 @@
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
           "allowAutoClose": "Allow Auto-Close",
+          "goToParentSession": "Go to {{session}}",
           "scrollColorsLeft": "Scroll colors left",
           "scrollColorsRight": "Scroll colors right"
         },
@@ -25065,6 +25067,10 @@
           "hostUnreachable": "Orca couldn't confirm this chat's host can save names. Try again once it's connected.",
           "windowOnly": "Renamed in this window only",
           "windowOnlyUnavailable": "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
+        },
+        "SortableTab": {
+          "parentSession": "From {{session}}",
+          "goToParentSession": "Go to {{session}}"
         }
       }
     },

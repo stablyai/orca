@@ -177,6 +177,15 @@ export function buildMirroredTerminalTabs(
     // Why: startupCwd is host-owned launch metadata; once the host omits it, don't resurrect stale subdirectory intent.
     const startupCwd =
       activeSurface.startupCwd || surfaces.find((surface) => surface.startupCwd)?.startupCwd
+    const parentSessionId =
+      activeSurface.parentSessionId ||
+      surfaces.find((surface) => surface.parentSessionId)?.parentSessionId
+    const parentSessionTitle =
+      activeSurface.parentSessionTitle ||
+      surfaces.find((surface) => surface.parentSessionTitle)?.parentSessionTitle
+    const parentSessionKeepOpen =
+      activeSurface.parentSessionKeepOpen === true ||
+      surfaces.some((surface) => surface.parentSessionKeepOpen === true)
     // Why: color/pin echo back through host snapshots, so prefer the client's own record and fall back to host only without a prior tab (avoids echo-window reverts).
     const hostColorSurface = surfaces.find((surface) => surface.color != null)
     const color = existing ? (existing.color ?? null) : (hostColorSurface?.color ?? null)
@@ -216,7 +225,10 @@ export function buildMirroredTerminalTabs(
         sortOrder: sortOffset + index,
         createdAt: existing?.createdAt ?? now + index,
         // Why: launchAgent is host-owned lifecycle metadata; once the host omits it, don't resurrect stale startup intent.
-        ...(launchAgent ? { launchAgent } : {})
+        ...(launchAgent ? { launchAgent } : {}),
+        ...(parentSessionId ? { parentSessionId } : {}),
+        ...(parentSessionTitle ? { parentSessionTitle } : {}),
+        ...(parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {})
       },
       hostTabId: parentTabId,
       ptyIds,

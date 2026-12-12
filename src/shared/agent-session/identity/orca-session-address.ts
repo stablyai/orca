@@ -46,6 +46,18 @@ export function parseOrcaSessionAddress(address: string | null | undefined): Orc
   return isOrcaSessionId(id) ? id : null
 }
 
+/** Parse either a bare Orca session id or an `orca_session_id:<id>` address into a bare OrcaSessionId. */
+export function parseOrcaSessionReference(value: string | null | undefined): OrcaSessionId | null {
+  const trimmed = value?.trim()
+  if (!trimmed) {
+    return null
+  }
+  if (trimmed.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
+    return parseOrcaSessionAddress(trimmed)
+  }
+  return isOrcaSessionId(trimmed) ? trimmed : null
+}
+
 function isOrcaSessionAddress(address: string): address is OrcaSessionAddress {
   return parseOrcaSessionAddress(address) !== null
 }

@@ -72,6 +72,8 @@ export class RuntimeTerminalList {
     limit: number,
     opts: {
       handles?: readonly string[]
+      parentSessionId?: string
+      parentSessionIds?: ReadonlySet<string>
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
       /** Whether the caller lists the terminals filed under a workspace: the host's own by default; a
@@ -180,9 +182,18 @@ export class RuntimeTerminalList {
       terminals.push(this.deps.buildPtySummary(pty, worktreesById))
     }
     const requestedHandles = opts.handles ? new Set(opts.handles) : null
-    const matching = requestedHandles
+    const matchingByHandle = requestedHandles
       ? terminals.filter((terminal) => requestedHandles.has(terminal.handle))
       : terminals
+    const matching = opts.parentSessionIds
+      ? matchingByHandle.filter(
+          (terminal) =>
+            typeof terminal.parentSessionId === 'string' &&
+            opts.parentSessionIds!.has(terminal.parentSessionId)
+        )
+      : opts.parentSessionId
+        ? matchingByHandle.filter((terminal) => terminal.parentSessionId === opts.parentSessionId)
+        : matchingByHandle
     // Grid reads cost per pane, so only the returned rows of a preview-wanting list pay them.
     const returned = matching.slice(0, limit)
     const listed = opts.alternateScreenGridPreviews

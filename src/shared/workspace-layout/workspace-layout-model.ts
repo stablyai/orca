@@ -36,7 +36,14 @@ type LayoutTabFields = {
 
 export type LayoutTerminalCreation = Pick<
   TerminalTab,
-  'defaultTitle' | 'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent'
+  | 'defaultTitle'
+  | 'shellOverride'
+  | 'forceHostRuntime'
+  | 'startupCwd'
+  | 'launchAgent'
+  | 'parentSessionId'
+  | 'parentSessionTitle'
+  | 'parentSessionKeepOpen'
 >
 
 export type LayoutTerminalTab = LayoutTabFields & {

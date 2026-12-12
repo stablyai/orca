@@ -3,7 +3,8 @@ import {
   windowTabCreateReply,
   windowTabStartOptions
 } from '../../../terminal/launch/window-tab-start-inputs'
-import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
+import { tryBindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
+import * as parentOwner from '../../../terminal/ownership/terminal-parent-session'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
@@ -88,6 +89,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         // One call writes the tab and starts it: its refusal or failed start answers with a frame.
         return windowTabCreateReply(started)
       }
+      const keepOpen = params.keepOpen === true
+      const parentSession = await parentOwner.resolveOptionalParent(runtime, params.parentSessionId)
       // A teammate's create in their own Home runs there, in their own workspace.
       const holder = await runtime.tabListHolderOf(params.worktree, context.callerScope)
       const terminal = await runtime.dedupeTerminalCreate(
@@ -97,7 +100,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         params.reconcileExisting === true,
         (canonicalWorktreeSelector, preAllocatedHandle) =>
           runtime.createTerminal(canonicalWorktreeSelector, {
-            // A CLI command (typed or an agent's) or a window's create is the user's act.
             wslUserAct: true,
             command: params.command,
             terminalImageViewerSupported: terminalImageViewerSupported(context),
@@ -124,6 +126,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
               : {}),
             // As terminal rename: the name is stored trimmed, a blank one means the automatic title.
             title: params.title?.trim() || undefined,
+            ...parentOwner.parentSessionCreateOptions(parentSession, keepOpen),
             focus,
             activate,
             presentation,
@@ -137,7 +140,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           }),
         { wslUserAct: true }
       )
-      // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
       if (
         ORCA_SIDEBAR_INPUTS_IS_MAIN &&
         context.caller?.kind === 'local-cli' &&
@@ -148,11 +150,15 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           terminal.executionHostId
         )
       }
+      const publicTerminal = await parentOwner.finalizeCreate(
+        runtime,
+        parentSession,
+        keepOpen,
+        terminal
+      )
       if (!terminal.isReattach) {
-        bindCreatedTerminal(runtime, context, terminal.handle, params.keepOpen === true)
+        tryBindTerminalToCallingWorker(runtime, context, terminal.handle, keepOpen)
       }
-      const publicTerminal = { ...terminal }
-      delete publicTerminal.savedStartupCwd
       return { terminal: publicTerminal }
     }
   }),
@@ -195,7 +201,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           : {}),
         wslUserAct: true
       })
-      bindCreatedTerminal(runtime, context, split.handle, params.keepOpen === true)
+      tryBindTerminalToCallingWorker(runtime, context, split.handle, params.keepOpen === true)
       return { split }
     }
   }),
@@ -305,12 +311,3 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     })
   })
 ]
-
-// Binding is best effort: a terminal that could not be bound still opens, as it always has.
-function bindCreatedTerminal(...args: Parameters<typeof bindTerminalToCallingWorker>): void {
-  try {
-    bindTerminalToCallingWorker(...args)
-  } catch (error) {
-    console.warn('[terminal] could not bind a worker-created terminal', args[2], error)
-  }
-}

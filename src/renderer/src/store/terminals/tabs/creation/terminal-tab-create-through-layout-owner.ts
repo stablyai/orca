@@ -37,6 +37,16 @@ import {
   startPaneAtFirstConnect
 } from './pane-start-owner'
 
+const TERMINAL_CREATION_STORED_FIELDS = [
+  'shellOverride',
+  'startupCwd',
+  'forceHostRuntime',
+  'launchAgent',
+  'parentSessionId',
+  'parentSessionTitle',
+  'parentSessionKeepOpen'
+] as const
+
 /** Use main’s creation facts while retaining fields it omitted, such as window-resolved WSL shell when launch named none. */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
   const main = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutFrameTerminalTab(tab.worktreeId, tab.id) : null
@@ -50,14 +60,7 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
     ...(terminal?.defaultTitle
       ? { title: terminal.defaultTitle, defaultTitle: terminal.defaultTitle }
       : {}),
-    ...(terminal
-      ? pickStoredFields(terminal, [
-          'shellOverride',
-          'startupCwd',
-          'forceHostRuntime',
-          'launchAgent'
-        ])
-      : {})
+    ...(terminal ? pickStoredFields(terminal, TERMINAL_CREATION_STORED_FIELDS) : {})
   }
 }
 
@@ -65,10 +68,7 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
 export function terminalCreationFields(tab: TerminalTab) {
   return {
     defaultTitle: tab.defaultTitle ?? tab.title,
-    ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
-    ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
-    ...(tab.forceHostRuntime ? { forceHostRuntime: true } : {}),
-    ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {})
+    ...pickStoredFields(tab, TERMINAL_CREATION_STORED_FIELDS)
   }
 }
 

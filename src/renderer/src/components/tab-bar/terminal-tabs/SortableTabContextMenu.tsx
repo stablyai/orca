@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, CornerDownRight, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -15,6 +15,7 @@ import type { NativeChatTabSession } from '../session-actions/tab-session-histor
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import type { TerminalParentSessionLink } from './terminal-parent-session-link'
 import { TabColorPickerRow } from './TabColorPickerRow'
 
 type SortableTabContextMenuProps = {
@@ -51,6 +52,7 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  parentSession?: TerminalParentSessionLink
 }
 
 export function SortableTabContextMenu({
@@ -77,7 +79,8 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  parentSession
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((state) => state.keybindings)
@@ -110,6 +113,23 @@ export function SortableTabContextMenu({
         splitDownShortcut={splitDownShortcut}
         showTerminalSplit={canSplitTerminal}
       />
+      {parentSession?.canJump ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => parentSession.onJump()}>
+            <CornerDownRight className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">
+              {t(
+                'components.tab.bar.SortableTabContextMenu.goToParentSession',
+                'Go to {{session}}',
+                {
+                  session: parentSession.title
+                }
+              )}
+            </span>
+          </ContextMenuItem>
+        </>
+      ) : null}
       {showTerminalViewSwitch ? (
         <>
           <ContextMenuSeparator />

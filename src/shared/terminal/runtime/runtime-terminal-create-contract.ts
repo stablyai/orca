@@ -1,7 +1,46 @@
+import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
+import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { StartupCwdFallback } from '../../shell/launch/startup-cwd-fallback'
 import type { TerminalOscLinkRange } from '../links/terminal-osc-link-ranges'
+
+export type RuntimeTerminalPresentation = 'background' | 'focused'
+
+type RuntimeTerminalCreateBaseRequestPayload = {
+  requestId: string
+  worktreeId?: string
+  afterTabId?: string
+  targetGroupId?: string
+  command?: string
+  cwd?: string
+  env?: Record<string, string>
+  envToDelete?: string[]
+  launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
+  resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
+  launchToken?: string
+  launchAgent?: TuiAgent
+  trustWorktreeId?: string
+  viewMode?: 'terminal' | 'chat'
+  startupCommandDelivery?: StartupCommandDelivery
+  title?: string
+  activate?: boolean
+  presentation?: RuntimeTerminalPresentation
+  surfaceOwner?: false
+  /** Windows shell the created tab spawns AS, instead of the host default. */
+  shellOverride?: string
+  parentSessionId?: string
+  parentSessionTitle?: string
+  parentSessionKeepOpen?: true
+}
+
+export type RuntimeTerminalCreateRequestPayload =
+  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined })
+  | (RuntimeTerminalCreateBaseRequestPayload & {
+      worktreeId: string
+      source: 'runtime-session'
+    })
 
 export type TerminalColdRestore = {
   scrollback: string
@@ -22,6 +61,8 @@ export type RuntimeTerminalCreate = TerminalLaunchResult & {
   ptyId?: string | null
   worktreeId: string
   title: string | null
+  parentSessionId?: string | null
+  parentSessionTitle?: string | null
   executionHostId?: ExecutionHostId
   hostPlatform?: NodeJS.Platform
   surface?: 'background' | 'visible'

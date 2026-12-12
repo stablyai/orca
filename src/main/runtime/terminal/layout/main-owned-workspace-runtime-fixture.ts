@@ -80,6 +80,8 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
+      getAllWorktreeMeta: () => ({}),
+      getWorktreeMeta: () => undefined,
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
       onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
@@ -137,7 +139,16 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members are declared on OrcaRuntimeService's inheritance chain.
   const internals = runtime as unknown as {
     issuePtyHandle: (pty: unknown) => string
-    ptysById: Map<string, { title?: string | null; titleUpdatedAt?: number }>
+    ptysById: Map<
+      string,
+      {
+        title?: string | null
+        titleUpdatedAt?: number
+        parentSessionId?: string
+        parentSessionTitle?: string
+        parentSessionKeepOpen?: true
+      }
+    >
   }
   const handleOf = (ptyId: string): string =>
     internals.issuePtyHandle(internals.ptysById.get(ptyId))

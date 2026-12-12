@@ -16,6 +16,10 @@ import {
   captureStructuredSessionSurface,
   retireCapturedStructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import {
+  beginParentSessionCloseForSession,
+  completeParentSessionClose
+} from '../../../../terminal/ownership/terminal-parent-session'
 
 export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   // Close only provider/in-memory state, preserving record/journal for future attachment.
@@ -36,37 +40,50 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       )
     }
     const host = requireStructuredCleanupHost(ctx)
-    // The caller's close: a teammate's in their own Home closes their tab only.
-    if (
-      !(
-        await ctx.runtime.closeChatTabs({
-          people: [callerTabPerson(ctx.callerScope)],
-          sessionId: params.sessionId
-        })
-      ).hostList
-    ) {
-      if (!keepRunning) {
-        await host.close(params.sessionId, 'user-close')
+    const parentClose = beginParentSessionCloseForSession(params.sessionId, !keepRunning)
+    try {
+      // The caller's close: a teammate's in their own Home closes their tab only.
+      if (
+        !(
+          await ctx.runtime.closeChatTabs({
+            people: [callerTabPerson(ctx.callerScope)],
+            sessionId: params.sessionId
+          })
+        ).hostList
+      ) {
+        if (!keepRunning) {
+          try {
+            await host.close(params.sessionId, 'user-close')
+          } finally {
+            await completeParentSessionClose(ctx.runtime, parentClose)
+          }
+        }
+        return { ok: true as const }
+      }
+      const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
+      try {
+        const result = await retireCapturedStructuredSessionSurface(
+          host,
+          params.sessionId,
+          surface,
+          ctx.runtime,
+          keepRunning
+        )
+        if (result.error !== undefined) {
+          throw result.error
+        }
+      } finally {
+        if (!keepRunning) {
+          try {
+            await host.close(params.sessionId, 'user-close')
+          } finally {
+            await completeParentSessionClose(ctx.runtime, parentClose)
+          }
+        }
       }
       return { ok: true as const }
-    }
-    const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
-    try {
-      const result = await retireCapturedStructuredSessionSurface(
-        host,
-        params.sessionId,
-        surface,
-        ctx.runtime,
-        keepRunning
-      )
-      if (result.error !== undefined) {
-        throw result.error
-      }
     } finally {
-      if (!keepRunning) {
-        await host.close(params.sessionId, 'user-close')
-      }
+      parentClose?.release()
     }
-    return { ok: true as const }
   }
 })

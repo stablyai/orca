@@ -31,6 +31,9 @@ export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
     a.generation === b.generation &&
     a.shellOverride === b.shellOverride &&
     a.launchAgent === b.launchAgent &&
+    a.parentSessionId === b.parentSessionId &&
+    a.parentSessionTitle === b.parentSessionTitle &&
+    a.parentSessionKeepOpen === b.parentSessionKeepOpen &&
     a.pendingActivationSpawn === b.pendingActivationSpawn
   )
 }

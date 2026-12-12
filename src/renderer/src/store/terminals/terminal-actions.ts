@@ -97,6 +97,12 @@ export type TerminalActions = {
       /** `id` is a mirrored host tab's `web-terminal-` id, minted here and never taken from IPC. */
       mirroredHostTab?: boolean
       launchAgent?: TuiAgent
+      /** Owning Orca agent session ID bound via --parent-session. */
+      parentSessionId?: string
+      /** Persisted display-name snapshot of the owning parent session. */
+      parentSessionTitle?: string
+      /** Created with --keep-open: stays independent when the parent session closes. */
+      parentSessionKeepOpen?: true
       /** The pane a host `agent.launch` laid out before its agent existed, while its fate is open. */
       agentLaunchPane?: TerminalTab['agentLaunchPane']
       quickCommandLabel?: string | null
