@@ -29,6 +29,7 @@ export function launchedAgentSessionAccount(
   args: {
     fence: number
     launchedAccountHome?: AgentSessionAccountHome
+    accessAccountId?: string | null
     launchedAccountId?: string
     accountAcquisition?: { recipe: ClaudeAccountRecipe }
     movedAccountHome?: AgentSessionAccountHome
@@ -52,7 +53,12 @@ export function launchedAgentSessionAccount(
   if (!accountHome) {
     return undefined
   }
-  return { fence: args.fence, accountHome, ...(accountId ? { accountId } : {}) }
+  return {
+    fence: args.fence,
+    accountHome,
+    ...(accountId ? { accountId } : {}),
+    ...(args.accessAccountId !== undefined ? { accessAccountId: args.accessAccountId } : {})
+  }
 }
 
 /** Construction observation and owner proof share the record's existing transaction. */
@@ -72,6 +78,7 @@ export function createAgentSessionOwnerProof(
     accountAcquisition?: { generation: string; recipe: ClaudeAccountRecipe }
     /** The account this runtime launched under, when the provider reports one. */
     launchedAccountHome?: AgentSessionAccountHome
+    accessAccountId?: string | null
     /** The saved account it launched on, where one home holds several. */
     launchedAccountId?: string
     /** The home a chat with no conversation yet moved to at this launch. */

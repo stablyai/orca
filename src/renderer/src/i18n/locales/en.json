@@ -3133,7 +3133,9 @@
         "worktreesDesc": "Shared paths, sparse checkout presets, and formatter",
         "hostsDesc": "Host setups and local runtime preferences",
         "agentsDesc": "Folder trust policy and shared browser profile",
-        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
+        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings",
+        "agentAccess": "Agent access & trust",
+        "agentAccessDesc": "Allowed agents, account project limits, folder trust, and browser profile"
       },
       "general": {
         "identityDesc": "Name, icon, and project-wide defaults."
@@ -3141,6 +3143,39 @@
       "worktrees": {
         "defaultsTitle": "Worktree defaults",
         "defaultsDesc": "Default branch, directory, and visibility for new worktrees."
+      },
+      "agentAccess": {
+        "everyProject": "Every project",
+        "selectedProjects": "Selected projects",
+        "projectLimitHelp": "This account is blocked in projects that are not selected.",
+        "noProjects": "This account cannot start in any project.",
+        "title": "Agent access",
+        "sshUnavailable": "Manage this policy on the execution host through its paired Orca runtime.",
+        "updateHost": "Update this host to configure project agent access.",
+        "loading": "Loading agent access policy…",
+        "saveFailed": "Could not read or save the agent access policy.",
+        "description": "Choose which agents and saved accounts can start in this project. Its workspaces inherit these rules.",
+        "restrictAgents": "Restrict agents in this project",
+        "accountsFor": "Accounts for {{agent}}",
+        "anyAccount": "Any account",
+        "selectedAccounts": "Selected accounts",
+        "permittedAccounts": "Permitted accounts",
+        "noAccounts": "Select a saved account to allow this agent to start.",
+        "unavailableAccounts": "Some permitted accounts are unavailable on this host. Their restrictions are retained.",
+        "noAgents": "All agents are blocked in this project.",
+        "accountLimits": "Account project limits",
+        "accountLimitsDescription": "A saved account can be shared by several projects. Restrict it here to prevent it from starting anywhere else. These limits apply across this host.",
+        "searchDescription": "Allowed agents, saved accounts, and account project limits.",
+        "keyword": {
+          "accountgate": "accountgate",
+          "provider": "provider",
+          "vendor": "vendor",
+          "email": "email",
+          "account": "account",
+          "block": "block",
+          "allow": "allow"
+        },
+        "reload": "Reload policy"
       }
     },
     "projectGroup": {
@@ -22822,6 +22857,7 @@
         "signInThenSend": "Sign in, then send your message again.",
         "historyTooLarge": "This conversation's history is too large to restore here.",
         "managedAccountEnvOverride": "This Claude launch sets its own Anthropic sign-in variables. Remove them to use a managed Claude account.",
+        "projectAgentAccessDenied": "The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent. For SSH, use its paired Orca runtime.",
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "managedAccountUnsupported": "While a Claude account is added in WSL, Claude chats need a Windows Claude account.",
         "launchFolderMissing": "The folder this chat ran in no longer exists. Restore it to continue this chat.",

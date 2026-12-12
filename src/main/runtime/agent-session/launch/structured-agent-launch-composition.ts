@@ -1,6 +1,19 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { verifiedStructuredLaunchAccess } from './structured-agent-launch-access'
+import type {
+  StructuredAgentLaunchPart,
+  StructuredAgentLaunchResolver,
+  StructuredAgentLaunchReader
+} from './structured-agent-launch-fields'
+export type {
+  StructuredLaunchRequest,
+  StructuredAgentLaunchPart,
+  ComposedStructuredLaunch,
+  StructuredAgentLaunchResolver,
+  StructuredAgentLaunchReader
+} from './structured-agent-launch-fields'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
   pinProviderRelayFront,
@@ -39,6 +52,7 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  verifyLaunchAccess?: StructuredAgentAdapterContext['deps']['verifyLaunchAccess']
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
@@ -111,51 +125,11 @@ export type StructuredAgentLaunchBasis = {
   toolFree: boolean
 }
 
-export type StructuredLaunchRequest = {
-  identity: AgentSessionJournalIdentity
-  /** The reservation's token, which the seal hands the child. */
-  spawnToken: string
-  permissionMode?: AgentChatPermissionChoice
-}
-
-/** What the composition sets on a launch; an agent's part never does. */
-type ComposedLaunchFields = 'cwd' | 'env' | 'envToDelete' | 'commandEnv'
-
-export type StructuredAgentLaunchPart<L> = {
-  launch: Omit<L, ComposedLaunchFields>
-  /** The agent's environment, before the seal names the child. */
-  env: Record<string, string>
-  /** Agent-specific inherited keys to strip; composition adds the shared pane-identity keys. */
-  inheritedEnvToDelete: readonly string[]
-  /** See `sealStructuredSessionChild`. */
-  cliRuntimeCommand?: string
-  /** Added to the commands' environment (`SealedStructuredSessionChild.commandEnv`); the seal's identity wins. */
-  commandEnv?: Readonly<Record<string, string>>
-}
-
 /** An agent's own part of a launch; it sees the session, never the spawn token. */
 export type StructuredAgentLaunchPartResolver<L> = (
   basis: StructuredAgentLaunchBasis,
   identity: AgentSessionJournalIdentity
 ) => Promise<StructuredAgentLaunchPart<L>>
-
-export type ComposedStructuredLaunch<L> = Omit<L, ComposedLaunchFields> & {
-  cwd: string
-  env: Record<string, string>
-  envToDelete: string[]
-  /** See `SealedStructuredSessionChild`; absent from a read, which seals no child. */
-  commandEnv?: Record<string, string>
-}
-
-/** The child to spawn, sealed with the reservation's token. */
-export type StructuredAgentLaunchResolver<L> = (
-  request: StructuredLaunchRequest
-) => Promise<ComposedStructuredLaunch<L>>
-
-/** The same launch for a read that starts no child: the agent's own env, unsealed. */
-export type StructuredAgentLaunchReader<L> = (
-  identity: AgentSessionJournalIdentity
-) => Promise<ComposedStructuredLaunch<L>>
 
 /** The first call's arguments decide. */
 function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => T {
@@ -291,11 +265,18 @@ export function composeStructuredLaunch<L>(
       prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
       logger: sources.logger
     })
+    const access = await verifiedStructuredLaunchAccess(
+      sources,
+      record,
+      resolved.cwd,
+      child,
+      resolved.launch
+    )
     admittedRecord(definition, sources.store, identity.sessionId)
     return {
       ...resolved.launch,
       cwd: resolved.cwd,
-      env: child.env,
+      ...access,
       envToDelete: child.envToDelete,
       commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
     }
@@ -316,8 +297,12 @@ export function composeStructuredLaunchRead<L>(
       undefined,
       undefined
     )
+    // A conversation copy can start a separate provider with the unsealed launch.
+    const record = admittedRecord(definition, sources.store, identity.sessionId)
+    const child = { env, envToDelete: [...inheritedEnvToDelete] }
+    const access = await verifiedStructuredLaunchAccess(sources, record, cwd, child, launch)
     admittedRecord(definition, sources.store, identity.sessionId)
-    return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
+    return { ...launch, cwd, ...access, envToDelete: child.envToDelete }
   }
 }
 
@@ -334,6 +319,7 @@ export function structuredAgentLaunchSources(
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
     ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
+    ...(deps.verifyLaunchAccess ? { verifyLaunchAccess: deps.verifyLaunchAccess } : {}),
     ...(deps.prepareSelectedCodexHomeForChat
       ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
       : {}),

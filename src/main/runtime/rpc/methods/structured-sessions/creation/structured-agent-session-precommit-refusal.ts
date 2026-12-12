@@ -42,9 +42,11 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
   if (isAgentSessionRefusalError(error)) {
     const refusal = agentSessionRefusalFromReference(
       error.refusal,
-      error.cause instanceof AgentConversationCopyError
-        ? error.cause.message
-        : PRECOMMIT_REFUSAL_MESSAGE
+      error.refusal.details?.reason === 'projectAgentAccessDenied'
+        ? error.refusal.message
+        : error.cause instanceof AgentConversationCopyError
+          ? error.cause.message
+          : PRECOMMIT_REFUSAL_MESSAGE
     )
     return error.cause instanceof AgentConversationCopyError &&
       error.refusal.createAttemptRefusedBeforeCommit

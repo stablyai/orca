@@ -123,6 +123,9 @@ export async function acquireOwner(
       ...(acquired.link ? { link: acquired.link } : {}),
       ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
       ...(launchedAccountId ? { launchedAccountId } : {}),
+      ...(acquired.accessAccountId !== undefined
+        ? { accessAccountId: acquired.accessAccountId }
+        : {}),
       ...(acquired.reattached ? { reattached: true as const } : {}),
       ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
       ...(acquired.accountRecipe

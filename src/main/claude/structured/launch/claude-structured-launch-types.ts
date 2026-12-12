@@ -40,6 +40,7 @@ export type ClaudeStructuredLaunch = {
   /** Runs with the final cwd and env just before a new agent spawns; never on reattach. */
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   claudeConfigDir: string
+  accessAccountId?: string | null
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */

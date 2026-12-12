@@ -1,4 +1,8 @@
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
+import type {
+  VerifiedAgentLaunchAccess,
+  AgentLaunchAccessConfiguration
+} from '../../../../shared/agent-accounts/access/agent-access-policy'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -71,6 +75,13 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  assertAgentAccess?: StructuredAgentSessionHostDeps['assertAgentAccess']
+  verifyLaunchAccess?: (
+    record: AgentSessionRecord,
+    cwd: string,
+    env: Record<string, string>,
+    configuration?: AgentLaunchAccessConfiguration
+  ) => Promise<VerifiedAgentLaunchAccess>
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']

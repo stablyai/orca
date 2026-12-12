@@ -111,6 +111,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
   launchPreparationFailed:
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+  projectAgentAccessDenied:
+    'The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent. For SSH, use its paired Orca runtime.',
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   claudeBackgroundSessionOwned:

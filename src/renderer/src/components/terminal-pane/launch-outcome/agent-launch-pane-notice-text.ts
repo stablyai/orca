@@ -5,6 +5,7 @@ import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/cli
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
+import { AGENT_SESSION_FAILURE_COPY } from '../../../../../shared/agent-session/failures/agent-session-failure-copy'
 
 /** What the pane shows, if its tab keeps a final launch outcome for this leaf. */
 export function agentLaunchPaneOutcomeForLeaf(
@@ -49,6 +50,12 @@ export function agentLaunchPaneNoticeText(
   const agent =
     tuiAgentDisplayName(agentId ?? '') ??
     t('auto.components.terminal.pane.AgentLaunchPaneNotice.agent', 'The agent')
+  if (refusal.kind === 'not-started' && refusal.code === 'project_agent_access_denied') {
+    return t(
+      'components.native-chat.failureWords.projectAgentAccessDenied',
+      AGENT_SESSION_FAILURE_COPY.projectAgentAccessDenied
+    )
+  }
   if (refusal.initialOutputDiagnostic === 'git-bash-console-capacity') {
     const explanation = t(
       'auto.components.terminal.pane.AgentLaunchPaneNotice.gitBashConsoleCapacity',

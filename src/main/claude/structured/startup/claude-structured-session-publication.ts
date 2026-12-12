@@ -145,6 +145,9 @@ export function createClaudeSessionPublication(input: {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
+      ...(input.launch.accessAccountId !== undefined
+        ? { accessAccountId: input.launch.accessAccountId }
+        : {}),
       ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
       accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir),
       ...(keptClaudeAgentRelay(input.connection) ? { reattached: true as const } : {})

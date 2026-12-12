@@ -1,5 +1,6 @@
 // A pane's own agent launch (pty:spawn, or a window tab main starts): tracked, closable, one verdict.
 import { AgentLaunch } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { ProjectAgentAccessError } from './access/project-agent-access-error'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import { hasClosedTerminalTabRecord } from '../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
@@ -186,7 +187,7 @@ export function endPaneAgentLaunch(
   finish(
     launch,
     // The provider may have started it before its answer was lost.
-    launch.dispatched
+    launch.dispatched && !(end.error instanceof ProjectAgentAccessError)
       ? { kind: 'unconfirmed', ...diagnosticFields(readTerminalStartFailure(end.error)) }
       : {
           kind: 'not-started',
@@ -194,7 +195,9 @@ export function endPaneAgentLaunch(
           ...diagnosticFields(readTerminalStartFailure(end.error))
         }
   )
-  return launch.returnLaunchFailure ? toError(end.error) : new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
+  return launch.returnLaunchFailure || end.error instanceof ProjectAgentAccessError
+    ? toError(end.error)
+    : new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
 }
 
 /** A pane closed during launch must stop any agent that may already have spawned. */

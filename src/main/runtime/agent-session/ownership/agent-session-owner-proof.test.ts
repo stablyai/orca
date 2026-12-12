@@ -36,6 +36,39 @@ it('keeps the saved account a launch ran on, in the home it ran in, as a record 
   expect(launchedAgentSessionAccount(started, { fence: 5 })).toBeUndefined()
 })
 
+it('persists the launch access identity, including an explicitly unverified launch', () => {
+  const source = record([])
+  const bound = launchedAgentSessionAccount(source, {
+    fence: 7,
+    launchedAccountHome: agyHome,
+    accessAccountId: 'saved-account'
+  })
+  expect(JSON.parse(JSON.stringify(bound))).toEqual({
+    fence: 7,
+    accountHome: agyHome,
+    accessAccountId: 'saved-account'
+  })
+  expect(isOptionalAgentSessionLaunchedAccount(bound)).toBe(true)
+  expect(
+    launchedAgentSessionAccount(source, {
+      fence: 8,
+      launchedAccountHome: agyHome,
+      accessAccountId: null
+    })
+  ).toMatchObject({ accessAccountId: null })
+  expect(isOptionalAgentSessionLaunchedAccount({ ...bound, accessAccountId: 42 })).toBe(false)
+  expect(
+    launchedAgentSessionAccount(
+      { ...source, launchedAccount: bound },
+      {
+        fence: 9,
+        reattached: true,
+        accessAccountId: 'new-default'
+      }
+    )
+  ).toMatchObject({ fence: 9, accessAccountId: 'saved-account' })
+})
+
 it('names the saved Claude account a managed launch ran on', () => {
   const profile = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/work/home' }
   const started = record([{ handle: { nativeId: 's1' } }])

@@ -43,6 +43,7 @@ afterEach(async () => {
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
 // A value each desktop-only key accepts that differs from its default.
 const written = {
+  agentAccessPolicy: { projects: { alpha: { agents: {} } }, accounts: {} },
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,

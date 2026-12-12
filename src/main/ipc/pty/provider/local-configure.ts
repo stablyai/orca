@@ -1,6 +1,11 @@
+import {
+  assertProjectAgentAccess,
+  type AgentAccessStore
+} from '../../../agent-launch/access/project-agent-access'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { resolveWindowsShellStartupFamily } from '../../../../shared/shell/launch/windows-terminal-shell'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -34,6 +39,7 @@ import {
 import { prepareAntigravityAccountForTerminalLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
+  store?: AgentAccessStore | null
   runtime?: OrcaRuntimeService
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
@@ -153,6 +159,24 @@ export function configureLocalPtyProvider(args: {
     return env
   }
   localProvider.configure({
+    assertSpawnAccess: async (id, spawn, env, cwd, wsl, shellPath) => {
+      try {
+        await assertProjectAgentAccess({
+          store: args.store,
+          workspaceId: spawn.worktreeId,
+          cwd,
+          agent: spawn.launchAgent,
+          command: spawn.command,
+          shell:
+            process.platform === 'win32' ? resolveWindowsShellStartupFamily(shellPath) : 'posix',
+          wsl,
+          env
+        })
+      } catch (error) {
+        clearProviderPtyState(id)
+        throw error
+      }
+    },
     isHistoryEnabled: () => getSettings?.()?.terminalScopeHistoryByWorktree ?? true,
     getWindowsShell: () => getSettings?.()?.terminalWindowsShell,
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,

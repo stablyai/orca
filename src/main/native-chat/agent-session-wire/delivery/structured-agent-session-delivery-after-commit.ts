@@ -14,6 +14,7 @@ export function createHostDeliveryAfterCommit(input: {
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   wakeLoop: (sessionId: string) => void
+  retireDeniedAccess?: (sessionId: string) => Promise<void>
 }) {
   const wakesQueued = new Set<string>()
   return (sessionId: string, journal: AgentSessionJournal): void => {
@@ -25,6 +26,15 @@ export function createHostDeliveryAfterCommit(input: {
       .serialize(sessionId, async () => {
         wakesQueued.delete(sessionId)
         await input.deliveryOrder.reconcile(sessionId, journal)
+        try {
+          await input.retireDeniedAccess?.(sessionId)
+        } catch (error) {
+          input.deps.logger.warn('retiring an access-denied child after a commit failed', {
+            scope: 'delivery-access-retirement',
+            sessionId,
+            error
+          })
+        }
         const work = await hostStructuredAgentSessionCurrentWork(
           { store: input.deps.store, sessions: input.sessions },
           sessionId
