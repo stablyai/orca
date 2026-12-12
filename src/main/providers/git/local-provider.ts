@@ -12,7 +12,6 @@ import {
   getRemoteFileUrl,
   listRemoteUrls
 } from '../../git/remotes/repo-remote-queries'
-import { isGitRepo } from '../../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
