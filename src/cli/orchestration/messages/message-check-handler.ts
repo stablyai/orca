@@ -4,7 +4,7 @@ import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
 import { printOrchestrationResult } from '../agent-view'
 import { checkView } from './message-agent-views'
-import { getOptionalStringFlag } from '../../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -41,7 +41,6 @@ type CheckResult = {
 export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
   'orchestration check': async (ctx) => {
     const { flags, client, cwd, json } = ctx
-    await refuseAgentServerRoute('check', ctx)
     const wait = flags.has('wait')
     const peek = flags.has('peek')
     // Older runtimes ignore peek, making --unread --peek destructive.
@@ -52,11 +51,14 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
       )
     }
     const timeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
-    const explicitTerminal = getOptionalStringFlag(flags, 'terminal')
+    const types = getPresentNonBlankStringFlag(flags, 'types')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
+    const ack = getPresentNonBlankStringFlag(flags, 'ack')
+    await refuseAgentServerRoute('check', ctx)
     const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
-      explicitTerminal || terminal === undefined ? undefined : process.env.ORCA_PANE_KEY
+      flags.has('terminal') || terminal === undefined ? undefined : process.env.ORCA_PANE_KEY
     const callerLabel = orchestrationCallerLabel(terminal)
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
     let result: Awaited<ReturnType<typeof client.call<CheckResult>>>
@@ -68,12 +70,12 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         unread: flags.has('unread') ? true : peek ? false : undefined,
         peek: peek ? true : undefined,
         all: flags.has('all') ? true : undefined,
-        types: getOptionalStringFlag(flags, 'types'),
+        types,
         format: flags.has('format') ? true : undefined,
         inject: flags.has('inject') ? true : undefined,
         compatibilityCliCommand: resolveCompatibilityCliCommand(),
-        run: getOptionalStringFlag(flags, 'run'),
-        ack: getOptionalStringFlag(flags, 'ack'),
+        run,
+        ack,
         wait: wait ? true : undefined,
         timeoutMs
       })
@@ -101,7 +103,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         terminal,
         compatibilityAck: JSON.stringify({
           messageIds: compatibilityAck,
-          types: getOptionalStringFlag(flags, 'types')
+          types: types
             ?.split(',')
             .map((type) => type.trim())
             .filter(Boolean)

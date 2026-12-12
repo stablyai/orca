@@ -1,4 +1,6 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import type { BotRosterEntry } from '../../../../shared/bot-roster'
+import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -26,7 +28,8 @@ import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
-import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
+import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
+import { BOT_ASKS_METHOD } from './bots-asks'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
@@ -38,6 +41,7 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -95,6 +99,7 @@ export const BOT_METHODS = [
           ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
       }
+      const viewer = itemsViewerOf(context)
       const webhooks = runtime.getWebhooks()
       const signInServer = orcaSignInServer(runtime)
       return {
@@ -102,6 +107,7 @@ export const BOT_METHODS = [
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
         bots: listing.bots.map((bot) => ({
           ...bot,
+          itemsSeen: itemsSeenForViewer(viewer, bot),
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
@@ -141,21 +147,29 @@ export const BOT_METHODS = [
               return rosters
             })
           : null
-      const own = await Promise.all(
-        (await runtime.bots.roster()).map(async (rosterEntry) => {
-          const bot = records.find((record) => record.id === rosterEntry.id)
+      const roster = await runtime.bots.roster()
+      if (
+        !params.withoutChats &&
+        roster.some((rosterEntry) => records.some((record) => record.id === rosterEntry.id))
+      ) {
+        await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      }
+      const own: BotRosterEntry[] = []
+      for (const rosterEntry of roster) {
+        const bot = records.find((record) => record.id === rosterEntry.id)
+        let chats: BotRosterEntry['chats'] | null = null
+        if (bot && !params.withoutChats) {
+          await yieldToEventLoop()
           // Unreadable chats leave the list printing, without that line.
-          const chats =
-            bot && !params.withoutChats
-              ? await Promise.resolve()
-                  .then(() => readBotChats(runtime, bot, caller ? (sid ?? null) : null))
-                  .then(botChatsSummary)
-                  .catch(() => null)
-              : null
-          const entry = chats ? { ...rosterEntry, chats } : rosterEntry
-          return entry.id === caller?.id ? { ...entry, self: true as const } : entry
-        })
-      )
+          try {
+            chats = botChatsSummary(readBotChatsNow(runtime, bot, caller ? (sid ?? null) : null))
+          } catch {
+            chats = null
+          }
+        }
+        const entry = chats ? { ...rosterEntry, chats } : rosterEntry
+        own.push(entry.id === caller?.id ? { ...entry, self: true as const } : entry)
+      }
       const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
       // Computers paired to this one, connected now, and the bots each lets this Orca's agents ask:
       // only for this host's own callers, so a paired computer reading it never lists itself.
@@ -167,6 +181,7 @@ export const BOT_METHODS = [
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
   ...BOT_CHATS_METHODS,
+  BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,
   defineMethod({

@@ -93,7 +93,8 @@ UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE ${pathGlob ? `path G
   )) AS pending CROSS JOIN sessions
   WHERE ${sessionsWhere}
 );
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
+INSERT INTO meta(key, value) VALUES ('${versionKey}', '1')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value;
 `
 }
 // ^ anchors each phrase to the column start, so the FTS index finds the runs without a scan.
@@ -129,6 +130,11 @@ const FILES_REPAIR_SQL =
   ) +
   // Orca journal rows indexed before /clear filtering kept pre-clear turns and empty cleared shells.
   sessionFilesRepairSql('orca_journal_context_clear_files_version', '1 = 1', '*#orca-journal:*') +
+  // Codex titles that kept the context Codex puts before the typed request.
+  sessionFilesRepairSql(
+    'codex_request_context_files_version',
+    `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(

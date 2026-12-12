@@ -16,7 +16,7 @@ describe('Windows CLI PATH registration with quoted entries', () => {
       writeFileSync(join(binDir, 'orca.exe'), 'stub')
 
       let registryPath = `"%LOCALAPPDATA%\\Programs\\orca\\resources\\bin\\";C:\\Tools`
-      const written: string[] = []
+      const written: [string, boolean][] = []
       const installer = new CliInstaller({
         platform: 'win32',
         isPackaged: true,
@@ -27,8 +27,8 @@ describe('Windows CLI PATH registration with quoted entries', () => {
         homePath: root,
         localAppDataPath: localAppData,
         userPathReader: async () => ({ state: 'success', value: registryPath, expandable: true }),
-        userPathWriter: async (next) => {
-          written.push(next)
+        userPathWriter: async (next, expandable) => {
+          written.push([next, expandable])
           registryPath = next
         },
         userPathCacheInvalidator: () => {},
@@ -45,7 +45,8 @@ describe('Windows CLI PATH registration with quoted entries', () => {
 
       registryPath = `"${binDir}";"C:\\Program Files\\Tools"`
       await installer.remove()
-      expect(written).toEqual(['"C:\\Program Files\\Tools"'])
+      // The REG_EXPAND_SZ type must survive the write, or Windows stops expanding %VAR% entries.
+      expect(written).toEqual([['"C:\\Program Files\\Tools"', true]])
     } finally {
       removeTreeSync(root)
     }
