@@ -25,6 +25,15 @@ type CachedSnapshot = {
   rowHashes: readonly string[]
   // The rows as handed in, kept only when the caller vouches for their identity.
   sources?: readonly unknown[]
+  // Per-row immutable tokens, kept only when the caller supplies `rowToken`.
+  rowTokens?: readonly (number | string | undefined)[]
+}
+
+type RowHashMemoEntry = {
+  row: unknown
+  hash: string
+  source?: unknown
+  token?: number | string
 }
 
 function cloneForCache<T>(value: T): { ok: true; value: T } | { ok: false } {
@@ -76,103 +85,166 @@ function sameEnvelope(result: Catalog, cachedEnvelope: Record<string, unknown>):
  * all) and an unchanged catalog reuses its snapshot id without serializing or hashing.
  */
 export class WorktreeCatalogRowHashes {
-  private byId = new Map<string, { row: unknown; hash: string; source?: unknown }>()
+  private byId = new Map<string, RowHashMemoEntry>()
   private lastSnapshot: CachedSnapshot | null = null
 
   /**
    * `trustRowIdentity`: the caller never mutates a row after handing it in, so a row handed in again
    * as the same object is unchanged and skips the deep compare. Rows are still cloned for the cache.
+   * `rowToken`: returns a caller-vouched immutable token for a row (or `undefined` to fall back to
+   * deep comparison); two defined equal tokens prove the row is unchanged without comparing fields.
    */
-  constructor(private readonly options: { trustRowIdentity?: true } = {}) {}
+  constructor(
+    private readonly options: {
+      trustRowIdentity?: true
+      rowToken?: (row: unknown) => number | string | undefined
+    } = {}
+  ) {}
 
   hash(rows: readonly unknown[]): string[] {
-    const { rowHashes } = this.hashRows(rows)
+    const { rowHashes } = this.hashRows(rows, 0, -1)
     this.lastSnapshot = null
     return rowHashes
   }
 
-  identify(result: Catalog): {
-    snapshotId: string
-    rowHashes: readonly string[]
-  } {
-    const { rowHashes, cachedRows, allRowsSamePosition, cacheableRows } = this.hashRows(
-      result.worktrees
-    )
-    const sources = this.options.trustRowIdentity ? result.worktrees : undefined
-    if (
-      allRowsSamePosition &&
-      this.lastSnapshot !== null &&
-      sameEnvelope(result, this.lastSnapshot.envelope)
-    ) {
-      this.lastSnapshot.sources = sources
-      return {
-        snapshotId: this.lastSnapshot.snapshotId,
-        rowHashes: this.lastSnapshot.rowHashes
+  identify(result: Catalog): { snapshotId: string; rowHashes: readonly string[] } {
+    const rows = result.worktrees
+    const len = rows.length
+    const prevSnapshot = this.lastSnapshot
+    const sources = this.options.trustRowIdentity ? rows : undefined
+    let matchedPrefix = 0
+    let prepassMismatchIndex = -1
+    if (prevSnapshot !== null && prevSnapshot.rows.length === len) {
+      while (matchedPrefix < len) {
+        const row = rows[matchedPrefix]
+        if (!this.matchesAt(prevSnapshot, matchedPrefix, row, this.options.rowToken?.(row))) {
+          prepassMismatchIndex = matchedPrefix
+          break
+        }
+        matchedPrefix += 1
+      }
+      if (matchedPrefix === len && sameEnvelope(result, prevSnapshot.envelope)) {
+        prevSnapshot.sources = sources
+        return { snapshotId: prevSnapshot.snapshotId, rowHashes: prevSnapshot.rowHashes }
       }
     }
+    const { rowHashes, cachedRows, rowTokens, cacheableRows } = this.hashRows(
+      rows,
+      matchedPrefix,
+      prepassMismatchIndex
+    )
     const snapshotId = contentSnapshotId(JSON.stringify({ ...result, worktrees: rowHashes }))
     const envelope = cacheableRows ? cloneEnvelope(result) : { ok: false as const }
     this.lastSnapshot = envelope.ok
-      ? { snapshotId, envelope: envelope.value, rows: cachedRows, rowHashes, sources }
+      ? { snapshotId, envelope: envelope.value, rows: cachedRows, rowHashes, sources, rowTokens }
       : null
     return { snapshotId, rowHashes }
   }
 
-  private hashRows(rows: readonly unknown[]): {
-    rowHashes: string[]
-    cachedRows: unknown[]
-    allRowsSamePosition: boolean
-    cacheableRows: boolean
-  } {
+  private matchesAt(
+    prev: CachedSnapshot,
+    index: number,
+    row: unknown,
+    token: number | string | undefined
+  ): boolean {
+    return (
+      (this.options.trustRowIdentity === true &&
+        typeof row === 'object' &&
+        row !== null &&
+        prev.sources?.[index] === row) ||
+      (token !== undefined && prev.rowTokens?.[index] === token) ||
+      isDeepStrictEqual(prev.rows[index], row)
+    )
+  }
+
+  private hashRows(rows: readonly unknown[], matchedPrefix: number, prepassMismatchIndex: number) {
     const prevSnapshot = this.lastSnapshot
-    let allRowsSamePosition = prevSnapshot !== null && prevSnapshot.rows.length === rows.length
+    const len = rows.length
     let cacheableRows = true
-    const next = new Map<string, { row: unknown; hash: string; source?: unknown }>()
-    const source = this.options.trustRowIdentity ? (row: unknown) => row : () => undefined
+    const next = new Map<string, RowHashMemoEntry>()
+    const trustIdentity = this.options.trustRowIdentity === true
+    const rowToken = this.options.rowToken
     const cachedRows: unknown[] = []
-    const rowHashes = rows.map((row, index) => {
-      const id =
-        typeof row === 'object' && row !== null && 'worktreeId' in row ? row.worktreeId : undefined
+    const rowHashes: string[] = []
+    const rowTokens: (number | string | undefined)[] | undefined = rowToken ? [] : undefined
+    const record = (
+      index: number,
+      row: unknown,
+      id: string | undefined,
+      cachedRow: unknown,
+      hash: string,
+      token: number | string | undefined
+    ): void => {
+      cachedRows[index] = cachedRow
+      rowHashes[index] = hash
+      if (id !== undefined && !next.has(id)) {
+        next.set(id, { row: cachedRow, hash, source: trustIdentity ? row : undefined, token })
+      }
+    }
+    const idOf = (row: unknown): string | undefined =>
+      typeof row === 'object' &&
+      row !== null &&
+      'worktreeId' in row &&
+      typeof row.worktreeId === 'string'
+        ? row.worktreeId
+        : undefined
+
+    for (let index = 0; index < matchedPrefix; index += 1) {
+      const row = rows[index]
+      const token = rowToken?.(row)
+      if (rowTokens) {
+        rowTokens[index] = token
+      }
+      record(
+        index,
+        row,
+        idOf(row),
+        prevSnapshot!.rows[index],
+        prevSnapshot!.rowHashes[index]!,
+        token
+      )
+    }
+
+    for (let index = matchedPrefix; index < len; index += 1) {
+      const row = rows[index]
+      const id = idOf(row)
+      const token = rowToken?.(row)
+      if (rowTokens) {
+        rowTokens[index] = token
+      }
       const hasPrevAtIndex = prevSnapshot !== null && index < prevSnapshot.rows.length
       const prevAtIndex = hasPrevAtIndex ? prevSnapshot.rows[index] : undefined
-      const sameSource =
-        typeof row === 'object' && row !== null && prevSnapshot?.sources?.[index] === row
-      if (hasPrevAtIndex && (sameSource || isDeepStrictEqual(prevAtIndex, row))) {
-        const hash = prevSnapshot.rowHashes[index]!
-        cachedRows[index] = prevAtIndex
-        if (typeof id === 'string' && !next.has(id)) {
-          next.set(id, { row: prevAtIndex, hash, source: source(row) })
-        }
-        return hash
+      if (
+        index !== prepassMismatchIndex &&
+        hasPrevAtIndex &&
+        this.matchesAt(prevSnapshot, index, row, token)
+      ) {
+        record(index, row, id, prevAtIndex, prevSnapshot.rowHashes[index]!, token)
+        continue
       }
-      allRowsSamePosition = false
-      const last = typeof id === 'string' ? this.byId.get(id) : undefined
+      const last = id !== undefined ? this.byId.get(id) : undefined
       if (
         last &&
         (!hasPrevAtIndex || last.row !== prevAtIndex) &&
-        ((last.source !== undefined && last.source === row) || isDeepStrictEqual(last.row, row))
+        ((last.source !== undefined && last.source === row) ||
+          (token !== undefined && last.token === token) ||
+          isDeepStrictEqual(last.row, row))
       ) {
-        cachedRows[index] = last.row
-        if (typeof id === 'string' && !next.has(id)) {
-          next.set(id, this.options.trustRowIdentity ? { ...last, source: row } : last)
-        }
-        return last.hash
+        record(index, row, id, last.row, last.hash, token)
+        continue
       }
       const hash = contentSnapshotId(JSON.stringify(row))
       const cloned = cloneForCache(row)
       if (cloned.ok) {
-        cachedRows[index] = cloned.value
-        if (typeof id === 'string' && !next.has(id)) {
-          next.set(id, { row: cloned.value, hash, source: source(row) })
-        }
+        record(index, row, id, cloned.value, hash, token)
       } else {
         cacheableRows = false
+        rowHashes[index] = hash
       }
-      return hash
-    })
+    }
     // Only the latest reply's rows are kept, so a removed row is not held.
     this.byId = next
-    return { rowHashes, cachedRows, allRowsSamePosition, cacheableRows }
+    return { rowHashes, cachedRows, rowTokens, cacheableRows }
   }
 }
 

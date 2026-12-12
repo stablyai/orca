@@ -20,8 +20,9 @@ import {
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { readWorktreePsRowToken } from '../../../workspaces/process-listing/worktree-ps-row-identity'
 
-const worktreePsRowHashes = new WorktreeCatalogRowHashes()
+const worktreePsRowHashes = new WorktreeCatalogRowHashes({ rowToken: readWorktreePsRowToken })
 
 export const WORKTREE_CATALOG_METHODS = [
   defineMethod({

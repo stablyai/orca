@@ -1,9 +1,9 @@
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
 import { folderLineageEdgeOf } from '../../../../shared/worktree/lineage/folder-lineage-parents'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktreeHostId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { getWorkspaceRowKindFacts } from '../../../../shared/worktree/visibility/workspace-kinds'
 import { readWorkspaceReviewPR } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
@@ -28,6 +28,11 @@ import {
 import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
+import {
+  buildFolderWorktreePsSummary,
+  sortStampSummaryFields,
+  type WorktreePsBaseRowMemo
+} from './worktree-ps-base-row-memo'
 
 function hasOwnEntries(record: Readonly<Record<string, unknown>> | undefined): boolean {
   if (!record) {
@@ -47,6 +52,8 @@ export function buildRuntimeWorktreePsSummaries(args: {
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
   /** Only this workspace's rows (every host's copy); PTY liveness still reads every worktree. */
   worktreeId?: string
+  /** Optional Stage-A immutable base-row memo; callers that mutate summaries must copy-on-write. */
+  baseRowMemo?: WorktreePsBaseRowMemo
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
   const botOf = botOwnerLookup(args.store, args.resolvedWorktrees)
@@ -92,6 +99,39 @@ export function buildRuntimeWorktreePsSummaries(args: {
     const meta = readMeta(worktree)
     // Why: read the cache entry the desktop's PR lanes read; an uncached link keeps its badge as state 'unknown'.
     const cachedPR = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
+    const worktreeKey = worktreeWorkspaceKey(worktree.id)
+    const recordedCrossStoreParent = crossStoreLineage[worktreeKey]
+    // Lineage keyed by workspace key belongs to the row whose instance recorded it.
+    const crossStoreParent =
+      recordedCrossStoreParent &&
+      (!worktree.instanceId || recordedCrossStoreParent.childInstanceId === worktree.instanceId)
+        ? recordedCrossStoreParent
+        : undefined
+    const hostId = meta?.hostId ?? worktree.hostId
+    const platform = args.platformByRepoId.get(worktree.repoId) ?? process.platform
+    const botFields = botOf(worktreeKey, worktree)
+    const workspaceLineageRecord = workspaceLineage?.[worktreeKey]
+    const rowKey = runtimeWorktreePsRowKey({ worktreeId: worktree.id, hostId })
+    const gitMemoInput = args.baseRowMemo
+      ? {
+          worktree,
+          repoDisplayName: repo?.displayName,
+          repoIsFolder: repo !== undefined && isFolderRepo(repo),
+          meta,
+          platform,
+          cachedPR,
+          crossStoreParent,
+          hasWorkspaceLineage: workspaceLineage !== undefined,
+          workspaceLineageRecord,
+          bot: botFields.bot,
+          botHome: botFields.botHome
+        }
+      : null
+    const cachedGitSummary = gitMemoInput ? args.baseRowMemo!.getGitRow(rowKey, gitMemoInput) : null
+    if (cachedGitSummary) {
+      summaries.set(rowKey, cachedGitSummary)
+      continue
+    }
     const linkedPR: RuntimeWorktreePsSummary['linkedPR'] = cachedPR
       ? {
           number: cachedPR.number,
@@ -105,22 +145,14 @@ export function buildRuntimeWorktreePsSummaries(args: {
         ? { number: meta.linkedPR, state: UNCACHED_LINKED_PR_STATE }
         : null
     const lineage = worktree.lineage
-    const recordedCrossStoreParent = crossStoreLineage[worktreeWorkspaceKey(worktree.id)]
-    // Lineage keyed by workspace key belongs to the row whose instance recorded it.
-    const crossStoreParent =
-      recordedCrossStoreParent &&
-      (!worktree.instanceId || recordedCrossStoreParent.childInstanceId === worktree.instanceId)
-        ? recordedCrossStoreParent
-        : undefined
     const priorWorktreeIds = meta?.priorWorktreeIds ?? worktree.priorWorktreeIds
-    const hostId = meta?.hostId ?? worktree.hostId
-    setPsSummary(summaries, {
+    const gitSummary: RuntimeWorktreePsSummary = {
       workspaceKind: 'git',
       worktreeId: worktree.id,
       repoId: worktree.repoId,
       ...(hostId ? { hostId } : {}),
       ...(worktree.identity ? { identity: worktree.identity } : {}),
-      terminalPlatform: args.platformByRepoId.get(worktree.repoId) ?? process.platform,
+      terminalPlatform: platform,
       repo: repo?.displayName ?? worktree.repoId,
       path: worktree.path,
       // Session history follows a renamed or moved workspace to its older paths.
@@ -130,7 +162,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       isMainWorktree: worktree.isMainWorktree,
       hasHostSidebarActivity: false,
       ...getWorkspaceRowKindFacts(worktree, repo),
-      ...botOf(worktreeWorkspaceKey(worktree.id), worktree),
+      ...botFields,
       ...(worktree.removalError ? { removalError: worktree.removalError } : {}),
       ...(worktree.removing ? { removing: true } : {}),
       ...(worktree.removalRecorded ? { removalRecorded: true } : {}),
@@ -146,10 +178,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       ...(crossStoreParent ? { crossStoreParent } : {}),
       ...(workspaceLineage
         ? {
-            workspaceLineage: folderLineageEdgeOf(
-              workspaceLineage[worktreeWorkspaceKey(worktree.id)],
-              worktree.instanceId
-            )
+            workspaceLineage: folderLineageEdgeOf(workspaceLineageRecord, worktree.instanceId)
           }
         : {}),
       displayName: worktree.displayName,
@@ -176,72 +205,61 @@ export function buildRuntimeWorktreePsSummaries(args: {
       lastOutputAt: null,
       preview: '',
       status: 'inactive',
+      sidebarStatus: 'inactive',
       agents: []
-    })
+    }
+    summaries.set(
+      rowKey,
+      gitMemoInput ? args.baseRowMemo!.rememberGitRow(rowKey, gitMemoInput, gitSummary) : gitSummary
+    )
   }
   const projectGroupById = new Map(
     (args.store?.getProjectGroups?.() ?? []).map((group) => [group.id, group])
   )
   for (const folderWorkspace of runtimeVisibleFolderWorkspaces(args.store)) {
-    if (
-      args.worktreeId !== undefined &&
-      folderWorkspaceKey(folderWorkspace.id) !== args.worktreeId
-    ) {
+    const folderKey = folderWorkspaceKey(folderWorkspace.id)
+    if (args.worktreeId !== undefined && folderKey !== args.worktreeId) {
       continue
     }
     const projectGroup = projectGroupById.get(folderWorkspace.projectGroupId)
     if (!projectGroup) {
       continue
     }
-    const worktree = folderWorkspaceToWorktree(folderWorkspace)
-    setPsSummary(summaries, {
-      workspaceKind: 'folder-workspace',
-      worktreeId: worktree.id,
-      repoId: worktree.repoId,
-      // The phone names a row's machine from hostId; without it an SSH folder reads as local.
-      hostId: worktree.hostId,
-      repo: projectGroup.name,
-      path: worktree.path,
-      branch: worktree.branch,
-      isArchived: worktree.isArchived,
-      isMainWorktree: worktree.isMainWorktree,
-      hasHostSidebarActivity: false,
-      ...getWorkspaceRowKindFacts(worktree, undefined),
-      ...botOf(folderWorkspaceKey(folderWorkspace.id), worktree),
-      ...(worktree.instanceId !== undefined ? { worktreeInstanceId: worktree.instanceId } : {}),
-      parentWorktreeId: null,
-      childWorktreeIds: [],
-      displayName: worktree.displayName,
-      workspaceStatus: worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
-      sortOrder: worktree.sortOrder ?? 0,
-      ...(worktree.manualOrder !== undefined ? { manualOrder: worktree.manualOrder } : {}),
-      lastActivityAt: worktree.lastActivityAt,
-      ...sortStampSummaryFields(worktree),
-      ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
-      ...(worktree.creatorProvenance ? { creatorProvenance: worktree.creatorProvenance } : {}),
-      linkedIssue: worktree.linkedIssue ?? null,
-      linkedPR: null,
-      linkedLinearIssue: worktree.linkedLinearIssue ?? null,
-      linkedGitLabMR: worktree.linkedGitLabMR ?? null,
-      linkedGitLabIssue: worktree.linkedGitLabIssue ?? null,
-      linkedItems: getWorkspaceAttachments(worktree),
-      comment: worktree.comment,
-      isPinned: worktree.isPinned,
-      isActive: false,
-      unread: worktree.isUnread,
-      liveTerminalCount: 0,
-      hasAttachedPty: false,
-      unverifiableTerminalCount: 0,
-      lastOutputAt: null,
-      preview: '',
-      status: 'inactive',
-      agents: []
+    const hostId = getFolderWorkspaceWorktreeHostId(folderWorkspace)
+    const botFields = botOf(folderKey, {
+      id: folderKey,
+      hostId,
+      ...(folderWorkspace.botOwner ? { botOwner: folderWorkspace.botOwner } : {})
     })
+    const rowKey = runtimeWorktreePsRowKey({ worktreeId: folderKey, hostId })
+    const folderInput = {
+      folderWorkspace,
+      projectGroupName: projectGroup.name,
+      hostId,
+      bot: botFields.bot,
+      botHome: botFields.botHome
+    }
+    const cachedFolderSummary = args.baseRowMemo?.getFolderRow(rowKey, folderInput)
+    if (cachedFolderSummary) {
+      summaries.set(rowKey, cachedFolderSummary)
+      continue
+    }
+    const folderSummary = buildFolderWorktreePsSummary(folderInput)
+    summaries.set(
+      rowKey,
+      args.baseRowMemo
+        ? args.baseRowMemo.rememberFolderRow(rowKey, folderInput, folderSummary)
+        : folderSummary
+    )
+  }
+  if (args.baseRowMemo && args.worktreeId === undefined) {
+    args.baseRowMemo.keepOnly(new Set(summaries.keys()))
   }
   return summaries
 }
 
-type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId' | 'lineage'>>
+type BotLookupRow = Pick<Worktree, 'id' | 'hostId' | 'identity' | 'instanceId' | 'botOwner'> &
+  Partial<Pick<ResolvedWorktree, 'parentWorktreeId' | 'lineage'>>
 
 /** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
 function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
@@ -286,26 +304,5 @@ export function botHomeLookup(
       (!ownInstallationId || !owner.installationId || owner.installationId === ownInstallationId)
       ? homeByBotId.get(owner.botId)
       : undefined
-  }
-}
-
-function setPsSummary(
-  summaries: Map<string, RuntimeWorktreePsSummary>,
-  summary: RuntimeWorktreePsSummary
-): void {
-  summaries.set(runtimeWorktreePsRowKey(summary), summary)
-}
-
-function sortStampSummaryFields(
-  worktree: Pick<Worktree, 'smartTier' | 'smartAt'>
-): Pick<RuntimeWorktreePsSummary, 'smartTier' | 'smartAt' | 'sortedByStamps'> {
-  if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
-    return {}
-  }
-  return {
-    sortedByStamps: true,
-    ...(worktree.smartTier !== undefined
-      ? { smartTier: worktree.smartTier, smartAt: worktree.smartAt }
-      : {})
   }
 }
