@@ -124,7 +124,8 @@ export function MobileBotGroupRoom({
     groupId,
     threadId: threads.threadId,
     title: anyRoomGroup?.name ?? '',
-    draft: composerDraft
+    draft: composerDraft,
+    deferSetupSheet: itemsOpen
   })
   const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
@@ -160,6 +161,7 @@ export function MobileBotGroupRoom({
   }
   const workingCount =
     group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
+  const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
     <View
       style={[
@@ -285,13 +287,9 @@ export function MobileBotGroupRoom({
               // The row's free width, so a long name truncates on the +'s line instead of wrapping.
               <View style={styles.repliesSlot}>
                 <ModelPill
-                  primary={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
-                    value0: audience
-                  })}
+                  primary={repliesLabel}
                   warning={false}
-                  accessibleName={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
-                    value0: audience
-                  })}
+                  accessibleName={repliesLabel}
                   disabled={!group || !connected}
                   onPress={() => {
                     setMenu('replies')
@@ -386,6 +384,7 @@ export function MobileBotGroupRoom({
           online={connected}
           hostName={hostName}
           onOpenRoom={threads.openRoom}
+          dictation={dictation}
         />
       ) : null}
       {menu === 'members' && group ? (

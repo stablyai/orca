@@ -6,6 +6,15 @@ import type { BotItemQuestionShape } from '../../../../src/shared/bots/bot-item-
 import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import { Alert } from 'react-native'
+import {
+  MobileDictationHostContext,
+  type MobileDictationHost
+} from '../../dictation/mobile-dictation-host-context'
+import { createMobileDictationMeter } from '../../hooks/mobile-dictation-meter'
+import type { UseMobileDictationResult } from '../../hooks/mobile-dictation-session-state'
+import { captureMobileNativeChatTextDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import type { MobileNativeChatMicProps } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
+import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -27,7 +36,14 @@ vi.mock('react-native', () => ({
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   ChevronDown: 'ChevronDown',
+  ChevronUp: 'ChevronUp',
+  CircleAlert: 'CircleAlert',
+  Laptop: 'Laptop',
   MessageCircleQuestion: 'MessageCircleQuestion',
+  Mic: 'Mic',
+  RotateCcw: 'RotateCcw',
+  Smartphone: 'Smartphone',
+  Square: 'Square',
   X: 'X'
 }))
 vi.mock(
@@ -41,6 +57,12 @@ vi.mock(
   }
 )
 vi.mock('../../components/composer-input/MessageBox', () => ({ MessageBox: 'MessageBox' }))
+vi.mock('../../session/native-chat/composer/dictation/MobileNativeChatComposerMic', () => ({
+  MobileNativeChatComposerMic: 'MobileNativeChatComposerMic'
+}))
+vi.mock('../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading', () => ({
+  MobileNativeChatDictationLeading: 'MobileNativeChatDictationLeading'
+}))
 vi.mock(
   '../../session/native-chat/input/session-options/MobileNativeChatOptionPreviewSheet',
   () => ({
@@ -113,27 +135,80 @@ const answerEvent: BotItemEvent = {
   at: 2
 }
 
-function Card({ itemKey, ask, host, send }: { itemKey: string; ask: Ask; host: Host; send: Send }) {
-  return useMobileBotItemAskSlot({
+let lastSlot: ReturnType<typeof useMobileBotItemAskSlot> | null = null
+
+function Card({
+  itemKey,
+  ask,
+  host,
+  send,
+  mic = null,
+  dictationHost = null
+}: {
+  itemKey: string
+  ask: Ask
+  host: Host
+  send: Send
+  mic?: MobileNativeChatMicProps | null
+  dictationHost?: MobileDictationHost | null
+}) {
+  return createElement(
+    MobileDictationHostContext.Provider,
+    { value: dictationHost },
+    createElement(
+      BotItemCommentMicContext.Provider,
+      { value: mic },
+      createElement(CardInner, { itemKey, ask, host, send })
+    )
+  )
+}
+
+function CardInner({
+  itemKey,
+  ask,
+  host,
+  send
+}: {
+  itemKey: string
+  ask: Ask
+  host: Host
+  send: Send
+}) {
+  const slot = useMobileBotItemAskSlot({
     itemKey,
     ask,
     online: true,
     replying: false,
     host,
-    send
-  }).card
+    send,
+    commentScope: 'bot-item-comment:item-1'
+  })
+  lastSlot = slot
+  return slot.card
 }
 
 function open(
   itemKey: string,
   ask: Ask = ask1,
   send: Send = () => {},
-  host: Host = read(ask?.askId ?? null)
+  host: Host = read(ask?.askId ?? null),
+  options?: { mic?: MobileNativeChatMicProps | null; dictationHost?: MobileDictationHost | null }
 ): void {
   const client = documentQueryClient()
   queries = client
   act(() => {
-    tree = create(client.wrap(createElement(Card, { itemKey, ask, host, send })))
+    tree = create(
+      client.wrap(
+        createElement(Card, {
+          itemKey,
+          ask,
+          host,
+          send,
+          mic: options?.mic,
+          dictationHost: options?.dictationHost
+        })
+      )
+    )
   })
 }
 
@@ -278,4 +353,156 @@ it('keeps a newer ask’s card when an older item read still names the earlier a
   await close()
   open('host\0bot\0item-10', newer)
   expect(otherInput()?.props.value).toBe('For the newer question')
+})
+
+it('wires voice dictation into Other…, appends cleanly into existing text, and keeps Send enabled', async () => {
+  const onMicPress = vi.fn()
+  const send = vi.fn()
+  open('host\0bot\0item-voice-1', ask1, send, read('e1'), {
+    mic: { onMicPress, micActive: false, micStarting: false, micProcessing: false }
+  })
+  typeOther('show me')
+  const trailing = otherInput()?.props.trailing
+  expect(trailing).toBeTruthy()
+  expect(trailing.props.targetScope).toBe('bot-item-ask:host\0bot\0item-voice-1:e1:0')
+  expect(otherInput()?.props.leading).toBeTruthy()
+
+  // Focus the Other… input, capture dictation target, and land a transcript.
+  act(() => otherInput()!.props.onFocus())
+  const destination = captureMobileNativeChatTextDestination()
+  expect(destination?.scope).toBe('bot-item-ask:host\0bot\0item-voice-1:e1:0')
+  act(() => {
+    expect(destination?.insert('visually how it works')).toBe(true)
+  })
+  expect(otherInput()?.props.value).toBe('show me visually how it works')
+  await act(async () => pressable('Send').props.onPress())
+  expect(send).toHaveBeenCalledWith('show me visually how it works', { askId: 'e1', skipped: [] })
+})
+
+it('keeps the ask card visible while dictating in Other… but defers it when dictating in the comment box', () => {
+  const idle: UseMobileDictationResult = {
+    status: 'idle',
+    isStarting: false,
+    isRecording: false,
+    isProcessing: false,
+    transcriptSoFar: '',
+    error: null,
+    failure: null,
+    engine: null,
+    start: async () => {},
+    stop: async () => {},
+    retry: async () => {},
+    cancel: async () => {},
+    meter: createMobileDictationMeter()
+  }
+  const makeHost = (scope: string): MobileDictationHost => ({
+    owner: {
+      instance: {},
+      sessionKey: 'session',
+      client: null,
+      hostId: 'host',
+      target: { field: 'chat', scope },
+      title: 'Item',
+      href: '/h/host/session/wt',
+      paneKey: undefined,
+      dictationMode: 'toggle',
+      silenceSeconds: null,
+      removeFillerWords: true,
+      dictationTerms: undefined,
+      worktreeId: 'wt',
+      computerName: null
+    },
+    start: async () => {},
+    stop: () => {},
+    announce: () => {},
+    attach: () => () => {},
+    refresh: () => {},
+    subscribe: () => () => {},
+    getDictation: () => idle,
+    getIdleDictation: () => idle,
+    getUnderway: () => true
+  })
+
+  open('host\0bot\0item-voice-2', ask1, () => {}, read('e1'), {
+    mic: { onMicPress: vi.fn(), micActive: true, micStarting: false, micProcessing: false },
+    dictationHost: makeHost('bot-item-ask:host\0bot\0item-voice-2:e1:0')
+  })
+  expect(lastSlot?.askShown).toBe(true)
+  // Option rows and Send lock while dictating so active recording controls cannot unmount mid-speech.
+  expect(tree!.root.find((node) => node.props.label === 'main').props.disabled).toBe(true)
+  expect(pressable('Send').props.disabled).toBe(true)
+
+  open('host\0bot\0item-voice-3', ask1, () => {}, read('e1'), {
+    mic: { onMicPress: vi.fn(), micActive: true, micStarting: false, micProcessing: false },
+    dictationHost: makeHost('bot-item-comment:item-1')
+  })
+  expect(lastSlot?.askShown).toBe(false)
+})
+
+it('saves a late transcript to the ask draft after unmount and cleans up focused destination', async () => {
+  open('host\0bot\0item-voice-4', ask1, () => {}, read('e1'), {
+    mic: { onMicPress: vi.fn(), micActive: false, micStarting: false, micProcessing: false }
+  })
+  typeOther('Wait for')
+  act(() => otherInput()!.props.onFocus())
+  const destination = captureMobileNativeChatTextDestination()
+  expect(destination).toBeDefined()
+
+  await close()
+  expect(captureMobileNativeChatTextDestination()).toBeUndefined()
+  expect(destination?.insert('CI first')).toBe(true)
+
+  open('host\0bot\0item-voice-4', ask1, () => {}, read('e1'))
+  expect(otherInput()?.props.value).toBe('Wait for CI first')
+})
+
+it('refuses a late transcript for a question answered elsewhere without corrupting remaining steps', () => {
+  const mic = { onMicPress: vi.fn(), micActive: false, micStarting: false, micProcessing: false }
+  const bothOpen: Ask = { askId: 'e12', shape: two, open: [0, 1] }
+  open('host\0bot\0item-voice-5', bothOpen, () => {}, read('e12'), { mic })
+  typeOther('draft for q0')
+  act(() => otherInput()!.props.onFocus())
+  const q0Destination = captureMobileNativeChatTextDestination()
+  expect(q0Destination).toBeDefined()
+
+  // Question 0 is answered elsewhere while recording: only question 1 remains open (without Other… selected).
+  const onlyQ1: Ask = { askId: 'e12', shape: two, open: [1] }
+  act(() => {
+    tree!.update(
+      queries!.wrap(
+        createElement(Card, {
+          itemKey: 'host\0bot\0item-voice-5',
+          ask: onlyQ1,
+          host: read('e12'),
+          send: () => {},
+          mic
+        })
+      )
+    )
+  })
+  expect(otherInput()).toBeUndefined()
+  expect(q0Destination?.insert('late words for q0')).toBe(false)
+  const otherRow = tree!.root.find((node) => node.props.label === 'Other…')
+  act(() => otherRow.props.onPress())
+  expect(otherInput()?.props.value).toBe('')
+})
+
+it('updates live Other… state when a retried transcript lands after toggling away and back', () => {
+  const mic = { onMicPress: vi.fn(), micActive: false, micStarting: false, micProcessing: false }
+  open('host\0bot\0item-voice-6', ask1, () => {}, read('e1'), { mic })
+  typeOther('start')
+  act(() => otherInput()!.props.onFocus())
+  const captured = captureMobileNativeChatTextDestination()
+  expect(captured).toBeDefined()
+
+  // Toggle to another option (unmounting AskOtherInput) and back to Other… while the card stays mounted.
+  act(() => tree!.root.find((node) => node.props.label === 'main').props.onPress())
+  expect(otherInput()).toBeUndefined()
+  act(() => tree!.root.find((node) => node.props.label === 'Other…').props.onPress())
+  expect(otherInput()?.props.value).toBe('start')
+
+  act(() => {
+    expect(captured?.insert('retried words')).toBe(true)
+  })
+  expect(otherInput()?.props.value).toBe('start retried words')
 })
