@@ -33,7 +33,9 @@ export function BotSidebarSectionHeader({
   canCreateGroup,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewDepartment,
+  onNewProject
 }: {
   windowScoped: boolean
   reorderable: boolean
@@ -57,6 +59,8 @@ export function BotSidebarSectionHeader({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewDepartment?: () => void
+  onNewProject?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -111,6 +115,8 @@ export function BotSidebarSectionHeader({
               onNewBot={onNewBot}
               onImport={onImport}
               onNewGroup={onNewGroup}
+              onNewDepartment={windowScoped ? undefined : onNewDepartment}
+              onNewProject={windowScoped ? undefined : onNewProject}
             />
           </>
         )
