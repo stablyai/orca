@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
+import { agyCredentialPresence } from './agy-credential-presence'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { stripAntigravitySessionSlotDir } from './antigravity-session-slot-cleanup'
@@ -15,8 +16,13 @@ vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 type FileHooks = {
   beforeReaddir: ((path: string) => Promise<void> | undefined) | null
   afterStat: ((path: string) => void) | null
+  /** Orca's data folder, which holds the chat slots. */
+  userData: string
 }
-const files = vi.hoisted((): FileHooks => ({ beforeReaddir: null, afterStat: null }))
+const files = vi.hoisted((): FileHooks => ({ beforeReaddir: null, afterStat: null, userData: '' }))
+vi.mock('../orca-profiles/profile-storage-paths', () => ({
+  getProfileUserDataPath: () => files.userData
+}))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   const readdir = async (...args: Parameters<typeof actual.readdir>) => {
@@ -37,6 +43,8 @@ const LOGIN =
   '{"token":{"access_token":"access","refresh_token":"refresh","expiry":"2026-12-08T21:41:23Z"},"auth_method":"oauth-personal"}'
 
 let home: string
+/** Whether agy's keychain item exists: gone after its fallback, and after `agy logout`. */
+let keychainItem = false
 let slots: string
 const agyLogin = () => join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
 const slotDir = (chat: string) => join(slots, nativeChatScratchFolderName(chat))
@@ -75,14 +83,19 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     ]) {
       vi.stubEnv(name, '')
     }
-    // `security find-generic-password`: errSecItemNotFound, as after agy deleted the item.
-    vi.mocked(runProcess).mockResolvedValue({
-      code: 44,
+    files.userData = home
+    keychainItem = false
+    // `security find-generic-password` on agy's item, then `osascript` on its keychain's lock.
+    vi.mocked(runProcess).mockImplementation(async ({ program }) => ({
       signal: null,
       stderr: '',
-      stdout: '',
-      timedOut: false
-    })
+      timedOut: false,
+      ...(program === '/usr/bin/osascript'
+        ? { code: 0, stdout: 'unlocked\n' }
+        : keychainItem
+          ? { code: 0, stdout: 'keychain: "/Users/someone/Library/Keychains/login.keychain-db"\n' }
+          : { code: 44, stdout: '' })
+    }))
   })
   afterEach(async () => {
     files.beforeReaddir = null
@@ -96,7 +109,8 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await startChat('chat-d')
     await agyStrandsLoginIn('chat-c')
 
-    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(true)
+    // Orca's sign-in check, as at the next chat start.
+    expect(await agyCredentialPresence(home)).toBe('present')
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
     expect(await readFile(slotLogin('chat-c'), 'utf8')).toBe(LOGIN)
 
@@ -140,11 +154,12 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
         setImmediate(readSlots)
       }
     }
-    const seen = publishStrandedAgyLoginFromSlots(home, home, 'present')
+    keychainItem = true
+    expect(await agyCredentialPresence(home)).toBe('present')
 
     // `agy logout` in a terminal, then the chat ends.
+    keychainItem = false
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
-    expect(await seen).toBe(false)
     expect(await present(agyLogin())).toBe(false)
   })
 
