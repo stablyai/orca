@@ -25,7 +25,7 @@
 }
 
 /* A matching chat can use a different scheme from the document; portaled menus stay outside it. */
-@custom-variant dark (&:is(.dark *:not(:where([data-native-chat-scheme='light'], [data-native-chat-scheme='light'] *)), [data-native-chat-scheme='dark'], [data-native-chat-scheme='dark'] *));
+@custom-variant dark (&:is(.dark *:not(:where(.nc-l, .nc-l *)), .nc-d, .nc-d *));
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
@@ -62,6 +62,7 @@
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
+  --color-chat-sender: var(--chat-sender);
   --color-chat-hint: var(--chat-hint);
   --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
@@ -108,6 +109,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-quiet-banner-surface: var(--quiet-banner-surface);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -308,8 +310,8 @@
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
-    'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+    'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
+    ui-monospace, 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
   --radius: 0.625rem;
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
@@ -378,6 +380,7 @@
   --secondary-foreground: #171717;
   --muted: #f5f5f5;
   --muted-foreground: #696969;
+  --quiet-banner-surface: color-mix(in srgb, var(--muted) 70%, transparent);
   --accent: #f5f5f5;
   --accent-foreground: #171717;
   --border: #e5e5e5;
@@ -569,6 +572,7 @@
   --secondary-foreground: #f0f0f0;
   --muted: #262626;
   --muted-foreground: #acacac;
+  --quiet-banner-surface: color-mix(in srgb, var(--muted) 36%, var(--background));
   --accent: #404040;
   --accent-foreground: #f0f0f0;
   --border: rgb(255 255 255 / 0.07);
@@ -1147,6 +1151,12 @@ body[data-modal-overlay-open]
     var(--chat-source-foreground) var(--chat-strong-mix),
     var(--chat-canvas)
   );
+  /* Agent-row sender names, a step under message text (82% at default contrast). */
+  --chat-sender: color-mix(
+    in srgb,
+    var(--chat-source-foreground) calc(var(--chat-foreground-mix) - 6%),
+    var(--chat-canvas)
+  );
   --chat-foreground-faint: var(
     --chat-muted-foreground,
     color-mix(
@@ -1584,32 +1594,27 @@ body[data-modal-overlay-open]
   overscroll-behavior: contain;
 }
 
-.scrollbar-editor,
-.xterm .xterm-viewport {
+.scrollbar-editor {
   scrollbar-width: thin;
   scrollbar-color: rgba(121, 121, 121, 0.4) transparent;
 }
 
-.scrollbar-editor::-webkit-scrollbar,
-.xterm .xterm-viewport::-webkit-scrollbar {
+.scrollbar-editor::-webkit-scrollbar {
   width: 14px;
 }
 
-.scrollbar-editor::-webkit-scrollbar-track,
-.xterm .xterm-viewport::-webkit-scrollbar-track {
+.scrollbar-editor::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.scrollbar-editor::-webkit-scrollbar-thumb,
-.xterm .xterm-viewport::-webkit-scrollbar-thumb {
+.scrollbar-editor::-webkit-scrollbar-thumb {
   background: rgba(121, 121, 121, 0.4);
   border: 3px solid transparent;
   border-radius: 7px;
   background-clip: padding-box;
 }
 
-.scrollbar-editor::-webkit-scrollbar-thumb:hover,
-.xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
+.scrollbar-editor::-webkit-scrollbar-thumb:hover {
   background: rgba(121, 121, 121, 0.7);
   border: 3px solid transparent;
   background-clip: padding-box;
@@ -2643,6 +2648,12 @@ html.native-shell .app-layout {
   width: var(--window-controls-width, 0px);
 }
 
+/* Native overlay buttons placed on the leading edge by the system layout. */
+.window-controls-leading-spacer {
+  flex-shrink: 0;
+  width: var(--window-controls-leading-width, 0px);
+}
+
 .right-sidebar-header-drag {
   -webkit-app-region: drag;
   user-select: none;
@@ -2844,13 +2855,7 @@ html.native-shell .app-layout {
   cursor: pointer;
   font-size: 12px;
   line-height: 1.2;
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    SF Mono,
-    Menlo,
-    Consolas,
-    monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
   text-align: left;
 }

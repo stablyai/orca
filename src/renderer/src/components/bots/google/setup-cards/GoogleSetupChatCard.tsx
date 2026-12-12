@@ -43,7 +43,7 @@ export function GoogleSetupChatCard({
   const newest = isNewestGoogleSetupCard(run, card)
   switch (card.card) {
     case 'path':
-      return <GoogleSetupPathCard bot={bot} botName={bot.name} run={run} />
+      return <GoogleSetupPathCard bot={bot} botName={bot.name} run={run} newest={newest} />
     case 'account':
       return <GoogleSetupAccountCard bot={bot} accounts={run.accounts ?? []} run={run} />
     case 'services':

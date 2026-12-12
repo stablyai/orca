@@ -170,16 +170,6 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms']
   },
   {
-    path: ['terminal', 'stop'],
-    hidden: true,
-    summary: 'Deprecated compatibility command for stopping terminal processes',
-    usage: 'orca terminal stop --worktree <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
-    notes: [
-      'Deprecated: use terminal close --worktree <selector> --all to stop the processes and durably remove their terminal surfaces.'
-    ]
-  },
-  {
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:

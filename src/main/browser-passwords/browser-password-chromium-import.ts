@@ -14,6 +14,7 @@ import {
 import { getEncryptionKey } from '../browser/cookies/sources/browser-cookie-key'
 import type { EncryptionKeyResult } from '../browser/cookies/sources/chromium-encryption-key-contract'
 import { createChromiumCookieSnapshot } from '../browser/cookies/chromium/chromium-cookie-snapshot'
+import { translateMain } from '../i18n/main-i18n'
 import type { BrowserPasswordImportRow } from './browser-password-import-merge'
 
 /** The local and the account (Google-synced) password stores; a profile may have either or both. */
@@ -133,7 +134,7 @@ function decryptLogins(
   for (const login of logins) {
     const version = cookieEncryptionVersion(login.encryptedPassword)
     const decrypted =
-      key && (version === 'v10' || version === 'v11')
+      key && (version === 'v10' || version === 'v11' || version === 'v12')
         ? decryptChromiumEncryptedValue(login.encryptedPassword, key)
         : null
     if (!decrypted) {
@@ -160,7 +161,7 @@ function decryptLogins(
 function needsKey(logins: readonly RawLogin[]): boolean {
   return logins.some((login) => {
     const version = cookieEncryptionVersion(login.encryptedPassword)
-    return version === 'v10' || version === 'v11'
+    return version === 'v10' || version === 'v11' || version === 'v12'
   })
 }
 
@@ -168,26 +169,47 @@ function needsKey(logins: readonly RawLogin[]): boolean {
 export async function readChromiumBrowserPasswords(input: {
   browserFamily: ChromiumBrowserDef['family']
   profileDirectory: string
+  // The install root an import already chose, so every category reads the same install.
+  rootPath?: string
   getKey?: () => Promise<EncryptionKeyResult | null>
 }): Promise<ChromiumBrowserPasswordsResult> {
   const def = CHROMIUM_BROWSERS.find((browser) => browser.family === input.browserFamily)
-  const root = def ? browserRootPath(def) : null
+  const root = def ? (input.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root) {
     return {
       ok: false,
       reason: 'unsupported-browser',
-      message: 'This browser is not supported on this platform.'
+      message: translateMain(
+        'browser.passwords.import.unsupportedBrowser',
+        'This browser is not supported on this platform.'
+      )
     }
   }
   if (!isSafeBrowserProfileDirectory(input.profileDirectory)) {
-    return { ok: false, reason: 'invalid-profile', message: `Invalid ${def.label} profile.` }
+    return {
+      ok: false,
+      reason: 'invalid-profile',
+      message: translateMain(
+        'browser.passwords.import.invalidProfile',
+        'Invalid {{browser}} profile.',
+        { browser: def.label }
+      )
+    }
   }
   const sources = LOGIN_DATABASE_FILES.map((fileName) => ({
     fileName,
     path: join(root, input.profileDirectory, fileName)
   })).filter((source) => existsSync(source.path))
   if (sources.length === 0) {
-    return { ok: false, reason: 'not-found', message: `No saved passwords found in ${def.label}.` }
+    return {
+      ok: false,
+      reason: 'not-found',
+      message: translateMain(
+        'browser.passwords.import.notFound',
+        'No saved passwords found in {{browser}}.',
+        { browser: def.label }
+      )
+    }
   }
 
   const logins: RawLogin[] = []
@@ -199,8 +221,16 @@ export async function readChromiumBrowserPasswords(input: {
         reason: read.reason,
         message:
           read.reason === 'copy-failed'
-            ? `Could not copy ${def.label} saved passwords. Try closing ${def.label} first.`
-            : `Could not read ${def.label} saved passwords.`
+            ? translateMain(
+                'browser.passwords.import.copyFailed',
+                'Could not copy {{browser}} saved passwords. Try closing {{browser}} first.',
+                { browser: def.label }
+              )
+            : translateMain(
+                'browser.passwords.import.readFailed',
+                'Could not read {{browser}} saved passwords.',
+                { browser: def.label }
+              )
       }
     }
     logins.push(...read.logins)
@@ -216,7 +246,11 @@ export async function readChromiumBrowserPasswords(input: {
     return {
       ok: false,
       reason: 'key-unavailable',
-      message: `Could not access ${def.label} encryption key. The OS may have denied access.`
+      message: translateMain(
+        'browser.cookieImport.errors.encryptionKeyDenied',
+        'Could not access {{browser}} encryption key. The OS may have denied access.',
+        { browser: def.label }
+      )
     }
   }
   return { ok: true, ...decryptLogins(logins, key) }

@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
 import {
@@ -25,9 +26,13 @@ import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
+import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
+import {
+  ensureBrowserUseImportProfile,
+  selectBrowserUseImportTarget
+} from './browser-use-import-target'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserUseSetupProps = {
@@ -73,7 +78,11 @@ function BrowserUseSetupContent({
     parsedHostId?.kind === 'ssh'
       ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
       : parsedHostId?.kind === 'runtime'
-        ? ({ kind: 'remote-runtime', hostLabel } as const)
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel,
+            environmentId: parsedHostId.environmentId
+          } as const)
         : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)
@@ -95,11 +104,23 @@ function BrowserUseSetupContent({
     void fetchBrowserSessionProfiles()
   }, [browserUseEnabled, fetchBrowserSessionProfiles])
 
-  // Why: the import lands in the profile the host's new tabs default to, not always Default.
-  const targetProfileId =
-    useAppStore((s) => getDefaultBrowserProfileForHost(s, hostId)) ?? 'default'
-  const targetProfile = browserSessionProfiles.find((p) => p.id === targetProfileId)
+  // Why: the import lands where the current workspace's new tabs (and agents' tabs) open.
+  const target = useAppStore(useShallow((s) => selectBrowserUseImportTarget(s, hostId)))
+  const targetProfile = target.profileId
+    ? browserSessionProfiles.find((p) => p.id === target.profileId)
+    : undefined
   const cookiesImported = !!targetProfile?.source
+  const targetProfileLabel = translateBrowserSessionProfileLabel(target.label, target.profileId)
+  // Why the owner, not the id: a managed profile gaining its id mid-import is the same target.
+  const importStepKey = `${hostId}|${
+    target.managedOwnerKind
+      ? `${target.managedOwnerKind}:${target.managedOwnerId}`
+      : `profile:${target.profileId}`
+  }`
+  const prepareImport = useCallback(
+    () => ensureBrowserUseImportProfile(useAppStore.getState, useAppStore.subscribe, hostId),
+    [hostId]
+  )
 
   const {
     installed: skillDetected,
@@ -114,7 +135,8 @@ function BrowserUseSetupContent({
   })
 
   const isImporting =
-    browserSessionImportState?.profileId === targetProfileId &&
+    target.profileId !== null &&
+    browserSessionImportState?.profileId === target.profileId &&
     browserSessionImportState.status === 'importing'
 
   const showSkillStep = matchesSettingsSearch(searchQuery, [getBrowserUsePaneSearchEntries()[0]])
@@ -222,8 +244,12 @@ function BrowserUseSetupContent({
 
       {showCookieImportStep ? (
         <BrowserUseCookieImportStep
+          // Why keyed: a new host or target drops a pending import, so the dialog only opens where the text says.
+          key={importStepKey}
           cookiesImported={cookiesImported}
-          profileId={targetProfileId}
+          profileLabel={targetProfileLabel}
+          reason={target.reason}
+          prepareImport={prepareImport}
           isImporting={isImporting}
           sourceLabel={sourceLabel}
           destinationRoute={importDestinationRoute}
