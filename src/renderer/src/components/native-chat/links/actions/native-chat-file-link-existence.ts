@@ -46,7 +46,7 @@ export function createNativeChatFileLinkExistence(
       if (target?.isKnownWorktreeRoot) {
         return { kind: 'linked' }
       }
-      // Why: chat checks without a click, so a network share outside the workspace is never asked about.
+      // Why: chat checks without a click, so neither an outside network share nor a paired host's outside-workspace path is probed locally.
       if (!target || isHostUnresolved(target) || !mayCheckFileLinkTargetUnprompted(target, host)) {
         return { kind: 'plain' }
       }

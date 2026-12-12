@@ -10,10 +10,17 @@ import { settleRelayedReplay } from '../../provider-relay/relayed-provider-repla
 const INIT = '{"type":"system","subtype":"init"'
 const MODE_REPORT = '{"type":"system","subtype":"status","status":null,"permissionMode":"'
 
-/** The daemon keeps the latest of each, so a reattach knows the mode Claude last confirmed. */
+/** The daemon keeps the latest of each, so a reattach knows the mode Claude last confirmed, and,
+ *  from the latest report of each other mode, the one Plan was entered from. */
 export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
   answers: [],
-  lines: [INIT, MODE_REPORT],
+  lines: [
+    INIT,
+    MODE_REPORT,
+    ...['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'].map(
+      (mode) => `${MODE_REPORT}${mode}"`
+    )
+  ],
   outstanding: []
 }
 
@@ -78,14 +85,20 @@ export function feedClaudeKeptModeLines(
   observe: ((chunk: string) => void) | undefined
 ): ClaudeKeptMode {
   const names = new Set(CLAUDE_RELAY_KEEP.lines.map((marker) => `l:${marker}`))
-  const lines = (child.attachResult?.kept ?? [])
-    .filter(({ name }) => names.has(name))
-    .sort((a, b) => a.seq - b.seq)
-    .flatMap(({ seq }) => {
+  const seqs = new Set(
+    (child.attachResult?.kept ?? []).filter(({ name }) => names.has(name)).map(({ seq }) => seq)
+  )
+  const lines = [...seqs]
+    .sort((a, b) => a - b)
+    .flatMap((seq) => {
       const line = child.kept.lines.get(seq)
       return line === undefined ? [] : [line]
     })
   child.kept.drop()
+  // Its launch mode first: Plan entered from it, with no mode change since, has no report of it.
+  if (child.initializeLine) {
+    observe?.(`${child.initializeLine}\n`)
+  }
   let confirmed: string | null | undefined
   let launched: string | null | undefined
   for (const line of lines) {

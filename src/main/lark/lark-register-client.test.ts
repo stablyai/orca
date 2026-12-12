@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import {
   LARK_CALLBACKS,
   LARK_GROUP_MSG_SCOPE,
@@ -46,6 +47,7 @@ describe('lark-register-client', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     vi.restoreAllMocks()
     for (const close of closers.splice(0)) {
       await close()
@@ -304,5 +306,33 @@ describe('lark-register-client', () => {
     const session = await beginLarkRegistration({ region: 'feishu', botName: 'Scout' }, options)
     expect(new URL(session.verificationUriComplete).searchParams.get('user_code')).toBe('ABCD-EFGH')
     expect(await pollLarkRegistration(session, options)).toMatchObject({ status: 'denied' })
+  })
+
+  it('routes default registration calls through the proxy-aware main HTTP client', async () => {
+    const actions: (string | null)[] = []
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (_url, init) => {
+        const action = new URLSearchParams(String(init?.body)).get('action')
+        actions.push(action)
+        const body =
+          action === 'init'
+            ? { supported_auth_methods: ['client_secret'] }
+            : {
+                device_code: 'dev_proxy_1',
+                verification_uri_complete: 'https://accounts.larksuite.com/verify?user_code=PROXY',
+                interval: 5,
+                expires_in: 600
+              }
+        return new Response(JSON.stringify(body), { status: 200 })
+      }
+    })
+
+    const session = await beginLarkRegistration(
+      { region: 'lark', botName: 'ProxyBot' },
+      { accountsBaseUrlByRegion: { lark: 'https://lark-accounts.invalid' }, now: () => 1_000 }
+    )
+    expect(session.deviceCode).toBe('dev_proxy_1')
+    expect(actions).toEqual(['init', 'begin'])
   })
 })
