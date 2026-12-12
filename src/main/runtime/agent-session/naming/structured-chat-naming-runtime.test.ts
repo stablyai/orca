@@ -93,6 +93,7 @@ describe("a provider's title for a bot's chats", () => {
         shareId: 'share-alice',
         accountId: 'acct-alice',
         name: 'Alice',
+        email: 'alice@example.com',
         addedAt: 1,
         acceptedAt: 2,
         homeSessionId: TEAMMATE_HOME
