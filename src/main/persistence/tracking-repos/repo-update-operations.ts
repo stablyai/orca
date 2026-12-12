@@ -15,10 +15,11 @@ import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
+import { markRepoProjectMembersAsGit } from './repo-project-member-kind'
 
 export type RepoUpdateMutationOperations = {
   state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
-    Partial<Pick<PersistedState, 'settings'>>
+    Partial<Pick<PersistedState, 'settings' | 'projects'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: () => void
@@ -140,6 +141,7 @@ export class RepoUpdatePersistenceOperations {
       return null
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
+    const becomesGit = updates.kind === 'git' && isFolderRepo(repo)
     if (updates.kind === 'folder' && !isFolderRepo(repo)) {
       repo.hadGitWorktreeCatalog = true
     }
@@ -296,6 +298,9 @@ export class RepoUpdatePersistenceOperations {
       }
     }
     Object.assign(repo, sanitizedUpdates)
+    if (becomesGit) {
+      markRepoProjectMembersAsGit(this.operations.state.projects, repo)
+    }
     this.bumpLocalWorktreeScanGeneration(repo.id)
     this.syncProjectHostSetupCompatibilityState()
     this.scheduleSave()
