@@ -1,6 +1,7 @@
 import { flattenRetainedSlice } from '../../../lib/terminal/output/flatten-retained-slice'
 import { isTerminalResourceLimitError } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 // Legacy tab messages render as newline-joined text and need whole-run dedup; pane errors stay separate until render.
 function containsWholeLineRun(accumulated: string, message: string): boolean {
@@ -35,7 +36,7 @@ export function boundTerminalErrorSurface(
   if (bounded.length <= maxChars) {
     return flattenRetainedSlice(bounded)
   }
-  const suffix = bounded.slice(-maxChars)
+  const suffix = sliceTailAtCodeUnitLimit(bounded, maxChars)
   const firstNewline = suffix.indexOf('\n')
   bounded = firstNewline === -1 ? suffix : suffix.slice(firstNewline + 1) || suffix
   return flattenRetainedSlice(bounded)
