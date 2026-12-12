@@ -99,7 +99,6 @@ export function createActivityThreadActions({
       activateAndRevealWorkspace(thread.worktree.id, {
         executionHostId,
         revealInSidebar: false,
-        clearSidebarFilters: false,
         // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
         ...(chatSessionId ? { providesInitialSurface: true } : {})
       }) === false

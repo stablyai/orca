@@ -6,7 +6,10 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktreesMarkingHidden,
+  type VisibleWorktreeOptions
+} from './compute-visible-worktrees'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
 export type IncrementalVisibleWorktreesState = {
@@ -15,6 +18,7 @@ export type IncrementalVisibleWorktreesState = {
   readonly options: VisibleWorktreeOptions
   readonly hiddenVmCheckouts: PendingVmCheckoutIndex
   readonly visibleWorktrees: Worktree[]
+  readonly filterHiddenIdentities: ReadonlySet<string>
   readonly repoKeyCount: number
   readonly hasSameHostDuplicates: boolean
 }
@@ -60,7 +64,8 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.injectLineageAncestors === b.injectLineageAncestors &&
     a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
     a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
+    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds) &&
+    sameOptionalStringList(a.forcedVisibleWorktreeIdentities, b.forcedVisibleWorktreeIdentities)
   )
 }
 
@@ -214,16 +219,14 @@ function fullComputeVisibleWorktrees(
 ): IncrementalVisibleWorktreesState {
   const indexedAll = getIndexedAllWorktrees(worktreesByRepo)
   const { rawCount, repoKeyCount } = countRepoStats(worktreesByRepo)
-  const visibleWorktrees = withoutHiddenVmWorktrees(
-    computeVisibleWorktrees(worktreesByRepo, sortedIds, options),
-    hiddenVmCheckouts
-  )
+  const visible = computeVisibleWorktreesMarkingHidden(worktreesByRepo, sortedIds, options)
   return {
     rowsByRepo: worktreesByRepo,
     sortedIds,
     options,
     hiddenVmCheckouts,
-    visibleWorktrees,
+    visibleWorktrees: withoutHiddenVmWorktrees(visible.worktrees, hiddenVmCheckouts),
+    filterHiddenIdentities: visible.filterHiddenIdentities,
     repoKeyCount,
     hasSameHostDuplicates: rawCount !== indexedAll.length
   }

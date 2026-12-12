@@ -125,6 +125,10 @@
       "confirm": "調整並顯示",
       "cancel": "保留篩選條件"
     },
+    "filterHidden": {
+      "label": "已隱藏",
+      "hint": "已被側邊欄篩選條件隱藏"
+    },
     "revealCurrent": {
       "label": "顯示目前項目",
       "noWorkspace": "沒有開啟任何項目",
@@ -4136,9 +4140,6 @@
         "sparseCheckoutUnsupported": "使用已佈建根目錄的環境範本不支援稀疏檢出。",
         "hostLocalProjectUnsupported": "臨時虛擬機器需要具有網路 Git 遠端存放庫（例如 GitHub）的專案。請為此存放庫新增一個遠端存放庫，等待 Orca 重新檢查後再試（可能需要幾分鐘）。",
         "remoteIdentityPending": "Orca 仍在檢查此存放庫的 Git 遠端存放庫。請稍後再試。"
-      },
-      "worktreeJumpNavigation": {
-        "filteredNotice": "此工作樹被側邊欄篩選器隱藏。工作區已開啟，但未在空間中顯示。"
       },
       "file": {
         "preview": {

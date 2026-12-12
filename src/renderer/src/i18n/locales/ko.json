@@ -3154,9 +3154,6 @@
         "hostLocalProjectUnsupported": "임시 VM을 사용하려면 프로젝트에 GitHub 같은 네트워크 Git 원격이 있어야 합니다. 이 저장소에 Git 원격을 추가하고, Orca가 다시 확인한 뒤 시도하세요. 확인에는 몇 분 걸릴 수 있습니다.",
         "remoteIdentityPending": "Orca가 이 저장소의 Git 원격을 아직 확인하고 있습니다. 잠시 후 다시 시도하세요."
       },
-      "worktreeJumpNavigation": {
-        "filteredNotice": "이 워크트리는 사이드바 필터에 의해 숨겨져 있습니다. 워크스페이스가 열렸지만 Spaces에 표시되지 않습니다."
-      },
       "file": {
         "preview": {
           "webClientUnavailable": "문서 미리보기는 웹 클라이언트에서 사용할 수 없습니다."
@@ -26446,6 +26443,10 @@
       "description": "활성 워크스페이스는 사이드바에 숨겨져 있습니다. 이를 표시하면 이를 숨기는 필터만 조정됩니다.",
       "confirm": "조정 후 표시",
       "cancel": "필터 유지"
+    },
+    "filterHidden": {
+      "label": "숨김",
+      "hint": "사이드바 필터로 숨겨짐"
     },
     "revealCurrent": {
       "label": "현재 항목 표시",

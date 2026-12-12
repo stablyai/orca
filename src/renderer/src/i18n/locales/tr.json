@@ -118,6 +118,10 @@
       "confirm": "Ayarla ve göster",
       "cancel": "Filtreleri koru"
     },
+    "filterHidden": {
+      "label": "Gizli",
+      "hint": "Kenar çubuğu filtreleriyle gizlendi"
+    },
     "revealCurrent": {
       "label": "Geçerli olanı göster",
       "noWorkspace": "Açık bir şey yok",
@@ -4136,9 +4140,6 @@
         "sparseCheckoutUnsupported": "Sağlanmış kök tarifleri sparse checkout'u desteklemez.",
         "hostLocalProjectUnsupported": "Geçici VM’ler için GitHub gibi bir ağ Git uzak deposuna sahip bir proje gerekir. Bu depoya bir tane ekleyin, ardından Orca yeniden denetledikten sonra tekrar deneyin; bu işlem birkaç dakika sürebilir.",
         "remoteIdentityPending": "Orca bu deponun Git uzak deposunu hâlâ denetliyor. Kısa süre içinde tekrar deneyin."
-      },
-      "worktreeJumpNavigation": {
-        "filteredNotice": "Bu worktree, kenar çubuğu filtreleri tarafından gizleniyor. Çalışma alanı açıldı, ancak Alanlar'da gösterilmiyor."
       },
       "file": {
         "preview": {

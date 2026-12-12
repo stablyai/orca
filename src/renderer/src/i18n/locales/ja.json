@@ -3154,9 +3154,6 @@
         "hostLocalProjectUnsupported": "一時的なVMには、GitHub のようなネットワーク Git リモートを持つプロジェクトが必要です。このリポジトリにリモートを追加し、Orca の再確認後にもう一度お試しください（数分かかる場合があります）。",
         "remoteIdentityPending": "Orca はこのリポジトリの Git リモートをまだ確認しています。しばらくしてからもう一度お試しください。"
       },
-      "worktreeJumpNavigation": {
-        "filteredNotice": "このワークツリーはサイドバーフィルターによって非表示になります。ワークスペースが開かれましたが、スペースに表示されません。"
-      },
       "file": {
         "preview": {
           "webClientUnavailable": "Web クライアントではドキュメントのプレビューを利用できません。"
@@ -26446,6 +26443,10 @@
       "description": "アクティブなワークスペースはサイドバーに表示されません。これを表示すると、それを非表示にしているフィルターのみが調整されます。",
       "confirm": "調整して表示",
       "cancel": "フィルタを保持する"
+    },
+    "filterHidden": {
+      "label": "非表示",
+      "hint": "サイドバーのフィルターで非表示"
     },
     "revealCurrent": {
       "label": "現在の項目を表示",

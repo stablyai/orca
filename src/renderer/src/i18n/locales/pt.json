@@ -613,6 +613,10 @@
       "confirm": "Ajustar e mostrar",
       "cancel": "Manter filtros"
     },
+    "filterHidden": {
+      "label": "Oculto",
+      "hint": "Oculto pelos filtros da barra lateral"
+    },
     "revealCurrent": {
       "label": "Mostrar atual",
       "noWorkspace": "Nada está aberto",
@@ -5369,9 +5373,6 @@
         "sparseCheckoutUnsupported": "Receitas de raiz provisionada não suportam sparse checkout.",
         "hostLocalProjectUnsupported": "VMs efêmeras precisam de um projeto com um remoto Git de rede, como o GitHub. Adicione um a este repositório e tente novamente depois que o Orca verificar novamente, o que pode levar alguns minutos.",
         "remoteIdentityPending": "O Orca ainda está verificando o remoto Git deste repositório. Tente novamente em instantes."
-      },
-      "worktreeJumpNavigation": {
-        "filteredNotice": "Esta worktree está oculta pelos filtros da barra lateral. O espaço de trabalho foi aberto, mas não é exibido em Espaços."
       },
       "file": {
         "preview": {

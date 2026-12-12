@@ -73,7 +73,8 @@ const controller: RowController = {
   hasQuery: false,
   lastVisitedAtByWorktreeId: {},
   paletteNowMs: 0,
-  handleSelectItem: () => {}
+  handleSelectItem: () => {},
+  filterHiddenIdentities: new Set()
 }
 
 function readSshBadge(worktree: Worktree): string | null {

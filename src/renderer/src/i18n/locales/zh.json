@@ -3147,9 +3147,6 @@
         "hostLocalProjectUnsupported": "临时虚拟机需要带有网络 Git 远程仓库（例如 GitHub）的项目。请为此仓库添加一个远程仓库，等待 Orca 重新检查后再试（可能需要几分钟）。",
         "remoteIdentityPending": "Orca 仍在检查此仓库的 Git 远程仓库。请稍后再试。"
       },
-      "worktreeJumpNavigation": {
-        "filteredNotice": "此工作树已被侧边栏筛选条件隐藏，工作区已打开，但不会显示在“空间”中"
-      },
       "file": {
         "preview": {
           "webClientUnavailable": "文档预览在 Web 客户端中不可用"
@@ -26446,6 +26443,10 @@
       "description": "当前工作区已在侧边栏中隐藏，将其显示会清除侧边栏筛选条件",
       "confirm": "调整并显示",
       "cancel": "保留筛选条件"
+    },
+    "filterHidden": {
+      "label": "已隐藏",
+      "hint": "已被侧边栏筛选条件隐藏"
     },
     "revealCurrent": {
       "label": "显示当前项",
