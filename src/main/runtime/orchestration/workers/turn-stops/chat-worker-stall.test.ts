@@ -812,7 +812,9 @@ it('skips the 2-hour follow-up without a running root turn and pauses it during 
 
   // With a running root turn, a blocking ask pauses the follow-up until answered.
   worker.write('turn-guarded', { kind: 'turn', turnId: 'turn-guarded', state: 'running' })
+  const turnStartedAt = Date.now()
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: turnStartedAt })
   const { message_id: questionId } = db.createQuestion({
     runId: run.id,
     dispatchId,
@@ -834,6 +836,7 @@ it('skips the 2-hour follow-up without a running root turn and pauses it during 
   })
   await vi.advanceTimersByTimeAsync(110 * MINUTE)
   expect(followups()).toHaveLength(0)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: turnStartedAt })
 
   const result = db.answerQuestion({
     messageId: questionId,
@@ -845,4 +848,5 @@ it('skips the 2-hour follow-up without a running root turn and pauses it during 
   await expect(answer).resolves.toMatchObject({ answer: 'Proceed.' })
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(followups()).toHaveLength(1)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since: turnStartedAt })
 })

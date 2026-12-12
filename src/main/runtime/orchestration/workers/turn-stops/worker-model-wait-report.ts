@@ -51,7 +51,7 @@ export function reportWorkerModelWait(
   if (quietTool && db.isWorkerStopRequested(dispatchId)) {
     return 'stopping'
   }
-  if ((quietTool || followup) && waitPaused) {
+  if (quietTool && waitPaused) {
     return false
   }
   const presence = readWorkerPresence(db, dispatchId)?.presence
@@ -73,6 +73,9 @@ export function reportWorkerModelWait(
         : { since, toolReturnedAt: notice.toolReturnedAt }
     )
     notice.onStallRecorded(clear)
+  }
+  if (followup && waitPaused) {
+    return false
   }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
   const subject =
