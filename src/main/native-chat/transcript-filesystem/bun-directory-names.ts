@@ -9,7 +9,7 @@ export async function boundedBunDirectoryTree(
   scope: 'directory' | 'tree',
   signal?: AbortSignal
 ): Promise<Map<number, Map<string, number>> | null | undefined> {
-  const helper = await startRustSidecarProbe()
+  const helper = process.env.ORCA_SIDECAR_BIN || (await startRustSidecarProbe())
   if (!helper) {
     return undefined
   }

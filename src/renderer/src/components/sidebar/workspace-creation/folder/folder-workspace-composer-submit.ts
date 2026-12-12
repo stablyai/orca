@@ -4,9 +4,7 @@ import {
   buildFolderWorkspaceStartupPayload,
   buildFolderWorkspaceHostStartupPayload
 } from './folder-workspace-startup-payload'
-import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
-import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { reviewFolderSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-workspace'
@@ -194,16 +192,14 @@ export async function submitFolderWorkspaceCreate({
     ...(setupSupported ? setupApproval : {}),
     ...(setupSupported && structuredLaunch ? { agentLaunchMode: 'structured' as const } : {}),
     ...(hostStartsTerminal
-      ? {
-          ...buildFolderWorkspaceHostStartupPayload({
-            quickAgent,
-            note,
-            launchDraftPrompt,
-            agentArgs,
-            sessionOptions,
-            launchSource
-          })
-        }
+      ? buildFolderWorkspaceHostStartupPayload({
+          quickAgent,
+          note,
+          launchDraftPrompt,
+          agentArgs,
+          sessionOptions,
+          launchSource
+        })
       : {}),
     projectGroupId: projectGroup.id,
     name: workspaceName,
@@ -217,19 +213,11 @@ export async function submitFolderWorkspaceCreate({
   if (!result) {
     return 'creation-failed'
   }
+  reviewFolderSetupTrustMismatch(useAppStore.getState, projectGroup, result, runtimeEnvironmentId)
   if ('createdFolderWorkspaceId' in result) {
     onOpenChange(false)
     return revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
   }
-  reviewSetupTrustMismatch(
-    useAppStore.getState,
-    projectGroupHookTrustKey(projectGroup),
-    getRepoExecutionHostId(projectGroup),
-    { ...result, worktree: folderWorkspaceToWorktree(result.folderWorkspace) },
-    runtimeEnvironmentId
-      ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-      : { kind: 'local' }
-  )
   const launchFailed = isCancelled()
 
   const startup = buildFolderWorkspaceStartupPayload({

@@ -1,16 +1,21 @@
-// Port of python-dotenv 1.2 parse_stream so Orca reads .env values exactly as Vibe does.
-const MULTILINE_WHITESPACE = /\s*/uy
-const WHITESPACE = /[^\S\r\n]*/uy
-const EXPORT = /(?:export[^\S\r\n]+)?/uy
+// Python str.isspace includes Unicode White_Space and the four information separators.
+const SPACE = String.raw`\p{White_Space}\u001c-\u001f`
+const INLINE_SPACE = String.raw`\t\v\f \u001c-\u001f\u0085\p{Z}`
+const MULTILINE_WHITESPACE = new RegExp(`[${SPACE}]*`, 'uy')
+const WHITESPACE = new RegExp(`[${INLINE_SPACE}]*`, 'uy')
+const EXPORT = new RegExp(`(?:export[${INLINE_SPACE}]+)?`, 'uy')
 const SINGLE_QUOTED_KEY = /'([^']+)'/uy
-const UNQUOTED_KEY = /([^=#\s]+)/uy
-const EQUAL_SIGN = /(=[^\S\r\n]*)/uy
+const UNQUOTED_KEY = new RegExp(`([^=#${SPACE}]+)`, 'uy')
+const EQUAL_SIGN = new RegExp(`(=[${INLINE_SPACE}]*)`, 'uy')
 const SINGLE_QUOTED_VALUE = /'((?:\\'|[^'])*)'/uy
 const DOUBLE_QUOTED_VALUE = /"((?:\\"|[^"])*)"/uy
 const UNQUOTED_VALUE = /([^\r\n]*)/uy
-const COMMENT = /(?:[^\S\r\n]*#[^\r\n]*)?/uy
-const END_OF_LINE = /[^\S\r\n]*(?:\r\n|\n|\r|$)/uy
+const COMMENT = new RegExp(`(?:[${INLINE_SPACE}]*#[^\\r\\n]*)?`, 'uy')
+const END_OF_LINE = new RegExp(`[${INLINE_SPACE}]*(?:\\r\\n|\\n|\\r|$)`, 'uy')
 const REST_OF_LINE = /[^\r\n]*(?:\r|\n|\r\n)?/uy
+const INLINE_COMMENT = new RegExp(`[${SPACE}]#`, 'u')
+const SPACE_CHAR = new RegExp(`[${SPACE}]`, 'u')
+const UNSAFE_UNQUOTED_VALUE = new RegExp(`^[${SPACE}'"]|[${SPACE}]#`, 'u')
 const SINGLE_QUOTE_ESCAPES = /\\[\\']/gu
 const DOUBLE_QUOTE_ESCAPES = /\\[\\'"abfnrtv]/gu
 const ESCAPED: Record<string, string> = {
@@ -54,8 +59,12 @@ function readValue(reader: Reader): string {
     return ''
   }
   const raw = reader.read(UNQUOTED_VALUE)[0]
-  const comment = raw.search(/\s#/u)
-  return (comment === -1 ? raw : raw.slice(0, comment)).trimEnd()
+  const comment = raw.search(INLINE_COMMENT)
+  let end = comment === -1 ? raw.length : comment
+  while (end && SPACE_CHAR.test(raw[end - 1])) {
+    end--
+  }
+  return raw.slice(0, end)
 }
 
 /** Raw (pre-interpolation) values; later bindings win and a bare key maps to null. */
@@ -120,7 +129,7 @@ export function serializeVibeDotenvValue(value: string): string | null {
   }
   if (value.endsWith('\\')) {
     // A final backslash can escape a closing quote and consume the next binding.
-    return /^[\s\u0085'"]|[\s\u0085]#/u.test(value) ? null : value
+    return UNSAFE_UNQUOTED_VALUE.test(value) ? null : value
   }
   return `'${value.replace(/[\\']/gu, (char) => `\\${char}`)}'`
 }

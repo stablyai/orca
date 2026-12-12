@@ -19,6 +19,7 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
+import { resolveAgentLaunchCommand } from '../../agent-launch/startup/tui-agent-launch-command'
 import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/tui-agent-resume-startup'
 import {
   resolveStartupShell,
@@ -201,6 +202,27 @@ export function buildAiVaultLocalResumeStartup(
     }
   }
 
+  let commandOverride = args.commandOverride
+  let env = accountEnv
+  if (session.agent === 'mistral-vibe') {
+    const shell = resolveStartupShell(platform, liveShell)
+    const resolved = resolveAgentLaunchCommand({
+      agent: session.agent,
+      platform,
+      shell,
+      cmdOverrides: resumeCommandOverrides(args),
+      agentArgs:
+        args.agentArgs ??
+        (settings
+          ? resolveTuiAgentLaunchRawArgs(session.agent, settings, undefined, shell)
+          : undefined)
+    })
+    if (!resolved.ok) {
+      throw new Error(resolved.error)
+    }
+    commandOverride = resolved.command
+    env = { ...resolveTuiAgentLaunchEnv(session.agent, settings, platform), ...accountEnv }
+  }
   return {
     command: buildAiVaultResumeCommand({
       agent: session.agent,
@@ -209,13 +231,13 @@ export function buildAiVaultLocalResumeStartup(
       resumeFilePath,
       cwd,
       platform,
-      commandOverride: args.commandOverride,
+      commandOverride,
       codexHome,
       // Fallbacks also handle non-resumable agents; quote for the live Windows shell like startup plans.
       shell: liveShell,
       clearEnvNames
     }),
-    ...(Object.keys(accountEnv).length ? { env: accountEnv } : {}),
+    ...(Object.keys(env).length ? { env } : {}),
     ...startupCwd,
     ...realHomeCodexResumeEnvDeletion(session)
   }

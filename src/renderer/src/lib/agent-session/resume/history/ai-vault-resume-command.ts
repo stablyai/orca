@@ -1,3 +1,6 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { buildVibeHistoryCopyCommand } from '../../../../../../shared/ai-vault/resume/vibe-history-copy-command'
+import { resolveStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertAntigravityReferenceTarget } from './ai-vault-antigravity-reference-target'
 import type { AiVaultSessionDragPayload } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
 import { resolveAiVaultResumeStartupShell } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
@@ -24,7 +27,32 @@ export type AiVaultResumeWorktreeArgs = {
   agentArgs?: string
 }
 
-export function buildAiVaultResumeCopyCommandForWorktree(args: AiVaultResumeWorktreeArgs): string {
+export async function buildAiVaultResumeCopyCommandForWorktree(
+  args: AiVaultResumeWorktreeArgs
+): Promise<string> {
+  const { session } = args
+  if (session.agent === 'mistral-vibe') {
+    const result =
+      session.filePath &&
+      (await window.api.aiVault.prepareSessionResume({
+        agent: session.agent,
+        filePath: session.filePath,
+        sessionId: session.sessionId,
+        codexHome: null,
+        executionHostId: session.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+        vibeCopyCwd: session.cwd
+      }))
+    if (!result || !result.vibeCopyAccount) {
+      throw new Error('The session host could not identify the Vibe account for this command.')
+    }
+    const host = resolveAiVaultResumeHost(args)
+    return buildVibeHistoryCopyCommand(
+      session,
+      result.vibeCopyAccount,
+      resolveStartupShell(host.platform, host.liveShell),
+      args.commandOverride
+    )
+  }
   // Copied lines run in unknown shells; env -u avoids fish_pid probing that aborts under set -u before agent launch (#14863).
   const clearEnvNames =
     args.session.agent === 'codex' && args.session.codexHome === null

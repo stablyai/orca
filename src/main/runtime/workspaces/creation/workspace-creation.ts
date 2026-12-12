@@ -235,6 +235,14 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       branch: worktree.branch,
       ...createdWorktreeLifecycleIdentity(worktree)
     })
+    const resultWorktree = {
+      ...worktree,
+      parentWorktreeId: lineage?.parentWorktreeId ?? null,
+      childWorktreeIds: [],
+      lineage,
+      workspaceLineage,
+      git: created
+    }
     const {
       warning: terminalWarning,
       returnedSetup,
@@ -248,9 +256,10 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     } = await startRuntimeLocalWorktreeTerminals({
       request: args,
       repo,
-      worktree,
+      worktree: resultWorktree,
       setup,
       defaultTabs,
+      setupTrustMismatch,
       startup: effectiveStartup,
       startupFollowup: effectiveStartupFollowup,
       startupLaunchRuntime,
@@ -262,14 +271,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     })
     warning = terminalWarning
     return {
-      worktree: {
-        ...worktree,
-        parentWorktreeId: lineage?.parentWorktreeId ?? null,
-        childWorktreeIds: [],
-        lineage,
-        workspaceLineage,
-        git: created
-      },
+      worktree: resultWorktree,
       ...(lineageInput ? metadataResult : {}),
       ...(returnedSetup ? { setup: returnedSetup } : {}),
       ...(args.awaitTerminalProvisioning

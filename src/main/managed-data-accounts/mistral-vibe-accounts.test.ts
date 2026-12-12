@@ -32,6 +32,10 @@ function fixture(): { root: string; source: string } {
 
 it('keeps saved credentials isolated, pins the original account, and restores the caller without serializing its key', async () => {
   const { root, source } = fixture()
+  writeFileSync(
+    join(source, '.env'),
+    'MISTRAL_API_KEY=\u0085test-key\u001f# ignored\n\ufeffMISTRAL_API_KEY=other\nUNRELATED_SECRET=do-not-copy\n'
+  )
   const service = new ManagedDataAccountService(join(root, 'accounts'))
   const first = (await service.add('mistral-vibe', source, 'First')).activeAccountId!
   const selected = service.launchEnvironment('mistral-vibe')

@@ -50,6 +50,7 @@ export const ERROR_TOAST_DURATION = 60_000
 
 export type FolderWorkspaceStartupRefusal = {
   createdFolderWorkspaceId: string
+  setupTrustMismatch?: FolderWorkspaceCreateResult['setupTrustMismatch']
   executionHostId: ExecutionHostId
   warning: string
 }

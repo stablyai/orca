@@ -33,7 +33,7 @@ export function canChangeShellWord(
   }
   return (
     (quote !== "'" && (ch === '`' || ch === '!')) ||
-    (quote === null && ch === '~') ||
+    (quote === null && '~*?[]{}'.includes(ch)) ||
     // Fish treats backslash before a quote or backslash specially even in single quotes.
     (quote === "'" && ch === '\\' && (next === "'" || next === '\\'))
   )

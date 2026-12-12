@@ -60,16 +60,19 @@ const workspaceCreateResult = lazyZodSchema(() =>
 )
 
 const agentResumeParams = lazyZodSchema(() =>
-  z.strictObject({
-    workspaceId: pluginWorkspaceIdSchema,
-    /** The agent that ran the session; agents that resume from a transcript file are refused. */
-    agent: z
-      .enum(RESUMABLE_TUI_AGENTS)
-      .refine((agent) => pluginResumeKey(agent) !== null, 'this agent cannot resume by session id'),
-    /** The session, as `agents.list`, `agent.status.changed` and `agent.listSessions` give its
-     *  `sessionId`. */
-    sessionId: pluginAgentSessionIdSchema
-  })
+  z
+    .strictObject({
+      workspaceId: pluginWorkspaceIdSchema,
+      /** The agent that ran the session; agents that resume from a transcript file are refused. */
+      agent: z.enum(RESUMABLE_TUI_AGENTS),
+      /** The session, as `agents.list`, `agent.status.changed` and `agent.listSessions` give its
+       *  `sessionId`. */
+      sessionId: pluginAgentSessionIdSchema
+    })
+    .refine(({ agent, sessionId }) => pluginResumeKey(agent, sessionId) !== null, {
+      message: 'This agent cannot resume the supplied session id.',
+      path: ['sessionId']
+    })
 )
 const agentResumeResult = lazyZodSchema(() =>
   z.object({

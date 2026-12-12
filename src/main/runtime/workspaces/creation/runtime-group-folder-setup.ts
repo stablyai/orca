@@ -120,7 +120,11 @@ export async function prepareGroupFolderCreation(args: {
   }
   const built = await resolveManagedWorktreeCreateStartup(request, args.startupEnvironment).catch(
     (error: unknown) => {
-      throwCreatedModelRefusal(folderWorkspaceToWorktree(workspace), error)
+      throwCreatedModelRefusal(
+        folderWorkspaceToWorktree(workspace),
+        error,
+        result.setupTrustMismatch
+      )
       throw error
     }
   )
@@ -129,6 +133,7 @@ export async function prepareGroupFolderCreation(args: {
     repo: { id: group.id },
     worktree: folderWorkspaceToWorktree(workspace),
     setup: prepared?.setup,
+    setupTrustMismatch: result.setupTrustMismatch,
     startup: built.effectiveStartup,
     startupFollowup: built.effectiveStartupFollowup,
     draftPaste: built.effectiveDraftPaste,

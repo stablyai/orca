@@ -11,7 +11,11 @@ import {
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { vibeHistoryHomes } from './vibe-transcript'
 import { readVibeSessionLogging } from './vibe-session-paths'
-import { isVibeLegacyMetaPath, vibeLegacyFolderPrefix } from './vibe-legacy-session'
+import {
+  isVibeLegacyMetaPath,
+  readVibeLegacyMeta,
+  vibeLegacyFolderPrefix
+} from './vibe-legacy-session'
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
@@ -144,16 +148,42 @@ export async function resolveVibeHistoryResumeEnv(
   if (!nativeHost) {
     return launchEnv
   }
+  const account = await resolveVibeHistoryAccount(filePath, cwd)
+  return {
+    ...launchEnv,
+    ...(account.id === SYSTEM_DATA_ACCOUNT_RESUME_ID ? { VIBE_HOME: account.home } : {}),
+    [MANAGED_DATA_ACCOUNT_RESUME_ENV]: account.id
+  }
+}
+
+/** Return only a store locator. Credentials never cross the history/copy boundary. */
+async function resolveVibeHistoryAccount(filePath: string, cwd?: string) {
   const owner = isVibeLegacyMetaPath(filePath)
     ? await findLegacyHistoryOwner(filePath, cwd)
     : await findVibeStoreOwner(basename(dirname(filePath)), filePath, cwd)
   const managed = getManagedDataAccountService().environmentForHome('mistral-vibe', owner.home)
   return {
-    ...launchEnv,
-    ...(!managed ? { VIBE_HOME: owner.home } : {}),
-    [MANAGED_DATA_ACCOUNT_RESUME_ENV]: managed
-      ? basename(dirname(managed.VIBE_HOME))
-      : SYSTEM_DATA_ACCOUNT_RESUME_ID
+    home: owner.home,
+    id: managed ? basename(dirname(managed.VIBE_HOME)) : SYSTEM_DATA_ACCOUNT_RESUME_ID
+  }
+}
+
+export async function prepareVibeCopyAccount(
+  filePath: string,
+  cwd: string | null,
+  sessionId?: string
+) {
+  const account = await resolveVibeHistoryAccount(filePath, cwd ?? undefined)
+  const directory = dirname(filePath)
+  const storedId = isVibeLegacyMetaPath(filePath)
+    ? (await readVibeLegacyMeta(directory)).sessionId
+    : basename(directory)
+  if (storedId !== sessionId) {
+    throw new VibeTerminalStartupRefusal('The Vibe transcript belongs to a different session.')
+  }
+  return {
+    useRealCodexHome: false,
+    vibeCopyAccount: { home: account.home, managed: account.id !== SYSTEM_DATA_ACCOUNT_RESUME_ID }
   }
 }
 

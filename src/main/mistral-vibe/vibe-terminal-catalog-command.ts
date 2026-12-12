@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   resolveStartupShell,
@@ -10,7 +9,6 @@ import {
   pathEnvRelativeTo,
   stripWindowsPathQuotes
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveExecutableCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
@@ -69,46 +67,34 @@ export async function resolveVibeTerminalCatalogCommand(options: {
     : undefined
   const env = { ...accountEnv, ...configured?.env }
   const pathKey = resolvePathEnvKey(env, process.platform)
-  let command: string | null
-  if (configured) {
-    // The configured terminal and its catalog reader must come from the same installation.
-    const { program } = configured
-    const hasDirectory = program !== basename(program)
-    const paths = env[pathKey] ?? ''
-    if (
-      !cwd &&
-      !isAbsolute(program) &&
-      (hasDirectory ||
-        paths
-          .split(delimiter)
-          .some(
-            (part) =>
-              !isAbsolute(process.platform === 'win32' ? stripWindowsPathQuotes(part) : part)
-          ))
-    ) {
-      return null
-    }
-    const lookupEnv = cwd ? { ...env, [pathKey]: pathEnvRelativeTo(paths, cwd) } : env
-    const terminal = await resolveCommandOnLocalPath(
-      hasDirectory && cwd ? resolve(cwd, program) : program,
-      { env: lookupEnv }
-    )
-    command =
-      terminal &&
-      (await resolveCommandOnLocalPath(join(dirname(terminal), 'vibe-app-server'), { env }))
-  } else {
-    const pathEnv = [env[pathKey], env.UV_TOOL_BIN_DIR, join(homedir(), '.local', 'bin')]
-      .filter(Boolean)
-      .join(delimiter)
-    command = await resolveExecutableCommandAsync('vibe-app-server', { pathEnv, signal })
+  const program = configured?.program ?? 'vibe'
+  const hasDirectory = program !== basename(program)
+  const paths = env[pathKey] ?? ''
+  if (
+    !cwd &&
+    !isAbsolute(program) &&
+    (hasDirectory ||
+      paths
+        .split(delimiter)
+        .some(
+          (part) => !isAbsolute(process.platform === 'win32' ? stripWindowsPathQuotes(part) : part)
+        ))
+  ) {
+    return null
   }
+  const lookupEnv = cwd ? { ...env, [pathKey]: pathEnvRelativeTo(paths, cwd) } : env
+  const terminal = await resolveCommandOnLocalPath(
+    hasDirectory && cwd ? resolve(cwd, program) : program,
+    { env: lookupEnv }
+  )
+  const command =
+    terminal &&
+    (await resolveCommandOnLocalPath(join(dirname(terminal), 'vibe-app-server'), { env }))
   signal?.throwIfAborted()
   if (!command) {
     throw new OrchestrationError(
       'agent_unconfigured',
-      configured
-        ? 'Install vibe-app-server alongside the configured Vibe terminal command to verify launch options.'
-        : 'Install vibe-app-server to verify Mistral Vibe launch options.'
+      'Install vibe-app-server alongside the selected Vibe terminal command to verify launch options.'
     )
   }
   return { command, env }

@@ -1,3 +1,5 @@
+import { buildVibeHistoryCopyCommand } from '../../shared/ai-vault/resume/vibe-history-copy-command'
+import { prepareAiVaultSessionResume } from '../ipc/ai-vault/ai-vault-resume'
 import { execSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -110,12 +112,17 @@ it.each(['default', 'absolute', 'relative'])(
       expect.assert(session)
       await writeFile(
         join(root, 'probe.cjs'),
-        'console.log(JSON.stringify([process.env.VIBE_HOME, ...process.argv.slice(2)]))'
+        'console.log(JSON.stringify([process.env.VIBE_HOME, process.env.MISTRAL_API_KEY === "", process.env.RESUME_PREF, ...process.argv.slice(2)]))'
       )
       const startup = buildAiVaultLocalResumeStartup({
         session,
         host: { platform: process.platform, liveShell: undefined, codexHome: null },
-        settings: null,
+        settings: {
+          agentDefaultArgs: { 'mistral-vibe': '--model fixture-model' },
+          agentDefaultEnv: {
+            'mistral-vibe': { RESUME_PREF: 'fixture-pref', MISTRAL_API_KEY: 'synthetic-pref-key' }
+          }
+        },
         commandOverride: buildShellCommandFromArgv(
           [process.execPath, 'probe.cjs'],
           process.platform === 'win32' ? 'cmd' : 'posix'
@@ -130,7 +137,52 @@ it.each(['default', 'absolute', 'relative'])(
         windowsHide: true,
         encoding: 'utf8'
       })
-      expect(JSON.parse(output)).toEqual([home, '--resume', sessionId])
+      expect(JSON.parse(output)).toEqual([
+        home,
+        true,
+        'fixture-pref',
+        '--model',
+        'fixture-model',
+        '--resume',
+        sessionId
+      ])
+      const prepared = await prepareAiVaultSessionResume(
+        {
+          agent: session.agent,
+          executionHostId: session.executionHostId,
+          filePath: session.filePath,
+          sessionId,
+          codexHome: null,
+          vibeCopyCwd: session.cwd
+        },
+        {}
+      )
+      expect(prepared).toEqual({
+        useRealCodexHome: false,
+        vibeCopyAccount: { home, managed: true }
+      })
+      const { vibeCopyAccount } = prepared
+      expect.assert(vibeCopyAccount)
+      const shell = process.platform === 'win32' ? 'cmd' : 'posix'
+      const command = buildVibeHistoryCopyCommand(session, vibeCopyAccount, shell)
+      for (const secret of ['synthetic-system-key', 'synthetic-key', 'synthetic-pref-key']) {
+        expect(command).not.toContain(secret)
+      }
+      if (process.platform !== 'win32') {
+        await writeFile(join(root, 'vibe'), '#!/bin/sh\nexec "$NODE_BIN" probe.cjs "$@"\n', {
+          mode: 0o700
+        })
+        const copied = execSync(command, {
+          cwd: tmpdir(),
+          env: {
+            PATH: `${root}:/usr/bin:/bin`,
+            NODE_BIN: process.execPath,
+            MISTRAL_API_KEY: 'synthetic-system-key'
+          },
+          encoding: 'utf8'
+        })
+        expect(JSON.parse(copied)).toEqual([home, true, null, '--resume', sessionId])
+      }
       if (process.platform === 'darwin') {
         const other = service.launchEnvironment('mistral-vibe').VIBE_HOME
         const copy = join(other, 'logs', 'session', 'unified', sessionId)

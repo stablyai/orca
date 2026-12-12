@@ -36,9 +36,19 @@ function recoverCreatedFolderRefusal(error: unknown): FolderWorkspaceStartupRefu
     ) {
       const createdFolderWorkspaceId = folderIdOfSelector(data.worktreeId)
       if (createdFolderWorkspaceId) {
+        const mismatch = jsonObject(data.setupTrustMismatch)
         return {
           createdFolderWorkspaceId,
           executionHostId: getRuntimeTargetHostId(error.target),
+          ...(typeof mismatch?.scriptContent === 'string' &&
+          typeof mismatch.contentHash === 'string'
+            ? {
+                setupTrustMismatch: {
+                  scriptContent: mismatch.scriptContent,
+                  contentHash: mismatch.contentHash
+                }
+              }
+            : {}),
           warning: error.message
         }
       }
