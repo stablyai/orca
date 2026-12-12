@@ -1,0 +1,158 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { RpcDispatcher } from '../../../dispatcher'
+import { ORCHESTRATION_METHODS } from '../orchestration'
+import { createOrchestrationRpcHarness } from '../rpc-test-harness'
+import { planWorkerFollowUp } from './worker-follow-up'
+
+const harness = createOrchestrationRpcHarness()
+afterEach(() => harness.cleanup())
+
+function pairedWorker(source: 'ask' | 'send') {
+  const { runtime, db } = harness.setup(false)
+  const wake = vi.spyOn(runtime, 'notifyMessageArrived')
+  const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+  const peerRun = {
+    runId: 'run_0123456789ab',
+    conversationId: 'peerconv_0123456789ab',
+    label: 'Home'
+  }
+  const run = db.admitPeerRun({ peerFingerprint: 'home', peerRun })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    taskSpec: 'work',
+    taskRunId: run.run_id,
+    creator: { kind: 'system' },
+    maxDepth: 3,
+    startOptions: { agent: 'codex' },
+    runtimeEpoch: runtime.getRuntimeId()
+  })
+  const to = `dispatch:${dispatch.id}`
+  const question =
+    source === 'ask'
+      ? db.createQuestion({
+          runId: run.run_id,
+          dispatchId: dispatch.id,
+          askerHandle: 'term_worker',
+          question: 'Which color?'
+        }).message
+      : db.insertMessage({
+          from: 'term_worker',
+          to: `run:${run.run_id}`,
+          runId: run.run_id,
+          type: 'question',
+          subject: 'Which color?',
+          senderDispatchId: dispatch.id
+        })
+  function send(requestId = `question-notice:${question.id}`) {
+    return dispatcher.dispatch(
+      {
+        id: 'call',
+        authToken: 'test',
+        method: 'orchestration.send',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationPeerRun: peerRun,
+        orchestrationRequestId: requestId,
+        params: {
+          to,
+          type: 'status',
+          subject: 'Re: Question',
+          body: 'Decide it yourself.',
+          threadId: question.id
+        }
+      },
+      {
+        clientKind: 'runtime',
+        pairedDeviceId: 'home-device',
+        authenticatedCallerFingerprint: 'home'
+      }
+    )
+  }
+  function finish() {
+    expect(
+      db.settleWorkerReport({
+        dispatchId: dispatch.id,
+        taskId: dispatch.task_id,
+        outcome: 'succeeded',
+        result: 'Done'
+      })
+    ).toMatchObject({ action: 'settled' })
+  }
+  return { db, dispatch, run, to, send, finish, wake }
+}
+
+it.each(['ask', 'send'] as const)(
+  'ignores the late automatic notice for a settled worker’s %s',
+  async (source) => {
+    const { db, dispatch, run, to, send, finish, wake } = pairedWorker(source)
+    finish()
+    wake.mockClear()
+    expect(await send()).toMatchObject({ ok: true, result: { expired: true } })
+    expect(await send()).toMatchObject({
+      ok: true,
+      result: { expired: true, mutation: { replayed: true } }
+    })
+    expect(wake).not.toHaveBeenCalled()
+    expect(db.getUnreadMessages(to)).toHaveLength(0)
+    expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeNull()
+    expect(db.listTasks({ runId: run.run_id })).toHaveLength(1)
+  }
+)
+
+it('retires an accepted notice on settlement and replays its receipt without waking the worker', async () => {
+  const { db, dispatch, run, to, send, finish, wake } = pairedWorker('ask')
+  expect(await send()).toMatchObject({ ok: true })
+  const unread = db.getUnreadMessages(to)
+  expect(unread.map((message) => message.body)).toEqual(['Decide it yourself.'])
+  const replay = {
+    ok: true,
+    result: { message: { id: unread[0]!.id }, mutation: { replayed: true } }
+  }
+  expect(wake).toHaveBeenCalledWith(to, 'status')
+  finish()
+  wake.mockClear()
+  expect(await send()).toMatchObject(replay)
+  expect(wake).not.toHaveBeenCalled()
+  expect(db.getUnreadMessages(to)).toHaveLength(0)
+  expect(db.getAllMessagesForHandle(to).map((message) => message.id)).toEqual([unread[0]!.id])
+  expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeNull()
+  expect(db.listTasks({ runId: run.run_id })).toHaveLength(1)
+})
+
+it.each(['active', 'settled'] as const)(
+  'replays a failed wake only while the worker is active (%s)',
+  async (state) => {
+    const { db, to, send, finish, wake } = pairedWorker('ask')
+    wake.mockImplementationOnce(() => {
+      throw new Error('Interrupted after the notice was saved')
+    })
+    expect(await send()).toMatchObject({ ok: false })
+    const notice = db.getUnreadMessages(to)[0]!
+    if (state === 'settled') {
+      finish()
+    }
+    wake.mockClear()
+    expect(await send()).toMatchObject({
+      ok: true,
+      result: { message: { id: notice.id }, mutation: { replayed: true } }
+    })
+    expect(wake).toHaveBeenCalledTimes(state === 'active' ? 1 : 0)
+    expect(db.getAllMessagesForHandle(to).map((message) => message.id)).toEqual([notice.id])
+  }
+)
+
+it('keeps an intentional status in the same thread eligible to continue the worker', async () => {
+  const { db, dispatch, to, send, finish } = pairedWorker('ask')
+  expect(await send()).toMatchObject({ ok: true })
+  const sendReceipt = z.object({
+    ok: z.literal(true),
+    result: z.object({ message: z.object({ id: z.string() }) })
+  })
+  const explicit = sendReceipt.parse(await send('fwd:coordinator-follow-up'))
+  finish()
+  expect(db.getUnreadMessages(to).map((message) => message.id)).toEqual([
+    explicit.result.message.id
+  ])
+  expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeTruthy()
+  expect(planWorkerFollowUp(db, dispatch.id, 'status')?.kind).toBe('start')
+})
