@@ -200,9 +200,11 @@ export function createLocalPtyLaunchPlan(
 
   const defaultCwd = getDefaultCwd()
   const cwd = args.cwd || defaultCwd
-  // Validate effective cwd: omitted cwd resolves to a safe default.
+  // Validate effective cwd: omitted cwd resolves to a safe default; explicit Windows drive roots are allowed.
   if (args.command && startupAgentRecognition) {
-    assertSafeAgentStartupCwd(cwd, args.command)
+    assertSafeAgentStartupCwd(cwd, args.command, {
+      allowExplicitWindowsDriveRoot: Boolean(args.cwd?.trim())
+    })
   }
   const wslInfo = process.platform === 'win32' ? parseWslPath(cwd) : null
   const worktreeWslContext =

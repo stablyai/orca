@@ -118,12 +118,11 @@ export function WslBridgeMovePromptCard({
   )
 }
 
-/** Distros whose bridge projects could move to their host; none unless WSL hosts take new work. */
-export function useWslBridgeMovePrompts(
-  enabled: boolean,
-  wsl1Distros: ReadonlySet<string>,
-  registeredDistros: ReadonlySet<string> | null
-): WslBridgeMovePrompt[] {
+/**
+ * Distros whose bridge projects could move to their host, before the registry's say; none unless
+ * WSL hosts take new work.
+ */
+export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[] {
   const repos = useAppStore((s) => s.repos)
   const folders = useAppStore(selectFolderWorkspaces)
   const statuses = useAppStore((s) => s.wslHostStatuses)
@@ -144,8 +143,6 @@ export function useWslBridgeMovePrompts(
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         hostStatuses: Object.values(statuses),
         openedDistros: opened,
-        wsl1Distros,
-        registeredDistros,
         now: Math.max(mountedAt, openedAt)
       }),
     [
@@ -157,8 +154,6 @@ export function useWslBridgeMovePrompts(
       legacyIds,
       statuses,
       opened,
-      wsl1Distros,
-      registeredDistros,
       mountedAt,
       openedAt
     ]

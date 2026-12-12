@@ -43,7 +43,8 @@ export async function restoreReplacementModel(
   write: (key: 'model' | 'effort', value: string) => Promise<unknown>
 ): Promise<string | undefined> {
   const { model: pinnedModel, effort: pinnedEffort } = launch.intendedOptions ?? {}
-  const raw = pinnedModel ?? backend.recordedModel?.(launch.resume?.cursor)
+  const recorded = backend.recordedModel?.(launch.resume?.cursor)
+  const raw = pinnedModel ?? recorded
   const listed = raw ? options.read().models : []
   if (!raw || listed.length === 0) {
     return undefined
@@ -67,15 +68,14 @@ export async function restoreReplacementModel(
       'never',
       agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
     )
-  if (
-    !entry ||
-    (targetEffort !== undefined &&
-      entry.effortsKnown !== false &&
-      entry.efforts.length > 0 &&
-      !entry.efforts.some((effort) => effort.value === targetEffort))
-  ) {
+  if (!entry) {
     throw unavailable()
   }
+  const listedRefusesEffort =
+    targetEffort !== undefined &&
+    entry.effortsKnown !== false &&
+    entry.efforts.length > 0 &&
+    !entry.efforts.some((effort) => effort.value === targetEffort)
   const apply = async (key: 'model' | 'effort', value: string) => {
     try {
       await write(key, value)
@@ -90,12 +90,34 @@ export async function restoreReplacementModel(
     await apply('model', targetModel)
   }
   if (targetEffort !== undefined) {
-    if (options.refusesEffort(targetEffort)) {
+    // The switched model's live menu decides; the listed efforts only stand in without one.
+    const offered = options.offersEffort(targetEffort)
+    if (options.refusesEffort(targetEffort) || (!offered && listedRefusesEffort)) {
       throw unavailable()
     }
-    if (options.offersEffort(targetEffort) && options.read().current.effort !== targetEffort) {
+    if (offered && options.read().current.effort !== targetEffort) {
       await apply('effort', targetEffort)
     }
+  }
+  // A saved model with no level of its own resumes at the level it last ran, or the one a switch
+  // from that model carries, as a plain resume does. The switched model's live row decides.
+  const ran =
+    recorded && !targetEffort
+      ? launch.spec.dialect.listedSelection?.({ model: recorded }, listed)
+      : null
+  const switched = options.read().models.find((model) => model.id === targetModel)
+  const level =
+    ran?.model === targetModel
+      ? ran.effort
+      : recorded && ran && switched
+        ? launch.spec.dialect.switchedEffort?.(recorded, switched)
+        : undefined
+  if (level && options.offersEffort(level) && options.read().current.effort !== level) {
+    await write('effort', level).catch((error: unknown) => {
+      if (isHandshakePassthroughError(error, connection, signal)) {
+        throw error
+      }
+    })
   }
   if (options.read().current.model !== targetModel) {
     throw unavailable()
@@ -141,7 +163,7 @@ export async function applyAcpConfiguredModel(
   ) {
     return undefined
   }
-  const configured = await spec.configuredModel(launch.env)
+  const configured = await spec.configuredModel(launch.env, launch.antigravityChatAuth)
   const listed = options.read().models
   const select = (effort?: string) =>
     acpConfiguredSelection(spec.dialect, configured, available, listed, effort)

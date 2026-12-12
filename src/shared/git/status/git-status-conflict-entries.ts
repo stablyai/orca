@@ -2,6 +2,7 @@ import { lstat } from 'node:fs/promises'
 import * as path from 'node:path'
 import type { GitConflictKind, GitFileStatus, GitStatusEntry } from './git-status-types'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { joinWslUncGitPath } from '../../file-access/wsl-paths'
 
 const OCTAL_FILE_MODE = /^[0-7]{6}$/
 
@@ -124,7 +125,7 @@ async function getConflictCompatibilityStatus(
 
   // lstat like Git's mW: index-only reads have no worktree mode, and a dangling symlink still counts as present.
   try {
-    await lstat(path.join(worktreePath, filePath))
+    await lstat(joinWslUncGitPath(worktreePath, filePath) ?? path.join(worktreePath, filePath))
     return 'modified'
   } catch (error) {
     // Only definite absence means deleted; other filesystem failures keep the row visible.

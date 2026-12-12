@@ -200,8 +200,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
-      prepared.grokResultPromise,
+    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
       prepared.geminiResultPromise,
       prepared.cursorResultPromise,
       prepared.zcodeResultPromise
@@ -210,14 +209,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
-    const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
     const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
       prepared.zcodeGeneration === this.zcodeFetchGeneration
-    const grok = settleSiblingProviderResult('grok', grokSettled)
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
@@ -235,14 +232,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
     const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
-    const zcodeAccount = zcode.usageMetadata?.authProvenance
     const sameZcodeAccount =
       previousZcodeAccount !== undefined &&
-      zcodeAccount !== undefined &&
-      previousZcodeAccount === zcodeAccount
-    if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
-    }
+      previousZcodeAccount === zcode.usageMetadata?.authProvenance
     if (shouldApplyGemini) {
       this.trackActiveFailureStreak('gemini', gemini)
     }
@@ -254,7 +246,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     }
     this.updateState({
       ...this.state,
-      grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,
       gemini: shouldApplyGemini
         ? this.applyStalePolicy(gemini, previousState.gemini)
         : this.state.gemini,
@@ -273,7 +264,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [museSettled, deepseekFetch, copilotSettled] = await Promise.all([
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled] = await Promise.all([
+      prepared.grokResultPromise,
       museResultPromise,
       deepseekTask.promise,
       copilotTask.promise
@@ -282,6 +274,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
+    const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
+    const grok = settleSiblingProviderResult('grok', grokSettled)
+    if (shouldApplyGrok) {
+      this.trackActiveFailureStreak('grok', grok)
+    }
+    const applyStalePolicy = this.applyStalePolicy.bind(this)
     const muse = resolveMuseCycleState({
       museEnabledAtStart: museEnabled,
       museEnabledNow: this.isProviderUsageEnabled('muse'),
@@ -290,7 +288,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       beforeFetch: museBeforeFetch,
       current: this.state.muse,
       hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      applyStalePolicy,
       onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
     })
     const deepseek = resolveDeepSeekCycleState({
@@ -303,10 +301,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       settled: deepseekFetch.settled,
       beforeFetch: deepseekBeforeFetch,
       current: this.state.deepseek,
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      applyStalePolicy,
       onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
     })
     const copilot = copilotTask.resolve(copilotSettled)
-    this.updateState({ ...this.state, muse, deepseek, copilot })
+    const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
+    this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot })
   }
 }

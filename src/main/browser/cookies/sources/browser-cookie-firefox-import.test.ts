@@ -23,7 +23,7 @@ const {
       Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
     // Not a transient Windows lock code, so removeTree fails at once on every platform.
     ioError: (): Error => Object.assign(new Error('EIO: i/o error'), { code: 'EIO' }),
-    importValidatedCookies: vi.fn(async (cookies: unknown[]) => ({
+    importValidatedCookies: vi.fn(async (cookies: unknown[], _totalInput?: number) => ({
       ok: true,
       profileId: 'persist:test',
       summary: { importedCookies: cookies.length }
@@ -82,6 +82,7 @@ const sqlite = await vi.importActual<typeof NodeSqlite>('node:sqlite')
 const { tmpdir } = await import('node:os')
 const { join } = await import('node:path')
 const { importCookiesFromFirefox } = await import('./browser-cookie-firefox-import')
+const { lz4CompressBlock } = await import('../../../daemon/sessions/checkpoint-lz4-block')
 
 let root: string
 
@@ -182,5 +183,129 @@ it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', as
 
   expect(importValidatedCookies.mock.calls[0][0]).toMatchObject([
     { name: 'live', expirationDate: 1_800_086_400 }
+  ])
+})
+
+it('imports only the default context, keeps partitions and adds session-store cookies', async () => {
+  const profile = join(root, 'profile')
+  fs.mkdirSync(join(profile, 'sessionstore-backups'), { recursive: true })
+  const cookiesPath = join(profile, 'cookies.sqlite')
+  const source = new sqlite.DatabaseSync(cookiesPath)
+  source.exec(
+    "CREATE TABLE moz_cookies (originAttributes TEXT NOT NULL DEFAULT '', name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER, isPartitionedAttributeSet INTEGER)"
+  )
+  source.exec(`INSERT INTO moz_cookies VALUES
+    ('', 'SID', 'own-login', '.example.com', '/', 0, 1, 1, 1, 0),
+    ('^userContextId=2', 'SID', 'work-container', '.example.com', '/', 0, 1, 1, 1, 0),
+    ('^partitionKey=%28https%2Cother.test%29', 'SID', 'embedded', '.example.com', '/', 0, 1, 1, 256, 0),
+    ('^partitionKey=%28https%2Cexample.com%2Cf%29', 'chips', 'aba', 'example.com', '/', 0, 1, 0, 0, 1),
+    ('^partitionKey=%28https%2Cexample.com%29', 'chips', 'first-party', 'example.com', '/', 0, 1, 0, 0, 1),
+    ('^partitionKey=%28http%2Cother.test%29', 'insecure', 'x', '.example.com', '/', 0, 0, 0, 0, 0),
+    ('^partitionKey=%28moz-extension%2Cabc%29', 'ext', 'x', '.example.com', '/', 0, 1, 0, 0, 0),
+    ('^partitionKey=%28https%2C127.0.0.1%2C8443%29', 'ported', 'x', '.example.com', '/', 0, 1, 0, 0, 0),
+    ('^firstPartyDomain=other.test', 'SID', 'fpi', '.example.com', '/', 0, 1, 1, 0, 0)`)
+  source.close()
+  const state = JSON.stringify({
+    cookies: [
+      {
+        host: 'sso.example.com',
+        value: 'session-login',
+        path: '/',
+        name: 'JSESSIONID',
+        secure: true,
+        httponly: true,
+        sameSite: 1,
+        originAttributes: {
+          userContextId: 0,
+          privateBrowsingId: 0,
+          firstPartyDomain: '',
+          geckoViewSessionContextId: '',
+          partitionKey: ''
+        }
+      },
+      {
+        host: 'sso.example.com',
+        value: 'container',
+        name: 'JSESSIONID',
+        originAttributes: { userContextId: 3, partitionKey: '' }
+      },
+      { host: 'sso.example.com', value: 'nameless-token' },
+      { host: 'sso.example.com', value: 'elapsed', name: 'old', expiry: 1 },
+      { host: 'sso.example.com', value: 'ms-deadline', name: 'live', expiry: 4_102_444_800_000 }
+    ]
+  })
+  const payload = Buffer.from(state, 'utf8')
+  const header = Buffer.alloc(12)
+  header.write('mozLz40\0', 0, 'latin1')
+  header.writeUInt32LE(payload.length, 8)
+  fs.writeFileSync(
+    join(profile, 'sessionstore-backups', 'recovery.jsonlz4'),
+    Buffer.concat([header, lz4CompressBlock(payload)])
+  )
+
+  await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+
+  const [cookies, total] = importValidatedCookies.mock.calls[0]
+  expect(total).toBe(14)
+  expect(cookies).toMatchObject([
+    {
+      name: 'JSESSIONID',
+      value: 'session-login',
+      domain: 'sso.example.com',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    },
+    {
+      name: '',
+      value: 'nameless-token',
+      domain: 'sso.example.com',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    },
+    {
+      name: 'live',
+      value: 'ms-deadline',
+      domain: 'sso.example.com',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    },
+    {
+      name: 'SID',
+      value: 'own-login',
+      domain: '.example.com',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    },
+    {
+      name: 'SID',
+      value: 'embedded',
+      domain: '.example.com',
+      sameSite: 'no_restriction',
+      expirationDate: undefined,
+      partition: {
+        status: 'partitioned',
+        partitionKey: { topLevelSite: 'https://other.test', hasCrossSiteAncestor: true }
+      }
+    },
+    {
+      name: 'chips',
+      value: 'aba',
+      domain: 'example.com',
+      expirationDate: undefined,
+      partition: {
+        status: 'partitioned',
+        partitionKey: { topLevelSite: 'https://example.com', hasCrossSiteAncestor: true }
+      }
+    },
+    {
+      name: 'chips',
+      value: 'first-party',
+      domain: 'example.com',
+      expirationDate: undefined,
+      partition: {
+        status: 'partitioned',
+        partitionKey: { topLevelSite: 'https://example.com', hasCrossSiteAncestor: false }
+      }
+    }
   ])
 })

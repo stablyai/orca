@@ -127,8 +127,11 @@ const OPENCODE_CHILD_STATUS: [string, 'start' | 'end'][] = [
   ['failed', 'end'],
   ['interrupted', 'end']
 ]
-const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = both('opencode/session/child_update').flatMap(
-  (name) =>
+/** Tasks settled by reactive wake rather than an end marker; never carried past reattach. */
+export const ACP_WAKE_TASK_WORK = 'wake-task'
+
+const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = [
+  ...both('opencode/session/child_update').flatMap((name) =>
     OPENCODE_CHILD_STATUS.map(([status, effect]) => ({
       group: 'subagent',
       name,
@@ -139,7 +142,20 @@ const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = both('opencode/session/child
       ],
       key: [[['params', 'childSessionId']]]
     }))
-)
+  ),
+  // Keep wake-settled shells out of endable 'task' so reattach never leaks them in carried work.
+  {
+    group: ACP_WAKE_TASK_WORK,
+    name: 'session/update',
+    effect: 'start',
+    when: [
+      kind('tool_call_update'),
+      { path: [...UPDATE, 'status'], is: 'completed' },
+      { path: [...UPDATE, 'rawOutput', 'metadata', 'status'], is: 'running' }
+    ],
+    key: keyAt('rawOutput', 'metadata', 'shellID')
+  }
+]
 
 const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
   ['grok', GROK_MARKERS],
@@ -166,10 +182,12 @@ export const ACP_UNKNOWN_WORK = 'unknown'
 /** The background tasks and subagents a chat holds open at detach, keyed as the markers key them. */
 export function acpRelayOpenWork(open: {
   tasks: readonly string[]
+  wakeTasks?: readonly string[]
   subagents: readonly string[]
 }): Record<string, string[][]> {
   return {
     task: open.tasks.map((id) => [id]),
+    ...(open.wakeTasks?.length ? { [ACP_WAKE_TASK_WORK]: open.wakeTasks.map((id) => [id]) } : {}),
     subagent: open.subagents.map((id) => [id])
   }
 }

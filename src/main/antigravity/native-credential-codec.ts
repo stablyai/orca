@@ -181,7 +181,7 @@ function isDisplayEmail(email: string): boolean {
   return atIndex > 0 && atIndex < email.length - 1
 }
 
-// Display-only fallback for saved credentials whose id_token was stripped on refresh.
+// Display-only fallback for credentials whose id_token was omitted or stripped on refresh.
 export function readAgyCredentialEmail(contents: string): string | null {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES) {
     return null
@@ -192,9 +192,42 @@ export function readAgyCredentialEmail(contents: string): string | null {
   } catch {
     return null
   }
-  if (!isRecord(value) || typeof value.id_token_email !== 'string') {
+  if (!isRecord(value)) {
     return null
   }
-  const email = value.id_token_email.trim()
+  const rawEmail =
+    value.id_token_email ?? (isRecord(value.token) ? value.token.id_token_email : undefined)
+  if (typeof rawEmail !== 'string') {
+    return null
+  }
+  const email = rawEmail.trim()
   return isDisplayEmail(email) ? email : null
+}
+
+// Display-only fallback for saved accounts without a verified email or subject.
+export function resolveStoredAntigravityEmail(account: {
+  email: string | null
+  subject: string | null
+  credentials: string
+}): string | null {
+  return account.email ?? (account.subject ? null : readAgyCredentialEmail(account.credentials))
+}
+
+// Display-only email for the active agy login: verified identity/saved email wins; id_token_email is used only when neither has a verified subject.
+export function resolveAntigravityLoginEmail(
+  current: Pick<AntigravityNativeCredential, 'identity' | 'contents'>,
+  matched?: { email: string | null; subject: string | null; credentials: string }
+): string | null {
+  if (current.identity) {
+    return current.identity.email ?? matched?.email ?? null
+  }
+  if (matched) {
+    return (
+      matched.email ??
+      (matched.subject
+        ? null
+        : (readAgyCredentialEmail(current.contents) ?? readAgyCredentialEmail(matched.credentials)))
+    )
+  }
+  return readAgyCredentialEmail(current.contents)
 }

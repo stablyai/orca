@@ -3,7 +3,7 @@ import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import {
   getTaskEligibleRepos,
   normalizeTaskRepoSelection,
-  getDefaultTaskRepoSelection,
+  getInitialTaskRepoSelection,
   getTaskProjectPickerGroups
 } from '../../../../shared/work-items/task-repo-selection'
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
@@ -43,18 +43,15 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   } = model
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
-  // Explicit repo preselection overrides saved defaults so repo-scoped entry points stay single-repo.
-  const resolvedInitialSelection = useMemo<ReadonlySet<string>>(() => {
-    const preferred = pageData.preselectedRepoId
-    if (preferred && eligibleRepos.some((repo) => repo.id === preferred)) {
-      return new Set([preferred])
-    }
-    const persisted = settings?.defaultRepoSelection
-    if (Array.isArray(persisted)) {
-      return normalizeTaskRepoSelection(eligibleRepos, new Set(persisted))
-    }
-    return getDefaultTaskRepoSelection(eligibleRepos)
-  }, [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection])
+  const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
+    () =>
+      getInitialTaskRepoSelection(
+        eligibleRepos,
+        pageData.preselectedRepoId,
+        settings?.defaultRepoSelection
+      ),
+    [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
+  )
   const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),

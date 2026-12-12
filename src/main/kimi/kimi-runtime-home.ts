@@ -2,8 +2,9 @@ import { homedir } from 'node:os'
 import { join, win32 as pathWin32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import type { LocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
-import { getWslHomeAsync, listWslDistrosAsync } from '../wsl/discovery/distro-catalog'
+import { getWslHomeAsync } from '../wsl/discovery/distro-catalog'
 import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
+import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
 
 export type KimiHomeResolution = LocalAccountRuntimeTarget & {
   /** null when the distro is missing or stopped, or its home could not be probed. */
@@ -37,7 +38,8 @@ export async function resolveKimiHome(
 }
 
 async function defaultWslDistro(): Promise<string | null> {
-  return (await listWslDistrosAsync())[0] ?? null
+  const distro = await resolveWslDefaultDistro()
+  return typeof distro === 'string' ? distro : null
 }
 
 function joinKimiHome(home: string): string {

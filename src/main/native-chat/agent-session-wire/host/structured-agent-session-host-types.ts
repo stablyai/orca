@@ -121,8 +121,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   phase: StructuredAgentSessionProviderChildPhase
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
   readonly startedFor?: string
-  /** Launch-time permission mode, memory-only. */
-  readonly permissionMode?: AgentChatPermissionChoice
+  /** Launch-time permission mode, memory-only (updated if a first-start Auto falls back to Ask). */
+  permissionMode?: AgentChatPermissionChoice
   /** The account home it was launched under, in memory only; absent when its adapter reports none. */
   readonly accountHome?: AgentSessionAccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
@@ -132,6 +132,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
+  /** Set synchronously if this child's adapter reported a lost relay outcome before serialized close finished. */
+  outcomeLost?: true
   close?: StructuredAgentSessionChildClose
 }
 
@@ -153,6 +155,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
     duringStartup: boolean
     /** A kept agent that had ended before its acquisition: queued sends never reached it. */
     endedBeforeAcquire?: true
+    /** Relay connection dropped before exit was observed from the agent itself. */
+    outcomeLost?: true
     startedFor?: string
     observedAt?: number
     /** Order exit against acceptance; requested closes retain their original Stop boundary. */
@@ -270,6 +274,8 @@ export type StructuredAgentSessionHostDeps = {
   onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Advisory tab-hidden notice; failures are logged. */
   onSessionTabHidden?: (sessionId: string, tabId?: string) => void
+  /** A permission pick committed, by `callerKey`; must not throw. */
+  onPermissionPicked?: (sessionId: string, callerKey: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */
   assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
   /** Where every failure the host carries on past is reported. Required: a host without one would
@@ -280,6 +286,7 @@ export type StructuredAgentSessionHostDeps = {
   onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
+  onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,
@@ -297,10 +304,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
-  /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
-  autoFallsBackToAsk?: (sessionId: string) => boolean
-  /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
-  autoVersionFallback?: (agent: string, installed: string, minimum: string) => boolean
+  /** True when the session may fall back to Ask after failing only Auto's CLI version gate. */
+  autoVersionFallback?: (agent: string, installed: string, min: string, id: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */
@@ -401,10 +406,7 @@ export type StructuredAgentSessionConversationDelivery = {
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
-  adoptOpened: (
-    sessionId: string,
-    opened: OpenedStructuredAgentSessionConversation
-  ) => Promise<void>
+  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
 }
 
 /** A message a session took, as its host admitted it. */

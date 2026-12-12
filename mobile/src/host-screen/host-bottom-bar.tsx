@@ -32,13 +32,14 @@ export function HostBottomBar({
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
-  const { actions, activeFilterCount, connState, insets, state } = controller
+  const { actions, activeFilterCount, connState, hidden, insets, state } = controller
   return (
     <BottomSearchBar
       value={state.search}
       onChangeText={state.setSearch}
       placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
       bottomInset={insets.bottom}
+      hidden={hidden}
       leading={{
         icon: SlidersHorizontal,
         accessibilityLabel: workspaceOptionsAccessibilityLabel(t, activeFilterCount),

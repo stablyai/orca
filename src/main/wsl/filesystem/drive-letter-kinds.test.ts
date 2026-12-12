@@ -3,7 +3,11 @@ import {
   wslDriveRuntimeAskDriveLetters,
   wslDriveRuntimeAskProjects
 } from '../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { classifyDriveLetters, clearDriveLetterKindsForTest } from './drive-letter-kinds'
+import {
+  classifyDriveLetters,
+  clearDriveLetterKindsForTest,
+  driveKindsScript
+} from './drive-letter-kinds'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
@@ -39,6 +43,14 @@ describe('classifyDriveLetters', () => {
     expect(script).toContain("@('D','E','F','G')")
     expect(script).toContain('HKCU:\\Network')
     expect(script).not.toMatch(/Get-ChildItem|Test-Path|Resolve-Path|git/i)
+  })
+
+  it('writes UTF-8, so a share named outside the console code page is read intact', () => {
+    expect(
+      driveKindsScript(['L']).startsWith(
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;'
+      )
+    ).toBe(true)
   })
 
   it('gives a D: project with no mapping the ask, and one mapped into WSL none', async () => {
@@ -146,5 +158,28 @@ describe('classifyDriveLetters', () => {
       { letter: 'D', share: null },
       { letter: 'E', share: '\\\\wsl.localhost\\Ubuntu' }
     ])
+  })
+
+  it('asked for answers settled since a time, adds asking together share one run; a later ask runs again', async () => {
+    let clock = 100
+    let finish: (output: string) => void = () => undefined
+    const run = vi.fn(
+      (_script: string) => new Promise<string | null>((resolve) => (finish = resolve))
+    )
+    const deps = { run, now: () => clock }
+    const lookups = [1, 2, 3].map(() =>
+      classifyDriveLetters(['D'], deps, Number.POSITIVE_INFINITY, 100)
+    )
+    await Promise.resolve()
+    clock = 200
+    finish(OUTPUT)
+    await Promise.all(lookups)
+    expect(run).toHaveBeenCalledTimes(1)
+
+    // An add that began after that answer settled wants a newer one: a remap may have happened since.
+    const later = classifyDriveLetters(['D'], deps, Number.POSITIVE_INFINITY, 300)
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    finish(OUTPUT)
+    await later
   })
 })

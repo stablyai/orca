@@ -36,6 +36,7 @@ export function createReadOwnerTransport(
   }
 ) {
   let stopActiveRun: (() => void) | null = null
+  let flushActiveRun: (() => void) | null = null
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
   const hydrate = createStructuredAgentSessionReadHydrate({
@@ -85,8 +86,10 @@ export function createReadOwnerTransport(
       target
     })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
+    flushActiveRun = transport.flush
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
+      flushActiveRun = null
       transport.dispose()
       stopActiveRun = null
       commandCredit.lost()
@@ -96,6 +99,7 @@ export function createReadOwnerTransport(
   return {
     start,
     stop: () => stopActiveRun?.(),
+    flushPending: () => flushActiveRun?.(),
     captureHistoryReadGuard: () => captureActiveHistoryReadGuard()
   }
 }

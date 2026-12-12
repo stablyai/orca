@@ -113,3 +113,29 @@ describe('buildAgentList Status grouping', () => {
     ])
   })
 })
+
+describe('buildAgentList workspace grouping', () => {
+  it("keeps a relayed server's workspace apart from the desktop's own with the same worktree id", () => {
+    const own = entry('desk-pane', 'working')
+    const relayed = {
+      ...entry('server-pane', 'working'),
+      executionHost: { id: 'runtime:build-mac' as const, label: 'Build Mac' }
+    }
+    const { sections } = buildAgentList(
+      {
+        hosts: [{ id: 'host' }],
+        hostStates: { host: 'connected' as const },
+        worktreeInfo: {
+          host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: [own, relayed] }
+        },
+        now: NOW
+      },
+      { view: { ...DEFAULT_AGENT_LIST_VIEW, groupBy: 'workspace' }, hostFilter: null, query: '' }
+    )
+    const workspaces = sections.filter((section) => section.kind === 'workspace')
+    expect(workspaces.map((section) => section.rows.map((row) => row.entry.agent.paneKey))).toEqual(
+      expect.arrayContaining([['desk-pane'], ['server-pane']])
+    )
+    expect(workspaces).toHaveLength(2)
+  })
+})

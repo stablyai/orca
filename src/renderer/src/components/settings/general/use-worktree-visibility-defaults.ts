@@ -12,6 +12,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { WorktreeVisibilitySnapshot } from '@/store/slices/settings/worktree-visibility-owner-settings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { appStoreActions } from '@/store/actions'
 
 export function useWorktreeVisibilityDefaults(scope: SettingsHostScope): {
   loading: boolean
@@ -22,7 +23,7 @@ export function useWorktreeVisibilityDefaults(scope: SettingsHostScope): {
 } {
   const ownerHostId = getRuntimeTargetHostId(scope.target)
   const environmentId = runtimeTargetEnvironmentId(scope.target)
-  const load = useAppStore((state) => state.loadWorktreeVisibilityDefaults)
+  const load = appStoreActions.loadWorktreeVisibilityDefaults
   const defaults = useAppStore((state) => state.worktreeVisibilityDefaultsByHost[ownerHostId])
   const connected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))

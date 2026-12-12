@@ -118,5 +118,7 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */
   senderSnapshotReader?: () => SenderSnapshotResolver
   senderSnapshot: SenderSnapshotResolver
+  /** Backoff schedule for retrying transient start/admission failures; defaults to exponential backoff. */
+  startRetryDelaysMs?: readonly number[]
   host: StructuredMailboxPointerHost
 }

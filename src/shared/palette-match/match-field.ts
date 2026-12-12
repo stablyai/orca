@@ -52,8 +52,21 @@ function passesSigilGate(field: PaletteIndexedField, token: PaletteQueryToken): 
   return field.identifier ? field.identifier.sigil === leading : true
 }
 
-function isWordStart(field: PaletteIndexedField, index: number): boolean {
-  return field.words.some((word) => word.start === index) || index === 0
+function findBoundarySubstringIndex(
+  field: PaletteIndexedField,
+  text: string,
+  fromIndex: number
+): number {
+  if (fromIndex === 0) {
+    return 0
+  }
+  const normalized = field.text.normalized
+  for (const word of field.words) {
+    if (word.start >= fromIndex && normalized.startsWith(text, word.start)) {
+      return word.start
+    }
+  }
+  return -1
 }
 
 function matchAtomComponentRun(atom: PaletteAtom, compact: string): [number, number] | null {
@@ -114,10 +127,13 @@ function matchLiteral(
   if (literalIndex === -1) {
     return null
   }
-  if (qualities.includes('boundary-substring') && isWordStart(field, literalIndex)) {
-    return {
-      quality: 'boundary-substring',
-      ranges: toRanges(field, literalIndex, literalIndex + text.length)
+  if (qualities.includes('boundary-substring')) {
+    const boundaryIndex = findBoundarySubstringIndex(field, text, literalIndex)
+    if (boundaryIndex !== -1) {
+      return {
+        quality: 'boundary-substring',
+        ranges: toRanges(field, boundaryIndex, boundaryIndex + text.length)
+      }
     }
   }
   if (qualities.includes('literal-substring')) {

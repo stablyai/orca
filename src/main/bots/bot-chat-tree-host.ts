@@ -34,10 +34,10 @@ import {
 } from './bot-activity-host'
 import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
-import { botChatMatchesAgentAndProfile } from './bot-hermes-profile'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botEffectiveLaunchOptions, findReusableEmptyBotChat } from './bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -57,6 +57,10 @@ export type BotChatTreeHost = BotActivityHost & {
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
+  /** The effective launch seed options for a bot's new chats, including host defaults. */
+  launchOptions?: (
+    bot: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>
+  ) => Readonly<Record<string, string>>
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -120,14 +124,8 @@ export async function openEmptyBotChat(
 ): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
   const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
-  const chat = orderedBaseChats(build.chats.values()).find(
-    (entry) =>
-      entry.empty &&
-      (tabbed.has(entry.chatId) || store?.isSessionInBackground?.(entry.chatId) === true) &&
-      botChatMatchesAgentAndProfile(bot, store?.getRecord(entry.chatId)) &&
-      reusable(entry.chatId)
-  )
-  return chat?.chatId ?? null
+  const chats = orderedBaseChats(build.chats.values())
+  return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host.launchOptions)
 }
 
 export async function readBotChatTree(
@@ -323,7 +321,8 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
+    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot)
   }
 }
 

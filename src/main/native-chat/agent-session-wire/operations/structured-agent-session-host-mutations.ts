@@ -42,6 +42,7 @@ import { promptPlan } from './structured-agent-session-prompt-plan'
 import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
+  admitStructuredAgentSessionCommandSend,
   admitStructuredAgentSessionSend,
   type StructuredSendHostParams
 } from '../delivery/structured-agent-session-send-admission'
@@ -109,7 +110,9 @@ export function sendStructuredAgentSessionTurn(
           }
           try {
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
-              admitStructuredAgentSessionSend(context, ctx, params)
+              params.body.command
+                ? admitStructuredAgentSessionCommandSend(context, ctx, params)
+                : admitStructuredAgentSessionSend(context, ctx, params)
             )
             if (sent.ok) {
               await params.admitted?.()
@@ -258,6 +261,7 @@ export async function setStructuredAgentSessionOption(
         }
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
+          context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)

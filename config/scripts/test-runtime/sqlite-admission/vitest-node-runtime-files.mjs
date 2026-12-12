@@ -10,6 +10,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // Electron main's undici Request ties its signal to the caller's by WeakRef; Bun's reuses it.
   'src/main/bots/tool-relay/bot-tool-relay-upstream.test.ts',
+  // Its Windows held-file case needs Node's no-sharing open, which Bun ignores.
+  'src/main/filesystem/open-file-check.test.ts',
   // The stand-in Relay cell pauses its sockets' TCP reads as the real cell does, which needs Node's net.
   'src/main/runtime/rpc/server/runtime-one-link-relay-fault.test.ts',
   'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
@@ -22,6 +24,9 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/host/pinned-address-fetch.test.ts',
   // Node ws honors options.agent (matching Electron main and orcad); Bun's built-in ws ignores agent.
   'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
+  // Node https.request honors custom Agent.createConnection and tls.setDefaultCACertificates (matching orcad); Bun's does not.
+  'src/main/network/node-env-proxy-fetch.test.ts',
+  'src/main/network/node-env-proxy-fetch.performance.test.ts',
   // Electron main's spawn finds a bare name in the cwd through an empty PATH entry; Bun's skips it.
   'src/main/agent-launch/preflight/agent-cli-version-probe.test.ts',
   // Exercises the packaged Node transport and a blocked Node fs stream close.
