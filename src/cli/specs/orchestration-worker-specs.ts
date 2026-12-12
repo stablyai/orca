@@ -6,7 +6,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'worker-start'],
     summary: 'Start one supervised worker on the Run home or a connected Orca server',
     usage:
-      'orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <saved-environment>] [--worktree <current|selector|new-child|new-top-level>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--model <id>] [--effort <level>] [--name <name>] [--repo <selector>] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json]',
+      'orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <server|local|any|key=value,...>] [--with <dispatch_id> [--role <peer|tester|reviewer>] [--keep]] [--spread <here|vms|k8s|all|selector> [--count <n> | --tasks-file <path|->] [--explain]] [--weight <light|heavy>] [--profile <light|agent|heavy|typecheck>] [--ram <size>] [--disk <size>] [--cpu <n>] [--needs computer-use] [--queue-ms <n>] [--worktree <current|selector|new-child|new-top-level>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--account <id|selected|spread>] [--model <id>] [--effort <level>] [--name <name>] [--repo <selector>] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'task',
@@ -17,6 +17,13 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'deps',
       'parent',
       'on',
+      'weight',
+      'profile',
+      'ram',
+      'disk',
+      'cpu',
+      'needs',
+      'queue-ms',
       'worktree',
       'name',
       'repo',
@@ -29,13 +36,22 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'effort',
       'terminal',
       'retry-of',
+      'account',
       'timeout-ms',
       'run',
       'from',
       'retry-request',
       'item',
-      'for'
+      'for',
+      'spread',
+      'count',
+      'tasks-file',
+      'explain',
+      'with',
+      'role',
+      'keep'
     ],
+    booleanFlags: ['explain', 'keep'],
     identityFlagRoles: { from: 'caller', terminal: 'target' },
     notes: [
       "--item <n> (from a bot's own chat) links the worker to that item and moves your own item to In progress, unless it still asks your owner a question (it stays Needs you); another bot's item keeps its status. It can't be combined with --on. Link every worker you start for an item, reviewers included.",
@@ -47,7 +63,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'A terminal the user kept open takes --terminal work and stays kept open.',
       '--agent takes an Orca agent id enabled on the worker server, such as claude, codex, copilot, cursor, antigravity, dsh, muse, zcode, opencode, or opencode2.',
       '--model supports Claude, Codex, Copilot, Cursor, Antigravity, Grok, and Muse opaque provider model ids; --effort requires --model. OMP also takes its model roles and selectors (such as @worker or provider/model:level), with --effort as its thinking level. Neither can combine with --terminal. OpenCode model selection requires an existing worktree, a verified execution-host CLI, and an available model; effort is unsupported. Pi takes a provider/id --model and maps --effort to its --thinking level (off, minimal, low, medium, high, xhigh, max). DeepSeek Harness (dsh) takes a provider/model or bare model id and optional --effort in Chat mode. Other agents, including zcode, launch with the model from their own config.',
-      'Finished workers close on their own unless started with --keep-open; a worker started in a new worktree (new-child or new-top-level) is kept open when the receipt says keepOpenByDefault, so release it when no one will use its chat.',
+      'Finished workers close on their own unless started with --keep-open; a worker started in a new worktree (new-child or new-top-level) is kept open when the receipt says keepOpenByDefault, so release it when no one will use its chat. Each host keeps only the 10 most recent kept-open finished workers; older ones close (Keep open on the tab holds one for good).',
       'New worktrees use agent-first creation; without --setup, setup runs unless the project turns it off. Repository start-immediately runs setup beside the agent; wait-for-setup gates agent readiness and task input.',
       'New worktrees without --name get the name Orca gives an unnamed workspace; the receipt names it. Servers older than this change still require --name.',
       'Creation flags (--name, --repo, --base-branch, --display-name, --comment, --setup) are rejected for current/existing worktrees. Use exact --repo on the selected server; project/host convenience routing remains on worktree create.',
@@ -56,10 +72,16 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'Drive every worker the same way whichever way it was started: the same orchestration verbs, the same handle. Mail, dispatch, worker-show, worker-read and the whole lifecycle behave identically. The start receipt records which one ran, for operators and telemetry.',
       'Not every worker has a terminal. Read output with worker-read --source auto or --source transcript, which always work; --source terminal is refused when there is none, and orca terminal verbs do not accept every worker handle. Nothing above needs you to know which kind you have — the orchestration verbs cover all of them.',
       '--on selects only the worker server; the Run and this command remain on the current Orca server.',
+      '--on any, or key=value terms (pool=, os=, class=, label=k=v, joined by commas), lets this Orca pick the least loaded live host that matches and accepts the work’s --weight (heavy by default; only light work may run on the coordinator itself); for an agent it must have that agent’s CLI and its own login, shared with no other host; `orca orchestration host-list` shows the hosts and `host-set` labels them. It fails with each host’s reason when none fits; a retry of the same request goes to the same host. With --queue-ms (up to 600000, 10 min), a start on a full pool (or one whose recipe has no capacity) waits up to that long for room instead of failing; a retry of the same request joins that wait, and a coordinator restart ends it (retry then).',
+      '--weight, --profile, --ram, --disk and --cpu are optional hints and overrides, not limits: work that uses more is never stopped. On an on-demand Kubernetes pool they also size the start’s own pod (else that kind of work’s recent use, else the pool’s default size, up to the pool’s per-pod maximum). Without --profile or --ram, the RAM a start asks for is what that agent and profile used here lately (the 80th percentile of the peak of its last finished runs, once there are 3), else the profile’s default. --profile names what the work is expected to use (light 1 GiB, agent 1.5 GiB, heavy 4 GiB, typecheck 8 GiB of RAM; a start with neither --profile nor --weight counts as agent; --weight light defaults to light, heavy to heavy); --ram and --disk (e.g. 8g) set it exactly. A selector or a named host takes the start only where that fits: the host keeps a reserve (max(1.5 GiB, 10% of its RAM) and 4 GiB of disk unless host-set changes them) and any worker budget host-set gave it, and the needs of every worker this Orca runs or is starting there count, so RAM is never promised twice. Among hosts that fit, the one with the work’s repo or caches wins, then the idlest, then fixed hosts before pool members. The receipt and worker-show say why that host and why not each other one.',
+      '--needs computer-use places the worker only on a fleet worker whose owner offers computer use there (orca orchestration fleet computer-use, set by a person on that host) and where it is usable now (macOS, permissions granted, session unlocked); host-list shows each host’s computer use. With the worker fleet on, placement uses fleet workers only: a paired server that is only a remote host is refused, named with --on as much as by a selector. In --tasks-file entries it is "needs": ["computer-use"].',
+      '--spread starts several workers across the fleet instead of --on: here (this Orca, light work only), vms (class=server), k8s (pool=k8s), all (any), or any selector. With --count <n> (up to 64) it starts n workers of this --spec; with --tasks-file (a JSON array of worker-start objects such as {"spec": "...", "profile": "typecheck", "repo": "app", "ram": "8g"}, the other flags as defaults) one per entry. It sweeps every host once (live leases, RAM/CPU/disk/load, worker caps and budgets, pool quota or budget, project limits, account usage), plans biggest needs first on the best host for each (its repo or caches, then the idlest, then fixed hosts before pool members; never promising RAM twice), prints why each task goes where it goes and why not elsewhere, then starts them all at once. Each start re-checks its host when it runs and takes the next best if it no longer fits. A task nothing fits fails at once with the limit that blocked it, or with --queue-ms waits for room. --explain prints the plan and starts nothing. With --account spread the plan spreads agent tasks across saved accounts, never onto one at its limit.',
+      "--with <dispatch> starts an agent attached to that worker: on the host and worktree it runs in (whatever --on says), counted against that host's room and budget and the project's limit, refused with the reason when the host is away or full. --role peer (default) shares the worktree with full access; tester works on the live worktree but may only read git (commits, pushes, resets, checkouts, stashes, adds are refused; its temp, cache and output go to its own directories in TMPDIR, XDG_CACHE_HOME and ORCA_ATTACHED_OUTPUT_DIR); reviewer works on its own copy of the worker's current tree (committed, uncommitted and untracked work): a clone sharing the repository's objects, with its own refs and no remote, in a Reviews folder workspace removed when it ends, with the same read-only git. Testers and reviewers start in a terminal; Claude Code ones also get deny rules for git writes (and file edits for a reviewer), a Codex reviewer Codex's read-only sandbox. A tester's shell can still write files (build output, tracked files): the git guard is not a sandbox. --keep keeps it running when its worker ends.",
       'With --on, use an exact remote selector, new-child or new-top-level (new-child and new-top-level need a remote --repo); new-child nests the server worktree under your workspace, or starts it top-level with a warning when that server is too old to nest across machines. Remote current is invalid.',
       "--retry-of needs --task naming the failed Task (--spec creates a new one). Without --worktree or --terminal, it reuses the retried Dispatch's workspace on the same machine (failing if that workspace is gone or unrecorded); repeat the same --on to retry on that computer, or pass --worktree to retry on a different machine (without --terminal, --agent defaults from the retried Dispatch, and --model/--effort carry over as a unit when neither is passed and supported on the retry target).",
       'Retrying a remote-owned Dispatch here keeps only --agent, not --model or --effort, because this Orca stores no start options for server-owned workers.',
       '--spec-file reads the spec from a file (relative to the current directory) or stdin (-) on this machine, so quotes and backticks need no shell escaping.',
+      "--account runs a Claude, Claude Agent Teams or Codex worker on one saved account of the coordinator: an account id, selected (its own selected account, the default), or spread (the account with the most usage left, else the one that resets first). It never changes any computer's selected account, and the worker starts in a terminal. With --on, the coordinator hands the worker that account's login over the paired connection; it needs a server that supports it.",
       '--keep-open keeps the worker open after it finishes, as worker-keep-open does right after start.',
       'The call exits 0 for ready, and in the concise view for a start whose turn was not yet observed (--full exits 1 for anything but ready). Failed or outcome_unknown exits 1 and JSON includes stage/failedStage, setup, effects, residualResources, and recovery commands when needed.'
     ]
@@ -100,6 +122,24 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'Also stops every helper it started and theirs, listed in helpers; a helper the user kept open is listed and keeps running.',
       'Also closes the startup tabs its start opened, the setup terminal once setup has finished (a failed setup stays open), and terminals its agent created without --keep-open; a setup still running keeps running.',
       'Never deletes the worktree or touches unrelated processes.'
+    ]
+  },
+  {
+    path: ['orchestration', 'worker-move'],
+    summary:
+      'Move a worker to another computer at its next rest, keeping its work and conversation',
+    usage:
+      'orca orchestration worker-move --dispatch <dispatch_id> (--to <server|here> [--repo <selector>] [--force | --lost] | --cancel) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'to', 'repo', 'force', 'lost', 'cancel', 'from'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Stops the worker where it runs, archives its last turn (unpushed commits, uncommitted and untracked files, the agent conversation, unread mail) and resumes it on --to as a retry of the same Task.',
+      '--to names a paired server, or here for this computer. Both must reach the same session archive.',
+      'A worker in a turn is queued: it moves when the turn ends (one queued move per worker, a newer one replaces it), and a move that cannot run then is dropped with the reason. --force cuts the turn instead. Without the Fleet setting on, a worker in a turn is refused as before.',
+      '--cancel drops the move queued for --dispatch.',
+      'Git-ignored files (dependencies, build output) are not moved; the target runs the project setup.',
+      'The old worktree is kept on the source until you release it.',
+      '--lost resumes a worker from its newest archived turn without stopping it on its server: only once its lease says lost (Kubernetes evidence, or server-lost by a person), or when a person asks in the app and the server does not answer.'
     ]
   },
   {

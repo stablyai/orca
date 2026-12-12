@@ -38,6 +38,12 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
+import {
+  workerDockPlacementField as placementOf,
+  WORKER_DOCK_WHERE_SQL,
+  workerDockWhereField
+} from './worker-dock-placement'
+import { readRemoteOwnedDockRows, remoteOwnedDockIdentities } from './worker-dock-remote-owned'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -188,6 +194,8 @@ function readWorkerDockOnce(
     if (providerFailures?.length) {
       identities.push(...providerFailures)
     }
+    const remoteOwned = readRemoteOwnedDockRows(db, source)
+    identities.push(...remoteOwnedDockIdentities(remoteOwned))
     identities.sort(compareWorkerDockEntries)
     const found = request.anchor ? identities.findIndex((row) => row.id === request.anchor) : 0
     const center = Math.max(0, found)
@@ -196,23 +204,24 @@ function readWorkerDockOnce(
         ? center
         : Math.max(0, center - (request.direction === 'before' ? 49 : 10))
     const selected = request.includeRows === false ? [] : identities.slice(start, start + 50)
-    const workers = providerFailures?.length
-      ? selected.filter((row) => !row.kind || row.kind === 'worker')
-      : selected
+    const workers = selected.filter(
+      (row) => (!row.kind || row.kind === 'worker') && !remoteOwned.has(row.dispatchId)
+    )
     const details = new Map(
       workers.length
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
       w.start_options, w.created_at, w.last_error, w.state,
-      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.last_failure, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name
+      fd.dispatch_id IS NOT NULL AS remote, ${WORKER_DOCK_WHERE_SQL}, d.last_failure, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
-      CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id`)
+      CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id
+      LEFT JOIN federated_dispatches fd ON fd.dispatch_id = f.dispatch_id`)
             .all(JSON.stringify(workers.map((row) => row.dispatchId)))
             .map((row) => [row.dispatch_id, row])
         : []
     )
-    const rows = workers.map((identity) => {
+    const local = workers.map((identity) => {
       const row = details.get(identity.dispatchId)
       if (!row) {
         throw new Error('Worker dock snapshot changed inside its read transaction.')
@@ -238,14 +247,18 @@ function readWorkerDockOnce(
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...placementOf(db, identity.dispatchId),
+        ...workerDockWhereField(row)
       })
     })
-    if (workers.length < selected.length) {
+    const rows = [...local, ...selected.flatMap((row) => remoteOwned.get(row.dispatchId) ?? [])]
+    const failures = selected.filter((row) => row.kind && row.kind !== 'worker')
+    if (failures.length) {
       rows.push(
         ...readProviderFailureRows(
           db,
-          selected.filter((row) => row.kind && row.kind !== 'worker').map((row) => row.id)
+          failures.map((row) => row.id)
         )
       )
     }

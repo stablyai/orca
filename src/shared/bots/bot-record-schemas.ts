@@ -18,6 +18,7 @@ import {
 } from './bot-team-shares'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
+import { AutomationRunsOnSchema } from '../automations/automation-runs-on'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
@@ -175,6 +176,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** With the worker fleet on, where its automations' runs in a new conversation go unless an
+     *  automation chooses; absent runs here. Older hosts drop it. */
+    runsOn: AutomationRunsOnSchema.optional().catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat: the mode Orca last gave it, at creation or from the Settings default,

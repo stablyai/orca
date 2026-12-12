@@ -28,6 +28,7 @@ import {
 } from '../../../../../bots/bot-request-pending-view'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
+import { teammateSend } from '../../../../orchestration/federation/remote-owned/teammate-mail-send'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   forgetPeerQuestionOut,
@@ -154,12 +155,16 @@ export async function sendPeerMail(args: {
 
 type SendInput = z.infer<typeof SendParams>
 
-/** `send --on` goes to the paired server and `send --on-client` to a paired computer; every other
- *  send, and every replay, runs `send`. */
+/** `send --on` goes to the paired server, `send --on-client` to a paired computer, and mail between
+ *  teammates on different hosts through the Run's coordinator; any other send or replay runs `send`. */
 export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
 ): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
   return async (params, ctx) => {
+    const teammate = await teammateSend(ctx.runtime, ctx, params)
+    if (teammate) {
+      return teammate
+    }
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)

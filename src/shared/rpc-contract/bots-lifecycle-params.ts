@@ -1,6 +1,7 @@
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { AutomationRunsOnSchema } from '../automations/automation-runs-on'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
@@ -159,6 +160,8 @@ export const BotUpdate = lazyZodSchema(() =>
         /** null takes the outfit off; any well-formed id is kept, as on create. */
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
         paused: z.boolean().optional(),
+        /** Where its automations' new-conversation runs go with the worker fleet on; null: here. */
+        runsOn: AutomationRunsOnSchema.nullable().optional(),
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),

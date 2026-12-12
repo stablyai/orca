@@ -48,6 +48,30 @@ const COPY: Record<
       ? translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
       : null
   },
+  fleetNeedsProject: () =>
+    translate('automations.runFailures.fleetNeedsProject', EN.fleetNeedsProject),
+  fleetNotPlaced: (params) => {
+    const reason = params?.reason
+    return typeof reason === 'string'
+      ? translate('automations.runFailures.fleetNotPlaced', EN.fleetNotPlaced, { reason })
+      : null
+  },
+  fleetWorkerLost: (params) => {
+    const host = params?.host
+    return typeof host === 'string'
+      ? translate('automations.runFailures.fleetWorkerLost', EN.fleetWorkerLost, { host })
+      : null
+  },
+  fleetWorkerFailed: (params) => {
+    const host = params?.host
+    const reason = params?.reason
+    return typeof host === 'string' && typeof reason === 'string'
+      ? translate('automations.runFailures.fleetWorkerFailed', EN.fleetWorkerFailed, {
+          host,
+          reason
+        })
+      : null
+  },
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: () => translate('automations.runFailures.targetMissing', EN.targetMissing),

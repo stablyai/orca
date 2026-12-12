@@ -17,6 +17,7 @@ import { sayAutomationRun } from '../../native-chat/automation-run/automation-ru
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
+import { automationRunRanOnLabel } from './automation-run-workspace-display'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { pendingAutomationSetupReview } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -240,6 +241,13 @@ export function AutomationRunDetailsPage({
             {agentLabel ? (
               <span>
                 {agentLabel}
+                {dot}
+              </span>
+            ) : null}
+            {run.ranOn ? (
+              // The placement's reasons, as worker-start --on explains them.
+              <span title={run.ranOn.why}>
+                {automationRunRanOnLabel(run.ranOn, t)}
                 {dot}
               </span>
             ) : null}

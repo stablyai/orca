@@ -1,0 +1,75 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "orca-worker-pool.fullname" . }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+  # Members dial out; nothing dials in.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{ include "orca-worker-pool.coordinatorCIDR" . }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.coordinator.port }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dns.podLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- if .Values.networkPolicy.allowPublicEgress }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+    {{- end }}
+    {{- range .Values.networkPolicy.extraEgressCIDRs }}
+    - to:
+        - ipBlock:
+            cidr: {{ . }}
+    {{- end }}
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (eq .Values.mode "on-demand") }}
+---
+# The manager also calls the Kubernetes API to make and remove the pool's pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-manager-api" (include "orca-worker-pool.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: manager
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{ required "networkPolicy.apiServerCIDR is required for an on-demand pool with a NetworkPolicy" .Values.networkPolicy.apiServerCIDR }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.apiServerPort }}
+{{- end }}

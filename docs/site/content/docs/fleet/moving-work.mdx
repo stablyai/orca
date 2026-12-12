@@ -1,0 +1,97 @@
+---
+title: Move Workers and Chats Between Hosts
+description: Move a fleet worker or your own Claude or Codex chat to another host at a turn boundary, drain a host, and let the coordinator resume work from a lost one.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Orca moves agents between hosts at a **turn boundary**: when the agent finishes a turn, Orca seals it where it runs and continues it on the target. No process is carried over mid-command, and nothing that the turn produced is lost.
+
+## What moves
+
+- The branch, its unpushed commits, and uncommitted and untracked files. Credential files such as `.env` and keys stay behind.
+- The agent conversation, resumed natively (`claude --resume`, `codex resume`) in a new worktree on the target.
+- Unread mail for a worker.
+
+Git-ignored files (dependencies, build output) are not copied; the target runs the project's setup. The old worktree stays on the source until you release or delete it.
+
+No shared storage is needed: each host keeps its turns on its own disk and the coordinator copies the newest one to the target. Hosts that already share a directory can set `ORCA_SESSION_ARCHIVE_DIR` to it so turns are not copied.
+
+## Move a worker
+
+```bash
+orca orchestration worker-move --dispatch <dispatch-id> --to build-box
+orca orchestration worker-move --dispatch <dispatch-id> --to here
+orca orchestration worker-move --dispatch <dispatch-id> --cancel
+```
+
+Or use **Move to…** on the worker's row. The worker continues as a retry of the same Task, and the Run gets a note: "Worker for &lt;task&gt; continues as Dispatch &lt;new id&gt;". Address the new Dispatch from then on.
+
+- A worker in a turn is **queued**: it moves when the turn ends, and its row shows **Moving to … after this turn** with **Cancel**. One queued move per worker; a newer one replaces it. If the move can no longer run then (the target left, or placement refuses it), it is dropped with the reason.
+- `--force` cuts the current turn instead of waiting.
+- The target goes through the same placement checks as a new start, and must be at trust `restricted` or `owner`.
+
+## Move a chat
+
+Your own Claude or Codex chats can move too, from the chat's menu: **Move to host…** on the desktop, or the same item on the phone. The chat stops at the end of its turn, its worktree and transcript are rebuilt on the target, and a chat that resumes the conversation opens there. The workspace row's **Move to computer…** does the same for a workspace and its chat.
+
+A chat is the person's own conversation: only a person moves it, never an agent. It never moves to or from a host at trust `none`, and one move of a chat runs at a time. Other terminals, editors and browser tabs of the source workspace are not moved.
+
+## Drain a host
+
+**Drain…** on a host in Fleet stops new work there. Each worker moves at the end of its current turn; command jobs finish on their own. Progress shows on the host ("Draining: 2 of 3 workers moved"). **Undrain** stops it.
+
+Before planned downtime you can also mark a host away so its work waits instead of moving:
+
+```bash
+orca orchestration server-away --server build-box
+orca orchestration server-back --server build-box
+```
+
+## Hosts that go away
+
+The coordinator probes every host running its work about every 10 seconds.
+
+| State     | Meaning                                                                                     | What happens                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `live`    | Answered within 45 s                                                                        | Work is placed there.                                                                                    |
+| `suspect` | Silent longer than 45 s                                                                     | No new work; nothing moves yet.                                                                          |
+| `away`    | You ran `server-away`, the host sent a sleep notice, or a laptop went silent                | Planned away: work waits. Sleep notice: work moves at once. Silent laptop: moves after a 2-minute grace. |
+| `lost`    | Kubernetes evidence says the pod is gone, you ran `server-lost`, or away longer than 7 days | Work resumes elsewhere from its last archived turn.                                                      |
+| `left`    | Removed from the fleet with `server-left`                                                   | Nothing is placed there until `server-back`.                                                             |
+
+```bash
+orca orchestration server-list
+orca orchestration server-lost --server build-box
+orca orchestration server-left --server build-box
+```
+
+Silence alone never makes a server or laptop `lost`. Run `server-lost` only when you know the machine is off. Mark laptops with `host-set --class laptop` so a silent one is moved after the grace period. The timings can be tuned on the coordinator with `ORCA_FEDERATION_LEASE_PROBE_MS`, `ORCA_FEDERATION_LEASE_SUSPECT_MS`, `ORCA_FEDERATION_LAPTOP_GRACE_MS` and `ORCA_FEDERATION_AWAY_MAX_MS`.
+
+### Automatic resume
+
+When a worker's lease is lost, the coordinator re-places it from its newest archived turn on another live host, as a retry of the same Task. It tries three times, after 30 seconds, 2 minutes and 8 minutes, then leaves the decision to you. A coordinator restart still resumes workers lost while it was down.
+
+To resume one by hand without stopping it on its (silent) host:
+
+```bash
+orca orchestration worker-move --dispatch <dispatch-id> --to build-box --lost
+```
+
+`--lost` is accepted only once the lease says `lost`, or when a person asks in the app and the host does not answer.
+
+### A host that comes back
+
+- A host that answers again before the resume starts keeps its worker.
+- One that answers after its worker was replaced has that copy stopped.
+- A laptop waking up freezes its agents until the coordinator answers for each one: continue, or stop because another copy took over. Work after the last archived turn is lost by design, and pushes are never forced, so a late push from a stopped copy fails instead of overwriting.
+
+### Restarts on the same disk
+
+A host whose Orca restarts keeps its agents running. A host or pod recreated on the same disk resumes its workers in place once the coordinator confirms they were not replaced. A headless `orca serve` has no one to answer the resume offer; set `ORCA_RESUME_WORK_ON_RESTART=1` in its environment (the Kubernetes chart does) to resume each worker once.
+
+<Callout title="Release old worktrees">
+  A move leaves the source worktree in place so nothing is deleted behind your back. Release a
+  finished worker with `orca orchestration worker-release --dispatch <id>`, and delete old
+  worktrees on the source once you no longer need them.
+</Callout>

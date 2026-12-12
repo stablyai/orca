@@ -505,3 +505,37 @@ describe('worker dock lifecycle projection', () => {
     }
   })
 })
+
+describe('worker dock server-owned workers', () => {
+  it('lists a paired server own worker with its host and drops it once it settles', async () => {
+    db.db
+      .prepare(`INSERT INTO remote_run_links(conversation_id, run_id, environment_id,
+        peer_fingerprint, home_fingerprint, server_name) VALUES('conv_1', 'run_1', 'env_1', 'peer', 'home', 'test-server')`)
+      .run()
+    db.db
+      .prepare(`INSERT INTO remote_dispatches(dispatch_id, conversation_id, run_id, environment_id,
+        task_id, status, worker_state, agent, creator_orca_session_id)
+        VALUES('ctx_remote', 'conv_1', 'run_1', 'env_1', 'task_remote', 'dispatched', 'ready', 'claude', ?)`)
+      .run(session)
+    const local = worker()
+    const emit = vi.fn<(snapshot: ReturnType<typeof readWorkerDock>) => void>()
+    const unsubscribe = subscribeWorkerDock(db, party, emit, undefined, true, true)
+    try {
+      const rows = emit.mock.lastCall?.[0].rows ?? []
+      expect(rows.map((row) => row.dispatchId).sort()).toEqual([local, 'ctx_remote'].sort())
+      expect(rows.find((row) => row.dispatchId === 'ctx_remote')).toMatchObject({
+        state: 'running',
+        where: { kind: 'host', name: 'test-server' }
+      })
+
+      db.db
+        .prepare("UPDATE remote_dispatches SET worker_state = 'succeeded' WHERE dispatch_id = ?")
+        .run('ctx_remote')
+      await vi.waitFor(() =>
+        expect(emit.mock.lastCall?.[0].identities.map((row) => row.dispatchId)).toEqual([local])
+      )
+    } finally {
+      unsubscribe()
+    }
+  })
+})

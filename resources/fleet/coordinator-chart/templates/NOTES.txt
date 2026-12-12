@@ -1,0 +1,14 @@
+Coordinator {{ .Release.Name }} starts in namespace {{ .Release.Namespace }}{{ if .Values.ha.enabled }} as an HA set of {{ .Values.ha.replicas }} replicas (Lease {{ .Release.Name }}-leader){{ end }}.
+Clients reach it at {{ .Values.service.address }}:{{ .Values.service.port }} (Service {{ .Release.Name }}).
+{{- if or .Values.pairing.bootstrap .Values.pairing.existingSecret }}
+
+Its one-time pairing link is in Secret {{ include "orca-coordinator.pairingSecret" . }} (key link). Orca's Create
+coordinator dialog pairs by itself once the coordinator answers. To pair by hand from a desktop (Fleet > New >
+Pair a host), read it with:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "orca-coordinator.pairingSecret" . }} -o jsonpath='{.data.link}' | base64 -d
+
+It works once and expires; whoever pairs first owns this coordinator.
+{{- end }}
+
+Watch it start:  kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ .Release.Name }}

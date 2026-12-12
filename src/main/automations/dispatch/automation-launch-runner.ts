@@ -211,7 +211,8 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             errorCode: completion.errorCode ?? null,
             errorParams: completion.errorParams ?? null,
             ...(completion.notStarted ? { notStarted: true as const } : {}),
-            ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {})
+            ...(completion.retryableStartFailure ? { retryableStartFailure: true as const } : {}),
+            ...(completion.ranOn ? { ranOn: completion.ranOn } : {})
           }),
         (error) =>
           ctx.markDispatchResult({
@@ -251,6 +252,7 @@ function launchRunTargetOf(launch: AutomationLaunch) {
     workspaceDisplayName: launch.workspaceDisplayName ?? null,
     terminalSessionId: launch.terminalSessionId,
     terminalPaneKey: launch.terminalPaneKey ?? null,
-    terminalPtyId: launch.terminalPtyId ?? null
+    terminalPtyId: launch.terminalPtyId ?? null,
+    ...(launch.ranOn ? { ranOn: launch.ranOn } : {})
   }
 }

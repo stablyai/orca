@@ -26,6 +26,7 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 import { REMOTE_SERVER_UNREACHABLE_CODES } from './remote-server-unreachable'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 const STOP_TIMEOUT_MS = 60_000
 const CANCEL_TIMEOUT_MS = 120_000
@@ -33,7 +34,8 @@ const CANCEL_TIMEOUT_MS = 120_000
 const RESEND_CONCURRENCY = 4
 
 /** Codes that mean the server never answered, or this Orca never sent: a resend keeps its key. */
-const NO_ANSWER_CODES = new Set([
+/** Codes a call fails with when the server may not have answered it. */
+export const NO_ANSWER_CODES: ReadonlySet<string> = new Set([
   ...REMOTE_SERVER_UNREACHABLE_CODES,
   'invalid_runtime_response',
   'peer_changed',
@@ -199,13 +201,17 @@ export async function sendOwedRemoteRunCancel(
   }
 }
 
-/** Everything this Orca owes one server, resent from its pull loop until the server answers for it. */
+/** Everything this Orca owes one server, resent from its pull loop until the server answers for it,
+ *  and the teammate mail its workers sent that a quit or crash left undelivered. */
 export async function resendOwedRemoteActions(
-  runtime: RemoteOwnedRuntime,
+  runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   environmentId: string,
   options: { now?: () => number } = {}
 ): Promise<void> {
+  // Loaded lazily: teammate-mail-relay reaches this module back through the gateway imports.
+  const { relayTeammateMail } = await import('./teammate-mail-relay')
+  relayTeammateMail(runtime, db, environmentId)
   const now = options.now ?? Date.now
   const due = (retryAt: number | null) => retryAt === null || retryAt <= now()
   const actions: (() => Promise<unknown>)[] = [

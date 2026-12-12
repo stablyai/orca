@@ -1,5 +1,6 @@
 import { EAGER_CORE_RPC_METHODS, EAGER_SERVICE_RPC_METHODS } from './eager-rpc-method-registry'
 import { DESKTOP_WINDOW_METHODS } from './host-management/desktop-window'
+import { SPACE_RECLAIM_METHODS } from './workspace-space/space-reclaim-methods'
 import { AGENT_HOOK_METHODS } from './agent-hooks/agent-hooks'
 import { HOST_CAPABILITY_METHODS } from './host-management/host-capabilities'
 import { RUNTIME_CLIENT_CAPABILITY_METHODS } from './client-events/runtime-client-capabilities'
@@ -41,6 +42,7 @@ import { PLUGIN_DEV_REQUEST_METHODS } from './plugins/plugin-dev-request'
 import { PLUGIN_INSTALL_METHODS } from './plugins/plugin-install-methods'
 import { UPDATER_METHODS } from './updater/updater'
 import { PREFLIGHT_METHODS } from './preflight/preflight'
+import { GATEWAY_CLIENT_METHODS } from './credential-gateway/credential-gateway-methods'
 import { WORKSPACE_PORT_METHODS } from './workspace-ports/workspace-ports'
 import { NETWORK_PORT_FORWARD_METHODS } from './workspace-ports/network-port-forward'
 import { RECIPE_VM_WAKE_METHODS } from './host-management/recipe-vm-wake'
@@ -96,6 +98,7 @@ import { NATIVE_CHAT_METHODS } from './native-chat/native-chat'
 
 const CORE_RPC_METHODS = [
   ...EAGER_CORE_RPC_METHODS,
+  ...SPACE_RECLAIM_METHODS,
   ...DESKTOP_WINDOW_METHODS,
   ...AGENT_HOOK_METHODS,
   ...REPO_METHODS,
@@ -158,6 +161,7 @@ const SERVICE_RPC_METHODS = [
   ...PLUGIN_INSTALL_METHODS,
   ...UPDATER_METHODS,
   ...PREFLIGHT_METHODS,
+  ...GATEWAY_CLIENT_METHODS,
   ...WORKSPACE_PORT_METHODS,
   ...NETWORK_PORT_FORWARD_METHODS,
   ...RECIPE_VM_WAKE_METHODS,

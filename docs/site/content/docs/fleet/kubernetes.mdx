@@ -1,0 +1,145 @@
+---
+title: Kubernetes Worker Pools
+description: Run fleet worker hosts as Kubernetes pods that join your coordinator by themselves, installed and upgraded with one Helm command, fixed or on demand.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+A **joinable pool** is a set of Kubernetes pods that each run Orca and join your coordinator as worker hosts. Any conformant cluster works, managed by a provider or run by you. The pods dial out to the coordinator, so the cluster needs no Service, Ingress or inbound rule for them. Orca makes the Helm command; you run it where `helm` reaches the cluster.
+
+The recipe:
+
+1. **Create the pool** in **Fleet** → **Pools** → **Create joinable pool…** ([fields](#create-the-pool)).
+2. **Copy the install command** from the pool's card and run it where `helm` reaches the cluster ([details](#install-with-one-command)).
+3. The pods join by themselves and appear under **Fleet** → **Pools**, with the trust you chose for the pool.
+
+## What you need
+
+- Network connectivity from the pods to the coordinator on a private address (LAN, VPC or peered network, VPN, tailnet or the cluster network): its Orca port (6768 by default) and, if you run one, its credential gateway port. Join links never carry public or DNS addresses.
+- `helm` 3 and a kubeconfig that may create a namespace (or an existing namespace you install into).
+- A storage class with `ReadWriteOnce` volumes if you keep persistence on (the default).
+- The worker image and chart. Orca shows the ones it was built with; to use your own, set them once on the coordinator, outside an agent session:
+
+  ```bash
+  orca orchestration worker-image-set --image registry.example.com/orca-worker@sha256:<digest> --orca-version <version>
+  orca orchestration worker-chart-set --chart oci://registry.example.com/charts/orca-worker-pool --chart-version <version>
+  orca orchestration worker-image
+  ```
+
+  The image is always pinned by digest, never a tag. Orca warns when the image's Orca version differs from the coordinator's.
+
+## Create the pool
+
+In **Fleet** → **Pools** → **Create joinable pool…**, set:
+
+| Field                      | Meaning                                                                                                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name, Namespace            | The Helm release and its namespace (the namespace defaults to the pool name).                                                                                                           |
+| Pods                       | **Fixed set**: a StatefulSet of N long-lived pods. **One per worker (on demand)**: a small manager makes one pod per worker, sized for that start, and deletes it when the worker ends. |
+| Pod size                   | CPU and RAM per pod (fixed mode). On-demand pods get the size each start asks for.                                                                                                      |
+| Agents per pod             | **Auto** starts agents on a pod while its free RAM, CPU and disk cover them; a number is an upper limit.                                                                                |
+| Persistent storage per pod | On: each pod keeps its workspaces and agent state on its own volume. Off: temporary disk.                                                                                               |
+| Labels                     | `key=value` pairs added to every member, for `--on` selectors.                                                                                                                          |
+| How agents sign in         | The members' trust (see [Trust and logins](/docs/fleet/trust-and-logins)).                                                                                                              |
+
+## Install with one command
+
+On the pool's card, **Copy install command**. It looks like this (the link is masked until you reveal it, and every copy mints a new single-use link):
+
+```bash
+helm upgrade --install 'builders' 'oci://registry.example.com/charts/orca-worker-pool:<version>' \
+  --namespace 'builders' --create-namespace \
+  --set-string 'coordinator.address=203.0.113.10' \
+  --set 'coordinator.port=6768' \
+  --set-string 'coordinator.publicKey=<coordinator public key>' \
+  --set-string 'pool.name=builders' \
+  --set-string 'join.key=link' \
+  --set-string 'mode=fixed' \
+  --set 'replicas=2' \
+  --set-string 'resources.requests.cpu=2' \
+  --set-string 'resources.requests.memory=8192Mi' \
+  --set-string 'resources.limits.memory=8192Mi' \
+  --set-string 'image.repository=registry.example.com/orca-worker' \
+  --set-string 'image.digest=sha256:<digest>' \
+  --set 'persistence.enabled=true' \
+  --set-string 'persistence.storageClass=' \
+  --set-string 'persistence.size=40Gi' \
+  --set-string 'join.link=•••'
+```
+
+Run it where `helm` reaches the cluster. It makes the namespace, the join Secret (`<pool>-join`) and the pods; they join by themselves and appear under **Fleet** → **Pools**. The chart's pods meet the restricted Pod Security Standard. `--create-namespace` cannot label the namespace, so to enforce it:
+
+```bash
+kubectl label namespace builders pod-security.kubernetes.io/enforce=restricted
+```
+
+### GitOps
+
+If no secret may sit in Helm values, open **Advanced** → **Download archive** on the pool card. It holds the values (no secret), a manifest for the namespace and the join Secret, and a README. Apply the Secret yourself or move the link into your secret manager; the values already point the chart at it:
+
+```yaml
+join:
+  existingSecret: builders-join
+  key: link
+```
+
+## Fixed or on demand
+
+|          | Fixed                                          | On demand                                                                                                                                    |
+| -------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workload | StatefulSet, `replicas` pods                   | A manager Deployment that creates one pod per worker                                                                                         |
+| Identity | Pod name, so a restarted pod keeps its pairing | One host per workspace                                                                                                                       |
+| Scale    | `--set replicas=N`                             | **Min idle pods** (warm pods), **Max pods** and sizes, edited in Fleet and applied live without Helm; starts beyond max pods wait in a queue |
+| Use for  | Always-on build and test hosts                 | Many parallel tasks; idle capacity that should cost nothing                                                                                  |
+
+The on-demand manager runs a full Orca server (it requests 2 GiB; 512 MiB is too little), joins with its own link, takes no work, and may only create, label and delete this pool's pods and volumes in its namespace. Starts are fast when warm pods are set.
+
+## Persistence
+
+With `persistence.enabled: true` (the default) each pod gets its own volume for workspaces, agent state and transcripts:
+
+- **Fixed**: one volume per StatefulSet ordinal. A restarted pod comes back on the same volume and resumes its workers in place (`resumeWorkOnRestart: true`).
+- **On demand**: one volume per workspace host, reattached when its worker starts again and deleted with it.
+
+With persistence off, pods use temporary disk (`emptyDir`). A restarted pod starts empty, and the coordinator moves its work to another host from the last archived turn.
+
+Keep Orca's data on a block (`ReadWriteOnce`) volume. Do not put it on shared `ReadWriteMany` storage such as NFS or CephFS: its database needs a local file system.
+
+## Upgrade
+
+- **Orca version**: set the new worker image and chart on the coordinator, then **Use current worker image** on the pool and **Copy install command again**, and run it. A pool keeps the image it was made with until you switch it.
+- **When pods change**: fixed members use the `OnDelete` update strategy, so a Helm upgrade never cuts a running turn. Drain a member in Fleet, then delete its pod; it comes back on its volume with the new settings and rejoins on its old seat (volumes are kept when pods are deleted or scaled down). The on-demand manager is replaced at once; worker pods made after the upgrade use the new settings.
+- **Size, replicas, persistence**: change them on the pool (or in your values) and run the copied command again. On-demand limits and warm pods apply live; no Helm run is needed.
+- **Volume size**: StatefulSet volume templates are immutable; resize the PVCs themselves.
+
+The chart sets a PodDisruptionBudget (`maxUnavailable: 1`), so node drains take one member at a time. Drain the host in Fleet first for a clean move at a turn boundary.
+
+## Network policy
+
+The chart can add a NetworkPolicy (`networkPolicy.enabled: true`). By default it allows DNS, the coordinator (`coordinator.address/32`) and public egress except private ranges, because agents call model, git and package hosts. On demand, also allow the Kubernetes API for the manager:
+
+```yaml
+networkPolicy:
+  enabled: true
+  apiServerCIDR: <API server address>/32
+```
+
+To let pods reach only the coordinator, set `allowPublicEgress: false` and route model, git and npm traffic through the [credential gateway](/docs/fleet/trust-and-logins#credential-gateway). Add `extraEgressCIDRs` for anything else they must reach.
+
+## Remove a pool
+
+Scale it down or uninstall the release, then remove it in Fleet:
+
+```bash
+helm uninstall builders --namespace builders
+```
+
+Fixed members' volumes are kept when pods are deleted or scaled down; delete their PVCs to free the disks. Revoking the pool links on the card stops new pods from joining; pods that already joined stay until removed.
+
+<Callout title="Recipe pools">
+  A pool can also be made by an environment recipe in `orca.yaml` (`create`, `suspend`, `resume`,
+  `destroy` and an optional `capacity` step), declared with `orca orchestration pool-set --pool <name>
+  --repo <path> --recipe <id>`. Use it for providers the chart does not cover, such as a cloud VM
+  API or a sandbox controller. `pool-set` and `pool-remove` are yours to run outside an agent
+  session; the recipe is pinned when you declare the pool.
+</Callout>

@@ -1,0 +1,130 @@
+# Orca fills these values in for one joinable pool. The join link is either join.link (the chart
+# then makes the Secret; Orca's install command sets it with --set-string) or a Secret you manage,
+# named by join.existingSecret (key join.key), for GitOps where no secret may sit in values.
+
+coordinator:
+  # The coordinator's private address and serve port; members dial out to it (no Service, no ingress).
+  address: ""
+  port: 6768
+  # The coordinator's pairing public key, pinned by the join link too (not secret).
+  publicKey: ""
+
+pool:
+  name: ""
+
+# fixed: a StatefulSet of `replicas` long-lived members. on-demand: a small manager makes pods as
+# agents need them (sized per start, warm pods and limits set in Orca, applied live), fills each pod's
+# agent slots before it adds one, and deletes a pod once its agents ended.
+mode: fixed
+
+# on-demand mode: agents one pod runs at once, each in its own worktree on the pod's volume. Empty or 0:
+# Auto, one per 1 CPU and 2 GiB of the pod's requests (at least 1); 1: a pod per agent. "Agents per
+# pod" set in Orca wins. Size persistence.size for them (about 20 Gi per agent).
+agentsPerPod: ""
+
+# fixed mode only.
+replicas: 1
+
+# on-demand mode: the manager Deployment. It joins with the pool link, takes no work, and may only
+# create, label and delete this pool's pods and volumes in this namespace.
+manager:
+  # It runs a full Orca server (about 500 MiB at rest): 512Mi fails its start every time.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      memory: 2Gi
+
+image:
+  # Orca's worker image; the published chart pins the delivery's digest below. Override both to use another.
+  repository: ghcr.io/stablyai/orca-worker
+  # sha256:<64 hex>; wins over tag when set.
+  digest: ""
+  # Used only without a digest; empty = the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+join:
+  # The pool join link; the chart stores it in Secret <pool.name>-join. Ignored with existingSecret.
+  link: ""
+  # A Secret you manage instead; defaults to <pool.name>-join.
+  existingSecret: ""
+  key: link
+  # on-demand mode: the manager's own link, in the same Secret under managerKey. Only the manager
+  # mounts it, so no worker pod can join as the manager.
+  managerLink: ""
+  managerKey: manager-link
+
+serve:
+  port: 6768
+  command: orca-ide
+  # Reaps the agents' child processes; [] when the image's entrypoint already does.
+  init: [/usr/bin/tini, --]
+  homePath: /var/lib/orca
+  projectRoot: workspaces
+
+# fixed mode; on-demand pods get the size each start asks for (Orca sets it).
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+  limits:
+    memory: 2Gi
+
+# enabled: a volume per pod for workspaces and agent state, kept across restarts (on-demand: one per
+# workspace's host, reattached when its worker starts again). false: temporary disk (emptyDir); a
+# restarted pod starts empty and its work moves to another host.
+persistence:
+  enabled: true
+  storageClass: ""
+  # on-demand: the default pod (2 CPU, 4 GiB) runs 2 agents on Auto, 20 Gi each.
+  size: 40Gi
+  # on-demand mode: what happens to a pod's volume when the manager retires the pod.
+  # reuse: the volume stays; the next new pod takes a free one (its host comes back with its clones)
+  #   before a new volume is made, so the pool never holds more volumes than its most pods at once.
+  # delete: the volume (and its host in Orca) goes with the pod; no host comes back on it.
+  # With a storage class whose reclaim policy is Retain, a deleted claim leaves its PersistentVolume
+  # Released: reclaim those in the cluster.
+  onRetire: reuse
+
+priorityClassName: ""
+terminationGracePeriodSeconds: 60
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podLabels: {}
+podAnnotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+
+# One member at a time may go (node drains and upgrades); drain it in Orca first for a clean move.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# A pod resumes its orchestration workers once after it is recreated on its volume.
+resumeWorkOnRestart: true
+
+networkPolicy:
+  enabled: false
+  # Defaults to coordinator.address/32 when that is an IPv4 address.
+  coordinatorCIDR: ""
+  dns:
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  # Agents call model and git hosts: public egress except private ranges.
+  allowPublicEgress: true
+  extraEgressCIDRs: []
+  # on-demand: the manager calls the Kubernetes API, usually on a private address; e.g. 10.96.0.1/32.
+  apiServerCIDR: ""
+  apiServerPort: 443
+
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

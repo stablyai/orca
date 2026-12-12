@@ -24,6 +24,11 @@ import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
+import {
+  carriesTeammateMail,
+  holdTeammateMail,
+  teammateRelayMailbox
+} from '../../federation/remote-owned/teammate-mail-relay'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
@@ -41,8 +46,9 @@ export type PulledRemoteOwnedItem = {
   payload: string
 }
 
-/** Mail to wake its mailbox for once the import commits. */
-export type ImportedRemoteOwnedMail = { to: string; type: MessageType }
+/** Mail to wake its mailbox for once the import commits, or a worker's mail to a teammate on
+ *  another host, which Orca delivers there instead of waking the coordinator. */
+export type ImportedRemoteOwnedMail = { to: string; type: MessageType } | { teammateMail: true }
 
 /**
  * Imports one item of a link's queue, with everything it implies, in one transaction that also
@@ -195,7 +201,8 @@ function importWorkerMail(
   if (db.getMessageById(mail.id)) {
     return undefined
   }
-  const to = `run:${link.run_id}`
+  const relayed = carriesTeammateMail(mail.message.payload)
+  const to = relayed ? teammateRelayMailbox(link.run_id) : `run:${link.run_id}`
   const presented = presentImportedPeerItem({
     kind: 'worker_mail',
     from: mail.message.from,
@@ -217,11 +224,16 @@ function importWorkerMail(
     threadId: mail.message.threadId ?? undefined,
     replyTo: mail.message.replyTo ?? undefined,
     payload: mail.message.payload ?? undefined,
-    runId: link.run_id
+    runId: link.run_id,
+    ...(relayed ? { deliveryContract: 'audit_only' as const } : {})
   })
   if (mail.dispatchId && mail.taskId) {
     // After the insert, so its peer-Run queue trigger never carries a server's Dispatch onward.
     recordMessageSenderDispatch(db, mail.id, mail.dispatchId)
+  }
+  if (relayed) {
+    holdTeammateMail(db, link, mail)
+    return { teammateMail: true }
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.

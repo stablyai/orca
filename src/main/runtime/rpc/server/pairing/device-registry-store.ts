@@ -178,6 +178,18 @@ export class DeviceRegistryStore {
     }
   }
 
+  /** A bootstrap pairing's row, minted before this host existed with its own id and token. False
+   *  when that id already has a row, so a restart never re-adds one a client used or an admin removed. */
+  adoptBootstrapDevice(entry: TokenDeviceEntry): boolean {
+    this.adoptExternalEdits({ fresh: true })
+    if (this.devices.some((device) => device.deviceId === entry.deviceId)) {
+      return false
+    }
+    this.devices = this.save([...this.devices, entry])
+    this.sessionTokens.set(entry.deviceId, entry.token)
+    return true
+  }
+
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
   protected save(
     devices: readonly DeviceEntry[],

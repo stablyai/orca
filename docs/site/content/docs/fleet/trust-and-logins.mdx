@@ -1,0 +1,204 @@
+---
+title: Trust, Lent Logins and the Credential Gateway
+description: Decide how agents on each fleet host sign in, lend the coordinator's logins, and run the credential gateway with mutual TLS so hosts need no login on disk.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Every fleet host has a **trust** level that decides how its agents sign in to Claude, Codex and your git forge. Trust is set per pairing: a host that pairs again, or reports another installation, drops back to `none`.
+
+## Trust levels
+
+| Trust        | In the app              | Agents on the host                                                                                                                                                                                  |
+| ------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `none`       | Not approved yet        | Take no work. Every new host starts here.                                                                                                                                                           |
+| `restricted` | Worker system login     | Use the login signed in on that host itself; the coordinator hands it no login. With the credential gateway running, they can also work on the coordinator's accounts without ever holding a login. |
+| `owner`      | Logins from coordinator | The coordinator lends its Claude and Codex logins to every agent it starts there. Full access: choose it only for a machine you control.                                                            |
+
+Set it with **Trust…** on the host in Fleet, or on a paired phone. Joined hosts and pools get it from **How agents sign in** when you create the link or pool. Raising trust is always a person's act; the CLI and agents can only lower it:
+
+```bash
+orca orchestration host-set --host build-box --trust none
+```
+
+<Callout title="One refresher per login">
+  Never sign the same refreshable Claude or Codex login in on two machines: each refresh signs the
+  other one out. Give a `restricted` host its own account, or lend logins from the coordinator.
+</Callout>
+
+## Lend a login to `owner` hosts
+
+For Claude, save a long-lived token per account once on the coordinator. Run `claude setup-token` signed in as that account, then:
+
+```bash
+orca account worker-login set --agent claude --account <account-id>
+orca account worker-login list
+```
+
+The token never refreshes, so a worker using it cannot sign the coordinator out. It is stored encrypted on the coordinator and sent only to a host that starts a worker on that account. Choose the account per start:
+
+```bash
+orca orchestration worker-start --on build-box --account spread --agent claude --spec "Run the tests"
+```
+
+`--account` takes an account ID, `selected` (the coordinator's current one) or `spread` (the account with the most usage left, else the one that resets first). It never changes any machine's selected account. When a worker hits a usage limit, it switches to another account and resumes the same conversation. `orca account worker-login clear --agent claude --account <id>` removes a saved token; revoke it at the provider to end running workers at once.
+
+## Credential gateway
+
+The credential gateway lets hosts work on the coordinator's accounts with **no login on disk**. It runs inside the coordinator: hosts send model calls, git and npm requests to it, and it attaches the real credential and forwards them.
+
+```text
+Host · agent
+  ANTHROPIC_BASE_URL=http://127.0.0.1:6791/…   (loopback forwarder, adds the client certificate)
+  launch token, not a login
+          │  mutual TLS, private network
+          ▼
+Coordinator · credential gateway
+  checks token + host certificate, attaches the login, forwards
+          │
+          ▼
+Model provider, git forge, npm registry
+```
+
+- Each agent launch gets a random token bound to its host, worker, agent and account. The gateway accepts it only with that host's client certificate, so a leaked token is useless elsewhere and ends with the worker.
+- Only the coordinator holds and refreshes logins. Usage limits are tracked per account and work moves to another account when one runs out.
+- Git goes through the coordinator only for repositories you link (below): fetch from the linked checkout's remotes, push only to its push remote, never forced.
+- It fails closed: if the gateway is down or the host is lowered to `none`, left or lost, its requests are refused.
+
+Hosts at `restricted` and `owner` may use it. With the gateway running, a start on such a host without `--account` runs on the coordinator's selected account.
+
+### Requirements
+
+- A Linux or Windows coordinator. On macOS the gateway does not start, because Claude keeps its login in the Keychain.
+- A private address the hosts reach (tailnet, LAN, VPN or the cluster network) and a free port, 6790 below.
+- Mutual TLS for any address other than loopback or a tailnet. Without the TLS settings the gateway starts only on loopback and tailnet addresses, where the network itself vouches for the source; elsewhere it refuses to start.
+
+### 1. Create a private CA
+
+On the coordinator, as root. The CA key never leaves this directory; keep a backup in your secret manager.
+
+```bash
+sudo install -d -m 0700 /etc/orca-credential-gateway-ca
+sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=Orca credential gateway CA" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -keyout /etc/orca-credential-gateway-ca/ca.key -out /etc/orca-credential-gateway-ca/ca.crt
+```
+
+Use your own private CA, never a public one.
+
+### 2. Issue the gateway's server certificate
+
+The certificate names the addresses hosts dial, as IP SANs. Replace `203.0.113.10` (and add more `IP:` entries for each listen address); `orca` is the user the coordinator runs as.
+
+```bash
+sudo install -d -m 0750 -o root -g orca /etc/orca-credential-gateway
+sudo openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=Orca credential gateway" -keyout /etc/orca-credential-gateway/server.key -out /etc/orca-credential-gateway/server.csr
+printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:203.0.113.10' | sudo tee /etc/orca-credential-gateway/server.ext >/dev/null
+sudo openssl x509 -req -in /etc/orca-credential-gateway/server.csr -CA /etc/orca-credential-gateway-ca/ca.crt -CAkey /etc/orca-credential-gateway-ca/ca.key -set_serial "0x$(openssl rand -hex 16)" -days 90 -sha256 -extfile /etc/orca-credential-gateway/server.ext -out /etc/orca-credential-gateway/server.crt
+sudo cp /etc/orca-credential-gateway-ca/ca.crt /etc/orca-credential-gateway/ca.crt
+sudo chown root:orca /etc/orca-credential-gateway/server.key /etc/orca-credential-gateway/server.crt /etc/orca-credential-gateway/ca.crt
+sudo chmod 0640 /etc/orca-credential-gateway/server.key
+```
+
+Renew the server certificate before it expires (90 days here) and restart the coordinator.
+
+### 3. Install the signing helper
+
+Orca issues each host's client certificate itself, through a helper you provide. The host makes its own key and certificate request (the key never leaves the host); the coordinator passes the request to the helper and hands the certificate back. The helper's contract:
+
+- Arguments: the host's environment ID and the lifetime in days.
+- Input: the certificate request (PEM) on stdin. Output: the signed certificate (PEM) on stdout. Exit non-zero to refuse; the last stderr line is shown as the reason.
+- The certificate must carry the URI SAN `orca-host:<environment-id>` and `extendedKeyUsage=clientAuth`. The gateway accepts a host only under the ID its certificate names.
+
+An example, saved as `/usr/local/sbin/orca-credential-gateway-ca-sign` (root-owned, mode 0755):
+
+```sh
+#!/bin/sh
+# orca-credential-gateway-ca-sign <environment-id> <days>: CSR on stdin, certificate on stdout.
+set -eu
+id=$1 days=$2
+ca=/etc/orca-credential-gateway-ca
+case $id in '' | *[!A-Za-z0-9._:-]*) echo "bad environment id" >&2; exit 2 ;; esac
+if grep -qxF "$id" "$ca/denylist" 2>/dev/null; then echo "environment $id is denied" >&2; exit 3; fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat >"$tmp/host.csr"
+openssl req -in "$tmp/host.csr" -noout -verify >/dev/null 2>&1 || { echo "bad certificate request" >&2; exit 2; }
+openssl req -in "$tmp/host.csr" -noout -text | grep -q prime256v1 || { echo "CSR key must be EC P-256" >&2; exit 2; }
+printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature' \
+  'extendedKeyUsage=clientAuth' "subjectAltName=URI:orca-host:$id" >"$tmp/ext"
+openssl x509 -req -in "$tmp/host.csr" -CA "$ca/ca.crt" -CAkey "$ca/ca.key" \
+  -set_serial "0x$(openssl rand -hex 16)" -days "$days" -sha256 -subj "/CN=orca-host:$id" \
+  -extfile "$tmp/ext" 2>/dev/null
+echo "$(date -u +%FT%TZ) $id $days" >>"$ca/issued.log"
+```
+
+The coordinator runs it with `sudo -n`, so allow exactly that command for the coordinator's user:
+
+```bash
+printf '%s\n' 'orca ALL=(root) NOPASSWD: /usr/local/sbin/orca-credential-gateway-ca-sign' | sudo tee /etc/sudoers.d/orca-credential-gateway-ca >/dev/null
+sudo chmod 0440 /etc/sudoers.d/orca-credential-gateway-ca
+sudo visudo -cf /etc/sudoers.d/orca-credential-gateway-ca
+```
+
+Where the helper is itself unprivileged (for example it forwards to a signer in a separate container), set `ORCA_CREDENTIAL_GATEWAY_CA_SIGN` to its path and `ORCA_CREDENTIAL_GATEWAY_CA_SIGN_SUDO=0`.
+
+### 4. Turn it on
+
+Set these in the environment of the coordinator's Orca (for example the service definition that starts its `orca serve`), then restart it:
+
+```text
+ORCA_CREDENTIAL_GATEWAY_LISTEN=203.0.113.10:6790
+ORCA_CREDENTIAL_GATEWAY_TLS_CERT=/etc/orca-credential-gateway/server.crt
+ORCA_CREDENTIAL_GATEWAY_TLS_KEY=/etc/orca-credential-gateway/server.key
+ORCA_CREDENTIAL_GATEWAY_TLS_CLIENT_CA=/etc/orca-credential-gateway/ca.crt
+ORCA_CREDENTIAL_GATEWAY_CA=/etc/orca-credential-gateway/ca.crt
+```
+
+| Variable                                                         | Meaning                                                                                                                                                                                                  |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORCA_CREDENTIAL_GATEWAY_LISTEN`                                 | `host:port[,host:port]`. No value, no gateway. A wildcard (`0.0.0.0`, `::`) is refused: name the private addresses. A host gets the address on its own kind of network (tailnet or not), else the first. |
+| `ORCA_CREDENTIAL_GATEWAY_TLS_CERT`, `_TLS_KEY`, `_TLS_CLIENT_CA` | All three or none. Together they turn on mutual TLS.                                                                                                                                                     |
+| `ORCA_CREDENTIAL_GATEWAY_CA`                                     | The CA hosts use to verify the gateway. Hosts get client certificates only when it is set and the gateway serves TLS.                                                                                    |
+| `ORCA_CREDENTIAL_GATEWAY_CLIENT_CERT_DAYS`                       | Host certificate lifetime, 1 to 30 days (default 1). Renewed when under a third of it is left.                                                                                                           |
+| `ORCA_CREDENTIAL_GATEWAY_OWNS_REFRESH`                           | `1` when the coordinator's own agents also go through the gateway, so it alone refreshes logins.                                                                                                         |
+| `ORCA_CREDENTIAL_GATEWAY_GIT_ALLOW`                              | Extra repositories every launch may fetch.                                                                                                                                                               |
+| `ORCA_CREDENTIAL_GATEWAY_GIT_MAX_MB`                             | Cap for the coordinator's git mirrors (default 4096).                                                                                                                                                    |
+
+The log shows `[credential-gateway] listening https://203.0.113.10:6790` on success, or `[credential-gateway] not started: …` with the reason. Allow the port only from your hosts, with whatever firewall or network rules your network has.
+
+To send one host to another gateway address (for example through a router), label it:
+
+```bash
+orca orchestration host-set --host build-box --label gateway=https://203.0.113.11:6790
+```
+
+### 5. Raise trust and link repositories
+
+In Fleet, set the hosts that should use the gateway to `restricted` (or `owner`). The first agent placed there makes the host create its key and request; the coordinator signs it and the host stores the certificate, the CA and the gateway URL in its own Orca data directory. Nothing is copied by hand.
+
+Link each repository the host works on to the coordinator's checkout of it. Adding a link is done in the app or on a paired phone; the CLI may list and remove:
+
+```bash
+orca orchestration host-repo-links --host build-box
+orca orchestration host-repo-link --host build-box --host-repo app --remove
+```
+
+### 6. Check it
+
+- On the host, an agent's environment shows a loopback base URL (`http://127.0.0.1:6791/…`, port set by `ORCA_CREDENTIAL_GATEWAY_FORWARDER_PORT`) and a launch token, and its config directory holds no login file.
+- A request without a client certificate, or with one from another CA, is refused in the TLS handshake.
+- Lowering the host to `none` makes its next request fail with 401.
+
+On a host whose only way out is the gateway, set `ORCA_GATEWAY_HEALTH_URL` to a URL that answers with a 2xx status while that path works. The host then pauses its agents while it gets no answer and lets them continue when it does, instead of letting their calls fail.
+
+### Revoke a host
+
+Lower its trust to `none` or remove it from the fleet; its tokens stop working at once. Add its environment ID to the helper's denylist so no new certificate is issued; the short certificate lifetime ends the rest.
+
+## Keep hosts off the internet
+
+The gateway removes logins from hosts, but environment variables do not stop a process from calling out directly. To make the gateway the only way out:
+
+- **Kubernetes pods**: a NetworkPolicy whose egress is DNS plus the coordinator's address and the gateway port (`networkPolicy.allowPublicEgress: false` in the worker pool chart).
+- **Machines and VMs**: run the worker's `orca serve` as a dedicated user with no login, and allow outbound traffic from that user (or the whole machine) only to the gateway address and port, with the egress filter your operating system or network provides. Keep the worker from starting when that filter is not in place.
+
+Test from the worker's user that a direct request to a model provider fails and the gateway port connects.

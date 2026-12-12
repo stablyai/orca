@@ -81,7 +81,8 @@ class Harness {
       },
       chatHandingOver: () => false,
       terminal: () => null,
-      terminalHandingOver: () => false
+      terminalHandingOver: () => false,
+      shellOpen: () => false
     }
     this.reconciler = new QuestionReconciler(this.db, {
       reads,

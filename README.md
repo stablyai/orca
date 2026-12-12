@@ -89,6 +89,25 @@ Pair a Remote Orca Server, work on any SSH host, or give a worktree its own clou
 <tr>
 <td width="50%" valign="middle">
 
+### Fleet: Scale Agents Across Machines
+
+On one machine every agent shares the same RAM, CPU and disk, so one heavy build can starve or kill the rest. The fleet spreads workers over your VMs and Kubernetes pods. Experimental.
+
+- Placement by free RAM, CPU and disk, with budgets and limits
+- Kubernetes pools from one Helm command, down to zero when idle
+- Lost hosts noticed and their work resumed elsewhere; move a worker at a turn's end
+- Logins lent through a credential gateway, not copied
+
+[Docs →](https://orca.dev/docs/fleet)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/fleet"><picture><source srcset="docs/assets/readme-features/fleet.webp" type="image/webp"><img src="docs/assets/readme-features/fleet.poster.jpg" alt="The Fleet page with two VMs, a GPU box and a Kubernetes pool, the workers on each host and one queued to move to another host" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
 ### Mobile App
 
 Pair Orca with the mobile app to get pinged when an agent needs you, reply in chat, and keep work moving on any of your machines when you are away from your desk.

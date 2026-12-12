@@ -11,6 +11,8 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
 import { markUnreadFollowUpMail } from '../dispatch-context/worker-follow-up-lineage'
 import { releaseExitedWorkerTerminalInTransaction } from '../worker-terminal/worker-terminal-release'
+import { armWorkerTerminalAutoReleaseIfEnabled } from '../worker-terminal/worker-terminal-auto-release'
+import { markWorkerStopUnknown } from './worker-stop-unknown'
 import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
@@ -52,9 +54,13 @@ export function isWorkerStopRequested(this: OrchestrationDb, dispatchId: string)
 }
 
 /** Every Dispatch this one started as its helper, oldest first. */
+// Its helpers, and the agents attached to it without --keep.
+const HELPERS_SQL = `SELECT id FROM dispatch_contexts WHERE creator_dispatch_id = ?1 OR id IN (SELECT dispatch_id FROM worker_attachments WHERE parent_dispatch_id = ?1 AND keep = 0) ORDER BY rowid`
+
+/** The workers that stop with this one: its helpers, and the agents attached to it without --keep. */
 export function listHelperDispatchIds(this: OrchestrationDb, creatorDispatchId: string): string[] {
   return this.db
-    .prepare('SELECT id FROM dispatch_contexts WHERE creator_dispatch_id = ? ORDER BY rowid')
+    .prepare(HELPERS_SQL)
     .all(creatorDispatchId)
     .map((row) => String(row.id))
 }
@@ -157,8 +163,9 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
     markUnreadFollowUpMail(this, dispatchId)
-    // Callers settle only after proving the process gone, so its terminal no longer pins the Run.
+    // The process is proven gone: release its terminal now, or (never started, chat awaiting archive) arm its close.
     releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    armWorkerTerminalAutoReleaseIfEnabled(this, dispatchId)
     this.db.exec('COMMIT')
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
@@ -255,37 +262,6 @@ export function resumeFederatedWorkerForTerminalRelay(
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
     this.db.exec('ROLLBACK')
-    throw error
-  }
-}
-
-export function markWorkerStopUnknown(
-  this: OrchestrationDb,
-  dispatchId: string,
-  reason: string
-): WorkerDispatchRow {
-  const worker = this.getWorkerDispatch(dispatchId)
-  if (!worker || worker.state !== 'stopping') {
-    throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
-  }
-  this.db.exec('SAVEPOINT mark_worker_stop_unknown')
-  try {
-    transitionLifecycleWithDb(this.db, {
-      entity: 'worker',
-      id: dispatchId,
-      from: 'stopping',
-      to: 'stop_unknown',
-      projection: {
-        stage: 'stop_outcome_unknown',
-        last_error: reason,
-        updated_at: new Date().toISOString()
-      }
-    })
-    this.db.exec('RELEASE mark_worker_stop_unknown')
-    return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
-  } catch (error) {
-    this.db.exec('ROLLBACK TO mark_worker_stop_unknown')
-    this.db.exec('RELEASE mark_worker_stop_unknown')
     throw error
   }
 }

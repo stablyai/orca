@@ -92,7 +92,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
             : { expectedEnvironmentRuntimeId: send.expectedRuntimeId }),
           ...(send.observeOnly ? { observeOnly: true } : {}),
           ...(send.signal ? { signal: send.signal } : {}),
-          ...(send.readyOnly
+          ...(send.readyOnly || send.background
             ? { background: true, preparation: { wslStart: 'never' as const, background: true } }
             : {})
         }

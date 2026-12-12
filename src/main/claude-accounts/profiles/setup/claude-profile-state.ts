@@ -111,6 +111,14 @@ export function selectSharedClaudeProfileState(
   return shared
 }
 
+/** For a home another Orca's workers use: past first-run screens, and none of the user's own
+ *  configuration (env, helpers, MCP servers, folder approvals). */
+export function selectUnattendedClaudeState(
+  source: Record<string, unknown>
+): Record<string, unknown> {
+  return { ...selectConfigFields(source, ['theme']), hasCompletedOnboarding: true }
+}
+
 function mergeProjects(current: unknown, source: Record<string, unknown>): unknown {
   if (current !== undefined && !isPlainRecord(current)) {
     return current

@@ -57,7 +57,8 @@ export function MobileBotWorkerRow({
   nested = true,
   subtitle,
   stateLabel,
-  leading
+  leading,
+  accessory
 }: {
   bot: TreeBot
   worker: BotChatTreeWorker
@@ -69,6 +70,8 @@ export function MobileBotWorkerRow({
   /** Spoken state when the caller maps a finer state onto `worker.state` (e.g. "Idle", "Starting"). */
   stateLabel?: string | null
   leading?: React.ReactNode
+  /** After the value, e.g. the Workers sheet's Move. */
+  accessory?: React.ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -117,6 +120,7 @@ export function MobileBotWorkerRow({
           (idle ? <AgentStateDot state="idle" decorative /> : <WorkerIcon state={worker.state} />)
         }
         value={value}
+        accessory={accessory}
         accessible={onOpen === undefined ? true : undefined}
         accessibilityLabel={accessibilityLabel}
         onPress={onOpen}

@@ -20,6 +20,20 @@ type StartupBuilders = {
   ) => ReturnType<typeof buildWorktreeStartupForDraft>
 }
 
+/** A new workspace's agent also gets its base ref and the launch's account env. */
+export function withWorkspaceAgentContext(
+  args: Pick<RuntimeManagedWorktreeCreateArgs, 'baseBranch' | 'startupAccountEnv'>,
+  [agent, prompt, preferences, inputs]: Parameters<StartupBuilders['agent']>
+) {
+  const accountEnv = args.startupAccountEnv ? { accountEnv: args.startupAccountEnv } : {}
+  return [
+    agent,
+    prompt,
+    preferences,
+    { ...inputs, baseRef: args.baseBranch, ...accountEnv }
+  ] as const
+}
+
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,

@@ -5,15 +5,11 @@ import {
   runtimePathsEqual
 } from './catalog/runtime-worktree-path-identity'
 import {
-  getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import {
-  runtimeRepoSelectorHostId,
-  runtimeRepoSelectorText,
-  type RuntimeRepoSelector
-} from './catalog/runtime-repo-selector'
+import type { RuntimeRepoSelector } from './catalog/runtime-repo-selector'
+import { pickRepoSelectorMatch } from './catalog/repo-selector-match'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -271,19 +267,7 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
     if (!this.store) {
       throw new Error('repo_not_found')
     }
-    const matches = this.selectReposBySelector(runtimeRepoSelectorText(selector))
-    const hostId = runtimeRepoSelectorHostId(selector)
-    const candidates = hostId
-      ? matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
-      : matches
-
-    if (candidates.length === 1) {
-      return candidates[0]
-    }
-    if (candidates.length > 1) {
-      throw new Error('selector_ambiguous')
-    }
-    throw new Error('repo_not_found')
+    return pickRepoSelectorMatch(selector, (text) => this.selectReposBySelector(text))
   }
 
   requireStore(): RuntimeStore {

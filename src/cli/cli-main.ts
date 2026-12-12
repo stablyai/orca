@@ -30,7 +30,7 @@ import {
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
-import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
+import { hostFlagNamesFleetHost, ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
   refuseLocalManagementSelector
@@ -167,25 +167,26 @@ export async function runCliMain(
         ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
         : null
     // Select the paired connection before constructing the client; reject conflicting environments.
-    const hostEnvironmentId = ignoreRemoteSelection
-      ? null
-      : await resolveHostFlagEnvironmentId(parsed.flags, {
-          // SSH targets belong to this machine, even when the missing name was a paired server.
-          listSshTargets: listSshTargetsForSuggestion,
-          verifySshTargets: async () =>
-            (
-              await fetchSshTargetSummaries<{ id: string; label: string }>(
-                new RuntimeClientClass(undefined, undefined, null, null)
-              )
-            ).targets,
-          pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
-          environmentSelector:
-            typeof environmentSelector === 'string'
-              ? { value: environmentSelector, label: '--environment' }
-              : process.env.ORCA_ENVIRONMENT
-                ? { value: process.env.ORCA_ENVIRONMENT, label: 'ORCA_ENVIRONMENT' }
-                : null
-        })
+    const hostEnvironmentId =
+      ignoreRemoteSelection || hostFlagNamesFleetHost(parsed.commandPath)
+        ? null
+        : await resolveHostFlagEnvironmentId(parsed.flags, {
+            // SSH targets belong to this machine, even when the missing name was a paired server.
+            listSshTargets: listSshTargetsForSuggestion,
+            verifySshTargets: async () =>
+              (
+                await fetchSshTargetSummaries<{ id: string; label: string }>(
+                  new RuntimeClientClass(undefined, undefined, null, null)
+                )
+              ).targets,
+            pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
+            environmentSelector:
+              typeof environmentSelector === 'string'
+                ? { value: environmentSelector, label: '--environment' }
+                : process.env.ORCA_ENVIRONMENT
+                  ? { value: process.env.ORCA_ENVIRONMENT, label: 'ORCA_ENVIRONMENT' }
+                  : null
+          })
     // Stored host identities use ids, so canonicalize names before any downstream comparison.
     if (hostEnvironmentId !== null) {
       parsed.flags.set('host', `runtime:${hostEnvironmentId}`)

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
+  durableDispatchFields,
   isFinalAutomationRunStatus,
   runStartFailureFlags,
   type AutomationDispatchResult,
@@ -247,10 +248,7 @@ export function updateAutomationRun(
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
     ...runStartFailureFlags(result, current),
-    // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
-    ...((current.launchedAt ?? result.launchedAt) !== undefined
-      ? { launchedAt: current.launchedAt ?? result.launchedAt }
-      : {}),
+    ...durableDispatchFields(result, current),
     // Later updates (completion) keep the dispatch's note.
     ...(result.setupSkippedReason === 'setup-changed'
       ? {

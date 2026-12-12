@@ -3,6 +3,7 @@ import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/ta
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
+import type { AutomationRunPlacement } from '../automation-runs-on'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -188,6 +189,8 @@ export type AutomationRun = {
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
   setupSkippedContent?: SetupTrustMismatch
+  /** The fleet host it ran on, when it ran on one; absent ran on this computer. */
+  ranOn?: AutomationRunPlacement
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }
@@ -238,6 +241,7 @@ export type AutomationDispatchResult = Pick<
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+  ranOn?: AutomationRunPlacement
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */
@@ -254,4 +258,15 @@ export function runStartFailureFlags(
       ? { retryableStartFailure: true as const }
       : {})
   }
+}
+
+/** Launch evidence and placement are durable: the first launch time survives later rewrites, and a
+ *  re-placement after a lost worker replaces the host it ran on. */
+export function durableDispatchFields(
+  result: Pick<AutomationDispatchResult, 'launchedAt' | 'ranOn'>,
+  current: Pick<AutomationRun, 'launchedAt' | 'ranOn'>
+): Pick<AutomationRun, 'launchedAt' | 'ranOn'> {
+  const launchedAt = current.launchedAt ?? result.launchedAt
+  const ranOn = result.ranOn ?? current.ranOn
+  return { ...(launchedAt !== undefined ? { launchedAt } : {}), ...(ranOn ? { ranOn } : {}) }
 }

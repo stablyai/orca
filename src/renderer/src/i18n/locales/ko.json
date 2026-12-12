@@ -192,7 +192,13 @@
         "gitBlameToggleDescription": "커서가 있는 줄의 작성자와 경과 시간을 표시합니다. 클릭하면 커밋이 열립니다.",
         "antigravityToggleDescription": "활성 워크스페이스에 대한 Antigravity 구독 사용량을 표시합니다.",
         "deepseekToggleDescription": "DeepSeek API 선불 잔액을 표시합니다.",
-        "copilotToggleDescription": "GitHub Copilot CLI 계정의 남은 AI 크레딧을 표시합니다."
+        "copilotToggleDescription": "GitHub Copilot CLI 계정의 남은 AI 크레딧을 표시합니다.",
+        "hostUsageTitle": "호스트 사용량",
+        "hostUsageDescription": "활성 워크스페이스가 실행 중인 호스트의 CPU, 메모리, 디스크 여유 공간을 표시합니다.",
+        "hostUsageKeywordCpu": "cpu",
+        "hostUsageKeywordRam": "ram",
+        "hostUsageKeywordDisk": "디스크",
+        "hostUsageToggleDescription": "활성 호스트의 CPU 부하, 메모리, 디스크 여유 공간을 표시합니다. 클릭하면 자세히 볼 수 있습니다."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에 Orca 바로가기 및 활동 표시기를 유지합니다.",
@@ -6106,14 +6112,12 @@
             "f85af9cda6": "리소스 스냅샷과 터미널 세션을 사용할 수 없습니다.",
             "f8e0d794b4": "데몬이 응답하지 않습니다",
             "59f178fe11": "{{value0}}, 데몬에 연결할 수 없습니다.",
-            "21cacb16d1": "· 원격",
             "73a3fd68a9": "저장소 축소",
             "b12e31dfcb": "저장소 확장",
             "d659d71d2d": "워크스페이스 {{value0}} 재개",
             "bbcd9b7b85": "워크스페이스 축소",
             "c4a8968bdd": "워크스페이스 확장",
             "b10695d6ce": "세션 강제 종료",
-            "288a4dd177": "Orca",
             "53dd5560ae": "Orca 축소",
             "e419d27083": "Orca 확장",
             "41ae4fa725": "강제 종료 중…",
@@ -6127,8 +6131,7 @@
             "d406915b78": "렌더러",
             "81cd37af99": "메인",
             "e9a5d3c2b1f0": "{{value0}}을(를) 종료할까요?",
-            "8a0472ab54": "{{value0}}에 연결할 수 없어 리소스를 알 수 없습니다.",
-            "1ea066b73f": "리소스를 보려면 {{value0}}을(를) 업데이트하세요."
+            "8a0472ab54": "{{value0}}에 연결할 수 없어 리소스를 알 수 없습니다."
           },
           "SshStatusSegment": {
             "3ad70e0365": "원격 호스트 관리…",
@@ -23729,7 +23732,14 @@
         "allMixedRegion": "워커, 서브에이전트, 백그라운드 명령",
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
-        "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중"
+        "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
+        "placedOn": "{{host}}에 배치됨: {{why}}",
+        "moveNeedsUpdate": "이 워커를 옮기지 못했습니다: 이 채팅을 실행하는 컴퓨터의 Orca를 먼저 업데이트해야 합니다.",
+        "moveTo": "이동할 위치…",
+        "moveName": "{{name}}을(를) 다른 컴퓨터로 이동",
+        "moveLoading": "컴퓨터를 불러오는 중…",
+        "moveNoTargets": "페어링된 다른 컴퓨터가 없습니다",
+        "moveHere": "이 컴퓨터"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",
@@ -28733,7 +28743,6 @@
     },
     "resources": "리소스",
     "ptys": "PTY",
-    "memory": "메모리",
     "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}}가 집계됨",
     "countUnavailable": "터미널 수를 사용할 수 없음",
     "openToObserve": "리소스를 열어 터미널 세션을 관찰하세요.",
@@ -34669,6 +34678,22 @@
     },
     "usage": {
       "cursorModelsPool": "Cursor 모델"
+    },
+    "hostUsage": {
+      "thisComputer": "이 컴퓨터",
+      "cpuShort": "CPU {{value}}%",
+      "ramShort": "RAM {{value}}",
+      "diskShort": "{{value}} 남음",
+      "aria": "{{host}} 호스트 사용량: {{summary}}",
+      "tooltip": "{{host}} 사용량",
+      "cpuLabel": "CPU 수",
+      "loadLabel": "부하 (1분)",
+      "ramLabel": "메모리",
+      "ramDetail": "{{total}} 중 {{used}} 사용",
+      "diskLabel": "디스크 여유 공간",
+      "agentsLabel": "실행 중인 에이전트",
+      "openInFleet": "Fleet에서 보기",
+      "menuItem": "호스트 사용량"
     }
   },
   "workspaceCleanup": {
@@ -34836,5 +34861,382 @@
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
       "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
     }
+  },
+  "fleet": {
+    "member": {
+      "running": "실행 중",
+      "warm": "대기 중",
+      "starting": "시작 중",
+      "suspended": "일시 중지됨",
+      "removing": "제거 중",
+      "failed": "실패"
+    },
+    "notAvailable": "사용할 수 없음",
+    "pool": {
+      "title": "풀 {{name}}",
+      "members": "멤버 {{n}}/{{max}}",
+      "waiting": "대기 중인 시작 {{n}}개, 가장 오래된 것 {{age}}",
+      "budgetMemory": "예산 메모리",
+      "noBudget": "예산 없음",
+      "budgetPods": "예산 Pod",
+      "quota": "할당량 여유",
+      "quotaError": "읽지 못함: {{reason}}",
+      "quotaText": "여유: 메모리 {{memory}}, CPU {{cpu}}개, Pod {{pods}}개 ({{age}})",
+      "noQuota": "namespace 할당량을 읽지 않음",
+      "sizes": "크기",
+      "node": "노드 {{node}}",
+      "restarts": "재시작 {{n}}",
+      "storage": "스토리지 {{kind}}"
+    },
+    "action": {
+      "poolBudget": "예산…",
+      "suspendIdle": "유휴 멤버 일시 중지",
+      "edit": "편집…",
+      "markBack": "복귀로 표시",
+      "markAway": "부재로 표시",
+      "undrain": "비우기 해제",
+      "drain": "비우기…",
+      "budget": "워커 예산…",
+      "open": "열기",
+      "move": "옮기기…",
+      "failed": "코디네이터가 거부했습니다: {{reason}}"
+    },
+    "host": {
+      "ofBudget": "{{used}} / {{limit}}",
+      "workersOf": "{{n}}/{{max}}",
+      "lastSeen": "마지막 응답 {{age}}",
+      "draining": "비우는 중",
+      "version": "Orca {{version}}",
+      "workerRam": "워커 RAM",
+      "noBudget": "{{used}}, 예산 없음",
+      "freeRam": "사용 가능한 RAM",
+      "freeOf": "{{total}} 중 {{free}} 사용 가능",
+      "cpu": "CPU",
+      "cpuText": "CPU {{cpus}}개에서 부하 {{load}}",
+      "disk": "사용 가능한 디스크",
+      "workers": "워커",
+      "actions": "호스트 작업"
+    },
+    "page": {
+      "title": "플릿",
+      "close": "플릿 닫기",
+      "refresh": "지금 호스트에 묻기",
+      "error": "코디네이터가 응답하지 않았습니다: {{reason}}",
+      "loading": "플릿을 읽는 중…",
+      "sectionError": "사용할 수 없음: {{reason}}",
+      "unreadable": "코디네이터의 응답을 이 Orca가 읽을 수 없습니다. 양쪽 모두 Orca를 업데이트하세요."
+    },
+    "tab": {
+      "hosts": "호스트 ({{n}})",
+      "pools": "풀 ({{n}})",
+      "events": "이벤트"
+    },
+    "pools": {
+      "empty": "풀이 없습니다. 풀은 필요할 때 호스트(예: Kubernetes Pod)를 만들고 일시 중지합니다.",
+      "coordinator": "코디네이터",
+      "workersOf": "{{name}}의 워커"
+    },
+    "projects": {
+      "title": "프로젝트 한도"
+    },
+    "dialog": {
+      "cancel": "취소",
+      "save": "저장",
+      "emptyNoLimit": "비워 두면 한도 없음",
+      "emptyRemoves": "비워 두면 한도 제거"
+    },
+    "drainDialog": {
+      "title": "{{name}}을(를) 비울까요?",
+      "description": "새 작업은 그곳으로 가지 않습니다. 각 워커는 현재 턴이 끝날 때 이동하고, 명령 작업은 스스로 끝납니다. 멈추려면 '비우기 해제'를 선택하세요.",
+      "confirm": "비우기",
+      "planning": "계획을 읽는 중…",
+      "empty": "지금 그곳에서 실행 중인 것이 없습니다.",
+      "jobWaits": "끝날 때까지 기다립니다"
+    },
+    "coordinator": {
+      "selfTitle": "이 코디네이터",
+      "self": "이 코디네이터",
+      "basic": "기본 모드: 코디네이터 하나, 대기 없음",
+      "unavailable": "HA 켜짐. 지금은 상태를 알 수 없습니다",
+      "ha": "HA: 리더 {{leader}}({{since}}부터), 마지막 인계 {{takeover}}, 복제 지연 {{lag}}"
+    },
+    "events": {
+      "empty": "플릿에서 아직 아무 일도 없었습니다."
+    },
+    "suspendDialog": {
+      "title": "{{name}}의 유휴 멤버를 일시 중지할까요?",
+      "description": "작업이 없는 멤버는 지금 멈추고 볼륨은 유지합니다. 작업에 자리가 필요하면 풀이 다시 시작합니다.",
+      "confirm": "일시 중지"
+    },
+    "moveDialog": {
+      "title": "{{name}}을(를) 옮길까요?",
+      "confirm": "옮기기",
+      "none": "지금 작업을 받는 다른 활성 호스트가 없습니다.",
+      "target": "대상 호스트",
+      "queuedDescription": "쉬고 있으면 지금 이동합니다. 턴 중이면 이동이 대기열에 들어가 그 턴이 끝날 때 실행되고, 그 턴부터 이어서 진행합니다."
+    },
+    "drain": {
+      "waiting": "턴이 끝나기를 기다리는 중",
+      "moving": "이동 중",
+      "moved": "이동됨",
+      "failed": "이동 안 됨",
+      "done": "비움 완료: 남은 워커나 작업 없음",
+      "progress": "비우는 중: 워커 {{total}}개 중 {{moved}}개 이동, 작업 {{jobs}}개 실행 중"
+    },
+    "worker": {
+      "minutes": "{{n}}분",
+      "hours": "{{n}}시간"
+    },
+    "job": {
+      "state": "작업 {{state}}"
+    },
+    "settings": {
+      "title": "플릿",
+      "description": "이 Orca가 워커를 배치하는 호스트와 풀을 위한 페이지: 상태, 여유, 워커를 보여 주고 비우기, 옮기기, 예산 작업을 제공합니다. 페어링된 휴대폰에서도 사용할 수 있습니다.",
+      "keywordHosts": "호스트",
+      "keywordPools": "풀",
+      "keywordWorkers": "워커",
+      "toggleLabel": "플릿 페이지 켜기/끄기",
+      "workerFleetTitle": "워커 플릿",
+      "workerFleetDescription": "워커를 실행하는 페어링된 호스트를 감시합니다. 호스트가 사라지거나 잠들면 알아채고, 깨어날 때 작업을 보류하며, 워커를 다른 호스트에서 재개하거나 옮기고, 여유가 있는 호스트를 고르고, 워커에게 로그인을 건넵니다. 끄면 --on 워커는 이전처럼 실행됩니다.",
+      "keywordMove": "이동",
+      "workerFleetToggleLabel": "워커 플릿 전환",
+      "computerUseTitle": "내 코디네이터에 컴퓨터 사용 제공",
+      "computerUseDescription": "이 Orca가 플릿 워커일 때, 코디네이터가 여기서 시작한 에이전트가 이 데스크톱을 조작할 수 있습니다(macOS: 손쉬운 사용과 화면 기록 허용, 세션 잠금 해제). 컴퓨터 사용이 필요한 작업은 이를 제공하는 호스트에만 배치됩니다."
+    },
+    "budgetDialog": {
+      "used": "현재 워커가 {{ram}}와 CPU {{cpu}}개를 사용 중입니다.",
+      "title": "{{name}}의 워커 예산",
+      "ram": "워커 RAM(GiB)",
+      "cpu": "워커 CPU",
+      "max": "동시 워커 수"
+    },
+    "poolBudgetDialog": {
+      "title": "풀 {{name}}의 예산",
+      "description": "이 예산과 namespace 할당량 중 더 엄격한 쪽이 적용됩니다. 한도가 하나 이상 필요합니다.",
+      "cpu": "CPU",
+      "memory": "메모리(GiB)",
+      "pods": "Pod"
+    },
+    "projectDialog": {
+      "title": "{{name}}의 동시 워커 수",
+      "running": "지금 {{n}}개 실행 중입니다.",
+      "max": "동시 워커 수"
+    },
+    "state": {
+      "live": "활성",
+      "suspect": "응답 없음",
+      "away": "부재",
+      "left": "떠남",
+      "lost": "잃음",
+      "workerRunning": "워커 1개 실행 중",
+      "workersRunning": "워커 {{n}}개 실행 중",
+      "noPlaced": "배치된 워커 없음"
+    },
+    "age": {
+      "seconds": "{{n}}초 전",
+      "minutes": "{{n}}분 전",
+      "hours": "{{n}}시간 전",
+      "days": "{{n}}일 전"
+    },
+    "reason": {
+      "sleepNotice": "절전 알림",
+      "silent": "유예 시간이 지나도록 응답 없음",
+      "owner": "사용자가 표시함",
+      "poolSuspended": "풀 멤버 일시 중지됨",
+      "evidenceGone": "Pod 또는 볼륨이 사라짐",
+      "userConfirmed": "사용자가 잃음으로 확인함",
+      "awayTtl": "너무 오래 부재"
+    },
+    "event": {
+      "hostSuspect": "{{name}}이(가) 응답을 멈췄습니다",
+      "hostLive": "{{name}}이(가) 다시 응답합니다",
+      "hostAway": "{{name}}이(가) 부재 상태가 되었습니다({{reason}})",
+      "hostWoke": "{{name}}이(가) 깨어났습니다",
+      "hostRestarted": "{{name}}이(가) 다시 시작했습니다",
+      "hostLost": "{{name}} 잃음({{reason}})",
+      "hostLeft": "{{name}}이(가) 플릿을 떠났습니다",
+      "drainStarted": "{{name}} 비우는 중",
+      "drainEnded": "{{name}}이(가) 다시 작업을 받습니다",
+      "poolGrew": "풀 {{pool}} 확장: {{name}}",
+      "poolSuspended": "풀 {{pool}}: {{name}} 일시 중지됨",
+      "poolResumed": "풀 {{pool}}: {{name}} 다시 시작됨",
+      "poolRemoved": "풀 {{pool}}: {{name}} 제거됨",
+      "poolFailed": "풀 {{pool}}: {{name}} 실패",
+      "startQueued": "시작이 대기 중입니다: {{reason}}",
+      "startBlocked": "시작이 거부되었습니다: {{reason}}",
+      "movedFresh": "워커가 {{from}}에서 {{to}}(으)로 옮겨 처음부터 다시 시작했습니다",
+      "resumed": "워커가 {{to}}에서 다시 시작했습니다({{from}}에 있었음). 턴 {{turn}}부터",
+      "moved": "워커가 {{from}}에서 {{to}}(으)로 옮겨 턴 {{turn}}부터 이어갑니다",
+      "queuedMoveFailed": "대기열에 있던 {{to}}(으)로의 이동이 실행되지 않았습니다: {{reason}}"
+    },
+    "join": {
+      "generate": "워커 참여 링크 생성…",
+      "pool": {
+        "name": "이름",
+        "memory": "RAM(GiB)",
+        "image": "이미지",
+        "namespace": "Namespace",
+        "labels": "레이블",
+        "title": "참여 가능한 풀 만들기",
+        "confirm": "풀 만들기",
+        "nameHint": "소문자, 숫자, 하이픈.",
+        "labelsHint": "key=value, 쉼표로 구분."
+      },
+      "workers": {
+        "pool": "풀 {{name}}",
+        "joined": "{{age}} 참여",
+        "connected": "연결됨",
+        "offline": "연결 안 됨",
+        "actions": "{{name}} 워커 작업"
+      },
+      "links": {
+        "title": "참여 링크(활성 {{active}} / {{n}})",
+        "hostLink": "머신 링크",
+        "revoke": "취소"
+      },
+      "createPool": "참여 가능한 풀 만들기…",
+      "copyFailed": "클립보드에 접근할 수 없습니다.",
+      "dialog": {
+        "title": "워커 참여 링크 생성",
+        "ttl": "유효 기간",
+        "description": "Orca를 실행하는 머신은 이 링크로 이 코디네이터에 워커로 참여합니다. 한 번만, 만료될 때까지만 쓸 수 있습니다.",
+        "confirm": "생성",
+        "label": "레이블(선택)",
+        "labelPlaceholder": "빌드 머신"
+      },
+      "result": {
+        "title": "워커 참여 링크",
+        "description": "지금만 표시됩니다. 복사한 뒤 해당 머신에서 아래 명령을 실행하고 링크를 붙여 넣으세요.",
+        "command": "해당 머신에서(stdin에서 링크를 읽음):",
+        "paste": "링크를 붙여 넣고 Enter를 누른 다음 Ctrl+D(macOS, Linux) 또는 Ctrl+Z와 Enter(Windows)를 누르세요. 또는 파일에 저장한 뒤 `orca join --link-file <file>`을 실행하세요. 링크는 명령줄에 남지 않습니다."
+      },
+      "copy": "링크 복사",
+      "copied": "참여 링크를 복사했습니다",
+      "copyCommand": "명령 복사",
+      "commandCopied": "명령을 복사했습니다",
+      "done": "완료",
+      "remove": "제거…",
+      "removeDialog": {
+        "title": "{{name}}을(를) 플릿에서 제거할까요?",
+        "description": "먼저 드레인합니다. 새 작업은 멈추고 진행 중인 턴은 끝나거나 옮겨집니다. 그다음 페어링을 해제하고 퇴역시킵니다. 이 설치로는 다시 참여할 수 없습니다. 풀 멤버라면 클러스터에서도 풀을 축소하세요.",
+        "confirm": "제거"
+      },
+      "card": {
+        "copy": "세부 정보 복사",
+        "copied": "풀 세부 정보를 복사했습니다",
+        "coordinator": "코디네이터",
+        "saved": "저장했습니다. Secret을 적용한 뒤 helm install을 실행하세요(README.md 참조).",
+        "joinable": "참여 가능",
+        "seats": "좌석",
+        "download": "아카이브 다운로드"
+      },
+      "deletePoolDialog": {
+        "confirm": "풀 삭제",
+        "title": "풀 {{name}}을(를) 삭제할까요?",
+        "description": "참여 링크가 더 이상 작동하지 않고 멤버는 드레인된 뒤 떠납니다. 클러스터의 배포도 삭제하세요."
+      },
+      "weight": {
+        "light": "가벼운 작업",
+        "heavy": "무거운 작업"
+      },
+      "ttlMinutes": "{{n}}분",
+      "ttlHour": "1시간",
+      "ttlHours": "{{n}}시간",
+      "revoked": "취소됨",
+      "noExpiry": "만료 없음",
+      "expired": "만료됨",
+      "expires": "{{at}} 만료",
+      "joined": "{{n}}대 참여",
+      "usedOf": "{{max}}회 중 {{n}}회 사용",
+      "error": {
+        "poolFull": "풀에 빈 좌석이 없습니다.",
+        "poolUnknown": "해당 풀은 더 이상 없습니다.",
+        "publicAddress": "코디네이터에 공용 주소만 있습니다. 워커는 사설 네트워크로 참여합니다."
+      }
+    },
+    "sidebar": {
+      "openOf": "{{name}}의 플릿",
+      "open": "플릿 열기"
+    },
+    "register": {
+      "kubernetes": "Kubernetes 풀…",
+      "kubernetesHint": "참가 가능한 풀: 세부 정보를 복사하거나 참가 Secret이 포함된 Helm 차트를 내려받으세요.",
+      "machine": "VM 또는 머신…",
+      "machineHint": "일회용 참가 링크: 머신에서 `orca join`을 실행하세요.",
+      "title": "워커 등록"
+    },
+    "tree": {
+      "diskFree": "디스크 여유 {{free}}",
+      "kubernetes": "Kubernetes 및 풀 ({{n}})",
+      "machine": "{{name}} · 한 머신에 서버 {{n}}개",
+      "machines": "VM 및 머신 ({{n}})",
+      "noMachines": "아직 이 코디네이터에서 일하는 머신이 없습니다.",
+      "noPods": "아직 이 코디네이터에서 일하는 Pod나 풀 멤버가 없습니다.",
+      "noResources": "아직 보고된 리소스 없음",
+      "onMachine": "{{name}}에서",
+      "pool": "풀 {{name}} · 멤버 {{n}} · 실행 중 {{load}}",
+      "showPools": "풀과 워커",
+      "unreachable": "응답 없음: {{reason}}",
+      "unreadable": "이 Orca가 읽을 수 없는 형식으로 응답합니다",
+      "workers": "워커 {{n}}개",
+      "workersOf": "워커 {{n}}/{{max}}",
+      "remoteHosts": "호스트, 워커 아님 ({{n}})"
+    },
+    "agents": {
+      "none": "실행 중인 에이전트 없음",
+      "working": "작업 중 {{n}}",
+      "waiting": "대기 중 {{n}}",
+      "idle": "유휴 {{n}}",
+      "one": "에이전트 1개: {{states}}",
+      "many": "에이전트 {{n}}개: {{states}}",
+      "stateWorking": "작업 중",
+      "stateWaiting": "대기 중",
+      "stateIdle": "유휴",
+      "error": "에이전트를 읽을 수 없음: {{reason}}",
+      "bot": "봇 {{name}}",
+      "placed": "배치된 워커 ({{n}})"
+    },
+    "queuedMove": {
+      "queued": "대기열에 추가됨: 현재 턴이 끝나면 {{host}}(으)로 이동합니다",
+      "warning": "그때 실행되지 않을 수 있습니다: {{reason}}",
+      "badge": "이번 턴 후 {{host}}(으)로 이동",
+      "moving": "{{host}}(으)로 이동 중…",
+      "cancel": "이동 취소"
+    },
+    "role": {
+      "useTitle": "{{name}}을(를) 플릿 워커로 사용할까요?",
+      "useDescription": "열 수 있는 원격 호스트로 유지됩니다. 여유가 있으면 코디네이터가 그곳에서 워커도 시작할 수 있습니다. 다른 키로 다시 페어링하면 해제됩니다.",
+      "useConfirm": "플릿 워커로 사용",
+      "use": "플릿 워커로 사용…",
+      "stopTitle": "{{name}}을(를) 플릿 워커로 그만 사용할까요?",
+      "stopDescription": "새 작업은 더 이상 가지 않습니다. 워커는 다음 턴이 끝날 때 다른 호스트로 옮기거나 그곳에서 끝나며, 그 후에는 원격 호스트로만 남습니다.",
+      "stopConfirm": "워커로 그만 사용",
+      "stop": "워커로 그만 사용…",
+      "keep": "플릿 워커로 유지…",
+      "leaving": "플릿에서 나가는 중",
+      "remoteLine": "원격 호스트 · 플릿 워커 아님",
+      "actions": "{{name}}의 호스트 작업"
+    },
+    "computerUse": {
+      "ready": "컴퓨터 사용",
+      "unavailable": "컴퓨터 사용 불가",
+      "readyHint": "여기에 배치된 워커는 컴퓨터를 사용할 수 있습니다.",
+      "unavailableHint": "제공되지만 지금은 사용할 수 없음: {{reason}}"
+    }
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "이 컴퓨터",
+      "coordinator": "코디네이터",
+      "paired": "페어링된 호스트",
+      "vm": "가상 머신",
+      "pod": "임시 Pod",
+      "ssh": "SSH 호스트"
+    },
+    "runsOn": "{{name}}에서 실행 중",
+    "kindLine": "종류: {{kind}}",
+    "poolLine": "풀: {{pool}}",
+    "openInFleet": "클릭하면 Fleet에서 표시"
   }
 }

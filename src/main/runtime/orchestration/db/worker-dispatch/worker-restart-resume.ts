@@ -8,6 +8,8 @@ import {
 } from '../dispatch-context/worker-follow-up-lineage'
 import { readWorkerPresence, type WorkerPresence } from '../worker-presence/worker-presence-store'
 import type { OrchestrationDb } from '../orchestration-db'
+import { isSessionArchiveDispatchFenced } from '../session-archive/session-archive-records'
+import { takeMailHandedToCutTurn } from './restart-cut-mail'
 import { workerTerminalProcessBootId } from '../../terminal-authority/release/worker-terminal-boot-exit-proof'
 
 /** Marks a Dispatch whose worker was resumed after a restart; a second loss is not resumed again. */
@@ -15,9 +17,19 @@ export const WORKER_RESTART_RESUMED_STAGE = 'restart_resumed'
 /** A lost worker whose resume waits on a person, as a cut chat does with Resume work on restart off. */
 export const WORKER_RESTART_OFFERED_STAGE = 'restart_offered'
 
+/** A worker its coordinator moved to another account after a usage limit; a later restart still resumes it. */
+export const WORKER_ACCOUNT_SWITCHED_STAGE = 'account_switched'
+
+// No release begun: a kept-open worker (as every remote-owned one is) resumes like any other.
+const RESUMABLE_RELEASE_STATES: readonly string[] = ['not_requested', 'retained']
+const RESUMABLE_RELEASE_SQL = "('not_requested', 'retained')"
+// Retained because the release could not prove the terminal's identity: a release began.
+const UNPROVEN_RETAINED = 'identity_unproven'
+
 export type WorkerRestartStage =
   | typeof WORKER_RESTART_RESUMED_STAGE
   | typeof WORKER_RESTART_OFFERED_STAGE
+  | typeof WORKER_ACCOUNT_SWITCHED_STAGE
 
 export type WorkerRestartResumeClaim = {
   dispatchId: string
@@ -109,12 +121,15 @@ function readClaimable(
     (!options.allowResumedStage && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
     !resource?.worktree_id ||
     resource.ownership_state !== 'owned' ||
-    (resource.release_state !== 'not_requested' && resource.release_state !== 'retained') ||
+    !RESUMABLE_RELEASE_STATES.includes(resource.release_state) ||
+    resource.retained_reason === UNPROVEN_RETAINED ||
     !session ||
     !isResumableTuiAgent(session.agent) ||
     // A transcript is readable only on the host that recorded it.
     session.captureHostId !== LOCAL_EXECUTION_HOST_ID ||
-    presence === 'gone'
+    presence === 'gone' ||
+    // Moved or resumed elsewhere: the copy here must not come back too.
+    isSessionArchiveDispatchFenced(db, dispatchId)
   ) {
     return null
   }
@@ -159,7 +174,8 @@ export function listWorkerRestartOffers(db: OrchestrationDb): WorkerRestartOffer
         WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
           AND w.state = 'ready' AND w.stage = ?
           AND c.status IN ('pending', 'dispatched')
-          AND r.ownership_state = 'owned' AND r.release_state IN ('not_requested', 'retained')
+          AND r.ownership_state = 'owned' AND r.release_state IN ${RESUMABLE_RELEASE_SQL}
+          AND COALESCE(r.retained_reason, '') != '${UNPROVEN_RETAINED}'
           AND (p.presence IS NULL OR p.presence != 'gone')`
     )
     .all(WORKER_RESTART_OFFERED_STAGE)
@@ -194,7 +210,8 @@ export function isWorkerRestartResumeOpen(db: OrchestrationDb, dispatchId: strin
     (dispatch?.status === 'pending' || dispatch?.status === 'dispatched') &&
     db.getWorkerDispatch(dispatchId)?.state === 'ready' &&
     resource?.ownership_state === 'owned' &&
-    (resource.release_state === 'not_requested' || resource.release_state === 'retained')
+    RESUMABLE_RELEASE_STATES.includes(resource.release_state) &&
+    resource.retained_reason !== UNPROVEN_RETAINED
   )
 }
 
@@ -250,7 +267,8 @@ export function rebindRestartedWorkerTerminal(
                 endpoint_incarnation = ?, host_scope = COALESCE(?, host_scope),
                 updated_at = datetime('now')
           WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
-            AND release_state IN ('not_requested', 'retained')`
+            AND release_state IN ${RESUMABLE_RELEASE_SQL}
+            AND COALESCE(retained_reason, '') != '${UNPROVEN_RETAINED}'`
       )
       .run(
         params.handle,
@@ -266,7 +284,9 @@ export function rebindRestartedWorkerTerminal(
       db.db.exec('ROLLBACK')
       return false
     }
-    // Mail the lost terminal never acknowledged is delivered again to the resumed one.
+    // Mail the cut turn was handed is in the conversation that resumes; anything else the lost
+    // terminal never acknowledged is delivered again to the resumed one.
+    takeMailHandedToCutTurn(db, `dispatch:${params.dispatchId}`, params.handle)
     db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')
   } catch (error) {

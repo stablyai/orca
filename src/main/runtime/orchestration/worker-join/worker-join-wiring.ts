@@ -1,0 +1,119 @@
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { isWorkerFleetOn } from '../federation/worker-fleet-switch'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
+import {
+  decodeWorkerJoinLink,
+  type WorkerJoinLink
+} from '../../../../shared/orchestration/worker-join/worker-join-link'
+import { isPrivateJoinAddress } from './coordinator-join-endpoint'
+import { CoordinatorWorkerTunnels } from './coordinator-worker-tunnels'
+import { setCoordinatorWorkerTunnels } from './coordinator-worker-tunnels-instance'
+import { createJoinAdmitter } from './coordinator-join-admission'
+import { whenWorkerJoinHost, workerJoinHost, type WorkerJoinHost } from './worker-join-host'
+import { readJoinFileLink, readWorkerJoinedState } from './worker-join-state'
+import { WorkerTunnelClient, type WorkerTunnelTarget } from './worker-tunnel-client'
+import { setWorkerRole } from './worker-role'
+import { startOnDemandPools } from './pool-manager/on-demand-pool-controller'
+
+let client: WorkerTunnelClient | null = null
+
+/** Coordinator: accepts worker tunnels while the fleet is on. Worker: joins or resumes its tunnel
+ *  once the host serves. Both sides are off while the worker fleet is off. */
+export function wireWorkerJoin(runtime: OrcaRuntimeService): void {
+  const tunnels: CoordinatorWorkerTunnels = new CoordinatorWorkerTunnels({
+    enabled: () => isWorkerFleetOn(runtime),
+    secretKey: () => workerJoinHost()?.keypair()?.secretKey ?? null,
+    // The paired-server catalog lives where pool recipes keep it.
+    admit: createJoinAdmitter(
+      runtime,
+      () => getAppEnvironment().getPath('userData'),
+      (tunnelId) => tunnels.isConnected(tunnelId)
+    )
+  })
+  setCoordinatorWorkerTunnels(tunnels)
+  tunnels.install()
+  startOnDemandPools(runtime)
+  whenWorkerJoinHost((host) => {
+    if (isWorkerFleetOn(runtime)) {
+      void startWorkerSide(host).catch((error: unknown) =>
+        console.warn(
+          '[worker-join] could not start:',
+          error instanceof Error ? error.message : error
+        )
+      )
+    }
+  })
+}
+
+function hasPublicAddress(link: WorkerJoinLink): boolean {
+  return link.coordinator.addresses.some((address) => !isPrivateJoinAddress(address))
+}
+
+async function workerTarget(host: WorkerJoinHost): Promise<WorkerTunnelTarget | null> {
+  const [state, link] = await Promise.all([
+    readWorkerJoinedState(host.userDataPath),
+    readJoinFileLink()
+  ])
+  if (state) {
+    if (link && link.coordinator.publicKeyB64 !== state.coordinator.publicKeyB64) {
+      console.warn(
+        '[worker-join] The join file names another coordinator; this worker stays with its own. Run `orca leave` first.'
+      )
+    }
+    return { mode: 'resume', state }
+  }
+  if (link && hasPublicAddress(link)) {
+    console.warn('[worker-join] The join file names a public coordinator address; not joining.')
+    return null
+  }
+  return link ? { mode: 'join', link } : null
+}
+
+function startClient(host: WorkerJoinHost, target: WorkerTunnelTarget): void {
+  client?.stop()
+  setWorkerRole(true)
+  client = new WorkerTunnelClient(target, {
+    host,
+    installationId: () => loadOrCreateHostInstallationId(host.userDataPath)
+  })
+  client.start()
+}
+
+async function startWorkerSide(host: WorkerJoinHost): Promise<void> {
+  const target = await workerTarget(host)
+  if (target) {
+    startClient(host, target)
+  }
+}
+
+/** `orca join`: joins now with this link, unless already joined. */
+export async function joinWithLink(text: string): Promise<{ started: boolean; reason?: string }> {
+  const host = workerJoinHost()
+  const link = decodeWorkerJoinLink(text)
+  if (!host || !link) {
+    return { started: false, reason: host ? 'join_link_invalid' : 'worker_join_unavailable' }
+  }
+  if (hasPublicAddress(link)) {
+    return { started: false, reason: 'join_public_address' }
+  }
+  if (await readWorkerJoinedState(host.userDataPath)) {
+    return { started: false, reason: 'already_joined' }
+  }
+  startClient(host, { mode: 'join', link })
+  return { started: true }
+}
+
+/** `orca leave`: closes the tunnel and forgets the coordinator; it removes the worker on its side. */
+export async function leaveCoordinator(): Promise<{ left: boolean }> {
+  const host = workerJoinHost()
+  client?.stop()
+  client = null
+  setWorkerRole(false)
+  if (!host || !(await readWorkerJoinedState(host.userDataPath))) {
+    return { left: false }
+  }
+  const { clearWorkerJoinedState } = await import('./worker-join-state')
+  await clearWorkerJoinedState(host.userDataPath)
+  return { left: true }
+}

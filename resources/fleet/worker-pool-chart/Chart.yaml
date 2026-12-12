@@ -1,0 +1,6 @@
+apiVersion: v2
+name: orca-worker-pool
+description: Orca workers that join one coordinator through its pool join link and dial out to it.
+type: application
+version: 0.1.0
+appVersion: "1"

@@ -1,0 +1,132 @@
+---
+title: Join a Machine to the Fleet
+description: Make a physical machine or a VM at any provider a worker host of your coordinator, with a single-use join link or by pairing it and using it as a fleet worker.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+A machine lends its CPU, RAM and disk to the coordinator once it runs Orca and is a fleet worker. It can be your own hardware or a VM at any provider; Orca only needs the network paths below. There are two ways in:
+
+|                               | Join link                                                                                      | Pair, then use as worker                    |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Who dials whom                | The host dials the coordinator                                                                 | The coordinator dials the host on port 6768 |
+| Outbound from the host        | The coordinator's Orca port (6768 by default) and, if you run one, its credential gateway port | Same gateway port, if you run one           |
+| Inbound port on the host      | None                                                                                           | 6768, from the coordinator only             |
+| Also a remote host you browse | No: it takes only fleet work                                                                   | Yes                                         |
+| Best for                      | Build boxes, VMs, machines behind NAT                                                          | Machines you also open projects on          |
+
+Whichever you pick, the host needs:
+
+- The same Orca version as the coordinator.
+- The worker fleet setting on (Settings → Experimental → **Worker fleet**, `orca orchestration fleet on`, or `ORCA_WORKER_FLEET=1` for `orca serve`).
+- `git` and whatever the repository's setup needs (for example Node and pnpm) on its `PATH`.
+- For agents: the agent CLIs (Claude Code, Codex, …) installed. Logins are covered in [Trust and logins](/docs/fleet/trust-and-logins).
+
+In an Orca terminal the CLI is `orca`. In a plain Linux shell the packaged CLI is `orca-ide`, because `orca` there is often the screen reader.
+
+## Option 1: join with a link
+
+This is the recipe for a VM or a physical machine:
+
+1. **Install Orca** on the host, the same version as the coordinator: the desktop app, or the CLI for a headless server (see [Install](/docs/install) and [Remote servers](/docs/remote-servers)).
+2. **Run it** with the worker fleet on: the desktop app, or `orca serve` as a service (see [Run the server as a service](#run-the-server-as-a-service)).
+3. **Make a link** on the coordinator: **Fleet** → **Generate worker join link…**. Give it a label, choose how long it stays valid and **How agents sign in** (the host's trust), then **Generate**. The link is shown only once; copy it.
+4. **Join**: on the host, give the link to Orca on stdin, never as an argument (arguments show in `ps`):
+
+   ```bash
+   orca join
+   ```
+
+   Paste the link, press Enter, then Ctrl+D (Ctrl+Z and Enter on Windows). Or save it to a file readable only by you and run `orca join --link-file <file>`.
+
+5. **Approve it** in Fleet (see [Approve the host](#approve-the-host)).
+
+The host dials the coordinator and keeps that one connection open. It pairs with nothing else and takes work only from that coordinator. A link works once and only until it expires; revoke unused ones under **Join links** in Fleet.
+
+To leave, run `orca leave` on the host, or **Remove…** on its row in Fleet. Removing drains it first: new work stops, running turns finish or move, then the host is unpaired and cannot join again with that installation.
+
+```bash
+orca orchestration join-links
+orca orchestration joined-workers
+```
+
+## Option 2: pair, then use as a worker
+
+### Run the server as a service
+
+On a Linux host, Orca writes a systemd user unit for you:
+
+```bash
+orca-ide serve service install --port 6768 --bind 203.0.113.20 --pairing-address 203.0.113.20
+sudo loginctl enable-linger "$USER"
+orca-ide serve service status
+```
+
+Use the host's LAN, VPN or tailnet address for `--bind` and `--pairing-address`, so port 6768 is open on that interface only. The unit restarts the server with growing delays and never prints a pairing code to its log. Add `--dry-run` to see the unit first. Lingering keeps it running after you log out.
+
+On a Mac, the same command writes a LaunchAgent. Run it from a terminal inside the Orca app. A Mac that sleeps stops answering; see [Sleeping laptops](/docs/fleet/moving-work#hosts-that-go-away).
+
+### Pair it
+
+On the host, mint a pairing code for the address the coordinator dials:
+
+```bash
+orca-ide pair --address 203.0.113.20
+```
+
+It prints an `orca://pair?…` code. Treat it like a password. On the coordinator:
+
+```bash
+orca environment add --name build-box --pairing-code 'orca://pair?…'
+orca environment list
+```
+
+### Use it as a fleet worker
+
+With the worker fleet on, pairing makes a server a remote host only: you can browse it and open its projects, but placement starts no workers there. Make it a worker from **Fleet** → the host's menu → **Use as fleet worker…**, or from a terminal in the Orca app or a paired phone:
+
+```bash
+orca orchestration host-role --host build-box --worker on
+```
+
+From an agent, `--worker on` is refused. `--worker off` works from anywhere: new work stops at once, running workers move away at their next turn end, and the host stays a remote host.
+
+## Approve the host
+
+Every new host starts at trust `none` and takes no work. In **Fleet**, pick **Trust…** on the host and choose how its agents sign in (see [Trust and logins](/docs/fleet/trust-and-logins)). Raising trust is a person's act in the app or on a paired phone; the CLI and agents can only lower it.
+
+## Label and size it
+
+```bash
+orca orchestration host-set --host build-box --class server --label pool=builders --max-workers 3
+orca orchestration host-list
+```
+
+A new host starts as `class=server`, `accepts=light,heavy`. Classes are `server`, `laptop` (moved away sooner when it goes silent) and `ephemeral` (pool members). More settings are in [Place work](/docs/fleet/placement#per-host-limits).
+
+## Projects on the host
+
+A worker in a new worktree needs the repository on the host. List what the host knows and clone if needed:
+
+```bash
+orca repo list --environment build-box
+orca project setup-clone --project <project-id> --host runtime:<environment-id> --url <clone-url> --destination /srv/src
+```
+
+Placement prefers hosts that already have the repository or a warm dependency cache.
+
+## Cloned machine images
+
+Copies of one disk image share a server identity, so two hosts would look like one. Give each copy its own before its first start:
+
+```bash
+orca-ide serve reset-identity --yes
+```
+
+Or set a unique `ORCA_INSTANCE_ID` in the service environment.
+
+<Callout title="Keep it private">
+  Never use `--allow-public` or a public tunnel for a fleet host. A paired host's port 6768 should
+  be reachable from the coordinator only, with whatever firewall or network rules you use. Pairing
+  is the authentication; the network rules narrow exposure.
+</Callout>

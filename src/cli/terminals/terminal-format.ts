@@ -1,4 +1,8 @@
 import {
+  formatHostRunLocation,
+  type WithRunLocation
+} from '../../shared/execution-host/host-run-location'
+import {
   PTY_LIVE_NOTE,
   describeUnconfirmedCloseStop
 } from '../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
@@ -25,9 +29,13 @@ import type {
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
 
-export function formatTerminalList(
-  result: WithAnnotatedHostScope<RuntimeTerminalListResult>
-): string {
+export type TerminalListWithHosts = WithAnnotatedHostScope<
+  Omit<RuntimeTerminalListResult, 'terminals'> & {
+    terminals: WithRunLocation<RuntimeTerminalListResult['terminals'][number]>[]
+  }
+>
+
+export function formatTerminalList(result: TerminalListWithHosts): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.terminals.length === 0) {
     return `No terminals listed.\n${scope}`
@@ -35,7 +43,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}${terminal.host ? `  runs-on=${JSON.stringify(formatHostRunLocation(terminal.host))}` : ''}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -100,13 +108,16 @@ function formatVisualPaneNode(node: RuntimeTerminalVisualPaneNode, depth: number
   ]
 }
 
-export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): string {
+export function formatTerminalShow(result: {
+  terminal: WithRunLocation<RuntimeTerminalShow>
+}): string {
   const terminal = result.terminal
   return [
     `handle: ${terminal.handle}`,
     `title: ${terminal.title ?? '(untitled)'}`,
     ...(terminal.paneTitle ? [`paneTitle: ${terminal.paneTitle}`] : []),
     `worktree: ${terminal.worktreePath}`,
+    ...(terminal.host ? [`host: ${formatHostRunLocation(terminal.host)}`] : []),
     `branch: ${terminal.branch}`,
     `leaf: ${terminal.leafId}`,
     `ptyId: ${terminal.ptyId ?? 'none'}`,

@@ -12,6 +12,9 @@ import type {
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import { hostBotCopyCounts } from '../../bots/host-bot-copies/host-bot-copy-store'
+import type { PairedBotRosterCache } from '../../bots/paired-bot-rosters'
 import type {
   MobileDesktopRelayHostListing,
   MobileDesktopRelayListing,
@@ -25,9 +28,31 @@ export type DescribedRelayHost = MobileRelayHost & {
 
 export async function describeRelayHosts(
   hosts: Pick<MobileDesktopRelayHosts, 'list'>,
-  hostLabelOverrides: ReadonlyMap<ExecutionHostId, string> = new Map()
+  hostLabelOverrides: ReadonlyMap<ExecutionHostId, string> = new Map(),
+  botCounts?: ReadonlyMap<string, number> | null
 ): Promise<DescribedRelayHost[]> {
-  return describeRelayHostListing(await hosts.list(), hostLabelOverrides)
+  return describeRelayHostListing(await hosts.list(), hostLabelOverrides, botCounts)
+}
+
+/** Bots each paired server is known to hold, by environment id: the coordinator's copies of its
+ *  bots and its last-read roster, whichever counts more; a server in neither holds none. Null when
+ *  the copies can't be read, so phones fall back to not knowing. */
+export function readRelayHostBotCounts(runtime: {
+  getExistingOrchestrationDbForReceipts(): OrchestrationDb | null
+  pairedBotRosters: Pick<PairedBotRosterCache, 'lastRead'>
+}): Map<string, number> | null {
+  let counts: Map<string, number>
+  try {
+    const db = runtime.getExistingOrchestrationDbForReceipts()
+    counts = new Map(db ? hostBotCopyCounts(db) : [])
+  } catch {
+    return null
+  }
+  for (const roster of runtime.pairedBotRosters.lastRead()) {
+    const known = counts.get(roster.environmentId) ?? 0
+    counts.set(roster.environmentId, Math.max(known, roster.bots.length))
+  }
+  return counts
 }
 
 export function describeRelayHost(
@@ -45,9 +70,11 @@ export function describeRelayHost(
   )[0]
 }
 
+/** `botCounts` absent: this desktop can't tell which servers hold bots, so `bots` stays unset. */
 export function describeRelayHostListing(
   listing: MobileDesktopRelayListing,
-  hostLabelOverrides: ReadonlyMap<ExecutionHostId, string> = new Map()
+  hostLabelOverrides: ReadonlyMap<ExecutionHostId, string> = new Map(),
+  botCounts?: ReadonlyMap<string, number> | null
 ): DescribedRelayHost[] {
   const identities = new Map(
     listing.environments.map((environment) => [environment.id, environment])
@@ -66,6 +93,7 @@ export function describeRelayHostListing(
         label: host.label,
         health: host.health,
         relay: relayVerdict(host.health, answer),
+        ...(botCounts ? { bots: botCounts.get(host.environmentId) ?? 0 } : {}),
         ...(host.installationId ? { installationId: host.installationId } : {}),
         ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
@@ -102,7 +130,8 @@ export function toMobileRelayHost({
   runtimeId,
   rowChanges,
   managedOverSsh,
-  wsl
+  wsl,
+  bots
 }: DescribedRelayHost): MobileRelayHost {
   return {
     hostId,
@@ -115,7 +144,8 @@ export function toMobileRelayHost({
     ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
     ...(managedOverSsh ? { managedOverSsh } : {}),
-    ...(wsl ? { wsl } : {})
+    ...(wsl ? { wsl } : {}),
+    ...(bots !== undefined ? { bots } : {})
   }
 }
 

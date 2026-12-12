@@ -156,7 +156,7 @@ export function stageProjectionRows(
       if (!accepted) {
         flags.hasPermission = true
       } else if (!entry.restoredUnconfirmed && fresh) {
-        applyAgentPaneActivityFlags(flags, entry)
+        applyAgentPaneActivityFlags(flags, entry, orchestration)
         const parent =
           entry.state === 'done' ? parseAgentStatusPaneIdentity(orchestration?.parentPaneKey) : null
         if (parent && ownerOf(parent.tabId) === summaryWorktreeId) {

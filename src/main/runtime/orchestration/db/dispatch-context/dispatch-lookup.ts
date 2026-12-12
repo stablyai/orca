@@ -8,6 +8,7 @@ import {
 } from '../pane-key-match'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
 import {
   activeDispatchMailboxBranch,
   equivalentDispatchMailboxOwners
@@ -199,6 +200,19 @@ export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string)
   )
 }
 
+/** An attached agent whose worker still runs: its idle turns wait on that worker, not the coordinator. */
+export function hasRunningAttachedParent(this: OrchestrationDb, dispatchId: string): boolean {
+  return (
+    this.db
+      .prepare(
+        `SELECT 1 FROM worker_attachments a
+         JOIN worker_dispatches w ON w.dispatch_id = a.parent_dispatch_id
+         WHERE a.dispatch_id = ? AND w.state NOT IN (${WORKER_SETTLED_STATES.map(() => '?').join(', ')})`
+      )
+      .get(dispatchId, ...WORKER_SETTLED_STATES) !== undefined
+  )
+}
+
 export type DispatchLookupMethods = {
   hasRecordedStructuredWorkerSession: typeof hasRecordedStructuredWorkerSession
   getActiveDispatchForTerminal: typeof getActiveDispatchForTerminal
@@ -210,6 +224,7 @@ export type DispatchLookupMethods = {
   listSessionDispatchesForPresentation: typeof listSessionDispatchesForPresentation
   getLatestDispatchForTerminal: typeof getLatestDispatchForTerminal
   hasOpenHelperDispatch: typeof hasOpenHelperDispatch
+  hasRunningAttachedParent: typeof hasRunningAttachedParent
 }
 
 export function attachDispatchLookup(ctor: { prototype: object }): void {
@@ -223,6 +238,7 @@ export function attachDispatchLookup(ctor: { prototype: object }): void {
     findActiveDispatchForAssignee,
     getLatestDispatchForTerminal,
     hasOpenHelperDispatch,
+    hasRunningAttachedParent,
     listSessionDispatchesForPresentation
   })
 }

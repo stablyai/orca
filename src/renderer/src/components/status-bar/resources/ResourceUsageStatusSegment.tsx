@@ -2,7 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Activity, Terminal } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
-import React, { useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -29,6 +29,14 @@ import {
 } from './popover/resource-usage-popover-body'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
 import { WorkspaceSpaceCompactPanel } from '../workspace-storage/WorkspaceSpaceCompactPanel'
+import { AppSection } from './popover/resource-usage-metrics'
+import { ResourceHostPickerRow } from './popover/resource-usage-host-picker-row'
+import { useResourceFleets } from './fleet/use-resource-fleets'
+import { fleetWorkerHosts, resourceFleetPicks } from './fleet/resource-fleet-picks'
+import { ResourceFleetUsage } from './fleet/ResourceFleetUsage'
+import { coordinatorLabel, localHostLabel } from './fleet/resource-host-options'
+import { ResourceAppLeakHint } from './popover/resource-usage-app-leak-hint'
+import { useResourcePickedHost } from './use-resource-picked-host'
 
 export const ResourceUsageStatusSegment = React.memo(
   function ResourceUsageStatusSegment(): React.JSX.Element {
@@ -56,10 +64,9 @@ export const ResourceUsageStatusSegment = React.memo(
       resourceSnapshot,
       memoryUnavailable,
       runtimeHostResources,
-      runtimeHostNotices,
       spaceScanReady,
       recordFeatureInteraction,
-      unifiedRepos,
+      hostGroups,
       teammateRows,
       orphanCount,
       triggerSessionCount,
@@ -85,6 +92,13 @@ export const ResourceUsageStatusSegment = React.memo(
       runKillConfirmed,
       openSpaceResults
     } = controller
+    const fleets = useResourceFleets(open)
+    const picks = useMemo(() => resourceFleetPicks(fleets), [fleets])
+    const { hostGroup, selectedHostId, chooseHost, isLocal, pick, fleet } = useResourcePickedHost(
+      hostGroups,
+      fleets,
+      picks
+    )
 
     return (
       <Popover
@@ -147,7 +161,7 @@ export const ResourceUsageStatusSegment = React.memo(
                   <TabsTrigger value="ptys">
                     <Terminal aria-hidden="true" className="size-3" />
                     {t('resourceManager.ptys', 'PTYs')}
-                    {controller.localPtyInventory.observedAt !== null && (
+                    {isLocal && controller.localPtyInventory.observedAt !== null && (
                       <span className="font-normal text-muted-foreground tabular-nums">
                         {controller.localPtyInventory.sessionInventory.count}
                       </span>
@@ -186,7 +200,37 @@ export const ResourceUsageStatusSegment = React.memo(
                   </p>
                 )}
                 {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-                {ownerSplit && (
+                {resourceSnapshot && (
+                  <div className="shrink-0 border-b border-border p-1">
+                    <AppSection
+                      app={resourceSnapshot.app}
+                      isCollapsed={appCollapsed}
+                      onToggle={() => setAppCollapsed((v) => !v)}
+                    />
+                    <ResourceAppLeakHint
+                      appMemory={resourceSnapshot.app.memory}
+                      localAgentMemory={ownerSplit?.agents.memory ?? 0}
+                    />
+                  </div>
+                )}
+                <div className="shrink-0 px-1 pt-1">
+                  <ResourceHostPickerRow
+                    groups={hostGroups}
+                    fleets={fleets}
+                    picks={picks}
+                    pick={pick}
+                    selectedHostId={selectedHostId}
+                    onChoose={chooseHost}
+                  />
+                </div>
+                {fleet ? (
+                  <ResourceFleetUsage
+                    coordinatorLabel={coordinatorLabel(fleet, localHostLabel(t))}
+                    workers={fleetWorkerHosts(picks, fleet)}
+                    pick={pick}
+                  />
+                ) : null}
+                {isLocal && ownerSplit && (
                   <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
                     {renderResourceUsageSummary(
                       {
@@ -202,7 +246,7 @@ export const ResourceUsageStatusSegment = React.memo(
                 {renderResourceUsagePopoverBody(
                   {
                     setPopoverBodyNode,
-                    unifiedRepos,
+                    hostGroup,
                     teammateRows,
                     resourceSnapshot,
                     memoryUnavailable,
@@ -220,10 +264,7 @@ export const ResourceUsageStatusSegment = React.memo(
                     sharedAgentUsage,
                     deleteWorktree,
                     handleKillSession,
-                    appCollapsed,
-                    setAppCollapsed,
                     daemonUnreachable,
-                    runtimeHostNotices,
                     runtimeHostResources
                   },
                   t
@@ -232,7 +273,8 @@ export const ResourceUsageStatusSegment = React.memo(
                   {renderResourceUsagePopoverFooter(
                     {
                       handleOpenWorkspaceCleanup,
-                      orphanCount,
+                      // Terminals with no tab are this computer's daemon's.
+                      orphanCount: isLocal ? orphanCount : 0,
                       handleKillOrphans
                     },
                     t
@@ -241,20 +283,30 @@ export const ResourceUsageStatusSegment = React.memo(
                 </div>
               </TabsContent>
               <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
-                <ResourcePtyPanel
-                  active={controller.ptyViewActive}
-                  inventory={controller.localPtyInventory}
-                  actions={controller.ptyActions}
-                  bindings={controller.ptySessionBindings}
-                  worktrees={controller.allWorktrees}
-                  repos={controller.repos}
-                  projectGroups={controller.projectGroups}
-                  runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
-                  liveTabs={controller.resourceSessionBindings.tabsByWorktree}
-                  activityStamps={controller.ptyActivityStamps}
-                  onNavigate={navigateToTab}
-                  onConfirmEndAll={setEndAllConfirmation}
-                />
+                {isLocal ? (
+                  <ResourcePtyPanel
+                    active={controller.ptyViewActive}
+                    inventory={controller.localPtyInventory}
+                    actions={controller.ptyActions}
+                    bindings={controller.ptySessionBindings}
+                    worktrees={controller.allWorktrees}
+                    repos={controller.repos}
+                    projectGroups={controller.projectGroups}
+                    runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
+                    liveTabs={controller.resourceSessionBindings.tabsByWorktree}
+                    activityStamps={controller.ptyActivityStamps}
+                    onNavigate={navigateToTab}
+                    onConfirmEndAll={setEndAllConfirmation}
+                  />
+                ) : (
+                  <p className="px-3 py-3 text-xs text-muted-foreground">
+                    {t(
+                      'resourceManager.pty.localOnly',
+                      'PTYs on {{host}} are not listed here yet; this tab covers this computer only.',
+                      { host: hostGroup?.label ?? '' }
+                    )}
+                  </p>
+                )}
               </TabsContent>
             </div>
           </Tabs>

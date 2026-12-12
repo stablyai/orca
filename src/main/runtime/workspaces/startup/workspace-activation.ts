@@ -202,6 +202,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       launchSource?: string
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
+      accountEnv?: Record<string, string>
+      baseRef?: string | undefined
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
     }
@@ -221,6 +223,8 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       ...(launchInputs?.launchSource ? { launchSource: launchInputs.launchSource } : {}),
       ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
       ...(launchInputs?.forceLine ? { forceLine: true } : {}),
+      launchEnv: { ...this.accounts.hostLaunchEnvFor(agent), ...launchInputs?.accountEnv },
+      baseRef: launchInputs?.baseRef ?? repo.worktreeBaseRef,
       settings: this.store.getSettings(),
       getLaunchRuntime: (agent) =>
         this.resolveStartupAgentLaunchRuntime(repo, agent, launchInputs?.launchScope),

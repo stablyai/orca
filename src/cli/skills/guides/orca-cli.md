@@ -145,6 +145,7 @@ ORCA repo add --path /abs/folder --kind folder --json
 ORCA repo set --repo id:<repoId> --external-worktree-visibility show --json
 ORCA repo hide --repo id:<repoId> --json
 ORCA repo unhide --repo id:<repoId> --json
+ORCA repo remove --repo id:<repoId> --json
 ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 ORCA repo search-refs --repo id:<repoId> --query main --limit 10 --json
 ORCA worktree list --repo id:<repoId> --json
@@ -174,6 +175,7 @@ Use `repo set --external-worktree-visibility show` to show a repo's non-Orca wor
 `hide` hides them; `inherit` clears the repo override and follows the global default.
 Per-worktree visibility rules still apply.
 Use `repo set --browser-profile <id>` (ids from `tab profile list`, `default` for Default) so new browser tabs in that repo open on that profile; `inherit` clears it.
+Use `repo set --agent-workspace-trust pre-trust` (or `agent-asks`, `inherit` to clear) to decide a repo's agent folder trust; on a headless worker host add `--environment <host>` so its workers skip the agent's folder-trust prompt.
 
 Selectors:
 

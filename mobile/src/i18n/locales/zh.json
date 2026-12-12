@@ -2958,7 +2958,9 @@
       "moreActions": "更多操作",
       "automations": "自动化",
       "sharedLinks": "分享链接",
-      "mcpServers": "MCP 服务器"
+      "mcpServers": "MCP 服务器",
+      "fleet": "机群",
+      "openFleetHint": "打开这台电脑的机群：资源与 worker"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} 项未提交的更改",
@@ -3122,7 +3124,8 @@
       "workspace": "工作区",
       "automations": "自动化",
       "mcpServers": "MCP 服务器",
-      "editComputer": "编辑主机"
+      "editComputer": "编辑主机",
+      "fleet": "机群"
     }
   },
   "newWorkspace": {
@@ -9606,6 +9609,345 @@
   "hosts": {
     "endpointLabel": {
       "unknown": "未知端点"
+    }
+  },
+  "fleet": {
+    "notAvailable": "不可用",
+    "coordinator": {
+      "selfTitle": "此协调器",
+      "self": "此协调器",
+      "basic": "基础模式：一个协调器，无备用",
+      "unavailable": "已开启 HA；当前无法获取其状态",
+      "ha": "HA：领导者 {{leader}}，自 {{since}}；上次接管 {{takeover}}；副本延迟 {{lag}}"
+    },
+    "host": {
+      "lastSeen": "上次响应 {{age}}",
+      "version": "Orca {{version}}",
+      "draining": "正在清空",
+      "workerRam": "Worker 内存",
+      "ofBudget": "{{used}} / {{limit}}",
+      "noBudget": "{{used}}，未设置预算",
+      "workers": "Worker",
+      "workersOf": "{{n}}/{{max}}",
+      "lowDiskOpen": "{{host}} 磁盘空间不足：打开空间",
+      "lowDisk": "磁盘空间不足"
+    },
+    "job": {
+      "state": "作业 {{state}}"
+    },
+    "pool": {
+      "title": "池 {{name}}",
+      "members": "成员 {{n}}/{{max}}",
+      "waiting": "{{n}} 个启动在等待，最早的 {{age}}",
+      "quota": "配额余量",
+      "quotaError": "未读取：{{reason}}",
+      "quotaText": "剩余：内存 {{memory}}，{{cpu}} 个 CPU，{{pods}} 个 Pod（{{age}}）",
+      "noQuota": "未读取 namespace 配额"
+    },
+    "action": {
+      "suspendIdle": "暂停空闲成员",
+      "markBack": "标记为已返回",
+      "markAway": "标记为离开",
+      "undrain": "取消清空",
+      "drain": "清空…",
+      "budget": "Worker 预算…",
+      "move": "迁移…",
+      "open": "打开",
+      "freeUpSpace": "释放空间…"
+    },
+    "projects": {
+      "title": "项目上限"
+    },
+    "events": {
+      "empty": "机群中还没有发生任何事。"
+    },
+    "page": {
+      "title": "机群",
+      "refresh": "立即询问主机",
+      "loading": "正在读取机群…",
+      "unreadable": "协调器的回复格式此 Orca 无法读取。请在两端更新 Orca。",
+      "error": "协调器没有响应：{{reason}}"
+    },
+    "mobile": {
+      "off": "此电脑上的机群页面已关闭。请在那台电脑的 设置 → 实验性 中开启。",
+      "summary": "在线 {{live}} · 离开 {{away}} · 池 {{pools}}",
+      "seeAll": "查看全部"
+    },
+    "tab": {
+      "hosts": "主机（{{n}}）",
+      "pools": "池（{{n}}）",
+      "events": "事件"
+    },
+    "budgetDialog": {
+      "ram": "Worker 内存（GiB）",
+      "cpu": "Worker CPU",
+      "max": "同时运行的 worker",
+      "title": "{{name}} 上的 worker 预算"
+    },
+    "dialog": {
+      "emptyNoLimit": "留空：不限制",
+      "save": "保存",
+      "emptyRemoves": "留空：移除限制"
+    },
+    "drainDialog": {
+      "title": "清空 {{name}}？",
+      "description": "不再向那里发送新工作。每个 worker 会在当前回合结束时迁移；命令作业会自行结束。要停止，请选择“取消清空”。",
+      "planning": "正在读取计划…",
+      "empty": "那里现在没有运行任何内容。",
+      "jobWaits": "等待其结束",
+      "confirm": "清空"
+    },
+    "moveDialog": {
+      "target": "目标主机",
+      "queuedDescription": "若处于空闲，会立即迁移。若正处于某个回合，迁移会加入队列并在该回合结束时执行；之后在那里从该回合继续。"
+    },
+    "suspendDialog": {
+      "title": "暂停 {{name}} 的空闲成员？",
+      "description": "没有工作的成员现在停止并保留其卷；当工作需要空间时，池会恢复它们。",
+      "confirm": "暂停"
+    },
+    "projectDialog": {
+      "max": "同时运行的 worker"
+    },
+    "join": {
+      "generate": "生成 worker 加入链接…",
+      "pool": {
+        "name": "名称",
+        "memory": "内存（GiB）",
+        "image": "镜像",
+        "namespace": "Namespace",
+        "labels": "标签",
+        "title": "创建可加入的池",
+        "confirm": "创建池"
+      },
+      "workers": {
+        "pool": "池 {{name}}",
+        "joined": "{{age}}加入",
+        "offline": "未连接"
+      },
+      "links": {
+        "title": "加入链接（{{n}} 个中 {{active}} 个有效）",
+        "hostLink": "机器链接",
+        "revoke": "撤销"
+      },
+      "card": {
+        "joinablePools": "可加入的池",
+        "copy": "复制详情",
+        "copied": "已复制池详情"
+      },
+      "createPool": "创建可加入的池…",
+      "copyFailed": "无法访问剪贴板。",
+      "dialog": {
+        "title": "生成 worker 加入链接",
+        "ttl": "有效期"
+      },
+      "result": {
+        "title": "Worker 加入链接",
+        "description": "仅此次显示。复制后，在该机器上运行下面的命令并粘贴链接。"
+      },
+      "copy": "复制链接",
+      "copied": "已复制加入链接",
+      "copyCommand": "复制命令",
+      "commandCopied": "已复制命令",
+      "done": "完成",
+      "remove": "移除…",
+      "removeDialog": {
+        "title": "要将 {{name}} 从机群中移除吗？",
+        "description": "先排空：停止接收新工作，进行中的轮次完成或迁移。然后取消配对并退役：此安装无法再次加入。若是池成员，还请在集群中缩容该池。",
+        "confirm": "移除"
+      },
+      "deletePoolDialog": {
+        "confirm": "删除池",
+        "title": "要删除池 {{name}} 吗？",
+        "description": "其加入链接将失效，成员会被排空并离开。请同时删除集群中的部署。"
+      }
+    },
+    "pools": {
+      "coordinator": "协调器",
+      "workersOf": "{{name}} 的 worker"
+    },
+    "register": {
+      "kubernetes": "Kubernetes 池…",
+      "machine": "虚拟机或机器…",
+      "title": "注册 worker"
+    },
+    "tree": {
+      "kubernetes": "Kubernetes 与池（{{n}}）",
+      "machine": "{{name}} · 一台机器上 {{n}} 个服务器",
+      "machines": "虚拟机与机器（{{n}}）",
+      "noMachines": "尚无机器为此协调器工作。",
+      "noPods": "尚无 Pod 或池成员为此协调器工作。",
+      "noResources": "尚未报告资源",
+      "onMachine": "位于 {{name}}",
+      "otherCoordinators": "其他协调器",
+      "pool": "池 {{name}} · {{n}} 个成员 · {{load}} 运行中",
+      "remoteHosts": "主机（非工作节点）（{{n}}）"
+    },
+    "queuedMove": {
+      "badge": "本回合结束后迁移到 {{host}}",
+      "moving": "正在迁移到 {{host}}…",
+      "queued": "已加入队列：当前回合结束后迁移到 {{host}}",
+      "warning": "届时可能无法执行：{{reason}}",
+      "cancel": "取消迁移"
+    },
+    "state": {
+      "live": "在线",
+      "suspect": "无响应",
+      "away": "离开",
+      "left": "已退出",
+      "lost": "已丢失",
+      "workerRunning": "1 个 Worker 正在运行",
+      "workersRunning": "{{n}} 个 Worker 正在运行",
+      "noPlaced": "没有已分派的 worker"
+    },
+    "age": {
+      "seconds": "{{n}} 秒前",
+      "minutes": "{{n}} 分钟前",
+      "hours": "{{n}} 小时前",
+      "days": "{{n}} 天前"
+    },
+    "reason": {
+      "sleepNotice": "睡眠通知",
+      "silent": "超过宽限期仍无响应",
+      "owner": "由你标记",
+      "poolSuspended": "池成员已暂停",
+      "evidenceGone": "其 Pod 或卷已不存在",
+      "userConfirmed": "由你确认丢失",
+      "awayTtl": "离开时间过长"
+    },
+    "event": {
+      "hostSuspect": "{{name}} 停止响应",
+      "hostLive": "{{name}} 恢复响应",
+      "hostAway": "{{name}} 已离开（{{reason}}）",
+      "hostWoke": "{{name}} 已唤醒",
+      "hostRestarted": "{{name}} 已重启",
+      "hostLost": "{{name}} 已丢失（{{reason}}）",
+      "hostLeft": "{{name}} 已退出机群",
+      "drainStarted": "正在清空 {{name}}",
+      "drainEnded": "{{name}} 重新接收工作",
+      "poolGrew": "池 {{pool}} 扩容：{{name}}",
+      "poolSuspended": "池 {{pool}}：{{name}} 已暂停",
+      "poolResumed": "池 {{pool}}：{{name}} 已恢复",
+      "poolRemoved": "池 {{pool}}：{{name}} 已移除",
+      "poolFailed": "池 {{pool}}：{{name}} 失败",
+      "startQueued": "一个启动在等待：{{reason}}",
+      "startBlocked": "一个启动被拒绝：{{reason}}",
+      "movedFresh": "一个 worker 从 {{from}} 迁移到 {{to}} 并重新开始",
+      "resumed": "一个 worker 在 {{to}} 上恢复（原在 {{from}}），从第 {{turn}} 回合起",
+      "moved": "一个 worker 从 {{from}} 迁移到 {{to}}，从第 {{turn}} 回合继续",
+      "queuedMoveFailed": "排队中的迁移到 {{to}} 未执行：{{reason}}",
+      "spaceReclaimed": "已在 {{name}} 上释放空间：{{reason}}"
+    },
+    "role": {
+      "useTitle": "要将 {{name}} 用作机群工作节点吗？",
+      "useDescription": "它仍是你可以打开的远程主机。合适时，协调器也可以在那里启动工作节点。用其他密钥重新配对会结束此设置。",
+      "useConfirm": "用作机群工作节点",
+      "use": "用作机群工作节点…",
+      "stopTitle": "要停止将 {{name}} 用作机群工作节点吗？",
+      "stopDescription": "不再有新工作发往那里。它的工作节点会在下一轮结束时移到其他主机，或在那里完成；之后它只是远程主机。",
+      "stopConfirm": "停止用作工作节点",
+      "stop": "停止用作工作节点…",
+      "keep": "保留为机群工作节点…",
+      "leaving": "正在离开机群",
+      "remoteLine": "远程主机 · 非机群工作节点"
+    },
+    "computerUse": {
+      "ready": "电脑操作",
+      "unavailable": "电脑操作不可用"
+    },
+    "usage": {
+      "loading": "正在读取用量…",
+      "old": "请更新此主机上的 Orca 以查看按工作区的用量。",
+      "error": "主机没有响应：{{reason}}",
+      "empty": "此主机上没有运行终端或代理。",
+      "cpu": "CPU {{value}}%",
+      "terminal": "终端 {{n}}",
+      "pid": "pid {{pid}}",
+      "title": "按工作区的用量",
+      "sortBy": "排序方式",
+      "sort": {
+        "memory": "内存",
+        "cpu": "CPU",
+        "name": "名称"
+      },
+      "column": {
+        "name": "名称",
+        "cpu": "CPU",
+        "memory": "内存"
+      },
+      "summary_other": "{{memory}} · CPU {{cpu}}% · {{count}} 个工作区",
+      "terminalCount_other": "{{count}} 个终端",
+      "workspaceCount_other": "{{count}} 个工作区"
+    }
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "这台电脑",
+      "coordinator": "协调器",
+      "paired": "已配对主机",
+      "vm": "虚拟机",
+      "pod": "临时 Pod",
+      "ssh": "SSH 主机"
+    },
+    "runsOn": "运行于 {{name}}",
+    "kindLine": "类型：{{kind}}",
+    "poolLine": "池：{{pool}}",
+    "openInFleetHint": "在 Fleet 中显示"
+  },
+  "workspaceSpace": {
+    "reclaim": {
+      "diskFree": "共 {{total}}，可用 {{free}}",
+      "diskFreeOnly": "可用 {{free}}",
+      "action": {
+        "clear": "清除",
+        "removeWorktree": "移除工作树",
+        "remove": "移除"
+      },
+      "scanningLong": "正在测量闲置的工作树和缓存…",
+      "needsUpdate": "{{host}} 上的空间功能需要更新 Orca",
+      "description": "闲置的工作树、Orca 不再跟踪的文件夹和缓存。未提交和未推送的工作绝不会列为可删除。",
+      "offerUnmanaged": "列出 Orca 不管理的文件夹",
+      "offerUnmanagedHint": "每一项在删除前仍会询问。",
+      "empty": "目前这里没有可释放的内容。",
+      "removing": "正在移除…",
+      "confirm": {
+        "clearTitle": "清除 {{name}}？",
+        "removeTitle": "移除 {{name}}？",
+        "worktreeBody": "移除 {{host}} 上的检出（{{size}}）：{{path}}。其分支会保留。{{reason}}。",
+        "body": "将永久删除 {{host}} 上的 {{size}}：{{path}}。{{reason}}。",
+        "unmanagedWarning": "Orca 不管理此文件夹。仅在你检查过后再删除。"
+      },
+      "unknownSize": "未知大小",
+      "removed": "已在 {{host}} 上移除",
+      "freed": "已在 {{host}} 上释放 {{size}}",
+      "notRemoved": "未移除",
+      "title": "释放 {{host}} 上的空间",
+      "group": {
+        "idle": "闲置的工作区，干净且已推送",
+        "caches": "Orca 缓存",
+        "unmanaged": "Orca 不管理的 Git 工作树",
+        "stray": "已不再是工作树的文件夹",
+        "kept": "保留：有未提交或未推送的工作",
+        "big": "其他大文件夹（仅显示）"
+      },
+      "reason": {
+        "idle_one": "干净、已推送，闲置 {{count}} 天",
+        "idle_other": "干净、已推送，闲置 {{count}} 天",
+        "unmanaged": "不由 Orca 管理 · 干净且已推送",
+        "notWorktree": "不是 Git 检出 · 未管理",
+        "broken": "其 Git 链接已丢失，无法检查更改 · 未管理",
+        "updateCache": "已下载的 Orca 更新安装包",
+        "chatScratch_one": "{{count}} 天未动过的聊天临时文件夹",
+        "chatScratch_other": "{{count}} 天未动过的聊天临时文件夹",
+        "bigCache": "大型缓存文件夹；如不再使用请自行清除",
+        "uncommitted": "有未提交的工作",
+        "unpushed": "有未推送的提交",
+        "gitUnknown": "Git 无法确认其干净且已推送"
+      },
+      "name": {
+        "updates": "Orca 更新下载",
+        "chatScratch": "聊天临时文件夹"
+      }
     }
   }
 }

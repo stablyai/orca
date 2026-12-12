@@ -11,6 +11,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './terminal-create-options'
+import { withHostAccountLaunchEnv } from './host-account-launch-env'
 import { resolveBareAgentLaunchCommand } from './runtime-agent-launch-resolution'
 import {
   buildExecutionHostAgentStartupPlan,
@@ -38,7 +39,9 @@ import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
+import { withRoleArgs } from '../../../../shared/agent-launch/permissions/attached-role-agent-args'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
+import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -46,6 +49,8 @@ export class AgentLaunchUnbuildableError extends Error {}
 type AgentTerminalPlanHost = {
   store: RuntimeStore | null | undefined
   hostIdentity: string
+  /** The host's account routing for an agent's launch env. */
+  launchEnvFor?: (agent: TuiAgent) => Readonly<Record<string, string>>
   toSessionOptions: (
     preferences: AgentLaunchPreferences | undefined
   ) => Record<string, SessionOptionValue> | undefined
@@ -141,26 +146,6 @@ export async function resolveAgentTerminalCreateOptions(
   return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
 }
 
-/** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */
-export function withHostAccountLaunchEnv(
-  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv'>,
-  launch: TerminalCreateOptions,
-  accountEnv: Readonly<Record<string, string>>
-): TerminalCreateOptions {
-  if (Object.keys(accountEnv).length === 0) {
-    return launch
-  }
-  return {
-    ...launch,
-    env: {
-      ...launch.env,
-      ...accountEnv,
-      ...requested.env,
-      ...requested.accountEnv
-    }
-  }
-}
-
 async function buildRuntimeAgentTerminalStartupOptions(
   workspace: TerminalWorkspaceLaunchScope,
   opts: TerminalCreateOptions,
@@ -177,23 +162,34 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
+  const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
-      resolveAgentStartupPlanInputs({
-        agent,
-        settings,
-        platform: runtime.platform,
-        isRemote,
-        ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
-        ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-        shell: agentLaunchQuotingShell(runtime),
-        sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
-        ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
-      }),
+      withRoleArgs(
+        opts.attachedRole,
+        await declineUndecidedProjectMcpServers(
+          resolveAgentStartupPlanInputs({
+            agent,
+            settings,
+            platform: runtime.platform,
+            isRemote,
+            ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
+            ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
+            shell: agentLaunchQuotingShell(runtime),
+            sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
+            ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
+          }),
+          {
+            launchSource: opts.launchSource,
+            projectDir: cwd,
+            env: { ...host.launchEnvFor?.(agent), ...opts.accountEnv }
+          }
+        )
+      ),
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd,
     hostIdentity: host.hostIdentity,
     signal: opts.signal
   }

@@ -3,13 +3,11 @@ import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
 import type { RecognizedAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
-import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
+import { createPtySignalRouter } from './pty-signal-routing'
 import {
   observePtyForeground,
-  readPtyForegroundGroup,
   ptyForegroundGroupReader
 } from '../../pty/process-retirement/pty-master-foreground-observation'
-import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
 import { terminatePtyJob } from '../../windows/windows-pty-job'
 import { isValidPtySize } from '../protocol/daemon-pty-size'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
@@ -57,6 +55,7 @@ export function createDaemonPtySubprocessHandle(args: {
   physical.observeExit()
   const events = new PtyPreListenerEvents()
   let dead = false
+  const routeSignal = createPtySignalRouter(proc, () => !physical.hasExited())
   // I/O failure is not exit evidence; keep termination and producer flow control available.
   let ioFailed = false
   let disposed = false
@@ -273,20 +272,7 @@ export function createDaemonPtySubprocessHandle(args: {
         } catch {}
         return
       }
-      const signalRootPid = (): void => {
-        try {
-          process.kill(proc.pid, sig)
-        } catch {}
-      }
-      // SIGWINCH belongs to the tty foreground group; destructive signals keep the root-pid target.
-      if (sig === 'SIGWINCH') {
-        void signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), sig, signalRootPid, {
-          readForegroundGroup: () => readPtyForegroundGroup(proc),
-          ownsRoot: () => !physical.hasExited()
-        })
-        return
-      }
-      signalRootPid()
+      routeSignal(sig)
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),

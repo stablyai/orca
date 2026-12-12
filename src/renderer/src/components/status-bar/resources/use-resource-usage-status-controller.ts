@@ -135,6 +135,7 @@ export function useResourceUsageStatusController() {
   )
   const resourceSnapshot = snapshot
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironmentIds = useMemo(
     () =>
       collectRuntimeResourceEnvironmentIds([
@@ -238,6 +239,9 @@ export function useResourceUsageStatusController() {
     open: resourceViewActive,
     resourceSnapshot,
     runtimeHostResources,
+    runtimeHostNotices,
+    runtimeEnvironments,
+    sshTargetLabels,
     sessions,
     resourceSessionBindings,
     repos,
@@ -309,9 +313,6 @@ export function useResourceUsageStatusController() {
     setPopoverBodyNode,
     daemonActions,
     resourceSnapshot,
-    memoryUnavailable: resourceSnapshot === null && memorySnapshotError !== null,
-    runtimeHostResources,
-    runtimeHostNotices,
     spaceScanReady,
     recordFeatureInteraction,
     ...derived,

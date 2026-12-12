@@ -11,6 +11,7 @@ import { HostBottomBar } from './host-bottom-bar'
 import { HostConnectionStatus, HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
+import { useHostFleetTitlePress } from './use-host-fleet-title-press'
 import type { HostScreenController } from './use-host-screen-controller'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -81,6 +82,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
     [listRef]
   )
   const collapsingTitle = useCollapsingTitle(scrollTo)
+  const openFleet = useHostFleetTitlePress(controller)
   const botGroupEditor = useMobileBotGroupEditor(controller)
   if (controller.state.error) {
     return (
@@ -110,6 +112,15 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
               title={controller.hostDisplay.title}
               subtitle={<HostConnectionStatus controller={controller} withReconnect />}
               onLayout={collapsingTitle.onTitleLayout}
+              onPress={openFleet}
+              accessibilityHint={
+                openFleet
+                  ? t(
+                      'hostScreen.hostScreenHeader.openFleetHint',
+                      "Opens this computer's Fleet: its resources and workers"
+                    )
+                  : undefined
+              }
             />
           ),
           collapsing: collapsingTitle

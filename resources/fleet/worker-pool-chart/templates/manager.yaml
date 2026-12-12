@@ -1,0 +1,211 @@
+{{- if eq .Values.mode "on-demand" }}
+{{- $onRetire := .Values.persistence.onRetire | default "reuse" }}
+{{- if not (has $onRetire (list "reuse" "delete")) }}
+{{- fail "persistence.onRetire must be reuse or delete" }}
+{{- end }}
+{{- $agentsPerPod := int (.Values.agentsPerPod | default 0) }}
+{{- if or (lt $agentsPerPod 0) (gt $agentsPerPod 16) }}
+{{- fail "agentsPerPod must be empty (Auto) or 1 to 16" }}
+{{- end }}
+{{- if not .Values.join.existingSecret }}
+{{- $_ := required "on-demand mode needs join.managerLink (the manager's own link): copy the install command from Orca again" .Values.join.managerLink }}
+{{- end }}
+{{- $manager := printf "%s-manager" (include "orca-worker-pool.fullname" .) | trunc 63 | trimSuffix "-" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $manager }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# Only this namespace, only what the manager needs to make, label and remove the pool's pods, volumes and pod tokens.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $manager }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, create, patch, delete]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, create, delete]
+  # Each pod's one-time join token, in a Secret only that pod mounts.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $manager }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $manager }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $manager }}
+    namespace: {{ .Release.Namespace }}
+---
+# The worker pod the manager makes per start: it adds the name, size and home volume.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $manager }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+data:
+  worker-pod.yaml: |
+    metadata:
+      labels:
+        {{- include "orca-worker-pool.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "orca-worker-pool.workerPodSpec" . | nindent 6 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $manager }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One manager at a time: a second would join while the first still holds the pool.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "orca-worker-pool.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: manager
+  template:
+    metadata:
+      labels:
+        {{- include "orca-worker-pool.labels" . | nindent 8 }}
+        app.kubernetes.io/component: manager
+      annotations:
+        # A changed worker pod template restarts the manager, so new pods use it.
+        checksum/worker-pod: {{ include "orca-worker-pool.workerPodSpec" . | sha256sum }}
+    spec:
+      serviceAccountName: {{ $manager }}
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        {{- include "orca-worker-pool.machineIdInit" . | nindent 8 }}
+      containers:
+        - name: manager
+          image: {{ include "orca-worker-pool.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            {{- range .Values.serve.init }}
+            - {{ . | quote }}
+            {{- end }}
+            - /bin/sh
+            - -c
+          args:
+            - |
+              set -eu
+              mkdir -p "{{ .Values.serve.homePath }}/{{ .Values.serve.projectRoot }}"
+              exec {{ .Values.serve.command }} serve --bind 127.0.0.1 --port {{ .Values.serve.port }} --no-pairing \
+                --join-file /etc/orca-join/{{ .Values.join.managerKey }} \
+                --project-root "{{ .Values.serve.homePath }}/{{ .Values.serve.projectRoot }}"
+          env:
+            - name: ORCA_ELECTRON_NO_SANDBOX
+              value: "1"
+            - name: ORCA_WORKER_FLEET
+              value: "1"
+            - name: ORCA_POOL_MANAGER
+              value: "1"
+            - name: ORCA_POOL_NAME
+              value: {{ .Values.pool.name | quote }}
+            - name: ORCA_POOL_POD_PREFIX
+              value: {{ include "orca-worker-pool.fullname" . | quote }}
+            - name: ORCA_POOL_WORKER_TEMPLATE
+              value: /etc/orca-pool/worker-pod.yaml
+            - name: ORCA_POOL_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ORCA_INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # What this install runs with; Orca shows "Needs helm upgrade" when its settings differ.
+            - name: ORCA_POOL_CHART_VALUES
+              value: {{ dict "image" (include "orca-worker-pool.image" .) "chartVersion" .Chart.Version "persistence" .Values.persistence.enabled "volumeRetire" $onRetire "agentsPerPod" $agentsPerPod "storageClass" .Values.persistence.storageClass "storageGib" (trimSuffix "Gi" (toString .Values.persistence.size) | atoi) "managerCpu" (include "orca-worker-pool.cpuCores" .Values.manager.resources.requests.cpu | float64) "managerMemoryMib" (include "orca-worker-pool.memoryMib" .Values.manager.resources.requests.memory | atoi) "networkPolicy" .Values.networkPolicy.enabled | toJson | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            {{- toYaml .Values.manager.resources | nindent 12 }}
+          startupProbe:
+            exec:
+              command:
+                {{- include "orca-worker-pool.probe" . | nindent 16 }}
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 60
+          volumeMounts:
+            - name: home
+              mountPath: {{ .Values.serve.homePath }}
+            - name: join
+              mountPath: /etc/orca-join
+              readOnly: true
+            - name: worker-pod
+              mountPath: /etc/orca-pool
+              readOnly: true
+            - name: machine-id
+              mountPath: /etc/machine-id
+              subPath: machine-id
+              readOnly: true
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        # The manager keeps nothing: a restarted one rejoins and finds its pods by their labels.
+        - name: home
+          emptyDir: {}
+        - name: join
+          secret:
+            secretName: {{ include "orca-worker-pool.joinSecret" . }}
+            defaultMode: 0400
+            items:
+              - key: {{ .Values.join.managerKey }}
+                path: {{ .Values.join.managerKey }}
+        - name: worker-pod
+          configMap:
+            name: {{ $manager }}
+        - name: machine-id
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+{{- end }}

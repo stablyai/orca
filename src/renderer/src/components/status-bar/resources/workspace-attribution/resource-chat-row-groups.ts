@@ -101,6 +101,7 @@ function rendersSame(
     row.repoName === placement.repoName &&
     row.isRemote === placement.isRemote &&
     row.hostLabel === placement.hostLabel &&
+    row.sampledHostId === placement.sampledHostId &&
     row.unplaced === placement.unplaced &&
     row.cpu === wt.cpu &&
     row.memory === wt.memory &&

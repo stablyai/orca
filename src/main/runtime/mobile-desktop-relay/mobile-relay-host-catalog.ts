@@ -105,6 +105,8 @@ export class MobileRelayHostCatalog {
       recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
       /** VM checkouts a desktop create has not adopted yet; the phone must not list them. */
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
+      /** Bots each paired server holds, by environment id; null when this desktop can't tell. */
+      hostBotCounts?: () => ReadonlyMap<string, number> | null
       now?: () => number
     }
   ) {}
@@ -225,11 +227,9 @@ export class MobileRelayHostCatalog {
   }
 
   private async describe(): Promise<MobileRelayHostsListResult> {
-    return {
-      hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        toMobileRelayHost
-      )
-    }
+    const o = this.options
+    const described = await describeRelayHosts(o.hosts, o.hostLabelOverrides(), o.hostBotCounts?.())
+    return { hosts: described.map(toMobileRelayHost) }
   }
 
   private rowsAnnouncer: RelayHostRowsAnnouncer | null = null

@@ -9,6 +9,7 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
+import { adoptCredentialGatewayUserDataPath } from '../../configuration/homes/codex-credential-gateway-home'
 import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
@@ -51,6 +52,7 @@ const port = parentPort
 if (port) {
   installWorkerSendLedger('orca-codex-project-trust')
   adoptMainResourcesPath()
+  adoptMainUserDataPath()
   port.on('message', async (request: CodexProjectTrustWorkerRequest) => {
     port.postMessage(await handleCodexProjectTrustRequest(request))
   })
@@ -63,5 +65,15 @@ function adoptMainResourcesPath(): void {
     data && typeof data === 'object' && 'resourcesPath' in data ? data.resourcesPath : undefined
   if (typeof resourcesPath === 'string' && !('resourcesPath' in process)) {
     Object.defineProperty(process, 'resourcesPath', { value: resourcesPath })
+  }
+}
+
+/** Without it the hook pass mirrors ~/.codex over a credential gateway home's provider config. */
+function adoptMainUserDataPath(): void {
+  const data: unknown = workerData
+  const userDataPath =
+    data && typeof data === 'object' && 'userDataPath' in data ? data.userDataPath : undefined
+  if (typeof userDataPath === 'string') {
+    adoptCredentialGatewayUserDataPath(userDataPath)
   }
 }

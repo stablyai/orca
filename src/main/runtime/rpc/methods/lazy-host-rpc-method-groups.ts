@@ -2,6 +2,10 @@ import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-metho
 
 export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
+    ['workspaceSpace.'],
+    async () => (await import('./workspace-space/space-reclaim-methods')).SPACE_RECLAIM_METHODS
+  ),
+  prefixRpcMethodGroup(
     [],
     async () => (await import('./host-management/desktop-window')).DESKTOP_WINDOW_METHODS,
     { exactNames: ['desktop.openWindowInBackground', 'desktop.openMobilePairing'] }

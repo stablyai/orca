@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import type { PeerMailRelay, PeerServerAnswerStatus } from './peer-mail-relay'
+import { ensureFederationLiveness } from '../lease/runtime-federation-leases'
 
 /** Defers loading the peer-mail relay and its federation/remote-owned graph until first use. */
 export class LazyPeerMailRelay {
@@ -14,6 +15,7 @@ export class LazyPeerMailRelay {
   ) {}
 
   ensure(environmentId?: string, options?: { listen: true }): void {
+    ensureFederationLiveness(this.runtime, this.getTransport)
     const run = (relay: PeerMailRelay) =>
       options?.listen ? relay.listen() : relay.ensure(environmentId)
     if (this.relay) {

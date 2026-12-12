@@ -1,0 +1,126 @@
+---
+title: Place Work on Fleet Hosts
+description: Choose where workers and command jobs run with --on selectors, spread a batch over the fleet with --spread, and cap what each host, pool and project may use.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Every `worker-start` and `job-start` on the coordinator goes through placement. Without `--on` a start runs on the Orca you call. With `--on` the coordinator picks a host, checks it has room, and refuses with the reason when nothing fits.
+
+## Pick a host with `--on`
+
+```bash
+orca orchestration worker-start --on build-box --agent claude --spec "Run the tests and fix failures"
+orca orchestration worker-start --on any --weight heavy --agent claude --spec "Build and test the release branch"
+orca orchestration worker-start --on pool=builders,os=linux --agent codex --spec "Review the open branch"
+orca orchestration worker-start --on local --weight light --agent claude --spec "Summarize the diff"
+```
+
+`--on` takes:
+
+| Value                    | Meaning                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `<host name>`            | That host. It still goes through the room, budget and project checks below.                     |
+| `local`                  | The coordinator itself. It accepts light work only.                                             |
+| `any`                    | The best live host for the work.                                                                |
+| `key=value[,key=value…]` | Hosts matching every term: `pool=<p>`, `os=linux\|darwin\|win32`, `class=<c>`, `label=<k>=<v>`. |
+
+A worker on a new worktree on another host names that host's repository with `--repo id:<repo-id>` (see `orca repo list --environment <host>`) and `--worktree new-top-level`. Add `--setup skip` for read-only work so the repository's setup script does not run.
+
+## Say what the work needs
+
+`--weight light|heavy` (default `heavy`) decides which hosts accept the start. `--profile` or exact numbers decide the room it needs:
+
+| `--profile` | RAM     | For                                                                |
+| ----------- | ------- | ------------------------------------------------------------------ |
+| `light`     | 1 GiB   | reviews and small edits                                            |
+| `agent`     | 1.5 GiB | an agent with no build of its own (the default without `--weight`) |
+| `heavy`     | 4 GiB   | builds and test runs                                               |
+| `typecheck` | 8 GiB   | a full typecheck of a large repository                             |
+
+`--ram 6g`, `--disk 10g` and `--cpu 2` set the numbers exactly. `--needs computer-use` places only on hosts that offer computer use (`orca orchestration fleet computer-use on` on that host).
+
+## How a host is chosen
+
+Each host reports its RAM, CPUs, load and free disk about every 10 seconds. A host takes a start only when:
+
+- it is `live` and accepts the work's weight;
+- the RAM fits both what the coordinator's work there already declared and what is free right now, less a reserve (the larger of 1.5 GiB and 10% of its RAM) and a 4 GiB disk floor;
+- its worker budget, worker cap and the project's limit allow it.
+
+Starts still on their way count, so two starts never take the same free memory. Among the hosts that fit, the coordinator prefers one that already has the repository or a warm dependency cache, then the least busy one, then fixed hosts before pool members (a suspended member is woken before a new one is made).
+
+`worker-show --dispatch <id> --full` and the start receipt name the chosen host with the reason, and every other host with its own.
+
+## Spread a batch
+
+```bash
+orca orchestration worker-start --spread all --count 4 --profile heavy --agent claude --spec "Review one module each" --explain
+orca orchestration worker-start --spread pool=builders --tasks-file tasks.json --agent claude
+```
+
+`--spread` takes `here`, `vms` (hosts with `class=server`), `k8s` (`pool=k8s`), `all`, or any selector. With `--tasks-file` each JSON entry is one start, the other flags being defaults:
+
+```json
+[
+  { "spec": "Typecheck and fix errors in packages/api", "profile": "typecheck", "repo": "app" },
+  { "spec": "Review the open branch, report bugs", "profile": "light", "repo": "app" }
+]
+```
+
+Orca asks every host about itself once, plans the biggest starts first and prints the host it picked for each, and why not each other host. `--explain` stops there. Without it all starts go out at once; each checks its host again and takes the next best one if it no longer fits.
+
+A start that nothing fits fails at once with the limit that blocked it. `--queue-ms <n>` (up to 600000) waits that long for room instead; a coordinator restart ends the wait.
+
+## Command jobs
+
+A command job runs a plain command in a terminal on a placed host: a build, a test run or a check, with no agent.
+
+```bash
+orca orchestration job-start --on pool=builders --worktree path:/srv/src/app --command "pnpm test" --wait
+orca orchestration job-show --job <job-id> --wait-ms 30000 --lines 200
+orca orchestration job-list
+```
+
+Jobs use the same selectors and room checks as workers, need no agent login, and `--wait` exits with the job's status. Jobs need `sh`, so they do not run on Windows hosts yet.
+
+## Agents next to a worker
+
+`--with <dispatch>` starts a second agent, or a job, on the same host and worktree as a running worker, whatever `--on` says:
+
+```bash
+orca orchestration worker-start --with <dispatch> --role reviewer --agent codex --spec "Review the change so far"
+orca orchestration job-start --with <dispatch> --command "pnpm test" --wait
+```
+
+`--role peer` (default) shares the live worktree. `tester` works on the live worktree with git writes refused. `reviewer` works on its own copy of the worker's current tree. Attached agents stop with their worker unless started with `--keep`. The git guard stops routine mistakes; it is not a sandbox.
+
+## Per-host limits
+
+```bash
+orca orchestration host-set --host home-server --worker-ram 6g --worker-cpu 4 --max-workers 3
+orca orchestration host-set --host build-box --ram-reserve 2g --disk-floor 8g
+orca orchestration host-set --host build-box --accepts heavy --label gpu=none
+orca orchestration host-list --refresh
+```
+
+- `--worker-ram` and `--worker-cpu` cap what workers may use on a host that also runs your own chats. The tighter of the budget and the live free RAM wins.
+- `--max-workers` caps how many run at once.
+- `--ram-reserve` and `--disk-floor` change what is always kept free. `null` restores a default.
+
+`host-list` shows each host's class, trust, lease, labels and room: RAM it can still give, what workers hold, the reserve and the budget.
+
+## Project and pool limits
+
+```bash
+orca orchestration project-limit --repo app --max-workers 4
+orca orchestration project-limits
+```
+
+A project limit counts the repository's workers on every host and pool together. A pool grows only within its namespace quota or the budget you give it; see [Kubernetes worker pools](/docs/fleet/kubernetes).
+
+<Callout title="Who may loosen a limit">
+  From the CLI or an agent, limits, budgets and reserves can only be tightened (or set where none
+  was). Raising or removing one is done by a person in the Orca app or on a paired phone, as is
+  raising trust.
+</Callout>

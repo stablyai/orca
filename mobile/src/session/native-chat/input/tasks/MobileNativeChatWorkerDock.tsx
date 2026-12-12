@@ -2,7 +2,7 @@
 // a sheet of their rows, as the Chats tab lists a chat's workers. Approvals stay in their own card.
 import { memo, useContext, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { ArrowRightLeft, ChevronRight, Plus } from 'lucide-react-native'
 import {
   compareWorkerDockEntries,
   type WorkerDockEntry
@@ -19,6 +19,7 @@ import type { AgentDotState } from '../../../../worktree/agent-lineage/agent-row
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListGroup'
+import { ListRow } from '../../../../components/list/ListRow'
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
@@ -29,6 +30,10 @@ import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/m
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
 import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import {
+  useMobileWorkerDockActions,
+  type MobileWorkerDockOwner
+} from './use-mobile-worker-dock-actions'
 import {
   nativeChatFontScale,
   useNativeChatTextSettings
@@ -120,6 +125,48 @@ function dotState(state: WorkerDockEntry['state']): AgentDotState {
   }
 }
 
+/** Where the worker runs, in the words the row shows; null when the host did not say. */
+function placeLabel(t: Translate, row: DockRow): string | null {
+  const where = row.where
+  if (!where) {
+    return row.placement?.host ?? null
+  }
+  switch (where.kind) {
+    case 'local':
+      return t('components.native-chat.workerDock.thisComputer', 'This computer')
+    case 'pool':
+      return where.pool
+        ? t('components.native-chat.workerDock.poolNamedPod', '{{pool}} pod', { pool: where.pool })
+        : t('components.native-chat.workerDock.poolPod', 'Pool pod')
+    case 'host':
+      return where.name ?? t('components.native-chat.workerDock.pairedHost', 'Paired host')
+  }
+}
+
+/** The row's state with where it runs, when the host says. */
+function placedState(t: Translate, state: string | undefined, row: DockRow): string | undefined {
+  const place = placeLabel(t, row)
+  if (!place) {
+    return state
+  }
+  return state
+    ? t('components.native-chat.workerDock.statePlace', '{{state}} · {{place}}', { state, place })
+    : place
+}
+
+/** As the desktop's Move: a running worker this chat owns, not already settling or stopping. */
+function movable(row: DockRow): boolean {
+  const failed = row.state === 'failed' || row.state === 'unexpected'
+  return (
+    row.kind === 'worker' &&
+    row.ownerActionsAvailable !== false &&
+    (!failed || (row.state === 'unexpected' && !row.settlement)) &&
+    row.stoppable &&
+    row.state !== 'saving' &&
+    row.state !== 'stopping'
+  )
+}
+
 /** The Chats tab's worker row for a dock entry, so a worker reads the same in both places. */
 function treeWorker(row: DockRow): BotChatTreeWorker {
   const settled = row.state === 'failed' || row.state === 'unexpected' || row.state === 'idle'
@@ -143,11 +190,14 @@ function treeWorker(row: DockRow): BotChatTreeWorker {
 
 function MobileNativeChatWorkerDockImpl({
   rows,
-  approvals
+  approvals,
+  owner
 }: {
   rows: readonly WorkerDockEntry[]
   /** Open worker approvals: their workers read as waiting on you, and the card answers them. */
   approvals: readonly MobileWorkerApproval[]
+  /** The chat and host the phone reads it from, for Move and New worker; absent, rows offer neither. */
+  owner?: MobileWorkerDockOwner | null
 }): React.JSX.Element | null {
   const strip = useThemedStyles(trayStripStylesSheet)
   const stripList = useTrayStripListStyle()
@@ -157,6 +207,7 @@ function MobileNativeChatWorkerDockImpl({
   const openSender = useContext(MobileAgentMessageOpenContext)
   const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const [open, setOpen] = useState(false)
+  const actions = useMobileWorkerDockActions(owner)
   // The worker opens once the sheet is gone, as the tabs sheet's new tab does.
   const afterClose = useRef<(() => void) | null>(null)
   const asking = useMemo(
@@ -229,7 +280,7 @@ function MobileNativeChatWorkerDockImpl({
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={question ?? reason ?? preciseState}
+                subtitle={question ?? reason ?? placedState(t, preciseState, row)}
                 stateLabel={preciseState}
                 leading={
                   badge ? (
@@ -242,10 +293,45 @@ function MobileNativeChatWorkerDockImpl({
                   afterClose.current = openWorker
                   close()
                 }}
+                accessory={
+                  actions.canMove && movable(row) ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t(
+                        'components.native-chat.workerDock.moveName',
+                        'Move {{name}} to another computer',
+                        { name: row.title || row.name }
+                      )}
+                      hitSlop={spacing.sm}
+                      style={({ pressed }) => [styles.move, pressed && strip.pressed]}
+                      onPress={() => {
+                        // The picker opens once this sheet is gone, as a worker opens.
+                        afterClose.current = () => actions.move(row)
+                        close()
+                      }}
+                    >
+                      <ArrowRightLeft size={16} color={colors.textMuted} strokeWidth={2} />
+                    </Pressable>
+                  ) : undefined
+                }
               />
             )
           })}
         </ListGroup>
+        {actions.newWorker ? (
+          <View style={styles.newWorker}>
+            <ListGroup>
+              <ListRow
+                title={t('components.native-chat.workerDock.newWorker', 'New worker')}
+                leading={<Plus size={16} color={colors.textPrimary} strokeWidth={2} />}
+                onPress={() => {
+                  afterClose.current = actions.newWorker
+                  close()
+                }}
+              />
+            </ListGroup>
+          </View>
+        ) : null}
         <Text style={styles.footer}>
           {t(
             'components.native-chat.workerDock.stopOnComputer',
@@ -266,7 +352,10 @@ function MobileNativeChatWorkerDockImpl({
               accessibilityLabel={line}
               hitSlop={spacing.xs}
               style={({ pressed }) => [strip.header, styles.header, pressed && strip.pressed]}
-              onPress={() => setOpen(true)}
+              onPress={() => {
+                actions.refresh()
+                setOpen(true)
+              }}
             >
               <View style={styles.dotSlot}>
                 <AgentStateDot state={dotState(shown[0].state)} decorative />
@@ -284,6 +373,7 @@ function MobileNativeChatWorkerDockImpl({
         </View>
       )}
       {sheet}
+      {actions.sheets}
     </>
   )
 }
@@ -307,6 +397,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '500'
   },
   body: { paddingBottom: spacing.lg },
+  newWorker: { paddingTop: spacing.md },
+  move: { padding: spacing.xs },
   footer: {
     fontSize: 12,
     color: colors.textMuted,

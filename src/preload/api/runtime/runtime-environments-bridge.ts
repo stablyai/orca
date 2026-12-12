@@ -1,3 +1,4 @@
+import type { BootstrapPairingProbe } from '../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import {
@@ -65,6 +66,8 @@ export const runtimeEnvironmentsApi = {
     allowLoopback?: boolean
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', args),
+  probeBootstrapPairing: (args: { pairingCode: string }): Promise<BootstrapPairingProbe> =>
+    ipcRenderer.invoke('runtimeEnvironments:probeBootstrapPairing', args),
   repairFromPairingCode: (args: {
     selector: string
     pairingCode: string

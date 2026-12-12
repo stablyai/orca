@@ -1,0 +1,75 @@
+---
+title: Spread workers across your hosts
+---
+
+When several machines are paired with one Orca (servers, VMs, a home box, a Kubernetes pool), Orca can place each worker where it fits best and spread a batch of workers across all of them. Nothing here is on by default: without budgets, limits or pools, a placed start only checks that the host has the RAM for it.
+
+## What a start needs
+
+Every start says what it expects to use:
+
+| `--profile` | RAM     | For                                                                |
+| ----------- | ------- | ------------------------------------------------------------------ |
+| `light`     | 1 GiB   | reviews and small edits                                            |
+| `agent`     | 1.5 GiB | an agent with no build of its own (the default without `--weight`) |
+| `heavy`     | 4 GiB   | builds and test runs                                               |
+| `typecheck` | 8 GiB   | a full TypeScript typecheck of a large repo                        |
+
+`--ram 6g` and `--disk 10g` set the numbers exactly.
+
+## Where it may go
+
+Each host reports its RAM, CPUs, load and free disk. A host takes a start only when the RAM fits both what Orca's work there already declared and what the host has free right now, less a reserve kept for the host itself (the larger of 1.5 GiB and 10% of its RAM) and 4 GiB of disk. Starts still on their way count, so two starts never take the same free memory.
+
+For a machine that also runs your own chats, give workers a budget:
+
+```bash
+orca orchestration host-set --host home-server --worker-ram 6g --max-workers 3
+```
+
+The tighter of the budget and the host's free RAM wins, for `--on home-server` as much as for selectors. `host-list` shows each host's room: RAM to give, what Orca's workers hold, the reserve and the budget.
+
+Among the hosts that fit, Orca prefers the one that already has the work's repository or a warm dependency cache, then the least busy one, then fixed machines before pool members. The Orca you coordinate from takes light work only.
+
+## Spread a batch
+
+```bash
+orca orchestration worker-start --spread all --count 4 --spec "review one module each" --agent claude --explain
+```
+
+`--spread` takes `here` (this Orca), `vms` (hosts with `class=server`), `k8s` (`pool=k8s`), `all`, or any selector. With `--tasks-file tasks.json` each entry is one start (`{"spec": "...", "profile": "typecheck", "repo": "app"}`), the other flags being the defaults. Orca asks every host about itself once, plans the biggest starts first and prints, for each, the host it picked and why, and why not each other host. `--explain` stops there; without it all starts go out at once. A start checks its host again when it runs and takes the next best one if it no longer fits; the receipt then says which host was planned and why it was not used.
+
+A start nothing fits fails at once with the limit that blocked it, for example `host budget: 5.2 of 6.0 GiB used by workers, 4.0 GiB needed`. With `--queue-ms 600000` it waits up to that long for room instead.
+
+## Limits
+
+- **Per project:** `orca orchestration project-limit --repo app --max-workers 4` caps how many workers one repository runs at once on all hosts and pools together. `project-limits` lists them with the current count.
+- **Pools:** a Kubernetes pool grows only within its namespace quota or a budget you give it; see [Run workers on Kubernetes](/docs/recipes/kubernetes-workers).
+- **Accounts:** with `--account spread`, agent starts are balanced across your saved accounts and never go to one that is at its limit. Work on your accounts only goes to this Orca or to hosts you trust with them.
+
+From the CLI or an agent, limits can only be tightened. Raising or removing a limit, a budget or a reserve is done in the Orca app or on your phone.
+
+## Why a worker runs where it does
+
+`worker-show --full` and the start receipt list the chosen host with its reason and every other host with its own. In the app, a worker's row shows the same on hover ("Placed on vm-1: has app checked out, 6.1 GiB RAM to give ≥ 4.0 GiB needed"); on the phone the row reads "Running · on vm-1".
+
+## Reviewers and testers on a worker's worktree
+
+Some agents should work on a worker's own tree: a reviewer reading what it wrote, a tester running its build.
+
+```bash
+orca orchestration worker-start --with <dispatch> --role reviewer --spec "review the change so far" --agent claude
+orca orchestration job-start --with <dispatch> --command "pnpm test" --wait
+```
+
+`--with` starts the agent on the host and worktree the worker runs in, whatever `--on` says, and counts it against that host's room, budget and the project's limit. If the host is away or has no room, the start is refused with the reason.
+
+| `--role`         | Works on                                                                                                                                                                                                                                            | Git                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `peer` (default) | the worker's live worktree                                                                                                                                                                                                                          | full access: two writers on one tree are your call                                                              |
+| `tester`         | the live worktree; its temp, cache and output directories are its own (`TMPDIR`, `XDG_CACHE_HOME`, `ORCA_ATTACHED_OUTPUT_DIR`)                                                                                                                      | read only: status, log, diff and the like run; commits, resets, checkouts, stashes, adds and pushes are refused |
+| `reviewer`       | its own copy of the worker's current tree (committed, uncommitted and untracked work) on the same host: a clone that shares the repository's objects but has its own refs and no remote, shown under **Reviews** and removed when the reviewer ends | read only, as for a tester; a commit it made anyway would stay in its own copy                                  |
+
+Testers and reviewers start in a terminal. Claude Code testers and reviewers also get rules that deny its file-edit tools (reviewers) and plain git write commands (both), even in its bypass mode; they match the command as typed, so `git -C . commit` or a script slips past them and is left to the git guard; a Codex reviewer runs in Codex's read-only sandbox. A `job-start --with` runs as a tester. Attached agents stop when their worker ends, unless started with `--keep`; `worker-show` lists them under their worker.
+
+The read-only git is a guard against an agent's routine git commands, not a sandbox: a tester that deliberately clears its environment and runs git by its full path, or that writes files with its shell, is not stopped (a Codex reviewer is, by its sandbox, and a reviewer only ever writes to its own copy). A tester's build output also lands where the build writes it, so pick `tester` for repositories whose builds honour per-run directories.

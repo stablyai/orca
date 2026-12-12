@@ -7,14 +7,14 @@ import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
   RuntimeHostResourceSample,
-  UnifiedProjectGroup,
   UnifiedWorktreeRow,
   UnifiedSessionRow
 } from '../workspace-attribution/resource-usage-merge-types'
+import type { ResourceHostGroup } from '../workspace-attribution/resource-host-groups'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { SortOption } from './resource-usage-resource-tree'
 import { ResourceTree, TeammateSection } from './resource-usage-resource-tree'
 import {
-  AppSection,
   CPU_COLUMN_CLS,
   MEM_COLUMN_CLS,
   METRIC_COLUMNS_CLS,
@@ -24,13 +24,11 @@ import {
 } from './resource-usage-metrics'
 import type { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
 import { BrowserProcessesRow, SharedAgentProcessesRow } from './resource-usage-chat-row'
-import { HostNoticeRow } from './resource-usage-host-notice-row'
-import type { RuntimeHostResourceNotice } from '../../host-connections/runtime-host-resources'
 
 export function renderResourceUsagePopoverBody(
   {
     setPopoverBodyNode,
-    unifiedRepos,
+    hostGroup,
     teammateRows,
     resourceSnapshot,
     memoryUnavailable,
@@ -48,14 +46,12 @@ export function renderResourceUsagePopoverBody(
     sharedAgentUsage,
     deleteWorktree,
     handleKillSession,
-    appCollapsed,
-    setAppCollapsed,
     daemonUnreachable,
-    runtimeHostNotices,
     runtimeHostResources = []
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
-    unifiedRepos: UnifiedProjectGroup[]
+    /** The host picked in the popover; its workspaces only, so rows need no host label. */
+    hostGroup: ResourceHostGroup | null
     teammateRows: UnifiedWorktreeRow[] | null
     resourceSnapshot: MemorySnapshot | null
     memoryUnavailable: boolean
@@ -73,10 +69,7 @@ export function renderResourceUsagePopoverBody(
     sharedAgentUsage: { cpu: number; memory: number } | null
     deleteWorktree: (worktreeId: string) => void
     handleKillSession: (session: UnifiedSessionRow) => void
-    appCollapsed: boolean
-    setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
-    runtimeHostNotices: readonly RuntimeHostResourceNotice[]
     runtimeHostResources?: readonly RuntimeHostResourceSample[]
   },
   t: Translate = translate
@@ -86,12 +79,12 @@ export function renderResourceUsagePopoverBody(
     (resourceSnapshot.browserProcesses.memory > 0 || resourceSnapshot.browserProcesses.cpu > 0)
       ? resourceSnapshot.browserProcesses
       : null
+  const isLocal = hostGroup?.hostId === LOCAL_EXECUTION_HOST_ID
+  const hasRows = (hostGroup?.repos.length ?? 0) > 0
   const listsNothing =
-    unifiedRepos.length === 0 &&
-    sharedAgentUsage === null &&
-    browserProcesses === null &&
-    runtimeHostNotices.length === 0 &&
-    !teammateRows
+    !hasRows &&
+    !hostGroup?.notice &&
+    (!isLocal || (sharedAgentUsage === null && browserProcesses === null && !teammateRows))
   const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
   const pairedUnattributedTerminals = runtimeHostResources.flatMap((host) =>
     host.unattributedTerminalCount && host.unattributedTerminalCount > 0
@@ -108,7 +101,7 @@ export function renderResourceUsagePopoverBody(
       tabIndex={-1}
       className="flex min-h-8 flex-1 flex-col outline-none"
     >
-      {(unifiedRepos.length > 0 || resourceSnapshot) && (
+      {(hasRows || resourceSnapshot) && (
         <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-3 text-2xs text-muted-foreground">
           <div className="flex min-w-0 flex-1">
             <SortHeaderButton
@@ -136,9 +129,9 @@ export function renderResourceUsagePopoverBody(
       )}
 
       <div className={cn('min-h-0 flex-1', RESOURCE_LIST_CLS)}>
-        {unifiedRepos.length > 0 && (
+        {hostGroup && hostGroup.repos.length > 0 && (
           <ResourceTree
-            repos={unifiedRepos}
+            repos={hostGroup.repos}
             sortOption={sortOption}
             collapsedRepos={collapsedRepos}
             toggleRepo={toggleRepo}
@@ -152,31 +145,27 @@ export function renderResourceUsagePopoverBody(
             onOpenChat={openChat}
           />
         )}
-        {runtimeHostNotices.map((notice) => (
-          <HostNoticeRow key={notice.environmentId} notice={notice} />
-        ))}
-        {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
-        {teammateRows && (
-          <TeammateSection
-            teammates={teammateRows}
-            sortOption={sortOption}
-            collapsedWorktrees={collapsedWorktrees}
-            toggleWorktree={toggleWorktree}
-            onKillSession={handleKillSession}
-            onOpenChat={openChat}
-          />
+        {hostGroup?.notice && (
+          <p className="px-2 py-1.5 text-2xs text-muted-foreground">{hostGroup.notice.reason}</p>
         )}
-        {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
-
-        {resourceSnapshot && (
-          <AppSection
-            app={resourceSnapshot.app}
-            isCollapsed={appCollapsed}
-            onToggle={() => setAppCollapsed((v) => !v)}
-          />
+        {isLocal && (
+          <>
+            {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
+            {teammateRows && (
+              <TeammateSection
+                teammates={teammateRows}
+                sortOption={sortOption}
+                collapsedWorktrees={collapsedWorktrees}
+                toggleWorktree={toggleWorktree}
+                onKillSession={handleKillSession}
+                onOpenChat={openChat}
+              />
+            )}
+            {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
+          </>
         )}
 
-        {/* Why: after the always-present Orca row, on the text edge, so it reads as a note rather than a row. */}
+        {/* Why: on the text edge, so it reads as a note rather than a row. */}
         {listsNothing && resourceSnapshot && (
           <p className="px-2 py-1.5 text-2xs text-muted-foreground">
             {t('resourceManager.noWorkspacesRunning', 'No workspaces or agents running')}

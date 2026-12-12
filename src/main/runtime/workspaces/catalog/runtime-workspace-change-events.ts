@@ -11,6 +11,11 @@ import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-ch
 export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
   protected abstract pruneUnregisteredWorktreeScans(): void
 
+  /** Where this host puts worktrees, for the free-disk figure placement reads; unset reads home. */
+  readWorktreeRoot(): string | undefined {
+    return this.store?.getSettings?.().workspaceDir || undefined
+  }
+
   notifyWorktreesChanged(
     repoId: string,
     options?: {

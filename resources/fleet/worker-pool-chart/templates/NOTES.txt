@@ -1,0 +1,14 @@
+{{- if eq .Values.mode "on-demand" }}
+The manager of on-demand pool {{ .Values.pool.name }} starts and joins {{ .Values.coordinator.address }}:{{ .Values.coordinator.port }}
+with the link in Secret {{ include "orca-worker-pool.joinSecret" . }} (key {{ .Values.join.key }}). It makes pods as
+agents need them, several agents per pod (and the warm pods set in Orca), and deletes a pod once its agents are
+done. Fleet > Pools > {{ .Values.pool.name }} shows them with their used and free agent slots; min idle, max pods,
+agents per pod and sizes are edited there and apply without helm.
+{{- else }}
+{{ .Values.replicas }} member(s) of pool {{ .Values.pool.name }} start and join {{ .Values.coordinator.address }}:{{ .Values.coordinator.port }}
+with the link in Secret {{ include "orca-worker-pool.joinSecret" . }} (key {{ .Values.join.key }}).
+They appear in Orca under Fleet > Pools > {{ .Values.pool.name }}. Scale with --set replicas=N (seats permitting).
+{{- end }}
+
+The pods meet the restricted Pod Security Standard. To have the namespace enforce it (helm's
+--create-namespace cannot label it): kubectl label namespace {{ .Release.Namespace }} pod-security.kubernetes.io/enforce=restricted

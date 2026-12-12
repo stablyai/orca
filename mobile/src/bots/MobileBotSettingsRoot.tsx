@@ -35,6 +35,7 @@ export type SettingsRootPage =
   | 'look-around'
   | 'tidy-up'
   | 'stale'
+  | 'runs-on'
   | 'soul'
   | 'memory'
   | 'who-can-ask'
@@ -122,6 +123,8 @@ export function MobileBotSettingsRoot(props: {
   header: ReactNode
   /** The features' rows, each in its group. */
   rows: SettingsSlotRow[]
+  /** Where its automations run; null hides the row (a desktop without the fleet). */
+  runsOn: string | null
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -199,6 +202,13 @@ export function MobileBotSettingsRoot(props: {
             value={props.hostName}
             onPress={() => props.open('computer')}
           />
+          {props.runsOn !== null ? (
+            <DrillRow
+              label={t('fleet.runsOn.title', 'Runs on')}
+              value={props.runsOn}
+              onPress={() => props.open('runs-on')}
+            />
+          ) : null}
           <SwitchRow
             label={t('bots.settings.active', 'Active')}
             detail={t('bots.settings.activeDetail', 'Answers messages and runs automations.')}

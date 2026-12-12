@@ -40,6 +40,8 @@ vi.mock('./remote-owned-reads', () => ({
   remoteWorkerShow: async () => ({})
 }))
 vi.mock('./remote-owned-calls', () => ({ callRemoteOwnedServer: callRemoteOwnedServerMock }))
+// The coordinator sends, not a worker of the Run.
+vi.mock('../../transfer/worker-transfer-endpoints', () => ({ callerDispatch: () => null }))
 
 import { routeRemoteOwnedCall } from './remote-owned-route'
 

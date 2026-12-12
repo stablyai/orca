@@ -15,6 +15,7 @@ import { AutomationPrecheckFields } from './AutomationPrecheckFields'
 import AutomationProjectCombobox from './AutomationProjectCombobox'
 import { AutomationSchedulePicker } from './AutomationSchedulePicker'
 import { AutomationSessionField } from './AutomationSessionField'
+import { AutomationDraftRunsOnField } from './AutomationRunsOnField'
 import { AutomationSetupDecisionField } from './AutomationSetupDecisionField'
 import { AutomationWorkspaceField } from './AutomationWorkspaceField'
 import { AutomationDestinationField } from './AutomationDestinationField'
@@ -275,6 +276,11 @@ export function AutomationEditorSettingsSidebar({
         <div className="mb-4">
           <AutomationSessionField draft={draft} onDraftChange={onDraftChange} />
         </div>
+        <AutomationDraftRunsOnField
+          draft={draft}
+          pickerTriggerClassName={pickerTriggerClassName}
+          onDraftChange={onDraftChange}
+        />
         {schedulePicker(
           t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')
         )}

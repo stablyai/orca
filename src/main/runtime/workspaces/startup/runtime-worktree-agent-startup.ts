@@ -29,6 +29,7 @@ import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
+import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
 export type WorktreeStartupFollowup = {
@@ -187,6 +188,9 @@ export async function buildWorktreeStartupForAgent(
     onPromptCarry?: (carried: boolean) => void
     /** Plan the full line at any size; onPromptCarry still reports a prompt the plan moved after startup. */
     forceLine?: true
+    /** Host account routing and this launch's account, over Orca's env; the new worktree's base. */
+    launchEnv?: Readonly<Record<string, string>>
+    baseRef?: string | undefined
   }
 ): Promise<{
   agent: TuiAgent
@@ -199,7 +203,7 @@ export async function buildWorktreeStartupForAgent(
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
-  const resolvedInputs = resolveAgentStartupPlanInputs({
+  const settingsInputs = resolveAgentStartupPlanInputs({
     agent,
     settings,
     platform,
@@ -210,6 +214,12 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
     sessionOptions:
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
+  })
+  const resolvedInputs = await declineUndecidedProjectMcpServers(settingsInputs, {
+    launchSource: environment.launchSource,
+    projectDir: repo.path,
+    newWorktree: { baseRef: environment.baseRef },
+    env: environment.launchEnv
   })
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
@@ -266,6 +276,13 @@ export async function buildWorktreeStartupForAgent(
   }
 }
 
+type BuiltWorktreeStartup = {
+  agent: TuiAgent
+  startup: WorktreeStartupLaunch
+  followup?: WorktreeStartupFollowup
+  launchRuntime: AgentLaunchRuntime | Error
+}
+
 export async function resolveWorktreeCreateAgentStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   build: (
@@ -281,19 +298,7 @@ export async function resolveWorktreeCreateAgentStartup(
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
     }
-  ) =>
-    | Promise<{
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }>
-    | {
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }
+  ) => Promise<BuiltWorktreeStartup> | BuiltWorktreeStartup
 ) {
   if (args.startup || !args.startupAgent) {
     return null

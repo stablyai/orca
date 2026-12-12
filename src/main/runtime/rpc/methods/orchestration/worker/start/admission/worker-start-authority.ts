@@ -119,13 +119,14 @@ function fenced(message: string): OrchestrationError {
 export function assertPeerWorkerPlacement(
   orchestrationCaller: OrchestrationEntryCaller | undefined,
   followUp: unknown,
-  params: { terminal?: string; crossStoreParent?: unknown },
+  params: { terminal?: string; with?: string; crossStoreParent?: unknown },
   placement: string
 ): void {
   if (
     orchestrationCaller?.kind === 'peer' &&
     !followUp &&
     !params.terminal &&
+    !params.with &&
     !params.crossStoreParent &&
     /^(current|new-child)$/.test(placement)
   ) {

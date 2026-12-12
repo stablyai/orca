@@ -24,3 +24,13 @@ export function ignoresRemoteSelection(commandPath: readonly string[]): boolean 
     (commandPath[0] === 'skills' && ['install', 'update'].includes(commandPath[1] ?? ''))
   )
 }
+
+/** Commands whose --host names the fleet host they configure, not the machine to run on. */
+export function hostFlagNamesFleetHost(commandPath: readonly string[]): boolean {
+  return (
+    commandPath[0] === 'orchestration' &&
+    ['host-set', 'host-role', 'host-remove', 'host-repo-link', 'host-repo-links'].includes(
+      commandPath[1] ?? ''
+    )
+  )
+}

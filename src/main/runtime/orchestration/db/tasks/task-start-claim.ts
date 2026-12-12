@@ -50,9 +50,14 @@ export function claimTaskForStart(
     return { priorFailures: 0 }
   }
   let priorFailures = 0
+  // A move sent again retries the attempt it moved from, though its first try's start replaced the
+  // Task's placement since.
+  const named = start.retryOf ? getRemoteDispatch(db, start.retryOf) : undefined
   const remotePrior =
-    start.retryOf && placement?.dispatch_id === start.retryOf
-      ? getRemoteDispatch(db, start.retryOf)
+    named &&
+    (placement?.dispatch_id === start.retryOf ||
+      (start.retriesAttemptHere && named.task_id === task.id))
+      ? named
       : undefined
   if (remotePrior) {
     // The Task's latest attempt ran on a paired server: a retry here follows it by the same rule.

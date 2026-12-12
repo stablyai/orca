@@ -1,0 +1,724 @@
+---
+# Source: orca-coordinator/templates/access.yaml
+# The coordinator's ServiceAccount. Its token is projected only into the keys init container and the HA
+# supervisor (never the Orca container), and reaches only this coordinator's objects, by name.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+automountServiceAccountToken: false
+
+---
+# Source: orca-coordinator/templates/access.yaml
+# Pairing identity, filled by the keys container on first start. Kept on uninstall: a new one would
+# unpair every client and host.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: example-identity
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: example-ssh
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+
+---
+# Source: orca-coordinator/templates/access.yaml
+# HA's term and state hand-over; kept so a later single coordinator still sees which terms HA used.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: example-state
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+
+---
+# Source: orca-coordinator/templates/scripts.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example-scripts
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+data:
+  keys.mjs: |-
+    // Init container `keys`: the coordinator's pairing identity and SSH key.
+    // Each lives in its own Kubernetes Secret. A Secret with every key is used as it is; an empty
+    // one is filled once, here, with freshly generated keys (written back to that Secret only, with an
+    // optimistic update so two starts can never write two identities); a Secret with only some keys
+    // stops the start. The keys are then written to in-memory volumes that the Orca container mounts
+    // read-only. Values are never printed.
+    // Witness: the home volume records the fingerprints it was served with (IDENTITY_WITNESS). An empty
+    // Secret on a home that has a witness, or a Secret with other keys, is a refusal, never a new
+    // identity: an emptied or recreated Secret would otherwise silently unpair every client and host.
+    // Deliberate rotation = delete the witness file. IDENTITY_WITNESS=off skips it (no home);
+    // unset is an error.
+    import { execFileSync } from 'node:child_process'
+    import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
+    import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+    import { tmpdir } from 'node:os'
+    import { join } from 'node:path'
+    import { presence, readSecret, writeSecret } from './kube-secret.mjs'
+    import { guardCoordinatorTerm } from './term-guard.mjs'
+    
+    const NAME = process.env.ORCA_COORDINATOR_NAME ?? 'orca-coordinator'
+    const IDENTITY_DIR = process.env.IDENTITY_DIR ?? '/run/orca-identity'
+    const SSH_DIR = process.env.SSH_DIR ?? '/run/orca-ssh'
+    const IDENTITY_KEYS = ['orca-e2ee-keypair.json', 'host-installation.json', 'agent-session-authority.key']
+    const SSH_KEYS = ['id_ed25519', 'id_ed25519.pub']
+    // Fail closed: the base sets the home path; only a variant without a home (v2) says `off`.
+    const WITNESS = process.env.IDENTITY_WITNESS ?? ''
+    if (!WITNESS) { throw new Error('IDENTITY_WITNESS must be a file on the home volume, or off') }
+    
+    function sha256(...parts) {
+      const hash = createHash('sha256')
+      for (const part of parts) { hash.update(part).update('\0') }
+      return hash.digest('hex')
+    }
+    
+    /** Public parts only: what clients and forges know this coordinator by. */
+    const FINGERPRINT = {
+      identity: (data) => sha256(JSON.parse(data['orca-e2ee-keypair.json'].toString('utf8')).publicKeyB64, data['host-installation.json']),
+      ssh: (data) => sha256(data['id_ed25519.pub'].toString('utf8').trim().split(' ').slice(0, 2).join(' '))
+    }
+    
+    function readWitness() {
+      if (WITNESS === 'off' || !existsSync(WITNESS)) { return {} }
+      return JSON.parse(readFileSync(WITNESS, 'utf8'))
+    }
+    
+    function writeWitness(witness) {
+      if (WITNESS === 'off') { return }
+      writeFileSync(`${WITNESS}.next`, JSON.stringify(witness), { mode: 0o600 })
+      renameSync(`${WITNESS}.next`, WITNESS)
+    }
+    
+    function b64(buffer) {
+      return Buffer.from(buffer).toString('base64')
+    }
+    
+    /** Orca's formats: a tweetnacl box keypair (X25519), an installation id, a 32-byte HMAC key. */
+    function newIdentity() {
+      const { privateKey, publicKey } = generateKeyPairSync('x25519')
+      const secret = Buffer.from(privateKey.export({ format: 'jwk' }).d, 'base64url')
+      const pub = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url')
+      return {
+        'orca-e2ee-keypair.json': JSON.stringify({ v: 1, publicKeyB64: b64(pub), secretKeyB64: b64(secret) }),
+        'host-installation.json': JSON.stringify({ installationId: randomUUID() }),
+        'agent-session-authority.key': randomBytes(32)
+      }
+    }
+    
+    function checkIdentity(data) {
+      const pair = JSON.parse(data['orca-e2ee-keypair.json'].toString('utf8'))
+      const ok =
+        pair.v === 1 &&
+        Buffer.from(pair.publicKeyB64 ?? '', 'base64').length === 32 &&
+        Buffer.from(pair.secretKeyB64 ?? '', 'base64').length === 32 &&
+        typeof JSON.parse(data['host-installation.json'].toString('utf8')).installationId === 'string' &&
+        data['agent-session-authority.key'].length === 32
+      if (!ok) { throw new Error(`Secret ${NAME}-identity holds a malformed identity; refusing to start`) }
+    }
+    
+    function newSshKey() {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-'))
+      try {
+        execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', NAME, '-f', join(dir, 'k')], {
+          stdio: ['ignore', 'ignore', 'inherit']
+        })
+        return { id_ed25519: readFileSync(join(dir, 'k')), 'id_ed25519.pub': readFileSync(join(dir, 'k.pub')) }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    
+    function checkSshKey(data) {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-'))
+      try {
+        writeFileSync(join(dir, 'k'), data.id_ed25519, { mode: 0o600 })
+        const derived = execFileSync('ssh-keygen', ['-y', '-f', join(dir, 'k')]).toString().trim().split(' ').slice(0, 2)
+        const stored = data['id_ed25519.pub'].toString().trim().split(' ').slice(0, 2)
+        if (derived.join(' ') !== stored.join(' ')) {
+          throw new Error(`Secret ${NAME}-ssh: the public key does not belong to the private key`)
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    
+    async function ensure(kind, secretName, keys, generate, check, witness) {
+      const read = await readSecret(secretName)
+      const state = presence(read.data, keys)
+      if (state === 'some') {
+        throw new Error(`Secret ${secretName} has only some of ${keys.join(', ')}; fix it by hand`)
+      }
+      if (state === 'all') {
+        check(read.data)
+        if (witness[kind] && witness[kind] !== FINGERPRINT[kind](read.data)) {
+          throw new Error(`Secret ${secretName} holds other keys than this home was served with; restore the Secret, or delete ${WITNESS} for a deliberate rotation`)
+        }
+        console.log(`keys: ${secretName}: using the stored keys`)
+        return read.data
+      }
+      if (witness[kind]) {
+        throw new Error(`Secret ${secretName} is empty but this home was served with keys; restore the Secret from its backup instead of minting new ones`)
+      }
+      const fresh = generate()
+      await writeSecret(secretName, read, { ...read.data, ...fresh })
+      console.log(`keys: ${secretName}: generated and stored new keys`)
+      const stored = await readSecret(secretName)
+      check(stored.data)
+      return stored.data
+    }
+    
+    function materialize(dir, keys, data) {
+      for (const key of keys) {
+        // A rerun in the same pod finds the earlier read-only copy.
+        rmSync(join(dir, key), { force: true })
+        writeFileSync(join(dir, key), data[key], { mode: 0o400 })
+      }
+    }
+    
+    await guardCoordinatorTerm()
+    const witness = readWitness()
+    const identity = await ensure('identity', `${NAME}-identity`, IDENTITY_KEYS, newIdentity, checkIdentity, witness)
+    const ssh = await ensure('ssh', `${NAME}-ssh`, SSH_KEYS, newSshKey, checkSshKey, witness)
+    writeWitness({ identity: FINGERPRINT.identity(identity), ssh: FINGERPRINT.ssh(ssh) })
+    materialize(IDENTITY_DIR, IDENTITY_KEYS, identity)
+    materialize(SSH_DIR, SSH_KEYS, ssh)
+    const fingerprint = execFileSync('ssh-keygen', ['-l', '-f', join(SSH_DIR, 'id_ed25519.pub')]).toString().trim()
+    console.log(`keys: SSH public key ${fingerprint}`)
+    
+  kube-secret.mjs: |-
+    // Minimal Kubernetes Secret client for the coordinator's init containers. It reads the projected
+    // ServiceAccount token (mounted into the init containers only) and talks to the API server over
+    // the in-cluster CA. It never prints Secret values.
+    import { readFileSync } from 'node:fs'
+    import { request } from 'node:https'
+    
+    const TOKEN_DIR = process.env.KUBE_TOKEN_DIR ?? '/run/kube-api'
+    const NAMESPACE = process.env.POD_NAMESPACE ?? ''
+    
+    function call(method, path, body) {
+      const token = readFileSync(`${TOKEN_DIR}/token`, 'utf8').trim()
+      const ca = readFileSync(`${TOKEN_DIR}/ca.crt`)
+      const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body))
+      return new Promise((resolve, reject) => {
+        const req = request(
+          {
+            host: process.env.KUBERNETES_SERVICE_HOST,
+            port: process.env.KUBERNETES_SERVICE_PORT ?? 443,
+            method,
+            path,
+            ca,
+            headers: {
+              authorization: `Bearer ${token}`,
+              accept: 'application/json',
+              ...(payload ? { 'content-type': 'application/json', 'content-length': payload.length } : {})
+            },
+            timeout: 15_000
+          },
+          (res) => {
+            const chunks = []
+            res.on('data', (chunk) => chunks.push(chunk))
+            res.on('end', () => {
+              const text = Buffer.concat(chunks).toString('utf8')
+              let json = null
+              try {
+                json = text ? JSON.parse(text) : null
+              } catch {
+                // A proxy or an API server error page: keep the status, drop the body.
+              }
+              resolve({ status: res.statusCode ?? 0, json })
+            })
+          }
+        )
+        req.on('timeout', () => req.destroy(new Error(`${method} ${path} timed out`)))
+        req.on('error', reject)
+        if (payload) { req.write(payload) }
+        req.end()
+      })
+    }
+    
+    function secretPath(name) {
+      if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || !NAMESPACE) {
+        throw new Error(`bad Secret name or namespace: ${name}`)
+      }
+      return `/api/v1/namespaces/${NAMESPACE}/secrets/${name}`
+    }
+    
+    /** The Secret's data as Buffers, and its resourceVersion for an optimistic update. */
+    export async function readSecret(name) {
+      const res = await call('GET', secretPath(name))
+      if (res.status !== 200) {
+        throw new Error(`reading Secret ${name}: HTTP ${res.status} ${res.json?.reason ?? ''}`)
+      }
+      const data = Object.fromEntries(
+        Object.entries(res.json.data ?? {}).map(([key, value]) => [key, Buffer.from(value, 'base64')])
+      )
+      return { data, resourceVersion: res.json.metadata.resourceVersion, secret: res.json }
+    }
+    
+    /**
+     * Replaces the Secret's data with `data`, only if nobody changed it since `read` (HTTP 409 then).
+     * Keys not in `data` are dropped, so callers pass the full set.
+     */
+    export async function writeSecret(name, read, data) {
+      const body = {
+        ...read.secret,
+        data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Buffer.from(v).toString('base64')]))
+      }
+      const res = await call('PUT', secretPath(name), body)
+      if (res.status !== 200) {
+        throw new Error(`writing Secret ${name}: HTTP ${res.status} ${res.json?.reason ?? ''}`)
+      }
+    }
+    
+    /** A namespaced object by API path suffix (e.g. `coordination.k8s.io/v1/leases/x`); null when it doesn't exist. */
+    export async function readObject(apiGroupPath, kindAndName) {
+      if (!NAMESPACE || !/^[a-z0-9./-]+$/.test(apiGroupPath) || !/^[a-z]+\/[a-z0-9-]+$/.test(kindAndName)) {
+        throw new Error(`bad object path: ${apiGroupPath} ${kindAndName}`)
+      }
+      const res = await call('GET', `/${apiGroupPath}/namespaces/${NAMESPACE}/${kindAndName}`)
+      if (res.status === 404) { return null }
+      if (res.status !== 200) {
+        throw new Error(`reading ${kindAndName}: HTTP ${res.status} ${res.json?.reason ?? ''}`)
+      }
+      return res.json
+    }
+    
+    /** Which of `keys` are present: all, none, or some (an operator error to stop on). */
+    export function presence(data, keys) {
+      const present = keys.filter((key) => data[key]?.length > 0)
+      return present.length === keys.length ? 'all' : present.length === 0 ? 'none' : 'some'
+    }
+    
+  link-identity.sh: |-
+    #!/bin/sh
+    # Links the identity and SSH key that the `keys` init container materialized (in-memory, read-only
+    # mounts) into Orca's user data and HOME. Callable on its own (v2 runs it too); needs
+    # ORCA_USER_DATA_PATH and HOME; exits non-zero when it refuses.
+    # A regular file where a link belongs means Orca replaced the identity (an instance-id change or an
+    # interrupted rotation). Serving would fork the coordinator's identity, so stop and let an operator
+    # decide.
+    set -eu
+    ud=${ORCA_USER_DATA_PATH:?}
+    identity_dir=${ORCA_IDENTITY_DIR:-/run/orca-identity}
+    ssh_dir=${ORCA_SSH_KEY_DIR:-/run/orca-ssh}
+    mkdir -p "$ud" "$HOME/.ssh"
+    chmod 700 "$HOME/.ssh"
+    
+    link() {
+      if [ -L "$2" ]; then
+        [ "$(readlink "$2")" = "$1" ] || ln -sfn "$1" "$2"
+      elif [ -e "$2" ]; then
+        echo "orca-coordinator: $2 is not the identity from its Secret; refusing to serve" >&2
+        exit 1
+      else
+        ln -s "$1" "$2"
+      fi
+    }
+    for f in orca-e2ee-keypair.json host-installation.json agent-session-authority.key; do
+      [ -s "$identity_dir/$f" ] || { echo "orca-coordinator: identity file $f missing" >&2; exit 1; }
+      link "$identity_dir/$f" "$ud/$f"
+    done
+    for f in id_ed25519 id_ed25519.pub; do
+      [ -s "$ssh_dir/$f" ] || { echo "orca-coordinator: SSH key file $f missing" >&2; exit 1; }
+      link "$ssh_dir/$f" "$HOME/.ssh/$f"
+    done
+    
+  machine-id.sh: |-
+    #!/bin/sh
+    # Init container: this pod's own machine id, mounted over /etc/machine-id (the image's copy is the same in
+    # every pod). Kept in the home so a restart keeps it: Orca binds its sealed credentials to it.
+    set -eu
+    home=$1
+    saved="$home/.orca-machine-id"
+    valid() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{32}$' && [ "$1" != 00000000000000000000000000000000 ]; }
+    id=$(cat "$saved" 2>/dev/null || true)
+    # A home whose credentials were sealed under the image's id before this init existed keeps that id.
+    if ! valid "$id" && [ -n "$(find "$home" -maxdepth 4 -name 'orcad-secret-store-*.json' 2>/dev/null | head -n 1)" ]; then
+      id=$(cat /etc/machine-id 2>/dev/null || true)
+    fi
+    valid "$id" || id=$(tr -d '-' </proc/sys/kernel/random/uuid)
+    printf '%s\n' "$id" >"$saved"
+    printf '%s\n' "$id" >/run/orca-machine/machine-id
+    
+  start.sh: |-
+    #!/bin/sh
+    # Main container of the coordinator pod: links its keys (link-identity.sh), then serves under an
+    # exclusive lock on the user-data directory (a second runtime on the same volume refuses to start).
+    set -eu
+    here=$(dirname "$0")
+    mkdir -p "$ORCA_USER_DATA_PATH" "$HOME/workspaces"
+    sh "$here/link-identity.sh"
+    
+    : "${ORCA_PAIRING_ADDRESS:?the Service address hosts and clients dial}"
+    exec flock --no-fork --nonblock "$ORCA_USER_DATA_PATH/.kubernetes-serve.lock" \
+      orca-ide serve --bind 0.0.0.0 --port "${ORCA_SERVE_PORT:-6768}" --pairing-address "$ORCA_PAIRING_ADDRESS" \
+      --no-pairing --project-root "$HOME/workspaces"
+    
+  term-guard.mjs: |-
+    // A single coordinator (fixed ORCA_COORDINATOR_EPOCH) refuses to start when the opt-in HA set already used a higher
+    // term here: another copy may lead, and hosts would refuse this one anyway. It reads the HA state Secret's term and
+    // the Lease (both absent when HA never ran). The fleet vote in Orca (coordinator fence) is the second line.
+    import { readObject } from './kube-secret.mjs'
+    
+    export async function guardCoordinatorTerm() {
+      const raw = process.env.ORCA_COORDINATOR_EPOCH?.trim()
+      if (!raw) { return }
+      const epoch = Number(raw)
+      if (!Number.isSafeInteger(epoch) || epoch < 1) {
+        throw new Error(`ORCA_COORDINATOR_EPOCH must be a positive integer, got "${raw}"`)
+      }
+      const state = await readObject('api/v1', `secrets/${process.env.ORCA_HA_STATE_SECRET ?? 'orca-coordinator-state'}`)
+      const lease = await readObject('apis/coordination.k8s.io/v1', `leases/${process.env.ORCA_HA_LEASE_NAME ?? 'orca-coordinator-leader'}`)
+      const used = Math.max(
+        Number(state?.metadata?.annotations?.['orca.coordinator/state-epoch'] ?? 0),
+        lease?.spec?.leaseTransitions ? lease.spec.leaseTransitions + 1 : 0
+      )
+      // Strictly above: an equal term is the last HA leader's own term. Missing objects (HA never ran) read as 0;
+      // any other API error has already thrown, so this never starts unchecked.
+      if (used > 0 && epoch <= used) {
+        throw new Error(
+          `The HA coordinator already used term ${used} here (this one has ${epoch}). Stop the HA set first, then set ORCA_COORDINATOR_EPOCH above ${used} to run this single coordinator (values: epoch).`
+        )
+      }
+      console.log(`term-guard: term ${epoch} is above every term used here (${used || 'none'})`)
+    }
+    
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+rules:
+# keys: fills the empty identity and SSH Secrets once (optimistic update), then only reads them.
+- apiGroups: [""]
+  resources: [secrets]
+  resourceNames: [example-identity, example-ssh]
+  verbs: [get, update]
+# The single coordinator's start guard reads HA's term; the HA supervisor hands state over in it.
+- apiGroups: [""]
+  resources: [secrets]
+  resourceNames: [example-state]
+  verbs: [get]
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  resourceNames: [example-leader]
+  verbs: [get]
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+subjects:
+- kind: ServiceAccount
+  name: example
+  namespace: coordinators
+roleRef:
+  kind: Role
+  name: example
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Source: orca-coordinator/templates/service.yaml
+# One address for desktops, phones, the CLI and hosts. Single coordinator: the selector picks its pod.
+# HA: no selector; the leader writes its pod into the one EndpointSlice below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/component: coordinator
+  ports:
+  - name: orca
+    port: 6768
+    targetPort: orca
+    protocol: TCP
+
+---
+# Source: orca-coordinator/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-pods
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/component: coordinator
+  ports:
+  - name: orca
+    port: 6768
+    targetPort: orca
+
+---
+# Source: orca-coordinator/templates/statefulset.yaml
+# One StatefulSet for both modes, so turning HA on is a `helm upgrade` (same volume template): replica 0
+# keeps the single coordinator's volume and seeds the replica store from it. Turning HA off is refused.
+# Single: 1 replica, fixed term. HA: replicas behind a Lease; each keeps its own volume.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+spec:
+  replicas: 1
+  serviceName: example-pods
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orca-coordinator
+      app.kubernetes.io/instance: example
+      app.kubernetes.io/component: coordinator
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orca-coordinator
+        app.kubernetes.io/instance: example
+        app.kubernetes.io/component: coordinator
+      annotations:
+        checksum/scripts: 4801f9e0a35ecbf86a5b79a6c9ac5e324dcea0896cd6c1959cf214db8ff655f9
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: example
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: machine-id
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        command: [/bin/sh, /opt/orca-coordinator/scripts/machine-id.sh, /var/lib/orca]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {memory: 64Mi}
+        volumeMounts:
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts}
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: machine-id, mountPath: /run/orca-machine}
+      - name: keys
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        command: [node, /opt/orca-coordinator/scripts/keys.mjs]
+        env:
+        - {name: ORCA_COORDINATOR_NAME, value: "example"}
+        - {name: ORCA_HA_STATE_SECRET, value: "example-state"}
+        - {name: ORCA_HA_LEASE_NAME, value: "example-leader"}
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef: {fieldPath: metadata.namespace}
+        # The home remembers which identity it served, so an emptied Secret never mints a new one.
+        - {name: IDENTITY_WITNESS, value: /var/lib/orca/.orca-coordinator-identity}
+        # The start guard: refuse a term HA already used here.
+        - {name: ORCA_COORDINATOR_EPOCH, value: "1"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {memory: 256Mi}
+        volumeMounts:
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts}
+        - {name: kube-api, mountPath: /run/kube-api, readOnly: true}
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: identity, mountPath: /run/orca-identity}
+        - {name: ssh, mountPath: /run/orca-ssh}
+        - {name: tmp, mountPath: /tmp}
+      containers:
+      - name: orca
+        image: ghcr.io/example/orca-worker@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        imagePullPolicy: IfNotPresent
+        command: [/usr/bin/tini, --, /bin/sh, /opt/orca-coordinator/scripts/start.sh]
+        ports:
+        - {name: orca, containerPort: 6768}
+        env:
+        # Fixed in both modes: a changing id would rotate the pairing identity.
+        - {name: ORCA_INSTANCE_ID, value: "example"}
+        - {name: ORCA_PAIRING_ADDRESS, value: "203.0.113.10:6768"}
+        - {name: ORCA_SERVE_PORT, value: "6768"}
+        - {name: ORCA_ELECTRON_NO_SANDBOX, value: "1"}
+        # Pools and join links are worker fleet features; a headless serve has no setting to turn it on.
+        - {name: ORCA_WORKER_FLEET, value: "1"}
+        - {name: ORCA_PAIRING_BOOTSTRAP_FILE, value: /run/orca-bootstrap/link}
+        - {name: ORCA_COORDINATOR_EPOCH, value: "1"}
+        - {name: ORCA_COORDINATOR_FENCE_FILE, value: /var/lib/orca/coordinator-fence.json}
+        - name: POD_IP
+          valueFrom: {fieldRef: {fieldPath: status.podIP}}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        resources:
+          limits:
+            memory: 4Gi
+          requests:
+            cpu: "1"
+            memory: 4Gi
+        startupProbe:
+          tcpSocket: {port: orca}
+          periodSeconds: 5
+          failureThreshold: 60
+        # Serving and not fenced: a fenced copy leaves the Service.
+        readinessProbe:
+          exec:
+            command:
+            - node
+            - -e
+            - >-
+              let f; try { f = JSON.parse(require('fs').readFileSync('/var/lib/orca/coordinator-fence.json', 'utf8')) } catch {}
+              if (f && f.fenced) process.exit(1);
+              const s = require('net').connect(6768, '127.0.0.1');
+              s.setTimeout(1500, () => process.exit(1)); s.on('connect', () => { s.end(); process.exit(0) }); s.on('error', () => process.exit(1))
+          timeoutSeconds: 3
+          periodSeconds: 5
+        livenessProbe:
+          tcpSocket: {port: orca}
+          periodSeconds: 20
+          failureThreshold: 6
+        volumeMounts:
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts, readOnly: true}
+        - {name: identity, mountPath: /run/orca-identity, readOnly: true}
+        - {name: ssh, mountPath: /run/orca-ssh, readOnly: true}
+        - {name: bootstrap, mountPath: /run/orca-bootstrap, readOnly: true}
+        - {name: machine-id, mountPath: /etc/machine-id, subPath: machine-id, readOnly: true}
+      volumes:
+      - name: scripts
+        configMap:
+          name: example-scripts
+          defaultMode: 0555
+      - name: kube-api
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 600
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - {key: ca.crt, path: ca.crt}
+      # Keys live in memory only, never on the volume.
+      - name: identity
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ssh
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: tmp
+        emptyDir: {medium: Memory, sizeLimit: 16Mi}
+      - name: machine-id
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      # The one-time pairing link; optional so a removed Secret never blocks a restart.
+      - name: bootstrap
+        secret:
+          secretName: example-pairing
+          optional: true
+          defaultMode: 0400
+  volumeClaimTemplates:
+  - metadata:
+      name: home
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: 20Gi
+
+---
+# Source: orca-coordinator/templates/access.yaml
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: example-leader
+  labels:
+    app.kubernetes.io/name: orca-coordinator
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-coordinator-0.1.0
+  annotations:
+    helm.sh/resource-policy: keep
+spec: {}

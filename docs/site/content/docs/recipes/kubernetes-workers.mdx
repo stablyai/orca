@@ -1,0 +1,260 @@
+---
+title: Run workers on Kubernetes
+---
+
+Run each worker in its own Kubernetes pod and let Orca place them. The pods come from [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox): one `Sandbox` per server, a persistent volume for its worktrees, account homes and transcripts, and a suspend mode that stops the pod but keeps the volume. Orca drives them with an ordinary [environment recipe](/docs/ways-to-run), so the same scripts also back a Cloud VM workspace.
+
+This page is an example: adapt the namespace, image and sizes to your cluster.
+
+## What you need
+
+- A cluster with agent-sandbox v1.0 or later (core and extensions) installed.
+- A namespace for the workers, with a `ResourceQuota`, and a `SandboxTemplate` whose pod runs `orca-ide serve` (or `orca serve`) on its pod IP, port 6768, with `--no-pairing`.
+- Network reach from the coordinating Orca to the pod IPs (routed pod network, VPN or tailnet), or, with `ORCA_K8S_EXPOSE=loadbalancer`, to a LoadBalancer Service the recipe creates per member. Allow ingress on 6768 only from the coordinator.
+- A `SandboxWarmPool` (one pre-started pod makes a start take about a second).
+- A kubeconfig on the coordinator for a service account limited to that namespace: `sandboxclaims` (create, delete, get), `sandboxes` (get, patch), `sandboxwarmpools`, `sandboxtemplates`, `resourcequotas`, `pods` (get, list) and `pods/exec` (create).
+- `kubectl` and `jq` on the coordinator.
+
+The template sets `ORCA_INSTANCE_ID` from the pod name. A sandbox pod keeps its name across suspend and resume, so the server keeps its pairing identity.
+
+```yaml
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: orca-worker
+  namespace: orca-agents
+spec:
+  networkPolicyManagement: Unmanaged # your own policy lets the coordinator in
+  podTemplate:
+    spec:
+      containers:
+        - name: orca
+          image: <an image with git, the agent CLIs and orca-ide>
+          command: [/bin/sh, -c]
+          args:
+            - exec orca-ide serve --bind 0.0.0.0 --port 6768 --pairing-address "$POD_IP" --no-pairing --project-root "$HOME/workspaces"
+          env:
+            - name: ORCA_INSTANCE_ID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+          resources:
+            requests: { cpu: 500m, memory: 1536Mi }
+            limits: { cpu: '2', memory: 4Gi }
+          volumeMounts:
+            - { name: home, mountPath: /var/lib/orca }
+  volumeClaimTemplates:
+    - metadata: { name: home }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }
+```
+
+Give the volume a StorageClass with `reclaimPolicy: Delete`: destroying a server deletes its claim, sandbox and volume.
+
+## The recipe
+
+Declare one recipe per member size in the repository's `orca.yaml`, each claiming from its own warm pool (one `SandboxTemplate` per size, memory limit equal to its request):
+
+```yaml
+environmentRecipes:
+  - id: k8s-light
+    name: Kubernetes sandbox (light)
+    create: ORCA_K8S_WARM_POOL=orca-worker-light scripts/orca-vm/k8s-sandbox.sh create
+    suspend: scripts/orca-vm/k8s-sandbox.sh suspend
+    resume: scripts/orca-vm/k8s-sandbox.sh resume
+    destroy: scripts/orca-vm/k8s-sandbox.sh destroy
+    capacity: scripts/orca-vm/k8s-sandbox.sh capacity
+    timeoutSeconds: 360
+  - id: k8s-heavy
+    name: Kubernetes sandbox (heavy)
+    create: ORCA_K8S_WARM_POOL=orca-worker-heavy scripts/orca-vm/k8s-sandbox.sh create
+    suspend: scripts/orca-vm/k8s-sandbox.sh suspend
+    resume: scripts/orca-vm/k8s-sandbox.sh resume
+    destroy: scripts/orca-vm/k8s-sandbox.sh destroy
+    capacity: scripts/orca-vm/k8s-sandbox.sh capacity
+    timeoutSeconds: 360
+```
+
+The optional `capacity` step prints what the namespace has left as ResourceQuota `hard`/`used` pairs; the account it runs as needs `get` and `list` on `resourcequotas`.
+
+`scripts/orca-vm/k8s-sandbox.sh`:
+
+```sh
+#!/usr/bin/env bash
+# Orca environment recipe for Kubernetes: one agent-sandbox Sandbox per instance, claimed from a
+# SandboxWarmPool whose template runs `orca-ide serve` on the pod IP. Usage: k8s-sandbox.sh create|suspend|resume|destroy|capacity
+# Needs kubectl and jq. Settings: KUBECONFIG (a namespace-scoped account), ORCA_K8S_NAMESPACE,
+# ORCA_K8S_WARM_POOL, ORCA_K8S_PROJECT_ROOT, ORCA_K8S_READY_TIMEOUT (seconds), ORCA_K8S_EXPOSE
+# (pod: dial the pod IP; loadbalancer: one LoadBalancer Service per member, allowed from the comma
+# list ORCA_K8S_LB_SOURCE_RANGES, for coordinators that cannot reach pod IPs).
+# Exit 75 = no capacity now (quota or no schedulable node); Orca refuses the start with the reason.
+set -euo pipefail
+mode=${1:?create|suspend|resume|destroy|capacity}
+ns=${ORCA_K8S_NAMESPACE:-orca-agents}
+pool=${ORCA_K8S_WARM_POOL:-orca-worker}
+root=${ORCA_K8S_PROJECT_ROOT:-/var/lib/orca/workspaces}
+ready_timeout=${ORCA_K8S_READY_TIMEOUT:-300}
+expose=${ORCA_K8S_EXPOSE:-pod}
+k() { kubectl -n "$ns" "$@"; }
+no_capacity() { echo "no capacity: $*" >&2; exit 75; }
+
+# Pod Ready, or exit 75 when it cannot be scheduled (quota, no node with room).
+wait_ready() {
+  local sandbox=$1 deadline=$((SECONDS + ready_timeout))
+  while ((SECONDS < deadline)); do
+    if [[ $(k get pod "$sandbox" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null) == True ]]; then
+      return 0
+    fi
+    local why
+    why=$(k get pod "$sandbox" -o jsonpath='{.status.conditions[?(@.reason=="Unschedulable")].message}' 2>/dev/null || true)
+    [[ -z $why ]] && why=$(k get events --field-selector "involvedObject.name=$sandbox,reason=FailedCreate" \
+      -o jsonpath='{.items[-1:].message}' 2>/dev/null | grep -i quota || true)
+    [[ -n $why ]] && return 75
+    sleep 2
+  done
+  echo "sandbox $sandbox not Ready after ${ready_timeout}s" >&2
+  return 1
+}
+
+# The address the coordinator dials: the pod IP, or the member's own LoadBalancer Service (named
+# after the claim, created once, kept while suspended, deleted with the member).
+member_address() {
+  local claim=$1 sandbox=$2 name uid ip deadline=$((SECONDS + 120))
+  if [[ $expose != loadbalancer ]]; then
+    k get pod "$sandbox" -o jsonpath='{.status.podIP}'
+    return
+  fi
+  if ! k get service "$claim" >/dev/null 2>&1; then
+    name=$(k get pod "$sandbox" -o jsonpath='{.metadata.labels.app\.kubernetes\.io/name}')
+    uid=$(k get pod "$sandbox" -o jsonpath='{.metadata.labels.agents\.x-k8s\.io/claim-uid}')
+    jq -nc --arg c "$claim" --arg n "$name" --arg u "$uid" \
+      --arg r "${ORCA_K8S_LB_SOURCE_RANGES:?ORCA_K8S_EXPOSE=loadbalancer needs ORCA_K8S_LB_SOURCE_RANGES}" \
+      '{apiVersion:"v1", kind:"Service",
+        metadata:{name:$c, labels:{"app.kubernetes.io/managed-by":"orca", "orca.dev/pool-member":$c}},
+        spec:{type:"LoadBalancer", externalTrafficPolicy:"Local", allocateLoadBalancerNodePorts:false,
+          loadBalancerSourceRanges:($r | split(",")),
+          selector:{"app.kubernetes.io/name":$n, "agents.x-k8s.io/claim-uid":$u},
+          ports:[{name:"orca", port:6768, targetPort:6768, protocol:"TCP"}]}}' | k create -f - >&2
+  fi
+  while ((SECONDS < deadline)); do
+    ip=$(k get service "$claim" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+    if [[ -n $ip ]]; then
+      echo "$ip"
+      return
+    fi
+    sleep 2
+  done
+  echo "service $claim got no LoadBalancer IP" >&2
+  return 1
+}
+
+# A fresh access link from the running server, printed as the recipe result.
+print_result() {
+  local claim=$1 sandbox=$2 ip code
+  ip=$(member_address "$claim" "$sandbox")
+  code=$(k exec "$sandbox" -c orca -- orca-ide pair --address "$ip" --json | jq -er '.result.pairingUrl // .pairingUrl')
+  jq -nc --arg code "$code" --arg root "$root" --arg claim "$claim" --arg sandbox "$sandbox" --arg ns "$ns" \
+    '{schemaVersion:1, connection:{type:"orca-server", pairingCode:$code, projectRoot:$root},
+      userData:{provider:"kubernetes-agent-sandbox", resourceId:$claim, sandbox:$sandbox, namespace:$ns}}'
+}
+
+payload_field() { jq -er ".recipeResult.userData.$1" <<<"$payload"; }
+
+case $mode in
+  create)
+    claim=$(tr '[:upper:]' '[:lower:]' <<<"${ORCA_VM_INSTANCE_ID:?}" | tr -c 'a-z0-9-\n' '-' | cut -c1-63)
+    ready=$(k get sandboxwarmpool "$pool" -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)
+    if [[ ${ready:-0} == 0 ]]; then
+      used=$(k get resourcequota -o jsonpath='{.items[0].status.used.requests\.memory}' 2>/dev/null || true)
+      hard=$(k get resourcequota -o jsonpath='{.items[0].status.hard.requests\.memory}' 2>/dev/null || true)
+      want=$(k get sandboxtemplate "$(k get sandboxwarmpool "$pool" -o jsonpath='{.spec.sandboxTemplateRef.name}')" \
+        -o jsonpath='{.spec.podTemplate.spec.containers[0].resources.requests.memory}')
+      if [[ -n $hard && -n $want ]]; then
+        bytes() { numfmt --from=auto "${1:-0}"; }
+        (( $(bytes "$used") + $(bytes "$want") > $(bytes "$hard") )) &&
+          no_capacity "namespace $ns memory quota: $used of $hard requested, a worker needs $want"
+      fi
+    fi
+    jq -nc --arg c "$claim" --arg p "$pool" --arg i "${ORCA_VM_INSTANCE_ID}" \
+      '{apiVersion:"extensions.agents.x-k8s.io/v1beta1", kind:"SandboxClaim",
+        metadata:{name:$c, labels:{"app.kubernetes.io/managed-by":"orca"}, annotations:{"orca.dev/instance-id":$i}},
+        spec:{warmPoolRef:{name:$p}}}' | k apply -f - >&2
+    sandbox=
+    for _ in $(seq 1 60); do
+      sandbox=$(k get sandboxclaim "$claim" -o jsonpath='{.metadata.annotations.agents\.x-k8s\.io/sandbox-name}' 2>/dev/null || true)
+      [[ -n $sandbox ]] && break
+      sleep 2
+    done
+    [[ -n $sandbox ]] || { echo "claim $claim got no sandbox" >&2; exit 1; }
+    rc=0; wait_ready "$sandbox" || rc=$?
+    if ((rc == 75)); then k delete sandboxclaim "$claim" --wait=false >&2; no_capacity "sandbox $sandbox cannot be scheduled"; fi
+    ((rc == 0)) || exit "$rc"
+    print_result "$claim" "$sandbox"
+    ;;
+  suspend)
+    payload=$(cat); sandbox=$(payload_field sandbox)
+    k patch sandbox "$sandbox" --type merge -p '{"spec":{"operatingMode":"Suspended"}}' >&2
+    k wait --for=delete "pod/$sandbox" --timeout=120s >&2 || true
+    ;;
+  resume)
+    payload=$(cat); sandbox=$(payload_field sandbox); claim=$(payload_field resourceId)
+    k patch sandbox "$sandbox" --type merge -p '{"spec":{"operatingMode":"Running"}}' >&2
+    rc=0; wait_ready "$sandbox" || rc=$?
+    if ((rc == 75)); then
+      k patch sandbox "$sandbox" --type merge -p '{"spec":{"operatingMode":"Suspended"}}' >&2
+      no_capacity "sandbox $sandbox cannot be scheduled"
+    fi
+    ((rc == 0)) || exit "$rc"
+    print_result "$claim" "$sandbox"
+    ;;
+  destroy)
+    payload=$(cat); claim=$(payload_field resourceId)
+    # Deleting the claim deletes its Sandbox, pod and home PVC (StorageClass reclaimPolicy Delete).
+    k delete sandboxclaim "$claim" --ignore-not-found --wait=true >&2
+    if [[ $expose == loadbalancer ]]; then k delete service "$claim" --ignore-not-found >&2; fi
+    ;;
+  capacity)
+    # Every quota in the namespace, hard and used (they count every pod there, not only ours).
+    k get resourcequota -o json | jq '[.items[] | {hard: .status.hard, used: .status.used}]'
+    ;;
+  *) echo "unknown mode $mode" >&2; exit 2 ;;
+esac
+```
+
+- **create** claims a sandbox from the warm pool, waits for its pod, asks the running server for an access link with `orca-ide pair --address <pod IP>` (or the IP of the member's own LoadBalancer Service with `ORCA_K8S_EXPOSE=loadbalancer`) and prints it as the recipe result. It exits **75** when the namespace quota has no room or the pod cannot be scheduled.
+- **suspend** sets the sandbox to `Suspended`: the pod goes, the volume stays.
+- **resume** sets it back to `Running` and prints a fresh link, because the pod IP changes. Orca keeps the saved pairing and only points it at the new address.
+- **destroy** deletes the claim, which deletes the sandbox and its volume, and the member's LoadBalancer Service when it has one.
+- **capacity** prints the namespace's quotas (`hard` minus `used` is the room left) for the pool to read before it grows.
+
+## Pools
+
+A pool lets the coordinating Orca make, wake and suspend these servers itself. Declare it once:
+
+```bash
+orca orchestration pool-set --pool k8s --repo /path/to/the/repo/with/orca.yaml --recipe k8s-light \
+  --max-members 3 --member-workers 1 --idle-suspend-min 15 \
+  --size light=k8s-light,cpu=500m,memory=1536m,ephemeral=2g \
+  --size heavy=k8s-heavy,cpu=2,memory=8g,ephemeral=10g
+```
+
+A pool grows only within a limit: the namespace quota its `capacity` step reports, and/or a budget you give it when the namespace has no quota (`--budget cpu=8,memory=24g,ephemeral=40g,pods=6`, for all its running members together). With both, the tighter one wins; with neither, the pool does not grow. Light work takes a light member, heavy work a heavy one (its needs must fit the size's memory). `pool-list` shows each size, the budget in use and the quota left.
+
+Each server the recipe makes joins the host registry (`orca orchestration host-list`) as `class=ephemeral` with the label `pool=k8s` and the pool's trust (`--trust`, none by default). Declaring and removing a pool is your own act, outside an agent session: the recipe is read and pinned when you run `pool-set` (its `orca.yaml` entry and the scripts its commands name directly in the checkout; files those scripts read are not covered), and an edited recipe does not run until you run it again. A changed recipe resets the pool's trust to none unless a person sets it in the app. Start work on the pool with a selector:
+
+```bash
+orca orchestration worker-start --on pool=k8s --spec "run the e2e suite" --agent claude
+orca orchestration job-start --on pool=k8s --worktree <selector on the member> --command "pnpm test"
+```
+
+For each start the coordinator:
+
+1. picks the live member with the least work that has room (members that do not answer are skipped);
+1. otherwise resumes a suspended member of the work's size, if the quota and budget have room for its pod;
+1. otherwise creates one of that size, up to `--max-members` and within the quota and budget;
+1. otherwise refuses and names the limit, for example `namespace quota: 1.0 GiB memory left, a heavy member needs 8.0 GiB` or `pool budget: 22.5 of 24.0 GiB memory in use`. With `--queue-ms` the start waits up to that long for room instead.
+
+A member with no work for `--idle-suspend-min` minutes is suspended (`0` keeps members running); it keeps its volume, and the next start on the pool, or the next command or message for one of its workers, wakes it first. Reads such as `worker-show` never wake a member. `orca orchestration pool-list` shows each pool's members and their state; `pool-remove --destroy-members` destroys them and removes the pool; it refuses while a member is changing state or still runs work, since a member's volume goes with it.
+
+A restart of the coordinator finishes any step it cut short (create, resume, suspend, destroy): create is keyed by the instance ID, so running it again returns the same server.

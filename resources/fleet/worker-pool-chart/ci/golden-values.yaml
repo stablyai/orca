@@ -1,0 +1,20 @@
+coordinator:
+  address: 10.0.0.10
+  port: 6768
+  publicKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+pool:
+  name: example
+replicas: 2
+image:
+  repository: registry.example.com/orca/worker
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+imagePullSecrets:
+  - name: example-pull
+persistence:
+  storageClass: standard
+  size: 20Gi
+priorityClassName: low
+networkPolicy:
+  enabled: true
+  extraEgressCIDRs:
+    - 10.0.1.0/24

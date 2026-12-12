@@ -50,6 +50,8 @@ export type UnifiedWorktreeRow = {
   isRemote: boolean
   /** Paired server that sampled this row; absent for this machine and SSH rows. */
   hostLabel?: string
+  /** Id of the paired server that sampled this row; groups it under that host. */
+  sampledHostId?: `runtime:${string}`
   sessions: UnifiedSessionRow[]
   /** The paired machine that sampled this row; its chats open there. */
   runtimeHostId?: string

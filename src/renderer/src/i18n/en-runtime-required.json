@@ -1587,6 +1587,10 @@
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "destinationChanged": "The automation destination changed before this run could launch.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "fleetNeedsProject": "Runs on a fleet worker need a project to work in. Bind the bot to a project, or run it on this computer.",
+      "fleetNotPlaced": "No fleet worker took this run: {{reason}}",
+      "fleetWorkerFailed": "The run on {{host}} failed: {{reason}}",
+      "fleetWorkerLost": "The fleet worker {{host}} was lost during this run.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "managedHostServer": "Needs migration to {{host}}",
@@ -2945,6 +2949,17 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
+        "startAnyHost": "Any fleet host",
+        "startAnyHostDetail": "The least loaded host that fits",
+        "startAway": "Away",
+        "startDraining": "Draining",
+        "startFull": "Full",
+        "startInPool": "New pod in {{pool}}",
+        "startLoadCap": "{{load}}/{{cap}} workers",
+        "startLoad_one": "{{count}} worker",
+        "startLoad_other": "{{count}} workers",
+        "startNoAgent": "No agent CLI",
+        "startRamFree": "{{ram}} free",
         "subagentCount_one": "{{count}} subagent",
         "subagentCount_other": "{{count}} subagents",
         "workerCount_one": "{{count}} worker",
@@ -3281,6 +3296,161 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
+  "fleet": {
+    "age": {
+      "days": "{{n}} d ago",
+      "hours": "{{n}} h ago",
+      "minutes": "{{n}} min ago",
+      "seconds": "{{n}} s ago"
+    },
+    "agents": {
+      "idle": "{{n}} idle",
+      "many": "{{n}} agents: {{states}}",
+      "none": "No agents running",
+      "one": "1 agent: {{states}}",
+      "stateIdle": "idle",
+      "stateWaiting": "waiting",
+      "stateWorking": "working",
+      "waiting": "{{n}} waiting",
+      "working": "{{n}} working"
+    },
+    "coordinator": {
+      "basic": "Basic mode: one coordinator, no standby",
+      "ha": "HA: leader {{leader}} since {{since}}; last takeover {{takeover}}; replica lag {{lag}}",
+      "unavailable": "HA on; its status is not available now"
+    },
+    "event": {
+      "commitsShared": "Commits shared from {{from}} to {{to}}: {{what}}",
+      "drainEnded": "{{name}} takes work again",
+      "drainStarted": "Draining {{name}}",
+      "filesSent": "Files sent from {{from}} to {{to}}: {{what}}",
+      "hostAway": "{{name}} went away ({{reason}})",
+      "hostLeft": "{{name}} left the fleet",
+      "hostLive": "{{name}} answers again",
+      "hostLost": "{{name}} lost ({{reason}})",
+      "hostRemoved": "{{name}} was removed",
+      "hostRemovedFenced": "{{name}} was removed; {{count}} workers on it were stopped",
+      "hostRestarted": "{{name}} restarted",
+      "hostSuspect": "{{name}} stopped answering",
+      "hostWoke": "{{name}} woke up",
+      "moved": "A worker moved from {{from}} to {{to}}, resumed from turn {{turn}}",
+      "movedFresh": "A worker moved from {{from}} to {{to}} and started over",
+      "poolFailed": "Pool {{pool}}: {{name}} failed",
+      "poolGrew": "Pool {{pool}} grew: {{name}}",
+      "poolRemoved": "Pool {{pool}}: {{name}} removed",
+      "poolResumed": "Pool {{pool}}: {{name}} resumed",
+      "poolSuspended": "Pool {{pool}}: {{name}} suspended",
+      "queuedMoveFailed": "A queued move to {{to}} did not run: {{reason}}",
+      "resumed": "A worker resumed on {{to}} (was on {{from}}) from turn {{turn}}",
+      "spaceReclaimed": "Space freed on {{name}}: {{reason}}",
+      "startBlocked": "A start was refused: {{reason}}",
+      "startQueued": "A start is waiting: {{reason}}"
+    },
+    "history": {
+      "aPod": "a pod",
+      "busyToday": "busy {{time}}",
+      "failuresToday": "failed: {{n}}",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "jobsToday": "jobs today: {{n}}",
+      "outcome": {
+        "done": "done",
+        "failed": "failed",
+        "moved": "moved",
+        "stopped": "stopped"
+      },
+      "pod": {
+        "created": "{{name}} started",
+        "deleted": "{{name}} removed",
+        "failed": "{{name}} failed",
+        "resumed": "{{name}} resumed",
+        "suspended": "{{name}} suspended"
+      },
+      "poolPod": "pool {{pool}}, pod {{name}}",
+      "thisComputer": "this computer",
+      "underMinute": "under 1 min"
+    },
+    "host": {
+      "full": "full, takes no new work ({{reason}})"
+    },
+    "join": {
+      "error": {
+        "poolFull": "The pool has no free seat.",
+        "poolUnknown": "That pool no longer exists.",
+        "publicAddress": "The coordinator has only a public address. Workers join over a private network."
+      },
+      "expired": "expired",
+      "expires": "expires {{at}}",
+      "joined": "{{n}} joined",
+      "noExpiry": "no expiry",
+      "ondemand": {
+        "agentsShort": "{{used}}/{{slots}} agents",
+        "short": "{{busy}} busy · {{idle}} idle · {{starting}} starting / {{max}}",
+        "waitingManager": "Waiting for its manager to join"
+      },
+      "revoked": "revoked",
+      "ttlHour": "1 hour",
+      "ttlHours": "{{n}} hours",
+      "ttlMinutes": "{{n}} minutes",
+      "usedOf": "{{n}} of {{max}} used"
+    },
+    "move": {
+      "ramFree": "{{ram}} free"
+    },
+    "pool": {
+      "membersLine": "{{busy}} busy · {{idle}} idle · {{starting}} starting of {{max}}"
+    },
+    "queuedMove": {
+      "badge": "Moving to {{host}} after this turn",
+      "moving": "Moving to {{host}}…",
+      "queued": "Queued: moves to {{host}} when the current turn ends"
+    },
+    "reason": {
+      "awayTtl": "away too long",
+      "evidenceGone": "its pod or volume is gone",
+      "owner": "marked by you",
+      "poolSuspended": "pool member suspended",
+      "silent": "silent past the grace period",
+      "sleepNotice": "sleep notice",
+      "userConfirmed": "confirmed lost by you"
+    },
+    "removeHost": {
+      "force_one": "Stop {{count}} worker and remove",
+      "force_other": "Stop {{count}} workers and remove"
+    },
+    "state": {
+      "away": "Away",
+      "left": "Left",
+      "live": "Live",
+      "lost": "Lost",
+      "noPlaced": "No placed workers",
+      "suspect": "Not answering",
+      "workerRunning": "1 worker running",
+      "workersRunning": "{{n}} workers running"
+    },
+    "transfer": {
+      "commits": "{{n}} commits at {{ref}}",
+      "files": "{{n}} files in {{inbox}}",
+      "sharedFrom": "Shared from {{other}}: {{what}}",
+      "sharedWith": "Shared with {{other}}: {{what}}"
+    },
+    "tree": {
+      "diskFree": "{{free}} disk free",
+      "workers": "{{n}} workers",
+      "workersOf": "{{n}} of {{max}} workers"
+    },
+    "trustDialog": {
+      "coordinatorLogins": "Logins from coordinator",
+      "coordinatorLoginsHelp": "This coordinator lends its Claude and Codex logins to every agent it starts there. Full access.",
+      "notApproved": "Not approved yet",
+      "notApprovedHelp": "Not approved yet: choose how agents sign in. It takes no work until then.",
+      "systemLogin": "Worker system login",
+      "systemLoginHelp": "Agents use the Claude or Codex login signed in on that host itself; this coordinator hands it no logins."
+    },
+    "usage": {
+      "cpu": "CPU {{value}}%",
+      "ram": "RAM {{value}}"
+    }
+  },
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}"
@@ -3407,6 +3577,10 @@
       "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Orca manages it as a WSL host, so its pairing cannot be replaced here.",
       "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
       "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Orca.",
+      "installLinkExpired": "This install link has expired. Make a new install command.",
+      "installLinkNotOffered": "The server offers no pairing for this link: it is still starting, or the link was used already.",
+      "installLinkProofMismatch": "The server at this address could not prove it was installed with this link. Nothing was paired.",
+      "installLinkStarting": "The new server does not answer yet. Wait until it has started, then try again.",
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
       "managedDeployment": "Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
       "nameTaken": "A server named \"{{name}}\" already exists.",
@@ -4089,6 +4263,16 @@
     "compact": {
       "linkedAndScannedCount_one": "{{size}} in linked worktrees · {{count}} workspace",
       "linkedAndScannedCount_other": "{{size}} in linked worktrees · {{count}} workspaces"
+    },
+    "reclaim": {
+      "idleDays_one": "Idle {{count}} day",
+      "idleDays_other": "Idle {{count}} days",
+      "reason": {
+        "chatScratch_one": "Chat scratch folders untouched for {{count}} day",
+        "chatScratch_other": "Chat scratch folders untouched for {{count}} days",
+        "idle_one": "Clean, pushed, idle {{count}} day",
+        "idle_other": "Clean, pushed, idle {{count}} days"
+      }
     }
   },
   "worktree": {

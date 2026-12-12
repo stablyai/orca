@@ -29,6 +29,8 @@ import {
   type RemoteServerPairingFailureCode
 } from '../../../../shared/remote-runtime/pairing/remote-server-pairing-failure-copy'
 
+import { resolveBootstrapPairing } from './bootstrap-pairing-resolve'
+
 type VerifyAndAddRuntimeEnvironmentArgs = {
   name: string
   pairingCode: string
@@ -93,8 +95,14 @@ async function verifyPairingCode(
 
 export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
-  args: VerifyAndAddRuntimeEnvironmentArgs
+  input: VerifyAndAddRuntimeEnvironmentArgs
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
+  const bootstrap = await resolveBootstrapPairing(input.pairingCode)
+  if (bootstrap.state === 'waiting' || bootstrap.state === 'invalid') {
+    return bootstrapPairingFailure(bootstrap)
+  }
+  const args =
+    bootstrap.state === 'ready' ? { ...input, pairingCode: bootstrap.pairingCode } : input
   const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback)
   if (!verified.ok) {
     return verified
@@ -246,5 +254,27 @@ function unreachableHostResult(endpoint: string): RemotePairingFailure {
     ok: false,
     kind: 'host-unreachable',
     message: `Cannot reach Orca at ${endpoint}. Confirm the other host is running and reachable.`
+  }
+}
+
+function bootstrapPairingFailure(
+  probe: Exclude<
+    Awaited<ReturnType<typeof resolveBootstrapPairing>>,
+    { state: 'ready' | 'not-bootstrap' }
+  >
+): RemotePairingFailure {
+  const errorCode =
+    probe.state === 'waiting'
+      ? probe.reason === 'unreachable'
+        ? 'installLinkStarting'
+        : 'installLinkNotOffered'
+      : probe.reason === 'expired'
+        ? 'installLinkExpired'
+        : 'installLinkProofMismatch'
+  return {
+    ok: false,
+    kind: probe.state === 'waiting' ? 'host-unreachable' : 'access-link-invalid',
+    message: remoteServerPairingFailureText(errorCode),
+    errorCode
   }
 }

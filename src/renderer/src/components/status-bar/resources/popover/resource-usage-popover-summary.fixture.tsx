@@ -29,7 +29,7 @@ const overRamOwnerSplit = {
 }
 
 const longLabelOverrides: Record<string, string> = {
-  'resourceManager.memory': 'Speicherauslastung',
+  'resourceManager.memoryOnThisComputer': 'Speicherauslastung auf diesem Computer',
   'resourceManager.owner.orca': 'Orca-App',
   'resourceManager.owner.browser': 'Browser-Tabs',
   'resourceManager.owner.agents': 'KI-Agenten',

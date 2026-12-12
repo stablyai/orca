@@ -192,7 +192,13 @@
         "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
         "antigravityToggleDescription": "アクティブなワークスペースの Antigravity サブスクリプション使用量を表示します。",
         "deepseekToggleDescription": "DeepSeek API のプリペイド残高を表示します。",
-        "copilotToggleDescription": "GitHub Copilot CLI アカウントの残り AI クレジットを表示します。"
+        "copilotToggleDescription": "GitHub Copilot CLI アカウントの残り AI クレジットを表示します。",
+        "hostUsageTitle": "ホスト使用状況",
+        "hostUsageDescription": "アクティブなワークスペースが動作しているホストの CPU、メモリ、ディスク空き容量を表示します。",
+        "hostUsageKeywordCpu": "cpu",
+        "hostUsageKeywordRam": "ram",
+        "hostUsageKeywordDisk": "ディスク",
+        "hostUsageToggleDescription": "アクティブなホストの CPU 負荷、メモリ、ディスク空き容量を表示します。クリックすると詳細を表示します。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -6106,14 +6112,12 @@
             "f85af9cda6": "リソースのスナップショットとターミナルセッションは利用できません。",
             "f8e0d794b4": "デーモンが応答していません",
             "59f178fe11": "{{value0}}、デーモンに到達できません",
-            "21cacb16d1": "· リモート",
             "73a3fd68a9": "リポジトリを折りたたむ",
             "b12e31dfcb": "リポジトリを展開する",
             "d659d71d2d": "ワークスペース {{value0}} を再開します",
             "bbcd9b7b85": "ワークスペースを折りたたむ",
             "c4a8968bdd": "ワークスペースを展開する",
             "b10695d6ce": "セッションを強制終了する",
-            "288a4dd177": "Orca",
             "53dd5560ae": "Orca を折りたたむ",
             "e419d27083": "Orca を展開する",
             "41ae4fa725": "終了中…",
@@ -6127,8 +6131,7 @@
             "d406915b78": "レンダラー",
             "81cd37af99": "メイン",
             "e9a5d3c2b1f0": "{{value0}} を終了しますか？",
-            "8a0472ab54": "{{value0}} に接続できませんでした。リソースは不明です。",
-            "1ea066b73f": "リソースを表示するには {{value0}} を更新してください。"
+            "8a0472ab54": "{{value0}} に接続できませんでした。リソースは不明です。"
           },
           "SshStatusSegment": {
             "3ad70e0365": "リモートホストを管理…",
@@ -23439,7 +23442,14 @@
         "allMixedRegion": "ワーカー、サブ Agent、バックグラウンドコマンド",
         "elsewhereRow_one": "{{chat}}、{{count}} 個のワーカーが実行中、チャットを開く",
         "elsewhereRowStatic_one": "{{chat}}、{{count}} 個のワーカーが実行中",
-        "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中"
+        "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中",
+        "placedOn": "{{host}} に配置: {{why}}",
+        "moveNeedsUpdate": "このワーカーを移動できませんでした: このチャットを実行しているコンピューターの Orca を先に更新してください。",
+        "moveTo": "移動先…",
+        "moveName": "{{name}} を別のコンピューターに移動",
+        "moveLoading": "コンピューターを読み込み中…",
+        "moveNoTargets": "ペアリングされた他のコンピューターはありません",
+        "moveHere": "このコンピューター"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",
@@ -28733,7 +28743,6 @@
     },
     "resources": "リソース",
     "ptys": "PTY",
-    "memory": "メモリ",
     "trackedMemoryOfCapacity": "物理メモリ {{capacity}} のうち {{tracked}} を集計",
     "countUnavailable": "ターミナル数を取得できません",
     "openToObserve": "リソースを開いてターミナルセッションを監視します。",
@@ -34661,6 +34670,22 @@
     },
     "usage": {
       "cursorModelsPool": "Cursor モデル"
+    },
+    "hostUsage": {
+      "thisComputer": "このコンピューター",
+      "cpuShort": "CPU {{value}}%",
+      "ramShort": "RAM {{value}}",
+      "diskShort": "空き {{value}}",
+      "aria": "{{host}} のホスト使用状況: {{summary}}",
+      "tooltip": "{{host}} の使用状況",
+      "cpuLabel": "CPU 数",
+      "loadLabel": "負荷 (1 分)",
+      "ramLabel": "メモリ",
+      "ramDetail": "{{total}} 中 {{used}} 使用",
+      "diskLabel": "ディスク空き容量",
+      "agentsLabel": "実行中の Agent",
+      "openInFleet": "Fleet で表示",
+      "menuItem": "ホスト使用状況"
     }
   },
   "workspaceCleanup": {
@@ -34828,5 +34853,382 @@
       "updateFromHostComputer": "この WSL ホストは、実行元のコンピュータ上の Orca から更新してください。",
       "machineCantReach": "{{machine}} は現在この WSL ホストに接続できません。停止している場合は {{machine}} 上の Orca で起動してから再試行してください。"
     }
+  },
+  "fleet": {
+    "member": {
+      "running": "実行中",
+      "warm": "待機中",
+      "starting": "起動中",
+      "suspended": "一時停止",
+      "removing": "削除中",
+      "failed": "失敗"
+    },
+    "notAvailable": "取得できません",
+    "pool": {
+      "title": "プール {{name}}",
+      "members": "メンバー {{n}} / {{max}}",
+      "waiting": "待機中の起動 {{n}} 件、最も古いもの {{age}}",
+      "budgetMemory": "予算のメモリ",
+      "noBudget": "予算未設定",
+      "budgetPods": "予算の Pod",
+      "quota": "クォータの空き",
+      "quotaError": "読み取れません: {{reason}}",
+      "quotaText": "空き: メモリ {{memory}}、CPU {{cpu}}、Pod {{pods}}（{{age}}）",
+      "noQuota": "namespace のクォータを読み取っていません",
+      "sizes": "サイズ",
+      "node": "ノード {{node}}",
+      "restarts": "再起動 {{n}}",
+      "storage": "ストレージ {{kind}}"
+    },
+    "action": {
+      "poolBudget": "予算…",
+      "suspendIdle": "アイドルを一時停止",
+      "edit": "編集…",
+      "markBack": "復帰にする",
+      "markAway": "不在にする",
+      "undrain": "ドレイン解除",
+      "drain": "ドレイン…",
+      "budget": "ワーカー予算…",
+      "open": "開く",
+      "move": "移動…",
+      "failed": "コーディネーターが拒否しました: {{reason}}"
+    },
+    "host": {
+      "ofBudget": "{{used}} / {{limit}}",
+      "workersOf": "{{n}} / {{max}}",
+      "lastSeen": "最終応答 {{age}}",
+      "draining": "ドレイン中",
+      "version": "Orca {{version}}",
+      "workerRam": "ワーカーの RAM",
+      "noBudget": "{{used}}、予算未設定",
+      "freeRam": "空き RAM",
+      "freeOf": "{{total}} 中 {{free}} 空き",
+      "cpu": "CPU",
+      "cpuText": "CPU {{cpus}} 個で負荷 {{load}}",
+      "disk": "空きディスク",
+      "workers": "ワーカー",
+      "actions": "ホストの操作"
+    },
+    "page": {
+      "title": "フリート",
+      "close": "フリートを閉じる",
+      "refresh": "今すぐホストに問い合わせ",
+      "error": "コーディネーターが応答しませんでした: {{reason}}",
+      "loading": "フリートを読み込み中…",
+      "sectionError": "取得できません: {{reason}}",
+      "unreadable": "コーディネーターの応答をこの Orca では読み取れません。両方の Orca を更新してください。"
+    },
+    "tab": {
+      "hosts": "ホスト（{{n}}）",
+      "pools": "プール（{{n}}）",
+      "events": "イベント"
+    },
+    "pools": {
+      "empty": "プールはありません。プールは必要に応じてホスト（例: Kubernetes の Pod）を作成・一時停止します。",
+      "coordinator": "コーディネーター",
+      "workersOf": "{{name}} のワーカー"
+    },
+    "projects": {
+      "title": "プロジェクトの上限"
+    },
+    "dialog": {
+      "cancel": "キャンセル",
+      "save": "保存",
+      "emptyNoLimit": "空欄: 上限なし",
+      "emptyRemoves": "空欄: 上限を削除"
+    },
+    "drainDialog": {
+      "title": "{{name}} をドレインしますか？",
+      "description": "新しい作業は送られません。各ワーカーは現在のターンの終わりに移動し、コマンドジョブはそのまま終了します。止めるには「ドレイン解除」を選びます。",
+      "confirm": "ドレイン",
+      "planning": "計画を読み込み中…",
+      "empty": "現在そこで実行中のものはありません。",
+      "jobWaits": "終了を待ちます"
+    },
+    "coordinator": {
+      "selfTitle": "このコーディネーター",
+      "self": "このコーディネーター",
+      "basic": "基本モード: コーディネーター 1 台、予備なし",
+      "unavailable": "HA オン。状態は現在取得できません",
+      "ha": "HA: リーダー {{leader}}（{{since}} から）、最後の引き継ぎ {{takeover}}、レプリカ遅延 {{lag}}"
+    },
+    "events": {
+      "empty": "フリートではまだ何も起きていません。"
+    },
+    "suspendDialog": {
+      "title": "{{name}} のアイドルなメンバーを一時停止しますか？",
+      "description": "作業のないメンバーは今すぐ停止し、ボリュームは保持されます。作業に空きが必要になるとプールが再開します。",
+      "confirm": "一時停止"
+    },
+    "moveDialog": {
+      "title": "{{name}} を移動しますか？",
+      "confirm": "移動",
+      "none": "現在作業を受け付ける他の稼働中ホストはありません。",
+      "target": "移動先ホスト",
+      "queuedDescription": "休止中ならすぐに移動します。ターンの途中なら移動はキューに入り、そのターンの終了時に実行され、そのターンから移動先で続行します。"
+    },
+    "drain": {
+      "waiting": "ターンの終了待ち",
+      "moving": "移動中",
+      "moved": "移動済み",
+      "failed": "移動できず",
+      "done": "ドレイン完了: ワーカーもジョブも残っていません",
+      "progress": "ドレイン中: ワーカー {{total}} 件中 {{moved}} 件移動済み、ジョブ {{jobs}} 件実行中"
+    },
+    "worker": {
+      "minutes": "{{n}} 分",
+      "hours": "{{n}} 時間"
+    },
+    "job": {
+      "state": "ジョブ {{state}}"
+    },
+    "settings": {
+      "title": "フリート",
+      "description": "この Orca がワーカーを配置するホストとプールのページ: 状態、空き、ワーカーを表示し、ドレイン・移動・予算の操作ができます。ペアリングしたスマートフォンでも使えます。",
+      "keywordHosts": "ホスト",
+      "keywordPools": "プール",
+      "keywordWorkers": "ワーカー",
+      "toggleLabel": "フリートページのオン/オフ",
+      "workerFleetTitle": "ワーカーフリート",
+      "workerFleetDescription": "ワーカーを実行するペアリング済みホストを監視します。ホストの喪失やスリープを検知し、復帰時に作業を保留し、ワーカーを別のホストで再開または移動し、空きのあるホストを選び、ワーカーにログインを渡します。オフのときは --on のワーカーは従来どおり動作します。",
+      "keywordMove": "移動",
+      "workerFleetToggleLabel": "ワーカーフリートを切り替え",
+      "computerUseTitle": "コーディネーターにコンピューター操作を提供する",
+      "computerUseDescription": "この Orca がフリートのワーカーのとき、コーディネーターがここで起動したワーカーはこのデスクトップを操作できます（macOS：アクセシビリティと画面収録が許可され、セッションがロック解除されていること）。コンピューター操作が必要な作業は、それを提供するホストにのみ配置されます。"
+    },
+    "budgetDialog": {
+      "used": "現在ワーカーは {{ram}} と CPU {{cpu}} 個を使用しています。",
+      "title": "{{name}} のワーカー予算",
+      "ram": "ワーカーの RAM（GiB）",
+      "cpu": "ワーカーの CPU",
+      "max": "同時ワーカー数"
+    },
+    "poolBudgetDialog": {
+      "title": "プール {{name}} の予算",
+      "description": "この予算と namespace のクォータのうち厳しい方が適用されます。上限が少なくとも 1 つ必要です。",
+      "cpu": "CPU",
+      "memory": "メモリ（GiB）",
+      "pods": "Pod"
+    },
+    "projectDialog": {
+      "title": "{{name}} の同時ワーカー数",
+      "running": "現在 {{n}} 件実行中。",
+      "max": "同時ワーカー数"
+    },
+    "state": {
+      "live": "稼働中",
+      "suspect": "応答なし",
+      "away": "不在",
+      "left": "離脱",
+      "lost": "喪失",
+      "workerRunning": "ワーカー1件が実行中",
+      "workersRunning": "ワーカー{{n}}件が実行中",
+      "noPlaced": "配置済みワーカーなし"
+    },
+    "age": {
+      "seconds": "{{n}} 秒前",
+      "minutes": "{{n}} 分前",
+      "hours": "{{n}} 時間前",
+      "days": "{{n}} 日前"
+    },
+    "reason": {
+      "sleepNotice": "スリープ通知",
+      "silent": "猶予時間を超えて応答なし",
+      "owner": "あなたが設定",
+      "poolSuspended": "プールのメンバーが一時停止",
+      "evidenceGone": "Pod またはボリュームが消えました",
+      "userConfirmed": "あなたが喪失を確認",
+      "awayTtl": "不在が長すぎます"
+    },
+    "event": {
+      "hostSuspect": "{{name}} が応答しなくなりました",
+      "hostLive": "{{name}} が再び応答しています",
+      "hostAway": "{{name}} が不在になりました（{{reason}}）",
+      "hostWoke": "{{name}} が復帰しました",
+      "hostRestarted": "{{name}} が再起動しました",
+      "hostLost": "{{name}} を喪失（{{reason}}）",
+      "hostLeft": "{{name}} がフリートから離脱しました",
+      "drainStarted": "{{name}} をドレイン中",
+      "drainEnded": "{{name}} が再び作業を受け付けます",
+      "poolGrew": "プール {{pool}} が拡大: {{name}}",
+      "poolSuspended": "プール {{pool}}: {{name}} を一時停止",
+      "poolResumed": "プール {{pool}}: {{name}} を再開",
+      "poolRemoved": "プール {{pool}}: {{name}} を削除",
+      "poolFailed": "プール {{pool}}: {{name}} が失敗",
+      "startQueued": "起動が待機中: {{reason}}",
+      "startBlocked": "起動が拒否されました: {{reason}}",
+      "movedFresh": "ワーカーが {{from}} から {{to}} へ移動し、最初からやり直しました",
+      "resumed": "ワーカーが {{to}} で再開しました（{{from}} から）。ターン {{turn}} から",
+      "moved": "ワーカーが {{from}} から {{to}} へ移動し、ターン {{turn}} から再開しました",
+      "queuedMoveFailed": "キューに入っていた {{to}} への移動は実行されませんでした: {{reason}}"
+    },
+    "join": {
+      "generate": "ワーカー参加リンクを生成…",
+      "pool": {
+        "name": "名前",
+        "memory": "RAM（GiB）",
+        "image": "イメージ",
+        "namespace": "Namespace",
+        "labels": "ラベル",
+        "title": "参加可能なプールを作成",
+        "confirm": "プールを作成",
+        "nameHint": "小文字、数字、ハイフン。",
+        "labelsHint": "key=value をカンマ区切りで。"
+      },
+      "workers": {
+        "pool": "プール {{name}}",
+        "joined": "{{age}} に参加",
+        "connected": "接続中",
+        "offline": "未接続",
+        "actions": "{{name}} のワーカー操作"
+      },
+      "links": {
+        "title": "参加リンク（有効 {{active}} / {{n}}）",
+        "hostLink": "マシン用リンク",
+        "revoke": "取り消す"
+      },
+      "createPool": "参加可能なプールを作成…",
+      "copyFailed": "クリップボードにアクセスできません。",
+      "dialog": {
+        "title": "ワーカー参加リンクを生成",
+        "ttl": "有効期間",
+        "description": "Orca が動くマシンは、このリンクでこのコーディネーターにワーカーとして参加します。使えるのは 1 回だけで、有効期限までです。",
+        "confirm": "生成",
+        "label": "ラベル（任意）",
+        "labelPlaceholder": "ビルド用マシン"
+      },
+      "result": {
+        "title": "ワーカー参加リンク",
+        "description": "表示は今回だけです。コピーしてから、そのマシンで下のコマンドを実行し、リンクを貼り付けてください。",
+        "command": "そのマシンで（リンクを stdin から読み込みます）:",
+        "paste": "リンクを貼り付けて Enter を押し、続けて Ctrl+D（macOS、Linux）または Ctrl+Z と Enter（Windows）を押します。ファイルに保存して `orca join --link-file <file>` を実行することもできます。リンクがコマンドラインに入ることはありません。"
+      },
+      "copy": "リンクをコピー",
+      "copied": "参加リンクをコピーしました",
+      "copyCommand": "コマンドをコピー",
+      "commandCopied": "コマンドをコピーしました",
+      "done": "完了",
+      "remove": "削除…",
+      "removeDialog": {
+        "title": "{{name}} をフリートから削除しますか？",
+        "description": "まずドレインします。新しい作業は止まり、実行中のターンは完了するか移動します。その後ペアリングを解除して退役させます。このインストールでは再参加できません。プールのメンバーなら、クラスタ側でもプールを縮小してください。",
+        "confirm": "削除"
+      },
+      "card": {
+        "copy": "詳細をコピー",
+        "copied": "プールの詳細をコピーしました",
+        "coordinator": "コーディネーター",
+        "saved": "保存しました。Secret を適用してから helm install を実行してください（README.md を参照）。",
+        "joinable": "参加可能",
+        "seats": "席",
+        "download": "アーカイブをダウンロード"
+      },
+      "deletePoolDialog": {
+        "confirm": "プールを削除",
+        "title": "プール {{name}} を削除しますか？",
+        "description": "参加リンクは無効になり、メンバーはドレインして離脱します。クラスタ側のデプロイも削除してください。"
+      },
+      "weight": {
+        "light": "軽い作業",
+        "heavy": "重い作業"
+      },
+      "ttlMinutes": "{{n}} 分",
+      "ttlHour": "1 時間",
+      "ttlHours": "{{n}} 時間",
+      "revoked": "取り消し済み",
+      "noExpiry": "期限なし",
+      "expired": "期限切れ",
+      "expires": "期限 {{at}}",
+      "joined": "{{n}} 台が参加",
+      "usedOf": "{{max}} 回中 {{n}} 回使用",
+      "error": {
+        "poolFull": "プールに空き席がありません。",
+        "poolUnknown": "そのプールはもう存在しません。",
+        "publicAddress": "コーディネーターにはパブリックアドレスしかありません。ワーカーはプライベートネットワーク経由で参加します。"
+      }
+    },
+    "sidebar": {
+      "openOf": "{{name}} のフリート",
+      "open": "フリートを開く"
+    },
+    "register": {
+      "kubernetes": "Kubernetes プール…",
+      "kubernetesHint": "参加可能なプール: 詳細をコピーするか、参加 Secret 付きの Helm チャートをダウンロードします。",
+      "machine": "VM またはマシン…",
+      "machineHint": "1 回限りの参加リンク: マシンで `orca join` を実行します。",
+      "title": "ワーカーを登録"
+    },
+    "tree": {
+      "diskFree": "ディスク空き {{free}}",
+      "kubernetes": "Kubernetes とプール ({{n}})",
+      "machine": "{{name}} · 1 台のマシンにサーバー {{n}}",
+      "machines": "VM とマシン ({{n}})",
+      "noMachines": "このコーディネーターで動くマシンはまだありません。",
+      "noPods": "このコーディネーターで動く Pod やプールメンバーはまだありません。",
+      "noResources": "リソース未報告",
+      "onMachine": "{{name}} 上",
+      "pool": "プール {{name}} · メンバー {{n}} · 実行中 {{load}}",
+      "showPools": "プールとワーカー",
+      "unreachable": "応答なし: {{reason}}",
+      "unreadable": "この Orca が読めない形式で応答しています",
+      "workers": "ワーカー {{n}}",
+      "workersOf": "ワーカー {{n}} / {{max}}",
+      "remoteHosts": "ホスト（ワーカーではない）({{n}})"
+    },
+    "agents": {
+      "none": "実行中の Agent はありません",
+      "working": "作業中 {{n}}",
+      "waiting": "待機中 {{n}}",
+      "idle": "アイドル {{n}}",
+      "one": "Agent 1: {{states}}",
+      "many": "Agent {{n}}: {{states}}",
+      "stateWorking": "作業中",
+      "stateWaiting": "待機中",
+      "stateIdle": "アイドル",
+      "error": "Agent を読めません: {{reason}}",
+      "bot": "ボット {{name}}",
+      "placed": "配置済みワーカー ({{n}})"
+    },
+    "queuedMove": {
+      "queued": "キューに追加しました: 現在のターンが終わると {{host}} に移動します",
+      "warning": "その時点で実行できない可能性があります: {{reason}}",
+      "badge": "このターンの後に {{host}} へ移動",
+      "moving": "{{host}} へ移動中…",
+      "cancel": "移動をキャンセル"
+    },
+    "role": {
+      "useTitle": "{{name}} をフリートのワーカーとして使いますか？",
+      "useDescription": "開けるリモートホストのままです。収まる場合、コーディネーターがそこでワーカーを起動することもできます。別の鍵で再ペアリングすると解除されます。",
+      "useConfirm": "フリートのワーカーとして使う",
+      "use": "フリートのワーカーとして使う…",
+      "stopTitle": "{{name}} をフリートのワーカーとして使うのをやめますか？",
+      "stopDescription": "新しい作業は送られなくなります。そのワーカーは次のターン終了時に他のホストへ移るか、そこで終了します。その後はリモートホストのみになります。",
+      "stopConfirm": "ワーカーとしての使用をやめる",
+      "stop": "ワーカーとしての使用をやめる…",
+      "keep": "フリートのワーカーとして残す…",
+      "leaving": "フリートから離脱中",
+      "remoteLine": "リモートホスト · フリートのワーカーではない",
+      "actions": "{{name}} のホスト操作"
+    },
+    "computerUse": {
+      "ready": "コンピューター操作",
+      "unavailable": "コンピューター操作は利用不可",
+      "readyHint": "ここに配置されたワーカーはコンピューター操作を使えます。",
+      "unavailableHint": "提供されていますが、現在は使えません：{{reason}}"
+    }
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "このコンピューター",
+      "coordinator": "コーディネーター",
+      "paired": "ペアリング済みホスト",
+      "vm": "仮想マシン",
+      "pod": "一時的な Pod",
+      "ssh": "SSH ホスト"
+    },
+    "runsOn": "{{name}} で実行中",
+    "kindLine": "種類: {{kind}}",
+    "poolLine": "プール: {{pool}}",
+    "openInFleet": "クリックして Fleet で表示"
   }
 }

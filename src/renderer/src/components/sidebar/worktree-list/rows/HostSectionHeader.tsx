@@ -9,6 +9,9 @@ import { HostSectionHeaderMenu } from './HostSectionHeaderMenu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import { getHostHeaderDetail } from './host-header-detail'
 import { getVmStateLabel, VmStateIcon } from '../../workspace-card/surface/WorktreeCardVmStateBadge'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { HostSectionFleetButton } from '../../../fleet/HostSectionFleetButton'
+import { HostSectionHostName } from '../../../fleet/HostSectionHostName'
 
 function SectionMetricsBadge({ count }: { count: number }): React.JSX.Element {
   const t = useTranslate()
@@ -104,6 +107,8 @@ export function HostSectionHeader({
   // A suspended VM is asleep on purpose: muted like disconnected, but never an error.
   const isSuspended = row.health === 'suspended'
   const detail = getHostHeaderDetail(row, t)
+  const parsedHost = row.kind === 'runtime' ? parseExecutionHostId(row.hostId) : null
+  const runtimeEnvironmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
   return (
     <div className="px-2 pt-1">
       {/* Why: outlined card + server glyph marks hosts as machines, not mere groups. */}
@@ -141,14 +146,14 @@ export function HostSectionHeader({
         {row.vmState ? null : <HostHeaderHealthIcon health={row.health} />}
         {/* Why: badge hugs the label (like repo headers) instead of floating by the hover controls. */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span
+          <HostSectionHostName
+            environmentId={runtimeEnvironmentId}
+            label={translateHostDisplayLabel(row)}
             className={cn(
               'min-w-0 truncate text-[12px] font-semibold leading-4',
               isDisconnected || isSuspended ? 'text-muted-foreground' : 'text-foreground'
             )}
-          >
-            {translateHostDisplayLabel(row)}
-          </span>
+          />
           {detail ? (
             <span
               className={cn(
@@ -177,6 +182,12 @@ export function HostSectionHeader({
           onClick={stopRepoHeaderMenuEvent}
           onKeyDown={stopRepoHeaderMenuEvent}
         >
+          {runtimeEnvironmentId ? (
+            <HostSectionFleetButton
+              environmentId={runtimeEnvironmentId}
+              label={translateHostDisplayLabel(row)}
+            />
+          ) : null}
           <HostSectionHeaderMenu row={row} />
         </span>
       </div>

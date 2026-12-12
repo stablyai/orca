@@ -82,10 +82,19 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
     // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
     'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
+    // The same build-time pool defaults the desktop main bundle gets; without them a headless coordinator knows no worker image or chart.
+    ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
+    ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),
     // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
     ...darkBuildDefines()
   },
   logOverride: { 'empty-import-meta': 'error' }
+}
+
+/** The release orcad reports: the build's version when the packager overrides it (as electron-builder does), else package.json's. */
+export function orcadReleaseVersion(root) {
+  const override = process.env.ORCA_LOCAL_BUILD_VERSION?.trim()
+  return override || JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 }
 
 // Native binaries are staged separately from every JavaScript entry.

@@ -9,6 +9,7 @@ import {
   type NativeChatTabSession
 } from './tab-session-history-switch'
 import { runNativeChatCliFork, useNativeChatCliForkPending } from './native-chat-cli-fork-run'
+import { ChatMoveToHostMenuItem } from '../../native-chat/pane/move/ChatMoveToHostMenuItem'
 
 export function NativeChatCliForkMenuItems({
   tab,
@@ -47,6 +48,13 @@ export function NativeChatCliForkMenuItems({
           event.preventDefault()
           void runNativeChatCliFork({ subject: chat, tab, agent, onComplete })
         }}
+      />
+      <ChatMoveToHostMenuItem
+        source={{ kind: 'chat', sessionId: nativeChat.sessionId }}
+        worktreeId={tab.worktreeId}
+        menuKind={menuKind}
+        tabId={tab.id}
+        onMoved={onComplete}
       />
     </>
   )

@@ -1,0 +1,7 @@
+image:
+  repository: ghcr.io/example/orca-worker
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000001
+service:
+  address: 203.0.113.10
+pairing:
+  existingSecret: example-pairing

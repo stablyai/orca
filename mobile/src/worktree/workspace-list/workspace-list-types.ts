@@ -105,8 +105,17 @@ export type SectionRepo = ProjectSectionRepo & {
 // Pending creations name only their project; null belongs under the list’s own header.
 export type SectionPendingCreation = { key: string; repoName: string | null }
 
-/** One quiet line after a Bots list, keyed by the computer it is about. */
-export type BotsListEndLine = { key: string; text: string }
+/** A server whose bots can't list because it is down; `pairedHostId` is the computer relaying it
+ *  when the list spans several. */
+export type OfflineBotHost = { hostId: ExecutionHostId; label: string; pairedHostId?: string }
+
+/** One quiet line after a Bots list, keyed by the computer it is about; `offlineHosts` lets it
+ *  open those servers to remove or look back at. */
+export type BotsListEndLine = {
+  key: string
+  text: string
+  offlineHosts?: readonly OfflineBotHost[]
+}
 
 export type Section = {
   /** The list identity; unique even when one header repeats in several host sections. */

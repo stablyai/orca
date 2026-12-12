@@ -19,6 +19,15 @@ const ENVIRONMENT_SCAN_KEY_PREFIX = 'environment:'
 const SCAN_KEY_SUFFIX = ':all'
 const LOCAL_SCAN_KEY = `local${SCAN_KEY_SUFFIX}`
 
+/** The per-host scan key of a host this client scans (the inverse of workspacePortHostForScanKey). */
+export function workspacePortScanKeyForHost(
+  host: Exclude<WorkspacePortHostRef, { kind: 'unknown' }>
+): string {
+  return host.kind === 'local'
+    ? LOCAL_SCAN_KEY
+    : `${ENVIRONMENT_SCAN_KEY_PREFIX}${host.environmentId}${SCAN_KEY_SUFFIX}`
+}
+
 /** Host a per-host scan key names; `unknown` for any other key shape. */
 export function workspacePortHostForScanKey(scanKey: string): WorkspacePortHostRef {
   if (scanKey === LOCAL_SCAN_KEY) {

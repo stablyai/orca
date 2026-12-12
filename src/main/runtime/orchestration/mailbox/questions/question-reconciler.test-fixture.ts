@@ -16,6 +16,7 @@ export function startRestingQuestionReconciler(
       chatHandingOver: () => false,
       terminal: () => null,
       terminalHandingOver: () => false,
+      shellOpen: () => false,
       ...reads
     },
     notices,

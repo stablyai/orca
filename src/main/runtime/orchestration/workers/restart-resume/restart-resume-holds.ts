@@ -1,5 +1,6 @@
 // The workers a restart resume holds: each reopens or binds once, and ends bound or given up.
 
+import type { WorkerAccountGrantRefValue } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { continueResumedWorker } from './resumed-worker-continue'
@@ -16,6 +17,9 @@ export const RESTART_RESUME_REOPEN_WAIT_MS = 90_000
 /** Conversations reopened at once; a restart that took many workers starts them a few at a time. */
 const RESTART_RESUME_REOPEN_CONCURRENCY = 3
 
+/** The home's answer to a held restart, and how to release its hold once acted on. */
+export type HomeAnswer = { verdict: 'go' | 'superseded'; settle: () => void }
+
 export type TerminalWorkerRestartResumeDeps = {
   getDb: () => OrchestrationDb | null
   resumeWorkOnRestart: () => boolean
@@ -23,8 +27,12 @@ export type TerminalWorkerRestartResumeDeps = {
   reopen: (
     worktreeId: string,
     session: WorkerResumeSession,
-    mutationId: string
+    mutationId: string,
+    dispatchId?: string,
+    switchTo?: WorkerAccountGrantRefValue
   ) => Promise<{ handle: string } | null>
+  /** Ends the agent in this terminal and resolves once it is gone; false when it would not end. */
+  stopAgent?: (handle: string) => Promise<boolean>
   terminalAuthority: (
     handle: string
   ) => { paneKey: string; processIncarnation: string; hostScope?: string } | null
@@ -56,6 +64,9 @@ export type TerminalWorkerRestartResumeDeps = {
   /** A resume now waits on a person: the restart offer is read again where it is shown. */
   offersChanged: () => void
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
+  /** For work another Orca placed here: waits for that Orca's go before resuming; null when this
+   *  host's own work resumes at once. */
+  homeAnswer?: (dispatchId: string) => Promise<HomeAnswer> | null
 }
 
 export type HeldWorker = {
@@ -73,6 +84,11 @@ export type HeldWorker = {
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */
   answer?: Promise<boolean>
+  /** Waiting on its home's answer before the pane that came back takes the Dispatch. */
+  awaitingHome?: true
+  /** An account switch: the grant it reopens on, and its own reopen key per switch. */
+  switchTo?: WorkerAccountGrantRefValue
+  mutationId?: string
 }
 
 export abstract class RestartResumeHolds {
@@ -140,10 +156,20 @@ export abstract class RestartResumeHolds {
       return false
     }
     this.reopening.add(dispatchId)
+    const gate = this.deps.homeAnswer?.(dispatchId) ?? null
+    const answer = gate ? await gate : null
+    if (answer && (answer.verdict === 'superseded' || !this.held.has(dispatchId))) {
+      // The home moved it on while this host was gone: it never starts here.
+      this.reopening.delete(dispatchId)
+      this.giveUp(dispatchId)
+      answer.settle()
+      return false
+    }
     await this.reopenSlot()
     try {
       return await this.reopenNow(dispatchId, worker)
     } finally {
+      answer?.settle()
       this.reopening.delete(dispatchId)
       this.reopensRunning -= 1
       this.reopenQueue.shift()?.()
@@ -171,7 +197,13 @@ export abstract class RestartResumeHolds {
       return Promise.resolve(false)
     }
     const { worktreeId, session } = worker.claim
-    const reopened = this.deps.reopen(worktreeId, session, `${dispatchId}:restart-resume`)
+    const reopened = this.deps.reopen(
+      worktreeId,
+      session,
+      worker.mutationId ?? `${dispatchId}:restart-resume`,
+      dispatchId,
+      worker.switchTo
+    )
     let timedOut: (() => void) | undefined
     const timer = this.deps.setTimer(() => {
       console.warn('[orchestration] resuming a terminal worker after a restart timed out', {
@@ -216,6 +248,31 @@ export abstract class RestartResumeHolds {
       resumed,
       new Promise<boolean>((resolve) => (timedOut = () => resolve(false)))
     ])
+  }
+
+  /** A pane that restored its own agent takes the Dispatch only once the work's home says go; on
+   *  'superseded' its agent is stopped there, never asked to continue. */
+  protected async bindOnceHomeAgrees(
+    dispatchId: string,
+    worker: HeldWorker,
+    handle: string
+  ): Promise<void> {
+    if (worker.awaitingHome) {
+      return
+    }
+    worker.awaitingHome = true
+    const answer = await (this.deps.homeAnswer?.(dispatchId) ?? null)
+    if (answer && (answer.verdict === 'superseded' || this.held.get(dispatchId) !== worker)) {
+      await this.deps.stopAgent?.(handle).catch(() => false)
+      this.giveUp(dispatchId)
+      answer.settle()
+      return
+    }
+    try {
+      await this.bind(dispatchId, worker, handle)
+    } finally {
+      answer?.settle()
+    }
   }
 
   protected async bind(

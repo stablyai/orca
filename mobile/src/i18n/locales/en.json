@@ -1015,7 +1015,9 @@
       "moreActions": "More actions",
       "automations": "Automations",
       "sharedLinks": "Shared links",
-      "mcpServers": "MCP servers"
+      "mcpServers": "MCP servers",
+      "fleet": "Fleet",
+      "openFleetHint": "Opens this computer's Fleet: its resources and workers"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -1049,7 +1051,9 @@
       "status": "Status",
       "handOff": "Hand off",
       "handOffToAgent": "To an agent",
-      "handOffToBot": "To a bot"
+      "handOffToBot": "To a bot",
+      "moveToComputer": "Move to computer…",
+      "moveToComputerMessage": "The branch with its uncommitted files and the chat with its history move there; a running agent stops and resumes there. This workspace, its files and other terminals stay here."
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1220,7 +1224,8 @@
       "workspace": "Workspace",
       "automations": "Automations",
       "mcpServers": "MCP servers",
-      "editComputer": "Edit computer"
+      "editComputer": "Edit computer",
+      "fleet": "Fleet"
     }
   },
   "notifications": {
@@ -1981,7 +1986,26 @@
         "needsYouCount": "{{count}} needs you",
         "runningCount": "{{count}} running",
         "workersRegion": "Workers",
-        "stopOnComputer": "Stop or clear workers on the computer they run on"
+        "stopOnComputer": "Stop or clear workers on the computer they run on",
+        "statePlace": "{{state}} · {{place}}",
+        "thisComputer": "This computer",
+        "poolPod": "Pool pod",
+        "pairedHost": "Paired host",
+        "poolNamedPod": "{{pool}} pod",
+        "newWorker": "New worker",
+        "newWorkerTitle": "New worker",
+        "newWorkerHint": "It starts as a worker of this chat and reports back here.",
+        "newWorkerTask": "What should it do?",
+        "newWorkerCancel": "Cancel",
+        "newWorkerStarting": "Starting…",
+        "moveName": "Move {{name}} to another computer",
+        "moveHere": "This computer",
+        "moveNotWorker": "Not a worker: make it one in Fleet.",
+        "moveFailed": "Couldn't move this worker",
+        "moveStarted": "Moving to {{name}}…",
+        "newWorkerStart": "Start worker",
+        "startRunsOn": "Runs on",
+        "startAgent": "Agent"
       },
       "slashCommandDescriptions": {
         "newChat": "Start a new chat",
@@ -3784,6 +3808,13 @@
       "runtimeIncompatible": "Open the chat in a native workspace on its host and try again.",
       "runtimeRepairRequired": "Review Project Runtime settings on the host and restore native Windows execution for this chat, then try again.",
       "sourceUnavailable": "Check that the chat has a saved conversation and review the agent's command and settings on the host, then try again."
+    },
+    "chatMove": {
+      "moving": "Moving the chat to {{name}}…",
+      "moved": "Chat moved to {{name}}",
+      "failed": "The chat was not moved: {{reason}}",
+      "moveToHost": "Move to host…",
+      "pickHost": "Move this chat to"
     }
   },
   "chat": {
@@ -7080,7 +7111,10 @@
       "showMoreBots_one": "Show {{count}} more bot",
       "showMoreBots_other": "Show {{count}} more bots",
       "paused": "Paused",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you"
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
+      "hostsOffline_one": "{{count}} host offline",
+      "hostsOffline_other": "{{count}} hosts offline",
+      "hostsOffline": "{{count}} hosts offline"
     },
     "chats": {
       "replying": "Replying…",
@@ -8814,7 +8848,46 @@
     "memoryHistory": {
       "tidyUp": "Tidy-up"
     },
-    "newAgentChatUnavailable": "Unavailable"
+    "newAgentChatUnavailable": "Unavailable",
+    "offlineHosts": {
+      "title": "Offline hosts",
+      "message": "Their bots show when they’re back. Remove a host that is gone for good.",
+      "remove": "Remove {{host}}",
+      "history": "Bots on {{host}}",
+      "manage": "Manage",
+      "manageHint": "Lists them to remove or review"
+    },
+    "hostHistory": {
+      "runDone": "Done",
+      "runFailed": "Failed",
+      "runSkipped": "Skipped",
+      "runUnfinished": "Didn’t finish",
+      "automations": "Automations",
+      "onEvents": "On events",
+      "scheduled": "Scheduled",
+      "off": "Off",
+      "runs": "Recent runs",
+      "noRuns": "No runs were kept.",
+      "olderHost": "This host’s Orca was too old to share its runs.",
+      "moveToMenu": "Move to…",
+      "delete": "Delete",
+      "thisComputer": "This computer",
+      "mobileTitle": "Bots kept from {{host}}",
+      "readFailed": "Couldn’t read the kept bots.",
+      "mobileEmpty": "Orca kept no bots of {{host}}.",
+      "mobileDescription": "Orca kept each bot’s purpose, automations and recent runs. Move a bot to use it again.",
+      "moveTo": "Move to",
+      "deleteTitle": "Delete {{bot}}?",
+      "mobileDeleteMessage": "Its purpose, automations and kept runs are deleted from the coordinator.",
+      "deleteConfirm": "Delete bot",
+      "seedName": "Name",
+      "seedPurpose": "Purpose",
+      "seedAutomation": "Offers to set up",
+      "moveHereTitle": "Make {{bot}} on this computer?",
+      "moveTitle": "Make {{bot}} on {{place}}?",
+      "moveDescription": "A new bot starts with this, and its first chat runs right away.",
+      "moveConfirm": "Make bot"
+    }
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
@@ -8982,7 +9055,10 @@
       "done": "Done",
       "noMatchingRuns": "No matching runs",
       "needsNewerOrca": "Needed to run automations here",
-      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version.",
+      "ranOnHost": "Fleet worker {{host}}",
+      "ranOnAfterLost": "(after {{lost}} was lost)",
+      "ranOn": "Ran on"
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",
@@ -9039,7 +9115,11 @@
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
       "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
-      "runCancelled": "Cancelled before Orca saw it finish."
+      "runCancelled": "Cancelled before Orca saw it finish.",
+      "fleetNeedsProject": "Runs on a fleet worker need a project to work in. Bind the bot to a project, or run it on this computer.",
+      "fleetNotPlaced": "No fleet worker took this run: {{reason}}",
+      "fleetWorkerLost": "The fleet worker {{host}} was lost during this run.",
+      "fleetWorkerFailed": "The run on {{host}} failed: {{reason}}"
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
@@ -9607,6 +9687,490 @@
   "hosts": {
     "endpointLabel": {
       "unknown": "Unknown endpoint"
+    }
+  },
+  "fleet": {
+    "notAvailable": "not available",
+    "coordinator": {
+      "selfTitle": "This coordinator",
+      "self": "this coordinator",
+      "basic": "Basic mode: one coordinator, no standby",
+      "unavailable": "HA on; its status is not available now",
+      "ha": "HA: leader {{leader}} since {{since}}; last takeover {{takeover}}; replica lag {{lag}}"
+    },
+    "host": {
+      "lastSeen": "last seen {{age}}",
+      "version": "Orca {{version}}",
+      "draining": "Draining",
+      "workerRam": "Worker RAM",
+      "ofBudget": "{{used}} of {{limit}}",
+      "noBudget": "{{used}}, no budget set",
+      "workers": "Workers",
+      "workersOf": "{{n}} of {{max}}",
+      "usage": "Usage",
+      "full": "full, takes no new work ({{reason}})",
+      "lowDiskOpen": "Low disk on {{host}}: open Space",
+      "lowDisk": "Low disk"
+    },
+    "job": {
+      "seeding": "job cloning {{repo}}",
+      "state": "job {{state}}"
+    },
+    "pool": {
+      "title": "Pool {{name}}",
+      "members": "{{n}} of {{max}} members",
+      "waiting": "{{n}} starts waiting, oldest {{age}}",
+      "quota": "Quota room",
+      "quotaError": "not read: {{reason}}",
+      "quotaText": "memory {{memory}}, {{cpu}} CPUs, {{pods}} pods left ({{age}})",
+      "noQuota": "no namespace quota read"
+    },
+    "action": {
+      "suspendIdle": "Suspend idle",
+      "markBack": "Mark back",
+      "markAway": "Mark away",
+      "undrain": "Undrain",
+      "drain": "Drain…",
+      "budget": "Worker budget…",
+      "move": "Move…",
+      "open": "Open",
+      "usage": "Usage by workspace",
+      "trust": "Trust…",
+      "failed": "The coordinator refused: {{reason}}",
+      "freeUpSpace": "Free up space…"
+    },
+    "projects": {
+      "title": "Project limits"
+    },
+    "events": {
+      "empty": "Nothing has happened in the fleet yet."
+    },
+    "page": {
+      "title": "Fleet",
+      "refresh": "Ask hosts now",
+      "loading": "Reading the fleet…",
+      "unreadable": "The coordinator answered in a form this Orca cannot read. Update Orca on both sides.",
+      "error": "The coordinator did not answer: {{reason}}"
+    },
+    "mobile": {
+      "off": "The Fleet page is off on this computer. Turn it on in Settings → Experimental there.",
+      "summary": "{{live}} live · {{away}} away · {{pools}} pools",
+      "seeAll": "See all"
+    },
+    "tab": {
+      "hosts": "Hosts ({{n}})",
+      "pools": "Pools ({{n}})",
+      "events": "Events",
+      "history": "History"
+    },
+    "budgetDialog": {
+      "ram": "Worker RAM (GiB)",
+      "cpu": "Worker CPUs",
+      "max": "Workers at once",
+      "title": "Worker budget on {{name}}"
+    },
+    "dialog": {
+      "emptyNoLimit": "Empty: no limit",
+      "save": "Save",
+      "emptyRemoves": "Empty: remove the limit"
+    },
+    "drainDialog": {
+      "title": "Drain {{name}}?",
+      "description": "No new work goes there. Each worker moves at the end of its current turn; command jobs finish on their own. Undrain to stop.",
+      "planning": "Reading the plan…",
+      "empty": "Nothing runs there now.",
+      "jobWaits": "waits for it to end",
+      "confirm": "Drain"
+    },
+    "moveDialog": {
+      "target": "Target host",
+      "queuedDescription": "It moves now if it is resting. If it is in a turn, the move is queued and runs when that turn ends; it continues there from that turn."
+    },
+    "suspendDialog": {
+      "title": "Suspend idle members of {{name}}?",
+      "description": "Members with no work stop now and keep their volumes; the pool resumes them when work needs room.",
+      "confirm": "Suspend"
+    },
+    "projectDialog": {
+      "max": "Workers at once"
+    },
+    "join": {
+      "generate": "Generate worker join link…",
+      "pool": {
+        "name": "Name",
+        "memory": "RAM (GiB)",
+        "image": "Image",
+        "namespace": "Namespace",
+        "labels": "Labels",
+        "title": "Create joinable pool",
+        "confirm": "Create pool",
+        "recommended": "Recommended: {{value}}",
+        "pods": "Pods",
+        "podsHint": "How many pods the chart runs. Each pod joins as one worker host.",
+        "cpuPerPod": "CPU",
+        "workerImage": "this coordinator’s worker image",
+        "noWorkerImage": "No worker image known here. Set one with `orca orchestration worker-image-set --image <repository@sha256:...>`, or enter repository@sha256:… (a digest, not a tag).",
+        "namespaceDefault": "the pool name",
+        "agentsPerPod": "Agents per pod",
+        "agentsPerPodHint": "Auto starts agents on a pod while its free RAM, CPU and disk cover them. A number is an upper limit.",
+        "auto": "Auto",
+        "labelsHint": "key=value, separated by commas.",
+        "storageSize": "Size (GiB)",
+        "diskClass": "Disk class (optional)",
+        "diskClassHint": "Empty: the cluster default.",
+        "versionMismatch": "This image has Orca {{image}}; this coordinator runs {{coordinator}}. Workers may miss newer features.",
+        "persistent": "Persistent storage per pod",
+        "persistentHint": "Keeps each pod’s workspaces and agent state on its own volume, so a restarted pod resumes its work in place. Off: pods use temporary disk; a restarted pod starts empty and its work moves to another host.",
+        "mobileSignInHint": "Pods start with Worker system login: agents use the login signed in on each pod. Once created, open the pool and copy its install command.",
+        "mediumDiskSize": "Medium (2 CPU, 4 GiB RAM, 10 GiB disk)",
+        "editTitle": "Edit pool {{name}}",
+        "save": "Save",
+        "editNeedsHelm": "Image, storage and other chart values need a helm upgrade: after saving, the card offers Copy upgrade command. Pods, sizes, limits and trust apply now.",
+        "editAppliesNow": "Applies now: the manager picks these up within seconds, no helm needed. Image and storage changes need a helm upgrade.",
+        "agentsPerPodOnDemandHint": "Agents one pod runs at once; a pod is added only when every pod is full. Auto: one per 1 CPU and 2 GiB of the pod size. 1: a pod per agent.",
+        "modeOnDemandAgents": "As agents need them (on demand)"
+      },
+      "workers": {
+        "pool": "pool {{name}}",
+        "joined": "joined {{age}}",
+        "offline": "not connected"
+      },
+      "links": {
+        "title": "Join links ({{active}} active of {{n}})",
+        "hostLink": "machine link",
+        "revoke": "Revoke"
+      },
+      "card": {
+        "joinablePools": "Joinable pools",
+        "copy": "Copy details",
+        "copied": "Pool details copied",
+        "copyInstall": "Copy install command",
+        "installCommand": "Install command",
+        "installHint": "One helm command makes the namespace, the join Secret and the pods; they join this coordinator by themselves. The pool link is a secret: Show reveals one, and each copy makes a new single-use link.",
+        "showLink": "Show pool link",
+        "hideLink": "Hide pool link",
+        "installCopied": "Install command copied. Run it where helm reaches the cluster; pods join and show up here.",
+        "needsHelm": "Needs helm upgrade",
+        "edit": "Edit pool",
+        "copyUpgrade": "Copy upgrade command",
+        "upgradeCopied": "Upgrade command copied. Run it where helm reaches the cluster; the badge clears once the manager runs the new values."
+      },
+      "createPool": "Create joinable pool…",
+      "copyFailed": "Could not reach the clipboard.",
+      "dialog": {
+        "title": "Generate worker join link",
+        "ttl": "Valid for"
+      },
+      "result": {
+        "title": "Worker join link",
+        "description": "Shown only now. Copy it, then on the machine run the command below and paste the link."
+      },
+      "copy": "Copy link",
+      "copied": "Join link copied",
+      "copyCommand": "Copy command",
+      "commandCopied": "Command copied",
+      "done": "Done",
+      "remove": "Remove…",
+      "removeDialog": {
+        "title": "Remove {{name}} from the fleet?",
+        "description": "It drains first: new work stops and running turns finish or move. Then it is unpaired and retired: it cannot join again with this installation. For a pool member, also scale the pool down in the cluster.",
+        "confirm": "Remove"
+      },
+      "deletePoolDialog": {
+        "confirm": "Delete pool",
+        "title": "Delete pool {{name}}?",
+        "description": "Its join links stop working and its members drain and leave. Delete the deployment in the cluster as well."
+      },
+      "ondemand": {
+        "none": "none",
+        "minIdle": "Min free agent slots",
+        "minIdleHint": "Free agent slots kept ready, on running pods first and else on warm pods, so a start takes seconds. 0: a pod per start only.",
+        "maxPods": "Max pods",
+        "maxPodsHint": "Busy and idle together; more starts wait in a queue.",
+        "maxCpu": "Largest pod: CPU",
+        "maxMemory": "Largest pod: RAM (GiB)",
+        "maxDisk": "Largest pod: disk (GiB)",
+        "maxSizeHint": "A start asks with --cpu/--ram/--disk, else what that kind of work used lately, else the default size; never more than this.",
+        "totalCpu": "Total CPU (all pods)",
+        "totalMemory": "Total RAM (GiB)",
+        "idleTimeout": "Idle timeout (minutes)",
+        "idleTimeoutHint": "A worker kept open with nothing running loses its pod after this long; reopening it starts a new one (its volume comes back with persistent storage). 0: never. Recommended: 30",
+        "disk": "Disk (GiB)"
+      }
+    },
+    "pools": {
+      "coordinator": "Coordinator",
+      "workersOf": "Workers of {{name}}"
+    },
+    "register": {
+      "kubernetes": "Kubernetes pool…",
+      "machine": "VM or machine…",
+      "title": "Register worker"
+    },
+    "tree": {
+      "kubernetes": "Kubernetes and pools ({{n}})",
+      "machine": "{{name}} · {{n}} servers on one machine",
+      "machines": "VMs and machines ({{n}})",
+      "noMachines": "No machine works for this coordinator yet.",
+      "noPods": "No pod or pool member works for this coordinator yet.",
+      "noResources": "no resources reported yet",
+      "onMachine": "on {{name}}",
+      "otherCoordinators": "Other coordinators",
+      "pool": "Pool {{name}} · {{n}} members · {{load}} running",
+      "remoteHosts": "Hosts, not workers ({{n}})"
+    },
+    "agents": {
+      "showAllIdle": "Show all {{n}} idle"
+    },
+    "queuedMove": {
+      "badge": "Moving to {{host}} after this turn",
+      "moving": "Moving to {{host}}…",
+      "queued": "Queued: moves to {{host}} when the current turn ends",
+      "warning": "It may not run then: {{reason}}",
+      "cancel": "Cancel move"
+    },
+    "state": {
+      "live": "Live",
+      "suspect": "Not answering",
+      "away": "Away",
+      "left": "Left",
+      "lost": "Lost",
+      "workerRunning": "1 worker running",
+      "workersRunning": "{{n}} workers running",
+      "noPlaced": "No placed workers"
+    },
+    "age": {
+      "seconds": "{{n}} s ago",
+      "minutes": "{{n}} min ago",
+      "hours": "{{n}} h ago",
+      "days": "{{n}} d ago"
+    },
+    "reason": {
+      "sleepNotice": "sleep notice",
+      "silent": "silent past the grace period",
+      "owner": "marked by you",
+      "poolSuspended": "pool member suspended",
+      "evidenceGone": "its pod or volume is gone",
+      "userConfirmed": "confirmed lost by you",
+      "awayTtl": "away too long"
+    },
+    "event": {
+      "hostSuspect": "{{name}} stopped answering",
+      "hostLive": "{{name}} answers again",
+      "hostAway": "{{name}} went away ({{reason}})",
+      "hostWoke": "{{name}} woke up",
+      "hostRestarted": "{{name}} restarted",
+      "hostLost": "{{name}} lost ({{reason}})",
+      "hostRemoved": "{{name}} was removed",
+      "hostRemovedFenced": "{{name}} was removed; {{count}} workers on it were stopped",
+      "hostLeft": "{{name}} left the fleet",
+      "drainStarted": "Draining {{name}}",
+      "drainEnded": "{{name}} takes work again",
+      "poolGrew": "Pool {{pool}} grew: {{name}}",
+      "poolSuspended": "Pool {{pool}}: {{name}} suspended",
+      "poolResumed": "Pool {{pool}}: {{name}} resumed",
+      "poolRemoved": "Pool {{pool}}: {{name}} removed",
+      "poolFailed": "Pool {{pool}}: {{name}} failed",
+      "startQueued": "A start is waiting: {{reason}}",
+      "startBlocked": "A start was refused: {{reason}}",
+      "commitsShared": "Commits shared from {{from}} to {{to}}: {{what}}",
+      "filesSent": "Files sent from {{from}} to {{to}}: {{what}}",
+      "movedFresh": "A worker moved from {{from}} to {{to}} and started over",
+      "resumed": "A worker resumed on {{to}} (was on {{from}}) from turn {{turn}}",
+      "moved": "A worker moved from {{from}} to {{to}}, resumed from turn {{turn}}",
+      "queuedMoveFailed": "A queued move to {{to}} did not run: {{reason}}",
+      "spaceReclaimed": "Space freed on {{name}}: {{reason}}"
+    },
+    "role": {
+      "useTitle": "Use {{name}} as a fleet worker?",
+      "useDescription": "It stays a remote host you can open. The coordinator may also start workers there when they fit. A re-pair under another key ends this.",
+      "useConfirm": "Use as fleet worker",
+      "use": "Use as fleet worker…",
+      "stopTitle": "Stop using {{name}} as a fleet worker?",
+      "stopDescription": "No new work goes there. Its workers move to other hosts at their next turn end, or finish there; then it is a remote host only.",
+      "stopConfirm": "Stop using as worker",
+      "stop": "Stop using as worker…",
+      "keep": "Keep as fleet worker…",
+      "leaving": "Leaving the fleet",
+      "remoteLine": "Remote host · not a fleet worker"
+    },
+    "removeHost": {
+      "menu": "Remove host…",
+      "title": "Remove {{name}}?",
+      "description": "Its history stays in Fleet history. It cannot come back unless you add it again.",
+      "confirm": "Remove host",
+      "forceShort": "Stop and remove",
+      "busy": "Workers still run there. Removing it stops them.",
+      "removing": "Removing…",
+      "offline": "Not connected to the coordinator."
+    },
+    "computerUse": {
+      "ready": "Computer use",
+      "unavailable": "Computer use unavailable"
+    },
+    "usage": {
+      "loading": "Reading usage…",
+      "old": "Update Orca on this host to see its usage by workspace.",
+      "error": "The host did not answer: {{reason}}",
+      "empty": "No terminals or agents run on this host.",
+      "cpu": "CPU {{value}}%",
+      "terminal": "Terminal {{n}}",
+      "pid": "pid {{pid}}",
+      "title": "Usage by workspace",
+      "sortBy": "Sort by",
+      "sort": {
+        "memory": "Memory",
+        "cpu": "CPU",
+        "name": "Name"
+      },
+      "column": {
+        "name": "Name",
+        "cpu": "CPU",
+        "memory": "Mem"
+      },
+      "summary_one": "{{memory}} · CPU {{cpu}}% in {{count}} workspace",
+      "summary_other": "{{memory}} · CPU {{cpu}}% in {{count}} workspaces",
+      "terminalCount_one": "{{count}} terminal",
+      "terminalCount_other": "{{count}} terminals",
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces",
+      "terminalCount": "{{count}} terminals",
+      "summary": "{{memory}} · CPU {{cpu}}% in {{count}} workspaces",
+      "workspaceCount": "{{count}} workspaces"
+    },
+    "trustDialog": {
+      "kept": "{{name}} is still at {{tier}}: the coordinator did not keep the change.",
+      "coordinatorLogins": "Logins from coordinator",
+      "coordinatorLoginsHelp": "This coordinator lends its Claude and Codex logins to every agent it starts there. Full access.",
+      "systemLogin": "Worker system login",
+      "systemLoginHelp": "Agents use the Claude or Codex login signed in on that host itself; this coordinator hands it no logins.",
+      "notApproved": "Not approved yet",
+      "notApprovedHelp": "Not approved yet: choose how agents sign in. It takes no work until then.",
+      "signInTitle": "How agents sign in on {{name}}",
+      "lendTitle": "Lend this coordinator’s logins to {{name}}?",
+      "lendConfirm": "Logins from coordinator gives {{name}} full access, this coordinator’s logins included. Choose it only for a machine you control.",
+      "lendLogins": "Lend logins"
+    },
+    "history": {
+      "strip": "Busy time per hour over the last 24 hours",
+      "empty": "Nothing finished here in the last 24 hours.",
+      "emptyWeek": "Nothing finished here in the last 7 days.",
+      "showMore": "Show more",
+      "showWeek": "Show the last 7 days",
+      "underMinute": "under 1 min",
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "jobsToday": "jobs today: {{n}}",
+      "busyToday": "busy {{time}}",
+      "failuresToday": "failed: {{n}}",
+      "outcome": {
+        "done": "done",
+        "failed": "failed",
+        "stopped": "stopped",
+        "moved": "moved"
+      },
+      "aPod": "a pod",
+      "pod": {
+        "created": "{{name}} started",
+        "deleted": "{{name}} removed",
+        "failed": "{{name}} failed",
+        "suspended": "{{name}} suspended",
+        "resumed": "{{name}} resumed"
+      },
+      "thisComputer": "this computer",
+      "poolPod": "pool {{pool}}, pod {{name}}"
+    },
+    "worker": {
+      "minutes": "{{n}} min",
+      "hours": "{{n}} h"
+    },
+    "runsOn": {
+      "here": "This computer",
+      "servers": "Any VM",
+      "pool": "Pool {{name}}",
+      "any": "Any fleet worker",
+      "retriesShort": "×{{times}}",
+      "lostTitle": "If the worker is lost",
+      "failRun": "Fail the run",
+      "placeAgain": "Place again ×{{times}}",
+      "detail": "Runs on a fleet worker take its logins from the credential gateway. History stays on this computer.",
+      "inChat": "Runs in its chat, on this computer.",
+      "followsBot": "Follows its agent: {{place}}",
+      "title": "Runs on",
+      "botHere": "Its automations run on {{host}}.",
+      "hostMissing": "{{name}} (unavailable)",
+      "poolMissing": "Pool {{name}} (unavailable)",
+      "missingHint": "{{name}} isn’t in the fleet now, so runs can’t start there. Pick another place."
+    }
+  },
+  "hostRunLocation": {
+    "kind": {
+      "local": "This computer",
+      "coordinator": "Coordinator",
+      "paired": "Paired host",
+      "vm": "Virtual machine",
+      "pod": "Ephemeral pod",
+      "ssh": "SSH host"
+    },
+    "runsOn": "Runs on {{name}}",
+    "kindLine": "Kind: {{kind}}",
+    "poolLine": "Pool: {{pool}}",
+    "openInFleetHint": "Shows it in Fleet",
+    "signInLine": "Agents sign in with: {{trust}}"
+  },
+  "workspaceSpace": {
+    "reclaim": {
+      "diskFree": "{{free}} free of {{total}}",
+      "diskFreeOnly": "{{free}} free",
+      "action": {
+        "clear": "Clear",
+        "removeWorktree": "Remove worktree",
+        "remove": "Remove"
+      },
+      "scanningLong": "Measuring idle worktrees and caches…",
+      "needsUpdate": "Space on {{host}} needs an Orca update",
+      "description": "Idle worktrees, folders Orca no longer tracks and caches. Work that is not committed and pushed is never offered.",
+      "offerUnmanaged": "Offer folders Orca does not manage",
+      "offerUnmanagedHint": "Each still asks before it is deleted.",
+      "empty": "Nothing to free up here right now.",
+      "removing": "Removing…",
+      "confirm": {
+        "clearTitle": "Clear {{name}}?",
+        "removeTitle": "Remove {{name}}?",
+        "worktreeBody": "Removes the checkout ({{size}}) on {{host}}: {{path}}. Its branch stays. {{reason}}.",
+        "body": "This permanently deletes {{size}} on {{host}}: {{path}}. {{reason}}.",
+        "unmanagedWarning": "Orca does not manage this folder. Delete it only if you checked it."
+      },
+      "unknownSize": "an unknown amount",
+      "removed": "Removed on {{host}}",
+      "freed": "Freed {{size}} on {{host}}",
+      "notRemoved": "Not removed",
+      "title": "Free up space on {{host}}",
+      "group": {
+        "idle": "Idle workspaces, clean and pushed",
+        "caches": "Orca caches",
+        "unmanaged": "Git worktrees Orca does not manage",
+        "stray": "Folders that are no longer worktrees",
+        "kept": "Kept: has uncommitted or unpushed work",
+        "big": "Other big folders (shown only)"
+      },
+      "reason": {
+        "idle_one": "Clean, pushed, idle {{count}} day",
+        "idle_other": "Clean, pushed, idle {{count}} days",
+        "unmanaged": "Not managed by Orca · clean and pushed",
+        "notWorktree": "Not a git checkout · not managed",
+        "broken": "Its git link is gone, so its changes cannot be checked · not managed",
+        "updateCache": "Downloaded Orca update installers",
+        "chatScratch_one": "Chat scratch folders untouched for {{count}} day",
+        "chatScratch_other": "Chat scratch folders untouched for {{count}} days",
+        "bigCache": "Big cache folder; clear it yourself if unused",
+        "uncommitted": "Has uncommitted work",
+        "unpushed": "Has unpushed commits",
+        "gitUnknown": "Git could not confirm it is clean and pushed"
+      },
+      "name": {
+        "updates": "Orca update downloads",
+        "chatScratch": "Chat scratch folders"
+      }
     }
   }
 }

@@ -1,3 +1,9 @@
+import { useState } from 'react'
+import {
+  WorktreeMoveToHostMenuItem,
+  type WorktreeHostMoveRequest
+} from '../host-move/WorktreeMoveToHostMenuItem'
+import { WorktreeMoveToHostDialog } from '../host-move/WorktreeMoveToHostDialog'
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -39,14 +45,19 @@ import type { AgentRowMenuTarget } from './agent-row-menu-target'
 export function WorktreeContextMenuPopup({
   model,
   openedFromAgentRow,
+  agentPaneKey,
   agentRow,
   openedFromKeyboard
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  /** The agent row the menu opened from, when it names a pane. */
+  agentPaneKey: string | null
   agentRow: AgentRowMenuTarget | null
   openedFromKeyboard: boolean
 }): React.JSX.Element {
+  // Lives beside the menu: the confirm stays open after the menu closes.
+  const [hostMove, setHostMove] = useState<WorktreeHostMoveRequest | null>(null)
   const {
     batchDeleteWorktrees,
     contentClassName,
@@ -213,6 +224,13 @@ export function WorktreeContextMenuPopup({
                 connectionId={repo?.connectionId ?? null}
                 disabled={isDeleting}
               />
+              <WorktreeMoveToHostMenuItem
+                worktreeId={worktree.id}
+                isFolder={folderWorkspaceId !== null}
+                agentPaneKey={openedFromAgentRow ? agentPaneKey : null}
+                disabled={isDeleting}
+                onPick={setHostMove}
+              />
               <WorktreeCopySubMenu model={model} />
               <WorktreeLineageSubMenu model={model} />
               <WorktreeProjectGroupSubMenu model={model} />
@@ -242,6 +260,7 @@ export function WorktreeContextMenuPopup({
         </AgentRowAwareMenuContent>
       </DropdownMenu>
       <WorktreeContextMenuOverlays model={model} />
+      <WorktreeMoveToHostDialog request={hostMove} onClose={() => setHostMove(null)} />
     </>
   )
 }

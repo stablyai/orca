@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { importRemoteRunItem } from './peer-mail-fleet-import'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { PeerMailItem } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -9,13 +10,11 @@ import { storePulledPeerReply } from './peer-reply-store'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import { peerMailRelayEnvironments } from './peer-mail-relay-environments'
 import * as listeningPull from './peer-mail-listening-pull'
-import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import * as remoteRunLinks from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
-import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { knownServerAsksSupport } from '../paired-server-asks/paired-server-asks-pull'
@@ -332,12 +331,7 @@ export class PeerMailRelay {
     replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (remoteRunLinks.getRemoteRunLink(db, item.conversationId)) {
-      const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
-      return importRemoteOwnedItem(db, remoteRunLinks.remoteServerPin(server), item, {
-        name: server.name,
-        notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
-        deletedChat: deletedCoordinatorChat
-      })
+      return importRemoteRunItem(this.runtime, db, environmentId, item)
     }
     const stored = storePulledPeerReply(this.runtime, db, environmentId, item, replyOptions)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined

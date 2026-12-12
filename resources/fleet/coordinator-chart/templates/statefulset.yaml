@@ -1,0 +1,331 @@
+{{- include "orca-coordinator.checkHa" . }}
+{{- $name := include "orca-coordinator.name" . }}
+{{- $image := include "orca-coordinator.image" . }}
+{{- $ha := .Values.ha.enabled }}
+# One StatefulSet for both modes, so turning HA on is a `helm upgrade` (same volume template): replica 0
+# keeps the single coordinator's volume and seeds the replica store from it. Turning HA off is refused.
+# Single: 1 replica, fixed term. HA: replicas behind a Lease; each keeps its own volume.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orca-coordinator.labels" . | nindent 4 }}
+spec:
+  replicas: {{ if $ha }}{{ .Values.ha.replicas }}{{ else }}1{{ end }}
+  serviceName: {{ $name }}-pods
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      {{- include "orca-coordinator.selector" . | nindent 6 }}
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        {{- include "orca-coordinator.selector" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/scripts: {{ include (print $.Template.BasePath "/scripts.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: {{ $name }}
+      enableServiceLinks: false
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ if $ha }}45{{ else }}{{ .Values.terminationGracePeriodSeconds }}{{ end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.affinity }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if $ha }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                {{- include "orca-coordinator.selector" . | nindent 16 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      {{- if $ha }}
+      - name: litestream
+        image: {{ .Values.ha.litestreamImage }}
+        command: [/bin/sh, -c, 'cp /usr/local/bin/litestream /opt/orca-ha/bin/litestream']
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 50m, memory: 32Mi}
+          limits: {memory: 64Mi}
+        volumeMounts:
+        - {name: ha-bin, mountPath: /opt/orca-ha/bin}
+      {{- end }}
+      - name: machine-id
+        image: {{ $image }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command: [/bin/sh, /opt/orca-coordinator/scripts/machine-id.sh, /var/lib/orca]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {memory: 64Mi}
+        volumeMounts:
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts}
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: machine-id, mountPath: /run/orca-machine}
+      - name: keys
+        image: {{ $image }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command: [node, /opt/orca-coordinator/scripts/keys.mjs]
+        env:
+        - {name: ORCA_COORDINATOR_NAME, value: {{ $name | quote }}}
+        - {name: ORCA_HA_STATE_SECRET, value: {{ printf "%s-state" $name | quote }}}
+        - {name: ORCA_HA_LEASE_NAME, value: {{ printf "%s-leader" $name | quote }}}
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef: {fieldPath: metadata.namespace}
+        # The home remembers which identity it served, so an emptied Secret never mints a new one.
+        - {name: IDENTITY_WITNESS, value: /var/lib/orca/.orca-coordinator-identity}
+        {{- if not $ha }}
+        # The start guard: refuse a term HA already used here.
+        - {name: ORCA_COORDINATOR_EPOCH, value: {{ .Values.epoch | quote }}}
+        {{- end }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {memory: 256Mi}
+        volumeMounts:
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts}
+        - {name: kube-api, mountPath: /run/kube-api, readOnly: true}
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: identity, mountPath: /run/orca-identity}
+        - {name: ssh, mountPath: /run/orca-ssh}
+        - {name: tmp, mountPath: /tmp}
+      containers:
+      {{- if $ha }}
+      # Supervisor: the only container with the Kubernetes token and the replica store's keys.
+      - name: ha
+        image: {{ $image }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command: [/usr/bin/tini, --, node, /opt/orca-ha/scripts/supervisor.mjs]
+        ports:
+        - {name: ha-health, containerPort: 8086}
+        env:
+        - {name: ORCA_HA_REPLICA_STORE, value: s3}
+        - {name: S3_ENDPOINT, value: {{ .Values.ha.s3.endpoint | quote }}}
+        - {name: S3_BUCKET, value: {{ .Values.ha.s3.bucket | quote }}}
+        - {name: ORCA_HA_REPLICA_PREFIX, value: {{ .Values.ha.s3.prefix | quote }}}
+        - {name: ORCA_HA_KUBE_API_DIR, value: /run/kube-api}
+        # Only this container mounts it: the orca container must not rewrite what Litestream runs with the keys.
+        - {name: ORCA_HA_LITESTREAM_CONFIG, value: /run/orca-ha-private/litestream.yml}
+        - {name: ORCA_HA_LEASE_NAME, value: {{ printf "%s-leader" $name | quote }}}
+        - {name: ORCA_HA_STATE_SECRET, value: {{ printf "%s-state" $name | quote }}}
+        - {name: ORCA_HA_IDENTITY_SECRET, value: {{ printf "%s-identity" $name | quote }}}
+        - {name: ORCA_HA_SERVICE, value: {{ $name | quote }}}
+        - {name: ORCA_HA_ENDPOINT_SLICE, value: {{ printf "%s-leader" $name | quote }}}
+        - name: POD_IP
+          valueFrom: {fieldRef: {fieldPath: status.podIP}}
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        - name: POD_NAME
+          valueFrom: {fieldRef: {fieldPath: metadata.name}}
+        - name: POD_NAMESPACE
+          valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+        envFrom:
+        - secretRef: {name: {{ .Values.ha.s3.credentialsSecret | quote }}}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 200m, memory: 256Mi}
+          limits: {memory: 512Mi}
+        # Standbys pass startup and liveness (supervisor up) and stay unready until they lead.
+        startupProbe:
+          httpGet: {path: /livez, port: ha-health}
+          periodSeconds: 2
+          failureThreshold: 30
+        livenessProbe:
+          httpGet: {path: /livez, port: ha-health}
+          periodSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet: {path: /readyz, port: ha-health}
+          periodSeconds: 2
+          failureThreshold: 1
+        volumeMounts:
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: ha-scripts, mountPath: /opt/orca-ha/scripts, readOnly: true}
+        - {name: ha-bin, mountPath: /opt/orca-ha/bin, readOnly: true}
+        - {name: ha-run, mountPath: /run/orca-ha}
+        - {name: ha-private, mountPath: /run/orca-ha-private}
+        - {name: kube-api, mountPath: /run/kube-api, readOnly: true}
+        - {name: tmp, mountPath: /tmp}
+      {{- end }}
+      - name: orca
+        image: {{ $image }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- if $ha }}
+        # No token, no store keys: starts for the term the supervisor names, exits when its lease runs out.
+        command: [/usr/bin/tini, --, /bin/sh, /opt/orca-ha/scripts/orca-replica.sh]
+        {{- else }}
+        command: [/usr/bin/tini, --, /bin/sh, /opt/orca-coordinator/scripts/start.sh]
+        {{- end }}
+        ports:
+        - {name: orca, containerPort: 6768}
+        env:
+        # Fixed in both modes: a changing id would rotate the pairing identity.
+        - {name: ORCA_INSTANCE_ID, value: {{ $name | quote }}}
+        - {name: ORCA_PAIRING_ADDRESS, value: {{ printf "%s:%v" (include "orca-coordinator.address" .) .Values.service.port | quote }}}
+        - {name: ORCA_SERVE_PORT, value: "6768"}
+        - {name: ORCA_ELECTRON_NO_SANDBOX, value: "1"}
+        # Pools and join links are worker fleet features; a headless serve has no setting to turn it on.
+        - {name: ORCA_WORKER_FLEET, value: "1"}
+        - {name: ORCA_PAIRING_BOOTSTRAP_FILE, value: /run/orca-bootstrap/link}
+        {{- if not $ha }}
+        - {name: ORCA_COORDINATOR_EPOCH, value: {{ .Values.epoch | quote }}}
+        - {name: ORCA_COORDINATOR_FENCE_FILE, value: /var/lib/orca/coordinator-fence.json}
+        {{- end }}
+        - name: POD_IP
+          valueFrom: {fieldRef: {fieldPath: status.podIP}}
+        {{- with .Values.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        {{- if not $ha }}
+        startupProbe:
+          tcpSocket: {port: orca}
+          periodSeconds: 5
+          failureThreshold: 60
+        # Serving and not fenced: a fenced copy leaves the Service.
+        readinessProbe:
+          exec:
+            command:
+            - node
+            - -e
+            - >-
+              let f; try { f = JSON.parse(require('fs').readFileSync('/var/lib/orca/coordinator-fence.json', 'utf8')) } catch {}
+              if (f && f.fenced) process.exit(1);
+              const s = require('net').connect(6768, '127.0.0.1');
+              s.setTimeout(1500, () => process.exit(1)); s.on('connect', () => { s.end(); process.exit(0) }); s.on('error', () => process.exit(1))
+          timeoutSeconds: 3
+          periodSeconds: 5
+        livenessProbe:
+          tcpSocket: {port: orca}
+          periodSeconds: 20
+          failureThreshold: 6
+        {{- end }}
+        volumeMounts:
+        - {name: home, mountPath: /var/lib/orca}
+        - {name: scripts, mountPath: /opt/orca-coordinator/scripts, readOnly: true}
+        - {name: identity, mountPath: /run/orca-identity, readOnly: true}
+        - {name: ssh, mountPath: /run/orca-ssh, readOnly: true}
+        - {name: bootstrap, mountPath: /run/orca-bootstrap, readOnly: true}
+        - {name: machine-id, mountPath: /etc/machine-id, subPath: machine-id, readOnly: true}
+        {{- if $ha }}
+        - {name: ha-scripts, mountPath: /opt/orca-ha/scripts, readOnly: true}
+        - {name: ha-run, mountPath: /run/orca-ha}
+        {{- end }}
+        {{- with .Values.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      volumes:
+      - name: scripts
+        configMap:
+          name: {{ $name }}-scripts
+          defaultMode: 0555
+      - name: kube-api
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 600
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - {key: ca.crt, path: ca.crt}
+      # Keys live in memory only, never on the volume.
+      - name: identity
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ssh
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: tmp
+        emptyDir: {medium: Memory, sizeLimit: 16Mi}
+      - name: machine-id
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      # The one-time pairing link; optional so a removed Secret never blocks a restart.
+      - name: bootstrap
+        secret:
+          secretName: {{ include "orca-coordinator.pairingSecret" . }}
+          optional: true
+          defaultMode: 0400
+      {{- if $ha }}
+      - name: ha-scripts
+        configMap:
+          name: {{ $name }}-ha-scripts
+          defaultMode: 0444
+      - name: ha-run
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ha-private
+        emptyDir: {medium: Memory, sizeLimit: 1Mi}
+      - name: ha-bin
+        emptyDir: {sizeLimit: 200Mi}
+      {{- end }}
+      {{- with .Values.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+  volumeClaimTemplates:
+  - metadata:
+      name: home
+    spec:
+      accessModes: [ReadWriteOnce]
+      {{- with .Values.persistence.storageClass }}
+      storageClassName: {{ . }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ .Values.persistence.size }}

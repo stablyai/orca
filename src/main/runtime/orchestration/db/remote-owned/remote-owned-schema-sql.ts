@@ -99,6 +99,9 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_conversation ON remote_dispatches(conversation_id);
+-- A chat's Workers list reads its live server-owned workers by it.
+CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_active
+  ON remote_dispatches(creator_orca_session_id) WHERE status IN ('pending', 'dispatched');
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_stop_owed
   ON remote_dispatches(environment_id) WHERE stop_owed = 1;
 

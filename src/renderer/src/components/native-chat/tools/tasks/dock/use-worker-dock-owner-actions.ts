@@ -1,14 +1,27 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   workerDockClearable,
   type WorkerDockSnapshot
 } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockStopBlock } from './worker-dock-stop-check'
+import {
+  readWorkerDockMoveTargets,
+  type WorkerDockMove,
+  type WorkerDockStart
+} from './worker-dock-move'
+import { readWorkerStartPlaces } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-move-targets'
+import { chatWorkerStartParams } from '../../../../../../../shared/orchestration/fleet-dashboard/worker-start-choices'
+import { recalledWorkerStart, recordWorkerStart } from './worker-dock-start-memory'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { useWorkerDockQueuedMoves } from './use-worker-dock-queued-moves'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewGuard
@@ -28,6 +41,14 @@ const NO_PENDING: ReadonlySet<string> = new Set()
 const message = (value: unknown) => (value instanceof Error ? value.message : String(value))
 /** A failure no Retry can change, such as a Stop for a worker that has already settled. */
 class FinalWorkerDockError extends Error {}
+/** A host from before dock moves named no caller: it wants `from`, or refuses the chat named as one. */
+function olderHostMoveRefusal(value: unknown): boolean {
+  return (
+    value instanceof RuntimeRpcCallError &&
+    (value.code === ORCHESTRATION_SESSION_CALLER_ERROR_CODES.chatNotDeclarable ||
+      (value.code === 'invalid_argument' && value.message.startsWith('from:')))
+  )
+}
 
 export function useWorkerDockOwnerActions(
   target: RuntimeClientTarget,
@@ -151,11 +172,92 @@ export function useWorkerDockOwnerActions(
       track(capturedIds, () => acknowledge(captured))
     }
   }, [acknowledge, identities, track])
+  // A move answers once the worker runs elsewhere; until then its row shows as busy. Moves are
+  // part of the worker fleet: no Move while its switch is off.
+  const fleetOn = useAppStore((s) => s.settings?.experimentalWorkerFleet === true)
+  const openDispatchIds = useMemo(
+    () =>
+      identities
+        ? new Set(identities.filter((row) => !row.settlement).map((row) => row.dispatchId))
+        : null,
+    [identities]
+  )
+  const moveOrQueue = useWorkerDockQueuedMoves(target, openDispatchIds, (text) =>
+    setKept({ message: text })
+  )
+  const move = useMemo<WorkerDockMove | null>(
+    () =>
+      party && fleetOn
+        ? {
+            loadTargets: async () =>
+              readWorkerDockMoveTargets(
+                await callRuntimeRpc(target, 'orchestration.workerMoveTargets', {})
+              ),
+            // No `from`: a chat is never a declarable caller, so the host moves as the Run's coordinator.
+            move: (row, to) =>
+              track(new Set([row.id]), () =>
+                moveOrQueue(row.dispatchId, () =>
+                  callRuntimeRpc(target, 'orchestration.workerMove', {
+                    dispatch: row.dispatchId,
+                    to: to.id
+                  }).catch((value: unknown) => {
+                    throw olderHostMoveRefusal(value)
+                      ? new FinalWorkerDockError(
+                          t(
+                            'components.native-chat.workerDock.moveNeedsUpdate',
+                            "Couldn't move this worker: Orca on the computer that runs this chat needs an update first."
+                          )
+                        )
+                      : value
+                  })
+                )
+              )
+          }
+        : null,
+    [fleetOn, moveOrQueue, party, t, target, track]
+  )
+  // A person's start as this chat: here, or (fleet on) on a host, any host or a pool's new pod.
+  const start = useMemo<WorkerDockStart | null>(
+    () =>
+      party
+        ? {
+            // An older coordinator refuses the read with its fleet off: then only here, as before.
+            loadPlaces: async () =>
+              readWorkerStartPlaces(
+                await callRuntimeRpc(target, 'orchestration.workerMoveTargets', {
+                  forStart: true
+                }).catch(() => null)
+              ),
+            remembered: () => recalledWorkerStart(party),
+            remember: (choice) => recordWorkerStart(party, choice),
+            start: async (spec, place) => {
+              const params = chatWorkerStartParams(party, spec, place, place.agent)
+              const requestId = createNonSecureContextUuid()
+              if (target.kind === 'environment') {
+                await callRuntimeRpc(target, 'orchestration.chatWorkerStart', params, {
+                  orchestrationRequestId: requestId
+                })
+                return
+              }
+              unwrapRuntimeRpcResult(
+                await window.api.runtime.call({
+                  method: 'orchestration.chatWorkerStart',
+                  params,
+                  orchestration: { contractVersion: ORCHESTRATION_CONTRACT_VERSION, requestId }
+                })
+              )
+            }
+          }
+        : null,
+    [party, target]
+  )
   return {
     pending,
     failure,
     dismissFailure: () => setKept(null),
     action,
-    clearAll
+    clearAll,
+    move,
+    start
   }
 }
