@@ -33,6 +33,16 @@ export function devicePrincipalOf(device: DeviceEntry, presentedToken?: string):
 // Dev-only rig switch: a paired desktop calls as a teammate with the workspace tier.
 const PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH = 'ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE'
 
+/** Keep discovery local to the network pairing. It never grants other pairing methods. */
+export function canReadDirectEndpoints(device: DeviceEntry, hasUpgradeOrigin: boolean): boolean {
+  return (
+    device.parentDeviceId === undefined &&
+    !device.ephemeral &&
+    !device.delegatedBrowser &&
+    (device.scope === 'mobile' || (!hasUpgradeOrigin && device.pairingReach === 'network'))
+  )
+}
+
 export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): RpcCallerScope {
   if (device.scope === 'runtime' && unshippedTestSwitchOn(PAIRED_DEVICE_AS_TEAMMATE_TEST_SWITCH)) {
     return {
@@ -48,6 +58,9 @@ export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): Rp
     : {
         kind: 'runtime-paired',
         grants: device.grants ?? [],
+        ...(canReadDirectEndpoints(device, hasUpgradeOrigin)
+          ? { directEndpoints: true as const }
+          : {}),
         ...(hasUpgradeOrigin || device.ephemeral || device.delegatedBrowser
           ? { browser: true }
           : {}),

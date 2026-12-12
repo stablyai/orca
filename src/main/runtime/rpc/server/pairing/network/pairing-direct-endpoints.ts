@@ -1,4 +1,5 @@
 import { resolveAdvertisedPairingEndpoint } from './pairing-endpoint'
+import { isVirtualBridgeInterface } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import {
   getPairingNetworkInterfaces,
   pinnedListenerAddress,
@@ -58,13 +59,19 @@ async function listDirectEndpoints(
   if (pinned !== undefined) {
     return pinned ? [boundEndpoint] : []
   }
-  // Bridges stay listed (ranked last): the list says which addresses are still this host's, not which to pair.
+  // Do not automatically direct paired clients to host-local bridges.
   const interfaces = await getPairingNetworkInterfaces(boundHost, lookup)
   const endpoints: string[] = []
-  for (const { address } of interfaces.slice(0, MAX_DIRECT_ENDPOINTS)) {
+  for (const { address, name, hasDefaultRoute } of interfaces) {
+    if (isVirtualBridgeInterface(name, hasDefaultRoute)) {
+      continue
+    }
     const resolved = resolveAdvertisedPairingEndpoint(boundEndpoint, address)
     if (resolved.ok) {
       endpoints.push(resolved.endpoint)
+      if (endpoints.length === MAX_DIRECT_ENDPOINTS) {
+        break
+      }
     }
   }
   return endpoints

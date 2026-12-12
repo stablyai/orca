@@ -1,5 +1,6 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
+import { PAIRING_GET_DIRECT_ENDPOINTS_METHOD } from '../../../../shared/remote-runtime/pairing/pairing-direct-endpoints-contract'
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -12,6 +13,7 @@ export type RpcCallerScope =
       kind: 'runtime-paired'
       grants: readonly RuntimeDeviceGrant[]
       browser?: true
+      directEndpoints?: true
       /** Test-only: a desktop paired over Relay keeps its own Relay credential, as a phone does. */
       relayCredentialSelf?: true
     }
@@ -78,6 +80,13 @@ export function denyRpcMethodForCaller(
     return null
   }
   if (scope.relayCredentialSelf && RELAY_CREDENTIAL_SELF_METHODS.has(methodName)) {
+    return null
+  }
+  if (
+    scope.directEndpoints &&
+    !scope.browser &&
+    methodName === PAIRING_GET_DIRECT_ENDPOINTS_METHOD
+  ) {
     return null
   }
   return !RUNTIME_PAIRED_STANDARD.has(permission) &&

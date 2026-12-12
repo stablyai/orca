@@ -25,6 +25,7 @@ describe('createPairingDirectEndpointsReader', () => {
     // Windows Tailscale and VPN adapters have no hardware address.
     osMock.interfaces = {
       'Wi-Fi': [ipv4('192.168.1.5')],
+      docker0: [ipv4('172.17.0.1')],
       Tailscale: [ipv4('100.101.1.2', NO_MAC)],
       'OpenVPN Wintun': [ipv4('10.8.0.2', NO_MAC)]
     }

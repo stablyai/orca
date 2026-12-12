@@ -15,6 +15,7 @@ import type { DeviceEntry } from './pairing/device-entry'
 import {
   botShareCallerScopeOf,
   botSharePrincipalOf,
+  canReadDirectEndpoints,
   type DevicePrincipal
 } from './pairing/device-principal'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
@@ -84,6 +85,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
     authenticatedSocket: AuthenticatedMobileSocket | undefined,
     ws: WebSocket | undefined
   ): PairedDeviceContext {
+    const transport = authenticatedSocket?.transport
+    const hasOrigin = transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+    const canDiscover = authenticatedSocket && canReadDirectEndpoints(device, hasOrigin)
     return {
       updateClientCapabilities:
         authenticatedSocket && device.scope === 'mobile'
@@ -104,10 +108,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
               ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
             }
           : undefined,
-      pairingDirectEndpoints:
-        authenticatedSocket && device.scope === 'mobile'
-          ? this.readPairingDirectEndpoints
-          : undefined,
+      pairingDirectEndpoints: canDiscover ? this.readPairingDirectEndpoints : undefined,
       mobileRelayHosts: this.mobileRelayHostCatalog ?? undefined,
       // Only an authenticated desktop socket can say which installation it is.
       peerDesktops:

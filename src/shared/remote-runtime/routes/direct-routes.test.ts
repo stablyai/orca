@@ -1,0 +1,250 @@
+import { expect, it, vi } from 'vitest'
+import { normalizeDirectAddress } from './direct-route-address'
+import { DirectRouteController } from './direct-route-controller'
+import { editDirectRoutes } from './edit-direct-routes'
+import { mergeDirectRoutes } from './merge-direct-routes'
+import {
+  routePreferences,
+  RouteError,
+  RoutePreferencesSchema,
+  routeRows
+} from './route-preferences'
+
+const paired = 'ws://100.86.1.1:6768'
+const lan = 'ws://192.168.5.4:6768'
+const other = 'wss://remote.example:443'
+const discovered = () =>
+  mergeDirectRoutes(routePreferences(paired), paired, [other, lan, paired], 'paired')
+
+it('uses one canonical authority and never inherits a secret, scheme downgrade or path', () => {
+  expect(normalizeDirectAddress('WSS://HOST.Example/')).toBe('wss://host.example:443')
+  expect(normalizeDirectAddress('[fd00:0::12]:80', paired)).toBe('ws://[fd00::12]:80')
+  expect(normalizeDirectAddress('LAN.local', 'wss://name:9000/a?secret')).toBe(
+    'wss://lan.local:9000'
+  )
+  for (const input of [
+    'ftp://host',
+    'ws://0.0.0.0',
+    'ws://127.1',
+    '0177.0.0.1',
+    '169.254.0.2',
+    'ws://[::ffff:7f00:1]',
+    '224.0.0.1',
+    'ws://[ff02::1]',
+    '[fe80::1]',
+    '::',
+    'localhost',
+    'ws://a:b@host',
+    'ws://host?',
+    'ws://host:0',
+    'host:65536',
+    'ws://host/a/..',
+    'ws://host/#',
+    'orca://pair?x'
+  ]) {
+    expect(normalizeDirectAddress(input), input).toBeNull()
+  }
+  const proxy = 'wss://proxy:443/secret?token'
+  const prefs = mergeDirectRoutes(routePreferences(proxy), proxy, [lan, other], 'paired')
+  expect(JSON.stringify([prefs, routeRows(prefs, proxy)])).not.toContain('secret')
+  expect(prefs.routes.map((r) => r.url)).toEqual([undefined, other])
+  expect(() => editDirectRoutes(prefs, proxy, { kind: 'save', address: lan }, null)).toThrow(
+    'route_insecure'
+  )
+})
+
+it('preserves order and deletions across discovery, reload and DHCP changes', () => {
+  const initial = discovered()
+  expect(initial.routes.map((r) => r.url ?? paired)).toEqual([lan, paired, other])
+  const ids = initial.routes.map((r) => r.id).toReversed()
+  const ordered = editDirectRoutes(initial, paired, { kind: 'reorder', ids }, 'paired').prefs
+  expect(() =>
+    editDirectRoutes(
+      initial,
+      paired,
+      { kind: 'reorder', ids: ['paired', 'paired', 'paired'] },
+      null
+    )
+  ).toThrow('route_conflict')
+  const saved = editDirectRoutes(ordered, paired, { kind: 'remove', id: ids[0]! }, 'paired').prefs
+  const next = mergeDirectRoutes(
+    RoutePreferencesSchema.parse(saved),
+    paired,
+    ['wss://REMOTE.example/', lan, 'ws://10.0.0.1'],
+    'paired'
+  )
+  expect(next.routes.map((r) => r.url ?? paired)).toEqual([paired, lan, 'ws://10.0.0.1:80'])
+  expect(mergeDirectRoutes(next, paired, [], null)).toBe(next)
+  const manual = editDirectRoutes(next, paired, { kind: 'save', address: other }, null).prefs
+  expect(manual.hiddenKeys).toEqual([])
+  expect(manual.routes.at(-1)?.source).toBe('manual')
+  const remove = { kind: 'remove' as const, id: manual.routes.at(-1)!.id }
+  expect(editDirectRoutes(manual, paired, remove, null).prefs.hiddenKeys).toEqual([])
+  const alsoReported = mergeDirectRoutes(manual, paired, [other, lan], 'paired')
+  expect(editDirectRoutes(alsoReported, paired, remove, null).prefs.hiddenKeys).toEqual([other])
+  expect(() =>
+    editDirectRoutes(manual, paired, { kind: 'save', address: 'wss://remote.example/' }, null)
+  ).toThrow('route_duplicate')
+})
+
+it('stops on a definitive refusal, skips transport failures, and never publishes a failed swap', async () => {
+  const routes = new DirectRouteController(paired, discovered(), {
+    probe: async (endpoint) => {
+      if (endpoint === lan) {
+        throw new RouteError('unreachable')
+      }
+      if (endpoint === paired && refused) {
+        throw new RouteError('authorization')
+      }
+      return { value: endpoint }
+    },
+    discover: async () => [],
+    save: async () => {},
+    changed: () => {}
+  })
+  let refused = true
+  await expect(routes.select(true)).rejects.toThrow('route_authorization')
+  expect(routes.activeId).toBeNull()
+  refused = false
+  await expect(routes.select(true)).resolves.toBe(paired)
+  const before = routes.snapshot()
+  await expect(
+    routes.edit({ kind: 'pin', id: before.routes[0]!.id }, before.revision)
+  ).rejects.toThrow('route_unreachable')
+  expect(routes.snapshot()).toMatchObject({
+    activeId: 'paired',
+    pinnedId: null,
+    revision: before.revision
+  })
+  await routes.edit({ kind: 'pin', id: 'paired' }, before.revision)
+  await expect(routes.edit({ kind: 'pin', id: null }, before.revision)).rejects.toThrow(
+    'route_conflict'
+  )
+  refused = true
+  await expect(routes.select(false)).rejects.toThrow('route_authorization')
+})
+
+it('does not interrupt a healthy stream to pin its current address, even with concurrent status', async () => {
+  const saving = Promise.withResolvers<void>()
+  const pending = Promise.withResolvers<void>()
+  const changes: string[] = []
+  const routes = new DirectRouteController(paired, discovered(), {
+    probe: async (endpoint) => ({
+      value: endpoint,
+      activate: async () => {
+        changes.push(endpoint)
+      }
+    }),
+    discover: async () => [],
+    save: async () => {
+      pending.resolve()
+      await saving.promise
+    },
+    changed: () => {},
+    switched: (endpoint) => {
+      changes.push(endpoint)
+    }
+  })
+  routes.connected('paired')
+  const pin = routes.edit({ kind: 'pin', id: 'paired' }, 1)
+  await pending.promise
+  const status = routes.select(true)
+  saving.resolve()
+  await pin
+  expect(await status).toBe(paired)
+  expect(changes).toEqual([])
+  await routes.edit({ kind: 'save', id: 'paired', address: 'ws://10.0.0.8:8080' }, 2)
+  expect(routes.endpoint()).toBe('ws://10.0.0.8:8080')
+  expect(changes).toHaveLength(2)
+})
+
+it('requires repeat success and a cooldown before returning to LAN without stealing a manual choice', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+  let online = true
+  const routes = new DirectRouteController(paired, discovered(), {
+    probe: async (endpoint) => {
+      if (endpoint === lan && !online) {
+        throw new RouteError('unreachable')
+      }
+      return { value: endpoint }
+    },
+    discover: async () => [],
+    save: async () => {},
+    changed: () => {}
+  })
+  try {
+    routes.connected('paired')
+    await routes.considerReturn()
+    await routes.considerReturn()
+    expect(routes.endpoint()).toBe(paired)
+    online = false
+    clock.mockReturnValue(31_000)
+    await routes.considerReturn()
+    online = true
+    await routes.considerReturn()
+    expect(routes.endpoint()).toBe(paired)
+    await routes.considerReturn()
+    expect(routes.endpoint()).toBe(lan)
+    await routes.connectVia('paired')
+    clock.mockReturnValue(91_000)
+    await routes.considerReturn()
+    await routes.considerReturn()
+    expect(routes.endpoint()).toBe(paired)
+    expect(routes.snapshot()).toMatchObject({ activeId: 'paired', temporary: true })
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('never revives a superseded dial even if it eventually authenticates', async () => {
+  const slow = Promise.withResolvers<string>()
+  const routes = new DirectRouteController(paired, discovered(), {
+    probe: async (endpoint) => ({ value: endpoint === lan ? await slow.promise : endpoint }),
+    discover: async () => [],
+    save: async () => {},
+    changed: () => {}
+  })
+  const attempt = routes.select(true)
+  await routes.connectVia('paired')
+  slow.resolve(lan)
+  await expect(attempt).rejects.toThrow('route_cancelled')
+  expect(routes.snapshot()).toMatchObject({ activeId: 'paired', temporary: true })
+})
+
+it('verifies a working replacement before deleting the active and pinned pairing address', async () => {
+  let online = false
+  let stored = ''
+  const routes = new DirectRouteController(
+    paired,
+    { ...discovered(), pinnedId: 'paired' },
+    {
+      probe: async (endpoint) => {
+        if (!online || endpoint !== other) {
+          throw new RouteError('unreachable')
+        }
+        return { value: endpoint }
+      },
+      save: async (prefs, endpoint) => {
+        RoutePreferencesSchema.parse(prefs)
+        stored = endpoint
+      },
+      changed: () => {},
+      discover: async () => []
+    }
+  )
+  routes.connected('paired')
+  const edit = { kind: 'remove' as const, id: 'paired' }
+  await expect(routes.edit(edit, 1)).rejects.toThrow('route_unreachable')
+  expect(stored).toBe('')
+  expect(routes.snapshot()).toMatchObject({ pinnedId: 'paired', activeId: 'paired', revision: 1 })
+  online = true
+  await routes.edit(edit, 1)
+  expect(stored).toBe(other)
+  expect(routes.endpoint()).toBe(other)
+  expect(routes.snapshot()).toMatchObject({
+    revision: 2,
+    pinnedId: null,
+    routes: [{ address: lan }, { address: other }]
+  })
+  expect(routes.prefs.hiddenKeys).toEqual([paired])
+})
