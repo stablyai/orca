@@ -12,7 +12,12 @@ import {
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
+  RemoteServerDesktopOverlayStore
+} from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
 import {
@@ -181,6 +186,116 @@ describe('unknown server tab kinds (forward compatibility)', () => {
     expect(handBacks).toHaveLength(0)
 
     partitions.dispose()
+  })
+
+  it('preserves saved overlay and raw last-seen on disk across restart when downgrade handback is skipped as incomplete', async () => {
+    const dir = makeTempDir()
+    const baseWsA = makePublishedWorkspace(WS_A, 'Workspace A Shell')
+    const futureTab = unknownTab('tab-future-a')
+    const wsAWithUnknown: PublishedWorkspaceLayout = {
+      ...baseWsA,
+      groups: [{ id: 'g-1', tabIds: [futureTab.id, ...baseWsA.groups[0]!.tabIds] }],
+      tabs: [futureTab, ...baseWsA.tabs]
+    }
+    const wsB: PublishedWorkspaceLayout = {
+      worktreeId: WS_B,
+      groups: [{ id: 'g-b', tabIds: ['tab-ed-b'] }],
+      tabs: [
+        {
+          id: 'tab-ed-b',
+          kind: 'editor',
+          entityId: '/srv/ws-b/notes.md',
+          executionHostId: 'local',
+          createdAt: 2,
+          customTitle: null,
+          color: null,
+          editorView: {
+            view: { mode: 'edit' },
+            file: {
+              filePath: '/srv/ws-b/notes.md',
+              relativePath: 'notes.md',
+              worktreeId: WS_B,
+              language: 'markdown'
+            }
+          }
+        }
+      ],
+      editorFiles: [
+        { filePath: '/srv/ws-b/notes.md', relativePath: 'notes.md', language: 'markdown' }
+      ],
+      browserTabs: []
+    }
+
+    const lastSeenWriter = new RemoteServerLastSeenStore(200)
+    lastSeenWriter.initialize(dir)
+    await lastSeenWriter.ready()
+    lastSeenWriter.update(ENV_ID, { [WS_A]: wsAWithUnknown, [WS_B]: wsB })
+    lastSeenWriter.dispose()
+
+    const overlayWriter = new RemoteServerDesktopOverlayStore(200)
+    overlayWriter.initialize(dir)
+    await overlayWriter.ready()
+    expect(
+      overlayWriter.applyPatch(ENV_ID, MAIN_WINDOW_KEY, {
+        draftsSet: {
+          [pureClientDraftTabKey(WS_B, '/srv/ws-b/notes.md')]: {
+            filePath: '/srv/ws-b/notes.md',
+            relativePath: 'notes.md',
+            worktreeId: WS_B,
+            language: 'markdown',
+            runtimeEnvironmentId: ENV_ID,
+            dirtyDraftContent: 'unsaved draft in workspace B must survive',
+            lastKnownDiskSignature: 'sig-b'
+          }
+        }
+      })
+    ).toBe(true)
+    overlayWriter.dispose()
+
+    const rawLastSeenBefore = readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8')
+    const rawOverlayBefore = readFileSync(
+      join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME),
+      'utf8'
+    )
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const handBacks: WorkspaceSessionState[] = []
+    const partitions = new RemoteServerPureClientPartitions()
+    partitions.initialize(dir, {
+      onHandBackToStore: (_hostId, session) => handBacks.push(session)
+    })
+    await partitions.ready()
+
+    // Downgrade (and repeated downgrade status events) skip incomplete handback without deleting disk files.
+    partitions.onPureClientDowngraded(ENV_ID)
+    partitions.onPureClientDowngraded(ENV_ID)
+    expect(handBacks).toHaveLength(0)
+    expect(partitions.isRuntimePartitionFrozen(HOST_ID)).toBe(false)
+    partitions.dispose()
+
+    expect(readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8')).toBe(
+      rawLastSeenBefore
+    )
+    expect(
+      JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).servers[
+        ENV_ID
+      ].byWindow
+    ).toEqual(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow)
+
+    // After restart, workspace B's unsaved draft and raw last-seen data survive intact.
+    const restarted = new RemoteServerPureClientPartitions()
+    restarted.initialize(dir)
+    await restarted.ready()
+    const restored = restarted.readLastSeenSession(HOST_ID)
+    expect(restored?.openFilesByWorktree?.[WS_B]?.[0]).toMatchObject({
+      filePath: '/srv/ws-b/notes.md',
+      dirtyDraftContent: 'unsaved draft in workspace B must survive',
+      lastKnownDiskSignature: 'sig-b',
+      runtimeEnvironmentId: ENV_ID
+    })
+    expect(restored?.tabsByWorktree[WS_A]).toHaveLength(1)
+    expect(warnSpy).toHaveBeenCalled()
+    restarted.dispose()
   })
 
   it('skips only an unprojectable workspace in last-seen, logs once, and keeps healthy workspaces', () => {

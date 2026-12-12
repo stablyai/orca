@@ -73,18 +73,23 @@ export class RemoteServerPureClientPartitions {
 
   /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze (S6). */
   onPureClientDowngraded(environmentId: string): void {
-    const hostId = toRuntimeExecutionHostId(environmentId)
-    if (!this.verifiedNonPureEnvs.has(environmentId)) {
-      const handBack = this.readLastSeenSessionResult(hostId)
-      if (handBack?.incomplete) {
-        console.warn(
-          `[pure-client-partitions] skipping downgrade handback for ${environmentId}: last-seen projection is incomplete`
-        )
-      } else if (handBack) {
-        this.hooks.onHandBackToStore?.(hostId, handBack.session)
-      }
+    if (this.verifiedNonPureEnvs.has(environmentId)) {
+      return
     }
-    this.clearEnvironment(environmentId, true)
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    const handBack = this.readLastSeenSessionResult(hostId)
+    const hasSaved =
+      this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null
+    let handedBack = !hasSaved
+    if (handBack?.incomplete) {
+      console.warn(
+        `[pure-client-partitions] skipping downgrade handback for ${environmentId}: last-seen projection is incomplete`
+      )
+    } else if (handBack && this.hooks.onHandBackToStore) {
+      this.hooks.onHandBackToStore(hostId, handBack.session)
+      handedBack = true
+    }
+    this.clearEnvironment(environmentId, true, !handedBack)
   }
 
   onEnvironmentRemoved = (environmentId: string): void => {
@@ -199,20 +204,15 @@ export class RemoteServerPureClientPartitions {
     }
     const liveKeys = this.hooks.getLiveWindowKeys?.() ?? []
     const liveSet = liveKeys.length > 0 ? new Set(liveKeys) : null
-    return this.overlay.applyPatch(
-      envId,
-      windowKey,
-      patch,
-      liveSet ? (key) => liveSet.has(key) : undefined
-    )
+    const isLive = liveSet ? (key: string) => liveSet.has(key) : undefined
+    return this.overlay.applyPatch(envId, windowKey, patch, isLive)
   }
 
-  readLastSeenSession(
+  readLastSeenSession = (
     hostId: string | null | undefined,
     storedSession?: WorkspaceSessionState | null
-  ): WorkspaceSessionState | null {
-    return this.readLastSeenSessionResult(hostId, storedSession)?.session ?? null
-  }
+  ): WorkspaceSessionState | null =>
+    this.readLastSeenSessionResult(hostId, storedSession)?.session ?? null
 
   private readLastSeenSessionResult(
     hostId: string | null | undefined,
@@ -224,13 +224,10 @@ export class RemoteServerPureClientPartitions {
     }
     const workspaces = this.lastSeen.get(envId)
     if (!workspaces) {
-      const pendingOverlay = this.overlay.getMerged(envId)
+      const overlay = this.overlay.getMerged(envId)
       const base = storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
-      return pendingOverlay && base
-        ? {
-            session: mergeDesktopOverlayIntoSession(envId, base, pendingOverlay),
-            incomplete: false
-          }
+      return overlay && base
+        ? { session: mergeDesktopOverlayIntoSession(envId, base, overlay), incomplete: false }
         : null
     }
     this.ensureOverlayMigrated(envId, storedSession)
@@ -249,18 +246,15 @@ export class RemoteServerPureClientPartitions {
     )
 
   dispose = (): void => {
-    try {
-      this.lastSeen.dispose()
-    } catch (error) {
-      console.warn('[pure-client-partitions] failed to flush last-seen store on dispose:', error)
-    }
-    try {
-      this.overlay.dispose()
-    } catch (error) {
-      console.warn(
-        '[pure-client-partitions] failed to flush desktop overlay store on dispose:',
-        error
-      )
+    for (const [label, store] of [
+      ['last-seen store', this.lastSeen],
+      ['desktop overlay store', this.overlay]
+    ] as const) {
+      try {
+        store.dispose()
+      } catch (error) {
+        console.warn(`[pure-client-partitions] failed to flush ${label} on dispose:`, error)
+      }
     }
     this.exclusionListeners.clear()
   }
@@ -273,7 +267,11 @@ export class RemoteServerPureClientPartitions {
     )
   }
 
-  private clearEnvironment(envId: string, markVerifiedNonPure: boolean): void {
+  private clearEnvironment(
+    envId: string,
+    markVerifiedNonPure: boolean,
+    preserveSaved = false
+  ): void {
     const wasFrozen = this.isKnownPureOrFrozen(envId)
     const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
     this.handoverSettledEnvs.delete(envId)
@@ -283,8 +281,10 @@ export class RemoteServerPureClientPartitions {
     } else {
       this.verifiedNonPureEnvs.delete(envId)
     }
-    this.lastSeen.remove(envId)
-    this.overlay.remove(envId)
+    if (!preserveSaved) {
+      this.lastSeen.remove(envId)
+      this.overlay.remove(envId)
+    }
     if (wasExcluded) {
       this.notifyExclusion(envId)
     }
