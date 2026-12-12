@@ -1,6 +1,7 @@
 import type {
   GitHubIssueTimelineItem,
-  GitHubIssueTimelineTarget
+  GitHubIssueTimelineTarget,
+  GitHubTimelineReviewState
 } from '../../../shared/github/comments/comment-types'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
@@ -16,6 +17,12 @@ type RestTimelineUser = {
   avatar_url?: string | null
 }
 
+type RestTimelineGitActor = {
+  name?: string | null
+  email?: string | null
+  date?: string | null
+}
+
 type RestTimelineIssue = {
   number?: number | null
   title?: string | null
@@ -27,14 +34,26 @@ type RestTimelineIssue = {
   pull_request?: unknown
 }
 
-type RestTimelineEvent = {
+export type RestTimelineEvent = {
   id?: number | string | null
   node_id?: string | null
   event?: string | null
   actor?: RestTimelineUser | null
   user?: RestTimelineUser | null
+  review_requester?: RestTimelineUser | null
   assignee?: RestTimelineUser | null
+  requested_reviewer?: RestTimelineUser | null
+  requested_team?: { name?: string | null; slug?: string | null } | null
+  author?: RestTimelineGitActor | null
+  committer?: RestTimelineGitActor | null
   created_at?: string | null
+  submitted_at?: string | null
+  sha?: string | null
+  commit_id?: string | null
+  message?: string | null
+  html_url?: string | null
+  state?: string | null
+  label?: { name?: string | null; color?: string | null } | null
   source?: { issue?: RestTimelineIssue | null } | null
   closer?: RestTimelineIssue | null
   state_reason?: string | null
@@ -58,7 +77,15 @@ function isSupportedTimelineEvent(
     eventName === 'cross-referenced' ||
     eventName === 'closed' ||
     eventName === 'reopened' ||
-    eventName === 'moved_columns_in_project'
+    eventName === 'moved_columns_in_project' ||
+    eventName === 'committed' ||
+    eventName === 'review_requested' ||
+    eventName === 'reviewed' ||
+    eventName === 'merged' ||
+    eventName === 'ready_for_review' ||
+    eventName === 'convert_to_draft' ||
+    eventName === 'head_ref_force_pushed' ||
+    eventName === 'labeled'
   )
 }
 
@@ -80,26 +107,52 @@ function mapTimelineTarget(
 }
 
 function getTimelineActor(event: RestTimelineEvent): { login: string; avatarUrl: string } {
-  const actor = event.actor ?? event.user
+  const actor = event.actor ?? event.user ?? event.review_requester
+  if (actor?.login) {
+    return {
+      login: actor.login,
+      avatarUrl: actor.avatar_url ?? ''
+    }
+  }
   return {
-    login: actor?.login ?? 'ghost',
-    avatarUrl: actor?.avatar_url ?? ''
+    login: event.author?.name || event.committer?.name || 'ghost',
+    avatarUrl: ''
   }
 }
 
-function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem | null {
+function parseReviewState(state: string | null | undefined): GitHubTimelineReviewState | null {
+  const normalized = state?.toLowerCase()
+  if (
+    normalized === 'approved' ||
+    normalized === 'changes_requested' ||
+    normalized === 'commented' ||
+    normalized === 'dismissed'
+  ) {
+    return normalized
+  }
+  return null
+}
+
+function firstCommitLine(message: string | null | undefined): string | undefined {
+  const line = message?.split(/\r?\n/, 1)[0]?.trim()
+  return line || undefined
+}
+
+export function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem | null {
   const eventName = event.event
-  if (!isSupportedTimelineEvent(eventName) || !event.created_at) {
+  const createdAt =
+    event.created_at ?? event.submitted_at ?? event.committer?.date ?? event.author?.date
+  if (!isSupportedTimelineEvent(eventName) || !createdAt) {
     return null
   }
   const actor = getTimelineActor(event)
-  const id = String(event.node_id ?? event.id ?? `${eventName}:${event.created_at}`)
+  const id = String(event.node_id ?? event.id ?? event.sha ?? `${eventName}:${createdAt}`)
   const base = {
     id,
     event: eventName,
     actor: actor.login,
     actorAvatarUrl: actor.avatarUrl,
-    createdAt: event.created_at
+    createdAt
   }
   if (eventName === 'assigned' || eventName === 'unassigned') {
     return { ...base, assignee: event.assignee?.login ?? undefined }
@@ -121,6 +174,41 @@ function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem
         event.previous_column_name ?? event.project_card?.previous_column_name ?? null,
       columnName: event.project_column_name ?? event.project_card?.column_name ?? null,
       projectName: event.project?.name ?? null
+    }
+  }
+  if (eventName === 'committed') {
+    return {
+      ...base,
+      commitSha: event.sha ?? event.commit_id ?? undefined,
+      commitMessage: firstCommitLine(event.message),
+      commitUrl: event.html_url ?? undefined
+    }
+  }
+  if (eventName === 'review_requested') {
+    return {
+      ...base,
+      requestedReviewer:
+        event.requested_reviewer?.login ??
+        event.requested_team?.name ??
+        event.requested_team?.slug ??
+        undefined
+    }
+  }
+  if (eventName === 'reviewed') {
+    const reviewState = parseReviewState(event.state)
+    if (!reviewState) {
+      return null
+    }
+    return { ...base, reviewState }
+  }
+  if (eventName === 'merged' || eventName === 'head_ref_force_pushed') {
+    return { ...base, commitSha: event.commit_id ?? event.sha ?? undefined }
+  }
+  if (eventName === 'labeled') {
+    return {
+      ...base,
+      labelName: event.label?.name ?? undefined,
+      labelColor: event.label?.color ?? undefined
     }
   }
   return base

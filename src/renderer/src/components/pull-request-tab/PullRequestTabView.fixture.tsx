@@ -5,10 +5,10 @@ import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-
 import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { makeFixtureGitHubDetails } from './PullRequestTabView.fixture-data'
 import { PullRequestTabView } from './PullRequestTabView'
 
 // Synthetic data only: invented repo, authors, branches, checks and comments.
@@ -240,36 +240,6 @@ function makePR(review: HostedReviewInfo, withStack = false): PRInfo {
   }
 }
 
-function makeGitHubDetails(review: HostedReviewInfo): GitHubWorkItemDetails {
-  const u = (login: string) => ({ login, name: null, avatarUrl: '' })
-  return {
-    item: {
-      ...review,
-      id: review.url,
-      type: 'pr',
-      labels: ['sync'],
-      updatedAt: review.updatedAt ?? '2026-01-05T09:02:00Z',
-      author: 'sample-author',
-      authorAvatarUrl: '',
-      headSha: 'e4f8a31',
-      baseRefName: review.baseRefName ?? 'main',
-      branchName: 'feature/sync-backoff',
-      assignees: [u('sample-author')],
-      reviewRequests: [u('rev-two')],
-      latestReviews: [{ login: 'rev-one', state: 'CHANGES_REQUESTED', avatarUrl: '' }]
-    },
-    body: '## Summary\n\n- Retry failed sync pushes with exponential backoff and full jitter capped at 30s.\n- Reset the delay after every successful push and read the cap from `sync.retry.maxDelayMs`.',
-    comments: [],
-    headSha: 'e4f8a31',
-    baseSha: '7c41d0e',
-    checks: [],
-    files: [
-      { path: 'src/sync/backoff.ts', status: 'added', additions: 64, deletions: 0, isBinary: false }
-    ],
-    participants: [u('sample-author'), u('rev-one')]
-  }
-}
-
 const failingReview: HostedReviewInfo = {
   provider: 'github',
   number: 482,
@@ -359,7 +329,9 @@ const makeFixture = (
             coldComments={false}
             commentsError={null}
             githubDetailsOverride={
-              modelArgs.review.provider === 'github' ? makeGitHubDetails(modelArgs.review) : null
+              modelArgs.review.provider === 'github'
+                ? makeFixtureGitHubDetails(modelArgs.review)
+                : null
             }
           />
         </div>

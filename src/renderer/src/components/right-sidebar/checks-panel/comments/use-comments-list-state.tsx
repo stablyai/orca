@@ -77,6 +77,7 @@ export type PRCommentsListProps = {
   ) => Promise<boolean>
   onOpenLocation?: (path: string, line: number) => void
   agentTerminology?: boolean
+  defaultDisplayMode?: PRCommentsListDisplayMode
 }
 
 export function useCommentsListState({
@@ -95,7 +96,8 @@ export function useCommentsListState({
   onSetReaction,
   onResolveSelectedCommentsWithAI,
   onOpenLocation,
-  agentTerminology = false
+  agentTerminology = false,
+  defaultDisplayMode = 'triage'
 }: PRCommentsListProps) {
   const t = useTranslate()
   function findVerticalScrollParent(element: HTMLElement): HTMLElement | null {
@@ -142,7 +144,7 @@ export function useCommentsListState({
   const presentation = React.useMemo(() => getPRCommentPresentationClasses(), [])
   const now = useNow(60_000, comments.length > 0)
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
-  const [displayMode, setDisplayMode] = useState<PRCommentsListDisplayMode>('triage')
+  const [displayMode, setDisplayMode] = useState<PRCommentsListDisplayMode>(defaultDisplayMode)
   const [replyingCommentId, setReplyingCommentId] = useState<number | null>(null)
   const reviewKey = checksPanelReviewStableKey(selectionContextKey ?? '')
   const [addingComment, setAddingComment] = useState<{ reviewKey: string } | null>(null)

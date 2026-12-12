@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { Send, SlidersHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -28,21 +28,34 @@ import {
   PR_COMMENT_LIST_DISPLAY_MODES,
   useCommentsListState
 } from '@/components/right-sidebar/checks-panel/comments/use-comments-list-state'
+import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
+import type { GitHubIssueTimelineItem } from '../../../../shared/github/comments/comment-types'
 import type { PRCommentAudienceFilter } from '../../../../shared/source-control/review-comments/pr-comment-audience'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { buildPullRequestActivity } from './build-pull-request-activity'
+import { PullRequestTabActivityEvent } from './PullRequestTabActivityEvent'
+
+const EMPTY_TIMELINE_ITEMS: readonly GitHubIssueTimelineItem[] = []
+const EMPTY_CHECKS: readonly PRCheckDetail[] = []
 
 export function PullRequestTabActivity({
   model,
   coldComments,
-  commentsError
+  commentsError,
+  timelineItems,
+  openedAuthor,
+  openedAt
 }: {
   model: ChecksPanelActiveContentModel
   coldComments: boolean
   commentsError: string | null
+  timelineItems?: readonly GitHubIssueTimelineItem[]
+  openedAuthor?: string | null
+  openedAt?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { activeReview, activeWorktree, comments, commentsLoading, pr, repo } = model
+  const { activeReview, activeWorktree, checks, comments, commentsLoading, pr, repo } = model
   const runtimeTarget = repo
     ? () =>
         forgeCredentialTarget({
@@ -110,8 +123,32 @@ export function PullRequestTabActivity({
     onDeleteComment,
     onSetReaction,
     onOpenLocation,
-    agentTerminology: true
+    agentTerminology: true,
+    defaultDisplayMode: 'timeline'
   })
+
+  const isGitHub = activeReview?.provider === 'github'
+  const effectiveTimelineItems = isGitHub
+    ? (timelineItems ?? EMPTY_TIMELINE_ITEMS)
+    : EMPTY_TIMELINE_ITEMS
+  const effectiveChecks = isGitHub ? checks : EMPTY_CHECKS
+  const activityItems = useMemo(
+    () =>
+      buildPullRequestActivity(
+        effectiveTimelineItems,
+        state.timelineGroups,
+        effectiveChecks,
+        isGitHub && openedAuthor && openedAt ? { author: openedAuthor, createdAt: openedAt } : null
+      ),
+    [
+      effectiveChecks,
+      effectiveTimelineItems,
+      isGitHub,
+      openedAt,
+      openedAuthor,
+      state.timelineGroups
+    ]
+  )
 
   const emptyReadError = comments.length === 0 && !model.manualRefreshError ? commentsError : null
   const filters: { value: PRCommentAudienceFilter; label: string }[] = [
@@ -267,6 +304,16 @@ export function PullRequestTabActivity({
 
       {coldComments ? (
         <CommentsListLoading presentation={state.presentation} />
+      ) : state.displayMode === 'timeline' && activityItems.length > 0 ? (
+        <div className="flex flex-col gap-3.5">
+          {activityItems.map((item) =>
+            item.kind === 'comment_group' ? (
+              state.renderCommentGroup(item.group)
+            ) : (
+              <PullRequestTabActivityEvent key={item.id} item={item} />
+            )
+          )}
+        </div>
       ) : comments.length === 0 ? (
         !emptyReadError &&
         model.commentsLoaded && (
