@@ -221,10 +221,22 @@ it('copies only Vibe proxy settings beside either login and reads them back unch
 })
 
 it('serializes only values python-dotenv reads back unchanged', () => {
-  for (const value of ['plain', "it's", 'back\\slash\\', "\\'", 'a"b # c', '$HOME', 'ünï']) {
-    expect(parseVibeDotenv(`K=${serializeVibeDotenvValue(value)}\n`).get('K')).toBe(value)
+  for (const value of [
+    'plain',
+    "it's",
+    'http://proxy.test/path\\',
+    "\\'",
+    'a"b # c',
+    '${open',
+    'ünï'
+  ]) {
+    const text = `HTTP_PROXY=${serializeVibeDotenvValue(value)}\nHTTPS_PROXY='https://secure.test/'\n`
+    expect([...parseVibeDotenv(text)]).toEqual([
+      ['HTTP_PROXY', value],
+      ['HTTPS_PROXY', 'https://secure.test/']
+    ])
   }
-  for (const value of ['line\nbreak', 'tab\t', '${HOME}', 'x${A:-b}y']) {
+  for (const value of ['line\nbreak', 'tab\t', '${HOME}', 'x${A:-b}y', '${A:x${B}', 'a # b\\']) {
     expect(serializeVibeDotenvValue(value)).toBeNull()
   }
 })

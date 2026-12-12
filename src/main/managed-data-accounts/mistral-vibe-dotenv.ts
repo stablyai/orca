@@ -22,8 +22,6 @@ const ESCAPED: Record<string, string> = {
   t: '\t',
   v: '\v'
 }
-// python-dotenv expands these in every value, quoted or not.
-const INTERPOLATION = /\$\{[^}:]*(?::-[^}]*)?\}/u
 
 class Reader {
   position = 0
@@ -55,10 +53,9 @@ function readValue(reader: Reader): string {
   if (next === undefined || next === '\n' || next === '\r') {
     return ''
   }
-  return reader
-    .read(UNQUOTED_VALUE)[0]
-    .replace(/\s+#.*/u, '')
-    .trimEnd()
+  const raw = reader.read(UNQUOTED_VALUE)[0]
+  const comment = raw.search(/\s#/u)
+  return (comment === -1 ? raw : raw.slice(0, comment)).trimEnd()
 }
 
 /** Raw (pre-interpolation) values; later bindings win and a bare key maps to null. */
@@ -99,10 +96,20 @@ export function parseVibeDotenv(text: string): Map<string, string | null> {
 }
 
 export function hasVibeDotenvInterpolation(value: string): boolean {
-  return INTERPOLATION.test(value)
+  // Nested openers in a name share its next colon or closing brace.
+  for (const match of value.matchAll(/\$\{[^}:]*/gu)) {
+    const end = match.index + match[0].length
+    if (value[end] === '}') {
+      return true
+    }
+    if (value.startsWith(':-', end)) {
+      return value.includes('}', end + 2)
+    }
+  }
+  return false
 }
 
-/** Single-quoted output; returns null when python-dotenv could not read the value back unchanged. */
+/** Returns null when python-dotenv could not read the value back unchanged. */
 export function serializeVibeDotenvValue(value: string): string | null {
   const control = [...value].some((char) => {
     const code = char.codePointAt(0)!
@@ -110,6 +117,10 @@ export function serializeVibeDotenvValue(value: string): string | null {
   })
   if (control || hasVibeDotenvInterpolation(value)) {
     return null
+  }
+  if (value.endsWith('\\')) {
+    // A final backslash can escape a closing quote and consume the next binding.
+    return /^[\s\u0085'"]|[\s\u0085]#/u.test(value) ? null : value
   }
   return `'${value.replace(/[\\']/gu, (char) => `\\${char}`)}'`
 }
