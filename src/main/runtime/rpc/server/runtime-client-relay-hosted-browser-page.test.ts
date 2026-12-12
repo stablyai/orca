@@ -15,15 +15,15 @@ import { devicePrincipalOf } from './pairing/device-principal'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 
 const handler = vi.fn((params: unknown) => ({ ranHere: params }))
-const methods = [
+const pageMethod = (name: string) =>
   defineMethod({
-    name: 'browser.testPageCall',
+    name,
     permission: 'workspace',
     share: 'not-shared',
     params: z.looseObject({ page: z.string(), worktree: z.string().optional() }),
     handler: (params) => handler(params)
   })
-]
+const methods = [pageMethod('browser.testPageCall'), pageMethod('browser.tabClose')]
 
 function desktop(options: { ownsWslHost?: boolean } = {}) {
   const server = new OrcaRuntimeRpcServer({
@@ -59,12 +59,12 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     clientCapabilities: [],
     transport: { transport: 'direct' }
   } as unknown as AuthenticatedMobileSocket
-  const call = async (page: string) => {
+  const call = async (page: string, method = 'browser.testPageCall') => {
     const replies: { ok: boolean; result?: unknown; error?: { code: string } }[] = []
     await server['handleWebSocketMessage'](
       JSON.stringify({
         id: `call-${page}`,
-        method: 'browser.testPageCall',
+        method,
         executionHost: 'runtime:wsl-ubuntu',
         params: { page, worktree: 'id:server-side-worktree' }
       }),
@@ -102,4 +102,14 @@ it('refuses a hosted page call that admission refuses, without running it here o
   expect(await call('hosted-page')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
   expect(handler).not.toHaveBeenCalled()
   expect(forward).not.toHaveBeenCalled()
+})
+
+it("sends a close of a page hosted here to the WSL host, which owns the page's record", async () => {
+  handler.mockClear()
+  const { forward, call } = desktop()
+
+  await call('hosted-page', 'browser.tabClose')
+  expect(handler).not.toHaveBeenCalled()
+  expect(forward).toHaveBeenCalledTimes(1)
+  expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
 })
