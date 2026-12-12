@@ -321,7 +321,7 @@ export class StructuredAgentSessionHost {
   subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
   settleLateDispatch = this.mutations.settleLateDispatch
-  publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
+  publishWorkChanged = (id: string) => this.conversationDelivery.providerWorkChanged(id)
   publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 

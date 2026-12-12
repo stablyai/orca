@@ -1,4 +1,7 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   LaunchToolsRefresh,
@@ -84,7 +87,20 @@ export function createFreshInputAdmission(
         throw error
       }
       if (!signal?.aborted) {
-        await deps.serialize(sessionId, () => validate(signal))
+        try {
+          await waitForPromiseWithSignal(
+            deps.serialize(sessionId, async () => {
+              if (!signal?.aborted) {
+                await validate(signal)
+              }
+            }),
+            signal
+          )
+        } catch (validationError) {
+          if (!isAbortSignalReason(signal, validationError)) {
+            throw validationError
+          }
+        }
       }
       throw error
     }

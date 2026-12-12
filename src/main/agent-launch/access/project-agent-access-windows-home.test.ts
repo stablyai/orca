@@ -14,6 +14,7 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof NodeFs>()
   return { ...fs, realpath: vi.fn(fs.realpath) }
 })
+const { realpath: resolvePath } = await vi.importActual<typeof NodeFs>('node:fs/promises')
 
 it('keeps verified Windows home aliases through canonical projection and both provider deletions', async () => {
   const f = await accountAccessConfigFixture()
@@ -22,9 +23,8 @@ it('keeps verified Windows home aliases through canonical projection and both pr
     process.env = {}
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const profile = 'C:\\synthetic\\verified-profile'
-    const fs = await vi.importActual<typeof NodeFs>('node:fs/promises')
     vi.mocked(realpath).mockImplementation((file) =>
-      fs.realpath(file === join(profile, '.codex') ? f.codex : file)
+      resolvePath(file === join(profile, '.codex') ? f.codex : file)
     )
     const auth = await readFile(join(f.codex, 'auth.json'), 'utf8')
     vi.mocked(readAgentAccessFile).mockImplementation((file) =>

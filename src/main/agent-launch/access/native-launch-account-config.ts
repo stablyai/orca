@@ -2,11 +2,21 @@ import { isRecord } from '../../../shared/agent-status/child-work/agent-status-c
 import type { AgentLaunchAccessConfiguration } from '../../../shared/agent-accounts/access/agent-access-policy'
 
 function stringArgs(value: unknown): readonly string[] | null {
-  return value === undefined
-    ? []
-    : Array.isArray(value) && value.every((arg) => typeof arg === 'string')
-      ? value
-      : null
+  if (value === undefined) {
+    return []
+  }
+  if (!Array.isArray(value)) {
+    return null
+  }
+  // A missing setting source must not turn into an explicit empty source list.
+  const args: string[] = []
+  for (const arg of value) {
+    if (typeof arg !== 'string') {
+      return null
+    }
+    args.push(arg)
+  }
+  return args
 }
 
 export function nativeLaunchAccountConfiguration(

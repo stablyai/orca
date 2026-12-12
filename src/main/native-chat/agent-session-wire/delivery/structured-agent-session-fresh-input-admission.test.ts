@@ -24,13 +24,16 @@ function accessRefusal() {
   })
 }
 
-function admission(validate: (insideLane: boolean) => Promise<void>) {
+function admission(validate: (insideLane: boolean) => Promise<void>, onQueued?: () => void) {
   const lane = new AsyncLocalStorage<boolean>()
   const tasks = new StructuredAgentSessionTaskQueue()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: without optional admission hooks this path only reads serialize.
   const deps = {
-    serialize: <T>(id: string, task: () => Promise<T>) =>
-      tasks.serialize(id, () => lane.run(true, task))
+    serialize: <T>(id: string, task: () => Promise<T>) => {
+      const queued = tasks.serialize(id, () => lane.run(true, task))
+      onQueued?.()
+      return queued
+    }
   } as StructuredAgentSessionDeliveryLoopDeps
   const admit = createFreshInputAdmission(
     deps,
@@ -52,6 +55,7 @@ function admission(validate: (insideLane: boolean) => Promise<void>) {
   return {
     run: (prepare: () => Promise<AgentJournalMessageItem>, signal?: AbortSignal) =>
       admit(() => ({ kind: 'sent', response: Promise.resolve() }), signal, prepare),
+    serialize: <T>(task: () => Promise<T>) => deps.serialize('session', task),
     drain: () => tasks.serialize('session', async () => {})
   }
 }
@@ -114,5 +118,55 @@ it('revalidates preparation failures on the host lane before returning the origi
       throw failure
     })
   ).rejects.toBe(failure)
+  await input.drain()
+})
+
+it('returns the preparation failure on abort while recovery waits for a busy lane', async () => {
+  const failure = new Error('synthetic preparation failed')
+  const controller = new AbortController()
+  const recoveryQueued = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let awaitingRecovery = false
+  let validations = 0
+  const input = admission(
+    async () => {
+      validations++
+    },
+    () => {
+      if (awaitingRecovery) {
+        recoveryQueued.resolve()
+      }
+    }
+  )
+  const result = input.run(async () => {
+    void input.serialize(() => release.promise)
+    awaitingRecovery = true
+    throw failure
+  }, controller.signal)
+  const rejected = expect(result).rejects.toBe(failure)
+  try {
+    await recoveryQueued.promise
+    controller.abort(new Error('synthetic cancellation'))
+    await rejected
+  } finally {
+    release.resolve()
+    await input.drain()
+  }
+  expect(validations).toBe(1)
+})
+
+it('returns the recovery validation refusal when preparation failed without cancellation', async () => {
+  const refusal = accessRefusal()
+  let validations = 0
+  const input = admission(async () => {
+    if (++validations > 1) {
+      throw refusal
+    }
+  })
+  await expect(
+    input.run(async () => {
+      throw new Error('synthetic preparation failed')
+    })
+  ).rejects.toBe(refusal)
   await input.drain()
 })

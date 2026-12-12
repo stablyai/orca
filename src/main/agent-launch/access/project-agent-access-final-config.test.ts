@@ -6,6 +6,12 @@ import { accountAccessConfigFixture } from './account-access-config.test-fixture
 import { assertProjectAgentAccess, verifiedLaunchAccount } from './project-agent-access'
 import { nativeLaunchAccountConfiguration } from './native-launch-account-config'
 
+function sparseArgs(): string[] {
+  const args: string[] = []
+  args.length = 1
+  return args
+}
+
 function verifyNative(
   f: Awaited<ReturnType<typeof accountAccessConfigFixture>>,
   provider: string,
@@ -96,6 +102,8 @@ it('checks Claude inline, file and SDK settings without trusting the saved login
       assertProjectAgentAccess({ ...input, args: ['--', '--settings', credential] })
     ).resolves.toBeUndefined()
     for (const launch of [
+      { options: { settingSources: sparseArgs() } },
+      { prefixArgs: sparseArgs() },
       { prefixArgs: ['--settings', credential] },
       { options: { extraArgs: { settings: credential } } },
       { options: { settings: { apiKeyHelper: 'never-execute-this' } } }
@@ -279,6 +287,7 @@ it('refuses Codex providers and credential overrides from TOML, profiles and CLI
         args: ['-c', 'model_provider=custom']
       })
     ).resolves.toBeUndefined()
+    await expect(verifyNative(f, 'codex', { args: sparseArgs() })).resolves.toBeUndefined()
   } finally {
     await f.dispose()
   }

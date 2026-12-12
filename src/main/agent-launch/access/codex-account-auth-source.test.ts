@@ -1,17 +1,38 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { accountAccessConfigFixture } from './account-access-config.test-fixture'
 import { isolateAccessSettings } from './project-agent-access-settings.test-fixture'
 import { verifiedLaunchAccount } from './project-agent-access'
 
+// accountAccessConfigFixture calls isolateAccessSettings to delegate in-root files to the real reader.
 vi.mock('./agent-access-settings-reader', () => ({ readAgentAccessFile: vi.fn() }))
+
+it('does not reapply a linked account home as a project override after selecting a profile', async () => {
+  const f = await accountAccessConfigFixture()
+  const verify = (cwd: string) =>
+    verifiedLaunchAccount(f.store, 'codex', f.env, cwd, ['--profile', 'work'])
+  try {
+    const keyring = 'cli_auth_credentials_store="keyring"'
+    await writeFile(join(f.codex, 'config.toml'), keyring)
+    await writeFile(join(f.codex, 'work.config.toml'), 'cli_auth_credentials_store="file"')
+    await symlink(f.codex, join(f.cwd, '.codex'), process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(verify(f.cwd)).resolves.toBe('codex-saved')
+    const other = join(f.root, 'other')
+    await mkdir(join(other, '.codex'), { recursive: true })
+    await writeFile(join(other, '.codex', 'config.toml'), keyring)
+    await expect(verify(other)).resolves.toBeUndefined()
+  } finally {
+    await f.dispose()
+  }
+})
 
 it('requires file-backed auth after profile and command-line credential-store precedence', async () => {
   const f = await accountAccessConfigFixture()
   const verify = (args: string[] = []) =>
     verifiedLaunchAccount(f.store, 'codex', f.env, f.cwd, args)
   try {
+    await expect(verify()).resolves.toBe('codex-saved')
     await writeFile(join(f.codex, 'config.toml'), 'cli_auth_credentials_store="keyring"')
     await expect(verify()).resolves.toBeUndefined()
     await expect(verify(['-c', 'cli_auth_credentials_store=file'])).resolves.toBe('codex-saved')

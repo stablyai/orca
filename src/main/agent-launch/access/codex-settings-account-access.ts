@@ -1,7 +1,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { readAgentAccessFile } from './agent-access-settings-reader'
 import { homedir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { parseTomlKeyPath } from '../../codex/configuration/toml/config-toml-key-path'
@@ -180,8 +180,14 @@ async function projectMayOverrideStore(
   }
   const accountHome = await realpath(home)
   for (const dir of directories) {
-    const folder = join(dir, '.codex')
-    if (relative(folder, accountHome) === '') {
+    // Codex skips the account layer even when a project's .codex links to that home.
+    const folder = await realpath(join(dir, '.codex')).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+    if (!folder || folder === accountHome) {
       continue
     }
     const project = await readConfig(join(folder, 'config.toml'))

@@ -52,6 +52,7 @@ export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
   accessCheck: Pick<StructuredAgentSessionHostDeps, 'assertAgentAccess'>
   ingressChanged: (sessionId: string) => void
+  providerWorkChanged: (sessionId: string) => void
   /** The chat closed: a run it waited on stops being asked about for it. */
   closed: (sessionId: string) => void
   open: (
@@ -277,6 +278,11 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     loop,
     accessCheck: deniedAccess.accessCheck,
     ingressChanged: (sessionId) => deniedAccess.ingressChanged(sessionId, afterCommit),
+    providerWorkChanged: (sessionId) => {
+      // A provider can release the last held send without committing a journal row.
+      input.clientDelivery.publishGenerationEnded(sessionId)
+      deniedAccess.ingressChanged(sessionId, afterCommit)
+    },
     closed: (sessionId) => {
       switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)

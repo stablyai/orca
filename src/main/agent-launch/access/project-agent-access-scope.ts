@@ -1,5 +1,6 @@
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, relative, sep } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { dirname, isAbsolute, relative, sep } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   parseWorkspaceKey,
@@ -27,9 +28,50 @@ export type AgentAccessScopeStore = {
   getFolderWorkspace?: (id: string) => { folderPath: string; projectId?: string } | null | undefined
 }
 
-function contains(root: string, path: string): boolean {
+// A stale registration can be ignored. An unreadable alias might still own the launch directory.
+async function registeredRoot(path: string): Promise<string | null> {
+  try {
+    return await realpath(path)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
+async function contains(root: string | null, path: string): Promise<boolean> {
+  if (root === null) {
+    return false
+  }
   const tail = relative(root, path)
-  return tail === '' || (tail !== '..' && !tail.startsWith(`..${sep}`) && !isAbsolute(tail))
+  if (tail === '..' || tail.startsWith(`..${sep}`) || isAbsolute(tail)) {
+    return false
+  }
+  if (sep !== '\\') {
+    return true
+  }
+  // Windows relative() folds case even inside a directory with case-sensitive siblings.
+  let ancestor = path
+  for (const _segment of tail.split(sep).filter(Boolean)) {
+    ancestor = dirname(ancestor)
+  }
+  if (ancestor === root) {
+    return true
+  }
+  const [parent, candidate] = await Promise.all([
+    stat(root, { bigint: true }),
+    stat(ancestor, { bigint: true })
+  ])
+  if (
+    !parent.isDirectory() ||
+    !candidate.isDirectory() ||
+    parent.ino === 0n ||
+    candidate.ino === 0n
+  ) {
+    throw new Error('Agent access: canonical directory identity could not be verified.')
+  }
+  return parent.dev === candidate.dev && parent.ino === candidate.ino
 }
 
 export async function projectAgentAccessScope(
@@ -41,7 +83,7 @@ export async function projectAgentAccessScope(
     store
       .getRepos()
       .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
-      .map(async (repo) => ({ id: repo.id, root: await realpath(repo.path).catch(() => null) }))
+      .map(async (repo) => ({ id: repo.id, root: await registeredRoot(repo.path) }))
   )
   const projects = await Promise.all(
     (store.getProjects?.() ?? []).map(async (project) => ({
@@ -52,14 +94,19 @@ export async function projectAgentAccessScope(
             (member) =>
               member.sourcePath && (!member.sourceHostId || member.sourceHostId === 'local')
           )
-          .map((member) => realpath(member.sourcePath!).catch(() => null))
+          .map((member) => registeredRoot(member.sourcePath!))
       )
     }))
   )
-  const projectsAt = (path: string, repoId?: string, projectId?: string): string[] => {
-    const repoIds = new Set(
-      repos.filter((repo) => repo.root && contains(repo.root, path)).map((repo) => repo.id)
+  const projectsAt = async (
+    path: string,
+    repoId?: string,
+    projectId?: string
+  ): Promise<string[]> => {
+    const matches = await Promise.all(
+      repos.map(async (repo) => ((await contains(repo.root, path)) ? repo.id : null))
     )
+    const repoIds = new Set(matches.filter((id): id is string => id !== null))
     if (repoId) {
       repoIds.add(repoId)
     }
@@ -68,7 +115,7 @@ export async function projectAgentAccessScope(
       if (
         project.sourceRepoIds.some((id) => repoIds.has(id)) ||
         project.members?.some((member) => member.repoId && repoIds.has(member.repoId)) ||
-        project.roots.some((root) => root && contains(root, path))
+        (await Promise.all(project.roots.map((root) => contains(root, path)))).some(Boolean)
       ) {
         ids.add(project.id)
       }
@@ -93,11 +140,11 @@ export async function projectAgentAccessScope(
     const worktree = splitWorktreeIdForFilesystem(cursor)
     if (worktree) {
       const root = await realpath(worktree.worktreePath)
-      if (cursor === selected && !contains(root, canonicalCwd)) {
+      if (cursor === selected && !(await contains(root, canonicalCwd))) {
         throw new Error('Agent access: launch directory is outside the selected workspace.')
       }
       levels.push(
-        projectsAt(
+        await projectsAt(
           cursor === selected ? canonicalCwd : root,
           worktree.repoId,
           store.getWorktreeMeta(cursor)?.projectId
@@ -109,11 +156,11 @@ export async function projectAgentAccessScope(
         throw new Error('Agent access: workspace ownership could not be verified.')
       }
       const root = await realpath(folder.folderPath)
-      if (cursor === selected && !contains(root, canonicalCwd)) {
+      if (cursor === selected && !(await contains(root, canonicalCwd))) {
         throw new Error('Agent access: launch directory is outside the selected workspace.')
       }
       levels.push(
-        projectsAt(cursor === selected ? canonicalCwd : root, undefined, folder.projectId)
+        await projectsAt(cursor === selected ? canonicalCwd : root, undefined, folder.projectId)
       )
     } else {
       throw new Error('Agent access: workspace ownership could not be verified.')
@@ -130,7 +177,7 @@ export async function projectAgentAccessScope(
           : (store.getWorktreeLineage?.(cursor)?.parentWorktreeId ?? null)
   }
   if (levels.length === 0) {
-    levels.push(projectsAt(canonicalCwd))
+    levels.push(await projectsAt(canonicalCwd))
   }
   const scopes = levels.map((_, index) => [...new Set(levels.slice(index).flat())])
   return { projectIds: scopes[0], ancestorProjectScopes: scopes.slice(1) }

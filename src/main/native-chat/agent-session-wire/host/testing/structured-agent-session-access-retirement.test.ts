@@ -11,7 +11,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/
 import { ProjectAgentAccessError } from '../../../../agent-launch/access/project-agent-access-error'
 import { dispatchRejectedByTransientStartFailure } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 
-it.each(['queued', 'queued with failure', 'no more input'] as const)(
+it.each(['queued', 'queued with failure', 'no more input', 'provider hold'] as const)(
   'preserves accepted work and retires the denied child after the turn: %s',
   async (scenario) => {
     let allowed = true
@@ -59,11 +59,14 @@ it.each(['queued', 'queued with failure', 'no more input'] as const)(
       expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBe(child)
       expect(child?.close).toBeFalsy()
       const queued =
-        scenario === 'no more input'
+        scenario === 'no more input' || scenario === 'provider hold'
           ? null
           : rig.send('queued input must receive an access refusal', 'queue-if-active')
       await queued?.result
-      if (scenario !== 'queued') {
+      let held = scenario === 'provider hold'
+      if (held) {
+        rig.host.deps.adapter.holdsDispatch = () => held
+      } else if (scenario !== 'queued') {
         stop.mockRejectedValueOnce(new Error('synthetic retirement failure'))
       }
       await rig
@@ -77,6 +80,14 @@ it.each(['queued', 'queued with failure', 'no more input'] as const)(
         await eventually(async () =>
           expect((await rig.handoff(queued.id))?.dispatchState).toBe('rejected')
         )
+      }
+      if (held) {
+        // Let the final journal wake finish before the provider releases its hold without a row.
+        const { serialize, sessions } = rig.host.collaboratorsForTests()
+        expect(await serialize(SESSION, async () => sessions.get(SESSION)?.child)).toBe(child)
+        expect(child?.close).toBeFalsy()
+        held = false
+        rig.host.publishWorkChanged(SESSION)
       }
       await eventually(() =>
         expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeNull()

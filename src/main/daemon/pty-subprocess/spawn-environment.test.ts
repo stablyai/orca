@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
-import { createDaemonPtyEnvironment } from './spawn-environment'
+import { createDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
 
 afterEach(() => {
@@ -122,20 +122,50 @@ it('removes inherited Windows auth aliases without discarding an explicit replac
 })
 
 it.each(['linux', 'win32'] as const)(
-  'uses the launch OpenCode source when retiring the inherited overlay on %s',
+  'retires only the effective inherited OpenCode overlay on %s',
   (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
-    vi.stubEnv('OPENCODE_CONFIG_DIR', '/synthetic/overlay')
-    vi.stubEnv('ORCA_OPENCODE_CONFIG_DIR', '/synthetic/overlay')
-    vi.stubEnv('ORCA_OPENCODE_SOURCE_CONFIG_DIR', '/synthetic/old-source')
-    const env = createDaemonPtyEnvironment({
-      sessionId: 'pane',
-      cols: 80,
-      rows: 24,
-      env: { ORCA_OPENCODE_SOURCE_CONFIG_DIR: '/synthetic/new-source' },
-      envToDelete: ['ORCA_OPENCODE_CONFIG_DIR']
-    })
-    expect(env.OPENCODE_CONFIG_DIR).toBe('/synthetic/new-source')
-    expect(env.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
+    const original = process.env
+    const primaryKey = platform === 'win32' ? 'OpenCode_Config_Dir' : 'OPENCODE_CONFIG_DIR'
+    const sourceKey =
+      platform === 'win32' ? 'Orca_OpenCode_Source_Config_Dir' : 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'
+    try {
+      for (const overlay of ['/synthetic/overlay', '/synthetic/data/opencode-hooks/shared']) {
+        process.env = {
+          ORCA_BACKGROUND_LAUNCH: '1',
+          ORCA_USER_DATA_PATH: '/synthetic/data',
+          [primaryKey]: overlay,
+          [platform === 'win32' ? 'Orca_OpenCode_Config_Dir' : 'ORCA_OPENCODE_CONFIG_DIR']: overlay,
+          [sourceKey]: '/synthetic/old-source'
+        }
+        for (const primary of [undefined, overlay, '/synthetic/custom']) {
+          for (const source of [undefined, '/synthetic/new-source']) {
+            const opts = {
+              sessionId: 'pane',
+              cols: 80,
+              rows: 24,
+              env: {
+                ...(primary !== undefined && { [primaryKey]: primary }),
+                ...(source !== undefined && { [sourceKey]: source })
+              },
+              envToDelete: [
+                platform === 'win32' ? 'orca_opencode_config_dir' : 'ORCA_OPENCODE_CONFIG_DIR'
+              ]
+            }
+            const env = createDaemonPtyEnvironment(opts)
+            const expected =
+              primary === '/synthetic/custom' ? primary : (source ?? '/synthetic/old-source')
+            expect(env.OPENCODE_CONFIG_DIR).toBe(expected)
+            rescrubDaemonPtyEnvironment(env, opts)
+            expect(env.OPENCODE_CONFIG_DIR).toBe(expected)
+            expect(
+              Object.keys(env).some((key) => key.toUpperCase() === 'ORCA_OPENCODE_CONFIG_DIR')
+            ).toBe(false)
+          }
+        }
+      }
+    } finally {
+      process.env = original
+    }
   }
 )
