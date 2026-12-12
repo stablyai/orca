@@ -3,12 +3,20 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { CodexAppServerUnsupportedError } from '../codex-app-server-request-error'
+import {
+  CodexAppServerUnsupportedError,
+  toCodexAppServerResponseError
+} from '../codex-app-server-request-error'
+import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopCodexLeaseWriter, stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import {
+  seedRunningCodexTurns,
+  stopCodexLeaseWriter,
+  stopUnopenedKeptCodexChat
+} from './codex-shared-server-writer-stop'
 import { discoverCodexLoadedSubtree, stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 
@@ -116,7 +124,7 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
       return result
     },
     notify: () => {},
-    respond: () => {},
+    respond: () => true,
     respondWithError: () => {},
     close: async () => true
   }
@@ -137,6 +145,34 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
       return connection
     }
   }
+}
+
+type ServerExit = 'observed' | 'unobserved (relay lost)' | 'handed to its daemon' | 'handed off'
+
+/** Each way a shared server ends, and whether that proves its chats' work stopped. */
+const EXITS: [ServerExit, boolean][] = [
+  ['observed', true],
+  ['unobserved (relay lost)', false],
+  ['handed to its daemon', false],
+  ['handed off', false]
+]
+
+function exitServer(
+  server: CodexSharedServer,
+  connection: CodexAppServerConnection,
+  exit: ServerExit
+): void {
+  // A relayed server's close reports an exited tree for every one of these.
+  Object.assign(connection, {
+    closeResult: { root: 'exited', tree: 'exited' },
+    ...(exit === 'handed off' ? { relay: { handedOff: () => true } } : {})
+  })
+  server.keep.toDaemon = exit === 'handed to its daemon'
+  server.exitedWith(
+    withLostProviderOutcome(new Error('exited'), {
+      outcomeLost: exit === 'unobserved (relay lost)'
+    })
+  )
 }
 
 describe('Codex chat delete subtree stop and unsubscribe', () => {
@@ -567,6 +603,85 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(server.keep.endedChats.has('kept-workload-fail')).toBe(true)
   })
 
+  it.each(EXITS)(
+    'an opened chat on a server whose exit was %s proves its workload gone: %s',
+    async (exit, stopped) => {
+      const fake = scriptedCodexServer({})
+      const server = new CodexSharedServer(
+        { key: 'k-opened', launch: launch(), chatEnv: {} },
+        () => {},
+        fake.connect,
+        async () => true
+      )
+      await server.ready
+      const lease = new CodexSharedServerLease(server, {}, 'opened', {}, 'w-opened', true)
+      server.leases.add(lease)
+      exitServer(server, fake.connection, exit)
+
+      expect(lease.closeResult?.tree).toBe(stopped ? 'exited' : 'unverifiable')
+      expect(lease.processTreeUnproven).toBe(!stopped)
+    }
+  )
+
+  it.each(EXITS)(
+    'a server exit %s before an unopened kept delete proves the stop: %s',
+    async (exit, stopped) => {
+      const fake = scriptedCodexServer({
+        'kept-root': { parentThreadId: null, runningTurnId: 'turn-kept-root' }
+      })
+      const server = new CodexSharedServer(
+        { key: 'k-exited', launch: launch(), chatEnv: {} },
+        () => {},
+        fake.connect,
+        async () => true
+      )
+      await server.ready
+      exitServer(server, fake.connection, exit)
+
+      expect(
+        await stopUnopenedKeptCodexChat(server, {
+          sessionId: 'kept-exited',
+          workload: 'w-exited',
+          rootThreadIds: ['kept-root']
+        })
+      ).toBe(stopped)
+      expect(server.keep.endedChats.has('kept-exited')).toBe(stopped)
+    }
+  )
+
+  it.each(EXITS.filter(([exit]) => exit !== 'observed'))(
+    'refuses an unopened kept delete whose server exit is %s during the stop',
+    async (exit) => {
+      const fake = scriptedCodexServer({
+        'kept-root': { parentThreadId: null, runningTurnId: 'turn-kept-root' }
+      })
+      const server = new CodexSharedServer(
+        { key: 'k-lost', launch: launch(), chatEnv: {} },
+        () => {},
+        fake.connect,
+        async () => true
+      )
+      await server.ready
+      const request = fake.connection.request.bind(fake.connection)
+      fake.connection.request = (method, params, options) => {
+        if (method === 'thread/loaded/list') {
+          exitServer(server, fake.connection, exit)
+        }
+        return request(method, params, options)
+      }
+
+      expect(
+        await stopUnopenedKeptCodexChat(server, {
+          sessionId: 'kept-lost',
+          workload: 'w-lost',
+          rootThreadIds: ['kept-root']
+        })
+      ).toBe(false)
+      expect(server.keep.endedChats.has('kept-lost')).toBe(false)
+      expect(server.leases.size).toBe(0)
+    }
+  )
+
   it('closes a never-prompted shared Codex chat cleanly when thread/turns/list rejects with -32600 not materialized yet', async () => {
     const { fakeCodex, chat, startThread } = await import('./codex-shared-server-pool-fixture')
     const codex = fakeCodex()
@@ -597,6 +712,47 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(secondChat.exits).toHaveLength(0)
 
     await expect(second.close()).resolves.toBe(true)
+  })
+
+  it('closes concurrent ephemeral shared Codex leases cleanly when idle and refuses stop proof when active', async () => {
+    const { fakeCodex, chat } = await import('./codex-shared-server-pool-fixture')
+    const codex = fakeCodex()
+    const firstChat = chat()
+    const secondChat = chat()
+    const first = await codex.pool.open(launch(), firstChat.handlers, {
+      sessionId: 'tidy-ephemeral-1',
+      skillRoots: [],
+      keepable: false
+    })
+    const second = await codex.pool.open(launch(), secondChat.handlers, {
+      sessionId: 'tidy-ephemeral-2',
+      skillRoots: [],
+      keepable: false
+    })
+
+    expect(codex.servers).toHaveLength(1)
+    await first.request('thread/start', { cwd: '/work', ephemeral: true })
+    await second.request('thread/start', { cwd: '/work', ephemeral: true })
+
+    await expect(first.close()).resolves.toBe(true)
+    expect(second.closed).toBe(false)
+    expect(secondChat.exits).toHaveLength(0)
+    await expect(second.close()).resolves.toBe(true)
+
+    const activeReads: Pick<CodexAppServerConnection, 'request'> = {
+      request: async (method) => {
+        if (method === 'thread/turns/list') {
+          throw toCodexAppServerResponseError('thread/turns/list', {
+            code: -32600,
+            message: 'ephemeral threads do not support thread/turns/list'
+          })
+        }
+        return { thread: { id: 'ephemeral-active', ephemeral: true, status: { type: 'active' } } }
+      }
+    }
+    await expect(
+      seedRunningCodexTurns(activeReads, ['ephemeral-active'], new CodexSharedServerTurns(), 2_000)
+    ).resolves.toBe(false)
   })
 
   it('fails closed when thread/loaded/list is unsupported so unclaimed subagents cannot keep running', async () => {

@@ -87,10 +87,9 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
         this.providerModeTrackersByPtyId.set(ptyId, modeTracker)
         effectiveAlternateScreen = modeTracker.isAlternateScreen
       }
-      const providerOffset = this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0
       const reconciledSnapshot = this.preferTrackedLastTitle(ptyId, {
         ...snapshot,
-        seq: providerOffset + snapshot.seq,
+        seq: this.translateProviderSnapshotSequence(ptyId, { value: snapshot.seq }),
         ...(effectiveAlternateScreen !== undefined
           ? { alternateScreen: effectiveAlternateScreen }
           : {})

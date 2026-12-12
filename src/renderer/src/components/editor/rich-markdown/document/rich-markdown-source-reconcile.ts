@@ -1,25 +1,16 @@
-import {
-  applyPatches,
-  cleanupEfficiency,
-  cleanupSemantic,
-  makeDiff,
-  makePatches
-} from '@sanity/diff-match-patch'
-import {
-  getUtf8ByteLengthForCodePoint,
-  readUtf8CodePointAt
-} from '../../../../../../shared/text/utf8-byte-limits'
+import { diffArrays, type ChangeObject } from 'diff'
 import {
   detectDominantEol,
   restoreEol,
   toLf
 } from '../../markdown/source-scanning/markdown-line-endings'
+import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
 
-// Bound replacement-heavy searches; the round-trip proof rejects coarse timeout results that misplaced content.
-const RECONCILE_DIFF_TIMEOUT_SECONDS = 0.01
+// Bound replacement-heavy diffs; canonical fallback handles edits that exceed this budget.
+const RECONCILE_DIFF_TIMEOUT_MS = 10
 
 export type ReconcileSerializedMarkdownParams = {
   /** Source-style baseline, possibly noncanonical or CRLF. */
@@ -47,7 +38,7 @@ export function reconcileSerializedMarkdown({
     return originalSource
   }
 
-  // Patch in LF space for reliable fuzzy matching, then restore source EOL on every non-verbatim return.
+  // Merge in LF space, then restore source EOL on every non-verbatim return.
   const eol = detectDominantEol(originalSource)
   const originalSourceLf = toLf(originalSource)
   const baseLf = toLf(baseCanonical)
@@ -70,36 +61,18 @@ export function reconcileSerializedMarkdown({
     return restoreEol(editedLf, eol)
   }
 
-  // Repeated-seed half-match scans ignore the diff deadline; use canonical fallback for highly repetitive replacements.
-  if (hasRepeatedHalfMatchSeed(baseLf, editedLf)) {
+  // Strip a single trailing EOF newline during merge so EOF edits land before it.
+  const preserveSingleTrailingNewline =
+    originalTrailingNewlines.length === 1 && !baseLf.endsWith('\n') && !editedLf.endsWith('\n')
+  const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
+
+  const mergedLf = mergeLines3Way(baseLf, mergeOurs, editedLf)
+  if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
-  let diffs = makeDiff(baseLf, editedLf, {
-    checkLines: true,
-    timeout: RECONCILE_DIFF_TIMEOUT_SECONDS
-  })
-  // Match makePatches's cleanup while supplying our own bounded diff, avoiding the library's 1s timeout.
-  if (diffs.length > 2) {
-    diffs = cleanupSemantic(diffs)
-    diffs = cleanupEfficiency(diffs)
-  }
-  const patches = makePatches(baseLf, diffs)
-  // applyPatches reads UTF-8 offsets but makePatches emits UTF-16 indices; encode against the divergent source to retain fuzzy seeds.
-  const utf8Offsets = getUtf8OffsetsAtCodeUnitIndices(
-    originalSourceLf,
-    patches.flatMap((patch) => [patch.start1, patch.start2])
-  )
-  for (const patch of patches) {
-    patch.start1 = utf8Offsets.get(patch.start1) ?? 0
-    patch.start2 = utf8Offsets.get(patch.start2) ?? 0
-  }
-  const [reconciledLf, results] = applyPatches(patches, originalSourceLf)
+  const reconciledLf = preserveSingleTrailingNewline ? `${mergedLf}\n` : mergedLf
 
-  if (results.some((applied) => !applied)) {
-    return restoreEol(editedLf, eol)
-  }
-
-  // Reject fuzzy placements whose reparsed document differs from the canonical edit.
+  // Reject placements whose reparsed document differs from the canonical edit.
   const reparsed = roundTrip(reconciledLf)
   if (reparsed === null || toLf(reparsed) !== toLf(editedLf)) {
     return restoreEol(editedLf, eol)
@@ -112,59 +85,172 @@ function stripTrailingNewlines(lfText: string): string {
   return lfText.replace(/\n+$/, '')
 }
 
-function getUtf8OffsetsAtCodeUnitIndices(
-  text: string,
-  codeUnitIndices: number[]
-): Map<number, number> {
-  const targets = [...new Set(codeUnitIndices)].sort((a, b) => a - b)
-  const offsets = new Map<number, number>()
-  let codeUnitIndex = 0
-  let byteOffset = 0
-  for (const target of targets) {
-    const boundedTarget = Math.max(0, Math.min(target, text.length))
-    while (codeUnitIndex < boundedTarget) {
-      const codePoint = readUtf8CodePointAt(text, codeUnitIndex)
-      byteOffset += getUtf8ByteLengthForCodePoint(codePoint)
-      codeUnitIndex += codePoint > 0xffff ? 2 : 1
-    }
-    offsets.set(target, byteOffset)
+function splitLinesKeepNewline(text: string): string[] {
+  if (text.length === 0) {
+    return []
   }
-  return offsets
+  const lines: string[] = []
+  let start = 0
+  while (start < text.length) {
+    const nl = text.indexOf('\n', start)
+    if (nl === -1) {
+      lines.push(text.slice(start))
+      break
+    }
+    lines.push(text.slice(start, nl + 1))
+    start = nl + 1
+  }
+  return lines
 }
 
-function hasRepeatedHalfMatchSeed(textA: string, textB: string): boolean {
-  // Match diff-match-patch's prefix/suffix trimming so a small edit isn't mistaken for a repetitive replacement.
-  const minimumLength = Math.min(textA.length, textB.length)
-  let prefixLength = 0
-  while (
-    prefixLength < minimumLength &&
-    textA.charCodeAt(prefixLength) === textB.charCodeAt(prefixLength)
-  ) {
-    prefixLength += 1
+function normalizeLineForAlignment(line: string): string {
+  const trimmed = line.trim()
+  if (trimmed.length === 0) {
+    return ''
   }
-  let suffixLength = 0
-  while (
-    suffixLength < minimumLength - prefixLength &&
-    textA.charCodeAt(textA.length - suffixLength - 1) ===
-      textB.charCodeAt(textB.length - suffixLength - 1)
-  ) {
-    suffixLength += 1
+  const stripped = trimmed
+    .replace(/^(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+|>\s*)+/, '')
+    .replace(/\s+#+\s*$/, '')
+    .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+    .replace(/[*_~`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return stripped.length > 0 ? stripped : trimmed
+}
+
+function trimmedLineEdits(baseLines: string[], theirsLines: string[]): BaseEdit<string[]>[] | null {
+  const minLen = Math.min(baseLines.length, theirsLines.length)
+  let prefix = 0
+  while (prefix < minLen && baseLines[prefix] === theirsLines[prefix]) {
+    prefix += 1
   }
-  const middleA = textA.slice(prefixLength, textA.length - suffixLength)
-  const middleB = textB.slice(prefixLength, textB.length - suffixLength)
-  const longText = middleA.length > middleB.length ? middleA : middleB
-  const shortText = middleA.length > middleB.length ? middleB : middleA
-  if (longText.length < 4 || shortText.length * 2 < longText.length) {
-    return false
+  let suffix = 0
+  const maxSuffix = minLen - prefix
+  while (
+    suffix < maxSuffix &&
+    baseLines[baseLines.length - 1 - suffix] === theirsLines[theirsLines.length - 1 - suffix]
+  ) {
+    suffix += 1
+  }
+  const midBase = baseLines.slice(prefix, baseLines.length - suffix)
+  const midTheirs = theirsLines.slice(prefix, theirsLines.length - suffix)
+  if (midBase.length === 0 && midTheirs.length === 0) {
+    return []
+  }
+  if (midBase.length === 0 || midTheirs.length === 0) {
+    return [{ start: prefix, end: baseLines.length - suffix, replacement: midTheirs }]
+  }
+  const changes = diffArrays(midBase, midTheirs, { timeout: RECONCILE_DIFF_TIMEOUT_MS })
+  return changes ? arrayChangesToLineEdits(midBase, midTheirs, changes, prefix) : null
+}
+
+function arrayChangesToLineEdits(
+  baseLines: string[],
+  targetLines: string[],
+  changes: ChangeObject<string[]>[],
+  baseOffset = 0
+): BaseEdit<string[]>[] {
+  const edits: BaseEdit<string[]>[] = []
+  let baseIdx = 0
+  let targetIdx = 0
+  let i = 0
+  while (i < changes.length) {
+    const change = changes[i]
+    if (!change.added && !change.removed) {
+      for (let k = 0; k < change.count; k += 1) {
+        if (baseLines[baseIdx + k] !== targetLines[targetIdx + k]) {
+          edits.push({
+            start: baseOffset + baseIdx + k,
+            end: baseOffset + baseIdx + k + 1,
+            replacement: [targetLines[targetIdx + k]]
+          })
+        }
+      }
+      baseIdx += change.count
+      targetIdx += change.count
+      i += 1
+      continue
+    }
+    const start = baseOffset + baseIdx
+    let removedCount = 0
+    const addedLines: string[] = []
+    while (i < changes.length && (changes[i].added || changes[i].removed)) {
+      if (changes[i].removed) {
+        removedCount += changes[i].count
+      } else if (changes[i].added) {
+        for (let k = 0; k < changes[i].count; k += 1) {
+          addedLines.push(targetLines[targetIdx + k])
+        }
+        targetIdx += changes[i].count
+      }
+      i += 1
+    }
+    edits.push({ start, end: start + removedCount, replacement: addedLines })
+    baseIdx += removedCount
+  }
+  return edits
+}
+
+function applyLineEdits(
+  baseLines: string[],
+  edits: BaseEdit<string[]>[],
+  baseOffset: number
+): string {
+  const out: string[] = []
+  let pos = 0
+  for (const edit of edits) {
+    const relStart = edit.start - baseOffset
+    const relEnd = edit.end - baseOffset
+    for (let k = pos; k < relStart; k += 1) {
+      out.push(baseLines[k])
+    }
+    for (const line of edit.replacement) {
+      out.push(line)
+    }
+    pos = relEnd
+  }
+  for (let k = pos; k < baseLines.length; k += 1) {
+    out.push(baseLines[k])
+  }
+  return out.join('')
+}
+
+function mergeLines3Way(base: string, ours: string, theirs: string): string | null {
+  const baseLines = splitLinesKeepNewline(base)
+  const oursLines = splitLinesKeepNewline(ours)
+  const theirsLines = splitLinesKeepNewline(theirs)
+
+  const theirsEdits = trimmedLineEdits(baseLines, theirsLines)
+  if (!theirsEdits) {
+    return null
+  }
+  if (theirsEdits.length === 0) {
+    return ours
   }
 
-  const seedLength = Math.floor(longText.length / 4)
-  for (const start of [Math.ceil(longText.length / 4), Math.ceil(longText.length / 2)]) {
-    const seed = longText.slice(start, start + seedLength)
-    const firstMatch = shortText.indexOf(seed)
-    if (firstMatch !== -1 && shortText.includes(seed, firstMatch + 1)) {
-      return true
-    }
+  const baseNorm = baseLines.map(normalizeLineForAlignment)
+  const oursNorm = oursLines.map(normalizeLineForAlignment)
+  const oursChanges = diffArrays(baseNorm, oursNorm, { timeout: RECONCILE_DIFF_TIMEOUT_MS })
+  if (!oursChanges) {
+    return null
   }
-  return false
+  const oursEdits = arrayChangesToLineEdits(baseLines, oursLines, oursChanges)
+
+  return mergeEdits<string[], string[]>(oursEdits, theirsEdits, {
+    baseLength: baseLines.length,
+    isEqual: (a, b) => a.length === b.length && a.every((line, index) => line === b[index]),
+    emitBaseRange: (out, from, to) => {
+      for (let k = from; k < to; k += 1) {
+        out.push(baseLines[k])
+      }
+    },
+    emitReplacement: (out, lines) => {
+      out.push(...lines)
+    },
+    sliceBase: (from, to) => baseLines.slice(from, to),
+    applyCluster: applyLineEdits,
+    toText: (lines) => lines.join(''),
+    seqToText: (lines) => lines.join(''),
+    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, RECONCILE_DIFF_TIMEOUT_MS)
+  })
 }

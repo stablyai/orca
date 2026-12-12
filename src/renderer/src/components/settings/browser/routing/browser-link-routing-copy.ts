@@ -3,8 +3,13 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 
-export function getBrowserLinkRoutingShortcutLabel(platform: { isMac: boolean }): string {
-  return platform.isMac ? '⇧⌘-click' : 'Shift+Ctrl+click'
+export function getBrowserLinkRoutingShortcutLabel(
+  platform: { isMac: boolean },
+  t: Translate = translate
+): string {
+  return platform.isMac
+    ? t('auto.components.settings.BrowserLinkRoutingSetting.shortcutMac', '⇧⌘-click')
+    : t('auto.components.settings.BrowserLinkRoutingSetting.shortcutOther', 'Shift+Ctrl+click')
 }
 
 // Modifier inversion changes always-copy; use complete localized variants because sentence suffixes cannot be safely stitched across locales.
@@ -22,7 +27,7 @@ export function getBrowserLinkRoutingDescription(
   return t(
     'auto.components.settings.BrowserLinkRoutingSetting.description',
     'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.',
-    { shortcut: getBrowserLinkRoutingShortcutLabel(platform) }
+    { shortcut: getBrowserLinkRoutingShortcutLabel(platform, t) }
   )
 }
 

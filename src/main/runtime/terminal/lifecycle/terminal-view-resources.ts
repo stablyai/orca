@@ -1,3 +1,4 @@
+import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -143,6 +144,9 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected providerSequenceOffsetByPtyId = new Map<string, number>()
 
+  /** PTYs awaiting provider-offset re-anchor after endpoint loss, oldest loss first. */
+  protected providerSequenceEndpointLossesByPtyId = new Map<string, EndpointLoss[]>()
+
   /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
   protected reattachedProviderSequenceByPtyId = new Map<string, number>()
 
@@ -276,8 +280,8 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     }
   >()
 
-  // Desktop mode prevents mobile fit until a deliberate gesture; absent mode uses the host default, and restart clears modes.
-  protected mobileDisplayModes = new Map<string, 'auto' | 'desktop'>()
+  // Desktop mode prevents mobile fit until a deliberate gesture; 'desktop-restore-hold' is cleared by explicit mobile open.
+  protected mobileDisplayModes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
 
   // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
   protected mobileSubscribers = new Map<

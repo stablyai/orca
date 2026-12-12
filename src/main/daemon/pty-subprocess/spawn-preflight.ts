@@ -122,12 +122,9 @@ export async function preflightPtySpawn(args: {
   validationCwd: string
   cwdWasExplicit: boolean
   sessionId: string
-  useRustPtyHost?: boolean
   signal?: AbortSignal
 }): Promise<void> {
-  const usingRustPtyHost =
-    isBunStandaloneRuntime() ||
-    (await resolveRustPtyHostBinary(undefined, { useRustPtyHost: args.useRustPtyHost })) !== null
+  const usingRustPtyHost = isBunStandaloneRuntime() || (await resolveRustPtyHostBinary()) !== null
   if (!usingRustPtyHost) {
     ensureNodePtySpawnHelperExecutable()
   }

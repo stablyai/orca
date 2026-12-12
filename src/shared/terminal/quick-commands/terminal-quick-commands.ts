@@ -1,4 +1,5 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -42,14 +43,6 @@ export function getTerminalQuickCommandScope(
   command: TerminalQuickCommand
 ): TerminalQuickCommandScope {
   return normalizeTerminalQuickCommandScope(command.scope)
-}
-
-export function terminalQuickCommandMatchesRepo(
-  command: TerminalQuickCommand,
-  repoId: string | null
-): boolean {
-  const scope = getTerminalQuickCommandScope(command)
-  return scope.type === 'global' || (repoId !== null && scope.repoId === repoId)
 }
 
 export function getTerminalQuickCommandAction(
@@ -121,7 +114,7 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
 
     const base = {
       id,
-      label: label.slice(0, MAX_QUICK_COMMAND_LABEL_LENGTH),
+      label: sliceAtCodeUnitLimit(label, MAX_QUICK_COMMAND_LABEL_LENGTH).trimEnd(),
       scope: normalizeTerminalQuickCommandScope(record.scope)
     }
 
@@ -137,11 +130,11 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
         prompt: hasPrompt ? String(record.prompt).trimEnd() : ''
       })
     } else {
-      const command = hasCommand ? String(record.command).trimEnd() : ''
+      const command = hasCommand ? String(record.command) : ''
       normalized.push({
         ...base,
         action: 'terminal-command',
-        command: command.slice(0, MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH),
+        command: sliceAtCodeUnitLimit(command, MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH).trimEnd(),
         appendEnter: record.appendEnter !== false
       })
     }

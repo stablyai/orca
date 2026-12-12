@@ -169,7 +169,7 @@ export async function listDevinSqliteSessions(args: {
             revisions.set(id, revision)
             candidates.push({
               agent: 'devin',
-              file: { ...sessionFile(dbPath, id, row), sizeBytes: revision },
+              file: { ...sessionFile(dbPath, id, row), revision },
               codexHome: null
             })
           }

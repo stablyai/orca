@@ -126,6 +126,9 @@ function SidebarShell({
           settings={null}
           generalGroups={MOCK_GROUPS}
           repoSections={emptyProjects ? [] : MOCK_REPOS}
+          projectTree={
+            emptyProjects ? [] : MOCK_REPOS.map((section) => ({ kind: 'repo', section, depth: 0 }))
+          }
           searchCandidates={MOCK_SEARCH_CANDIDATES}
           searchAutoFocus={false}
           setupGuideProgress={setupGuideProgress}

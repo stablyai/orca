@@ -7,6 +7,7 @@ import {
   isClientLocalRuntimeFile,
   openRuntimeFileWithDefaultApp
 } from '@/runtime/files/reads/runtime-file-default-app-open'
+import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { hostStreamsGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
@@ -74,7 +75,8 @@ export async function downloadAndOpenRemoteTerminalFile(
   { grant, isCurrent = () => true }: { grant?: TerminalFileGrant; isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
   const { target, worktreeId } = fileContext
-  if (grant) {
+  // Why: a WSL host's file on this desktop opens in place, so no host streams it.
+  if (grant && !wslHostDefaultAppOwner(fileContext)) {
     if (
       // Why: a paired web client has no local file to stream into.
       isPairedWebClientWindow() ||
@@ -90,9 +92,23 @@ export async function downloadAndOpenRemoteTerminalFile(
     }
   }
   try {
-    await openRuntimeFileWithDefaultApp(linkFileReadSource(fileContext, filePath, grant))
+    const opened = await openRuntimeFileWithDefaultApp(
+      linkFileReadSource(fileContext, filePath, grant),
+      { isCurrent }
+    )
+    if (!opened && isCurrent()) {
+      toast.error(
+        translate(
+          'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
+          "Failed to open '{{value0}}'.",
+          { value0: linkName(filePath) }
+        )
+      )
+    }
   } catch (error) {
-    showDownloadFailedToast(error, linkName(filePath))
+    if (isCurrent()) {
+      showDownloadFailedToast(error, linkName(filePath))
+    }
   }
   return true
 }

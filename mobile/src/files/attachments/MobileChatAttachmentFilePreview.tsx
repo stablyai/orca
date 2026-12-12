@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Image, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
@@ -17,6 +17,7 @@ import { formatPreviewByteLength } from '../preview/mobile-file-preview-response
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { MobileMediaPlayback } from '../media/MobileMediaPlayback'
 import { MobileDocumentPreview } from '../media/MobileDocumentPreview'
+import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { isOfficeDocumentMime, mobileFileMediaMime } from '../media/mobile-file-media'
 import { createMobileMediaSink } from '../media/mobile-media-preview-cache'
 import {
@@ -41,6 +42,8 @@ import {
   type NativeChatAttachmentPreviewKind
 } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
 import { MobileChatAttachmentPreview } from './MobileChatAttachmentPreview'
+import { MobileChatAttachmentMarkdownPreview } from './MobileChatAttachmentMarkdownPreview'
+import { isMarkdownPath } from '../explorer/file-tree'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
@@ -52,6 +55,10 @@ type State =
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
   const path = params.absolutePath ?? ''
   const kind = nativeChatAttachmentPreviewKind(path)
+  // Markdown attachments render as prose with a Preview/Source switch and workspace-resolved file links.
+  if (kind === 'text' && isMarkdownPath(path)) {
+    return <MobileChatAttachmentMarkdownPreview params={params} />
+  }
   // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
   // checked before decoding (AVIF) gets the no-preview state.
   return kind === 'text' ||
@@ -194,18 +201,24 @@ function MobileChatAttachmentFilePreview({
   } else if (state.status === 'ready') {
     body =
       kind === 'image' ? (
-        <View style={styles.state}>
-          <Image
-            source={{ uri: state.uri }}
-            style={{ width: '100%', height: '100%' }}
-            resizeMode="contain"
-            accessibilityLabel={name}
+        <View style={styles.imageContainer}>
+          <MobilePanZoomImage
+            uri={state.uri}
+            onError={() =>
+              setState({
+                status: 'error',
+                error: new Error(t('files.filePreviewScreen.loadFailed', 'Unable to load preview'))
+              })
+            }
+            label={name}
           />
         </View>
       ) : (
         <MobileMediaPlayback key={state.uri} uri={state.uri} mimeType={mimeType} title={name} />
       )
   } else {
+    const progressPercent =
+      state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0
     body = (
       <View style={styles.state}>
         <ActivityIndicator color={colors.textSecondary} />
@@ -217,6 +230,11 @@ function MobileChatAttachmentFilePreview({
               })
             : t('chat.attachmentPreview.loading', 'Loading attachment…')}
         </Text>
+        {state.total > 0 ? (
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+          </View>
+        ) : null}
       </View>
     )
   }
