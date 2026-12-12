@@ -188,16 +188,21 @@ function readJson(path: string): Catalog {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 }
 
+function isCatalog(value: unknown): value is Catalog {
+  return typeof value === 'object' && value !== null
+}
+
 function lookup(catalog: Catalog, key: string): string | undefined {
-  const value = key.split('.').reduce<unknown>((node, part) => (node as Catalog)?.[part], catalog)
+  const value = key
+    .split('.')
+    .reduce<unknown>((node, part) => (isCatalog(node) ? node[part] : undefined), catalog)
   return typeof value === 'string' ? value : undefined
 }
 
 function translatorFor(catalog: Catalog) {
   return (key: string, fallback: string, options?: object): string =>
-    (lookup(catalog, key) ?? fallback).replace(
-      /\{\{(\w+)\}\}/g,
-      (_, name: string) => (options as Record<string, string>)[name]
+    (lookup(catalog, key) ?? fallback).replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+      String(isCatalog(options) ? options[name] : undefined)
     )
 }
 
