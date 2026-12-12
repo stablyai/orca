@@ -1,5 +1,6 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
 
@@ -16,13 +17,19 @@ export function filterUnreadMailboxMessageIds(
   if (ids.length === 0) {
     return new Set()
   }
-  const handleClause = mailboxHandle === undefined ? '' : ' AND to_handle = ?'
-  const bindings = mailboxHandle === undefined ? ids : [...ids, mailboxHandle]
-  const rows = db.db
-    .prepare(
-      `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (${ids.map(() => '?').join(',')}) AND read = 0${handleClause}`
-    )
-    .all(...bindings)
+  const idsJson = JSON.stringify(ids)
+  const rows =
+    mailboxHandle === undefined
+      ? db.db
+          .prepare(
+            `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (SELECT value FROM json_each(?)) AND read = 0`
+          )
+          .all(idsJson)
+      : db.db
+          .prepare(
+            `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (SELECT value FROM json_each(?)) AND read = 0 AND to_handle = ?`
+          )
+          .all(idsJson, mailboxHandle)
   return new Set(rows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : [])))
 }
 
@@ -33,10 +40,12 @@ export function loadMailboxMessagesByIds(
   if (ids.length === 0) {
     return []
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the MessageRow schema shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow.
   const rows = db.db
-    .prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-    .all(...ids) as MessageRow[]
+    .prepare(
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id IN (SELECT value FROM json_each(?))`
+    )
+    .all(JSON.stringify(ids)) as MessageRow[]
   const byId = new Map(rows.map((row) => [row.id, row]))
   return exposeMessageListTimestamps(
     ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)
@@ -49,15 +58,14 @@ export function selectUnfilteredMailboxMessageIds(
   limit: number
 ): string[] {
   if (params.wakeTypes?.length) {
-    const placeholders = params.wakeTypes.map(() => '?').join(',')
     const matching = db.db
       .prepare(
         `SELECT 1 FROM messages
          WHERE run_id = ? AND to_handle = ? AND read = 0
            AND delivery_contract = 'current_delivery'
-           AND type IN (${placeholders}) LIMIT 1`
+           AND type IN (SELECT value FROM json_each(?)) LIMIT 1`
       )
-      .get(params.runId, params.mailboxHandle, ...params.wakeTypes)
+      .get(params.runId, params.mailboxHandle, JSON.stringify(params.wakeTypes))
     if (!matching) {
       return []
     }
