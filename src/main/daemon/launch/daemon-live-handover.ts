@@ -1,7 +1,5 @@
 import { rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
-import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
 import {
@@ -14,6 +12,10 @@ import {
   liveHandoverDeclineReason,
   logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
+import {
+  releaseDaemonAdoptionLease,
+  takeDaemonAdoptionLeaseRelease
+} from './daemon-endpoint-adoption'
 import {
   canHandOverWindowsSource,
   checkCanImportHandover,
@@ -30,17 +32,22 @@ export { liveHandoverDeclineReason }
 const HANDOVER_CONNECT_TIMEOUT_MS = 5_000
 const HANDOVER_RPC_TIMEOUT_MS = 15_000
 
-export function createSameProtocolHandoverAttempt(params: {
-  runtimeDir: string
-  socketPath: string
-  tokenPath: string
-  pidPath: string
-  launchStaged: StagedDaemonLaunchFn
-  leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle>
-}): () => Promise<DaemonProcessHandle | null> {
+export function createSameProtocolHandoverAttempt(
+  params: Parameters<typeof trySameProtocolDaemonHandover>[0] & {
+    leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle>
+  }
+): () => Promise<DaemonProcessHandle | null> {
   return async () => {
     const handle = await trySameProtocolDaemonHandover(params)
-    return handle ? params.leaseHandle(handle) : null
+    if (!handle) {
+      return null
+    }
+    const releaseStagingLease = takeDaemonAdoptionLeaseRelease(handle)
+    try {
+      return await params.leaseHandle(handle)
+    } finally {
+      releaseStagingLease?.()
+    }
   }
 }
 
@@ -76,30 +83,16 @@ export async function trySameProtocolDaemonHandover(params: {
     logKeepingRunningDaemon(`protocol v${protocolVersion} does not support live handover`)
     return null
   }
-  const { stagingSocket, stagingTokenPath, stagingPidPath } = stagingEndpointsFor(
+  const { stagingSocket, stagingTokenPath, stagingPidPath, cleanupStaging } = stagingEndpointsFor(
     params.runtimeDir,
     params.socketPath
   )
-  const stagingMarkerPath = automaticWorkMarkerPathFor(stagingPidPath)
-  const stagingLegacyRestorePath = legacyRestoreRecordsPathFor(stagingMarkerPath)
-  const cleanupStaging = () =>
-    removePathsBestEffort([
-      ...(process.platform !== 'win32' ? [stagingSocket] : []),
-      stagingTokenPath,
-      stagingPidPath,
-      stagingMarkerPath,
-      stagingLegacyRestorePath
-    ])
   const canonicalTarget = {
     socketPath: params.socketPath,
     tokenPath: params.tokenPath,
     pidPath: params.pidPath
   }
-  const incumbent = new DaemonClient({
-    socketPath: params.socketPath,
-    tokenPath: params.tokenPath,
-    protocolVersion
-  })
+  const incumbent = new DaemonClient({ ...canonicalTarget, protocolVersion })
   let stagedHandle: DaemonProcessHandle | null = null
   let stagedClient: DaemonClient | null = null
   let exportedBundlePath: string | null = null
@@ -145,6 +138,7 @@ export async function trySameProtocolDaemonHandover(params: {
       }
       stagedClient.disconnect()
       incumbent.disconnect()
+      releaseDaemonAdoptionLease(stagedHandle)
       await stagedHandle.shutdown().catch(() => {})
       await cleanupStaging()
       return null
@@ -202,6 +196,7 @@ export async function trySameProtocolDaemonHandover(params: {
     }
     incumbent.disconnect()
     stagedClient?.disconnect()
+    releaseDaemonAdoptionLease(stagedHandle)
     if (stagedHandle && !rebound && !incumbentRetired) {
       await stagedHandle.shutdown().catch(() => {})
     }
@@ -240,8 +235,8 @@ export async function tryCrossProtocolDaemonHandover(params: {
     return false
   }
   if (
-    params.legacy.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION ||
-    params.current.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION
+    Math.min(params.legacy.protocolVersion, params.current.protocolVersion) <
+    RUST_PTY_HANDOVER_PROTOCOL_VERSION
   ) {
     return false
   }

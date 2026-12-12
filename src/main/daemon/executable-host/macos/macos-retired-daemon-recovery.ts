@@ -1,10 +1,11 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { captureDescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
 import {
   endpointIsProvenDead,
   probeSocketConnect
 } from '../../endpoint/publication/daemon-endpoint-probe'
+import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import {
   hasErrorCode,
@@ -13,6 +14,7 @@ import {
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import {
   listMacDaemonJobVersions,
+  listMacHandoverDaemonJobLabels,
   readMacDaemonRecoveryJob,
   type RetiredMacDaemonJob
 } from './macos-retired-daemon-jobs'
@@ -27,11 +29,33 @@ async function pidRecordWasRetired(path: string): Promise<boolean> {
   }
 }
 
+async function canonicalEndpointOwnedByJob(job: RetiredMacDaemonJob): Promise<boolean> {
+  try {
+    const raw = await readFile(job.canonicalPidPath, 'utf8')
+    const parsed = parseDaemonPidFile(raw)
+    // Treat unreadable/corrupt canonical pid records conservatively as still owned.
+    return !parsed || (parsed.pid === job.pid && parsed.launchNonce === job.launchNonce)
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      return true
+    }
+    // Missing canonical PID alone does not prove retirement: a handover-born daemon may still own the canonical socket.
+    return !endpointIsProvenDead(await probeSocketConnect(job.canonicalSocketPath))
+  }
+}
+
 async function endpointWasRetired(job: RetiredMacDaemonJob): Promise<boolean> {
-  return (
-    (await pidRecordWasRetired(job.pidPath)) &&
-    endpointIsProvenDead(await probeSocketConnect(job.socketPath))
-  )
+  if (
+    !(await pidRecordWasRetired(job.pidPath)) ||
+    !endpointIsProvenDead(await probeSocketConnect(job.socketPath))
+  ) {
+    return false
+  }
+  // A handover-born daemon drops its staging files on rebind; verify it does not own the canonical endpoint.
+  if (job.pidPath !== job.canonicalPidPath && (await canonicalEndpointOwnedByJob(job))) {
+    return false
+  }
+  return true
 }
 
 async function sameJob(
@@ -39,7 +63,12 @@ async function sameJob(
   userDataPath: string,
   runtimeDir: string
 ): Promise<boolean> {
-  const current = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, job.protocolVersion)
+  const current = await readMacDaemonRecoveryJob(
+    userDataPath,
+    runtimeDir,
+    job.protocolVersion,
+    job.labelSuffix
+  )
   return current?.pid === job.pid && current.launchNonce === job.launchNonce
 }
 
@@ -102,9 +131,10 @@ async function recoverJob(
 export async function recoverRetiredMacDaemonJob(
   userDataPath: string,
   runtimeDir: string,
-  protocolVersion: number
+  protocolVersion: number,
+  labelSuffix?: string
 ): Promise<boolean> {
-  const job = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, protocolVersion)
+  const job = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, protocolVersion, labelSuffix)
   return job ? recoverJob(job, userDataPath, runtimeDir) : false
 }
 
@@ -120,6 +150,16 @@ export async function recoverRetiredMacDaemonJobs(runtimeDir: string): Promise<v
   const userDataPath = getAppEnvironment().getPath('userData')
   for (const version of await listMacDaemonJobVersions(userDataPath)) {
     const job = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, version)
+    if (job) {
+      await recoverJob(job, userDataPath, runtimeDir)
+    }
+  }
+  for (const label of await listMacHandoverDaemonJobLabels(userDataPath)) {
+    const version = Number(/\.v([1-9]\d*)\.primary-ho$/.exec(label)?.[1])
+    if (!Number.isSafeInteger(version)) {
+      continue
+    }
+    const job = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, version, 'primary-ho')
     if (job) {
       await recoverJob(job, userDataPath, runtimeDir)
     }

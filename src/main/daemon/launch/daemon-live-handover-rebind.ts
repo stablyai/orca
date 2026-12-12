@@ -6,10 +6,14 @@ import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-
 import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-errors'
 import type { CanImportHandoverResult } from '../protocol/daemon-handover-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
+import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
+import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
+const IMPORT_DRAIN_WAIT_MS = 3_000
+const IMPORT_DRAIN_POLL_MS = 100
 
 export function trackHandover(
   outcome: 'handover_succeeded' | 'fallback_node',
@@ -49,13 +53,26 @@ export function removePathsBestEffort(paths: readonly string[]): Promise<void[]>
 
 export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
   const shortId = randomBytes(4).toString('hex')
+  const stagingSocket =
+    process.platform === 'win32'
+      ? `${socketPath}-ho-${shortId}`
+      : resolveDaemonUnixSocketPath(runtimeDir, `.ho-${shortId}.sock`)
+  const stagingTokenPath = join(runtimeDir, `.ho-${shortId}.tok`)
+  const stagingPidPath = join(runtimeDir, `.ho-${shortId}.pid`)
+  const stagingMarkerPath = automaticWorkMarkerPathFor(stagingPidPath)
+  const stagingLegacyRestorePath = legacyRestoreRecordsPathFor(stagingMarkerPath)
   return {
-    stagingSocket:
-      process.platform === 'win32'
-        ? `${socketPath}-ho-${shortId}`
-        : resolveDaemonUnixSocketPath(runtimeDir, `.ho-${shortId}.sock`),
-    stagingTokenPath: join(runtimeDir, `.ho-${shortId}.tok`),
-    stagingPidPath: join(runtimeDir, `.ho-${shortId}.pid`)
+    stagingSocket,
+    stagingTokenPath,
+    stagingPidPath,
+    cleanupStaging: () =>
+      removePathsBestEffort([
+        ...(process.platform !== 'win32' ? [stagingSocket] : []),
+        stagingTokenPath,
+        stagingPidPath,
+        stagingMarkerPath,
+        stagingLegacyRestorePath
+      ])
   }
 }
 
@@ -86,10 +103,28 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   cleanupStaging: () => Promise<unknown>
   onIncumbentRetiring: () => void
 }): Promise<boolean> {
-  const idleCheck = await params.stagedClient
-    .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 2_000)
+  // Never inspect listSessions or retire incumbent while importHandoverState is still uncommitted.
+  const drainDeadline = Date.now() + IMPORT_DRAIN_WAIT_MS
+  for (;;) {
+    let check: CanImportHandoverResult
+    try {
+      check = await checkCanImportHandover(params.stagedClient)
+    } catch {
+      return false
+    }
+    if (check.ok || check.reason !== 'handover_import_in_progress') {
+      break
+    }
+    if (Date.now() >= drainDeadline) {
+      return false
+    }
+    await new Promise((r) => setTimeout(r, IMPORT_DRAIN_POLL_MS))
+  }
+  // Positively verify staged owns live adopted sessions; never rely on shutdownIfIdle (false on macOS adoption lease or null on crash).
+  const listed = await params.stagedClient
+    .request<{ sessions?: unknown[] }>('listSessions', undefined, 2_000)
     .catch(() => null)
-  if (idleCheck?.retiring === true) {
+  if (!listed || !Array.isArray(listed.sessions) || listed.sessions.length === 0) {
     return false
   }
   // Mark incumbent retired BEFORE retiring/rebinding so a rebind throw never shuts down the staged owner.

@@ -13,6 +13,37 @@ export type PinnedDaemonVersionsEvidence =
   | { status: 'complete'; versionLiveness: ReadonlyMap<string, ProcessLivenessVerdict> }
   | { status: 'unverifiable'; reason: string }
 
+const TERMINAL_HOST_PID_FILE = 'pty-host-v1.pid'
+
+function extractRelocatedHostVersion(binaryPath: string): string | null {
+  return (
+    /[\\/]daemon-host-profiles[\\/][^\\/]+[\\/]([^\\/]+)[\\/]/i.exec(binaryPath)?.[1] ??
+    /[\\/]daemon-host[\\/]([^\\/]+)[\\/]/i.exec(binaryPath)?.[1] ??
+    null
+  )
+}
+
+function parseTerminalHostPin(raw: string): { pid: number; version: string | null } | null {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('pid' in parsed) ||
+      typeof parsed.pid !== 'number' ||
+      !Number.isSafeInteger(parsed.pid) ||
+      parsed.pid <= 0
+    ) {
+      return null
+    }
+    const binaryPath =
+      'binaryPath' in parsed && typeof parsed.binaryPath === 'string' ? parsed.binaryPath : ''
+    return { pid: parsed.pid, version: extractRelocatedHostVersion(binaryPath) }
+  } catch {
+    return null
+  }
+}
+
 /** Pin versions conservatively by PID liveness; unreadable records veto pruning. */
 export function collectPinnedDaemonVersions(runtimeDir: string): PinnedDaemonVersionsEvidence {
   const versionLiveness = new Map<string, ProcessLivenessVerdict>()
@@ -23,7 +54,36 @@ export function collectPinnedDaemonVersions(runtimeDir: string): PinnedDaemonVer
     return { status: 'unverifiable', reason: 'the daemon runtime directory could not be read' }
   }
   for (const entry of entries) {
-    if (!entry.isFile() || !/^daemon-v\d+\.pid$/.test(entry.name)) {
+    if (!entry.isFile()) {
+      continue
+    }
+    if (entry.name === TERMINAL_HOST_PID_FILE) {
+      let raw: string
+      try {
+        raw = readFileSync(join(runtimeDir, entry.name), 'utf8')
+      } catch {
+        return {
+          status: 'unverifiable',
+          reason: `the terminal host pid file could not be read: ${entry.name}`
+        }
+      }
+      const hostPin = parseTerminalHostPin(raw)
+      if (!hostPin) {
+        return {
+          status: 'unverifiable',
+          reason: `the terminal host pid file is unreadable: ${entry.name}`
+        }
+      }
+      if (hostPin.version !== null) {
+        const verdict = inspectProcessLiveness(hostPin.pid)
+        versionLiveness.set(
+          hostPin.version,
+          mergeProcessLivenessVerdict(versionLiveness.get(hostPin.version), verdict)
+        )
+      }
+      continue
+    }
+    if (!/^daemon-v\d+\.pid$/.test(entry.name)) {
       continue
     }
     let contents
@@ -62,13 +122,33 @@ export async function recheckPinnedDaemonVersions(
   runtimeDir: string
 ): Promise<PinnedDaemonVersionsEvidence> {
   const versionLiveness = new Map<string, ProcessLivenessVerdict>()
-  let names
+  let allNames
   try {
-    names = (await readdir(runtimeDir)).filter((name) => /^daemon-v\d+\.pid$/.test(name))
+    allNames = await readdir(runtimeDir)
   } catch {
     return { status: 'unverifiable', reason: 'the daemon runtime directory could not be read' }
   }
-  for (const name of names) {
+  if (allNames.includes(TERMINAL_HOST_PID_FILE)) {
+    const hostPin = parseTerminalHostPin(
+      await readFile(join(runtimeDir, TERMINAL_HOST_PID_FILE), 'utf8').catch(() => '')
+    )
+    if (!hostPin) {
+      return {
+        status: 'unverifiable',
+        reason: `the terminal host pid file is unreadable: ${TERMINAL_HOST_PID_FILE}`
+      }
+    }
+    if (hostPin.version !== null) {
+      versionLiveness.set(
+        hostPin.version,
+        mergeProcessLivenessVerdict(
+          versionLiveness.get(hostPin.version),
+          inspectProcessLiveness(hostPin.pid)
+        )
+      )
+    }
+  }
+  for (const name of allNames.filter((n) => /^daemon-v\d+\.pid$/.test(n))) {
     const parsed = parseDaemonPidFile(
       await readFile(join(runtimeDir, name), 'utf8').catch(() => '')
     )
