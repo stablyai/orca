@@ -86,7 +86,7 @@ export function McpCustomServerStep({
           ),
           sourceHint: t(
             'settings.mcpServers.custom.sourceHint',
-            'Paste a server URL, start command or config, or enter the details yourself.'
+            'Paste a server URL, start command or config, or enter the details yourself. Press Enter to read it, Shift+Enter for a new line.'
           ),
           nameTaken: (name) =>
             t(
