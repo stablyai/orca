@@ -2,7 +2,7 @@
 // the bot set to Needs you), then access requests, then one row for every connector sign-in. Each row
 // is a glyph, a title, one line, its age and the answers the phone can give. Five rows, then Show N more;
 // approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
@@ -162,13 +162,18 @@ export function MobileBotNeedsYouGroup({
   items,
   now,
   disabled,
+  askDisabled,
   renderItem,
   onOpenAsk,
   onDeclineAccess,
   ownerOf,
   client,
+  clientOf,
+  clientOfItem,
   hostName,
-  showToast
+  hostNameOfItem,
+  showToast,
+  wrapAskRow
 }: {
   botName: string
   /** Approvals and questions first; access requests and the connectors' row last. */
@@ -179,6 +184,8 @@ export function MobileBotNeedsYouGroup({
   now: number
   /** Offline or the read failed: rows stay, taps wait. */
   disabled: boolean
+  /** One ask's host failed while another is healthy. Falls back to `disabled`. */
+  askDisabled?: (ask: PhoneAsk) => boolean
   /** `answers`: the item's answers under its row, given what its Other… opens. */
   renderItem: (item: BotItem, answers: (open: () => void) => ReactNode) => ReactNode
   onOpenAsk: (ask: PhoneAsk) => void
@@ -186,8 +193,16 @@ export function MobileBotNeedsYouGroup({
   onDeclineAccess?: (request: ConnectorAccessRequest) => Promise<boolean>
   /** The host's client, which the rows' answers and a chat's Skip go through. */
   client: RpcClient | null
+  /** The client that owns one ask, when a group lists asks from more than one host. */
+  clientOf?: (ask: PhoneAsk) => RpcClient | null
+  /** The client that owns one item, when a group lists items from more than one host. */
+  clientOfItem?: (item: BotItem) => RpcClient | null
   hostName: string
+  /** The computer name for one item, when a group lists more than one host. */
+  hostNameOfItem?: (item: BotItem) => string
   showToast: (toast: string | ToastContent) => void
+  /** Puts one ask's row under that host's gates. Skip reads them from context. */
+  wrapAskRow?: (ask: PhoneAsk, row: ReactNode) => ReactNode
 }) {
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(false)
@@ -209,6 +224,8 @@ export function MobileBotNeedsYouGroup({
   }
   const fold = needsYouFold(rows, { expanded, focusedKey: null, showAll: disabled })
   const shown = new Set(fold.visible)
+  const rowDisabled = (ask: PhoneAsk): boolean => askDisabled?.(ask) ?? disabled
+  const askClient = (ask: PhoneAsk): RpcClient | null => (clientOf ? clientOf(ask) : client)
   return (
     <>
       <SectionHeader
@@ -230,7 +247,7 @@ export function MobileBotNeedsYouGroup({
                   <ConnectorsAskRow
                     key={row.key}
                     needs={row.ask.open.connectors}
-                    disabled={disabled}
+                    disabled={rowDisabled(row.ask)}
                     onOpen={() => onOpenAsk(row.ask!)}
                   />
                 ) : row.ask?.open && 'pairedAsk' in row.ask.open ? (
@@ -240,7 +257,7 @@ export function MobileBotNeedsYouGroup({
                     card={row.ask.open.pairedAsk.card}
                     botName={botName}
                     now={now}
-                    disabled={disabled}
+                    disabled={rowDisabled(row.ask)}
                     onOpen={row.ask.open.pairedAsk.home ? () => onOpenAsk(row.ask!) : null}
                   />
                 ) : row.ask?.open && 'access' in row.ask.open ? (
@@ -248,29 +265,36 @@ export function MobileBotNeedsYouGroup({
                     key={row.key}
                     request={row.ask.open.access}
                     now={now}
-                    disabled={disabled}
+                    disabled={rowDisabled(row.ask)}
                     onOpen={() => onOpenAsk(row.ask!)}
                     answer={answer(needsYouAskKey(row.ask))}
                     decline={onDeclineAccess}
                   />
                 ) : row.ask ? (
-                  <MobileBotNeedsYouAskRow
-                    key={row.key}
-                    ask={row.ask}
-                    owner={ownerOf?.(row.ask)}
-                    now={now}
-                    client={client}
-                    disabled={disabled}
-                    onOpen={() => onOpenAsk(row.ask!)}
-                    onSkipFailed={showToast}
-                    answer={answer(needsYouAskKey(row.ask))}
-                  />
+                  <Fragment key={row.key}>
+                    {(wrapAskRow ?? ((_ask, rowNode) => rowNode))(
+                      row.ask,
+                      <MobileBotNeedsYouAskRow
+                        ask={row.ask}
+                        owner={ownerOf?.(row.ask)}
+                        now={now}
+                        client={askClient(row.ask)}
+                        disabled={rowDisabled(row.ask)}
+                        onOpen={() => onOpenAsk(row.ask!)}
+                        onSkipFailed={showToast}
+                        answer={answer(needsYouAskKey(row.ask))}
+                      />
+                    )}
+                  </Fragment>
                 ) : (
                   renderItem(row.item!, (onOpen) => (
                     <ItemAskAnswers
                       item={row.item!}
                       answer={answer(needsYouItemKey(row.item!))}
-                      {...{ onOpen, client, hostName, disabled }}
+                      onOpen={onOpen}
+                      client={clientOfItem ? clientOfItem(row.item!) : client}
+                      hostName={hostNameOfItem ? hostNameOfItem(row.item!) : hostName}
+                      disabled={disabled}
                     />
                   ))
                 )
