@@ -63,7 +63,11 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         try {
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
-          releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+          // Only a phone's tap (it sends a radius) can focus its target while hit testing.
+          const hitTestCanFocus = radius !== undefined
+          if (hitTestCanFocus) {
+            releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+          }
           // Hit testing can activate an element; recheck access and held buttons before touching the page.
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
@@ -100,6 +104,12 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               buttons: heldButtons,
               modifiers: cdpModifiers
             })
+            if (!hitTestCanFocus) {
+              // Guard at the press: a hidden page answers the move slowly, and a guard taken before
+              // it misses an IME composition the user starts meanwhile (#60396).
+              releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+              assertRemoteCliBrowserAccess(target.webContentsId)
+            }
             assertExpectedPageUrlForStep()
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')
