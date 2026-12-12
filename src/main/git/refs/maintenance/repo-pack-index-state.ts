@@ -10,6 +10,7 @@ const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
 // Blobless partial clones accumulate 3–4 files per pack (.pack/.idx/.promisor/.rev).
 export const PACK_INDEX_PROBE_ENTRY_LIMIT = 524_288
 export const PACK_INDEX_PROBE_TIMEOUT_MS = 5_000
+export const PACK_INDEX_TIMEOUT_MS = 180_000
 // Suppress back-to-back rescans of a timed-out pack directory across repack and MIDX phases in the same attempt.
 const PROBE_TIMEOUT_MEMO_MS = 30_000
 

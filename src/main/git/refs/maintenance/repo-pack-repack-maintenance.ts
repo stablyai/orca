@@ -5,7 +5,6 @@ import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
-import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
 import {
   isUnsetGitConfigError,
   markPendingPromisorMidxRepair,
@@ -17,25 +16,28 @@ import {
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
 import {
-  REPACK_CONFIG_REGEXP,
-  buildGeometricMaintenanceArgs,
+  REPACK_CONFIG_PROBE_REGEXP,
   hasActiveGcPid,
   hasActiveMaintenanceLock,
   hasCustomGitExecPath,
   hasRepoAlternates,
   isDefaultObjectsPath,
   parseRepackConfigGuards,
+  parseRepackConfigWithOrigins,
   resolveCommonDirPath,
   supportsGeometricMaintenance,
   withoutLegacyGitConfigEnv
 } from './repo-pack-repack-guards'
 import {
-  awaitBoundedProcessTermination,
   hasShallowFile,
   isMappedDriveClassificationVerified,
+  isRepoPackRepackActive,
   isRepackStoreSafeToWrite,
-  readRepackStoreSnapshot,
-  refreshPromisorMultiPackIndex
+  readRepackStoreSnapshot
+} from './repo-pack-repack-store'
+import {
+  refreshPromisorMultiPackIndex,
+  runAdmittedGeometricRepack
 } from './repo-pack-repack-promisor-midx'
 
 // Consolidate fragmented packfiles once MIDX alone leaves directory scans growing unboundedly.
@@ -80,15 +82,13 @@ export async function repackRepoPacks(
   const offlineEnv = offlineGitEnv()
   const configProbeEnv = withoutLegacyGitConfigEnv(offlineEnv)
   // Pin native host Git across every probe and writer so the binary and environment cannot change mid-attempt.
-  const routeOptions = {
+  const gitOptions = {
     cwd: args.repoPath,
     hostGit: true as const,
     env: offlineEnv,
-    admissionTier: 'background' as const
+    admissionTier: 'background' as const,
+    signal
   }
-  const gitOptions = { ...routeOptions, signal }
-  let admissionRefused = false
-  let writerLaunched = false
   try {
     // Gate on the exact writer route's stable Git 2.56.0+ version first before invoking 2.31+ flags.
     const { stdout: versionStdout } = await gitExecFileAsync(['--version'], gitOptions)
@@ -128,24 +128,52 @@ export async function repackRepoPacks(
     if (deferred()) {
       return outcome('deferred')
     }
+    // Reject native checkouts whose `.git` file points into a WSL UNC share or mapped WSL drive before reading store state.
+    if (
+      isWslUncPath(pinnedGitDir) ||
+      isWslUncPath(commonDir) ||
+      isWslUncPath(hostGitDir) ||
+      wslDistroForPath(commonDir) ||
+      wslDistroForPath(hostGitDir)
+    ) {
+      return outcome('protected')
+    }
+    if (
+      !(await isMappedDriveClassificationVerified(commonDir)) ||
+      isRepoPackRepackActive(commonDir) ||
+      deferred()
+    ) {
+      return outcome('deferred')
+    }
     if ((await hasRepoAlternates(commonDir)) || (await hasShallowFile(commonDir))) {
       return outcome('protected')
     }
-    const store = await readRepackStoreSnapshot(commonDir, hostGitDir)
-    if (!store) {
-      return outcome('deferred')
-    }
     let configOutput = ''
+    let originConfigPaths: string[] = []
     try {
       const { stdout } = await gitExecFileAsync(
-        ['--git-dir', pinnedGitDir, 'config', '--get-regexp', '-z', REPACK_CONFIG_REGEXP],
+        [
+          '--git-dir',
+          pinnedGitDir,
+          'config',
+          '--show-origin',
+          '--get-regexp',
+          '-z',
+          REPACK_CONFIG_PROBE_REGEXP
+        ],
         { ...gitOptions, env: configProbeEnv }
       )
-      configOutput = stdout
+      const parsed = parseRepackConfigWithOrigins(stdout, args.repoPath)
+      configOutput = parsed.configOutput
+      originConfigPaths = parsed.originConfigPaths
     } catch (error) {
       if (!isUnsetGitConfigError(error)) {
         throw error
       }
+    }
+    const store = await readRepackStoreSnapshot(commonDir, hostGitDir, originConfigPaths)
+    if (!store) {
+      return outcome('deferred')
     }
     const guards = parseRepackConfigGuards(configOutput)
     if (guards.optedOut) {
@@ -193,70 +221,43 @@ export async function repackRepoPacks(
       return outcome('below_threshold')
     }
     const startedAt = Date.now()
-    const poolSuspension: { release?: () => void } = {}
-    let childTermination: Promise<void> | undefined
-    let treeTermination: Promise<void> | undefined
-    const isSafeToLaunch = async (): Promise<boolean> => {
-      if (deferred() || !(await isMappedDriveClassificationVerified(args.repoPath))) {
-        return false
-      }
-      return (
-        !deferred() &&
-        !wslDistroForPath(args.repoPath) &&
-        (await isRepackStoreSafeToWrite(store, stamp))
-      )
-    }
-    const releasePoolSuspension = (): void => {
-      const release = poolSuspension.release
-      poolSuspension.release = undefined
-      release?.()
-    }
-    try {
-      // Disable child timeout (`noTimeout: true`) and worker-thread kill-on-loss (`spawnOnWorkerThread: false`) so Orca never strands objects/maintenance.lock.
-      await gitExecFileAsync(
-        ['--git-dir', pinnedGitDir, ...buildGeometricMaintenanceArgs(guards.multiPackIndexEnabled)],
-        {
-          ...routeOptions,
-          noTimeout: true,
-          spawnOnWorkerThread: false,
-          admissionSignal: signal,
-          canStart: args.canWrite,
-          terminationBarrier: true,
-          observeChildTermination: (ended) => {
-            childTermination = ended
-            args.onActiveWriter?.(ended)
-          },
-          observeTreeTermination: (verified) => {
-            treeTermination = verified
-          },
-          beforeStart: async () => {
-            if (!(await isSafeToLaunch())) {
-              admissionRefused = true
-              return false
-            }
-            if (!poolSuspension.release) {
-              const acquired = await acquireGitCatFileBatchPoolSuspension()
-              if (!acquired.drained) {
-                acquired.release()
-                admissionRefused = true
-                return false
-              }
-              poolSuspension.release = acquired.release
-            }
-            if (!(await isSafeToLaunch())) {
-              releasePoolSuspension()
-              admissionRefused = true
-              return false
-            }
-            admissionRefused = false
-            writerLaunched = true
-            return true
-          }
+    const runResult = await runAdmittedGeometricRepack({
+      repoPath: args.repoPath,
+      pinnedGitDir,
+      commonDir,
+      env: offlineEnv,
+      multiPackIndexEnabled: guards.multiPackIndexEnabled,
+      signal,
+      canWrite: args.canWrite,
+      onActiveWriter: args.onActiveWriter,
+      onWriterExited: () => {
+        if (isPromisorRepo && guards.multiPackIndexEnabled) {
+          markPendingPromisorMidxRepair(commonDir)
         }
-      )
-    } finally {
-      await awaitBoundedProcessTermination(childTermination, treeTermination)
-      releasePoolSuspension()
+      },
+      isSafeToLaunch: async () => {
+        if (
+          deferred() ||
+          isRepoPackRepackActive(commonDir) ||
+          !(await isMappedDriveClassificationVerified(args.repoPath)) ||
+          !(await isMappedDriveClassificationVerified(commonDir))
+        ) {
+          return false
+        }
+        return (
+          !deferred() &&
+          !wslDistroForPath(args.repoPath) &&
+          !wslDistroForPath(commonDir) &&
+          !wslDistroForPath(hostGitDir) &&
+          (await isRepackStoreSafeToWrite(store, stamp))
+        )
+      }
+    })
+    if (runResult.status === 'refused') {
+      return outcome('deferred')
+    }
+    if (runResult.status === 'detached') {
+      return outcome(runResult.deadline ? 'failed' : 'deferred')
     }
     // Mark promisor MIDX coverage potentially incomplete immediately after writer exit so cancellations cannot drop the repair.
     if (isPromisorRepo && guards.multiPackIndexEnabled) {
@@ -299,9 +300,8 @@ export async function repackRepoPacks(
     }
     return outcome('repacked')
   } catch (error) {
-    // Pre-spawn cancellations (beforeStart/canStart/admissionSignal) reject with AbortError; post-spawn failures never do.
     const aborted = error instanceof Error && error.name === 'AbortError'
-    if (admissionRefused || aborted || (!writerLaunched && deferred())) {
+    if (aborted || deferred()) {
       return outcome('deferred')
     }
     span.setAttribute('git.pack_repack_error', String(error))

@@ -1,191 +1,161 @@
-import { readFile, stat } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { reverifyWslMappedDriveFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
-import {
-  wslMappedDriveLastKnownShare,
-  wslMappedDriveLetterForCheck
-} from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import { noWslForMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
+import { RefMaintenanceInterrupted } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
-import { PACK_INDEX_TIMEOUT_MS } from './repo-pack-index-maintenance'
+import { PACK_INDEX_TIMEOUT_MS, probeRepoPackIndexDirectory } from './repo-pack-index-state'
+import { buildGeometricMaintenanceArgs } from './repo-pack-repack-guards'
 import {
-  isMissingPackIndexPath,
-  probeRepoPackIndexDirectory,
-  readRepoPackDirectoryStamp
-} from './repo-pack-index-state'
-import {
-  hasActiveGcPid,
-  hasActiveMaintenanceLock,
-  hasRepoAlternates,
-  normalizeRepoCommonDirKey
-} from './repo-pack-repack-guards'
+  awaitBoundedProcessTermination,
+  isRepackStoreSafeToWrite,
+  markRepoPackRepackActive,
+  type RepackStoreSnapshot
+} from './repo-pack-repack-store'
 
-// Cap post-exit termination wait so worker loss or an unverifiable tree can never hang forever.
-const PROCESS_TREE_VERIFY_GRACE_MS = 5_000
-// Match wsl-mapped-drive-verification's 5-minute freshness window.
-const MAPPED_DRIVE_FRESH_MAX_AGE_MS = 5 * 60_000
+export type AdmittedGeometricRepackArgs = {
+  repoPath: string
+  pinnedGitDir: string
+  commonDir: string
+  env: NodeJS.ProcessEnv
+  multiPackIndexEnabled: boolean
+  signal: AbortSignal
+  canWrite: () => boolean
+  isSafeToLaunch: () => Promise<boolean>
+  onWriterExited?: () => void
+  onActiveWriter?: (termination: Promise<void>) => void
+}
+
+export type AdmittedGeometricRepackResult =
+  | { status: 'completed' }
+  | { status: 'refused' }
+  | { status: 'detached'; deadline: boolean }
 
 /**
- * True when `path` is not on a Windows drive letter subject to WSL classification, or its latest
- * mapping classification succeeded (`lookup === 'read'`) and is fresh without opening the drive.
+ * Launch `git maintenance run --task=geometric-repack` without killing an admitted lock owner.
+ * On POSIX, Git 2.56.0+ handles concurrent MIDX/cat-file readers safely without suspending the global batch pool.
  */
-export async function isMappedDriveClassificationVerified(
-  path: string,
-  now: () => number = Date.now
-): Promise<boolean> {
-  if (process.platform !== 'win32') {
-    return true
+export async function runAdmittedGeometricRepack(
+  args: AdmittedGeometricRepackArgs
+): Promise<AdmittedGeometricRepackResult> {
+  const poolSuspension: { release?: () => void } = {}
+  let childTermination: Promise<void> | undefined
+  let treeTermination: Promise<void> | undefined
+  let releaseActiveStore: (() => void) | undefined
+  let admissionRefused = false
+  let writerLaunched = false
+  let execSettled = false
+  const releasePoolSuspension = (): void => {
+    const release = poolSuspension.release
+    poolSuspension.release = undefined
+    release?.()
   }
-  const letter = wslMappedDriveLetterForCheck(path)
-  if (!letter || noWslForMappedDrives()) {
-    return true
-  }
-  await reverifyWslMappedDriveFromGate(path)
-  const known = wslMappedDriveLastKnownShare(letter, MAPPED_DRIVE_FRESH_MAX_AGE_MS, now())
-  return known !== null && known.lookup === 'read'
-}
-
-/** True when `<commonDir>/shallow` exists (or cannot be checked cleanly). */
-export async function hasShallowFile(commonDir: string): Promise<boolean> {
-  const pathLib = isWindowsAbsolutePathLike(commonDir) ? win32 : posix
-  try {
-    await stat(pathLib.join(commonDir, 'shallow'))
-    return true
-  } catch (error) {
-    return !isMissingPackIndexPath(error)
-  }
-}
-
-/** Bound both root and tree termination waits under one grace timer so worker loss or unverifiable trees can never hang forever. */
-export async function awaitBoundedProcessTermination(
-  childTermination: Promise<void> | undefined,
-  treeTermination: Promise<void> | undefined
-): Promise<void> {
-  const pending = [childTermination, treeTermination].filter(
-    (promise): promise is Promise<void> => promise !== undefined
+  const execPromise = gitExecFileAsync(
+    ['--git-dir', args.pinnedGitDir, ...buildGeometricMaintenanceArgs(args.multiPackIndexEnabled)],
+    {
+      cwd: args.repoPath,
+      hostGit: true,
+      env: args.env,
+      admissionTier: 'background',
+      noTimeout: true,
+      spawnOnWorkerThread: false,
+      admissionSignal: args.signal,
+      canStart: args.canWrite,
+      terminationBarrier: true,
+      observeChildTermination: (ended) => {
+        childTermination = ended
+        args.onActiveWriter?.(ended)
+      },
+      observeTreeTermination: (verified) => {
+        treeTermination = verified
+      },
+      beforeStart: async () => {
+        if (!(await args.isSafeToLaunch())) {
+          admissionRefused = true
+          return false
+        }
+        if (process.platform === 'win32' && !poolSuspension.release) {
+          const acquired = await acquireGitCatFileBatchPoolSuspension()
+          if (!acquired.drained) {
+            acquired.release()
+            admissionRefused = true
+            return false
+          }
+          poolSuspension.release = acquired.release
+        }
+        if (!(await args.isSafeToLaunch())) {
+          releasePoolSuspension()
+          admissionRefused = true
+          return false
+        }
+        admissionRefused = false
+        writerLaunched = true
+        releaseActiveStore = markRepoPackRepackActive(args.commonDir)
+        return true
+      }
+    }
   )
-  if (pending.length === 0) {
-    return
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
+  // Always keep this store fenced until the child exits, even when the scheduler's attempt deadline moves on.
+  void execPromise
+    .then(
+      () => undefined,
+      () => undefined
+    )
+    .finally(async () => {
+      execSettled = true
+      await awaitBoundedProcessTermination(childTermination, treeTermination)
+      if (writerLaunched) {
+        args.onWriterExited?.()
+      }
+      releasePoolSuspension()
+      releaseActiveStore?.()
+      releaseActiveStore = undefined
+    })
+  let waitDetached = false
   try {
-    await Promise.race([
-      Promise.allSettled(pending),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, PROCESS_TREE_VERIFY_GRACE_MS)
-        timer.unref?.()
-      })
-    ])
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = (): void => {
+        if (writerLaunched && !execSettled) {
+          waitDetached = true
+          releasePoolSuspension()
+          resolve()
+        }
+      }
+      args.signal.addEventListener('abort', onAbort, { once: true })
+      execPromise.then(
+        () => {
+          args.signal.removeEventListener('abort', onAbort)
+          resolve()
+        },
+        (error: unknown) => {
+          args.signal.removeEventListener('abort', onAbort)
+          reject(error)
+        }
+      )
+    })
+  } catch (error) {
+    const aborted = error instanceof Error && error.name === 'AbortError'
+    if (
+      admissionRefused ||
+      aborted ||
+      (!writerLaunched && (args.signal.aborted || !args.canWrite()))
+    ) {
+      return { status: 'refused' }
+    }
+    throw error
   } finally {
-    clearTimeout(timer)
-  }
-}
-
-/** Verify that `<hostGitDir>/commondir` (if present) still resolves to `expectedCommonDir`. */
-export async function verifyGitDirMatchesCommonDir(
-  hostGitDir: string,
-  expectedCommonDir: string
-): Promise<boolean> {
-  const pathLib = isWindowsAbsolutePathLike(hostGitDir) ? win32 : posix
-  const commonDirFile = pathLib.join(hostGitDir, 'commondir')
-  try {
-    const raw = (await readFile(commonDirFile, 'utf8')).trim()
-    if (!raw) {
-      return false
+    if (!waitDetached) {
+      await awaitBoundedProcessTermination(childTermination, treeTermination)
+      releasePoolSuspension()
+      releaseActiveStore?.()
+      releaseActiveStore = undefined
     }
-    const resolved = pathLib.isAbsolute(raw) ? raw : pathLib.resolve(hostGitDir, raw)
-    return normalizeRepoCommonDirKey(resolved) === normalizeRepoCommonDirKey(expectedCommonDir)
-  } catch (error) {
-    if (isMissingPackIndexPath(error)) {
-      return normalizeRepoCommonDirKey(hostGitDir) === normalizeRepoCommonDirKey(expectedCommonDir)
+  }
+  if (waitDetached) {
+    return {
+      status: 'detached',
+      deadline:
+        args.signal.reason instanceof RefMaintenanceInterrupted && args.signal.reason.deadline
     }
-    return false
   }
-}
-
-export type RepackStoreSnapshot = {
-  commonDir: string
-  hostGitDir: string
-  directory: string
-  configPath: string
-  worktreeConfigPath: string
-  commonDirFilePath: string
-  configStamp: string | undefined
-  worktreeConfigStamp: string | undefined
-  commonDirFileStamp: string | undefined
-}
-
-export async function readRepackStoreSnapshot(
-  commonDir: string,
-  hostGitDir: string
-): Promise<RepackStoreSnapshot | null> {
-  const paths = isWindowsAbsolutePathLike(commonDir) ? win32 : posix
-  const gitDirPaths = isWindowsAbsolutePathLike(hostGitDir) ? win32 : posix
-  const configPath = paths.join(commonDir, 'config')
-  const worktreeConfigPath = gitDirPaths.join(hostGitDir, 'config.worktree')
-  const commonDirFilePath = gitDirPaths.join(hostGitDir, 'commondir')
-  const [configStamp, worktreeConfigStamp, commonDirFileStamp] = await Promise.all([
-    readRepoPackDirectoryStamp(configPath),
-    readRepoPackDirectoryStamp(worktreeConfigPath),
-    readRepoPackDirectoryStamp(commonDirFilePath)
-  ])
-  // Confirm the stamped commondir pointer actually targets commonDir (not a swapped repo).
-  if (!(await verifyGitDirMatchesCommonDir(hostGitDir, commonDir))) {
-    return null
-  }
-  return {
-    commonDir,
-    hostGitDir,
-    directory: paths.join(commonDir, 'objects', 'pack'),
-    configPath,
-    worktreeConfigPath,
-    commonDirFilePath,
-    configStamp,
-    worktreeConfigStamp,
-    commonDirFileStamp
-  }
-}
-
-export async function isRepackStoreSafeToWrite(
-  store: RepackStoreSnapshot,
-  expectedPackStamp: string | undefined
-): Promise<boolean> {
-  const [
-    curStamp,
-    curCfg,
-    curWtCfg,
-    curCommon,
-    pointerMatches,
-    alternates,
-    shallow,
-    gcPid,
-    maintLock
-  ] = await Promise.all([
-    expectedPackStamp !== undefined
-      ? readRepoPackDirectoryStamp(store.directory).catch(() => undefined)
-      : Promise.resolve(undefined),
-    readRepoPackDirectoryStamp(store.configPath).catch(() => undefined),
-    readRepoPackDirectoryStamp(store.worktreeConfigPath).catch(() => undefined),
-    readRepoPackDirectoryStamp(store.commonDirFilePath).catch(() => undefined),
-    verifyGitDirMatchesCommonDir(store.hostGitDir, store.commonDir),
-    hasRepoAlternates(store.commonDir),
-    hasShallowFile(store.commonDir),
-    hasActiveGcPid(store.commonDir),
-    hasActiveMaintenanceLock(store.commonDir)
-  ])
-  return (
-    (expectedPackStamp === undefined || curStamp === expectedPackStamp) &&
-    curCfg === store.configStamp &&
-    curWtCfg === store.worktreeConfigStamp &&
-    curCommon === store.commonDirFileStamp &&
-    pointerMatches &&
-    !alternates &&
-    !shallow &&
-    !gcPid &&
-    !maintLock
-  )
+  return { status: 'completed' }
 }
 
 export type RefreshPromisorMidxArgs = {

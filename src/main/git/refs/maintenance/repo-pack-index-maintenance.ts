@@ -4,10 +4,12 @@ import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-
 import type { PackIndexMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
 import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
 import {
+  PACK_INDEX_TIMEOUT_MS,
   clearRepoPackIndexProbeCache,
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
+export { PACK_INDEX_TIMEOUT_MS } from './repo-pack-index-state'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
@@ -18,8 +20,9 @@ import {
 } from './repo-pack-repack-guards'
 import {
   awaitBoundedProcessTermination,
+  isRepoPackRepackActive,
   verifyGitDirMatchesCommonDir
-} from './repo-pack-repack-promisor-midx'
+} from './repo-pack-repack-store'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
@@ -27,14 +30,13 @@ import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs
 
 // Git's default auto-GC pack limit is 50; defer indexing until fragmentation is clear.
 export const PACK_INDEX_THRESHOLD = 64
-export const PACK_INDEX_TIMEOUT_MS = 180_000
 export const PACK_INDEX_FORCE_REFRESH_MS = 6 * 60 * 60_000
 
 const indexedDirectories = new BoundedMap<string, { stamp: string; writtenAt: number }>({
   maxEntries: 64
 })
 // Track promisor repos whose follow-up MIDX refresh was skipped so the ordinary MIDX lane repairs even below 64 packs.
-const pendingPromisorMidxRepairs = new BoundedMap<string, true>({ maxEntries: 64 })
+const pendingPromisorMidxRepairs = new BoundedMap<string, true>({ maxEntries: 256 })
 
 function packIndexCacheKey(commonDir: string, wslDistro?: string): string {
   return `${wslDistro ? `wsl:${wslDistro}` : 'local'}::${normalizeRepoCommonDirKey(commonDir)}`
@@ -72,6 +74,8 @@ type PackIndexMaintenanceArgs = {
   signal: AbortSignal
   span: RefMaintenanceSpan
   canWrite: () => boolean
+  /** Authorized by the scheduler when a prior promisor repack left MIDX repair pending. */
+  forceRepair?: boolean
 }
 
 export async function maintainRepoPackIndex(
@@ -144,7 +148,7 @@ export async function maintainRepoPackIndex(
       return outcome('below_threshold')
     }
     const key = packIndexCacheKey(commonDir, args.wslDistro)
-    const needsPromisorRepair = pendingPromisorMidxRepairs.has(key)
+    const needsPromisorRepair = Boolean(args.forceRepair) || pendingPromisorMidxRepairs.has(key)
     const previous = indexedDirectories.get(key)
     if (
       !needsPromisorRepair &&
@@ -153,7 +157,12 @@ export async function maintainRepoPackIndex(
     ) {
       return outcome('unchanged')
     }
-    if (signal.aborted || !args.canWrite() || (await hasActiveMaintenanceLock(commonDir))) {
+    if (
+      signal.aborted ||
+      !args.canWrite() ||
+      isRepoPackRepackActive(commonDir) ||
+      (await hasActiveMaintenanceLock(commonDir))
+    ) {
       return outcome('deferred')
     }
     const probe = await probeRepoPackIndexDirectoryCached(
@@ -163,7 +172,12 @@ export async function maintainRepoPackIndex(
       signal
     )
     span.setAttribute('git.pack_index_pack_count_floor', probe.packCountFloor)
-    if (signal.aborted || !args.canWrite() || (await hasActiveMaintenanceLock(commonDir))) {
+    if (
+      signal.aborted ||
+      !args.canWrite() ||
+      isRepoPackRepackActive(commonDir) ||
+      (await hasActiveMaintenanceLock(commonDir))
+    ) {
       return outcome('deferred')
     }
     if (probe.timedOut) {
@@ -183,12 +197,12 @@ export async function maintainRepoPackIndex(
     let admissionRefused = false
     let childTermination: Promise<void> | undefined
     const isSafeToWriteMidx = async (): Promise<boolean> => {
-      if (signal.aborted || !args.canWrite()) {
+      if (signal.aborted || !args.canWrite() || isRepoPackRepackActive(commonDir)) {
         return false
       }
       const [currentStamp, pointerMatches, maintLock, gcPid] = await Promise.all([
         readRepoPackDirectoryStamp(directory).catch(() => undefined),
-        verifyGitDirMatchesCommonDir(hostGitDir, commonDir),
+        verifyGitDirMatchesCommonDir(hostGitDir, commonDir, args.wslDistro),
         hasActiveMaintenanceLock(commonDir),
         hasActiveGcPid(commonDir)
       ])

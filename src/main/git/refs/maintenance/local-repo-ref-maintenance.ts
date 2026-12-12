@@ -23,7 +23,7 @@ import {
 } from './repo-pack-index-maintenance'
 import { isGitAutoMaintenanceDisabled, withoutLegacyGitConfigEnv } from './repo-pack-repack-guards'
 export { isGitAutoMaintenanceDisabled } from './repo-pack-repack-guards'
-import { isMappedDriveClassificationVerified } from './repo-pack-repack-promisor-midx'
+import { isMappedDriveClassificationVerified } from './repo-pack-repack-store'
 import { repackRepoPacks } from './repo-pack-repack-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -220,7 +220,7 @@ export function createLocalRepoRefMaintenanceTarget(
         throw error
       }
     },
-    async maintainPackIndex(signal, span, canWrite) {
+    async maintainPackIndex(signal, span, canWrite, forceRepair) {
       const resolved = await resolveCommonDir(signal)
       if (resolved) {
         return maintainRepoPackIndex({
@@ -229,7 +229,8 @@ export function createLocalRepoRefMaintenanceTarget(
           ...gitOptions,
           signal,
           span,
-          canWrite
+          canWrite,
+          ...(forceRepair ? { forceRepair: true } : {})
         })
       }
       return 'failed'

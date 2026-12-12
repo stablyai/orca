@@ -24,7 +24,7 @@ import {
   supportsGeometricMaintenance,
   withoutLegacyGitConfigEnv
 } from './repo-pack-repack-guards'
-import { isMappedDriveClassificationVerified } from './repo-pack-repack-promisor-midx'
+import { isMappedDriveClassificationVerified } from './repo-pack-repack-store'
 
 describe('supportsGeometricMaintenance', () => {
   it('gates geometric maintenance strictly at stable Git 2.56.0+', () => {

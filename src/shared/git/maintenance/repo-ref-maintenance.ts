@@ -316,10 +316,11 @@ export class RepoRefMaintenance {
     if (signal.reason instanceof RefMaintenanceInterrupted && signal.reason.deadline) {
       this.phases.settleDeadline(key, tracked.target, span, Boolean(packYield?.duringRepack))
       const retry = Boolean(packYield?.needsIndexRetry || this.phases.hasPendingIndexRepair(key))
+      const repackStillDue = this.phases.dueSnapshot(tracked.target).repackDue
       const delay = retry ? this.phases.indexDueAt(key) - this.now() : 0
       if (delay > 0) {
         this.rearmAt(key, tracked, delay)
-      } else if (retry || packYield?.repackDeferred) {
+      } else if (retry || packYield?.repackDeferred || repackStillDue) {
         this.defer(key, tracked, 'activity')
       }
       return

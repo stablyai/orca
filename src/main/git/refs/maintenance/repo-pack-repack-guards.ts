@@ -9,6 +9,18 @@ import {
 } from '../../../../shared/file-access/wsl-paths'
 import { isMissingPackIndexPath } from './repo-pack-index-state'
 
+export {
+  REPACK_CONFIG_PROBE_REGEXP,
+  REPACK_CONFIG_REGEXP,
+  isGitAutoMaintenanceDisabled,
+  parseGitConfigBool,
+  parseGitConfigInt,
+  parseRepackConfigGuards,
+  parseRepackConfigWithOrigins,
+  withoutLegacyGitConfigEnv,
+  type RepackConfigGuards
+} from './repo-pack-repack-config'
+
 // Git 2.56.0 fixed concurrent MIDX readers returning missing objects when geometric repack deletes packs.
 export const GEOMETRIC_MAINTENANCE_MIN_VERSION = [2, 56] as const
 // Match Git's 12-hour gc.pid freshness limit (`builtin/gc.c:463`).
@@ -16,7 +28,7 @@ const GC_PID_FRESHNESS_MS = 12 * 60 * 60_000
 
 export function supportsGeometricMaintenance(versionOutput: string): boolean {
   // Require a complete stable major.minor.patch token (allows vendor suffixes like `.windows.1` or `(Apple Git-...)`, rejects `-rc`, `.GIT`, truncated `2.56`).
-  const match = /^git version (\d+)\.(\d+)\.(\d+)(?:$|[ \t]|\.(?:windows|vfs)\.\d+)/.exec(
+  const match = /^git version (\d+)\.(\d+)\.(\d+)(?:\.(?:windows|vfs)\.\d+)?(?:$|[ \t])/.exec(
     versionOutput.trim()
   )
   if (!match) {
@@ -26,181 +38,6 @@ export function supportsGeometricMaintenance(versionOutput: string): boolean {
   const minor = Number(match[2])
   const [minMajor, minMinor] = GEOMETRIC_MAINTENANCE_MIN_VERSION
   return major > minMajor || (major === minMajor && minor >= minMinor)
-}
-
-/** Parse Git integer config values including hex/octal prefixes and k/m/g suffixes (`parse.c:18-47`). */
-export function parseGitConfigInt(value: string | null): number | null {
-  if (value === null || value === '') {
-    return null
-  }
-  const match = /^([+-]?)(0x[0-9a-f]+|0[0-7]*|[1-9]\d*)([kmg])?$/i.exec(value)
-  if (!match) {
-    return null
-  }
-  const sign = match[1] === '-' ? -1 : 1
-  const digits = match[2]
-  const radix = /^0x/i.test(digits) ? 16 : digits.startsWith('0') && digits.length > 1 ? 8 : 10
-  const parsed = Number.parseInt(digits, radix)
-  if (!Number.isFinite(parsed)) {
-    return null
-  }
-  const unit = match[3]?.toLowerCase()
-  const multiplier = unit === 'k' ? 1024 : unit === 'm' ? 1024 ** 2 : unit === 'g' ? 1024 ** 3 : 1
-  return sign * parsed * multiplier
-}
-
-export function parseGitConfigBool(value: string | null, fallbackOnInvalid: boolean): boolean {
-  if (value === null) {
-    return true
-  }
-  if (value === '') {
-    return false
-  }
-  if (/^(?:true|yes|on)$/i.test(value)) {
-    return true
-  }
-  if (/^(?:false|no|off)$/i.test(value)) {
-    return false
-  }
-  const parsedInt = parseGitConfigInt(value)
-  if (parsedInt !== null) {
-    return parsedInt !== 0
-  }
-  return fallbackOnInvalid
-}
-
-export type RepackConfigGuards = {
-  optedOut: boolean
-  preciousObjects: boolean
-  hasRepackFilter: boolean
-  multiPackIndexEnabled: boolean
-  isPartialClone: boolean
-}
-
-// POSIX ERE for `git config --get-regexp -z` (no PCRE `(?:...)`; remote subsections may contain dots).
-export const REPACK_CONFIG_REGEXP =
-  '^(maintenance\\.auto|maintenance\\.geometric-repack\\.(auto|enabled)|gc\\.auto|gc\\.autopacklimit|gc\\.repackfilter|gc\\.repackfilterto|extensions\\.preciousobjects|core\\.multipackindex|extensions\\.partialclone|remote\\..+\\.(promisor|partialclonefilter))$'
-
-/** Parse `--get-regexp -z` output using last-value-wins semantics across Git config scopes. */
-export function parseRepackConfigGuards(configOutput: string): RepackConfigGuards {
-  let maintenanceAuto = true
-  let geometricAutoDisabled = false
-  let geometricEnabled = true
-  let gcAutoDisabled = false
-  let autoPackLimitDisabled = false
-  let repackFilter = false
-  let repackFilterTo = false
-  let preciousObjects = false
-  let multiPackIndexEnabled = true
-  let partialCloneExtension = false
-  let hasPromisorRemoteConfig = false
-
-  for (const record of configOutput.split('\0')) {
-    if (!record) {
-      continue
-    }
-    const separator = record.indexOf('\n')
-    const rawKey = (separator === -1 ? record : record.slice(0, separator)).trim()
-    const key = rawKey.toLowerCase()
-    const value = separator === -1 ? null : record.slice(separator + 1).trim()
-    if (key === 'maintenance.auto') {
-      maintenanceAuto = parseGitConfigBool(value, false)
-    } else if (key === 'maintenance.geometric-repack.auto') {
-      // In Git `odb/source-files.c:884-887`, 0 disables geometric-repack while negative values mean always run.
-      const parsed = parseGitConfigInt(value)
-      geometricAutoDisabled = parsed === 0
-    } else if (key === 'maintenance.geometric-repack.enabled') {
-      geometricEnabled = parseGitConfigBool(value, false)
-    } else if (key === 'gc.auto') {
-      const parsed = parseGitConfigInt(value)
-      gcAutoDisabled = parsed !== null && parsed <= 0
-    } else if (key === 'gc.autopacklimit') {
-      const parsed = parseGitConfigInt(value)
-      autoPackLimitDisabled = parsed !== null && parsed <= 0
-    } else if (key === 'gc.repackfilter') {
-      repackFilter = Boolean(value)
-    } else if (key === 'gc.repackfilterto') {
-      repackFilterTo = Boolean(value)
-    } else if (key === 'extensions.preciousobjects') {
-      preciousObjects = parseGitConfigBool(value, true)
-    } else if (key === 'core.multipackindex') {
-      multiPackIndexEnabled = parseGitConfigBool(value, false)
-    } else if (key === 'extensions.partialclone') {
-      partialCloneExtension = Boolean(value)
-    } else if (key.startsWith('remote.') && key.endsWith('.promisor')) {
-      // Git's promisor registration is additive (`promisor-remote.c:126-154`): any true record registers the remote.
-      if (parseGitConfigBool(value, true)) {
-        hasPromisorRemoteConfig = true
-      }
-    } else if (key.startsWith('remote.') && key.endsWith('.partialclonefilter')) {
-      // Any configured partialclonefilter key (even empty) triggers promisor remote registration in Git.
-      hasPromisorRemoteConfig = true
-    }
-  }
-  const isPartialClone = partialCloneExtension || hasPromisorRemoteConfig
-  return {
-    optedOut:
-      !maintenanceAuto ||
-      geometricAutoDisabled ||
-      !geometricEnabled ||
-      gcAutoDisabled ||
-      autoPackLimitDisabled,
-    preciousObjects,
-    hasRepackFilter: repackFilter || repackFilterTo,
-    multiPackIndexEnabled,
-    isPartialClone
-  }
-}
-
-/** Read user opt-outs using last-value-wins semantics; supports both `-z` and line-delimited `git config --get-regexp` output. */
-export function isGitAutoMaintenanceDisabled(configOutput: string): boolean {
-  let maintenanceAuto = true
-  let gcAutoDisabled = false
-  const applyEntry = (rawKey: string, value: string | null): void => {
-    const key = rawKey.trim().toLowerCase()
-    if (key === 'maintenance.auto') {
-      maintenanceAuto = parseGitConfigBool(value, false)
-    } else if (key === 'gc.auto') {
-      const parsed = parseGitConfigInt(value)
-      gcAutoDisabled = parsed !== null && parsed <= 0
-    }
-  }
-  if (configOutput.includes('\0')) {
-    for (const record of configOutput.split('\0')) {
-      if (!record) {
-        continue
-      }
-      const separator = record.indexOf('\n')
-      applyEntry(
-        separator === -1 ? record : record.slice(0, separator),
-        separator === -1 ? null : record.slice(separator + 1).trim()
-      )
-    }
-  } else {
-    for (const rawLine of configOutput.split(/\r?\n/)) {
-      if (!rawLine.trim()) {
-        continue
-      }
-      // Check separator before trimming: `maintenance.auto ` encodes empty string (false), not valueless true.
-      const separator = rawLine.search(/[ \t]/)
-      applyEntry(
-        separator === -1 ? rawLine : rawLine.slice(0, separator),
-        separator === -1 ? null : rawLine.slice(separator + 1).trim()
-      )
-    }
-  }
-  return !maintenanceAuto || gcAutoDisabled
-}
-
-/** Remove legacy `GIT_CONFIG` (which redirects `git config` probes away from `.git/config` while `git maintenance` ignores it). */
-export function withoutLegacyGitConfigEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const next: NodeJS.ProcessEnv = { ...env }
-  for (const key of Object.keys(next)) {
-    if (key.toUpperCase() === 'GIT_CONFIG') {
-      delete next[key]
-    }
-  }
-  return next
 }
 
 /** Build `git maintenance run --task=geometric-repack` args: pins `core.multiPackIndex`, coordinates via `objects/maintenance.lock`, never expires unreachable objects, never fetches, never writes bitmaps, and preserves `.keep` packs. */
@@ -282,9 +119,14 @@ export function resolveCommonDirPath(
   return resolved
 }
 
-/** Normalize a repository common directory so Windows `C:/...` and `C:\...` spellings share cache keys. */
+/** Normalize a repository common directory so Windows `C:/...` and `C:\...` spellings share cache keys while preserving Linux case on WSL UNC shares. */
 export function normalizeRepoCommonDirKey(commonDir: string): string {
-  const isWin = isWindowsAbsolutePathLike(commonDir) && !isWslUncPath(commonDir)
+  const unc = parseWslUncPath(commonDir)
+  if (unc) {
+    const linuxNorm = posix.normalize(unc.linuxPath).replace(/\/+$/, '') || '/'
+    return `wsl:${unc.distro.toLowerCase()}:${linuxNorm}`
+  }
+  const isWin = isWindowsAbsolutePathLike(commonDir)
   const pathLib = isWin ? win32 : posix
   const normalized = pathLib.normalize(commonDir).replace(/[\\/]+$/, '')
   return isWin ? normalized.toLowerCase() : normalized

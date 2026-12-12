@@ -74,7 +74,8 @@ export type RepoRefMaintenanceTarget = {
   maintainPackIndex?(
     signal: AbortSignal,
     span: RefMaintenanceSpan,
-    canWrite: () => boolean
+    canWrite: () => boolean,
+    forceRepair?: boolean
   ): Promise<PackIndexMaintenanceOutcome | void>
   /** Geometrically consolidate fragmented packfiles when idle, suspending pooled readers around pack removal. */
   repackPacks?(
