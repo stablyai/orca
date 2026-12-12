@@ -42,7 +42,6 @@ async function killLoginProcessTree(
     typeof pid === 'number' &&
     (child.exitCode ?? child.signalCode) === null
   ) {
-    // Kill descendants off the main thread before staging/home cleanup so Windows file handles release cleanly (#20497).
     const killed = await terminateWindowsProcessTree(pid, {
       site: 'codex-account-login-teardown'
     }).catch(() => false)
