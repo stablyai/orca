@@ -11,7 +11,6 @@ import {
 import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   formatMegabytes,
   sendResultChunks
@@ -242,7 +241,7 @@ async function resultParams(
     ok: false,
     error: {
       code: error.code.slice(0, MAX_ERROR_CODE_LENGTH),
-      message: sliceAtCodeUnitLimit(error.message, MAX_ERROR_MESSAGE_LENGTH),
+      message: error.message.slice(0, MAX_ERROR_MESSAGE_LENGTH),
       ...(error.data === undefined ? {} : { data: error.data })
     }
   })
