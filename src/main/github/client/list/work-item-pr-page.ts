@@ -11,6 +11,7 @@ import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-searc
 
 const PR_NODE_SELECTION = `__typename ... on PullRequest {
   number title state url createdAt updatedAt isDraft headRefName baseRefName headRefOid
+  reviewDecision mergeable
   headRepositoryOwner { login }
   author { __typename login avatarUrl ... on User { name } }
   labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
@@ -19,9 +20,13 @@ const PR_NODE_SELECTION = `__typename ... on PullRequest {
       __typename
       ... on User { login name avatarUrl }
       ... on Bot { login avatarUrl }
-      ... on Team { slug name }
+      ... on Team { slug name organization { login } }
       ... on Mannequin { login avatarUrl }
     } }
+    pageInfo { hasNextPage }
+  }
+  latestOpinionatedReviews(first: 100, writersOnly: true) {
+    nodes { state author { login } }
     pageInfo { hasNextPage }
   }
 }`
@@ -46,6 +51,8 @@ const prNodeSchema = lazyZodSchema(() =>
     headRefName: z.string(),
     baseRefName: z.string(),
     headRefOid: z.string(),
+    reviewDecision: z.string().nullish(),
+    mergeable: z.string().nullish(),
     headRepositoryOwner: z.object({ login: z.string() }).nullable(),
     author: actorSchema.nullable(),
     labels: z.object({
@@ -58,18 +65,43 @@ const prNodeSchema = lazyZodSchema(() =>
           .object({
             requestedReviewer: z
               .object({
+                __typename: z.string().optional(),
                 login: z.string().optional(),
                 avatarUrl: z.string().optional(),
-                name: z.string().nullish()
+                name: z.string().nullish(),
+                slug: z.string().optional(),
+                organization: z.object({ login: z.string() }).nullish()
               })
               .nullable()
           })
           .nullable()
       ),
       pageInfo: z.object({ hasNextPage: z.literal(false) })
-    })
+    }),
+    latestOpinionatedReviews: z
+      .object({
+        nodes: z.array(
+          z
+            .object({ state: z.string(), author: z.object({ login: z.string() }).nullable() })
+            .nullable()
+        ),
+        pageInfo: z.object({ hasNextPage: z.boolean() })
+      })
+      .nullish()
   })
 )
+
+// GitHub keeps CHANGES_REQUESTED until that reviewer reviews again, so lanes need to know who asked.
+function changesRequestedByFromReviews(
+  reviews: z.infer<typeof prNodeSchema>['latestOpinionatedReviews']
+): string[] | undefined {
+  if (!reviews || reviews.pageInfo.hasNextPage) {
+    return undefined
+  }
+  return reviews.nodes.flatMap((review) =>
+    review?.state === 'CHANGES_REQUESTED' && review.author ? [review.author.login] : []
+  )
+}
 
 export async function listPullRequestWorkItemPage(args: {
   ownerRepo: OwnerRepo
@@ -99,20 +131,24 @@ export async function listPullRequestWorkItemPage(args: {
       return z
         .array(prNodeSchema)
         .parse(nodes)
-        .map((node) =>
-          mapPullRequestWorkItem(
-            {
-              ...node,
-              author:
-                node.author?.__typename === 'Bot'
-                  ? { ...node.author, login: `app/${node.author.login}` }
-                  : node.author,
-              labels: node.labels.nodes,
-              reviewRequests: node.reviewRequests.nodes
-            },
-            args.ownerRepo
-          )
-        )
+        .map((node) => {
+          const changesRequestedBy = changesRequestedByFromReviews(node.latestOpinionatedReviews)
+          return {
+            ...mapPullRequestWorkItem(
+              {
+                ...node,
+                author:
+                  node.author?.__typename === 'Bot'
+                    ? { ...node.author, login: `app/${node.author.login}` }
+                    : node.author,
+                labels: node.labels.nodes,
+                reviewRequests: node.reviewRequests.nodes
+              },
+              args.ownerRepo
+            ),
+            ...(changesRequestedBy ? { changesRequestedBy } : {})
+          }
+        })
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw error

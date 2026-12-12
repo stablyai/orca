@@ -3,14 +3,16 @@ import type {
   PRReviewDecision
 } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
 // The renderer supplies repoId after IPC; main knows only the repository path.
 export type MainWorkItem = Omit<GitHubWorkItem, 'repoId'>
 
+// List rows keep first-paint reviewers and the cheap review and mergeable scalars; checks and mergeStateStatus cost seconds per page.
 export const WORK_ITEM_PR_LIST_JSON_FIELDS =
-  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
+  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests,reviewDecision,mergeable'
 
-// Keep first-paint reviewers in list payloads; defer costly checks, review decisions and merge metadata.
 export const WORK_ITEM_PR_DETAIL_JSON_FIELDS =
   'number,title,state,url,labels,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,additions,deletions,changedFiles,reviewDecision,reviewRequests,latestReviews,assignees,mergeable,mergeStateStatus,autoMergeRequest,maintainerCanModify'
 
@@ -126,6 +128,37 @@ export function usersFromUnknown(
     }
   }
   return users
+}
+
+const requestedTeamSchema = lazyZodSchema(() =>
+  z.object({
+    __typename: z.literal('Team'),
+    slug: z.string().trim().min(1),
+    organization: z.object({ login: z.string().trim().min(1) }).nullish()
+  })
+)
+const reviewRequestEntrySchema = lazyZodSchema(() =>
+  z.union([requestedTeamSchema, z.object({ requestedReviewer: requestedTeamSchema })])
+)
+
+/** Team review requests as `org/slug`: gh's JSON already qualifies the slug, GraphQL names the org beside it. */
+export function reviewTeamRequestsFromUnknown(value: unknown, repoOwner?: string): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((entry) => {
+    const parsed = reviewRequestEntrySchema.safeParse(entry)
+    if (!parsed.success) {
+      return []
+    }
+    const team = 'requestedReviewer' in parsed.data ? parsed.data.requestedReviewer : parsed.data
+    if (team.slug.includes('/')) {
+      return [team.slug]
+    }
+    // Only teams of the repository's own organization can be requested.
+    const org = team.organization?.login ?? repoOwner
+    return org ? [`${org}/${team.slug}`] : []
+  })
 }
 
 export function latestReviewsFromUnknown(

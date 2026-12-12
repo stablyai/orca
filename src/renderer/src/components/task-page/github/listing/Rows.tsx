@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGitHubRowsModel } from './task-page-github-rows-model'
 import {
   buildGithubWorkItemWorkspaceAttachmentIndex,
   findGithubWorkItemWorkspaceAttachment
@@ -48,10 +48,11 @@ import {
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskPageGitHubLaneHeader } from './LaneHeader'
 export function TaskPageGitHubRows({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: TaskPageGitHubRowsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -61,7 +62,7 @@ export function TaskPageGitHubRows({
     selectedRepos,
     openGitHubDetailPage,
     githubWorkItemMutation,
-    filteredWorkItems,
+    githubListRows,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
@@ -69,7 +70,7 @@ export function TaskPageGitHubRows({
     handleUseWorkItem,
     handleOpenOrUseGitHubWorkItem
   } = model
-  const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
+  const indexAttachments = !showGitHubTaskSkeletons && githubListRows.length > 1
   const attachmentIndex = useMemo(
     () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
     [allWorktrees, indexAttachments]
@@ -77,7 +78,11 @@ export function TaskPageGitHubRows({
   return (
     <div className="divide-y divide-border/40">
       {!showGitHubTaskSkeletons &&
-        filteredWorkItems.map((item) => {
+        githubListRows.map((row) => {
+          if (row.type === 'lane') {
+            return <TaskPageGitHubLaneHeader key={`lane:${row.lane}`} row={row} model={model} />
+          }
+          const { item } = row
           const itemRepo = getWorkItemRepo(repos, item) ?? null
           const attachedWorkspace = findGithubWorkItemWorkspaceAttachment(
             attachmentIndex
