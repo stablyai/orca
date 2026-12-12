@@ -7,7 +7,11 @@ import { writeFileAtomically } from '../../../filesystem/atomic-file-publication
 import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import type { CodexHookAnswer, CodexHookHashes } from './codex-hook-trust-derivation'
-import { CODEX_MANAGED_EVENT_LABELS } from '../../hooks/definitions/codex-hook-definition'
+import {
+  CODEX_MANAGED_EVENT_LABELS,
+  getCodexHookTimeout
+} from '../../hooks/definitions/codex-hook-definition'
+import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import type { CodexEventLabel } from '../toml/config-toml-trust'
 
 // Persist app-derived answers under userData so CLI status can read them without spawning Codex.
@@ -132,6 +136,13 @@ function findMemoizedBinaryAnswer(
     : null
 }
 
+function versionKey(codexVersion: string, command: string): string {
+  const timeout = getCodexHookTimeout(command, 'session_start')
+  return timeout === MANAGED_HOOK_TIMEOUT_SECONDS
+    ? codexVersion
+    : `${codexVersion}/startup-${timeout}`
+}
+
 export async function readMemoizedVersionAnswer(
   codexVersion: string,
   command: string
@@ -144,7 +155,7 @@ function findMemoizedVersionAnswer(
   command: string,
   memo: MemoFile
 ): MemoizedCodexHookAnswer | null {
-  const record = memo.versions[codexVersion]
+  const record = memo.versions[versionKey(codexVersion, command)]
   if (record?.command !== command) {
     return null
   }
@@ -170,6 +181,7 @@ export function memoizeCodexHookAnswer(
     // Merge and publish in the same turn so independent derivations retain both answers.
     const memo = readMemoSync()
     const key = codexBinaryKey(codexPath)
+    const versionSlot = versionKey(answer.codexVersion, command)
     const binary = { fingerprint, codexVersion: answer.codexVersion }
     const version: VersionRecord =
       answer.kind === 'hashes'
@@ -177,14 +189,14 @@ export function memoizeCodexHookAnswer(
         : { command, failure: answer.failure }
     if (
       isDeepStrictEqual(memo.binaries[key], binary) &&
-      isDeepStrictEqual(memo.versions[answer.codexVersion], version)
+      isDeepStrictEqual(memo.versions[versionSlot], version)
     ) {
       return
     }
     const binaries = withoutKey(memo.binaries, key)
     binaries[key] = binary
-    const versions = withoutKey(memo.versions, answer.codexVersion)
-    versions[answer.codexVersion] = version
+    const versions = withoutKey(memo.versions, versionSlot)
+    versions[versionSlot] = version
     writeFileAtomically(
       getCodexHookTrustMemoPath(),
       `${JSON.stringify({ binaries: newest(binaries), versions: newest(versions) }, null, 2)}\n`

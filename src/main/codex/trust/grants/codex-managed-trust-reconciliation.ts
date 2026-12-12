@@ -15,7 +15,10 @@ import {
   parseCodexTrustKey as parseTrustKey
 } from '../identity/codex-trust-identity'
 import { getCodexHookTrustSignature } from '../../hooks/definitions/codex-hook-identity'
-import { getCodexManagedHookStatusMessage } from '../../hooks/definitions/codex-hook-definition'
+import {
+  getCodexHookTimeout,
+  getCodexManagedHookStatusMessage
+} from '../../hooks/definitions/codex-hook-definition'
 import {
   readCodexTrustGrantLedgerHome,
   removeCodexTrustGrantLedgerHome,
@@ -54,6 +57,17 @@ function addLedgerRecognizedHashes(
     const hash = getCodexLedgerTrustedHash(ledgerHome, key, expectedEntry)
     if (hash) {
       hashes.add(hash)
+    }
+    const timeoutSec = getCodexHookTimeout(
+      expectedEntry.command,
+      expectedEntry.eventLabel,
+      expectedEntry.timeoutSec
+    )
+    if (timeoutSec !== expectedEntry.timeoutSec) {
+      const current = getCodexLedgerTrustedHash(ledgerHome, key, { ...expectedEntry, timeoutSec })
+      if (current) {
+        hashes.add(current)
+      }
     }
   }
 }
@@ -127,6 +141,10 @@ function getCodexManagedHookTrustEntryKeys(
     }
     const recognizedHashes = new Set([
       computeTrustedHash(expectedEntry),
+      computeTrustedHash({
+        ...expectedEntry,
+        timeoutSec: getCodexHookTimeout(options.command, parts.eventLabel, options.timeoutSec)
+      }),
       computeTrustedHash({ ...expectedEntry, timeoutSec: undefined })
     ])
     addLedgerRecognizedHashes(recognizedHashes, [ledgerHome], key, expectedEntry)
