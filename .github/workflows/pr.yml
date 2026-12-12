@@ -528,6 +528,10 @@ jobs:
       - name: Verify the generated RPC params catalog
         run: node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
 
+      # Base is the merge ref's first parent; the newest release tag is fetched so unshipped shapes are not held to.
+      - name: RPC params accept everything shipped clients send
+        run: node config/scripts/plugin-authoring/rpc-catalog/check-rpc-params-compat.mjs --release=latest
+
       - name: Verify the generated ACP protocol schema
         run: node config/scripts/acp/generate-protocol.mjs --check
 

@@ -130,6 +130,12 @@ export const VERIFY_CHECKS = [
     inputs: ['src/main/runtime/rpc/', 'src/shared/']
   },
   {
+    name: 'rpc params compat',
+    args: ['config/scripts/plugin-authoring/rpc-catalog/check-rpc-params-compat.mjs'],
+    // Method params reach into src/main and the cloud connector contract, not only src/shared.
+    inputs: ['src/main/', 'src/shared/', 'cloud/packages/']
+  },
+  {
     name: 'acp protocol',
     args: ['config/scripts/acp/generate-protocol.mjs', '--check'],
     inputs: ['src/main/acp/generated/', 'config/scripts/acp/']
