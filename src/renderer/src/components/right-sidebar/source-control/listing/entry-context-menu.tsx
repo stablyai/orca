@@ -1,5 +1,5 @@
 import { useSourceControlScope, useSourceControlState } from '../panel/worktree-scope'
-import React, { useCallback, useState } from 'react'
+import React, { useCallback } from 'react'
 import { Copy, ExternalLink, Eye, FolderOpen } from 'lucide-react'
 import {
   ContextMenu,
@@ -45,28 +45,6 @@ type SourceControlEntryContextMenuProps = {
 }
 
 export function SourceControlEntryContextMenu({
-  onOpenChange,
-  children,
-  ...contentProps
-}: SourceControlEntryContextMenuProps): React.JSX.Element {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const handleOpenChange = useCallback(
-    (open: boolean) => {
-      setMenuOpen(open)
-      onOpenChange?.(open)
-    },
-    [onOpenChange]
-  )
-
-  return (
-    <ContextMenu onOpenChange={handleOpenChange}>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      {menuOpen ? <SourceControlEntryContextMenuContent {...contentProps} /> : null}
-    </ContextMenu>
-  )
-}
-
-function SourceControlEntryContextMenuContent({
   currentWorktreeId,
   absolutePath,
   relativePath,
@@ -75,8 +53,10 @@ function SourceControlEntryContextMenuContent({
   onView,
   conflictResolutions,
   onResolveConflict,
-  onRevealInExplorer
-}: Omit<SourceControlEntryContextMenuProps, 'onOpenChange' | 'children'>): React.JSX.Element {
+  onRevealInExplorer,
+  onOpenChange,
+  children
+}: SourceControlEntryContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const scope = useSourceControlScope()
   // Resolve the repo owner; OS reveal cannot distinguish another host's path from an identically named local path.
@@ -137,68 +117,71 @@ function SourceControlEntryContextMenuContent({
   }, [absolutePath, revealOwner])
 
   return (
-    <ContextMenuContent className="w-52">
-      <ContextMenuItem onSelect={onView} disabled={!onView}>
-        <Eye className="size-3.5" />
-        {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
-      </ContextMenuItem>
-      {view === 'page' && absolutePath ? (
-        <OpenPageMenuItem
-          worktreeId={currentWorktreeId}
-          absolutePath={absolutePath}
-          onSelect={handleOpenPage}
-        />
-      ) : null}
-      {view === 'markdown' && relativePath ? (
-        <ContextMenuItem onSelect={handleOpenMarkdownPreview}>
-          <ChangedFileOpenIcon target="markdown-preview" className="size-3.5" />
-          {changedFileOpenLabel('markdown-preview', t)}
+    <ContextMenu onOpenChange={onOpenChange}>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent className="w-52">
+        <ContextMenuItem onSelect={onView} disabled={!onView}>
+          <Eye className="size-3.5" />
+          {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
         </ContextMenuItem>
-      ) : null}
-      {onResolveConflict && conflictResolutions && conflictResolutions.length > 0 ? (
-        <>
-          <ContextMenuSeparator />
-          {conflictResolutions.map((resolution) => {
-            const Icon = CONFLICT_RESOLUTION_ICONS[resolution]
-            return (
-              <ContextMenuItem key={resolution} onSelect={() => onResolveConflict(resolution)}>
-                <Icon className="size-3.5" />
-                {getLocalizedConflictResolutionLabel(resolution, t)}
-              </ContextMenuItem>
-            )
-          })}
-        </>
-      ) : null}
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={handleCopyPath} disabled={!absolutePath}>
-        <Copy className="size-3.5" />
-        {t('auto.components.right.sidebar.FileExplorerRow.b5d436aa30', 'Copy Path')}
-      </ContextMenuItem>
-      <ContextMenuItem onSelect={handleCopyRelativePath} disabled={!relativePath}>
-        <Copy className="size-3.5" />
-        {t('auto.components.right.sidebar.FileExplorerRow.66a29dde82', 'Copy Relative Path')}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-      <OpenInContextSubmenu
-        // A deleted entry has no file for another app to open.
-        path={hasWorkingTreeFile ? absolutePath : undefined}
-        workspaceId={currentWorktreeId}
-        owner={revealOwner}
-      />
-      <ContextMenuItem
-        onSelect={handleRevealInFileManager}
-        disabled={!absolutePath || !hasWorkingTreeFile || revealBlocked}
-      >
-        <ExternalLink className="size-3.5" />
-        {getRevealInFileManagerLabel(t)}
-        {revealBlocked ? <LocalOnlyMenuHint /> : null}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={handleRevealInOrcaExplorer} disabled={!absolutePath}>
-        <FolderOpen className="size-3.5" />
-        {t('auto.components.right.sidebar.SourceControl.cc05b2d088', 'Open in File Explorer')}
-      </ContextMenuItem>
-    </ContextMenuContent>
+        {view === 'page' && absolutePath ? (
+          <OpenPageMenuItem
+            worktreeId={currentWorktreeId}
+            absolutePath={absolutePath}
+            onSelect={handleOpenPage}
+          />
+        ) : null}
+        {view === 'markdown' && relativePath ? (
+          <ContextMenuItem onSelect={handleOpenMarkdownPreview}>
+            <ChangedFileOpenIcon target="markdown-preview" className="size-3.5" />
+            {changedFileOpenLabel('markdown-preview', t)}
+          </ContextMenuItem>
+        ) : null}
+        {onResolveConflict && conflictResolutions && conflictResolutions.length > 0 ? (
+          <>
+            <ContextMenuSeparator />
+            {conflictResolutions.map((resolution) => {
+              const Icon = CONFLICT_RESOLUTION_ICONS[resolution]
+              return (
+                <ContextMenuItem key={resolution} onSelect={() => onResolveConflict(resolution)}>
+                  <Icon className="size-3.5" />
+                  {getLocalizedConflictResolutionLabel(resolution, t)}
+                </ContextMenuItem>
+              )
+            })}
+          </>
+        ) : null}
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={handleCopyPath} disabled={!absolutePath}>
+          <Copy className="size-3.5" />
+          {t('auto.components.right.sidebar.FileExplorerRow.b5d436aa30', 'Copy Path')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={handleCopyRelativePath} disabled={!relativePath}>
+          <Copy className="size-3.5" />
+          {t('auto.components.right.sidebar.FileExplorerRow.66a29dde82', 'Copy Relative Path')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <OpenInContextSubmenu
+          // A deleted entry has no file for another app to open.
+          path={hasWorkingTreeFile ? absolutePath : undefined}
+          workspaceId={currentWorktreeId}
+          owner={revealOwner}
+        />
+        <ContextMenuItem
+          onSelect={handleRevealInFileManager}
+          disabled={!absolutePath || !hasWorkingTreeFile || revealBlocked}
+        >
+          <ExternalLink className="size-3.5" />
+          {getRevealInFileManagerLabel(t)}
+          {revealBlocked ? <LocalOnlyMenuHint /> : null}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={handleRevealInOrcaExplorer} disabled={!absolutePath}>
+          <FolderOpen className="size-3.5" />
+          {t('auto.components.right.sidebar.SourceControl.cc05b2d088', 'Open in File Explorer')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 
