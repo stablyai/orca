@@ -175,7 +175,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       () => this.mobileSessionTabsByWorktree.values(),
       options?.includeAgentSenders,
       clientNavigationId,
-      { signal, redoOnChange: options?.redoOnChange }
+      { signal, redoOnChange: options?.redoOnChange, coalesce: true }
     )
     return { snapshots, ptyInventory, changeSequence }
   }

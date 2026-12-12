@@ -3,6 +3,11 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import { advanceSavedPartitionForViewWrite } from '../runtime/terminal/surface/saved-partition-layout-cache'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
 import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
 import {
@@ -68,7 +73,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     view: WindowViewRecord | undefined
   ) => {
     const stored = store.getWorkspaceSession(hostId)
-    const { patch, touched, unkept } = windowViewPatchForMain(
+    const { patch, touched, unkept, partitionAdvance } = windowViewPatchForMain(
       stored,
       args,
       hostId,
@@ -80,7 +85,8 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return {
       save: patch,
       written: touched ? windowWrittenWorkspaces(stored, patch, touched, entries) : undefined,
-      unkept
+      unkept,
+      partitionAdvance
     }
   }
 
@@ -147,7 +153,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       senderWindowKey
     )
     const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
-    const { save, written, unkept } = patchForMain(args, hostId, entries, fencedView)
+    const { save, written, unkept, partitionAdvance } = patchForMain(
+      args,
+      hostId,
+      entries,
+      fencedView
+    )
     if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchangedIfLoaded(hostId)
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
@@ -155,6 +166,17 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     runWithDraftWriteWindow(senderWindowKey, () => {
       store.patchWorkspaceSession(save, hostId, written)
     })
+    if (partitionAdvance) {
+      advanceSavedPartitionForViewWrite({
+        hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,
+        previousSession: stored,
+        nextSession: store.getWorkspaceSession(hostId),
+        owner: store,
+        desktopViewMaps: partitionAdvance.desktopViewMaps,
+        facts: partitionAdvance.facts,
+        changedWorkspaces: partitionAdvance.changedWorkspaces
+      })
+    }
     return { status: 'applied', ...(unkept ? { unkept } : {}) }
   }
 

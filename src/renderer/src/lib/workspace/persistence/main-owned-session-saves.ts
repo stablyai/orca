@@ -24,8 +24,11 @@ import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   buildKeyedLayoutSlice,
+  changedVisitWorkspacesOf,
+  filterInitialSeededWorkspaces,
   hasWindowViewRecordMaps,
-  isUnchangedWindowView,
+  pruneUnchangedWindowView,
+  verifyPrunedWindowViewOracle,
   verifyWindowViewRecordOracle
 } from './main-owned-session-view-dedup'
 
@@ -44,17 +47,39 @@ const partitionSaveIndices = new Map<ExecutionHostId, PartitionSaveIndex>()
 // Hosts whose last save failed/skipped (needs whole view) or whose copy lost an emptied field (needs one view).
 const unsettledViewHosts = new Set<ExecutionHostId>()
 const emptiedViewHosts = new Set<ExecutionHostId>()
+// Hosts seeded from `session:get` before their first post-hydration save (absent workspaces must not clear main's views).
+const seededInitialViewHosts = new Set<ExecutionHostId>()
 
 export function hasWindowLayoutCopy(hostId: ExecutionHostId): boolean {
   return windowLayoutCopies.has(hostId)
 }
 
+/** Seed a main-owned partition's baseline layout copy from `session:get` so the initial save sends only changed view facts. */
+export function seedWindowLayoutCopy(
+  hostId: ExecutionHostId,
+  session: WorkspaceSessionState
+): void {
+  if (!mainOwnsLayoutOf(hostId)) {
+    return
+  }
+  const layout = Object.fromEntries(
+    Object.entries(session).filter(([field]) => isLayoutSessionField(field))
+  )
+  windowLayoutCopies.set(hostId, layout)
+  partitionSaveIndices.get(hostId)?.markDirty()
+  unsettledViewHosts.delete(hostId)
+  emptiedViewHosts.delete(hostId)
+  seededInitialViewHosts.add(hostId)
+}
+
 export function markWindowLayoutCopyUnsettled(hostId: ExecutionHostId): void {
   unsettledViewHosts.add(hostId)
+  seededInitialViewHosts.delete(hostId)
 }
 
 export function clearWindowLayoutCopyUnsettled(hostId: ExecutionHostId, isWholeView = true): void {
   emptiedViewHosts.delete(hostId)
+  seededInitialViewHosts.delete(hostId)
   if (isWholeView) {
     unsettledViewHosts.delete(hostId)
   }
@@ -75,6 +100,7 @@ export function forgetWindowLayoutCopies(): void {
   partitionSaveIndices.clear()
   unsettledViewHosts.clear()
   emptiedViewHosts.clear()
+  seededInitialViewHosts.clear()
 }
 
 /**
@@ -94,6 +120,7 @@ export function settleWindowLayoutCopies(
       partitionSaveIndices.delete(hostId)
       unsettledViewHosts.delete(hostId)
       emptiedViewHosts.delete(hostId)
+      seededInitialViewHosts.delete(hostId)
       continue
     }
     const slice = slices[hostId]
@@ -144,6 +171,7 @@ export function withMainOwnedView<
   partitionSaveIndices.get(hostId)?.markDirty()
   unsettledViewHosts.delete(hostId)
   emptiedViewHosts.delete(hostId)
+  seededInitialViewHosts.delete(hostId)
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
@@ -192,53 +220,67 @@ function buildMainOwnedEntriesResult(
   const stripped = withoutLayoutEntries(patch)
   const changed = new Set([...Object.keys(patch.fields), ...Object.keys(patch.entries)])
   const hasVisitChange = changed.has('lastVisitedAtByWorktreeId')
+  const changedVisitWorkspaces = hasVisitChange
+    ? changedVisitWorkspacesOf(patch)
+    : new Set<string>()
   const hasEmptiedCopy = emptiedViewHosts.has(hostId)
+  const isInitialSeeded = seededInitialViewHosts.has(hostId)
   const canComparePreviousView =
-    previous !== undefined &&
-    !hasResentKeys &&
-    !unsettledViewHosts.has(hostId) &&
-    !hasEmptiedCopy &&
-    !hasVisitChange
+    previous !== undefined && !hasResentKeys && !unsettledViewHosts.has(hostId) && !hasEmptiedCopy
   let previousView: WindowViewRecord | null = null
   const prevWindowState: WorkspaceSessionState | null = canComparePreviousView
     ? { ...getDefaultWorkspaceSession(), ...previous }
     : null
   // A removed row is listed only in the copy before this save.
-  const workspaces = index.applyEntriesAndResolveWorkspaces(
+  const rawWorkspaces = index.applyEntriesAndResolveWorkspaces(
     previous,
     slice,
     copy,
     patch,
     prevWindowState
       ? (prevWorkspaces, prevIndex) => {
-          previousView = buildWindowViewRecordFromCopy(
-            prevWindowState,
-            prevWorkspaces,
-            changed,
-            prevIndex
-          )
+          const scopedPrev = isInitialSeeded
+            ? filterInitialSeededWorkspaces(prevWorkspaces, windowState, changedVisitWorkspaces)
+            : prevWorkspaces
+          if (scopedPrev.size > 0) {
+            previousView =
+              buildWindowViewRecordFromCopy(prevWindowState, scopedPrev, changed, prevIndex) ??
+              windowViewRecordOf(hostId, prevWindowState, [...scopedPrev], changed)
+          }
         }
       : undefined
   )
+  // On the first post-hydration save from a seeded copy, workspaces dropped or rerouted during hydration
+  // were never in the window's slice and must not emit empty view records that would clear main's views.
+  const workspaces =
+    isInitialSeeded && rawWorkspaces
+      ? filterInitialSeededWorkspaces(rawWorkspaces, windowState, changedVisitWorkspaces)
+      : rawWorkspaces
   let rawView: WindowViewRecord | undefined
   if (workspaces?.size !== 0) {
     rawView =
       buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
       windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed)
   }
-  verifyWindowViewRecordOracle(hostId, previous, windowState, patch, changed, rawView)
+  if (!isInitialSeeded) {
+    verifyWindowViewRecordOracle(hostId, previous, windowState, patch, changed, rawView)
+  }
   if (!rawView || (!hasVisitChange && !hasWindowViewRecordMaps(rawView))) {
     if (hasEmptiedCopy) {
       emptiedViewHosts.delete(hostId)
     }
     return { patch: stripped }
   }
-  if (isUnchangedWindowView(previousView, rawView, workspaces)) {
+  const pruned = pruneUnchangedWindowView(previousView, rawView, workspaces, changedVisitWorkspaces)
+  if (prevWindowState && rawView && pruned !== rawView) {
+    verifyPrunedWindowViewOracle(hostId, prevWindowState, rawView, pruned)
+  }
+  if (!pruned) {
     return { patch: stripped }
   }
   return workspaces === null
-    ? { patch: stripped, view: rawView, isWholeView: true }
-    : { patch: stripped, view: rawView }
+    ? { patch: stripped, view: pruned, isWholeView: true }
+    : { patch: stripped, view: pruned }
 }
 
 /** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */

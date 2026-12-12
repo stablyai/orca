@@ -25,7 +25,6 @@ import {
   type TouchedSessionRecords
 } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
@@ -53,9 +52,19 @@ import {
 } from './window-save-view-patch-narrow'
 import {
   peekSavedPartition,
+  readSavedPartition,
   readSavedPartitionLayout,
   type SavedPartitionCacheOwner
 } from '../runtime/terminal/surface/saved-partition-layout-cache'
+import {
+  canReuseCachedPartitionForViewPatch,
+  mergeViewRecordWithCachedRead,
+  RECONNECT_FACT_FIELDS,
+  withMainLayoutFields,
+  withReconnectFacts,
+  type CachedViewPatchAdvance,
+  type ReconnectFactsFor
+} from './window-save-view-cached'
 import {
   verifyNarrowedViewPatchOracle,
   verifyNarrowedViewSaveOracle,
@@ -125,22 +134,6 @@ function storedWithViewRecord(
     })
   }
   return { session, kept }
-}
-
-function withMainLayoutFields<T extends WorkspaceSessionPatch>(
-  save: T,
-  joined: WorkspaceSessionState,
-  fields: Iterable<string>
-): T {
-  const mains: Readonly<Record<string, unknown>> = joined
-  const result: Record<string, unknown> = { ...save }
-  for (const field of fields) {
-    if (isLayoutField(field)) {
-      result[field] = mains[field]
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every field is the save's own or main's stored session's, the same session type.
-  return result as T
 }
 
 /** A full window save (session:set, shutdown staging) with main's layout and the window's view record written into it. */
@@ -213,32 +206,7 @@ export function windowViewSaveForMainWithTouched(
   return { session, touched }
 }
 
-export type ReconnectFactsFor = (
-  session: WorkspaceSessionState,
-  partition: ExecutionHostId
-) => ShutdownReconnectFacts
-
-const RECONNECT_FACT_FIELDS = [
-  'activeWorktreeIdsOnShutdown',
-  'remoteSessionIdsByTabId',
-  'activeConnectionIdsAtShutdown'
-] as const satisfies readonly (keyof ShutdownReconnectFacts)[]
-
-function withReconnectFacts<T extends WorkspaceSessionPatch>(
-  session: T,
-  facts: ShutdownReconnectFacts,
-  fields: readonly (keyof ShutdownReconnectFacts)[]
-): T {
-  const next: T = { ...session }
-  for (const field of fields) {
-    if (facts[field] === undefined) {
-      delete next[field]
-    } else {
-      Object.assign(next, { [field]: facts[field] })
-    }
-  }
-  return next
-}
+export type { CachedViewPatchAdvance, ReconnectFactsFor }
 
 /**
  * A window patch with the layout records its view record changed. `touched`: per stored field, the keys the
@@ -257,6 +225,8 @@ export function windowViewPatchForMain(
   touched: TouchedSessionRecords | null
   /** Saved fields and keys whose sent facts main did not keep: the window sends them again. */
   unkept?: Record<string, string[]>
+  /** Incremental saved-partition cache update when the patch reused the loaded partition. */
+  partitionAdvance?: CachedViewPatchAdvance
 } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
@@ -275,24 +245,46 @@ export function windowViewPatchForMain(
     MAX_SLICED_WORKSPACES,
     Math.min(MAX_ADAPTIVE_SLICED_WORKSPACES, Math.floor(estimatedPartitionSize / 4))
   )
-  const cachedForNarrow =
-    record &&
-    record.workspaces.length > MAX_SLICED_WORKSPACES &&
-    presentViewRecordMaps(record).length > 0
-      ? (peekSavedPartition(partition, stored, cacheOwner)?.loaded ??
+  const hasMaps = record ? presentViewRecordMaps(record).length > 0 : false
+  const cachedLoad =
+    record && record.workspaces.length > MAX_SLICED_WORKSPACES && hasMaps
+      ? (peekSavedPartition(partition, stored, cacheOwner) ??
         (record.workspaces.length > adaptivePatchCap
-          ? readSavedPartitionLayout(partition, stored, cacheOwner)
+          ? readSavedPartition(partition, stored, cacheOwner).load
           : null))
       : null
+  const cachedForNarrow = cachedLoad?.loaded ?? null
   const narrowedInfo =
     record && cachedForNarrow
       ? narrowWindowViewRecordForPatch(cachedForNarrow, stored, own, record)
       : null
   const effectiveRecord = narrowedInfo ? narrowedInfo.record : record
   const touched: TouchedSessionRecords = new Map()
-  const written = effectiveRecord?.workspaces.length
-    ? storedWithViewRecord(partition, stored, own, effectiveRecord, touched, true)
-    : null
+  const canReuseCachedPartition = canReuseCachedPartitionForViewPatch(
+    stored,
+    effectiveRecord,
+    hasMaps,
+    cachedLoad
+  )
+  let written: { session: WorkspaceSessionState; kept?: WindowViewRecord } | null = null
+  let partitionAdvance: CachedViewPatchAdvance | undefined
+  if (effectiveRecord?.workspaces.length) {
+    if (canReuseCachedPartition) {
+      const merged = mergeViewRecordWithCachedRead({
+        stored,
+        saved: { ...stored, ...own },
+        own,
+        record: effectiveRecord,
+        cachedRead: cachedLoad.loaded,
+        touched,
+        computeKept: true
+      })
+      written = { session: merged.session, kept: merged.kept }
+      partitionAdvance = merged.advance.canAdvanceCache ? merged.advance : undefined
+    } else {
+      written = storedWithViewRecord(partition, stored, own, effectiveRecord, touched, true)
+    }
+  }
   const result = written ? withMainLayoutFields(own, written.session, touched.keys()) : own
   const unkept =
     narrowedInfo?.narrowed && record
@@ -305,11 +297,11 @@ export function windowViewPatchForMain(
       : written?.kept && effectiveRecord
         ? unkeptViewRecordEntries(effectiveRecord, written.kept)
         : undefined
-  if (record && narrowedInfo?.narrowed) {
+  if (record && (narrowedInfo?.narrowed || canReuseCachedPartition)) {
     verifyNarrowedViewPatchOracle({
       partition,
       record,
-      narrowed: narrowedInfo.record,
+      narrowed: effectiveRecord!,
       actualSession: written ? written.session : stored,
       actualTouched: touched,
       actualUnkept: unkept,
@@ -325,6 +317,7 @@ export function windowViewPatchForMain(
         ? withReconnectFacts(result, reconnectFacts({ ...stored, ...result }, partition), carried)
         : result,
     touched,
-    ...(unkept && Object.keys(unkept).length > 0 ? { unkept } : {})
+    ...(unkept && Object.keys(unkept).length > 0 ? { unkept } : {}),
+    ...(partitionAdvance ? { partitionAdvance } : {})
   }
 }

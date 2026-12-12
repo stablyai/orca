@@ -28,6 +28,7 @@ import {
   entriesWithMainOwnedView,
   forgetWindowLayoutCopies,
   patchWithMainOwnedView,
+  seedWindowLayoutCopy,
   settleWindowLayoutCopies,
   withMainOwnedView
 } from './main-owned-session-saves'
@@ -445,6 +446,86 @@ describe('sparse window saves on a main-owned layout', () => {
         ['terminalLayoutsByTabId']
       )
       expect(new Set(rig.lastView?.workspaces)).toEqual(new Set([key(0), key(1)]))
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
+  })
+
+  it('initial post-hydration save from a seeded copy sends only changed view facts and visits', () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      const stored = fleet()
+      // Add agent-session tabs so tabLabels changes can be exercised independently of terminalRows.
+      for (const index of [0, 1, 2, 3]) {
+        const ws = key(index)
+        stored.unifiedTabs![ws]!.push({
+          id: `chat-${index}`,
+          entityId: `session-${index}`,
+          groupId: `g-${index}`,
+          worktreeId: ws,
+          executionHostId: host,
+          contentType: 'agent-session',
+          label: `Chat ${index}`,
+          customLabel: null,
+          color: null,
+          sortOrder: 1,
+          createdAt: 1
+        })
+        stored.tabGroups![ws]![0]!.tabOrder.push(`chat-${index}`)
+      }
+      const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+      acknowledged.seed(host, stored)
+      seedWindowLayoutCopy(host, stored)
+
+      // 1. Unchanged initial save produces no diff and no view record.
+      const unchangedDiff = acknowledged.diff(host, structuredClone(stored))
+      expect(unchangedDiff.patch.fields).toEqual({})
+      expect(unchangedDiff.patch.entries).toEqual({})
+
+      // 2. Visit-only change sends only the visited workspace with zero view maps.
+      const visitSlice = structuredClone(stored)
+      visitSlice.lastVisitedAtByWorktreeId = {
+        ...visitSlice.lastVisitedAtByWorktreeId,
+        [key(5)]: 999
+      }
+      const visitDiff = acknowledged.diff(host, visitSlice)
+      const visitMapped = entriesWithMainOwnedView(host, visitSlice, visitDiff.patch)
+      expect(visitMapped.patch.fields).toEqual({})
+      expect(visitMapped.patch.entries).toEqual({
+        lastVisitedAtByWorktreeId: { set: { [key(5)]: 999 }, remove: [] }
+      })
+      expect(visitMapped.view).toEqual({ workspaces: [key(5)] })
+
+      // 3. Re-seed and mutate 2 chat labels + 1 visit: sends ONLY tabLabels for those workspaces,
+      // dropping unchanged lastFocusedAt/terminalRows/groups/panes/scrollback/editorDrafts/browserTabs.
+      forgetWindowLayoutCopies()
+      acknowledged.seed(host, stored)
+      seedWindowLayoutCopy(host, stored)
+      const edited = structuredClone(stored)
+      edited.unifiedTabs![key(1)]![1]!.label = 'Renamed 1'
+      edited.unifiedTabs![key(2)]![1]!.label = 'Renamed 2'
+      edited.lastVisitedAtByWorktreeId = { ...edited.lastVisitedAtByWorktreeId, [key(6)]: 1234 }
+      const diff = acknowledged.diff(host, edited)
+      const mapped = entriesWithMainOwnedView(host, edited, diff.patch)
+      expect(diff.patch.fields).toEqual({})
+      expect(mapped.view).toBeDefined()
+      expect(new Set(mapped.view!.workspaces)).toEqual(new Set([key(1), key(2), key(6)]))
+      expect(Object.keys(mapped.view!).sort()).toEqual(['tabLabels', 'workspaces'])
+      expect(mapped.view!.tabLabels?.[key(1)]?.['chat-1']).toBe('Renamed 1')
+      expect(mapped.view!.tabLabels?.[key(2)]?.['chat-2']).toBe('Renamed 2')
+
+      // Applying the narrowed view onto main produces the exact same view as the full window state.
+      const args = applyWorkspaceSessionEntriesPatch(stored, mapped.patch)
+      const saved = windowViewPatchForMain(stored, args, host, mapped.view)
+      const nextStored = { ...stored, ...saved.patch }
+      expect(windowViewRecordOf(host, nextStored, [key(1), key(2), key(6)])).toEqual(
+        windowViewRecordOf(host, edited, [key(1), key(2), key(6)])
+      )
     } finally {
       if (prevOracle === undefined) {
         delete process.env.ORCA_LAYOUT_CACHE_ORACLE

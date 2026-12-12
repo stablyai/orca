@@ -254,12 +254,19 @@ export class RendererStatusReplica {
       return undefined
     }
     const key = this.active.get(paneKey)
+    if (!key) {
+      return { row: undefined }
+    }
     return {
       row: shapeMobileTerminalStatus(
-        key ? (this.rows.get(key)?.row ?? undefined) : undefined,
+        this.rows.get(key)?.row ?? undefined,
         member.statusSuppressionTitle
       )
     }
+  }
+
+  hasMember(paneKey: string): boolean {
+    return this.members.has(paneKey)
   }
 
   memberWorktreeId(paneKey: string): string | undefined {

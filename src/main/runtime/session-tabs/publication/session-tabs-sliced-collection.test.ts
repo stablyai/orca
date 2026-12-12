@@ -9,6 +9,7 @@ import {
   listSessionTabsInventory,
   subscribeSessionTabsInventory
 } from '../../rpc/methods/session-tabs/session-tabs-inventory'
+import { MAX_SYNC_TAIL_REPROJECTS } from './collect-session-tabs-frames'
 
 class SlicedCollectionRuntime extends OrcaRuntimeService {
   projectedCount = 0
@@ -273,5 +274,190 @@ describe('sliced session-tabs frame collection', () => {
     await expect(pending).rejects.toThrow('client_disconnected')
     expect(runtime.projectedCount).toBe(0)
     release()
+  })
+
+  it('reuses unchanged frames across sequential initial subscribers and invalidates only updated worktrees', async () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      const runtime = await createRuntime()
+      const events1: StreamEvent[] = []
+      const events2: StreamEvent[] = []
+
+      await subscribeSessionTabsInventory(
+        {
+          runtime,
+          connectionId: 'conn-1',
+          clientId: 'desktop-renderer',
+          caller: { kind: 'desktop' },
+          requestId: 'req-sub-1'
+        },
+        (event) => events1.push(toStreamEvent(event))
+      )
+      expect(runtime.projectedCount).toBe(3)
+
+      // Second initial subscriber on unchanged snapshots reuses all 3 cached frames.
+      await subscribeSessionTabsInventory(
+        {
+          runtime,
+          connectionId: 'conn-2',
+          clientId: 'desktop-renderer',
+          caller: { kind: 'desktop' },
+          requestId: 'req-sub-2'
+        },
+        (event) => events2.push(toStreamEvent(event))
+      )
+      expect(runtime.projectedCount).toBe(3)
+
+      // Updating 1 worktree re-projects only that worktree on the next subscriber.
+      runtime.updateWorktreeNow('repo::/wt-2', 'Updated 2', 2)
+      const reply = await listSessionTabsInventory({
+        runtime,
+        clientId: 'desktop-renderer',
+        caller: { kind: 'desktop' },
+        requestId: 'req-list-after-update'
+      })
+      // 3 initial + 1 live delivery + 1 cache miss for wt-2 = 5 (wt-1 and wt-3 reused).
+      expect(reply.snapshots.map((frame) => frame.worktree)).toEqual([
+        'repo::/wt-1',
+        'repo::/wt-2',
+        'repo::/wt-3'
+      ])
+      expect(reply.snapshots[1]?.tabs[0]?.title).toBe('Updated 2')
+      expect(runtime.projectedCount).toBe(5)
+
+      runtime.cleanupSubscription('session.tabs:conn-1:*:req-sub-1')
+      runtime.cleanupSubscription('session.tabs:conn-2:*:req-sub-2')
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
+  })
+
+  it('coalesces overlapping full inventory requests while keeping independent cancellation and ordering', async () => {
+    const runtime = await createRuntime()
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 9
+      return clock
+    })
+    const controller1 = new AbortController()
+    const controller2 = new AbortController()
+
+    const first = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-overlap-1',
+      signal: controller1.signal
+    })
+    const second = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-overlap-2',
+      signal: controller2.signal
+    })
+
+    const [reply1, reply2] = await Promise.all([first, second])
+    expect(reply1.snapshots.map((frame) => frame.worktree)).toEqual([
+      'repo::/wt-1',
+      'repo::/wt-2',
+      'repo::/wt-3'
+    ])
+    expect(reply2.snapshots.map((frame) => frame.worktree)).toEqual([
+      'repo::/wt-1',
+      'repo::/wt-2',
+      'repo::/wt-3'
+    ])
+    // Both overlapping callers shared one projection pass.
+    expect(runtime.projectedCount).toBe(3)
+
+    // Now test aborting caller 1 mid-slice while caller 2 remains active.
+    runtime.updateWorktreeNow('repo::/wt-1', 'Updated for cancel', 2)
+    runtime.updateWorktreeNow('repo::/wt-2', 'Updated 2 for cancel', 2)
+    runtime.updateWorktreeNow('repo::/wt-3', 'Updated 3 for cancel', 2)
+    const beforeCancelCount = runtime.projectedCount
+    const cancel1 = new AbortController()
+    const keep2 = new AbortController()
+    const realYield = eventLoopYield.yieldToEventLoop
+    let abortedFirst = false
+    vi.spyOn(eventLoopYield, 'yieldToEventLoop').mockImplementation(async () => {
+      await realYield()
+      if (!abortedFirst) {
+        abortedFirst = true
+        cancel1.abort()
+      }
+    })
+
+    const req1 = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-cancel-1',
+      signal: cancel1.signal
+    })
+    const req2 = listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-cancel-2',
+      signal: keep2.signal
+    })
+
+    await expect(req1).rejects.toThrow('client_disconnected')
+    const keptReply = await req2
+    expect(keptReply.snapshots.map((frame) => frame.worktree)).toEqual([
+      'repo::/wt-1',
+      'repo::/wt-2',
+      'repo::/wt-3'
+    ])
+    expect(keptReply.snapshots[0]?.tabs[0]?.title).toBe('Updated for cancel')
+    expect(runtime.projectedCount - beforeCancelCount).toBe(3)
+  })
+
+  it('bounds the synchronous redo tail by catching up in sliced passes when many worktrees mutate mid-slice', async () => {
+    const runtime = new SlicedCollectionRuntime()
+    await runtime.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
+    const count = MAX_SYNC_TAIL_REPROJECTS + 10
+    for (let i = 0; i < count; i += 1) {
+      runtime.seedWorktree(`repo::/wt-${i}`, `Initial ${i}`, 1)
+    }
+
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => {
+      clock += 9
+      return clock
+    })
+    const realYield = eventLoopYield.yieldToEventLoop
+    let yieldCalls = 0
+    let mutated = false
+    vi.spyOn(eventLoopYield, 'yieldToEventLoop').mockImplementation(async () => {
+      yieldCalls += 1
+      await realYield()
+      if (!mutated) {
+        mutated = true
+        for (let i = 0; i < count; i += 1) {
+          runtime.updateWorktreeNow(`repo::/wt-${i}`, `Bulk ${i}`, 2)
+        }
+      }
+    })
+
+    const reply = await listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-bounded-tail'
+    })
+
+    expect(reply.snapshots).toHaveLength(count)
+    expect(reply.snapshots[0]?.tabs[0]?.title).toBe('Bulk 0')
+    expect(reply.snapshots[count - 1]?.tabs[0]?.title).toBe(`Bulk ${count - 1}`)
+    // Initial pass yields (count - 1) times plus sliced catch-up pass yields (count - 1) times;
+    // an unbounded synchronous redo tail would only yield during the initial pass.
+    expect(yieldCalls).toBeGreaterThanOrEqual((count - 1) * 2)
   })
 })
