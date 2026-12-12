@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
+import { setMainHttpClient } from '../network/http-client'
 import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-cloud-index'
 import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
@@ -159,7 +160,7 @@ beforeEach(() => {
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
     now: NOW
   })
-  vi.stubGlobal('fetch', fetchImpl)
+  setMainHttpClient({ proxySession: () => null, fetch: fetchImpl })
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-invite-wake-'))
   setSecretStore({
     isEncryptionAvailable: () => true,
@@ -185,7 +186,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   rmSync(userDataPath, { recursive: true, force: true })
 })
 

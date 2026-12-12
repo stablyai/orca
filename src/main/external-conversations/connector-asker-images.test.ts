@@ -1,8 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { setMainHttpClient } from '../network/http-client'
+import { recordMainHttpClient } from '../network/recording-main-http-client.test-fixture'
 import { PI_UNSHRUNK_IMAGE_LIMITS, preparePiRpcPrompt } from '../pi/rpc/prompts/rpc-prompt'
 import { connectorAskerImages, imageExtension } from './connector-asker-images'
 
@@ -11,6 +13,7 @@ const CONVERSATION = { source: 'slack', externalId: 'T1:C1:1.0:UBOT' }
 
 let dir: string | undefined
 afterEach(async () => {
+  setMainHttpClient(null)
   if (dir) {
     await rm(dir, { recursive: true, force: true })
     dir = undefined
@@ -150,3 +153,66 @@ it('keeps auto-attached Pi images within Pi unshrunk limits so preparePiRpcPromp
   )
   expect(prompt.images).toHaveLength(2)
 })
+
+it('downloads asker images through the main HTTP client by default', async () => {
+  const seen = recordMainHttpClient(() => new Response(new Uint8Array(PNG_BYTES)))
+  const fetchImages = connectorAskerImages({
+    read: async ({ fileId }) => ({
+      ok: true,
+      value: {
+        ok: true,
+        result: {
+          download: {
+            name: `${fileId}.png`,
+            size: PNG_BYTES.byteLength,
+            url: `https://files.proxy.invalid/${fileId}`,
+            ticket: 'dl-ticket'
+          }
+        }
+      }
+    }),
+    store: async (name) => `/store/${name}`
+  })
+
+  const paths = await fetchImages({
+    botId: 'bot-1',
+    conversation: CONVERSATION,
+    asker: asker('look\n[image: shot.png, file F9]', 'slack:T1:C1:9.0'),
+    agent: 'claude',
+    signal: new AbortController().signal
+  })
+
+  expect(paths).toEqual(['/store/F9.png'])
+  expect(seen).toEqual(['https://files.proxy.invalid/F9'])
+})
+
+it.each(['file:///etc/passwd', 'orca-connector-avatar://F9'])(
+  'refuses a download that is not http(s): %s',
+  async (url) => {
+    const request = vi.fn(streamFetch({ [url]: PNG_BYTES }))
+    const fetchImages = connectorAskerImages({
+      read: async ({ fileId }) => ({
+        ok: true,
+        value: {
+          ok: true,
+          result: {
+            download: { name: `${fileId}.png`, size: PNG_BYTES.byteLength, url, ticket: 't' }
+          }
+        }
+      }),
+      fetch: request,
+      store: async (name) => `/store/${name}`
+    })
+
+    const paths = await fetchImages({
+      botId: 'bot-1',
+      conversation: CONVERSATION,
+      asker: asker('look\n[image: shot.png, file F9]', 'slack:T1:C1:9.0'),
+      agent: 'claude',
+      signal: new AbortController().signal
+    })
+
+    expect(paths).toEqual([])
+    expect(request).not.toHaveBeenCalled()
+  }
+)
