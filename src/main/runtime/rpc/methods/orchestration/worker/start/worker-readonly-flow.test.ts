@@ -142,8 +142,36 @@ describe('worker-start --readonly', () => {
     })
   })
 
-  it('blames no one when another worker was in the worktree for part of the run', async () => {
-    const sibling = (completedAt: string) => {
+  describe.each(['local', 'remote'] as const)('with a %s worker in the worktree', (where) => {
+    /** Joins before the read-only worker starts; the returned call settles it at the given time. */
+    function joinWorktree(): (finishedAt: string) => void {
+      if (where === 'remote') {
+        const dispatchId = 'ctx_remote_sibling'
+        fixture.db.createRemoteDispatchAttachment({
+          dispatchId,
+          taskId: 'task_remote_sibling',
+          homePeerFingerprint: 'peer_home',
+          protocolVersion: 1,
+          runtimeEpoch: 'epoch_remote',
+          mutationReceipt: {
+            callerFingerprint: 'peer_home',
+            requestId: 'req_remote_sibling',
+            method: 'orchestration.federationAttachStart',
+            payloadHash: 'hash_remote_sibling'
+          }
+        })
+        fixture.db.recordRemoteAttachmentStage({ dispatchId, stage: 'ready', worktreeId: WORKTREE })
+        return (finishedAt) => {
+          fixture.db.recordRemoteAttachmentStage({
+            dispatchId,
+            stage: 'worker_report_queued',
+            state: 'succeeded'
+          })
+          fixture.db.db
+            .prepare('UPDATE remote_dispatch_attachments SET updated_at = ? WHERE dispatch_id = ?')
+            .run(finishedAt, dispatchId)
+        }
+      }
       const { dispatch } = fixture.db.createStartingWorkerDispatch({
         taskSpec: 'Edit it',
         taskRunId: fixture.activeRunId,
@@ -151,27 +179,58 @@ describe('worker-start --readonly', () => {
         maxDepth: 3,
         startOptions: { resolvedWorktreeId: WORKTREE }
       })
-      const update = (sql: string, ...values: string[]) =>
-        fixture.db.db.prepare(sql).run(...values, dispatch.id)
-      update(`UPDATE worker_dispatches SET state = 'abandoned' WHERE dispatch_id = ?`)
-      update(`UPDATE dispatch_contexts SET completed_at = ? WHERE id = ?`, completedAt)
+      return (finishedAt) => {
+        const update = (sql: string, ...values: string[]) =>
+          fixture.db.db.prepare(sql).run(...values, dispatch.id)
+        update(`UPDATE worker_dispatches SET state = 'abandoned' WHERE dispatch_id = ?`)
+        update(`UPDATE dispatch_contexts SET completed_at = ? WHERE id = ?`, finishedAt)
+      }
     }
-    sibling('2001-01-01 00:00:00')
-    // One that lands after the baseline, while the brief is typed in.
-    vi.mocked(fixture.runtime.sendTerminalAgentPrompt).mockImplementationOnce(async (handle) => {
-      sibling('2999-01-01T00:00:00.000Z')
-      return { handle, accepted: true, bytesWritten: 1 }
-    })
-    const worker = await start()
-    expect(worker.receipt).toMatchObject(gitSnapshot('shared_worktree_unverified'))
-    expect((await report(worker)).payload.readonlyVerification).toMatchObject({
-      status: 'shared_worktree_unverified'
-    })
+
+    const readOnlyStartedAt = () =>
+      String(
+        fixture.db.db
+          .prepare(
+            `SELECT created_at FROM worker_dispatches WHERE json_extract(start_options, '$.readonly')`
+          )
+          .get()?.created_at
+      )
+
+    it.each([
+      ['an earlier second', () => '2001-01-01 00:00:00', 'enabled', 'violation'],
+      // Starts are stored to the second, so either could have been first.
+      [
+        'the second it started',
+        readOnlyStartedAt,
+        'shared_worktree_unverified',
+        'shared_worktree_unverified'
+      ]
+    ])(
+      'blames it only when that worker finished in %s',
+      async (_when, finishedAt, atStart, atReport) => {
+        const finish = joinWorktree()
+        vi.mocked(fixture.runtime.sendTerminalAgentPrompt).mockImplementationOnce(
+          async (handle) => {
+            finish(finishedAt())
+            writeFileSync(path.join(root, 'stray'), 'x')
+            return { handle, accepted: true, bytesWritten: 1 }
+          }
+        )
+        const worker = await start()
+        expect(worker.receipt).toMatchObject(gitSnapshot(atStart))
+        expect((await report(worker)).payload.readonlyVerification).toMatchObject({
+          status: atReport
+        })
+      }
+    )
   })
 
   it('keeps the check on a retry, and refuses it on a paired server before any effect', async () => {
     const first = await start()
     fixture.db.settleWorkerReport({ ...first, outcome: 'failed', result: 'usage limit' })
+    fixture.db.db
+      .prepare(`UPDATE dispatch_contexts SET completed_at = '2001-01-01 00:00:00' WHERE id = ?`)
+      .run(first.dispatchId)
     await fixture.call('orchestration.workerRelease', { dispatch: first.dispatchId })
     const retry = { task: first.taskId, retryOf: first.dispatchId, readonly: undefined }
     const workers = () => fixture.db.db.prepare('SELECT count(*) AS n FROM worker_dispatches').get()

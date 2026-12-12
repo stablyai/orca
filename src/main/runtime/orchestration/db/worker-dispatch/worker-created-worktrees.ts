@@ -26,6 +26,8 @@ type WorkerWorktreeUseRow = {
   stage: string
   created_at: string
   completed_at: string | null
+  /** A remote attachment records no completion; each of its state changes stamps this. */
+  remote_updated_at: string | null
   host_scope: string | null
   effects: string
   terminal_handle: string | null
@@ -133,7 +135,8 @@ function readWorkerWorktreeUseRows(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
     return db.db
       .prepare(
-        `SELECT w.dispatch_id, w.state, w.stage, w.created_at, d.completed_at, d.host_scope,
+        `SELECT w.dispatch_id, w.state, w.stage, w.created_at, d.completed_at,
+                NULL AS remote_updated_at, d.host_scope,
                 w.effects, w.agent_terminal_handle AS terminal_handle,
                 (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
            FROM worker_dispatches AS w
@@ -141,7 +144,8 @@ function readWorkerWorktreeUseRows(
           WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)
          UNION ALL
-         SELECT dispatch_id, state, stage, created_at, NULL AS completed_at, NULL AS host_scope,
+         SELECT dispatch_id, state, stage, created_at, NULL AS completed_at,
+                updated_at AS remote_updated_at, NULL AS host_scope,
                 effects, terminal_handle, worktree_id
            FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
       )
@@ -151,7 +155,8 @@ function readWorkerWorktreeUseRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
   return db.db
     .prepare(
-      `SELECT w.dispatch_id, w.state, w.stage, w.created_at, d.completed_at, d.host_scope,
+      `SELECT w.dispatch_id, w.state, w.stage, w.created_at, d.completed_at,
+              NULL AS remote_updated_at, d.host_scope,
               w.effects, w.agent_terminal_handle AS terminal_handle,
               (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
          FROM json_each(?) AS target
@@ -160,7 +165,8 @@ function readWorkerWorktreeUseRows(
          LEFT JOIN dispatch_contexts AS d ON d.id = w.dispatch_id
         WHERE NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)
        UNION ALL
-       SELECT r.dispatch_id, r.state, r.stage, r.created_at, NULL AS completed_at, NULL AS host_scope,
+       SELECT r.dispatch_id, r.state, r.stage, r.created_at, NULL AS completed_at,
+              r.updated_at AS remote_updated_at, NULL AS host_scope,
               r.effects, r.terminal_handle, r.worktree_id
          FROM json_each(?) AS target
          CROSS JOIN remote_dispatch_attachments AS r
@@ -306,7 +312,8 @@ export function anotherWorkerUsedWorktree(
     (use) =>
       use !== own &&
       (!WORKER_SETTLED_STATES.includes(use.state) ||
-        epochSecond(use.completed_at) > epochSecond(own?.created_at))
+        // Same second counts: either could have come first.
+        epochSecond(use.completed_at ?? use.remote_updated_at) >= epochSecond(own?.created_at))
   )
 }
 

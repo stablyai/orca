@@ -52,8 +52,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
-  /** The caller's readiness budget; a structured worker's start counts against it. */
-  readinessTimeoutMs?: number
+  /** When the caller's readiness budget runs out; a structured worker's start counts against it. */
+  readinessDeadline?: number
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -111,7 +111,9 @@ export async function deliverWorkerDispatchPreamble(args: {
       dispatchId: args.dispatchId,
       preamble,
       from: workerTaskSource(args),
-      ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
+      ...(args.readinessDeadline === undefined
+        ? {}
+        : { budgetMs: Math.max(0, args.readinessDeadline - Date.now()) })
     })
     return {
       structuredTurnStart:

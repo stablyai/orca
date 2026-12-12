@@ -92,7 +92,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
-        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+        readinessDeadline: args.readinessDeadline
       })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,

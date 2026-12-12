@@ -105,7 +105,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         lastError: unobserved ? undefined : value.lastError,
         warning: value.lastError ? undefined : value.warning,
         readonly:
-          value.readonly && !value.lastError
+          value.readonly && isLiveWorkerStart(value)
             ? `${value.readonly.gitSnapshot}: ${value.readonly.detail}`
             : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.
