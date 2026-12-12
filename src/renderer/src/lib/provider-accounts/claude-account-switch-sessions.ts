@@ -1,6 +1,9 @@
 import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import type {
+  ClaudeAccountSwitchRunningSessions,
+  ClaudeAccountSwitchSetting
+} from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ClaudeAccountSelectResult,
@@ -273,6 +276,11 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
+  if (!args.madeElsewhere && readClaudeAccountSwitchSetting() === 'choose') {
+    setPrompt({ id: generation, sessions, ...labels })
+    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+    return 'handled'
+  }
   applySmartSwitchSessions({
     copy: claudeAccountSwitchCopy(),
     sessions: sessions.onAccount,
@@ -293,7 +301,12 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
 export function readClaudeRunningSessionsPolicy(
   madeElsewhere?: true
 ): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
+  const setting = readClaudeAccountSwitchSetting()
+  const policy = setting === 'choose' ? 'ask' : setting
   // Why: no one at the phone sees a dialog here.
   return policy === 'ask' && madeElsewhere ? 'restart' : policy
+}
+
+function readClaudeAccountSwitchSetting(): ClaudeAccountSwitchSetting {
+  return useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
 }

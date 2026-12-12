@@ -27887,6 +27887,7 @@
           "running": "laufend"
         },
         "settingAsk": "Inaktive Sitzungen neu starten",
+        "settingChoose": "Ask",
         "settingRestart": "Immer neu starten",
         "settingKeep": "Nie neu starten",
         "restartingOne": "1 Claude-Sitzung wird mit {{account}} neu gestartet",

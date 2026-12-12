@@ -27691,6 +27691,7 @@
           "running": "运行中"
         },
         "settingAsk": "重启空闲会话",
+        "settingChoose": "Ask",
         "dontAskAgain": "不再询问（自动重启）",
         "keep": "保持不变",
         "restartOne": "重启会话",

@@ -27890,6 +27890,7 @@
           "running": "çalışıyor"
         },
         "settingAsk": "Boştaki oturumları yeniden başlat",
+        "settingChoose": "Ask",
         "settingRestart": "Her zaman yeniden başlat",
         "settingKeep": "Asla yeniden başlatma",
         "restartingOne": "{{account}} hesabında 1 Claude oturumu yeniden başlatılıyor",

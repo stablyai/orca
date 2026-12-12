@@ -27701,6 +27701,7 @@
           "running": "실행 중"
         },
         "settingAsk": "유휴 세션 다시 시작",
+        "settingChoose": "Ask",
         "dontAskAgain": "다시 묻지 않음(자동으로 다시 시작)",
         "title": "{{account}}(으)로 전환됨",
         "dontAskAgainHint": "설정 → AI 공급자 계정에서 이 기능을 끌 수 있습니다.",
