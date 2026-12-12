@@ -3,9 +3,12 @@ import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecyc
 import type { SleepingMailChange } from '../../../shared/workspace/lifecycle/sleeping-mail-change'
 
 export type SleepingMailUiApi = {
+  onOpenMobilePairing?: (callback: (payload: { environmentId?: string }) => void) => () => void
+  consumePendingOpenMobilePairing?: () => Promise<{ environmentId?: string } | null>
   onSleepingMailChanged: (callback: (change: SleepingMailChange) => void) => () => void
   replySleepingAgentWake: (reply: { requestId: string; woke: boolean }) => void
-  notifySleepingMailAvailability: (paneKey?: string) => void
+  /** A pane's own edge names its key; a runtime environment's edge names the environment. */
+  notifySleepingMailAvailability: (paneKey?: string, environmentId?: string) => void
   /** Asks for the whole held set, after this window (re)subscribed and may have missed changes. */
   requestSleepingMailSnapshot: () => void
   onResumeSleepingAgents: (callback: (data: SleepingAgentWakeRequest) => void) => () => void
@@ -19,8 +22,8 @@ export const sleepingMailUiApi = {
     return () => ipcRenderer.removeListener('ui:sleepingMailChanged', listener)
   },
   replySleepingAgentWake: (reply) => ipcRenderer.send('ui:resumeSleepingAgentsReply', reply),
-  notifySleepingMailAvailability: (paneKey) =>
-    ipcRenderer.send('ui:sleepingMailAvailability', paneKey),
+  notifySleepingMailAvailability: (paneKey, environmentId) =>
+    ipcRenderer.send('ui:sleepingMailAvailability', paneKey, environmentId),
   requestSleepingMailSnapshot: () => ipcRenderer.send('ui:sleepingMailSnapshot'),
   onResumeSleepingAgents: (callback: (data: SleepingAgentWakeRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SleepingAgentWakeRequest) =>

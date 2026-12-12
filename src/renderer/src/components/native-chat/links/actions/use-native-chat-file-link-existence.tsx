@@ -118,3 +118,8 @@ export function useNativeChatFileLinkExists(
     streaming
   )
 }
+
+/** Whether this chat's detected paths are read as Windows paths. */
+export function useNativeChatFileLinkWindowsHost(): boolean {
+  return useContext(NativeChatFileLinkExistenceContext)?.windowsHost ?? false
+}

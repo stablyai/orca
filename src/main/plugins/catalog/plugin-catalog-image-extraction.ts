@@ -18,9 +18,13 @@ import { sha256Hex } from '../media/plugin-image-cache'
 // Why a catalog-wide cap: a large catalog must not turn one refresh into an unbounded download.
 const CATALOG_IMAGES_MAX_BYTES = 64 * 1024 * 1024
 
-type CatalogImage = NonNullable<PluginCatalogImages['cover']>
+export type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
-export type CatalogBlobReader = (path: string, maxBytes: number) => Promise<Buffer | null>
+export type CatalogBlobReader = (
+  path: string,
+  maxBytes: number,
+  expectedSha256?: string
+) => Promise<Buffer | null>
 
 /** What one fetch learned about buffers its reader hands out again, so repeated extraction passes
  *  hash, scan and parse each one once. */
@@ -37,48 +41,49 @@ export function createCatalogBufferMemo(): CatalogBufferMemo {
 /** Gives an entry images before they are checked, with a reader for the bytes it already read. */
 export type CatalogEntryImageFill = (
   entry: PluginMarketplaceEntry,
-  readBlob: CatalogBlobReader
+  readBlob: CatalogBlobReader,
+  remainingBudget: number
 ) => Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }>
 
 /** Reads every image a catalog references from the catalog repository at its commit, keeps the
- *  ones whose bytes match their hash, size and format, and drops the rest from the listing. */
+ *  ones whose bytes match their hash, size and format, and drops the rest from the listing.
+ *  With `keepOverBudget`, an image the budget refuses stays listed unread, to be fetched when shown. */
 export async function extractCatalogImages(
   marketplace: PluginMarketplace,
   readBlob: CatalogBlobReader,
   fill?: CatalogEntryImageFill,
-  memo?: CatalogBufferMemo
+  memo?: CatalogBufferMemo,
+  keepOverBudget = false
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
+  const deferred = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
   const check = async (
     image: CatalogImage,
     kind: PluginImageKind,
     read: CatalogBlobReader
   ): Promise<boolean> => {
-    if (verified.has(image.sha256)) {
+    if (verified.has(image.sha256) || deferred.has(image.sha256)) {
       return true
     }
     if (rejected.has(image.sha256)) {
       return false
     }
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
-    const bytes = maxBytes > 0 ? await read(image.path, maxBytes).catch(() => null) : null
-    const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
-    const ok =
-      bytes !== null &&
-      typeof info !== 'string' &&
-      catalogImageDigest(bytes, memo) === image.sha256 &&
-      info.width === image.width &&
-      info.height === image.height &&
-      pluginImageRuleError(kind, info, bytes.byteLength) === null
-    if (ok && bytes) {
+    const bytes =
+      maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
+    if (bytes && catalogImageMatches(image, kind, bytes, memo)) {
       budget -= bytes.byteLength
       verified.set(image.sha256, bytes)
-    } else {
-      rejected.add(image.sha256)
+      return true
     }
-    return ok
+    if (keepOverBudget && !bytes && maxBytes < PLUGIN_IMAGE_RULES[kind].maxBytes) {
+      deferred.add(image.sha256)
+      return true
+    }
+    rejected.add(image.sha256)
+    return false
   }
   const keep = async (
     images: PluginCatalogImages,
@@ -101,9 +106,8 @@ export async function extractCatalogImages(
   }
   const plugins: PluginMarketplace['plugins'] = []
   for (const listed of marketplace.plugins) {
-    const { entry, readBlob: read } = fill
-      ? await fill(listed, readBlob)
-      : { entry: listed, readBlob }
+    const { entry, readBlob: read } =
+      fill && budget > 0 ? await fill(listed, readBlob, budget) : { entry: listed, readBlob }
     if (!entry.releases) {
       plugins.push(entry)
       continue
@@ -121,6 +125,23 @@ export async function extractCatalogImages(
     plugins.push({ ...entry, releases })
   }
   return { marketplace: { ...marketplace, plugins }, images: [...verified.values()] }
+}
+
+/** Whether bytes are the declared image: its hash, dimensions and its kind's format and size. */
+export function catalogImageMatches(
+  image: CatalogImage,
+  kind: PluginImageKind,
+  bytes: Uint8Array,
+  memo?: CatalogBufferMemo
+): boolean {
+  const info = catalogImageHeader(bytes, memo)
+  return (
+    typeof info !== 'string' &&
+    catalogImageDigest(bytes, memo) === image.sha256 &&
+    info.width === image.width &&
+    info.height === image.height &&
+    pluginImageRuleError(kind, info, bytes.byteLength) === null
+  )
 }
 
 /** sha256 of bytes, remembered per buffer when a pass-spanning memo is supplied. */

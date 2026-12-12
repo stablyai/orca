@@ -52,6 +52,8 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,
+      // orcad lists its engine's profiles, but a desktop-hosted page can only take Default (orcadBrowserProfileId refuses the rest).
+      limitsClientPagesToDefaultProfile: true,
       isAvailable: engineAvailable
     }
   )

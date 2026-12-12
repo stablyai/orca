@@ -42,7 +42,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-/** "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command and MacCtrl as Control. */
+/**
+ * "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command, MacCtrl as Control,
+ * and Option as Alt.
+ */
 export function parseExtensionShortcut(
   shortcut: string,
   platform: NodeJS.Platform
@@ -60,7 +63,7 @@ export function parseExtensionShortcut(
       parsed.meta = true
     } else if (modifier === 'MacCtrl') {
       parsed.control = true
-    } else if (modifier === 'Alt') {
+    } else if (modifier === 'Alt' || (modifier === 'Option' && platform === 'darwin')) {
       parsed.alt = true
     } else if (modifier === 'Shift') {
       parsed.shift = true
@@ -101,24 +104,32 @@ export function readBrowserExtensionCommands(
 ): BrowserExtensionCommand[] {
   const commands = asRecord(manifest?.commands) ?? {}
   let assigned = 0
-  return Object.entries(commands).map(([name, raw]) => {
-    const command = asRecord(raw) ?? {}
-    const suggested = asRecord(command.suggested_key)
-    const wanted = suggested?.[PLATFORM_KEYS[platform] ?? ''] ?? suggested?.default
-    const binding =
-      typeof wanted === 'string' && assigned < MAX_SUGGESTED_SHORTCUTS
-        ? parseExtensionShortcut(wanted, platform)
-        : null
-    if (binding) {
-      assigned++
-    }
-    return {
-      name,
-      description: typeof command.description === 'string' ? command.description : '',
-      shortcut: binding ? formatShortcut(binding, platform) : '',
-      binding
-    }
-  })
+  return Object.entries(commands)
+    .filter(([name]) => !name.startsWith('_') || EXECUTE_ACTION_COMMANDS.has(name))
+    .map(([name, raw]) => {
+      const command = asRecord(raw) ?? {}
+      const suggested = asRecord(command.suggested_key)
+      // Why: Chrome also accepts one string, which is the default for every platform.
+      const wanted = suggested
+        ? (suggested[PLATFORM_KEYS[platform] ?? ''] ?? suggested.default)
+        : command.suggested_key
+      const binding =
+        typeof wanted === 'string' && assigned < MAX_SUGGESTED_SHORTCUTS
+          ? parseExtensionShortcut(wanted, platform)
+          : null
+      if (binding) {
+        assigned++
+      }
+      return {
+        name,
+        description:
+          typeof command.description === 'string' && !EXECUTE_ACTION_COMMANDS.has(name)
+            ? command.description
+            : '',
+        shortcut: binding ? formatShortcut(binding, platform) : '',
+        binding
+      }
+    })
 }
 
 const KEY_ALIASES: Record<string, string> = {
@@ -131,7 +142,11 @@ const KEY_ALIASES: Record<string, string> = {
   Right: 'ArrowRight'
 }
 
-export function shortcutMatchesInput(binding: ParsedShortcut, input: KeyInput): boolean {
+export function shortcutMatchesInput(
+  binding: ParsedShortcut,
+  input: KeyInput,
+  platform: NodeJS.Platform
+): boolean {
   if (
     binding.control !== input.control ||
     binding.meta !== input.meta ||
@@ -145,5 +160,27 @@ export function shortcutMatchesInput(binding: ParsedShortcut, input: KeyInput): 
     // Why code: Alt/Option and Shift change `key` (e.g. "Ÿ"), the physical key does not.
     return input.code === (/\d/.test(wanted) ? `Digit${wanted}` : `Key${wanted}`)
   }
-  return input.key === wanted
+  return input.key === wanted || producesUsPunctuation(binding.key, input, platform)
+}
+
+// Characters the US Comma/Period keys type under Shift, macOS Option, and macOS Option+Shift.
+const US_MODIFIED_PUNCTUATION: Partial<
+  Record<string, { shift: string; option: string; optionShift: string }>
+> = {
+  Comma: { shift: '<', option: '≤', optionShift: '¯' },
+  Period: { shift: '>', option: '≥', optionShift: '˘' }
+}
+
+function producesUsPunctuation(key: string, input: KeyInput, platform: NodeJS.Platform): boolean {
+  const typed = US_MODIFIED_PUNCTUATION[key]
+  // Why: Electron exposes neither the Windows VKEY nor the unmodified layout character, so accept
+  // the physical key only when its character proves a US-style key; other layouts keep key match.
+  if (!typed || input.code !== key) {
+    return false
+  }
+  if (input.alt && platform === 'darwin') {
+    return input.key === (input.shift ? typed.optionShift : typed.option)
+  }
+  // Why: off macOS, Alt does not change the character, so Alt+Shift types the same as Shift.
+  return input.shift && input.key === typed.shift
 }

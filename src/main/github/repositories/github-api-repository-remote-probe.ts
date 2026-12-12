@@ -62,8 +62,12 @@ export async function getGitHubApiRepositoryForRemote(
       return null
     }
     // Generic PR resolution prefers upstream; this entry point must honor the selected remote.
-    const requireVerifiedSshProbe = probeOptions.requireVerifiedSshProbe === true
-    const verifiedIdentityArgs = requireVerifiedSshProbe ? ([probeOptions] as const) : []
+    const verification = probeOptions.requireVerifiedProbe
+      ? 'all'
+      : probeOptions.requireVerifiedSshProbe
+        ? 'ssh'
+        : 'none'
+    const verifiedIdentityArgs = verification === 'none' ? [] : ([probeOptions] as const)
     const ownerRepo = await getOwnerRepoForRemote(
       repoPath,
       remoteName,
@@ -79,7 +83,7 @@ export async function getGitHubApiRepositoryForRemote(
       remoteName,
       connectionId,
       localGitOptions,
-      requireVerifiedSshProbe
+      verification
     )
     const now = Date.now()
     pruneOriginRepoCache(now)
@@ -94,21 +98,20 @@ export async function getGitHubApiRepositoryForRemote(
     const probe = (async () => {
       const enterpriseOptions =
         Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}
-      const verifiedEnterpriseArgs = requireVerifiedSshProbe ? ([true] as const) : []
       const slug =
         remoteName === 'origin'
           ? await getEnterpriseGitHubRepoSlug(
               repoPath,
               connectionId,
               enterpriseOptions,
-              ...verifiedEnterpriseArgs
+              ...verifiedIdentityArgs
             )
           : await getEnterpriseGitHubRepoSlugForRemote(
               repoPath,
               remoteName,
               connectionId,
               enterpriseOptions,
-              ...verifiedEnterpriseArgs
+              ...verifiedIdentityArgs
             )
       // Undefined means auth inventory was unreadable; do not cache transient probe failures.
       if (slug !== undefined) {
@@ -118,7 +121,7 @@ export async function getGitHubApiRepositoryForRemote(
         })
         pruneOriginRepoCache(Date.now())
       }
-      return resolveGitHubApiRepositoryProbe(slug, requireVerifiedSshProbe)
+      return resolveGitHubApiRepositoryProbe(slug, verification !== 'none')
     })()
     originRepoInFlight.set(cacheKey, probe)
     try {

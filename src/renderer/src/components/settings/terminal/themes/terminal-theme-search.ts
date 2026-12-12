@@ -22,6 +22,8 @@ export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    // The divider row follows the Theme mode target, so a light-target editor shows only the light one.
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.88f3d1cec0', 'Dark divider color'),
     description: translate(
       'auto.components.settings.terminal.search.9c32726f47',

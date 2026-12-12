@@ -180,6 +180,8 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         agentStatusSnapshot: meta.agentStatus
       })
     },
+    readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+    subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(paneKey, onChange),
     isLive: () => paneIsPlaced(paneKey)
   })
 }
@@ -253,6 +255,10 @@ export function hasPendingHookLaneCompletion(paneKey: string, ptyId: string | nu
     hookTurnEndEvidence(ptyId, useAppStore.getState().agentStatusByPaneKey.get(paneKey)) ===
       'identified'
   )
+}
+
+export function subscribePaneAgentStatus(paneKey: string, onChange: () => void): () => void {
+  return useAppStore.getState().agentStatusByPaneKey.subscribe(paneKey, onChange)
 }
 
 export function resetAgentHookCompletionNotificationCoordinators(): void {

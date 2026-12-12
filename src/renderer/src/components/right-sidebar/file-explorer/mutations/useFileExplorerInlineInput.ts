@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { initialContentForNewFile } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { dirname, joinPath } from '@/lib/path'
+import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+import { basename, dirname, joinPath } from '@/lib/path'
 import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -17,6 +19,14 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerDeletionEditors } from './file-explorer-deletion-editors'
+import {
+  isMissingRuntimePathError,
+  statRuntimePath
+} from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
+import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -37,6 +47,59 @@ type UseFileExplorerInlineInputResult = {
   startRename: (node: TreeNode) => void
   dismissInlineInput: () => void
   handleInlineSubmit: (value: string) => void
+}
+
+// Why: a new notebook holds a template, so a non-empty file may still be only what the create wrote.
+async function holdsOnlyCreatedContent(
+  context: RuntimeFileOperationArgs,
+  path: string,
+  size: number
+): Promise<boolean> {
+  if (size === 0) {
+    return true
+  }
+  const initial = initialContentForNewFile(basename(path))
+  if (size !== getUtf8ByteLength(initial)) {
+    return false
+  }
+  const read = await readWorktreeFileContent(context, path)
+  return !read.isBinary && read.content === initial
+}
+
+/** Undo of a create may remove only what the create made, never content added since. */
+async function assertCreatedPathUnchanged(
+  context: RuntimeFileOperationArgs,
+  path: string,
+  kind: 'file' | 'directory'
+): Promise<void> {
+  let unchanged: boolean
+  try {
+    unchanged =
+      kind === 'directory'
+        ? (await readRuntimeDirectory(context, path)).length === 0
+        : await holdsOnlyCreatedContent(context, path, (await statRuntimePath(context, path)).size)
+  } catch (error) {
+    if (isMissingRuntimePathError(error)) {
+      return
+    }
+    throw error
+  }
+  const state = useAppStore.getState()
+  if (
+    !unchanged ||
+    (kind === 'file' &&
+      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
+        (file) => file.isDirty
+      ))
+  ) {
+    throw new Error(
+      translate(
+        'components.toastFallbacks.undoCreateKeptContent',
+        "'{{name}}' has content added after it was created, so Undo kept it.",
+        { name: basename(path) }
+      )
+    )
+  }
 }
 
 /** Positions creation input under the displayed root while retaining true workspace paths for edits and undo. */
@@ -63,6 +126,13 @@ export function useFileExplorerInlineInput({
   }, [])
 
   useEffect(() => cancelScrollFocusFrame, [cancelScrollFocusFrame])
+
+  // A hidden tree keeps its watch; an open input would defer every event until the tree returns.
+  useEffect(() => {
+    if (!worktreePath) {
+      setInlineInput(null)
+    }
+  }, [worktreePath])
 
   const scheduleScrollFocus = useCallback((): void => {
     cancelScrollFocusFrame()
@@ -150,71 +220,30 @@ export function useFileExplorerInlineInput({
               expectedSshTargetId: operationRoute.expectedSshTargetId,
               expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
             }
-            operationGuard.assertCurrent()
-            await createRuntimePath(
-              fileContext,
-              fullPath,
-              inlineInput.type === 'folder' ? 'directory' : 'file'
-            )
-            const parentForRefresh = inlineInput.parentPath
-            if (inlineInput.type === 'folder') {
-              commitFileExplorerOp({
-                undo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await deleteRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath,
-                    true
-                  )
-                  await refreshDir(parentForRefresh)
-                },
-                redo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await createRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath,
-                    'directory'
-                  )
-                  await refreshDir(parentForRefresh)
-                }
-              })
-            } else {
-              commitFileExplorerOp({
-                undo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await deleteRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath
-                  )
-                  await refreshDir(parentForRefresh)
-                },
-                redo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await createRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath,
-                    'file'
-                  )
-                  await refreshDir(parentForRefresh)
-                }
-              })
+            const kind = inlineInput.type === 'folder' ? 'directory' : 'file'
+            const currentContext = (): RuntimeFileOperationArgs => {
+              const currentRoute = operationGuard.assertCurrent()
+              return {
+                ...fileContext,
+                target: currentRoute.target,
+                connectionId: currentRoute.connectionId
+              }
             }
+            operationGuard.assertCurrent()
+            await createRuntimePath(fileContext, fullPath, kind)
+            const parentForRefresh = inlineInput.parentPath
+            commitFileExplorerOp({
+              undo: async () => {
+                const context = currentContext()
+                await assertCreatedPathUnchanged(context, fullPath, kind)
+                await deleteRuntimePath(context, fullPath, kind === 'directory')
+                await refreshDir(parentForRefresh)
+              },
+              redo: async () => {
+                await createRuntimePath(currentContext(), fullPath, kind)
+                await refreshDir(parentForRefresh)
+              }
+            })
             await refreshDir(inlineInput.parentPath)
             if (inlineInput.type === 'file') {
               const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)

@@ -8,15 +8,10 @@ import {
   setNotificationCardLayoutVar
 } from '@/lib/notifications/notification-card-layout-vars'
 
-// Why: the scroll box clips, so it pads out (offset back) to show card shadows; the room collapses while it scrolls.
-const SHADOW_ROOM_Y_PX = 40
-const ROOM_Y = 'var(--stack-shadow-room-y)'
-
-const STACK_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
-  '--stack-shadow-room-y': `${SHADOW_ROOM_Y_PX}px`,
-  padding: `${ROOM_Y} 1rem`,
-  bottom: `calc(${NOTIFICATION_CARD_STACK_BOTTOM} - ${ROOM_Y})`,
-  maxHeight: `calc(100vh - 2.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM} + 2 * ${ROOM_Y})`
+// Why: overflow-visible lets card shadows spread without a clipped rectangular box; scrolling activates only when overflowing.
+const STACK_STYLE: React.CSSProperties = {
+  bottom: NOTIFICATION_CARD_STACK_BOTTOM,
+  maxHeight: `calc(100vh - 2.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM})`
 }
 
 export function NotificationCardStack({ children }: { children: ReactNode }): React.JSX.Element {
@@ -30,9 +25,7 @@ export function NotificationCardStack({ children }: { children: ReactNode }): Re
     const unregister = registerNotificationCardLayoutVarReader(stack)
     // Why publish: toasts share this corner and would otherwise render behind the cards (z-50).
     const publish = (): void => {
-      const overflowing = stack.hasAttribute('data-overflowing')
-      const height = stack.offsetHeight - (overflowing ? 0 : 2 * SHADOW_ROOM_Y_PX)
-      // Toggling swaps padding for max-height, so the content height published above stays valid.
+      const height = stack.offsetHeight
       stack.toggleAttribute('data-overflowing', stack.scrollHeight - stack.clientHeight > 1)
       setNotificationCardLayoutVar(
         NOTIFICATION_CARD_STACK_HEIGHT_VAR,
@@ -76,7 +69,7 @@ export function NotificationCardStack({ children }: { children: ReactNode }): Re
     <div
       ref={stackRef}
       style={STACK_STYLE}
-      className="notification-card-stack pointer-events-none fixed right-0 z-50 flex w-[calc(360px_+_2rem)] max-w-[100vw] flex-col-reverse gap-2 overflow-y-auto scrollbar-sleek data-overflowing:[--stack-shadow-room-y:0px]! [&>*]:pointer-events-auto [&>*]:relative [&>*]:z-[calc(10_-_sibling-index())] [&>*]:shrink-0 max-[480px]:left-0 max-[480px]:w-auto [&_[data-slot=card]]:border-(--notice-border) [&_[data-slot=card]]:shadow-notice"
+      className="notification-card-stack pointer-events-none fixed right-0 z-50 flex w-[calc(360px_+_1.5rem)] sm:w-[calc(360px_+_2rem)] max-w-full flex-col-reverse gap-3 overflow-visible px-3 sm:px-4 scrollbar-sleek data-overflowing:overflow-y-auto data-overflowing:pt-3 [&>*]:pointer-events-auto [&>*]:relative [&>*]:z-[calc(10_-_sibling-index())] [&>*]:shrink-0 max-[480px]:left-0 max-[480px]:w-auto [&_[data-slot=card]]:border-(--notice-border) [&_[data-slot=card]]:shadow-notice"
     >
       {children}
     </div>

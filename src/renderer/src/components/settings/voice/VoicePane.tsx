@@ -27,8 +27,11 @@ import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { speechModelRatingLanguage } from './speech-model-quality'
-import { suggestSpeechModel } from './speech-model-suggestion'
+import { speechModelRatingLanguage } from '../../../../../shared/speech/models/speech-model-quality'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../../../shared/speech/models/speech-model-suggestion'
 
 type VoicePaneProps = {
   settings: GlobalSettings
@@ -238,16 +241,15 @@ export function VoicePane({
 
   const selectedState = modelStates.find((s) => s.id === voiceSettings.sttModel)
   const ratingLanguage =
-    speechModelRatingLanguage(voiceSettings.dictationLanguage, systemLanguageTag ?? undefined) ??
-    'en'
+    speechModelRatingLanguage(
+      voiceSettings.dictationLanguage,
+      systemLanguageTag ?? undefined,
+      settings.uiLanguage
+    ) ?? 'en'
   const platform = window.api.platform?.get()
   const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
     selectedModelId: voiceSettings.sttModel,
-    // Metal runs the large models fast; other machines get the small, quick ones.
-    favorAccuracy:
-      platform?.platform === 'darwin' &&
-      platform.arch === 'arm64' &&
-      voiceSettings.speechGpu !== 'off'
+    favorAccuracy: favorsAccurateSpeechModel(platform, voiceSettings.speechGpu)
   })
 
   const setUpDictation = (): void => {

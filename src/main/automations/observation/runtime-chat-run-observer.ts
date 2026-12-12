@@ -4,6 +4,7 @@ import {
 } from './automation-chat-run-observation'
 
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
+import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -16,6 +17,13 @@ import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
+import { runtimeNoticeDeps } from './automation-run-owner-notice'
+
+export type ObserveAutomationChatRunOptions = {
+  automation?: Automation
+  quietMs?: number
+}
 
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
  *  message id, rather than through a launch that leaves a receipt. */
@@ -23,7 +31,8 @@ export async function observeAutomationChatRun(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
   signal: AbortSignal,
-  sentByRun = false
+  sentByRun = false,
+  options?: ObserveAutomationChatRunOptions
 ): Promise<AutomationRunCompletionObservation> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -46,6 +55,14 @@ export async function observeAutomationChatRun(
     }
   }
   const sessionId = run.chatSessionId
+  const automation =
+    options?.automation ??
+    (typeof runtime.requireStore === 'function'
+      ? runtime
+          .requireStore()
+          .listAutomations?.()
+          .find((entry) => entry.id === run.automationId)
+      : undefined)
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
@@ -61,6 +78,16 @@ export async function observeAutomationChatRun(
     let submissionId = messageId
     let providerItemId: string | null = null
     let turnItemId: string | null = null
+    const noticeWatcher = createAutomationChatRunNoticeWatcher({
+      run,
+      sessionId,
+      automation,
+      bots: runtime.bots?.list() ?? [],
+      host,
+      deps: runtimeNoticeDeps(runtime),
+      getTurnItemId: () => turnItemId,
+      quietMs: options?.quietMs
+    })
     const finish = (result?: AutomationRunCompletionObservation, error?: unknown): void => {
       if (settled) {
         return
@@ -69,6 +96,7 @@ export async function observeAutomationChatRun(
       source = null
       currentJournal = null
       cursor = undefined
+      noticeWatcher?.dispose()
       clearTimeout(deadline)
       signal.removeEventListener('abort', abort)
       release?.()
@@ -154,9 +182,13 @@ export async function observeAutomationChatRun(
             continue
           }
           if (submission) {
+            const prevTurnItemId = turnItemId
             submissionId = submission.clientMessageId
             providerItemId = submission.providerItemId
             turnItemId = turnItem?.itemId ?? null
+            if (!observation && turnItemId && turnItemId !== prevTurnItemId) {
+              noticeWatcher?.onTurnChanged()
+            }
           }
           const semantic = interest()
           const recorded = observed
@@ -246,6 +278,7 @@ export async function observeAutomationChatRun(
         if (structural) {
           reread()
         }
+        noticeWatcher?.onPublication(hint.kind, publication)
         // Chained so each hint compares against the fingerprint recorded before it.
         const semantic = interest()
         observed = observed

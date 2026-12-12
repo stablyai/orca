@@ -2,7 +2,8 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type Bot, botFolderName } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
+import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import {
   assertBotOwnsHome,
@@ -11,6 +12,7 @@ import {
   localBotHomeFilesystem as fs,
   writeBotHome
 } from './bot-home'
+import { connectorStateFolder } from './profile-state-root'
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
   return {
@@ -161,6 +163,36 @@ describe('bot folder names', () => {
       home: join('home', 'me')
     }
     expect(botsRootFolder(paths)).toBe(join('tmp', 'review617', 'profile', 'bots'))
+  })
+
+  it.each([
+    ['Orca desktop', join('home', 'me', 'Library', 'Application Support', 'Orca')],
+    ['orca-dev', join('home', 'me', 'Library', 'Application Support', 'orca-dev')],
+    ['default ~/.orca', join('home', 'me', '.orca')],
+    ['orcad under XDG_DATA_HOME', join('home', 'me', '.local', 'share', 'Orca')],
+    ['a shared-home server', join('home', 'me', '.orca-0a1b2c3d')]
+  ])('keeps connector folders for %s under ~/.orca', (_label, userData) => {
+    const envPaths = {
+      appData: join('home', 'me', 'Library', 'Application Support'),
+      home: join('home', 'me'),
+      xdgDataHome: join('home', 'me', '.local', 'share')
+    }
+    expect(connectorStateFolder('telegram', userData, envPaths)).toBe(
+      join('home', 'me', '.orca', 'telegram')
+    )
+    expect(connectorStateFolder('lark', userData, envPaths)).toBe(
+      join('home', 'me', '.orca', 'lark')
+    )
+  })
+
+  it('isolates connector folders under <userData> for non-standard profiles', () => {
+    const userData = join('tmp', 'sandbox-profile', 'user-data')
+    const envPaths = {
+      appData: join('home', 'me', 'Library', 'Application Support'),
+      home: join('home', 'me')
+    }
+    expect(connectorStateFolder('telegram', userData, envPaths)).toBe(join(userData, 'telegram'))
+    expect(connectorStateFolder('lark', userData, envPaths)).toBe(join(userData, 'lark'))
   })
 
   it('names only the local bots root group as the Bots group', () => {

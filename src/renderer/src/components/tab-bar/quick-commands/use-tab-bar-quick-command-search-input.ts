@@ -1,5 +1,8 @@
 import { useCallback, type KeyboardEvent, type RefObject } from 'react'
 
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 
 type SearchInputOptions<TCommand> = {
@@ -29,15 +32,22 @@ export function useTabBarQuickCommandSearchInput<TCommand>({
         event.stopPropagation()
         return
       }
+      if (isCommandInputCaretKey(event)) {
+        return
+      }
       if (event.key === 'Enter' && selectedCommand) {
         event.preventDefault()
         event.stopPropagation()
         onRun(selectedCommand)
         return
       }
-      const moveDown =
-        event.key === 'ArrowDown' || (event.ctrlKey && ['n', 'j'].includes(event.key))
-      const moveUp = event.key === 'ArrowUp' || (event.ctrlKey && ['p', 'k'].includes(event.key))
+      // Ctrl+N/J move down and Ctrl+P/K move up; Ctrl+Shift and Ctrl+Option letters pass through.
+      const ctrlLetter =
+        event.ctrlKey && !event.shiftKey && !event.altKey
+          ? keyTokenFromInput(event, getShortcutPlatform())
+          : null
+      const moveDown = event.key === 'ArrowDown' || ctrlLetter === 'N' || ctrlLetter === 'J'
+      const moveUp = event.key === 'ArrowUp' || ctrlLetter === 'P' || ctrlLetter === 'K'
       if (
         (moveDown || moveUp || event.key === 'Home' || event.key === 'End') &&
         filteredCommands.length > 0

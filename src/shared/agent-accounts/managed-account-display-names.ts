@@ -68,6 +68,11 @@ export function getManagedAccountLookupNames(
   return accounts.map(({ id, email, displayName }) => ({ id, names: [email, displayName] }))
 }
 
+type OptionalEmailNamedAccount = {
+  email: string | null
+  displayName?: string | null
+}
+
 /** Two-line rows: the name leads and the email sits on the second line. */
 export function getManagedAccountPrimaryLabel(account: NamedAccount): string {
   return account.displayName?.trim() || account.email
@@ -77,6 +82,39 @@ export function getManagedAccountPrimaryLabel(account: NamedAccount): string {
 export function getManagedAccountInlineLabel(account: NamedAccount): string {
   const name = account.displayName?.trim()
   return name && name !== account.email ? `${name} (${account.email})` : account.email
+}
+
+/** Two-line rows when the provider may omit an email (e.g. Antigravity). */
+export function getOptionalEmailAccountPrimaryLabel(
+  account: OptionalEmailNamedAccount,
+  fallback: string
+): string {
+  return account.displayName?.trim() || account.email || fallback
+}
+
+/** One-line label keeping the sign-in email beside a custom name when both exist. */
+export function getOptionalEmailAccountInlineLabel(
+  account: OptionalEmailNamedAccount,
+  fallback: string
+): string {
+  const name = account.displayName?.trim()
+  if (name) {
+    return account.email && name !== account.email ? `${name} (${account.email})` : name
+  }
+  return account.email || fallback
+}
+
+type ClaudeOrganization = { organizationName?: string | null; organizationUuid?: string | null }
+
+const englishOrganizationSuffix = (suffix: string): string => `Organization ···${suffix}`
+
+/** Tells one email's Claude organizations apart; null when the organization is unknown. */
+export function getClaudeOrganizationLabel(
+  account: ClaudeOrganization,
+  formatSuffix: (suffix: string) => string = englishOrganizationSuffix
+): string | null {
+  const uuid = account.organizationUuid?.trim()
+  return account.organizationName?.trim() || (uuid ? formatSuffix(uuid.slice(-4)) : null)
 }
 
 /** Applies a host's saved names to its account list; returns the same list when nothing differs. */

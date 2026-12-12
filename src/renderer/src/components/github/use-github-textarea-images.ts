@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
   useGitHubImageEvents,
   useGitHubImageUploads,
@@ -193,7 +194,12 @@ export function useGitHubTextareaImages(
       }
     },
     onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      if (events.paste(event)) {
+      // Office copies carry a picture of their text; in a text field the text wins over the image rendition.
+      if (
+        event.clipboardData.files.length > 0 &&
+        !clipboardEventHasRealText(event) &&
+        events.paste(event)
+      ) {
         event.preventDefault()
       }
     }

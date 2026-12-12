@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
 import type { PipedProcessSpec, ProcessSpec } from '@orca/process-host/process-spec'
 import type { ProviderChild } from './provider-child'
 import { supervisedPosixLaunch, type ProviderSpawnSpec } from './provider-process-supervisor'
@@ -23,6 +24,36 @@ export type ProviderProcessSpawner = (spec: ProcessSpec) => ChildProcess
 
 let hostRoute: ProviderHostRoute | null = null
 
+type ProviderOwnerLaunch = { file: string; args: string[]; env: Record<string, string> }
+export type ProviderOwnerScope = (
+  file: string,
+  args: string[],
+  env: Record<string, string>
+) => ProviderOwnerLaunch
+let ownerScope: ProviderOwnerScope | null = null
+
+/** Linux hosts install the terminal slice here so native owners leave the app's and daemon's cgroup. */
+export function installProviderOwnerScope(wrap: ProviderOwnerScope | null): void {
+  ownerScope = wrap
+}
+
+/** Only the owner launch changes; the child keeps the original spec for errors and teardown. */
+function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
+  if (!ownerScope) {
+    return spec
+  }
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(spec.env)) {
+    if (value !== undefined) {
+      env[key] = value
+    }
+  }
+  const scoped = ownerScope(spec.program, spec.args, env)
+  return scoped.file === spec.program
+    ? spec
+    : { ...spec, program: scoped.file, args: scoped.args, env: scoped.env }
+}
+
 /** Only desktop composition installs this route; server and remote launchers keep direct spawn. */
 export function installProviderProcessHost(
   getClient: ProviderHostRoute['getClient'],
@@ -39,12 +70,13 @@ export function spawnProviderProcess(
 ): ProviderChild {
   const bootId = spec.supervised ? providerOwnershipBootId() : null
   if (bootId !== null) {
+    const ownerSpec = scopedOwnerSpec(spec)
     const spawnOwner = (): ChildProcess =>
       spawnImpl({
-        program: spec.program,
-        args: spec.args,
-        cwd: spec.cwd,
-        env: spec.env,
+        program: ownerSpec.program,
+        args: ownerSpec.args,
+        cwd: ownerSpec.cwd,
+        env: ownerSpec.env,
         detached: spec.detached,
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
@@ -54,14 +86,14 @@ export function spawnProviderProcess(
       if (allowWorkerFallback && spawnWorkerReadyNow()) {
         const owner = new DeferredProviderOwner()
         const child = new DirectProviderChild(owner, spec, bootId)
-        void launchProviderOwnerOnWorker(owner, spec, spawnOwner, WORKER_START_BUDGET_MS)
+        void launchProviderOwnerOnWorker(owner, ownerSpec, spawnOwner, WORKER_START_BUDGET_MS)
         return child
       }
       return new DirectProviderChild(spawnOwner(), spec, bootId)
     }
     const owner = new DeferredProviderOwner()
     const child = new DirectProviderChild(owner, spec, bootId)
-    void launchProviderOwner(owner, spec, route, spawnOwner, allowWorkerFallback)
+    void launchProviderOwner(owner, ownerSpec, route, spawnOwner, allowWorkerFallback)
     return child
   }
   const raw = spawnImpl(
@@ -93,14 +125,15 @@ function createLegacyProviderSpawnSpec(spec: ProviderSpawnSpec): PipedProcessSpe
   const legacy = supervisedPosixLaunch(
     { command: spec.command, args: spec.args.slice(7), cwd: spec.cwd },
     spec.env,
-    spec
+    { ...spec, ownerDeathFd: 4 }
   )
   return {
     program: legacy.command,
     args: legacy.args,
     env: legacy.env,
-    cwd: spec.cwd,
+    // Keep the supervisor itself out of untrusted repo cwds (it forwards spec.cwd to the provider).
+    cwd: dirname(process.execPath),
     detached: true,
-    stdio: ['pipe', 'pipe', 'pipe', 'ipc']
+    stdio: ['pipe', 'pipe', 'pipe', 'ipc', 'pipe']
   }
 }

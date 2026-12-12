@@ -1,4 +1,6 @@
 import type { AppState } from '@/store/types'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -48,6 +50,18 @@ export function pickSpaceWindowState(state: AppState) {
 export type SpaceWindowState = ReturnType<typeof pickSpaceWindowState>
 export type SpaceWindowStateUpdate = Omit<SpaceWindowState, 'editorDrafts'> &
   Partial<Pick<SpaceWindowState, 'editorDrafts'>>
+/** What crosses IPC: agent statuses as rows, since their projection holds listeners IPC can't clone. */
+export type SpaceWindowMessage = Omit<SpaceWindowStateUpdate, 'agentStatusByPaneKey'> & {
+  agentStatusByPaneKey: [string, AgentStatusEntry][]
+}
+
+export function toSpaceWindowMessage(update: SpaceWindowStateUpdate): SpaceWindowMessage {
+  return { ...update, agentStatusByPaneKey: Array.from(update.agentStatusByPaneKey.entries()) }
+}
+
+export function fromSpaceWindowMessage(message: SpaceWindowMessage): SpaceWindowStateUpdate {
+  return { ...message, agentStatusByPaneKey: acceptedAgentStatuses(message.agentStatusByPaneKey) }
+}
 
 export function selectSpaceWindowAnalysis(
   current: SpaceWindowState['workspaceSpaceAnalysis'],
@@ -67,7 +81,7 @@ export function selectSpaceWindowAnalysis(
   return detailCount(incoming) > detailCount(current) ? incoming : current
 }
 
-export function isSpaceWindowState(value: unknown): value is SpaceWindowStateUpdate {
+export function isSpaceWindowMessage(value: unknown): value is SpaceWindowMessage {
   return (
     value !== null &&
     typeof value === 'object' &&
@@ -76,7 +90,9 @@ export function isSpaceWindowState(value: unknown): value is SpaceWindowStateUpd
     'worktreesByRepo' in value &&
     typeof value.worktreesByRepo === 'object' &&
     'workspaceSpaceAnalysis' in value &&
-    'settings' in value
+    'settings' in value &&
+    'agentStatusByPaneKey' in value &&
+    Array.isArray(value.agentStatusByPaneKey)
   )
 }
 

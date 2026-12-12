@@ -1,7 +1,7 @@
 // Custom server: one field takes a URL, a start command, an mcpServers block or `mcp add` lines. The
 // host reads it (the phone ships no parser): a preview names what it found, and Add sends the text.
 // A plain URL can carry headers, kept as names once saved.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react-native'
 import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
@@ -11,8 +11,8 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
@@ -24,7 +24,7 @@ export type McpCustomPreset = {
   headers: readonly { key: string; value: string }[]
 }
 
-type Header = { id: string; key: string; value: string }
+type Header = { id: string; key: string; value: string; prefix?: string }
 type Preview = { name: string; transport: 'http' | 'command'; detail: string }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -61,14 +61,21 @@ export function MobileMcpCustomServerPage(props: {
   taken: ReadonlySet<string>
   preset?: McpCustomPreset
   online: boolean
+  banner?: ReactNode
   onCancel: () => void
-  onAdded: (server: PhoneMcpServer) => void
+  onAdded: (servers: PhoneMcpServer[]) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const [source, setSource] = useState(props.preset?.source ?? '')
+  // Start preset token headers empty; the scheme prefix ("Bearer ") is added on save for bare tokens.
   const [headers, setHeaders] = useState<Header[]>(() =>
-    (props.preset?.headers ?? []).map((header) => ({ id: createUuid(), ...header }))
+    (props.preset?.headers ?? []).map((header) => ({
+      id: createUuid(),
+      key: header.key,
+      value: '',
+      ...(header.value ? { prefix: header.value } : {})
+    }))
   )
   // The headers page, then one header on it (null index: a new one).
   const [editing, setEditing] = useState<{ index: number | null } | 'list' | null>(null)
@@ -94,11 +101,7 @@ export function MobileMcpCustomServerPage(props: {
     ? freeBotToolName(preset.name, taken)
     : (one?.name ?? (url ? freeBotToolName(botToolNameFrom(typed), taken) : ''))
   const sent = url ? headers.filter((header) => header.key.trim()) : []
-  // A preset's header still at its preset value ("Bearer ") has no token in it yet.
-  const unfilled = (header: Header) =>
-    header.value.trim() === '' ||
-    preset?.headers.some((given) => given.key === header.key && given.value === header.value) ===
-      true
+  const unfilled = (header: Header) => header.value.trim() === ''
   const missing = sent.find(unfilled)
   const add = () => {
     if (!props.client || !typed || saving || !props.online || missing) {
@@ -113,7 +116,15 @@ export function MobileMcpCustomServerPage(props: {
               name,
               url: typed,
               transport: 'http' as const,
-              headers: sent.map(({ key, value }) => ({ key: key.trim(), value }))
+              headers: sent.map(({ key, value, prefix }) => {
+                const trimmed = value.trim()
+                // Only the catalog app's own URL and a bare token; an explicit scheme stays as typed.
+                const resolved =
+                  prefix && preset && typed === preset.source.trim() && !/\s/.test(trimmed)
+                    ? `${prefix}${trimmed}`
+                    : value
+                return { key: key.trim(), value: resolved }
+              })
             }
           }
         : preset
@@ -121,7 +132,14 @@ export function MobileMcpCustomServerPage(props: {
           : { source: typed }
     void mcpServerAdd
       .request(props.client, params, { failWhenDisconnected: true })
-      .then((reply) => props.onAdded(mcpServerAdd.interpret(reply).server))
+      .then((reply) => {
+        const interpreted = mcpServerAdd.interpret(reply)
+        const added =
+          interpreted.servers && interpreted.servers.length > 0
+            ? interpreted.servers
+            : [interpreted.server]
+        props.onAdded(added)
+      })
       .catch((caught: unknown) => {
         setSaving(false)
         setError(messageOf(caught))
@@ -134,6 +152,7 @@ export function MobileMcpCustomServerPage(props: {
   if (editing !== null && editing !== 'list') {
     const index = editing.index
     const row = index === null ? null : headers[index]
+    const prefixLabel = row?.prefix?.trim()
     return (
       <MobileBotToolValuePage
         title={t('mcpServers.header', 'Header')}
@@ -142,6 +161,11 @@ export function MobileMcpCustomServerPage(props: {
           { label: t('mcpServers.headerName', 'Name'), required: true, maxLength: 256 },
           {
             label: t('mcpServers.headerValue', 'Value'),
+            placeholder: prefixLabel
+              ? t('mcpServers.headerTokenPlaceholder', 'Paste token ({{prefix}} added)', {
+                  prefix: prefixLabel
+                })
+              : undefined,
             secret: true,
             required: true,
             maxLength: 4096
@@ -160,7 +184,13 @@ export function MobileMcpCustomServerPage(props: {
         }
         onCancel={() => setEditing('list')}
         onDone={([key, value]) => {
-          const next = { id: row?.id ?? createUuid(), key: key.trim(), value }
+          const trimmedKey = key.trim()
+          const next: Header = {
+            id: row?.id ?? createUuid(),
+            key: trimmedKey,
+            value,
+            ...(row?.prefix && trimmedKey === row.key ? { prefix: row.prefix } : {})
+          }
           setHeaders(
             index === null ? [...headers, next] : headers.map((h, at) => (at === index ? next : h))
           )
@@ -173,11 +203,21 @@ export function MobileMcpCustomServerPage(props: {
     return (
       <>
         <SheetHeader title={t('mcpServers.headers', 'Headers')} onBack={back} />
+        {props.banner}
         <SettingsSection first>
           {headers.map((header, index) => (
             <ListRow
               key={header.id}
               title={header.key}
+              subtitle={
+                header.prefix && unfilled(header)
+                  ? t(
+                      'mcpServers.headerPrefixHint',
+                      'Paste your token ({{prefix}} is added automatically)',
+                      { prefix: header.prefix.trim() }
+                    )
+                  : undefined
+              }
               value={unfilled(header) ? t('mcpServers.headerEmpty', 'Empty') : '••••••'}
               navigates
               onPress={() => setEditing({ index })}
@@ -205,9 +245,11 @@ export function MobileMcpCustomServerPage(props: {
           busy: saving
         }}
       />
+      {props.banner}
       <SectionHeader title={t('mcpServers.sourceLabel', 'Server URL or start command')} first />
       <TextField
         monospace
+        style={{ paddingVertical: spacing.sm }}
         value={source}
         onChangeText={(next) => {
           setSource(next)
@@ -218,10 +260,8 @@ export function MobileMcpCustomServerPage(props: {
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus={!props.preset}
-        multiline={/^\s*[{"]/.test(source)}
+        multiline
         editable={!saving}
-        returnKeyType="done"
-        onSubmitEditing={add}
       />
       <SettingsNote error={error !== null}>
         {error ??

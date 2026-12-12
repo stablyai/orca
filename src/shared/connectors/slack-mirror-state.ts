@@ -34,15 +34,6 @@ export function slackMirrorAvailable(
   )
 }
 
-/** A new chat posts back only when its owner began it and the bot's setting allows; threads and
- *  DMs others begin start off. A Slack Connect thread turns off at its first post (`mirrorExternal`). */
-export function slackMirrorDefault(
-  opener: ExternalConversationOpener,
-  botSetting: boolean | undefined
-): boolean {
-  return opener.role === 'owner' && botSetting !== false
-}
-
 type SlackMirrorGate = Pick<
   ExternalConversationLink,
   'mirror' | 'mirrorBlocked' | 'mirrorChosen' | 'mirrorExternal'

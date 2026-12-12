@@ -62,7 +62,7 @@ function ownerStripState(page: Page, groupId: string) {
       element instanceof HTMLElement && element.checkVisibility({ visibilityProperty: true })
     return {
       paneActions: shown(strip?.querySelector('[data-pane-actions-menu-trigger]')),
-      inlineQuickCommands: shown(strip?.querySelector('button[aria-label="More quick commands"]'))
+      inlineQuickCommands: shown(strip?.querySelector('button[data-quick-commands-trigger]'))
     }
   }, groupId)
 }
@@ -73,7 +73,7 @@ async function setOwnerPaneWidth(page: Page, groupId: string, px: number) {
     ({ gid, px }) => {
       const state = window.__store!.getState()
       const strip = document.querySelector(`[data-tab-group-strip-id="${gid}"]`)
-      const row = strip?.closest('.workspace-sidebar-seam')?.getBoundingClientRect().width ?? 0
+      const row = strip?.closest('[data-workspace-surface-id]')?.getBoundingClientRect().width ?? 0
       state.setTabGroupSplitRatio(state.activeWorktreeId!, '', px / row)
     },
     { gid: groupId, px }

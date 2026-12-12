@@ -111,33 +111,70 @@ function sameNamingNote(
   )
 }
 
-/** Stream order is title order; metadata never asserts a turn or live observation. Each frame
- *  replaces its chat's entry whole, so an older host's frame leaves no stale fork mark behind. */
-export function foldAgentSessionConversationNames(
-  names: AgentSessionConversationNames,
-  event: AgentSessionStatusEvent
-): AgentSessionConversationNames {
+function forEachChangedNamingNote(
+  getPrevious: (sessionId: string) => AgentSessionConversationName | undefined,
+  event: AgentSessionStatusEvent,
+  onChange: (note: AgentSessionConversationName) => void
+): void {
   const sessions =
     event.type === 'snapshot' ? event.sessions : event.type === 'status' ? [event.session] : []
   const notes =
     event.type === 'snapshot' && Array.isArray(event.conversationNames)
       ? event.conversationNames
       : []
-  let next: Map<string, AgentSessionConversationName> | undefined
-  for (const frame of [...sessions, ...notes]) {
+  const visit = (frame: unknown): void => {
     const read = readNamingNote(frame)
     if (!read) {
-      continue
+      return
     }
-    const previous = (next ?? names).get(read.sessionId)
+    const previous = getPrevious(read.sessionId)
     // A chat's agent never changes; an older host's note just omits it.
     const note =
       read.agent === undefined && previous?.agent ? { ...read, agent: previous.agent } : read
-    if (sameNamingNote(previous, note)) {
-      continue
+    if (!sameNamingNote(previous, note)) {
+      onChange(note)
     }
-    next ??= new Map(names)
-    next.set(note.sessionId, note)
   }
+  for (const frame of sessions) {
+    visit(frame)
+  }
+  for (const frame of notes) {
+    visit(frame)
+  }
+}
+
+/** In-place update for live status feeds holding tens of thousands of historical names: mutates only
+ *  changed entries so a single rename never clones the whole Map. Returns true when any entry changed. */
+export function applyAgentSessionConversationNames(
+  names: Map<string, AgentSessionConversationName>,
+  event: AgentSessionStatusEvent
+): boolean {
+  let changed = false
+  forEachChangedNamingNote(
+    (sessionId) => names.get(sessionId),
+    event,
+    (note) => {
+      names.set(note.sessionId, note)
+      changed = true
+    }
+  )
+  return changed
+}
+
+/** Stream order is title order; metadata never asserts a turn or live observation. Each frame
+ *  replaces its chat's entry whole, so an older host's frame leaves no stale fork mark behind. */
+export function foldAgentSessionConversationNames(
+  names: AgentSessionConversationNames,
+  event: AgentSessionStatusEvent
+): AgentSessionConversationNames {
+  let next: Map<string, AgentSessionConversationName> | undefined
+  forEachChangedNamingNote(
+    (sessionId) => (next ?? names).get(sessionId),
+    event,
+    (note) => {
+      next ??= new Map(names)
+      next.set(note.sessionId, note)
+    }
+  )
   return next ?? names
 }
