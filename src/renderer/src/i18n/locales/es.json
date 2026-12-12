@@ -11884,6 +11884,10 @@
               "focus": "foco",
               "tab": "pestaña"
             },
+            "linkPlacement": {
+              "split": "dividir",
+              "group": "grupo"
+            },
             "72c58f7792": "vista web",
             "82ba1c80ea": "localhost",
             "bea27bac4b": "enlaces",
@@ -13992,6 +13996,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Abrir enlaces en segundo plano",
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Abrir enlaces como",
+          "description": "«Dividir» abre el enlace junto al panel donde hiciste clic. «Pestaña» lo abre como una pestaña en ese panel.",
+          "split": "Dividir",
+          "tab": "Pestaña"
         },
         "PluginConsentDialog": {
           "reconsent": "Cambió desde que lo aprobaste",

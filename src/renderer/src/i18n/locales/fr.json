@@ -12551,6 +12551,10 @@
               "focus": "focus",
               "tab": "onglet"
             },
+            "linkPlacement": {
+              "split": "scinder",
+              "group": "groupe"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "click": "clic",
@@ -14589,6 +14593,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Ouvrir les liens en arrière-plan",
           "description": "Les liens du terminal, du chat et du markdown s'ouvrent dans le navigateur sans retirer le focus de l'endroit où vous avez cliqué."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Ouvrir les liens en",
+          "description": "« Scindé » ouvre le lien à côté du volet où vous avez cliqué. « Onglet » l’ouvre dans un onglet de ce volet.",
+          "split": "Scindé",
+          "tab": "Onglet"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Clics sur les liens de fichiers et les URL",

@@ -12719,6 +12719,10 @@
               "focus": "Fokus",
               "tab": "Tab"
             },
+            "linkPlacement": {
+              "split": "Teilen",
+              "group": "Gruppe"
+            },
             "terminalLinkActions": {
               "terminal": "Terminal",
               "chat": "Chat",
@@ -14756,6 +14760,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Links im Hintergrund öffnen",
           "description": "Links aus dem Terminal, Chat und Markdown werden im Browser geöffnet, ohne den Fokus von der angeklickten Stelle zu nehmen."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Links öffnen als",
+          "description": "„Geteilt“ öffnet einen Link neben dem angeklickten Bereich. „Tab“ öffnet ihn als Tab in diesem Bereich.",
+          "split": "Geteilt",
+          "tab": "Tab"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Klicks auf Datei- und URL-Links",

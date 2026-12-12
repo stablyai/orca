@@ -7474,6 +7474,10 @@
               "focus": "foco",
               "tab": "aba"
             },
+            "linkPlacement": {
+              "split": "dividir",
+              "group": "grupo"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "chat",
@@ -11516,6 +11520,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Abrir links em segundo plano",
           "description": "Links do terminal, do chat e do markdown abrem no navegador sem tirar o foco de onde você clicou."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Abrir links como",
+          "description": "“Dividir” abre o link ao lado do painel em que você clicou. “Aba” o abre como uma aba nesse painel.",
+          "split": "Dividir",
+          "tab": "Aba"
         },
         "PluginKeybindingConsentPreview": {
           "worktree": "Somente em um espaço de trabalho"

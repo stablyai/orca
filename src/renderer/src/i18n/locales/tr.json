@@ -12725,6 +12725,10 @@
               "focus": "odak",
               "tab": "sekme"
             },
+            "linkPlacement": {
+              "split": "bölme",
+              "group": "grup"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "sohbet",
@@ -14762,6 +14766,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Bağlantıları arka planda aç",
           "description": "Terminal, sohbet ve markdown bağlantıları, tıkladığınız yerdeki odağı değiştirmeden tarayıcıda açılır."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Bağlantıları şöyle aç",
+          "description": "“Bölünmüş”, bağlantıyı tıkladığınız bölmenin yanında açar. “Sekme”, onu o bölmede bir sekme olarak açar.",
+          "split": "Bölünmüş",
+          "tab": "Sekme"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Dosya ve URL bağlantılarına tıklama",

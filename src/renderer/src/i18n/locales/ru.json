@@ -13194,6 +13194,10 @@
               "focus": "фокус",
               "tab": "вкладка"
             },
+            "linkPlacement": {
+              "split": "разделить",
+              "group": "группа"
+            },
             "terminalLinkActions": {
               "terminal": "терминал",
               "chat": "чат",
@@ -15233,6 +15237,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Открывать ссылки в фоне",
           "description": "Ссылки из терминала, чата и Markdown открываются в браузере без переноса фокуса с места щелчка."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Открывать ссылки как",
+          "description": "«Разделение» открывает ссылку рядом с панелью, где вы нажали. «Вкладка» открывает её во вкладке этой панели.",
+          "split": "Разделение",
+          "tab": "Вкладка"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Щелчки по ссылкам на файлы и URL",

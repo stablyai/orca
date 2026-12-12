@@ -11662,6 +11662,10 @@
               "focus": "포커스",
               "tab": "탭"
             },
+            "linkPlacement": {
+              "split": "분할",
+              "group": "그룹"
+            },
             "72c58f7792": "웹뷰",
             "82ba1c80ea": "로컬호스트",
             "bea27bac4b": "링크",
@@ -13780,6 +13784,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "링크를 백그라운드에서 열기",
           "description": "터미널, 채팅, 마크다운의 링크를 클릭한 위치에서 포커스를 옮기지 않고 브라우저에서 엽니다."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "링크 열기 방식",
+          "description": "'분할'은 클릭한 창 옆에 링크를 엽니다. '탭'은 해당 창에서 탭으로 엽니다.",
+          "split": "분할",
+          "tab": "탭"
         },
         "PluginConsentDialog": {
           "reconsent": "승인 이후 변경됨",

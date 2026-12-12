@@ -124,3 +124,45 @@ export function getLinkRoutingBackgroundSearchEntry(t?: Translate): SettingsSear
     ]
   }
 }
+
+export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsSearchEntry {
+  return {
+    title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Open links as'),
+    description: t(
+      'auto.components.settings.BrowserLinkPlacementSetting.description',
+      'Split opens a link beside the pane you clicked. Tab opens it as a tab in that pane.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.2d2d995c58',
+        'browser',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.bea27bac4b',
+        'links',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.split',
+        'split',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkRoutingBackground.tab',
+        'tab',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.group',
+        'group',
+        undefined,
+        t
+      )
+    ]
+  }
+}
