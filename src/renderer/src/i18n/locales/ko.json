@@ -1400,7 +1400,7 @@
     },
     "navigation": {
       "accounts": {
-        "description": "Claude, Codex, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
+        "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
       }
     },
     "general": {
@@ -1558,7 +1558,7 @@
       "1b4d825e0e": "업데이트 지연",
       "teamManaged": "팀에서 설정함",
       "description": "새 버전이 게시된 후 설정한 일수만큼 기다렸다가 Orca에서 업데이트를 제공합니다.",
-      "none": "없음",
+      "none": "지연 없음",
       "skipDelayOnceHint": "지금 이 버전을 확인합니다. 지연 설정은 그대로 유지됩니다.",
       "keywordDelay": "지연",
       "keywordCooldown": "대기",
@@ -10028,7 +10028,7 @@
           "b900cd6282": "MCP 구성을 찾을 수 없습니다. 이 저장소가 자체 MCP 서버를 정의하도록 하려면 빈 워크스페이스 구성을 추가하세요.",
           "f34c152dc0": "MCP 구성 새로고침",
           "6bac9ddfc6": "SSH 저장소는 원격 파일 시스템을 통해 읽힙니다. 스타터 생성은 워크스페이스 루트 구성으로 제한됩니다.",
-          "96f5609b04": "이 저장소에서 작업하는 동안 에이전트가 사용할 수 있는 MCP 서버 정의를 검사하세요.",
+          "96f5609b04": "이 프로젝트에서 작업하는 동안 에이전트가 사용할 수 있는 MCP 서버 정의를 검사하세요.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP 구성이 생성되었습니다.",
           "82436439eb": "MCP 구성 추가",
@@ -10398,7 +10398,7 @@
           "lucideDescription": "저장소 색상의 {{label}} 아이콘",
           "defaultIcon": "기본값",
           "cc76342291": "GitHub 아바타 사용",
-          "43bf3709dd": "저장소 아이콘",
+          "43bf3709dd": "프로젝트 아이콘",
           "autoColor": "자동 색상(다른 프로젝트와 구분되게 유지)",
           "lettersDescription": "글자 “{{text}}”"
         },
@@ -21374,10 +21374,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "저장소 신뢰",
+        "trust-repository": "프로젝트 신뢰",
         "let-agents-ask": "에이전트가 묻도록 하기",
         "setting-title": "에이전트 폴더 신뢰",
-        "setting-description": "이 저장소의 워크트리에서 Orca가 시작한 에이전트가 \"Do you trust this folder?\" 확인을 건너뛰고 프로젝트의 에이전트 설정과 훅을 바로 불러올지 정합니다.",
+        "setting-description": "이 프로젝트의 워크스페이스에서 Orca가 시작한 에이전트가 \"Do you trust this folder?\" 확인을 건너뛰고 프로젝트의 에이전트 설정과 훅을 바로 불러올지 정합니다.",
         "setting-global-off": "에이전트 설정에서 폴더 신뢰가 꺼져 있으므로 에이전트가 항상 확인을 요청합니다.",
         "keyword-trust": "신뢰",
         "keyword-hooks": "훅"
@@ -31345,7 +31345,7 @@
       "colorSlate": "슬레이트색",
       "colorGraphite": "흑연색",
       "colorInk": "잉크색",
-      "computer": "컴퓨터",
+      "computer": "호스트",
       "computerAccountHint": "Orca에 {{account}}(으)로 로그인한 상태에서 봇이 실행되는 위치입니다.",
       "useChatDefaults": "채팅 기본값 사용",
       "chatDefault": "채팅 기본값",
