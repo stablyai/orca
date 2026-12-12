@@ -422,6 +422,7 @@ export function R5Edge() {
   const ok5 = useAppStore(useShallow(selectCachedMemberResult))
   const ok6 = useAppStoreKey('agentStatusByPaneKey', useShallow((m) => Array.from(m.values())))
   const ok7 = useAppStoreKey('repos', useShallow((rs) => pinnedRows.concat(memoRows(rs))))
+  const ok8 = useAppStoreKey('repos', useShallow((rs) => rs.slice(0, 5)))
   const bad1 = useAppStore(selectConditionallyCached)
   const bad2 = useAppStore(selectTernaryCached)
   const bad3 = useAppStoreKey('repos', useShallow((rs) => {
@@ -439,9 +440,17 @@ export function R5Edge() {
   const bad12 = useAppStoreKey('repos', useShallow((rs) => ({ rows: pinnedRows.concat(rowsOf(rs)) })))
   const bad13 = useAppStoreKey('agentStatusByPaneKey', useShallow((m) => [...m]))
   const bad14 = useAppStoreKey('agentStatusByPaneKey', useShallow((m) => Array.from(m)))
+  const bad15 = useAppStoreKey('repos', (rs) => rs.slice(0, 5))
+  const bad16 = useAppStoreKey('repos', useShallow((rs) => ({ recent: rs.slice(0, 5) })))
+  const bad17 = useAppStore(useShallow(({ agentStatusByPaneKey }) => [...agentStatusByPaneKey]))
+  const bad18 = useAppStore(useShallow((s) => {
+    const { agentStatusByPaneKey: m } = s
+    return Array.from(m)
+  }))
   return [
-    ok1, ok2, ok3, ok4, ok5, ok6, ok7,
-    bad1, bad2, bad3, bad4, bad5, bad6, bad7, bad8, bad9, bad10, bad11, bad12, bad13, bad14
+    ok1, ok2, ok3, ok4, ok5, ok6, ok7, ok8,
+    bad1, bad2, bad3, bad4, bad5, bad6, bad7, bad8, bad9, bad10, bad11, bad12, bad13, bad14,
+    bad15, bad16, bad17, bad18
   ]
 }
 `
@@ -461,6 +470,11 @@ export function R5Edge() {
         'app-store-performance(no-fresh-selector-result)',
         'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(prefer-key-scoped-selector)',
         'app-store-performance(no-nested-fresh-under-shallow)'
       ].toSorted()
     )

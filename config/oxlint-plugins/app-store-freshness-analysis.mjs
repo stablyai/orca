@@ -1,4 +1,9 @@
-import { resolveStaticStringValue, unwrapExpression } from './app-store-key-hooks-rules.mjs'
+import { unwrapExpression } from './app-store-key-hooks-rules.mjs'
+import {
+  ARRAY_STORE_FIELDS,
+  destructuredPropertyKey,
+  MAP_STORE_FIELDS
+} from './app-store-selector-cache.mjs'
 
 const ALLOCATING_METHODS = new Set([
   'entries',
@@ -30,47 +35,15 @@ const ELEMENT_PRESERVING_ARRAY_METHODS = new Set([
   'toSorted',
   'toSpliced'
 ])
-const ARRAY_CHAIN_PASSTHROUGH_METHODS = new Set(['copyWithin', 'fill', 'reverse', 'slice', 'sort'])
-export const MAP_STORE_FIELDS = new Set([
-  'agentCliUpdates',
-  'agentStatusByPaneKey',
-  'remoteServerUpdates',
-  'removedSshTargetLabels',
-  'runtimeStatusByEnvironmentId',
-  'sshConnectionStates',
-  'sshTargetGenerations',
-  'sshTargetLabels'
-])
+const ARRAY_CHAIN_PASSTHROUGH_METHODS = new Set(['copyWithin', 'fill', 'reverse', 'sort'])
 const MAP_TYPE_NAME = /\b(?:ReadonlyMap|Map|AcceptedAgentStatuses)\b/
+const ARRAY_TYPE_NAME = /\[\s*\]|\b(?:Readonly)?Array\s*</
 
 function isKnownString(rawNode) {
   const node = unwrapExpression(rawNode)
   return (
     (node?.type === 'Literal' && typeof node.value === 'string') || node?.type === 'TemplateLiteral'
   )
-}
-
-export function mapVarsForCall(node, keyHookSpec, selector, state, variableFor) {
-  const mapVars = new Set()
-  if (!keyHookSpec || !selector) {
-    return mapVars
-  }
-  for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
-    const key = resolveStaticStringValue(
-      node.arguments[keyHookSpec.keyIndices[i]],
-      state.sourceCode
-    )
-    if (!key || !MAP_STORE_FIELDS.has(key)) {
-      continue
-    }
-    const rawParam = selector.params[i]
-    const param = rawParam?.type === 'AssignmentPattern' ? rawParam.left : rawParam
-    const variable = param?.type === 'Identifier' ? variableFor(param, state) : null
-    if (variable) {
-      mapVars.add(variable)
-    }
-  }
-  return mapVars
 }
 
 function isTupleYieldingMap(rawNode, owner, state, helpers, seen = new Set()) {
@@ -93,6 +66,10 @@ function isTupleYieldingMap(rawNode, owner, state, helpers, seen = new Set()) {
     if (variable && helpers?.mapVars?.has(variable)) {
       return true
     }
+    const destructuredKey = destructuredPropertyKey(variable)
+    if (destructuredKey && MAP_STORE_FIELDS.has(destructuredKey)) {
+      return true
+    }
     const def = variable?.defs.length === 1 ? variable.defs[0] : null
     if (def?.type === 'Parameter' && def.name?.typeAnnotation && state?.sourceCode) {
       if (MAP_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))) {
@@ -102,6 +79,44 @@ function isTupleYieldingMap(rawNode, owner, state, helpers, seen = new Set()) {
     const init = resolveSelectorLocalConst(node, owner, state, helpers.variableFor)
     if (init) {
       return isTupleYieldingMap(init, owner, state, helpers, seen)
+    }
+  }
+  return false
+}
+
+function isKnownArray(rawNode, owner, state, helpers, seen = new Set()) {
+  const node = unwrapExpression(rawNode)
+  if (!node || seen.has(node)) {
+    return false
+  }
+  if (allocates(node, false, owner, state, helpers, new Set(seen))) {
+    return true
+  }
+  seen.add(node)
+  if (node.type === 'MemberExpression') {
+    const prop = propertyName(node)
+    if (prop && ARRAY_STORE_FIELDS.has(prop)) {
+      return true
+    }
+  }
+  if (node.type === 'Identifier') {
+    const variable = helpers?.variableFor?.(node, state)
+    if (variable && helpers?.arrayVars?.has(variable)) {
+      return true
+    }
+    const destructuredKey = destructuredPropertyKey(variable)
+    if (destructuredKey && ARRAY_STORE_FIELDS.has(destructuredKey)) {
+      return true
+    }
+    const def = variable?.defs.length === 1 ? variable.defs[0] : null
+    if (def?.type === 'Parameter' && def.name?.typeAnnotation && state?.sourceCode) {
+      if (ARRAY_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))) {
+        return true
+      }
+    }
+    const init = resolveSelectorLocalConst(node, owner, state, helpers.variableFor)
+    if (init) {
+      return isKnownArray(init, owner, state, helpers, seen)
     }
   }
   return false
@@ -236,6 +251,9 @@ export function allocates(rawExpression, everyBranch, selector, state, helpers, 
   }
   if (callee?.type === 'MemberExpression' && method === 'concat') {
     return !isKnownString(callee.object)
+  }
+  if (callee?.type === 'MemberExpression' && method === 'slice') {
+    return isKnownArray(callee.object, selector, state, helpers, new Set(seen))
   }
   if (callee?.type === 'MemberExpression' && ARRAY_CHAIN_PASSTHROUGH_METHODS.has(method)) {
     return allocates(callee.object, everyBranch, selector, state, helpers, seen)

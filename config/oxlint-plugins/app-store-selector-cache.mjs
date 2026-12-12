@@ -1,4 +1,109 @@
-import { unwrapExpression } from './app-store-key-hooks-rules.mjs'
+import { resolveStaticStringValue, unwrapExpression } from './app-store-key-hooks-rules.mjs'
+
+export const MAP_STORE_FIELDS = new Set([
+  'agentCliUpdates',
+  'agentStatusByPaneKey',
+  'remoteServerUpdates',
+  'removedSshTargetLabels',
+  'runtimeStatusByEnvironmentId',
+  'sshConnectionStates',
+  'sshTargetGenerations',
+  'sshTargetLabels'
+])
+
+export const ARRAY_STORE_FIELDS = new Set([
+  'activityBarBotOrder',
+  'activityBarHidden',
+  'activityBarOrder',
+  'activityMarkSeeds',
+  'agentsFilterRepoIds',
+  'browserSessionProfiles',
+  'browserUrlHistory',
+  'collapsedGroups',
+  'contextualToursSeenIds',
+  'contextualToursStartedThisSession',
+  'customPets',
+  'featureTipsSeenIds',
+  'filterRepoIds',
+  'folderWorkspaces',
+  'hiddenWslMovedProjectKeys',
+  'manualRepoOrder',
+  'openFiles',
+  'orcaProfiles',
+  'projectGroups',
+  'repos',
+  'runtimeEnvironments',
+  'setupScriptPromptDismissedRepoIds',
+  'sshCredentialQueue',
+  'statusBarItems',
+  'trustedOrcaHooks',
+  'unexpectedSignoutDismissedVersions',
+  'workspaceDocHistory',
+  'workspaceStatuses',
+  'worktreeCardProperties',
+  'wslMovedProjects'
+])
+
+function staticObjectKey(property) {
+  if (!property.computed) {
+    return identifierName(property.key)
+  }
+  return property.key?.type === 'Literal' && typeof property.key.value === 'string'
+    ? property.key.value
+    : null
+}
+
+export function destructuredPropertyKey(variable) {
+  if (!variable || variable.defs.length !== 1) {
+    return null
+  }
+  const def = variable.defs[0]
+  if (def.type !== 'Parameter' && def.type !== 'Variable') {
+    return null
+  }
+  let current = def.name
+  if (current?.parent?.type === 'AssignmentPattern' && current.parent.left === current) {
+    current = current.parent
+  }
+  const prop = current?.parent
+  if (
+    prop?.type !== 'Property' ||
+    prop.value !== current ||
+    prop.parent?.type !== 'ObjectPattern'
+  ) {
+    return null
+  }
+  return staticObjectKey(prop)
+}
+
+export function storeKeyVarsForCall(node, keyHookSpec, selector, state, variableFor) {
+  const mapVars = new Set()
+  const arrayVars = new Set()
+  if (!keyHookSpec || !selector) {
+    return { mapVars, arrayVars }
+  }
+  for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
+    const key = resolveStaticStringValue(
+      node.arguments[keyHookSpec.keyIndices[i]],
+      state.sourceCode
+    )
+    if (!key) {
+      continue
+    }
+    const rawParam = selector.params[i]
+    const param = rawParam?.type === 'AssignmentPattern' ? rawParam.left : rawParam
+    const variable = param?.type === 'Identifier' ? variableFor(param, state) : null
+    if (!variable) {
+      continue
+    }
+    if (MAP_STORE_FIELDS.has(key)) {
+      mapVars.add(variable)
+    } else if (ARRAY_STORE_FIELDS.has(key)) {
+      arrayVars.add(variable)
+    }
+  }
+  return { mapVars, arrayVars }
+}
 
 function identifierName(node) {
   return node?.type === 'Identifier' ? node.name : null

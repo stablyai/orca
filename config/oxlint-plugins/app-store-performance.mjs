@@ -2,11 +2,10 @@ import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
   expandThroughNamedHelper,
-  mapVarsForCall,
   nestedFreshValues,
   returnedExpressions
 } from './app-store-freshness-analysis.mjs'
-import { isCachedModuleBinding } from './app-store-selector-cache.mjs'
+import { isCachedModuleBinding, storeKeyVarsForCall } from './app-store-selector-cache.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
 import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
 import {
@@ -445,19 +444,21 @@ function noFreshSelectorResultRule(sourceCode, filename) {
   return deferredSelectorRule(
     sourceCode,
     filename,
-    ({ keyHookSpec, selector, canBeObjectIs, state }) => {
+    ({ node, keyHookSpec, selector, canBeObjectIs, state }) => {
       if (!canBeObjectIs || !selector) {
         return null
       }
       const cacheMap = new Map()
+      const helpers = {
+        ...ANALYSIS_HELPERS,
+        ...storeKeyVarsForCall(node, keyHookSpec, selector, state, variableFor)
+      }
       const freshResult = returnedExpressions(selector)
         .filter(
           (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
         )
-        .flatMap((expression) =>
-          expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
-        )
-        .find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
+        .flatMap((expression) => expandThroughNamedHelper(expression, selector, state, helpers))
+        .find(({ expr, owner }) => allocates(expr, false, owner, state, helpers))
       if (!freshResult) {
         return null
       }
@@ -489,7 +490,7 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
       const cacheMap = new Map()
       const helpers = {
         ...ANALYSIS_HELPERS,
-        mapVars: mapVarsForCall(node, keyHookSpec, selector, state, variableFor)
+        ...storeKeyVarsForCall(node, keyHookSpec, selector, state, variableFor)
       }
       const nestedFresh = returnedExpressions(selector)
         .filter(
