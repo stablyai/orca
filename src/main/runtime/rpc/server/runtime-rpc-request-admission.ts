@@ -68,6 +68,72 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
   }
 
+  /** Streaming Unix-socket dispatch for local sidecar proxies (e.g. orcad browser.screencast). */
+  protected async handleStreamingMessage(
+    rawMessage: string,
+    reply: (response: string) => void,
+    context?: RpcMessageContext
+  ): Promise<void> {
+    if (this.idleStopFenced || this.candidateFenced) {
+      reply(JSON.stringify(this.idleStopRefusal(rawMessage)))
+      return
+    }
+    if (!rawMessage) {
+      reply(
+        JSON.stringify(
+          this.buildError('unknown', 'request_too_large', 'RPC request exceeds the maximum size')
+        )
+      )
+      return
+    }
+    const parsed = this.parseAndAuth(rawMessage)
+    if ('error' in parsed) {
+      reply(JSON.stringify(parsed.error))
+      return
+    }
+    const { request, callerScope } = parsed
+    // Only browser.screencast streams over local Unix sockets; keep unary methods on handleMessage.
+    if (request.method !== 'browser.screencast') {
+      reply(JSON.stringify(await this.handleMessage(rawMessage, context)))
+      return
+    }
+    await this.dispatcher.dispatchStreaming(request, reply, {
+      connectionId: context?.connectionId,
+      sendBinary: context?.sendBinary,
+      signal: context?.signal,
+      connectionSignal: context?.signal,
+      caller: LOCAL_CLI_RPC_CALLER,
+      callerScope
+    })
+  }
+
+  protected dispatchUnixMessage(
+    msg: string,
+    reply: (response: string) => void,
+    context?: RpcMessageContext
+  ): void | Promise<void> {
+    const fail = (error: unknown): void => {
+      const message = error instanceof Error ? error.message : String(error)
+      let id = 'unknown'
+      try {
+        const parsed = JSON.parse(msg) as { id?: unknown }
+        if (typeof parsed.id === 'string' && parsed.id.length > 0) {
+          id = parsed.id
+        }
+      } catch {}
+      reply(JSON.stringify(this.buildError(id, 'internal_error', message)))
+    }
+    if (context?.sendBinary) {
+      return this.trackClientRequest(() => this.handleStreamingMessage(msg, reply, context)).catch(
+        fail
+      )
+    }
+    void this.trackClientRequest(() => this.handleMessage(msg, context))
+      .then((response) => reply(JSON.stringify(response)))
+      .catch(fail)
+    return undefined
+  }
+
   // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
   protected ownerPairingAdmin(): PairingAdminRpcContext | undefined {
     return undefined

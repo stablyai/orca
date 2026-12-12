@@ -304,6 +304,8 @@ final class Provider {
     private var otherSpaceLookups: [pid_t: OtherSpaceLookups] = [:]
     /// Set by a --restore-window click that went to a target window that never took focus, for the front-app restore after it.
     private var unfocusedTargetClick: UnfocusedTargetClick?
+    /// Set by an AXPress on a toggle, with its value before the press, for the readback after the action's observation.
+    private var pressedToggle: (element: AXUIElement, value: Int)?
     /// When this provider last asked each app process for its full accessibility tree.
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
@@ -361,6 +363,7 @@ final class Provider {
         // Why: raise once, before the action's reads, so the pre and post observations never raise again.
         let params = isForegroundRequest(requestParams) ? try recoverRequestedWindow(params: requestParams) : requestParams
         unfocusedTargetClick = nil
+        pressedToggle = nil
         // Why: after the delivery read, so a click that brought the app forward still reports foreground.
         defer {
             if let click = unfocusedTargetClick, let userFrontApp {
@@ -395,6 +398,11 @@ final class Provider {
                 action["verification"] = ["state": "unverified", "reason": "window_changed"]
             }
             snapshot = try observe(params: fallbackParams)
+        }
+        // Why: read after the observation, which gives a toggle the app applies a few milliseconds later (SwiftUI) time to land.
+        if action["verification"] == nil, let toggle = pressedToggle,
+           ToggleClickReadback.changed(toggle.element, from: toggle.value, ax: AccessibilityClickReadback()) {
+            action["verification"] = verifiedAction(property: "value")
         }
         // Why: measured after the settle reads, since apps that activate themselves on AXPress (Electron, sheet openers) do it a turn later.
         let frontAfter = frontmostObservation(of: app)
@@ -1201,18 +1209,20 @@ final class Provider {
             if !foreground {
                 try requireNoForegroundEffect(clickEffect(button: button, modifiers: modifiers, on: record.element))
             }
-            let rowSelection = AccessibilityRowSelection()
-            let unselectedRow = modifiers.isEmpty && count <= 1 && button == .left
-                && RowSelectionClick.isUnselectedRow(record.element, ax: rowSelection)
+            let readback = AccessibilityClickReadback()
+            let plainClick = modifiers.isEmpty && count <= 1 && button == .left
+            let unselectedRow = plainClick && RowSelectionClick.isUnselectedRow(record.element, ax: readback)
+            let toggleValue = plainClick && !unselectedRow ? ToggleClickReadback.valueBeforePress(record.element, ax: readback) : nil
             if modifiers.isEmpty,
                count <= 1,
                button.hasAccessibilityAction,
                let actionName = try performClickAction(record: record, mouseButton: button) {
                 guard unselectedRow else {
+                    pressedToggle = toggleValue.map { (record.element, $0) }
                     return actionMetadata(path: "accessibility", actionName: actionName)
                 }
                 return rowClickMetadata(
-                    try RowSelectionClick.confirm(record.element, ax: rowSelection),
+                    try RowSelectionClick.confirm(record.element, ax: readback),
                     path: "accessibility",
                     actionName: actionName
                 )
@@ -1230,7 +1240,7 @@ final class Provider {
                 )
             }
             return rowClickMetadata(
-                try RowSelectionClick.confirm(record.element, ax: rowSelection),
+                try RowSelectionClick.confirm(record.element, ax: readback),
                 path: "synthetic",
                 actionName: nil
             )
@@ -2776,11 +2786,15 @@ private func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool {
 }
 
 /// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
-private final class AccessibilityRowSelection: RowSelectionAccessibility {
+private final class AccessibilityClickReadback: RowSelectionAccessibility, ToggleClickAccessibility {
     private var unanswered = false
 
     func role(of element: AXUIElement) -> String? {
         read(element, kAXRoleAttribute as String) as? String
+    }
+
+    func toggleValue(of element: AXUIElement) -> Int? {
+        (read(element, kAXValueAttribute as String) as? NSNumber)?.intValue
     }
 
     func isSelected(_ element: AXUIElement) -> Bool? {

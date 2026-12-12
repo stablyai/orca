@@ -22,6 +22,7 @@ import {
 import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
+import { isCompleteShellHostStatus } from '../../../transport/connection/proven-host-status'
 
 // Grant the intersection of implemented capabilities and route declarations, plus protocol fault. Use the same resolved list for init and enforcement; new names need no version bump.
 export const BRIDGE_NATIVE_GRANTS: readonly string[] = [
@@ -116,6 +117,7 @@ export function createBridgeInitFrame(args: {
       ? {}
       : { storageOversize: [...args.storageOversize] }),
     ...(args.ownsHostArea === true ? { ownsHostArea: true } : {}),
-    ...(args.hostStatus ? { hostStatus: { ...args.hostStatus } } : {})
+    ...(args.hostStatus ? { hostStatus: { ...args.hostStatus } } : {}),
+    ...(isCompleteShellHostStatus(args.hostStatus) ? { hostStatusComplete: true } : {})
   }
 }

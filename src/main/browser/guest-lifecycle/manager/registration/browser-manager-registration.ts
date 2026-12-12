@@ -276,6 +276,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.policyAttachedGuestIds.clear()
     this.agentLedGuestIds.clear()
     this.offscreenGuestIds.clear()
+    this.viewerStreamedPopupGuestIds.clear()
     // Also clean up guests attached before registration.
     for (const [guestId, cleanup] of this.policyCleanupByGuestId) {
       clearBrowserGuestUserAgentDemand(guestId)

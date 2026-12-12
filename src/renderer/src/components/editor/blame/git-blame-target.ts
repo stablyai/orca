@@ -8,18 +8,6 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { stagedRenameSource } from '../../../../../shared/git/status/git-status-staged-rename-source'
 
-const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
-
-/** O(1) per store write: the index is rebuilt only when `openFiles` changes identity. */
-export function openFileById(openFiles: readonly OpenFile[], fileId: string): OpenFile | undefined {
-  let index = openFileIndexes.get(openFiles)
-  if (!index) {
-    index = new Map(openFiles.map((file) => [file.id, file]))
-    openFileIndexes.set(openFiles, index)
-  }
-  return index.get(fileId)
-}
-
 export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
 
 /**

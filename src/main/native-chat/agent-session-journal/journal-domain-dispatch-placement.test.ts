@@ -16,10 +16,14 @@ import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/pro
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AgentJournalSubmissionSchema } from '../../../shared/agent-session/journal/agent-session-journal-submission-schema'
+import { savedRewindKeys } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
-const directories: string[] = []
+const opened: { directory: string; db: Database }[] = []
 afterEach(() => {
-  for (const directory of directories.splice(0)) {
+  for (const { directory, db } of opened.splice(0)) {
+    // An open file cannot be removed on Windows.
+    db.close()
     rmSync(directory, { recursive: true, force: true })
   }
 })
@@ -37,8 +41,8 @@ const facts = {
 
 function journal() {
   const directory = mkdtempSync(join(tmpdir(), 'orca-steer-placement-'))
-  directories.push(directory)
   const db = new Database(join(directory, 'journal.sqlite'))
+  opened.push({ directory, db })
   migrateJournalDomainSchema(db)
   ensureAgentSessionAttachmentClaimTables(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
@@ -106,12 +110,31 @@ function journal() {
       },
       now++
     )
+  /** A Stop cut the steer off before the agent read it; the host reports it late, as ACP does. */
+  const stopSteer = (id: string) =>
+    applyJournalDomainDispatch(
+      db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: id,
+          fence: 1,
+          state: 'accepted',
+          providerIdentity: { provider: 'orca', clientMessageId: id },
+          notAnswered: 'stop'
+        }
+      },
+      now++
+    )
+  const submission = (id: string) =>
+    journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
   const scope = (id: string) =>
     readJournalDomainDispatchItem(db, target, agentJournalSubmissionKey(id))?.item.turnScope
   const answeringTurn = (id: string) =>
     journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
       ?.answeredInTurn?.turnItemId
-  return { send, openTurn, acceptSteer, scope, answeringTurn }
+  return { send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
 }
 
 describe('a steer answered in a turn', () => {
@@ -137,5 +160,36 @@ describe('a steer answered in a turn', () => {
     const turnItemId = chat.answeringTurn('m2')
     expect(turnItemId).toBeDefined()
     expect(chat.scope('m2')).toEqual({ kind: 'turn', turnItemId })
+  })
+})
+
+describe('a steer a Stop cut off before the agent read it', () => {
+  it('saves the marker with its acceptance and keeps the message where it was sent', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    const before = chat.scope('m2')
+    chat.stopSteer('m2')
+
+    const saved = chat.submission('m2')
+    expect(saved).toMatchObject({ dispatchState: 'accepted', notAnswered: 'stop' })
+    expect(saved?.answeredInTurn).toBeUndefined()
+    expect(chat.scope('m2')).toEqual(before)
+    // Clients read the key through the submission schema; rewind keeps the message.
+    expect(AgentJournalSubmissionSchema.parse(saved)).toMatchObject({ notAnswered: 'stop' })
+    expect(savedRewindKeys([saved!]).omitted.size).toBe(0)
+  })
+
+  it('is not one of the messages a rewind or fork leaves out', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    chat.stopSteer('m2')
+    const keys = savedRewindKeys([chat.submission('m2')!])
+    const itemId = agentJournalSubmissionKey('m2')
+    expect(keys.omitted.has(itemId)).toBe(false)
+    expect(keys.providerKey(itemId)).toBe(itemId)
   })
 })

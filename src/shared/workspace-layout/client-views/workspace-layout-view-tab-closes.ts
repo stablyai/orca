@@ -62,11 +62,12 @@ function followGroupClosesInView(
     const now = after.workspaces[key]?.groups ?? []
     let layout = was.groupLayout ?? null
     // The window collapses only a split it still has another group beside.
-    if (now.length === 0) {
+    if (layout === null || now.length === 0) {
       continue
     }
+    const nowGroupIds = new Set(now.map((candidate) => candidate.id))
     for (const group of was.groups) {
-      if (layout === null || now.some((candidate) => candidate.id === group.id)) {
+      if (layout === null || nowGroupIds.has(group.id)) {
         continue
       }
       const successor = findClosedGroupSuccessorId(layout, group.id)

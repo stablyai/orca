@@ -3,9 +3,9 @@ import type { AgentProviderSessionMetadata } from '../../../shared/agent-session
 
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
-import { AgentHookServerState } from './server-state'
+import { AgentHookServerPaneExit } from './server-pane-exit'
 
-export abstract class AgentHookServerStatusQueries extends AgentHookServerState {
+export abstract class AgentHookServerStatusQueries extends AgentHookServerPaneExit {
   abstract getStatusSnapshot(): AgentStatusIpcPayload[]
   abstract getStatusSnapshotForPane(paneKey: string): AgentStatusIpcPayload[]
 

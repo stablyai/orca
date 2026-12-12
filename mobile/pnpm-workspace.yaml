@@ -3,6 +3,12 @@ allowBuilds:
   # Its postinstall unpacks the prebuilt libsodium the native builds link.
   react-native-libsodium: true
 
+# Enables pnpm's global virtual store outside CI, matching the root workspace.
+pnpmfile: ../config/pnpmfile.cjs
+
+# Link @types/<peer> beside peer dependents (e.g. React/Expo) for global-virtual-store resolution.
+addMissingPeerTypes: true
+
 minimumReleaseAge: 4320
 
 overrides:
@@ -14,7 +20,7 @@ overrides:
 
 patchedDependencies:
   sprintf-js@1.1.3: patches/sprintf-js@1.1.3.patch
-  '@xterm/addon-webgl@0.20.0-beta.329': patches/@xterm__addon-webgl@0.20.0-beta.329.patch
+  '@xterm/addon-webgl@0.20.0-beta.333': patches/@xterm__addon-webgl@0.20.0-beta.333.patch
   braces@3.0.3: patches/braces@3.0.3.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
   react-native@0.88.1: patches/react-native@0.88.1.patch

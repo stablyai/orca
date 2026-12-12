@@ -27,6 +27,8 @@ export type WslDriveProjectApi = {
   alignLineEndings: (projectId: string) => Promise<string[]>
   /** Each drive letter's known share (null: a local disk); `letters` not yet known are classified without reading them. */
   mappedDrives: (letters: readonly string[]) => Promise<{ letter: string; share: string | null }[]>
+  /** Drops these repo ids from the queued "runs on Windows" notices, and only these. */
+  ackRetiredNotices: (repoIds: readonly string[]) => Promise<void>
 }
 
 export const wslDriveProjectApi: WslDriveProjectApi = {
@@ -35,5 +37,6 @@ export const wslDriveProjectApi: WslDriveProjectApi = {
   repairWorktrees: (request) => ipcRenderer.invoke('wslDriveProject:repairWorktrees', request),
   alignLineEndings: (projectId) =>
     ipcRenderer.invoke('wslDriveProject:alignLineEndings', projectId),
-  mappedDrives: (letters) => ipcRenderer.invoke('wslDriveProject:mappedDrives', letters)
+  mappedDrives: (letters) => ipcRenderer.invoke('wslDriveProject:mappedDrives', letters),
+  ackRetiredNotices: (repoIds) => ipcRenderer.invoke('wslDriveProject:ackRetiredNotices', repoIds)
 }

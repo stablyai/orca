@@ -4,6 +4,17 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { peerRunDispatchStateStatements } from './peer-run-queue-sql'
 import { peerCoordinatorAddress } from '../../addressing/orchestration-caller-identity'
+import { everyColumnOf } from '../row-column-lists'
+
+const PEER_RUN_COLUMNS = everyColumnOf<PeerRunRow>()([
+  'run_id',
+  'conversation_id',
+  'peer_fingerprint',
+  'home_run_id',
+  'home_label',
+  'state',
+  'created_at'
+])
 
 export type PeerRunRow = {
   run_id: string
@@ -81,10 +92,10 @@ export function admitPeerRun(
 }
 
 export function getPeerRun(this: OrchestrationDb, runId: string): PeerRunRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return this.db.prepare('SELECT * FROM peer_runs WHERE run_id = ?').get(runId) as
-    | PeerRunRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PEER_RUN_COLUMNS names every column of PeerRunRow.
+  return this.db
+    .prepare(`SELECT ${PEER_RUN_COLUMNS} FROM peer_runs WHERE run_id = ?`)
+    .get(runId) as PeerRunRow | undefined
 }
 
 export function hasPeerRuns(this: OrchestrationDb): boolean {
@@ -95,9 +106,9 @@ export function getPeerRunForConversation(
   this: OrchestrationDb,
   conversationId: string
 ): PeerRunRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PEER_RUN_COLUMNS names every column of PeerRunRow.
   return this.db
-    .prepare('SELECT * FROM peer_runs WHERE conversation_id = ?')
+    .prepare(`SELECT ${PEER_RUN_COLUMNS} FROM peer_runs WHERE conversation_id = ?`)
     .get(conversationId) as PeerRunRow | undefined
 }
 

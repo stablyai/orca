@@ -1,3 +1,4 @@
+import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { OrcaRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
 import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
@@ -273,6 +274,11 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           worktree: `id:${toWireWorkspaceId(clientPage.workspaceId)}`,
           page: clientPage.browserPageId
         })
+      } else if (tab.browserPageId && browserPopupPageWebContentsId(tab.browserPageId) !== null) {
+        if (this.agentBrowserBridge?.getRegisteredTabs(worktreeId).has(tab.browserPageId)) {
+          await this.agentBrowserBridge.closePopupPage?.(tab.browserPageId).catch(() => {})
+        }
+        this.retireRuntimeOwnedBrowserSessionTab(worktreeId, tab.browserPageId)
       } else if (this.isOffscreenMobileSessionBrowserTab(snapshot, tab)) {
         await this.offscreenBrowserBackend!.closeTab(tab.browserPageId!).catch(() => {})
         this.retireRuntimeOwnedBrowserSessionTab(worktreeId, tab.browserPageId!)

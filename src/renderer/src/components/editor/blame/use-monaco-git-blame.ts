@@ -18,12 +18,8 @@ import {
   type LineBlame
 } from './git-blame-line-store'
 import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
-import {
-  openFileById,
-  resolveGitBlameTarget,
-  showsHeadBlame,
-  type GitBlameTarget
-} from './git-blame-target'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { resolveGitBlameTarget, showsHeadBlame, type GitBlameTarget } from './git-blame-target'
 
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
@@ -46,7 +42,7 @@ export function useMonacoGitBlame(params: {
 }): void {
   const { mountedEditor, fileId, passiveMirror, inlineEnabled, siblingEditor } = params
   const eligible = useAppStore((state) => {
-    const file = fileId ? openFileById(state.openFiles, fileId) : undefined
+    const file = fileId ? openFileIndex(state.openFiles).get(fileId) : undefined
     return !!file && showsHeadBlame(file) && isWorkspaceRelativeFile(file)
   })
   const statusBarEnabled = useAppStore(
@@ -178,7 +174,7 @@ export function useMonacoGitBlame(params: {
       loads.generation += 1
       const generation = loads.generation
       const state = useAppStore.getState()
-      const file = openFileById(state.openFiles, fileId)
+      const file = openFileIndex(state.openFiles).get(fileId)
       const target = file ? resolveGitBlameTarget(state, file) : null
       headKey = target?.git.worktreeId ?? null
       if (!target) {

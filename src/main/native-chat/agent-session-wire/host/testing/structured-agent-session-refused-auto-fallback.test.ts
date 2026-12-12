@@ -14,6 +14,9 @@ import { AgentSessionStartFailure } from '../../startup/structured-agent-session
 import { AgentCliInstallationError } from '../../../agent-launch/agent-cli-installation-error'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { firstStartFellBackToAsk } from '../../startup/structured-agent-session-refused-auto-fallback'
 import { acpAutoVersionFallbackAllowed } from '../../../../acp/launch/acp-launch-registry'
 
 const WORKER = 'session-worker'
@@ -31,8 +34,8 @@ async function workerCreatedInAuto(): Promise<QueuedMessageTestRig> {
     restartable: true,
     linksOnOpen: true,
     hostDeps: {
-      autoFallsBackToAsk: (sessionId) => sessionId === WORKER,
-      autoVersionFallback: acpAutoVersionFallbackAllowed
+      autoVersionFallback: (agent, installed, minimum, sessionId) =>
+        sessionId === WORKER && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
   })
   rig = current
@@ -162,4 +165,180 @@ it('starts a worker in Ask only when its CLI predates the version that offers Au
   expect(await sendToWorker(current, 'the brief').result).toMatchObject({ ok: true })
   await eventually(() => expect(deliveries(current, 'the brief')).toBe(1))
   expect(current.store.getRecord(WORKER)?.permissionMode).toBe('ask')
+})
+
+it('falls back to Ask in place for a regular chat first start, records a warning, and refuses live Auto picks when policy omits Auto', async () => {
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    linksOnOpen: true,
+    hostDeps: {
+      autoVersionFallback: (agent, installed, minimum, sessionId) =>
+        sessionId === WORKER && acpAutoVersionFallbackAllowed(agent, installed, minimum)
+    }
+  })
+  rig = current
+  const chatId = 'session-regular-chat'
+  expect(
+    await current.host.create(QUEUED_RIG_CALLER, createTestParams(undefined, {}, chatId))
+  ).toMatchObject({ ok: true })
+  await current.store.replaceSessionOptions({
+    sessionId: chatId,
+    fence: current.store.getRecord(chatId)!.lease.runtimeFence,
+    permissionMode: 'auto',
+    now: NOW
+  })
+  const origOpen = current.adapter.open.bind(current.adapter)
+  let openCalls = 0
+  vi.spyOn(current.adapter, 'open').mockImplementation(async (input) => {
+    openCalls += 1
+    const opened = await origOpen(input)
+    return { ...opened, permissionFallback: 'ask' }
+  })
+  current.adapter.permissionModePickRefused = (_id, mode) => mode === 'auto'
+
+  expect(
+    await current.send('hello on linux', undefined, {
+      sessionId: chatId,
+      fence: current.store.getRecord(chatId)!.lease.runtimeFence
+    }).result
+  ).toMatchObject({ ok: true })
+  await eventually(() => expect(deliveries(current, 'hello on linux')).toBe(1))
+  expect(openCalls).toBe(1)
+  expect(current.store.getRecord(chatId)?.permissionMode).toBe('ask')
+  expect(firstStartFellBackToAsk(await current.host.conversation(chatId))).toBe(true)
+
+  const page = await current.host.history({ sessionId: chatId, direction: 'tail' })
+  expect(page.ok).toBe(true)
+  if (page.ok) {
+    expect(
+      page.page.items.some(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.tone === 'warning' &&
+          item.body.text.includes("doesn't offer Approve for me") &&
+          item.body.text.includes('Ask for approval')
+      )
+    ).toBe(true)
+  }
+
+  // Picking Auto on the running session whose policy omits Auto refuses immediately without saving Auto.
+  const fence = current.store.getRecord(chatId)!.lease.runtimeFence
+  const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: 'auto' }
+  const picked = await current.host.setOption(QUEUED_RIG_CALLER, {
+    envelope: {
+      sessionId: chatId,
+      clientOperationId: hostTestOperationId(),
+      expectedRuntimeFence: fence,
+      payloadFingerprint: computeAgentSessionPayloadFingerprint({
+        method: 'agentSession.setOption',
+        sessionId: chatId,
+        fields
+      })
+    },
+    ...fields
+  })
+  expect(picked).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'autoPermissionUnavailable', agent: 'codex' }
+    }
+  })
+  if (!picked.ok) {
+    // Wire normalization must retain `details.agent` so desktop/mobile toasts name the agent.
+    expect(agentSessionRefusalNotice(picked.refusal, 'option')).toContain(
+      "Codex doesn't offer Approve for me"
+    )
+  }
+  expect(current.store.getRecord(chatId)?.permissionMode).toBe('ask')
+})
+
+it('preserves a concurrent permission pick during handshake fallback and keeps handle chain empty if fallback persist fails', async () => {
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    linksOnOpen: true
+  })
+  rig = current
+
+  // 1. Concurrent pick during open() supersedes the handshake fallback without refusing start.
+  const pickedChat = 'session-concurrent-pick'
+  expect(
+    await current.host.create(QUEUED_RIG_CALLER, createTestParams(undefined, {}, pickedChat))
+  ).toMatchObject({ ok: true })
+  await current.store.replaceSessionOptions({
+    sessionId: pickedChat,
+    fence: current.store.getRecord(pickedChat)!.lease.runtimeFence,
+    permissionMode: 'auto',
+    now: NOW
+  })
+  const origOpen = current.adapter.open.bind(current.adapter)
+  vi.spyOn(current.adapter, 'open').mockImplementationOnce(async (input) => {
+    const opened = await origOpen(input)
+    await current.store.replaceSessionOptions({
+      sessionId: pickedChat,
+      fence: current.store.getRecord(pickedChat)!.lease.runtimeFence,
+      permissionMode: 'full-access',
+      now: NOW
+    })
+    return { ...opened, permissionFallback: 'ask' }
+  })
+  expect(
+    await current.send('concurrent pick', undefined, {
+      sessionId: pickedChat,
+      fence: current.store.getRecord(pickedChat)!.lease.runtimeFence
+    }).result
+  ).toMatchObject({ ok: true })
+  await eventually(() => expect(deliveries(current, 'concurrent pick')).toBe(1))
+  expect(current.store.getRecord(pickedChat)?.permissionMode).toBe('full-access')
+  const pickedHistory = await current.host.history({ sessionId: pickedChat, direction: 'tail' })
+  expect(pickedHistory.ok).toBe(true)
+  if (pickedHistory.ok) {
+    expect(
+      pickedHistory.page.items.some(
+        (item) =>
+          item.body.kind === 'status' && item.body.text.includes("doesn't offer Approve for me")
+      )
+    ).toBe(false)
+  }
+
+  // 2. If lowering Auto to Ask fails, start refuses before recording a provider handle so Auto is not stranded.
+  const failedPersistChat = 'session-failed-persist'
+  expect(
+    await current.host.create(QUEUED_RIG_CALLER, createTestParams(undefined, {}, failedPersistChat))
+  ).toMatchObject({ ok: true })
+  await current.store.replaceSessionOptions({
+    sessionId: failedPersistChat,
+    fence: current.store.getRecord(failedPersistChat)!.lease.runtimeFence,
+    permissionMode: 'auto',
+    now: NOW
+  })
+  vi.spyOn(current.adapter, 'open').mockImplementationOnce(async (input) => {
+    const opened = await origOpen(input)
+    return { ...opened, permissionFallback: 'ask' }
+  })
+  const origReplace = current.store.replaceSessionOptions.bind(current.store)
+  vi.spyOn(current.store, 'replaceSessionOptions').mockImplementationOnce(async (args) => {
+    if (
+      args.sessionId === failedPersistChat &&
+      'permissionMode' in args &&
+      args.permissionMode === 'ask'
+    ) {
+      throw new Error('disk full')
+    }
+    return origReplace(args)
+  })
+  const { id, result } = current.send('persist failure', undefined, {
+    sessionId: failedPersistChat,
+    fence: current.store.getRecord(failedPersistChat)!.lease.runtimeFence
+  })
+  expect(await result).toMatchObject({ ok: true })
+  await eventually(async () => {
+    const page = await current.host.history({ sessionId: failedPersistChat, direction: 'tail' })
+    expect(
+      page.ok &&
+        page.page.queuedMessages?.some((card) => card.messageId === id && card.state === 'returned')
+    ).toBe(true)
+  })
+  expect(current.store.getRecord(failedPersistChat)?.providerHandleChain).toEqual([])
+  expect(current.store.getRecord(failedPersistChat)?.permissionMode).toBe('auto')
 })

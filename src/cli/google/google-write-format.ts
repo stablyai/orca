@@ -10,6 +10,7 @@ import type {
 } from '../../shared/google/google-write-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
 import { eventLine, formatNow, formatWhen } from './google-read-format'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 /** The mail's subject and people, as Google holds them, fenced. */
 function mailContent(view: {
@@ -36,11 +37,12 @@ function mailContent(view: {
 export function formatGmailDraft(view: GmailDraftView): string {
   const what =
     view.kind === 'reply' ? 'Reply draft' : view.kind === 'forward' ? 'Forward draft' : 'Draft'
+  const cli = resolveInvokedCliCommand()
   return [
     `${what} ${view.ref} ${view.updated ? 'updated' : 'saved'} for ${view.account} in ${view.threadRef}, not sent.`,
     mailContent(view),
     `Open: ${view.link}`,
-    `Send: orca gmail send ${view.ref}   Revise: orca gmail draft --draft ${view.ref} …`
+    `Send: ${cli} gmail send ${view.ref}   Revise: ${cli} gmail draft --draft ${view.ref} …`
   ].join('\n')
 }
 
@@ -115,6 +117,6 @@ export function formatCalendarSuggest(view: CalendarSuggestView): string {
       return `${index + 1}. ${formatWhen(Date.parse(slot.start), view.timeZone)}–${end}`
     }),
     ...unknown,
-    'Book one: orca calendar create --title … --start <time> --duration … --with …'
+    `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration … --with …`
   ].join('\n')
 }
