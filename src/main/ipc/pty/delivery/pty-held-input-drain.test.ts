@@ -30,6 +30,7 @@ describe('pty-held-input-drain', () => {
     const windowB = new FakeWindow()
     const recordedInputs: { id: string; inputKind: string; data: string }[] = []
     let inputPaused = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime stub implements only the terminal input methods invoked by writePtyInput.
     const runtime = {
       getDriver: () => ({ kind: inputPaused ? 'mobile' : 'desktop' }),
       terminalRunFacts: {
