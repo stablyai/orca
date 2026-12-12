@@ -35262,6 +35262,7 @@
     "restorePending": "Las direcciones ya no están ocultas. Actualiza la lista cuando el servidor esté disponible.",
     "switchPending": "Se guardaron los ajustes de dirección. No se pudo cambiar de conexión.",
     "unavailable": "Inaccesible",
+    "lastCheckFailed": "Falló la última comprobación",
     "untested": "Sin probar",
     "replaceHint": "Orca verificará otra dirección antes de quitar esta y volver a la selección automática.",
     "relay": "Orca Relay",

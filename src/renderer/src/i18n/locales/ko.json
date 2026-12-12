@@ -34671,6 +34671,7 @@
     "restorePending": "주소 숨김을 해제했습니다. 서버를 사용할 수 있을 때 목록을 새로 고치세요.",
     "switchPending": "주소 설정을 저장했지만 연결을 전환하지 못했습니다.",
     "unavailable": "연결 불가",
+    "lastCheckFailed": "마지막 확인 실패",
     "untested": "미확인",
     "replaceHint": "Orca가 다른 주소를 확인한 후 이 주소를 삭제하고 자동 선택으로 돌아갑니다.",
     "relay": "Orca Relay",

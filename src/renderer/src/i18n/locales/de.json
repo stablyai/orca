@@ -34660,6 +34660,7 @@
     "restorePending": "Adressen sind wieder sichtbar. Aktualisiere die Liste, sobald der Server erreichbar ist.",
     "switchPending": "Adresseinstellungen gespeichert. Wechsel der Verbindung fehlgeschlagen.",
     "unavailable": "Nicht erreichbar",
+    "lastCheckFailed": "Letzte Prüfung fehlgeschlagen",
     "untested": "Ungeprüft",
     "replaceHint": "Orca prüft zuerst eine Ersatzadresse. Danach entfernt es diese Adresse und wechselt zur automatischen Auswahl.",
     "relay": "Orca Relay",

@@ -72,6 +72,7 @@ export function directRouteCopy(t: (key: string, fallback: string) => string) {
       'Address settings saved. Couldn’t switch connections.'
     ),
     unavailable: t('directRoutes.unavailable', 'Unreachable'),
+    lastCheckFailed: t('directRoutes.lastCheckFailed', 'Last check failed'),
     untested: t('directRoutes.untested', 'Not yet tested'),
     replaceHint: t(
       'directRoutes.replaceHint',
@@ -90,8 +91,11 @@ export function directRouteStatus(
   if (snapshot.tryingId === row.id) {
     return copy.connecting
   }
+  if (row.problem === 'unreachable') {
+    return row.id === snapshot.activeId ? copy.lastCheckFailed : copy.unavailable
+  }
   if (row.problem) {
-    return row.problem === 'unreachable' ? copy.unavailable : copy[row.problem]
+    return copy[row.problem]
   }
   if (row.elapsedMs !== undefined) {
     return `${row.elapsedMs} ms`

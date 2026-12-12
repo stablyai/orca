@@ -34663,6 +34663,7 @@
     "restorePending": "Adresler artık gizli değil. Sunucu erişilebilir olduğunda listeyi yenileyin.",
     "switchPending": "Adres ayarları kaydedildi. Bağlantı değiştirilemedi.",
     "unavailable": "Ulaşılamıyor",
+    "lastCheckFailed": "Son kontrol başarısız",
     "untested": "Denenmedi",
     "replaceHint": "Orca bu adresi kaldırıp otomatik seçime dönmeden önce başka bir adresi doğrular.",
     "relay": "Orca Relay",

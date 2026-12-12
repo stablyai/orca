@@ -34663,6 +34663,7 @@
     "restorePending": "已取消隐藏。服务器可用后，请刷新地址列表。",
     "switchPending": "地址设置已保存，暂时无法切换连接。",
     "unavailable": "不可达",
+    "lastCheckFailed": "上次检测失败",
     "untested": "待验证",
     "replaceHint": "Orca 会先验证备用地址，成功后再移除此地址并恢复自动选择。",
     "relay": "Orca Relay",

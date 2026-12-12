@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
-import { ActivityIndicator, Alert, View } from 'react-native'
+import { Alert } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
@@ -294,11 +294,6 @@ function AddressSheet({ routes, relay, hasRelay, close }: AddressProps & { close
               ) : null}
             </SettingsSection>
           </>
-        )}
-        {busy && (
-          <View style={{ marginTop: spacing.md }}>
-            <ActivityIndicator />
-          </View>
         )}
       </Animated.ScrollView>
     </>

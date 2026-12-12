@@ -34671,6 +34671,7 @@
     "restorePending": "Addresses are no longer hidden. Refresh when the server is available.",
     "switchPending": "Address settings saved. Couldn’t switch connections.",
     "unavailable": "Unreachable",
+    "lastCheckFailed": "Last check failed",
     "untested": "Not yet tested",
     "replaceHint": "Orca will verify a replacement before removing this address and switching to automatic selection.",
     "relay": "Orca Relay",

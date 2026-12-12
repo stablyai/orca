@@ -9658,6 +9658,7 @@
     "restorePending": "已取消隱藏。伺服器可用後，請重新整理位址清單。",
     "switchPending": "已儲存位址設定，目前無法切換連線。",
     "unavailable": "無法連線",
+    "lastCheckFailed": "上次檢查失敗",
     "untested": "尚未驗證",
     "replaceHint": "Orca 會先驗證備用位址，成功後才會移除此位址並恢復自動選擇。",
     "relay": "Orca Relay",

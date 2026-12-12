@@ -34663,6 +34663,7 @@
     "restorePending": "アドレスの非表示を解除しました。サーバーが利用可能になったら一覧を更新してください。",
     "switchPending": "アドレス設定を保存しました。接続を切り替えられませんでした。",
     "unavailable": "接続不可",
+    "lastCheckFailed": "前回の確認に失敗",
     "untested": "未確認",
     "replaceHint": "Orca は代わりのアドレスを検証してから、このアドレスを削除して自動選択に戻します。",
     "relay": "Orca Relay",

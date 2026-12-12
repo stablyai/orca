@@ -9860,6 +9860,7 @@
     "restorePending": "Les adresses ne sont plus masquées. Actualisez la liste lorsque le serveur sera disponible.",
     "switchPending": "Paramètres d’adresse enregistrés. Impossible de changer de connexion.",
     "unavailable": "Injoignable",
+    "lastCheckFailed": "Échec du dernier test",
     "untested": "Non testée",
     "replaceHint": "Orca vérifiera une autre adresse avant de retirer celle-ci et de rétablir la sélection automatique.",
     "relay": "Orca Relay",
