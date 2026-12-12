@@ -96,4 +96,66 @@ describe('Lark Card JSON 2.0 builder', () => {
       )
     }
   })
+
+  it('clips oversized prompt card bodies and titles so approval cards stay within the 24 KB safety cap', () => {
+    const oversizedCommand = `python3 -c "${'echo hi; '.repeat(5_000)}"`
+    expect(Buffer.byteLength(oversizedCommand, 'utf-8')).toBeGreaterThan(LARK_CARD_MAX_BYTES)
+    const card = buildPromptCard({
+      promptId: 'prompt_big',
+      kind: 'approval',
+      title: `Approve ${'X'.repeat(30_000)}`,
+      body: oversizedCommand,
+      options: [
+        { id: 'allow', label: 'Allow', style: 'primary' },
+        { id: 'deny', label: 'Deny', style: 'default' }
+      ],
+      footerText: 'Scout'
+    })
+    expect(serializedCardByteLength(card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    const bodyEl = card.body.elements[0]
+    expect(bodyEl?.tag).toBe('markdown')
+    expect(String(bodyEl?.content)).toMatch(/…$/)
+  })
+
+  it('numbers clipped options with a legend when truncation creates identical button labels', () => {
+    const sharedPrefix = 'Deploy release bundle to environment '.repeat(4)
+    const card = buildPromptCard({
+      promptId: 'prompt_collide',
+      kind: 'question',
+      title: 'Pick target',
+      body: 'Choose deployment target:',
+      options: [
+        { id: '1', label: `${sharedPrefix}staging-us-west` },
+        { id: '2', label: `${sharedPrefix}prod-eu-central` }
+      ]
+    })
+    expect(serializedCardByteLength(card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    const buttons = card.body.elements.filter((el) => el.tag === 'button')
+    const buttonTexts = buttons.map((btn) =>
+      typeof btn.text === 'object' &&
+      btn.text !== null &&
+      'content' in btn.text &&
+      typeof btn.text.content === 'string'
+        ? btn.text.content
+        : ''
+    )
+    expect(buttonTexts).toHaveLength(2)
+    expect(buttonTexts[0]).toMatch(/^1\. /)
+    expect(buttonTexts[1]).toMatch(/^2\. /)
+    expect(buttonTexts[0]).not.toBe(buttonTexts[1])
+    const bodyEl = card.body.elements[0]
+    expect(String(bodyEl?.content)).toContain('staging-us-west')
+    expect(String(bodyEl?.content)).toContain('prod-eu-central')
+  })
+
+  it('bounds oversized resolved prompt card titles and quote-heavy actor names within LARK_CARD_MAX_BYTES', () => {
+    const resolved = buildResolvedPromptCard({
+      title: `Question ${'H'.repeat(40_000)}`,
+      resolutionText: `Answered by ${'"'.repeat(20_000)}: **Yes**`,
+      footerText: 'F'.repeat(1_000)
+    })
+    expect(serializedCardByteLength(resolved)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    expect(resolved.header?.title.content).toMatch(/…$/)
+    expect(String(resolved.body.elements[0]?.content)).toMatch(/…$/)
+  })
 })

@@ -99,13 +99,18 @@ jobs:
         if: steps.source.outputs.supported == 'true'
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          JAVASCRIPT_BUILD_SCRIPT: ${{ inputs.dev_build && 'build:release:javascript:parallel' || 'build:release:javascript' }}
           ORCA_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           ORCA_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
           ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ inputs.dev_build && 'dev' || '' }}
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ !inputs.dev_build && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
         run: |
+          # Use parallel electron-vite targets on official releases too when the ref defines the script.
+          if node -e 'process.exit(require("./package.json").scripts?.["build:release:javascript:parallel"] ? 0 : 1)'; then
+            JAVASCRIPT_BUILD_SCRIPT='build:release:javascript:parallel'
+          else
+            JAVASCRIPT_BUILD_SCRIPT='build:release:javascript'
+          fi
           pnpm run "$JAVASCRIPT_BUILD_SCRIPT"
           RELEASE_JAVASCRIPT_ARTIFACT='config/scripts/release/javascript-artifacts/release-javascript-artifact.mjs'
           if [ ! -f "$RELEASE_JAVASCRIPT_ARTIFACT" ]; then
