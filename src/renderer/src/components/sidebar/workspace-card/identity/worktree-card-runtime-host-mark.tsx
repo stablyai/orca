@@ -102,18 +102,23 @@ function markTooltip(state: RuntimeHostMarkState, hostLabel: string | null, t: T
 export function WorktreeCardRuntimeHostMark({
   hostId,
   disconnected,
-  hostLabel
+  hostLabel,
+  hideWhenConnected = false
 }: {
   hostId: ExecutionHostId | null
   disconnected: boolean
   hostLabel: string | null
-}): React.JSX.Element {
+  hideWhenConnected?: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const host = hostId ? parseExecutionHostId(hostId) : null
   const state = useRuntimeHostMarkState(
     host?.kind === 'runtime' ? host.environmentId : null,
     disconnected
   )
+  if (hideWhenConnected && state === 'connected') {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>

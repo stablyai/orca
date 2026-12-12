@@ -128,6 +128,17 @@ export const selectedWithChildren = defineFixture({
   }
 })
 
+/** Workers nested under their open chat; the frame pads 16px a side, so a 280px sidebar. */
+export const nestedWorkers = defineFixture({
+  ...fixtureFor([chat('home', 'Home Chat', 'home', { running: HOME_WORKERS }, { tab: true })], {
+    home: 'open'
+  }),
+  width: 312
+})
+
+/** The same at the narrowest sidebar, 220px. */
+export const nestedWorkersNarrow = defineFixture({ ...nestedWorkers, width: 252 })
+
 /** The whole bot folded: it reads none of its chats. */
 export const botFolded = fixtureFor(normalDay(HOME_WORKERS), {}, true)
 

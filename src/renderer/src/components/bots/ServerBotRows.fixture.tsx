@@ -18,6 +18,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { BotRow } from './BotRow'
 import { BOT_WORKSPACE_LINE_INDENT } from './BotSidebarEntry'
+import { BOT_WORKER_LINE_OFFSET } from './BotSidebarWorkerLines'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -300,7 +301,10 @@ function Sidebar({ width, m4Down = false, expanded = NONE, active }: Scene) {
               }
             />
             {open ? (
-              <div className="flex flex-col" style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}>
+              <div
+                className="flex flex-col"
+                style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT + BOT_WORKER_LINE_OFFSET }}
+              >
                 {lines.map((line) => (
                   <WorktreeCard
                     key={line.id}
@@ -308,6 +312,8 @@ function Sidebar({ width, m4Down = false, expanded = NONE, active }: Scene) {
                     repo={line.repo}
                     isActive={false}
                     compactLine
+                    // As AttachedWorktreeCards insets a line.
+                    flushSurface
                     lineOwnerHostId={owner.hostId}
                   />
                 ))}
@@ -376,6 +382,12 @@ function scene(scenes: Scene[], options: { m4Down?: boolean; linuxOld?: boolean 
 
 /** 1 · One list for every computer: a server's bots carry its pill on their second line. */
 export const mixed = scene([{ width: 280 }, { width: 220 }])
+
+/** Unfolded server bots: a line on its bot's own computer has no server icon, one elsewhere names it. */
+export const serverWorkers = scene([
+  { width: 280, expanded: ['triage', 'builder'] },
+  { width: 220, expanded: ['triage', 'builder'] }
+])
 
 /** 2 · Work Mac disconnected: its bots dim in place; each worker line keeps its own computer's state. */
 export const disconnected = scene(

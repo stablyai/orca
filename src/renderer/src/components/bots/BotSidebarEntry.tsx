@@ -1,11 +1,9 @@
 import React, { useEffect, useMemo } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
@@ -22,6 +20,7 @@ import {
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { BotSidebarWorkerLines } from './BotSidebarWorkerLines'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -37,10 +36,8 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
 
-// The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
-export const BOT_WORKSPACE_LINE_INDENT = 19
-// The new card style's wider lane; the line itself is always a Compact card.
-const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
+// Centres a chat's glyph under the picture: re-derive if BOT_SIDEBAR_ROW_CLASS_NAME's padding or the size-8 avatar changes.
+export const BOT_WORKSPACE_LINE_INDENT = 16
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
@@ -125,7 +122,6 @@ export function BotSidebarEntry({
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
   const activeWorktreeId = useAppStore((s) =>
     s.activeView === 'tasks' || s.activeView === 'activity'
@@ -216,11 +212,7 @@ export function BotSidebarEntry({
             'flex flex-col gap-1 transition-opacity duration-200',
             bot.paused && 'opacity-60'
           )}
-          style={{
-            marginLeft: newCardStyle
-              ? BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE
-              : BOT_WORKSPACE_LINE_INDENT
-          }}
+          style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
         >
           <BotSidebarList
             bot={bot}
@@ -317,10 +309,9 @@ function BotSidebarList({
         </span>
         <ChevronDown className="size-2.5 shrink-0" />
       </button>
-      <AttachedWorktreeCards
+      <BotSidebarWorkerLines
         roots={shown}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
         lineOwnerHostId={bot.hostId}
         onOpen={onOpen}
       />

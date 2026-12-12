@@ -243,6 +243,8 @@ export const CARD_IDENTITY_PARTS = {
       hostId={card.runtimeHostId}
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
+      // A bot's row already shows its own computer, so its lines there mark only trouble.
+      hideWhenConnected={card.runtimeHostId === card.lineOwnerHostId}
     />
   )),
   RenameError: part([], (_props, _children, card) =>

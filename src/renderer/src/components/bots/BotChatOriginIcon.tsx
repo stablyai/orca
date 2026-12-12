@@ -70,6 +70,9 @@ const BADGE_CUTOUT: React.CSSProperties = {
     'radial-gradient(circle at calc(100% - 0.5px) calc(100% - 0.5px), transparent 4.5px, #000 5px)'
 }
 
+/** The glyph slot's default width, its `size-3`. */
+export const BOT_CHAT_GLYPH_SIZE = 12
+
 /** A chat's glyph slot: its icon always, with a corner badge while live: the spinner while the bot
  *  replies there, the waiting dot while it waits on the owner. The tooltip names the kind of chat. */
 export function BotChatStatusSlot({
