@@ -1,10 +1,7 @@
 import { join } from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
-import {
-  SUBMODULE_DIRTY_REMOVAL_DETAIL,
-  SUBMODULE_REMOVAL_REFUSAL
-} from '../../../../shared/worktree/removal/removal'
+import { SUBMODULE_DIRTY_REMOVAL_DETAIL } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
@@ -68,10 +65,7 @@ export async function assertWorktreeCleanForRemoval(
     ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
     : null
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
-    // Git refuses these even when clean; refuse before teardown instead of after terminals stop.
-    if (await hasSubmoduleCheckout()) {
-      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
-    }
+    // Git refuses initialized submodules even when clean; the removal layer deinitializes and retries there.
     return
   }
 

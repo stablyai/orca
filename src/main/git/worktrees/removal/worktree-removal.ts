@@ -3,7 +3,8 @@ import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/g
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   assertWorktreeUnlockedForRemoval,
-  differentCheckoutAtPathError
+  differentCheckoutAtPathError,
+  isSubmoduleWorktreeRemovalRefusal
 } from '../../../../shared/worktree/removal/removal'
 import { enrichGitRemovalBusyError } from '../../../filesystem/host-tree-removal-failure'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
@@ -167,19 +168,29 @@ async function performRemoveWorktree(
       try {
         await gitExecFileAsync(args, execOptions)
       } catch (error) {
-        if (
-          await tryRecoverMissingGitLinkRemovalError({
-            repoPath,
+        const retried =
+          !force &&
+          (await retryCleanSubmoduleWorktreeRemove(
+            error,
             targetPath,
-            originalError: error,
-            options: cleanupOptions,
-            beforeCheckoutDelete: options.beforeCheckoutDelete,
-            requireDirectoryRemoved: hadMarker
-          })
-        ) {
-          return
+            worktreePath,
+            execOptions
+          ).catch(() => false))
+        if (!retried) {
+          if (
+            await tryRecoverMissingGitLinkRemovalError({
+              repoPath,
+              targetPath,
+              originalError: error,
+              options: cleanupOptions,
+              beforeCheckoutDelete: options.beforeCheckoutDelete,
+              requireDirectoryRemoved: hadMarker
+            })
+          ) {
+            return
+          }
+          throw error
         }
-        throw error
       }
       await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
     }
@@ -199,6 +210,36 @@ async function performRemoveWorktree(
   }
 
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
+}
+
+/** Git refuses submodule worktrees even when clean, force included; re-verify clean, deinit, then force-remove (submodule history stays in the modules store). */
+async function retryCleanSubmoduleWorktreeRemove(
+  error: unknown,
+  targetPath: string,
+  worktreePath: string,
+  execOptions: Parameters<typeof gitExecFileAsync>[1]
+): Promise<boolean> {
+  const message = error instanceof Error ? error.message : String(error)
+  if (!isSubmoduleWorktreeRemovalRefusal(message)) {
+    return false
+  }
+  const { stdout } = await gitExecFileAsync(
+    [
+      '-c',
+      'core.quotePath=false',
+      'status',
+      '--porcelain',
+      '--untracked-files=all',
+      '--ignore-submodules=none'
+    ],
+    { ...execOptions, cwd: targetPath }
+  )
+  if (stdout.trim()) {
+    return false
+  }
+  await gitExecFileAsync(['submodule', 'deinit', '--all'], { ...execOptions, cwd: targetPath })
+  await gitExecFileAsync(['worktree', 'remove', '--force', worktreePath], execOptions)
+  return true
 }
 
 async function assertWindowsCheckoutMissing(worktreePath: string): Promise<void> {
