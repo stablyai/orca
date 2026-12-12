@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { applyCodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
 import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-code-font'

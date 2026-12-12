@@ -38,6 +38,7 @@ import {
   workspaceSymbolItemValue
 } from './QuickOpenWorkspaceSymbolsList'
 import type { WorkspaceSymbolHit } from '@/lib/editor/navigation/workspace-symbol-resolver'
+import { appStoreActions } from '@/store/actions'
 
 const QUICK_OPEN_CLOSE_LINGER_MS = 300
 
@@ -70,7 +71,7 @@ export default function QuickOpen(): React.JSX.Element | null {
 
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const modalData = useAppStore((s) => s.modalData)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorktree = useActiveWorktree()

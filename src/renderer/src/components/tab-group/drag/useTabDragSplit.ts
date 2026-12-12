@@ -26,6 +26,7 @@ import { useTabDragHoverPreview, type HoveredTabDropTarget } from './tab-drag-ho
 import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
+import { appStoreActions } from '@/store/actions'
 
 // Allow click jitter because tab activation waits until pointerup.
 export const TAB_DRAG_ACTIVATION_DISTANCE_PX = 12
@@ -76,7 +77,7 @@ export function useTabDragSplit({
   sensors: ReturnType<typeof useSensors>
   setDragRootNode: (node: HTMLDivElement | null) => void
 } {
-  const dropUnifiedTab = useAppStore((state) => state.dropUnifiedTab)
+  const dropUnifiedTab = appStoreActions.dropUnifiedTab
   const [activeDrag, setActiveDrag] = useState<TabDragItemData | null>(null)
   const preDragActivationSnapshotRef = useRef<TabDragActivationSnapshot | null>(null)
   const tabDragActiveRef = useRef(false)

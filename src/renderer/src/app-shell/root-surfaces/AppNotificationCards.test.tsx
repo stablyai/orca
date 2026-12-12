@@ -73,7 +73,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     const card = await screen.findByRole('complementary', { name: 'Agent CLI updates' })
     expect(card.textContent).toContain('1 CLI update')
     expect(screen.getByRole('button', { name: 'Update 1' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Later' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
   })
 
   it('stays mounted through the done view when an update settles and unmounts when cleared', async () => {
@@ -101,6 +102,7 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(screen.getByRole('complementary', { name: 'Agent CLI updates' }).textContent).toContain(
       'Updating 1 of 1 CLI'
     )
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
 
     act(() => {
       useAppStore.setState({
@@ -113,10 +115,52 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(screen.getByRole('complementary', { name: 'Agent CLI updates' }).textContent).toContain(
       '1 CLI updated'
     )
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
 
     act(() => {
       useAppStore.getState().clearAgentCliUpdates()
     })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    })
+  })
+
+  it('dismisses the failed CLI update toast via the close button without a Later button', async () => {
+    const runAgentCliUpdate = vi.fn(async () => {
+      useAppStore.setState({
+        agentCliUpdates: new Map<string, AgentCliUpdateHost>([
+          [
+            '',
+            {
+              updates: [CODEX_UPDATE],
+              runs: {
+                codex: { phase: 'failed', output: 'update failed', finishedAt: 1_760_000_000_000 }
+              }
+            }
+          ]
+        ])
+      })
+      return false
+    })
+
+    useAppStore.setState({
+      agentCliUpdates: new Map<string, AgentCliUpdateHost>([
+        ['', { updates: [CODEX_UPDATE], runs: {} }]
+      ]),
+      runAgentCliUpdate
+    })
+
+    renderCards()
+    fireEvent.click(await screen.findByRole('button', { name: 'Update 1' }))
+
+    expect(
+      (await screen.findByRole('complementary', { name: 'Agent CLI updates' })).textContent
+    ).toContain('1 update failed')
+    expect(screen.getByRole('button', { name: 'Retry 1' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
     await waitFor(() => {
       expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()

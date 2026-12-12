@@ -25,13 +25,14 @@ import {
   isFloatingTerminalOwnedByThisWindow,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
+import { appStoreActions } from '@/store/actions'
 
 export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspacePanel>
 
 /** Persist floating-overlay state and return focus on close, including external toggle/disable requests. */
 export function useFloatingWorkspacePanel() {
   const open = useAppStore((s) => s.floatingWorkspacePanelOpen)
-  const setOpen = useAppStore((s) => s.setFloatingWorkspacePanelOpen)
+  const setOpen = appStoreActions.setFloatingWorkspacePanelOpen
   const ownershipIndex = useWindowOwnershipIndex()
   const isOwnedByThisWindow = isFloatingTerminalOwnedByThisWindow(ownershipIndex)
   const effectiveOpen = open && isOwnedByThisWindow

@@ -3650,6 +3650,9 @@
           "removeProjectFailed": "Failed to remove project",
           "wslFilesystemBoundaryTitle": "This project is stored on a Windows drive",
           "wslFilesystemBoundaryDescription": "Git for this project runs in {{distro}}, which reaches Windows drives over the WSL filesystem bridge. Expect git to be roughly 20x slower than it would be on a copy stored inside {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} is {{distro}}'s own files, opened through a drive letter",
+          "wslMappedDriveBoundaryDescription": "{{drive}} maps to {{distro}} over a network share. Git for this project runs in {{gitDistro}} through /mnt/{{letter}}, which is slow, and fails if that drive is not mounted there.",
+          "wslMappedDriveBoundaryNoHost": "Add it from \\\\wsl.localhost\\{{distro}} instead to run Git on its own path.",
           "moveProjectFailed": "Could not move project",
           "moveToGroupOtherHost": "Could not move project to group",
           "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
@@ -6362,24 +6365,14 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "3828408538": "Remove {{value0}}",
-            "e97e4580c7": "Dirty",
-            "9623a5107d": "Unpushed commits",
-            "e8b3741ff7": "Ignored",
-            "a9957007eb": "Ignore {{value0}}",
-            "bef0adef9b": "Branch",
             "bbb1ab6a6f": "Select {{value0}}",
             "7eee951968": "Scanning workspaces",
             "191f0bc98e": "Close",
-            "7f451a3e2c": "Could not ignore cleanup suggestion",
             "662b8ec3f8": "Workspace cleanup scan failed",
-            "9cc26c019d": "Remove",
             "0e2d235c63": "Workspace scan ready",
             "4a35c08764": "Review",
             "47123d0108": "Collecting workspace information. You can close this and come back.",
-            "archivedStatus": "Archived",
             "mergedStatus": "Merged",
-            "unchangedStatus": "No new commits",
             "74f6c16279": "Back"
           },
           "backgroundRemoval": {
@@ -6390,24 +6383,9 @@
             "skippedPendingAncestor": "Skipped because a nested workspace has not finished removing."
           },
           "candidateRow": {
-            "gitLabel": "Git",
-            "contextLabel": "Context",
-            "flagsLabel": "Flags",
-            "collapseDetails": "Collapse details",
-            "expandDetails": "Expand details",
-            "cleanGit": "Clean git",
-            "dirtyGit": "Dirty git",
             "unpushedCommits": "Unpushed commits",
-            "gitUnknown": "Git unknown",
-            "gitStatusUnknown": "Git status unknown",
-            "noUnpushedCommits": "No unpushed commits",
             "unpushedCommitsCount": "Unpushed commits: {{value0}}",
             "uncommittedChanges": "Uncommitted changes",
-            "terminalTabsCount": "Terminal tabs: {{value0}}",
-            "editorTabsCount": "Editor tabs: {{value0}}",
-            "browserTabsCount": "Browser tabs: {{value0}}",
-            "diffNotesCount": "Diff notes: {{value0}}",
-            "completedAgentsCount": "Completed agents: {{value0}}",
             "mainWorkspaceBlocker": "Main workspace",
             "folderProjectBlocker": "Folder project",
             "pinnedBlocker": "Pinned",
@@ -12822,6 +12800,10 @@
               "focus": "focus",
               "tab": "tab"
             },
+            "linkPlacement": {
+              "split": "split",
+              "group": "group"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "chat",
@@ -14859,6 +14841,12 @@
         "BrowserLinkRoutingBackgroundSetting": {
           "title": "Open links in the background",
           "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
+        },
+        "BrowserLinkPlacementSetting": {
+          "title": "Open links as",
+          "description": "Split opens a link beside the pane you clicked. Tab opens it as a tab in that pane.",
+          "split": "Split",
+          "tab": "Tab"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "File and URL link clicks",
@@ -16986,7 +16974,7 @@
             "cc474e0b8c": "Notes",
             "e131cd7128": "Source Control is only available for Git repositories",
             "c07b236287": "Select a workspace to view changes",
-            "a5e5a11090": "Discard all failed — unable to unstage files before discard",
+            "discardStagedFailed": "Could not discard staged changes",
             "8a5ba6a988": "Failed to load commit diff",
             "fe5bd1a610": "Creating {{value0}}...",
             "812cb992ee": "Open on {{value0}}",
@@ -17113,6 +17101,8 @@
             "discardFailed_one": "Failed to discard {{count}} file",
             "discardFailed_other": "Failed to discard {{count}} files",
             "discardFailedWithSample": "{{error}} (e.g. {{paths}})",
+            "discardStagedKeptWorktree_one": "Unstaged {{count}} file without changing its working copy",
+            "discardStagedKeptWorktree_other": "Unstaged {{count}} files without changing their working copies",
             "compareBaseCommitsAhead_one": "{{count}} commit ahead of {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits ahead of {{ref}}",
             "compareBaseCommitsBehind_one": "{{count}} commit behind {{ref}}",
@@ -17599,7 +17589,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Discard all unstaged changes?",
-                  "ddf36f291c": "This will unstage and revert all staged changes. Staged new files will be deleted. This cannot be undone.",
                   "5ddd8cac7f": "Discard all staged changes?",
                   "d4df3a61df": "Discard changes to \"{{value0}}\"?",
                   "5c0bdbc4cb": "Restore \"{{value0}}\"?",
@@ -22601,6 +22590,7 @@
         "continueRebaseNeedsNewerHost": "Continuing a rebase needs a newer Orca on this host. Update Orca on that host."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Safe staged discard needs a newer Orca on this host. Update Orca, or use Unstage and review the changes before discarding.",
         "resolveConflictNeedsNewerHost": "Resolving conflicts needs a newer Orca on this host. Update Orca on that host."
       },
       "bitbucket": {
@@ -25124,199 +25114,21 @@
     },
     "workspace": {
       "cleanup": {
-        "presentation": {
-          "gitlabMergeRequestNumber": "MR #{{value0}}",
-          "githubPullRequestNumber": "PR #{{value0}}"
-        },
         "browse": {
-          "noSizes": "No workspace sizes measured yet.",
-          "noSizesDescription": "Sizes appear after disk usage has been measured.",
-          "measureSizesTitle": "Scan workspace sizes",
-          "searchPlaceholder": "Filter name, repo, host…",
+          "presetAll": "All",
+          "presetIdle": "Idle 30d+",
+          "presetChanged": "Has changes",
+          "sortOldest": "Oldest first",
+          "sortNewest": "Newest first",
+          "shown": "{{count}} shown",
+          "undeletable": "{{count}} can't be deleted",
           "searchLabel": "Search workspaces",
-          "filters": "Filters",
-          "showingCount": "Showing {{value0}} of {{value1}}",
-          "clearFilters": "Clear filters",
-          "checkingGit": "Checking git status: {{value0}} left",
-          "facet": {
-            "git": "Git",
-            "review": "Review",
-            "ticket": "Tickets",
-            "location": "Location",
-            "safety": "Safety",
-            "activity": "Activity",
-            "size": "Size on disk",
-            "status": "Workspace status",
-            "agent": "Agent",
-            "context": "Local context"
-          },
-          "minAhead": "Commits ahead ≥",
-          "minBehind": "Commits behind ≥",
-          "branchQuery": "Branch contains",
-          "prunable": "Prunable",
-          "locked": "Locked",
-          "reviewPresence": "PR / MR",
-          "reviewProvider": "Provider",
-          "ticketPresence": "Linked ticket",
-          "host": "Host",
-          "repo": "Repository",
-          "pathPrefix": "Path starts with",
-          "blockerMode": "Blocker match",
-          "blockerModeAny": "Has any",
-          "blockerModeNone": "Has none",
-          "blockers": "Blockers",
-          "dismissed": "Ignored",
-          "idleSignal": {
-            "lastVisited": "Not opened",
-            "lastActivity": "No activity",
-            "created": "Created before"
-          },
-          "idleMinDays": "Idle for at least",
-          "days": "days",
-          "neverVisited": "Never opened",
-          "minSize": "At least",
-          "maxSize": "At most",
-          "includeUnsized": "Include unmeasured workspaces",
-          "matchStatusless": "Include workspaces with no status",
-          "archived": "Archived",
-          "pinned": "Pinned",
-          "unread": "Unread",
-          "comment": "Has comment",
-          "finishedAgents": "Finished agents",
-          "contextPresence": "Open tabs, terminals, comments",
-          "completelyEmpty": "Nothing left to lose",
           "noWorkspaces": "No workspaces found.",
           "noMatches": "No workspaces match these filters.",
-          "noMatchesDescription": "Every workspace is in one list — widen a facet or clear the filters.",
           "sortBy": "Sort by",
-          "sort": {
-            "lastActivity": "Last activity",
-            "lastVisited": "Last opened",
-            "created": "Created",
-            "size": "Size",
-            "name": "Workspace",
-            "repo": "Repository",
-            "path": "Path",
-            "host": "Host",
-            "workspaceStatus": "Status",
-            "agent": "Agent",
-            "git": "Git",
-            "ahead": "Ahead",
-            "behind": "Behind",
-            "branch": "Branch",
-            "review": "Review",
-            "ticket": "Ticket",
-            "localContext": "Open context",
-            "blockerCount": "Blockers"
-          },
-          "git": {
-            "clean": "Clean",
-            "dirty": "Uncommitted changes",
-            "unpushed": "Unpushed commits",
-            "unknown": "Not checked"
-          },
-          "agent": {
-            "working": "Working",
-            "permission": "Waiting on you",
-            "idle": "Idle"
-          },
-          "review": {
-            "open": "Open",
-            "draft": "Draft",
-            "merged": "Merged",
-            "closed": "Closed",
-            "unknown": "Unknown",
-            "otherProvider": "Other"
-          },
-          "ticket": {
-            "workItem": "Work item",
-            "linear": "Linear",
-            "issue": "Issue"
-          },
-          "triState": {
-            "any": "Any",
-            "only": "Only",
-            "exclude": "Exclude"
-          },
-          "presence": {
-            "any": "Any",
-            "some": "Has one",
-            "none": "Has none"
-          },
-          "idleSignalField": "Idle signal",
-          "openWorkspaceNamed": "Open {{value0}}",
-          "openWorkspace": "Open workspace",
-          "measuringSizesProgress": "Scanning {{value0}}/{{value1}}",
-          "measuringSizes": "Scanning sizes",
-          "measureSizesFailed": "Could not scan workspace sizes",
-          "gitStatusCheckFailed": "Git status check failed",
-          "gitStatusUnverified": "Git status could not be verified",
           "deleteAnyway": "Delete anyway",
-          "appliedFilters": "Applied filters",
-          "removeFilter": "Remove filter {{value0}}",
-          "chip": {
-            "idleDays": "Idle {{value0}}d+",
-            "neverVisited": "Never visited",
-            "minSize": "At least {{value0}} MB",
-            "maxSize": "At most {{value0}} MB",
-            "excludesUnsized": "Measured only",
-            "excludesStatusless": "Has a status",
-            "list": "{{value0}}: {{value1}}",
-            "triState": "{{value0}}: {{value1}}",
-            "only": "Only",
-            "exclude": "Excluded",
-            "minAhead": "Ahead {{value0}}+",
-            "minBehind": "Behind {{value0}}+",
-            "branchQuery": "Branch: {{value0}}",
-            "pathPrefix": "Path: {{value0}}",
-            "presence": "{{value0}}: {{value1}}",
-            "has": "Has",
-            "none": "None",
-            "completelyEmpty": "Nothing to lose",
-            "kind": {
-              "status": "Status",
-              "agent": "Agent",
-              "git": "Git",
-              "review": "Review",
-              "reviewState": "Review state",
-              "reviewProvider": "Provider",
-              "ticket": "Ticket",
-              "ticketSource": "Ticket source",
-              "context": "Context",
-              "host": "Host",
-              "repo": "Repo",
-              "blocker": "Blocker",
-              "dismissed": "Ignored",
-              "archived": "Archived",
-              "pinned": "Pinned",
-              "unread": "Unread",
-              "comment": "Comment",
-              "prunable": "Prunable",
-              "locked": "Locked",
-              "finishedAgents": "Finished agents"
-            }
-          },
-          "selectionVanishedCount_one": "{{count}} selected workspace no longer exists.",
-          "selectionVanishedCount_other": "{{count}} selected workspaces no longer exist.",
-          "selectionWithheldCount_one": "{{count}} selected workspace is hidden by the current filters and was deselected.",
-          "selectionWithheldCount_other": "{{count}} selected workspaces are hidden by the current filters and were deselected.",
-          "lastActive": "Last active {{value0}}",
-          "projectNamed": "Project: {{value0}}",
-          "pathLabel": "Path",
-          "copyPath": "Copy path",
-          "gitNotChecked": "Not checked",
           "workspaceCount_one": "{{count}} workspace",
-          "workspaceCount_other": "{{count}} workspaces",
-          "restoreFailed": "Could not stop ignoring {{value0}}",
-          "ignoreTooltip": "Ignore: skip in bulk delete",
-          "stopIgnoring": "Stop ignoring",
-          "stopIgnoringNamed": "Stop ignoring {{value0}}",
-          "sortAscending": "ascending",
-          "sortDescending": "descending",
-          "gitNotCheckedOffline": "Not checked (host offline)",
-          "sortedByOldestActivity": "Sorted by oldest activity",
-          "sortedByRecentActivity": "Sorted by recent activity",
-          "sortedBy": "Sorted by {{field}}"
+          "workspaceCount_other": "{{count}} workspaces"
         },
         "scan": {
           "progress": "Scanning workspaces ({{value0}}/{{value1}})",
@@ -25350,12 +25162,6 @@
           "descriptionMany": "Deleting will stop these agents' current work."
         },
         "candidateRow": {
-          "gitChip": {
-            "clean": "Clean",
-            "dirty": "Dirty",
-            "unpushed": "Unpushed",
-            "unknown": "Unknown"
-          },
           "ignoredFilesBlocker": "Ignored local files",
           "ignoredFilesNamed": "Ignored files: {{value0}}",
           "ignoredFilesUnchecked": "Ignored files not fully checked",
@@ -25377,7 +25183,6 @@
           "title": "Review workspaces",
           "refresh": "Refresh",
           "checking": "Checking for changes",
-          "updatesAvailable": "Updates available. Refresh",
           "scannedJustNow": "Scanned just now",
           "scannedSecondsAgo": "Scanned {{count}}s ago",
           "scannedMinutesAgo": "Scanned {{count}}m ago",
@@ -25385,9 +25190,11 @@
           "scannedWithSelections": "{{freshness}} · selections kept"
         },
         "row": {
-          "reviewLabel": "Review",
-          "statusLabel": "Status",
-          "signalsLabel": "Signals",
+          "unsavedFiles_one": "{{count}} unsaved file",
+          "unsavedFiles_other": "{{count}} unsaved files",
+          "prMerged": "PR merged",
+          "idle": "Idle",
+          "noChanges": "No changes",
           "projectOnHost": "{{project}} · {{host}}",
           "notGit": "Not a git workspace. Remove the project from Orca instead.",
           "unreachable": "Can't reach {{host}}. Reconnect to delete, or remove it from Orca.",
@@ -25395,30 +25202,18 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes",
-          "lastActiveLabel": "Last active",
-          "activityUnknownShort": "Unknown",
-          "lastActiveUnknownUnreachable": "Unknown · Remote host {{host}} unreachable",
-          "lastActiveUnknownGitError": "Unknown · Git status unavailable"
+          "couldntCheck": "Couldn't check for changes"
         },
         "group": {
-          "empty": "No workspaces here.",
-          "nothingLocal": "Nothing local",
-          "localFiles": "Has local files",
-          "cannotDelete": "Can't delete",
-          "label": "Workspace groups",
-          "selected": "{{count}} selected"
+          "nothingLocal": "Nothing local"
         },
         "footer": {
-          "delete_one": "Delete {{count}} workspace",
-          "delete_other": "Delete {{count}} workspaces",
+          "unsaved": "{{count}} with unsaved files",
+          "deleteCount": "Delete {{count}}",
           "selected": "{{count}} selected",
-          "waitForDelete": "Wait for the current delete to finish.",
-          "clearSelection": "Clear",
-          "selectedWithSize": "{{count}} selected · {{size}}"
+          "waitForDelete": "Wait for the current delete to finish."
         },
         "selectAll": {
-          "partial": "{{selected}} of {{total}} selected",
           "all": "Select all {{count}}"
         },
         "runCard": {
@@ -26647,6 +26442,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Open",
+        "copyId": "Copy ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remove {{name}} from Orca?",
         "ghostHostLine": "{{host}} is no longer a saved host. Its files stay on it.",
@@ -27023,6 +26822,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
       "deleteUntrackedFilesDescription_other": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
+      "stagedDescription": "This will revert staged changes and delete staged new files. Files that also have unstaged changes are only unstaged and keep those changes. This cannot be undone.",
       "restoreStagedVersionDescription": "This will restore the last staged version and discard the deletion. This cannot be undone.",
       "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone.",
       "unstagedSelectionIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files in this selection. This cannot be undone.",
@@ -28074,6 +27874,7 @@
         "failed": "Sign-in failed. Try again."
       }
     },
+    "remoteCodexAddFailed": "Could not add a Codex account on {{value0}}.",
     "remoteScopeAccountsAddHere": "Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Switching this host's WSL lane back to the system default isn't available from here yet.",
@@ -29553,6 +29354,7 @@
   "wslRuntimeRetired": {
     "hint": "To run agents in WSL, add the project on its WSL host instead.",
     "addedTitle": "{{name}} runs on Windows",
+    "pinnedBody": "Orca doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in {{distro}} too, add the folder to {{distro}} as well.",
     "leaveProject": "WSL can't be selected again; you can add the project on its WSL host instead.",
     "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
   },
@@ -34555,7 +34357,6 @@
     "failedDescription": "Orca ran <code>{{command}}</code> on <strong>{{host}}</strong> to update your {{product}} from <strong>{{installedVersion}}</strong> to <strong>{{latestVersion}}</strong>, and it failed.",
     "failedDescriptionNoCommand": "Orca couldn't update your {{product}} on <strong>{{host}}</strong>.",
     "cardLabel": "Agent CLI updates",
-    "cardLater": "Later",
     "toastUpdating_one": "Updating {{current}} of {{count}} CLI",
     "toastUpdating_other": "Updating {{current}} of {{count}} CLIs",
     "toastDone_one": "{{count}} CLI updated",

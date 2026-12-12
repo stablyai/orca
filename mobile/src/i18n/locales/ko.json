@@ -278,7 +278,7 @@
     "pairDescription": "컴퓨터의 Orca에서 설정 → 모바일로 이동해 코드를 스캔하세요.",
     "deleteTitle": "이 앱 삭제",
     "deleteDescription": "새 앱에 에이전트가 표시되면 삭제하세요. 그때까지는 이 앱을 계속 사용하세요.",
-    "dataKept": "에이전트, 채팅, 작업 공간은 컴퓨터에 저장되어 있으므로 새 앱에서도 모두 볼 수 있습니다.",
+    "dataKept": "에이전트, 채팅, 워크스페이스는 컴퓨터에 저장되어 있으므로 새 앱에서도 모두 볼 수 있습니다.",
     "banner": {
       "seeHowToSwitch": "전환 방법 보기"
     }
@@ -1786,7 +1786,7 @@
       "unlockHint": "휴대폰 잠금을 해제한 후 탭하여 다시 시도하세요.",
       "worktreeAccessibilitySummary": "{{summary}}, 활성 {{activeCount}}개",
       "tapToPairAgain": "탭하여 다시 페어링",
-      "serverTooLarge": "{{name}}: 작업 공간이 너무 많아 표시할 수 없음"
+      "serverTooLarge": "{{name}}: 워크스페이스가 너무 많아 표시할 수 없음"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "호스트 호환성 확인 중"
@@ -3997,7 +3997,7 @@
     },
     "prActionsEngine": {
       "mergeFailed": "PR을 병합하지 못했습니다.",
-      "refreshFailed": "풀 리퀘스트를 새로 고치지 못했습니다.",
+      "refreshFailed": "PR을 새로 고치지 못했습니다.",
       "refreshFailedMr": "병합 요청을 새로고침하지 못했습니다."
     },
     "prAiTriageLaunch": {
@@ -4015,6 +4015,7 @@
       "showMoreHint": "메시지 전체를 표시합니다."
     },
     "queuedMessageCardRow": {
+      "automation": "자동화",
       "images_one": "이미지 {{count}}개",
       "images_other": "이미지 {{count}}개",
       "moreActions": "추가 작업",
@@ -6304,8 +6305,8 @@
       "chooseAProjectSetUpOnThisHost": "이 호스트에 설정된 프로젝트를 선택하세요.",
       "newAutomation": "새 자동화",
       "savedTarget": "저장된 대상",
-      "savedWorkspace": "저장된 작업 공간",
-      "loadMoreWorkspaces": "작업 공간 더 불러오기",
+      "savedWorkspace": "저장된 워크스페이스",
+      "loadMoreWorkspaces": "워크스페이스 더 불러오기",
       "installAndEnableAnAgentOnThisHostThenRetry": "이 호스트에 에이전트를 설치하고 활성화한 후 다시 시도하세요.",
       "loadingAutomations": "자동화 불러오는 중…",
       "recentRuns": "최근 실행",
@@ -6331,7 +6332,7 @@
       "chooseHost": "{{host}}의 자동화, 다른 호스트 선택",
       "selectedServerUnavailable": "선택한 서버(사용 불가)",
       "addANameInstructionsAndAnAgent": "이름, 지침, 에이전트를 추가하세요.",
-      "chooseAnExistingWorkspace": "기존 작업 공간을 선택하세요.",
+      "chooseAnExistingWorkspace": "기존 워크스페이스를 선택하세요.",
       "checkTheExtraAgentArguments": "추가 에이전트 인수를 확인하세요.",
       "enterAValidCronOrRRULESchedule": "유효한 Cron 또는 RRULE 일정을 입력하세요.",
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles와 같은 유효한 시간대를 입력하세요.",
@@ -6419,7 +6420,7 @@
       "scheduledElsewhere": "여기에 저장되어 있지만 원격 런타임에서 실행되도록 예약되어 있습니다.",
       "targetMissing": "SSH 호스트가 더 이상 등록되어 있지 않습니다.",
       "targetReplaced": "SSH 호스트가 삭제된 후 다시 추가되었으므로 이 자동화를 다시 인계받아야 합니다.",
-      "workspaceHostAmbiguous": "작업 공간이 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
+      "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
     },
     "runFailures": {
       "noDispatchHost": "자동화를 시작할 수 있는 Orca 창이 없었습니다.",
@@ -6964,8 +6965,8 @@
       "chatOpenFailed": "{{name}}에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "chatOpenFailedUnnamed": "사용자의 컴퓨터에서 이 채팅을 열 수 없습니다. 링크를 다시 시도하세요.",
       "unreachableSingle": "{{name}}에 연결할 수 없습니다. 해당 컴퓨터에서 Orca가 실행 중인지 확인한 다음 다시 시도하세요.",
-      "workspaceUnavailable": "이 채팅의 작업 공간을 {{name}}에서 더 이상 사용할 수 없습니다.",
-      "workspaceUnavailableUnnamed": "이 채팅의 작업 공간을 사용자의 컴퓨터에서 더 이상 사용할 수 없습니다.",
+      "workspaceUnavailable": "이 채팅의 워크스페이스를 {{name}}에서 더 이상 사용할 수 없습니다.",
+      "workspaceUnavailableUnnamed": "이 채팅의 워크스페이스를 사용자의 컴퓨터에서 더 이상 사용할 수 없습니다.",
       "needsNewerOrca": "이 링크를 열려면 더 최신 버전이 필요합니다.",
       "itemNotOpened": "열 수 없습니다",
       "itemNotOwner": "이 작업은 소유자의 Orca에서 추적됩니다. 에이전트의 소유자만 열 수 있습니다.",

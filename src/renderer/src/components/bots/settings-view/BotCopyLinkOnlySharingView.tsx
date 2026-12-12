@@ -3,11 +3,11 @@ import { Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotShareOfflineRow, BotShareUpdatedLine } from '../sharing/BotShareDialog'
 import type { LinkRead } from '../sharing/use-bot-share-link'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { appStoreActions } from '@/store/actions'
 
 export function BotCopyLinkOnlySharingView({
   bot,
@@ -21,8 +21,8 @@ export function BotCopyLinkOnlySharingView({
   onShare: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const manageLinks = (
     <SettingsInsetGroup>
       <SettingsInsetRow

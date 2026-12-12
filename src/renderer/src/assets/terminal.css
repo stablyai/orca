@@ -428,11 +428,11 @@
   container-type: inline-size;
 }
 
-.pane-title-bar[data-split] {
+.pane-title-bar[data-pane-header] {
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
 
-.pane-title-bar[data-split] .pane-title-main {
+.pane-title-bar[data-pane-header] .pane-title-main {
   align-items: center;
   gap: 5px;
   overflow: hidden;
@@ -451,12 +451,12 @@
   overflow: hidden;
 }
 
-.pane-title-bar[data-split] .pane-title-labels:has(~ .pane-title-recent-images) {
+.pane-title-bar[data-pane-header] .pane-title-labels:has(~ .pane-title-recent-images) {
   flex: 1 1 auto;
   min-width: min(40%, calc(var(--spacing) * 16));
 }
 
-.pane-title-bar[data-split] .pane-title-text {
+.pane-title-bar[data-pane-header] .pane-title-text {
   flex: 0 1 auto;
   max-width: 100%;
   height: var(--orca-pane-title-height);
@@ -540,8 +540,8 @@
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-split] .pane-title-lead + .pane-title-labels,
-  .pane-title-bar[data-split] .pane-title-drag-handle {
+  .pane-title-bar[data-pane-header] .pane-title-lead + .pane-title-labels,
+  .pane-title-bar[data-pane-header] .pane-title-drag-handle {
     display: none;
   }
 
@@ -798,6 +798,7 @@
 
 /* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
@@ -820,6 +821,7 @@
 }
 
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
@@ -866,6 +868,7 @@
 }
 
 :is(
+    .terminal-pane-root[data-pane-headers] .pane,
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])

@@ -39,6 +39,7 @@ import {
   useBotExpandedShortcutWorkersReport,
   type BotWindowEntryWorkersHandler
 } from './bot-window-scope'
+import { appStoreActions } from '@/store/actions'
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -93,7 +94,7 @@ export function BotSidebarEntry({
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const folded = alwaysExpanded ? false : foldedInStore
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)

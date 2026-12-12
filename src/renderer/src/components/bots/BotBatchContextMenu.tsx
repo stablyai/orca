@@ -33,6 +33,7 @@ import {
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
@@ -72,8 +73,8 @@ export function BotBatchContextMenuContent({
   const notificationsMutedByWorktree = useAppStore(
     (s) => s.notificationsMutedByWorktree ?? EMPTY_MUTED_MAP
   )
-  const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
-  const toggleWorktreeNotificationsMuted = useAppStore((s) => s.toggleWorktreeNotificationsMuted)
+  const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
+  const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const thisWindowKey = currentWindowKey()
 
   const supportsWindows =

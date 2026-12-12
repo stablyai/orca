@@ -4,8 +4,12 @@ import type { AppState } from '../../../types'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { rekeyFileIdRecord } from './open-file-path-rekey'
 import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
-import { migrateHydratedEditorTabsAndGroups } from './hydrated-editor-file-ids'
+import {
+  addEditorFileIdMigration,
+  migrateHydratedEditorTabsAndGroups
+} from './hydrated-editor-file-ids'
 import { renameEditorFilesThroughLayoutOwner } from '../tabs/editor-file-rename-through-layout-owner'
+import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
 
 // The store change is pure, so a layout-owner build applies it in the frame that shows main's rename.
 export type RekeyOpenFilesPatch =
@@ -85,11 +89,12 @@ export function rekeyOpenFilesPatch(
     activeFileIdByWorktree[wtId] = activeId ? (migrations.get(activeId) ?? activeId) : activeId
   }
 
-  // Partition by each file’s workspace; same paths can be open in multiple workspaces with independent tab/group state.
   const migrationsByWorktree: Record<string, Map<string, string>> = {}
-  for (const rekey of rekeys) {
-    const wtId = openById.get(rekey.oldFileId)!.worktreeId
-    ;(migrationsByWorktree[wtId] ??= new Map()).set(rekey.oldFileId, rekey.newFileId)
+  for (const { oldFileId, newFileId } of rekeys) {
+    const ownerId = openById.get(oldFileId)!.worktreeId
+    for (const workspaceId of editorFileWorkspaces(s.unifiedTabsByWorktree, oldFileId, ownerId)) {
+      addEditorFileIdMigration(migrationsByWorktree, workspaceId, oldFileId, newFileId)
+    }
   }
 
   const tabBarOrderByWorktree = { ...s.tabBarOrderByWorktree }

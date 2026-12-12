@@ -28,6 +28,7 @@ import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-rev
 import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
+import { appStoreActions } from '@/store/actions'
 
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
@@ -68,7 +69,7 @@ export function AttachedWorktreeCards({
   const repos = useAppStore((s) => s.repos)
   const ownershipIndex = useWindowOwnershipIndex()
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
   const { lanes, childLaneIds } = useMemo(() => {
     const found: Worktree[] = []
