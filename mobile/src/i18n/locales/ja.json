@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 件の更新",
+        "memoryUpdated": "メモリを更新しました",
+        "toolAdded": "ツールを追加しました",
+        "importDone": "インポートが完了しました",
+        "ran": "実行済み",
+        "automationCreated": "オートメーションを作成しました",
+        "automationUpdated": "オートメーションを更新しました",
+        "waitOver": "待機完了"
+      },
+      "botRequest": {
+        "asked": "質問先",
+        "handedTo": "引き継ぎ先"
+      },
+      "clientAsk": {
+        "pairedComputer": "ペアリング済みのコンピュータ"
+      },
       "slashCommandDescriptions": {
         "newChat": "新しいチャットを開始",
         "compactContext": "会話のコンテキストを圧縮",
@@ -6999,7 +7016,12 @@
         "workingCount_other": "実行中 {{count}} 件",
         "filterBot": "ボット",
         "needsYouCount": "{{count}} 件が対応待ち",
-        "workingCount": "実行中 {{count}} 件"
+        "workingCount": "実行中 {{count}} 件",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverywhere": "すべての場所を表示",
+        "sourceBotSettings": "ボット設定"
       },
       "closeThread": "スレッドを閉じる",
       "closedThreads": "閉じたスレッド",

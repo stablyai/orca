@@ -4,10 +4,8 @@ import type {
 } from '../../../../../shared/file-search/code-search-types'
 import { mapWithBoundedConcurrency } from './definition-candidate-ranking'
 import { GRAMMAR_SPECS, resolveGrammarForFile } from './language-grammar-registry'
-import {
-  findAllDefinitionsInText,
-  type DocumentSymbolKindName
-} from './tree-sitter-document-queries'
+import { findAllDefinitionsInText } from './navigation-worker-client'
+import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 export type WorkspaceSymbolHit = {
@@ -97,7 +95,8 @@ export async function searchWorkspaceSymbols(
         caseSensitive: false,
         wholeWord: false,
         includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
-        maxResults: MAX_RIPGREP_RESULTS
+        maxResults: MAX_RIPGREP_RESULTS,
+        searchLane: 'quick-open'
       },
       request.signal
     )

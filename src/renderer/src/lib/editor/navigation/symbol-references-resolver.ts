@@ -12,12 +12,8 @@ import {
   resolveGrammarForFile,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
-import { findIdentifierOccurrencesInText } from './tree-sitter-document-queries'
-import {
-  findDefinitionsInText,
-  MAX_PARSE_BYTES,
-  type SymbolDefinitionSite
-} from './tree-sitter-runtime'
+import { findIdentifierOccurrencesInText, findDefinitionsInText } from './navigation-worker-client'
+import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolReferenceTarget = {
   filePath: string
@@ -128,7 +124,8 @@ export async function resolveSymbolReferences(
         wholeWord: true,
         includePattern: includePattern || undefined,
         excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
-        maxResults: MAX_RIPGREP_REFERENCE_RESULTS
+        maxResults: MAX_RIPGREP_REFERENCE_RESULTS,
+        searchLane: 'navigation'
       },
       request.signal
     )

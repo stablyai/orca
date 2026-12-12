@@ -2068,6 +2068,23 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} güncelleme",
+        "memoryUpdated": "Bellek güncellendi",
+        "toolAdded": "Araç eklendi",
+        "importDone": "İçe aktarma tamamlandı",
+        "ran": "Çalıştırıldı",
+        "automationCreated": "Otomasyon oluşturuldu",
+        "automationUpdated": "Otomasyon güncellendi",
+        "waitOver": "Bekleme sona erdi"
+      },
+      "botRequest": {
+        "asked": "Soru yöneltilen:",
+        "handedTo": "Devredilen:"
+      },
+      "clientAsk": {
+        "pairedComputer": "Eşleştirilmiş bilgisayar"
+      },
       "slashCommandDescriptions": {
         "newChat": "Yeni bir sohbet başlat",
         "compactContext": "Sohbet bağlamını sıkıştır",
@@ -7490,7 +7507,12 @@
         "workingCount_other": "{{count}} çalışıyor",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} sizi bekliyor",
-        "workingCount": "{{count}} çalışıyor"
+        "workingCount": "{{count}} çalışıyor",
+        "filterShow": "Öğeleri şuradan göster",
+        "filterEverywhere": "Her yerde",
+        "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
+        "showEverywhere": "Her yerde göster",
+        "sourceBotSettings": "Bot ayarları"
       },
       "closeThread": "İleti dizisini kapat",
       "closedThreads": "Kapatılan ileti dizileri",

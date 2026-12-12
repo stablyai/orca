@@ -2176,6 +2176,23 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "botFold": {
+        "automationCreated": "Автоматизация создана",
+        "automationUpdated": "Автоматизация обновлена",
+        "count": "Обновлений: {{count}}",
+        "memoryUpdated": "Память обновлена",
+        "ran": "Выполнено",
+        "toolAdded": "Инструмент добавлен",
+        "waitOver": "Ожидание закончилось",
+        "importDone": "Импорт завершён"
+      },
+      "botRequest": {
+        "asked": "Вопрос боту",
+        "handedTo": "Передано боту"
+      },
+      "clientAsk": {
+        "pairedComputer": "Сопряжённый компьютер"
+      },
       "slashCommandDescriptions": {
         "newChat": "Начать новый чат",
         "compactContext": "Сжать контекст переписки",
@@ -7225,7 +7242,12 @@
         "needsYouCount_few": "{{count}} ждут вас",
         "needsYouCount_many": "{{count}} ждут вас",
         "workingCount_few": "{{count}} в работе",
-        "workingCount_many": "{{count}} в работе"
+        "workingCount_many": "{{count}} в работе",
+        "filterShow": "Показывать элементы из",
+        "filterEverywhere": "Везде",
+        "allClearInGroup": "В {{group}} ничто не требует вашего внимания",
+        "showEverywhere": "Показать везде",
+        "sourceBotSettings": "Настройки бота"
       },
       "closeThread": "Закрыть ветку",
       "closedThreads": "Закрытые ветки",

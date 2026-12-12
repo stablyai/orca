@@ -2122,6 +2122,23 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} atualizações",
+        "memoryUpdated": "Memória atualizada",
+        "toolAdded": "Ferramenta adicionada",
+        "importDone": "Importação concluída",
+        "ran": "Executado",
+        "automationCreated": "Automação criada",
+        "automationUpdated": "Automação atualizada",
+        "waitOver": "Espera concluída"
+      },
+      "botRequest": {
+        "asked": "Perguntado",
+        "handedTo": "Passado para"
+      },
+      "clientAsk": {
+        "pairedComputer": "Computador pareado"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar um novo chat",
         "compactContext": "Compactar o contexto da conversa",
@@ -7173,7 +7190,12 @@
         "needsYouCount": "{{count}} precisa de você",
         "workingCount": "{{count}} trabalhando",
         "needsYouCount_many": "{{count}} precisam de você",
-        "workingCount_many": "{{count}} trabalhando"
+        "workingCount_many": "{{count}} trabalhando",
+        "filterShow": "Mostrar itens de",
+        "filterEverywhere": "Em qualquer lugar",
+        "allClearInGroup": "Nada precisa de você em {{group}}",
+        "showEverywhere": "Mostrar em qualquer lugar",
+        "sourceBotSettings": "Configurações do bot"
       },
       "closeThread": "Fechar thread",
       "closedThreads": "Threads fechadas",

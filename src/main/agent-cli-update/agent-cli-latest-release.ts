@@ -19,7 +19,7 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
-import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
+import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
@@ -27,6 +27,7 @@ export type AgentCliReleaseSource =
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
   | { kind: 'npm'; package: string }
+  | { kind: 'homebrew-cask'; cask: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
@@ -46,9 +47,8 @@ const AGY_MANIFESTS =
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
-const npmDistTagSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
-const agyManifestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
   z.object({
@@ -56,7 +56,7 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-const versionLookups = new Map<string, () => Promise<string | null>>()
+const versionLookups = new Map<string, AgentCliCachedLookup<string>>()
 
 function lookUpVersion(key: string, fetchVersion: () => Promise<string>): Promise<string | null> {
   let lookup = versionLookups.get(key)
@@ -92,7 +92,13 @@ async function fetchText(url: string): Promise<string> {
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   const url = `https://registry.npmjs.org/${pkg.replace('/', '%2f')}/${tag}`
-  return npmDistTagSchema.parse(await fetchJson(url)).version
+  return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+// The version `brew upgrade` installs, which can trail the release the cask follows.
+async function homebrewCaskVersion(cask: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/cask/${encodeURIComponent(cask)}.json`
+  return versionFieldSchema.parse(await fetchJson(url)).version
 }
 
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
@@ -120,6 +126,15 @@ async function acpRegistryVersions(): Promise<Map<string, string>> {
 
 const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acpRegistryVersions)
 
+/** Marks healthy cached release answers stale so the next lookup refreshes them immediately. */
+export function invalidateAgentCliReleaseCache(): void {
+  for (const lookup of versionLookups.values()) {
+    lookup.invalidate()
+  }
+  acpRegistryLookup.invalidate()
+  CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
+}
+
 /** The manifest naming this host's agy build; null where Google ships none. */
 export function agyManifestPlatform(
   platform: NodeJS.Platform = process.platform,
@@ -137,7 +152,7 @@ export function agyManifestPlatform(
 }
 
 async function agyLatest(platform: string): Promise<string> {
-  return agyManifestSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
+  return versionFieldSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
 }
 
 async function refreshClaudeLatest(): Promise<string | null> {
@@ -161,6 +176,8 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
       )
     case 'npm':
       return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
+    case 'homebrew-cask':
+      return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)

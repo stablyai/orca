@@ -8,6 +8,10 @@ export type EmulatorApi = {
       openTab?: boolean
     }) => void
   ) => () => void
+  /** A shutdown or kill ended this workspace's session; `deviceStopped` is false for a kill. */
+  onSessionEnded: (
+    callback: (data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }) => void
+  ) => () => void
   startFrameStream: (args: { streamUrl: string; streamKey?: string }) => Promise<{
     streamId: string
   }>

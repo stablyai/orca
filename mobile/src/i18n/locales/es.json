@@ -2148,6 +2148,23 @@
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} actualizaciones",
+        "memoryUpdated": "Memoria actualizada",
+        "toolAdded": "Herramienta agregada",
+        "importDone": "Importación finalizada",
+        "ran": "Ejecutado",
+        "automationCreated": "Automatización creada",
+        "automationUpdated": "Automatización actualizada",
+        "waitOver": "Espera finalizada"
+      },
+      "botRequest": {
+        "asked": "Le preguntó a",
+        "handedTo": "Se lo pasó a"
+      },
+      "clientAsk": {
+        "pairedComputer": "Equipo emparejado"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar un chat nuevo",
         "compactContext": "Compactar el contexto de la conversación",
@@ -7173,7 +7190,12 @@
         "needsYouCount": "{{count}} te necesita",
         "workingCount": "{{count}} trabajando",
         "needsYouCount_many": "{{count}} te necesitan",
-        "workingCount_many": "{{count}} trabajando"
+        "workingCount_many": "{{count}} trabajando",
+        "filterShow": "Mostrar elementos de",
+        "filterEverywhere": "En todas partes",
+        "allClearInGroup": "Nada requiere tu atención en {{group}}",
+        "showEverywhere": "Mostrar en todas partes",
+        "sourceBotSettings": "Ajustes del bot"
       },
       "closeThread": "Cerrar hilo",
       "closedThreads": "Hilos cerrados",

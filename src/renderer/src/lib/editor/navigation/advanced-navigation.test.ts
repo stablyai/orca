@@ -79,7 +79,7 @@ describe('Cmd+Click / F12 on own declaration -> Show Usages', () => {
       },
       host
     )
-    expect(firstDecl.map((t) => t.column)).toEqual([35])
+    expect(firstDecl.map((t) => t.column)).toEqual([7])
     expect(usageJump.map((t) => t.column)).toEqual([7, 35])
   })
 })

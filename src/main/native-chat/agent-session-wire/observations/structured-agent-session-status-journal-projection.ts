@@ -1,6 +1,7 @@
 import {
   copyJournalWorkAuthority,
-  copyJournalCurrentWorkAuthority
+  copyJournalCurrentWorkAuthority,
+  sameJournalWorkAuthority
 } from '../../agent-session-journal/journal-observer-read'
 import {
   journalSqlWorkAnswerIsCurrent,
@@ -93,8 +94,7 @@ export class StructuredAgentSessionJournalProjections {
       !captured ||
       !prior.authority ||
       prior.contextId !== captured.contextId ||
-      JSON.stringify(prior.authority) !==
-        JSON.stringify(copyJournalWorkAuthority(captured.authority))
+      !sameJournalWorkAuthority(prior.authority, captured.authority)
     ) {
       return null
     }
@@ -248,7 +248,6 @@ export class StructuredAgentSessionJournalProjections {
       }
       const contextId = captured.contextId
       const authority = copyJournalWorkAuthority(captured.authority)
-      const signature = JSON.stringify(authority)
       const cursor = journal.cursor()
       const priorEntry = this.byJournal.get(journal)
       const prior = priorEntry?.kind === 'full' ? priorEntry.projection : undefined
@@ -280,8 +279,8 @@ export class StructuredAgentSessionJournalProjections {
         authority.handle !== journal.observationHandle() ||
         !sameJournalCursor(authority.openedThrough, journal.openingCursor()) ||
         current.contextId !== contextId ||
-        JSON.stringify(copyJournalWorkAuthority(current.authority)) !== signature ||
-        JSON.stringify(result.authority) !== signature
+        !sameJournalWorkAuthority(current.authority, authority) ||
+        !sameJournalWorkAuthority(result.authority, authority)
       ) {
         invalidated()
         return null

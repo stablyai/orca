@@ -39,6 +39,8 @@ import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 import { detachHiddenDomRenderer } from './terminal-hidden-dom-renderer'
 
+export { primeTerminalWebglAddon }
+
 export const ENABLE_WEBGL_RENDERER = true
 let suggestedRendererType: 'dom' | undefined
 // Latch attach failures per pane to avoid repeated canvas/getContext allocation and stack warnings on title changes. Retry on rendering resume/GPU settings recovery; a global latch would strand unrelated panes on DOM.
@@ -329,6 +331,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
+    releaseXtermWebglContext(webglAddon)
     try {
       webglAddon?.dispose()
     } catch {}
