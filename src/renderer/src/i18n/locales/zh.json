@@ -34252,7 +34252,7 @@
       "all": "所有主机",
       "allTooltip": "此电脑和所有已配对的主机",
       "focused": "当前主机",
-      "focusedTooltip": "当前工作区运行所在的主机"
+      "focusedTooltip": "当前工作区运行所在的主机，或在使用量选项中选择的机器"
     },
     "failure": {
       "unavailable": "用量数据不可用，请点击“刷新”以重新连接",

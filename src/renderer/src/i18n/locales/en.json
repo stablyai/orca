@@ -34321,7 +34321,7 @@
       "all": "All hosts",
       "allTooltip": "This computer and every paired host",
       "focused": "Focused host",
-      "focusedTooltip": "The host the focused workspace runs on"
+      "focusedTooltip": "The host the focused workspace runs on, or the machine picked in Usage options"
     }
   },
   "installedBundleReplaced": {

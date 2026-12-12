@@ -34249,7 +34249,7 @@
       "all": "Alle Hosts",
       "allTooltip": "Dieser Computer und alle gekoppelten Hosts",
       "focused": "Fokussierter Host",
-      "focusedTooltip": "Der Host des fokussierten Arbeitsbereichs"
+      "focusedTooltip": "Der Host des fokussierten Arbeitsbereichs oder die in den Nutzungsoptionen gewählte Maschine"
     },
     "failure": {
       "unavailable": "Die Nutzung ist nicht verfügbar. Zum erneuten Verbinden „Aktualisieren“ versuchen.",

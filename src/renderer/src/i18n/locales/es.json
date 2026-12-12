@@ -34827,7 +34827,7 @@
       "all": "Todos los hosts",
       "allTooltip": "Este equipo y todos los hosts vinculados",
       "focused": "Host enfocado",
-      "focusedTooltip": "El host del espacio de trabajo enfocado"
+      "focusedTooltip": "El host del espacio de trabajo enfocado o la máquina elegida en las opciones de uso"
     },
     "failure": {
       "unavailable": "El uso no está disponible. Pulsa Actualizar para reconectar.",

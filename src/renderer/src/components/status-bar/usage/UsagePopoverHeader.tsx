@@ -12,7 +12,7 @@ import { UsageOptionsMenu } from './UsageOptionsMenu'
 import { UsageMachineIcon } from './UsageMachineIcon'
 import type { UsageMachineView } from './use-usage-host-options'
 
-/** Which hosts the usage popover lists: every paired host, or the one the focused workspace runs on. */
+/** Which hosts the usage popover lists: every paired host, or the focused workspace's (or the machine picked in Usage options). */
 export type UsageHostView = 'all' | 'focused'
 
 /** The usage popover's title row, view picker and density picker, shared by its views. */
@@ -85,7 +85,7 @@ export function UsagePopoverHeader({
                 label: t('usage.hostView.focused', 'Focused host'),
                 tooltip: t(
                   'usage.hostView.focusedTooltip',
-                  'The host the focused workspace runs on'
+                  'The host the focused workspace runs on, or the machine picked in Usage options'
                 )
               }
             ]}

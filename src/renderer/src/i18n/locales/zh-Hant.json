@@ -34268,7 +34268,7 @@
       "all": "所有主機",
       "allTooltip": "這台電腦和所有已配對的主機",
       "focused": "目前主機",
-      "focusedTooltip": "目前工作區執行所在的主機"
+      "focusedTooltip": "目前工作區執行所在的主機，或在用量選項中選取的機器"
     },
     "failure": {
       "unavailable": "用量目前無法使用。請嘗試按「重新整理」以重新連線。",

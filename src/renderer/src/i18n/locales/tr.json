@@ -34173,7 +34173,7 @@
       "all": "Tüm ana makineler",
       "allTooltip": "Bu bilgisayar ve eşleştirilmiş tüm ana makineler",
       "focused": "Odaklanan ana makine",
-      "focusedTooltip": "Odaklanan çalışma alanının çalıştığı ana makine"
+      "focusedTooltip": "Odaklanan çalışma alanının çalıştığı ana makine veya Kullanım seçeneklerinde seçilen makine"
     },
     "failure": {
       "unavailable": "Kullanım bilgileri kullanılamıyor. Yeniden bağlanmak için Yenile'yi deneyin.",

@@ -34827,7 +34827,7 @@
       "all": "Tous les hôtes",
       "allTooltip": "Cet ordinateur et tous les hôtes associés",
       "focused": "Hôte actif",
-      "focusedTooltip": "L’hôte de l’espace de travail actif"
+      "focusedTooltip": "L’hôte de l’espace de travail actif ou la machine choisie dans les options d’utilisation"
     },
     "failure": {
       "unavailable": "Les données d’utilisation sont indisponibles. Essayez Actualiser pour vous reconnecter.",
