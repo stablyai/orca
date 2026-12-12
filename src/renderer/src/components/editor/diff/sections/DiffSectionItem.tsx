@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -70,10 +72,13 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const updateDiffComment = useAppStore((s) => s.updateDiffComment)
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
   const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
-  const diffComments = useMemo(
-    () => (allDiffComments ?? []).filter((c) => c.filePath === section.path && isDiffComment(c)),
-    [allDiffComments, section.path]
-  )
+  const diffComments = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      section.path,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
+    )
+    return (allDiffComments ?? []).filter((c) => isDiffComment(c) && matchesPath(c.filePath))
+  }, [allDiffComments, section.path, worktreeId])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
   const modelPathBase = useMemo(
