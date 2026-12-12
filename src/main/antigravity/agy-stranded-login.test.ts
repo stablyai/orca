@@ -88,10 +88,13 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
   })
 
   it('is not published after a sign-out once agy had its keychain item back', async () => {
-    await agyStrandsLoginIn('chat-c')
+    await startChat('chat-c')
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'present')).toBe(false)
+    // Stranded, and the item recreated by another chat, moments after that check.
+    await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'present')).toBe(false)
 
-    // `agy logout` in a terminal removed the item another chat had recreated.
+    // `agy logout` in a terminal removed the item.
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
     expect(await present(agyLogin())).toBe(false)
   })

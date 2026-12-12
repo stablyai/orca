@@ -188,8 +188,9 @@ export async function publishStrandedAgyLogin(
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
   join(dataDirectory, 'agy-sessions')
 
-// A scan reads every chat slot, so checks at the same moment share one, and it isn't repeated for
-// a while unless it published a login.
+// A scan reads every chat slot, so while agy has no keychain item, as when signed out, checks at
+// the same moment share one and it isn't repeated for a while unless it published a login. With
+// the item there every check scans: a login stranded since the last one mustn't outlast a sign-out.
 const QUIET_MS = 10_000
 let lastScan: { key: string; at: number; outcome: Promise<Outcome> } | undefined
 
@@ -203,8 +204,9 @@ export async function publishStrandedAgyLoginFromSlots(
   if (!strandsLoginsHere()) {
     return false
   }
-  const key = [dataDirectory, userHome, keychainItem].join('\0')
-  if (lastScan?.key === key && performance.now() - lastScan.at < QUIET_MS) {
+  const key = [dataDirectory, userHome].join('\0')
+  const shares = keychainItem === 'absent'
+  if (shares && lastScan?.key === key && performance.now() - lastScan.at < QUIET_MS) {
     return (await lastScan.outcome) === 'published'
   }
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
@@ -227,7 +229,9 @@ export async function publishStrandedAgyLoginFromSlots(
         return outcome
       })
   }
-  lastScan = scan
+  if (shares) {
+    lastScan = scan
+  }
   const published = (await scan.outcome) === 'published'
   if (published && lastScan === scan) {
     lastScan = undefined
