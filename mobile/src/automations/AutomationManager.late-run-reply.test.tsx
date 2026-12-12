@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { MobileAutomation, MobileAutomationRun } from './automation-reply-schema'
 import { AutomationManager } from './AutomationManager'
+import { hostQueryKey } from '../query/host-query-key'
 
 const pendingTimings: ((finished: boolean) => void)[] = []
 let deferCloseTimings = false
@@ -159,7 +160,18 @@ describe('AutomationManager late Run now reply', () => {
     queryClient = null
   })
 
-  async function mountManager() {
+  async function mountManager(
+    focus: {
+      startOnAutomation?: string
+      startOnRun?: string
+      rooted?: { leave: () => void; openRuns: (automationId: string) => void }
+      /** An earlier visit's list, read before the automation existed, and a refresh that fails. */
+      staleList?: boolean
+      /** A list cached on an earlier visit, shown before the screen has its client. */
+      cachedBeforeClient?: boolean
+    } = {}
+  ) {
+    const { staleList, cachedBeforeClient, ...props } = focus
     const client = createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
     const runsScopes: (string | undefined)[] = []
     let pendingRunNow: { resolve: (run: MobileAutomationRun) => void } | null = null
@@ -167,6 +179,9 @@ describe('AutomationManager late Run now reply', () => {
     const originalSend = client.sendRequest
     client.sendRequest = (method, params, options) => {
       if (method === 'automation.list') {
+        if (staleList) {
+          return Promise.reject(new Error('list failed'))
+        }
         return Promise.resolve(
           reply('list', {
             automations: [AUTO_A, AUTO_B],
@@ -210,30 +225,55 @@ describe('AutomationManager late Run now reply', () => {
     queryClient = new QueryClient({
       defaultOptions: { queries: { networkMode: 'always', retry: false } }
     })
+    if (staleList) {
+      queryClient.setQueryData(hostQueryKey('host-1', 'automation.list', { exec: 'local' }, {}), {
+        rows: [],
+        capabilities: [],
+        epoch: 'earlier'
+      })
+    }
+    if (cachedBeforeClient) {
+      queryClient.setQueryData(hostQueryKey('host-1', 'automation.list', { exec: 'local' }, {}), {
+        rows: [
+          {
+            automation: AUTO_A,
+            item: { automationId: 'auto-a', selector: { kind: 'self' }, usageSummary: null }
+          }
+        ],
+        capabilities: [],
+        epoch: 'earlier'
+      })
+    }
 
-    await act(async () => {
-      renderer = create(
-        createElement(
-          QueryClientProvider,
-          { client: queryClient! },
-          createElement(AutomationManager, {
-            client,
-            hostId: 'host-1',
-            renderHeader: (tabs, bar) =>
-              createElement(
-                'Header',
-                { testID: 'automation-header', pageTitle: bar.page?.title ?? null },
-                bar.page
-                  ? createElement('Pressable', {
-                      testID: `back:${bar.page.title}`,
-                      onPress: bar.page.onBack
-                    })
-                  : tabs
-              )
-          })
-        )
+    const tree = (withClient: typeof client | null) =>
+      createElement(
+        QueryClientProvider,
+        { client: queryClient! },
+        createElement(AutomationManager, {
+          client: withClient,
+          hostId: 'host-1',
+          ...props,
+          renderHeader: (tabs, bar) =>
+            createElement(
+              'Header',
+              { testID: 'automation-header', pageTitle: bar.page?.title ?? null },
+              bar.page
+                ? createElement('Pressable', {
+                    testID: `back:${bar.page.title}`,
+                    onPress: bar.page.onBack
+                  })
+                : tabs
+            )
+        })
       )
+    await act(async () => {
+      renderer = create(tree(cachedBeforeClient ? null : client))
     })
+    if (cachedBeforeClient) {
+      await act(async () => {
+        renderer!.update(tree(client))
+      })
+    }
     await act(async () => {
       await flushMicrotasks()
     })
@@ -276,7 +316,11 @@ describe('AutomationManager late Run now reply', () => {
         .findAll((node) => node.props.testID === 'automation-header')
         .flatMap((node) => (typeof node.props.pageTitle === 'string' ? [node.props.pageTitle] : []))
 
+    const hasText = (text: string) =>
+      renderer!.root.findAll((node) => node.children.includes(text)).length > 0
+
     return {
+      hasText,
       runsScopes,
       getPendingRunNow: () => pendingRunNow,
       pressByLabel,
@@ -387,5 +431,77 @@ describe('AutomationManager late Run now reply', () => {
     })
 
     expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('leaves the screen on Back from an automation it was opened on, never showing the list', async () => {
+    const onLeave = vi.fn()
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      rooted: { leave: onLeave, openRuns: vi.fn() }
+    })
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+
+    await harness.pressByLabel('back:Alpha')
+
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+    expect(harness.hasText('Beta')).toBe(false)
+  })
+
+  it('opens on a run it was opened on and leaves the screen on Back from it', async () => {
+    const onLeave = vi.fn()
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      startOnRun: 'run-a-new',
+      rooted: { leave: onLeave, openRuns: vi.fn() }
+    })
+    expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+
+    await harness.pressByLabel(`back:${RUN_A_NEW.title}`)
+
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('opens on its run when a cached list shows the automation before the client arrives', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      startOnRun: 'run-a-new',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() },
+      cachedBeforeClient: true
+    })
+
+    expect(harness.visiblePageTitles()).toContain(RUN_A_NEW.title)
+  })
+
+  it('opens the automation when the run it was opened on is gone', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-a',
+      startOnRun: 'run-gone',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() }
+    })
+
+    expect(harness.visiblePageTitles()).toContain('Alpha')
+    expect(harness.visiblePageTitles()).not.toContain(RUN_A_NEW.title)
+  })
+
+  it('says an automation it was opened on is gone instead of listing the others', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-gone',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() }
+    })
+
+    expect(harness.hasText('This automation no longer exists')).toBe(true)
+    expect(harness.hasText('Alpha')).toBe(false)
+  })
+
+  it('offers Retry when a refresh fails before a cached list has the automation it was opened on', async () => {
+    const harness = await mountManager({
+      startOnAutomation: 'auto-c',
+      rooted: { leave: vi.fn(), openRuns: vi.fn() },
+      staleList: true
+    })
+
+    expect(harness.hasText('Retry')).toBe(true)
   })
 })
