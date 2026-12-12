@@ -56,6 +56,16 @@ export function isClientHostedBrowserPageHandle(handle: RemoteBrowserPageHandle)
   )
 }
 
+/** The page's guest is in this desktop's own window, so its webview actions run here. A relayed
+ *  WSL host's client-placed page is the paired machine's, reached through the runtime instead. */
+export function isBrowserPagePlacedOnThisDesktop(
+  handle: Pick<RemoteBrowserPageHandle, 'environmentId' | 'placement'>
+): boolean {
+  return (
+    handle.placement?.kind === 'client' && !parseRelayedWslHostEnvironmentId(handle.environmentId)
+  )
+}
+
 export function retainCookieImportExecutionHost(
   result: BrowserCookieImportResult,
   executionHostId: ExecutionHostId,
