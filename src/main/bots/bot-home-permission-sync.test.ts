@@ -52,8 +52,11 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         bots: {
           list: () => [saved],
           update,
-          setHomePermissionFollowed: async (_id: string, changes: BotHomeFollowChanges) => {
-            saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+          setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+            const changes = byBot.get(saved.id)
+            saved = changes
+              ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+              : saved
           }
         },
         ensureStructuredAgentSessionHost: async () => undefined,
@@ -113,8 +116,11 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       const runtime = {
         bots: {
           list: () => [saved],
-          setHomePermissionFollowed: async (_id: string, changes: BotHomeFollowChanges) => {
-            saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+          setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+            const changes = byBot.get(saved.id)
+            saved = changes
+              ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+              : saved
           }
         },
         ensureStructuredAgentSessionHost: async () => undefined,

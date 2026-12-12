@@ -24,73 +24,84 @@ type HomePermissionRuntime = Pick<
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
 
+/** One sync at a time, so the latest pick wins and a pass over every bot saves them once. */
+function serializedSync(work: () => Promise<void>): Promise<void> {
+  return runKeyedSerializedOperation(permissionSyncQueues, 'homes', work)
+}
+
 /** A Home chat keeps the mode it started with; the owner's pick on the bot's page replaces it, as
- *  picking it in that chat would. Serialized per bot and re-read inside, so the latest pick wins. */
+ *  picking it in that chat would. Re-read inside the queue, so the latest pick wins. */
 export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string) {
-  return applyBotHomePermission(runtime, botId, false)
+  return serializedSync(async () => {
+    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    if (!bot) {
+      return
+    }
+    const changes = await applyBotHomePermission(runtime, bot, false)
+    if (!bot.permissionMode) {
+      await saveFollowed(runtime, new Map([[bot.id, changes]]))
+    }
+  })
 }
 
 /** `followOnly`: a Default bot's Homes that still follow its default, on an installed host. A bot
  *  on Default records, per Home, the mode it gave each; a reset to Default makes every Home follow. */
-function applyBotHomePermission(
+async function applyBotHomePermission(
   runtime: HomePermissionRuntime,
-  botId: string,
+  bot: Bot,
   followOnly: boolean
+): Promise<BotHomeFollowChanges> {
+  // A reset to Default makes every Home follow; one with no entry takes the default next pass.
+  const changes: BotHomeFollowChanges = followOnly
+    ? { entries: {} }
+    : { replace: true, entries: {} }
+  try {
+    const mode = bot.permissionMode
+      ? newChatPermissionMode(bot.agent, bot.permissionMode)
+      : newChatPermissionModeForSettings(bot.agent, runtime.requireStore().getSettings())
+    if (!mode) {
+      return changes
+    }
+    const host: StructuredAgentSessionHost | null = followOnly
+      ? getStructuredAgentSessionHost()
+      : await requireStructuredHost(runtime)
+    if (!host || host.deps.store.readOnly) {
+      return changes
+    }
+    const { store } = host.deps
+    for (const { sessionId } of botHomes(bot)) {
+      const record =
+        store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)
+          ? null
+          : store.getRecord(sessionId)
+      const entry = followOnly ? bot.homePermissionFollowed?.[sessionId] : undefined
+      if (record?.provider !== bot.agent || entry === 'picked') {
+        continue
+      }
+      // On a mode Orca didn't give it: picked in that chat, so it keeps it.
+      if (entry !== undefined && record.permissionMode !== entry) {
+        changes.entries[sessionId] = 'picked'
+        continue
+      }
+      const moved =
+        record.permissionMode === mode || (await setHomeMode(host, bot, sessionId, record, mode))
+      changes.entries[sessionId] = moved ? mode : null
+    }
+  } catch (error: unknown) {
+    console.warn('[bots] could not apply the bot permission to its Home chats', bot.id, error)
+  }
+  return changes
+}
+
+function saveFollowed(
+  runtime: HomePermissionRuntime,
+  changes: ReadonlyMap<string, BotHomeFollowChanges>
 ): Promise<void> {
-  return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
-    if (!bot || (followOnly && bot.permissionMode)) {
-      return
-    }
-    const onDefault = !bot.permissionMode
-    // A reset to Default makes every Home follow; one with no entry takes the default next pass.
-    const changes: BotHomeFollowChanges = followOnly
-      ? { entries: {} }
-      : { replace: true, entries: {} }
-    try {
-      const mode = bot.permissionMode
-        ? newChatPermissionMode(bot.agent, bot.permissionMode)
-        : newChatPermissionModeForSettings(bot.agent, runtime.requireStore().getSettings())
-      if (!mode) {
-        return
-      }
-      const host: StructuredAgentSessionHost | null = followOnly
-        ? getStructuredAgentSessionHost()
-        : await requireStructuredHost(runtime)
-      if (!host || host.deps.store.readOnly) {
-        return
-      }
-      const { store } = host.deps
-      for (const { sessionId } of botHomes(bot)) {
-        const record =
-          store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)
-            ? null
-            : store.getRecord(sessionId)
-        const entry = followOnly ? bot.homePermissionFollowed?.[sessionId] : undefined
-        if (record?.provider !== bot.agent || entry === 'picked') {
-          continue
-        }
-        // On a mode Orca didn't give it: picked in that chat, so it keeps it.
-        if (entry !== undefined && record.permissionMode !== entry) {
-          changes.entries[sessionId] = 'picked'
-          continue
-        }
-        const moved =
-          record.permissionMode === mode || (await setHomeMode(host, bot, sessionId, record, mode))
-        changes.entries[sessionId] = moved ? mode : null
-      }
-    } catch (error: unknown) {
-      console.warn('[bots] could not apply the bot permission to its Home chats', botId, error)
-    } finally {
-      if (onDefault) {
-        await runtime.bots
-          .setHomePermissionFollowed(bot.id, changes)
-          .catch((error: unknown) =>
-            console.warn('[bots] could not record the Home chats permission', botId, error)
-          )
-      }
-    }
-  })
+  return runtime.bots
+    .setHomePermissionFollowed(changes)
+    .catch((error: unknown) =>
+      console.warn('[bots] could not record the Home chats permission', error)
+    )
 }
 
 async function setHomeMode(
@@ -134,14 +145,18 @@ export function noteBotHomePermissionPicked(
   callerKey: string
 ): void {
   try {
+    // Only a bot's own Home sync picks as `bot:`; skipping it first keeps a pass's writes off this scan.
+    if (callerKey.startsWith('bot:')) {
+      return
+    }
     const bot = bots
       .list()
       .find((entry) => botHomes(entry).some((home) => home.sessionId === sessionId))
-    if (!bot || bot.permissionMode || callerKey === `bot:${bot.id}`) {
+    if (!bot || bot.permissionMode) {
       return
     }
     void bots
-      .setHomePermissionFollowed(bot.id, { entries: { [sessionId]: 'picked' } })
+      .setHomePermissionFollowed(new Map([[bot.id, { entries: { [sessionId]: 'picked' } }]]))
       .catch((error: unknown) =>
         console.warn('[bots] could not record a Home chat permission pick', bot.id, error)
       )
@@ -160,13 +175,19 @@ const PERMISSION_DEFAULT_SETTINGS = [
 /** A bot on Default runs its Home chats on the Settings default as it is now, not as it was when
  *  each chat started; a Home whose mode was picked in the chat keeps it. Runs at the chat host's
  *  start, for Homes made under an older default, and on every change to the default. */
-export async function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
-  await Promise.all(
-    runtime.bots
+export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
+  return serializedSync(async () => {
+    const bots = runtime.bots
       .list()
       .filter((bot) => !bot.permissionMode && botHomes(bot).length > 0)
-      .map((bot) => applyBotHomePermission(runtime, bot.id, true))
-  )
+    if (bots.length === 0) {
+      return
+    }
+    const changes = await Promise.all(
+      bots.map(async (bot) => [bot.id, await applyBotHomePermission(runtime, bot, true)] as const)
+    )
+    await saveFollowed(runtime, new Map(changes))
+  })
 }
 
 /** Moves Default bots' Home chats with the Settings default. Before the chat host installs there is
