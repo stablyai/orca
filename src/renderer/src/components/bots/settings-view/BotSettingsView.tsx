@@ -14,9 +14,9 @@ import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-pa
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import { updateBotReporting } from '../bot-update-reporting'
 import {
-  type BotItemOpenRequest,
-  declineBotItemOpenRequest,
-  usePendingBotItemOpenRequest
+  type BotItemsNavigationRequest,
+  takeBotItemsNavigationRequest,
+  usePendingBotItemsNavigationRequest
 } from '../items/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
@@ -191,19 +191,18 @@ export function BotSettingsView({
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
 
-  // An item opened for this bot belongs in its Activity tab, which the panel's settings cover, so the
-  // panel leaves the way Back does, asking the open subpage first. Staying drops the ask.
-  const itemAsk = usePendingBotItemOpenRequest(bot)
-  const leaveForItem = useEffectEvent(async (ask: BotItemOpenRequest) => {
+  // Activity navigation leaves settings through the same guard as Back.
+  const activityRequest = usePendingBotItemsNavigationRequest(bot)
+  const leaveForActivity = useEffectEvent(async (ask: BotItemsNavigationRequest) => {
     if (!(await go('exit'))) {
-      declineBotItemOpenRequest(ask)
+      takeBotItemsNavigationRequest(ask)
     }
   })
   useEffect(() => {
-    if (host === 'panel' && itemAsk) {
-      void leaveForItem(itemAsk)
+    if (host === 'panel' && activityRequest) {
+      void leaveForActivity(activityRequest)
     }
-  }, [host, itemAsk])
+  }, [host, activityRequest])
 
   // Settings closes on a document-level Escape, so below the root this host takes it first.
   useEffect(() => {

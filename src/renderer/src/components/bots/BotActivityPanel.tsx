@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -52,7 +52,13 @@ import { useBotPeoplePick } from './BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
+import {
+  hasPendingBotItemOpenRequest,
+  takeBotItemsNavigationRequest,
+  useBotItemOpenRequest,
+  usePendingBotItemsNavigationRequest
+} from './items/bot-item-open'
+import type { BotItemFocusRequest } from './items/use-bot-item-group-back'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
@@ -74,7 +80,8 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
  *  members' items, or the focused chat's workers. */
 export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
-  const bot = useBotForWorkspace(workspaceId)
+  const hostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+  const bot = useBotForWorkspace(workspaceId, hostId ?? undefined)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
     return <BotGroupItemsPanel key={group.id} group={group} />
@@ -209,6 +216,43 @@ function BotActivityTab({
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
+  const activityRequest = usePendingBotItemsNavigationRequest(bot)
+  const [focusRequest, setFocusRequest] = useState<BotItemFocusRequest | null>(null)
+  const openItemsList = useEffectEvent(() => {
+    if (!activityRequest || !('focusFirst' in activityRequest)) {
+      return
+    }
+    if (walk.uid) {
+      setReturnTo(null)
+      walk.close()
+      return
+    }
+    if (
+      activityRequest.focusFirst &&
+      !offline &&
+      shownRead.state !== 'failed' &&
+      (!list.read || seenAtOpen === null)
+    ) {
+      return
+    }
+    if (!takeBotItemsNavigationRequest(activityRequest) || !activityRequest.focusFirst) {
+      return
+    }
+    const first = BOT_ITEM_GROUP_IDS.find((group) => list.groups[group].length > 0)
+    const uid = !offline && first ? list.groups[first][0]?.uid : undefined
+    if (!uid) {
+      scroll.current?.focus({ preventScroll: true })
+      return
+    }
+    const next = {
+      uid,
+      complete: () => setFocusRequest((current) => (current === next ? null : current))
+    }
+    setFocusRequest(next)
+  })
+  useEffect(() => {
+    openItemsList()
+  }, [activityRequest, walk.uid, list.read, seenAtOpen, shownRead.state, offline])
   const gutterResize = useRightSidebarGutterResize(scroll)
   useBotItemBackFocus(walk.uid !== null, scroll)
   const automationRows = useMemo(
@@ -311,6 +355,7 @@ function BotActivityTab({
           onFilter={setFilter}
           now={clock}
           focusUid={returnTo}
+          focusRequest={focusRequest}
           onOpen={(item) => openItem(item.uid)}
           botRead={shownRead}
           asks={asks}

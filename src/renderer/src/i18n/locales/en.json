@@ -29291,7 +29291,9 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "botItemOpenList": "Open Bot Items",
+      "botItemFocusList": "Focus Bot Items list"
     },
     "group": {
       "global": "Global",

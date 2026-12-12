@@ -185,6 +185,22 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'botItem.openList',
+    title: 'Open Bot Items',
+    group: 'Bots',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'bot', 'items', 'open', 'list'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'botItem.focusList',
+    title: 'Focus Bot Items list',
+    group: 'Bots',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'bot', 'items', 'focus', 'list'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',

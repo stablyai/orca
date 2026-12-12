@@ -35,7 +35,7 @@ import { botItemGroupName } from '../../../../../shared/bots/bot-item-status-nam
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
-import { useBotItemGroupBack } from './use-bot-item-group-back'
+import { useBotItemGroupBack, type BotItemFocusRequest } from './use-bot-item-group-back'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
   useBotItemsViewport,
@@ -62,6 +62,7 @@ export type BotItemsListProps = {
   now: number
   /** The row to focus as the list shows (Back from its item): unfolded, shown and scrolled to. */
   focusUid?: string | null
+  focusRequest?: BotItemFocusRequest | null
   onOpen: (item: BotItem) => void
   /** Orca's asks, leading Needs you; they show whatever the item read says. */
   asks?: BotNeedsYouAsks
@@ -215,6 +216,7 @@ function BotItemGroup({
   onMoreClosed,
   now,
   focusUid,
+  focusRequest,
   selected,
   onSelect,
   onAction,
@@ -268,6 +270,7 @@ function BotItemGroup({
     items,
     focusUid,
     focusIndex,
+    focusRequest,
     shown: listed,
     open,
     unfold
