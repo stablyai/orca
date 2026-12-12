@@ -34,6 +34,7 @@ import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph
 import { useAppStore } from '../../store/index'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
 import { cacheBackgroundImageUrl, cachedBackgroundImageUrl } from './background-image-cache'
+import { syncTitleBarOverlayColors } from '../chrome/sync-title-bar-overlay-colors'
 
 const BACKGROUND_IMAGE_SLOTS = [
   { area: 'left', variable: '--orca-sidebar-background-image', dataset: 'sidebarBackground' },
@@ -205,6 +206,15 @@ export function useDocumentAppearance(): void {
     }
     const apply = async (): Promise<void> => {
       const { mode, left, right, center } = backgroundSettings
+      if (reduceEffects) {
+        for (const slot of BACKGROUND_IMAGE_SLOTS) {
+          setImage(slot.variable, slot.dataset, null)
+        }
+        setImage(WINDOW_BACKGROUND.variable, WINDOW_BACKGROUND.dataset, null)
+        useWorkspaceBackgroundStore.setState({ active: false })
+        syncTitleBarOverlayColors()
+        return
+      }
       if (mode === 'shared') {
         for (const slot of BACKGROUND_IMAGE_SLOTS) {
           setImage(slot.variable, slot.dataset, null)
@@ -214,6 +224,7 @@ export function useDocumentAppearance(): void {
           useWorkspaceBackgroundStore.setState({
             active: setImage(WINDOW_BACKGROUND.variable, WINDOW_BACKGROUND.dataset, url)
           })
+          syncTitleBarOverlayColors()
         }
         return
       }
@@ -233,12 +244,13 @@ export function useDocumentAppearance(): void {
         setImage(slot.variable, slot.dataset, path ? (urls.get(path) ?? null) : null)
       }
       useWorkspaceBackgroundStore.setState({ active: Boolean(center && urls.get(center)) })
+      syncTitleBarOverlayColors()
     }
     void apply()
     return () => {
       cancelled = true
     }
-  }, [backgroundSettings])
+  }, [backgroundSettings, reduceEffects])
 
   // Why after useAppThemePaint: a followed editor reads the colors it just painted. Built-in
   // choices resolve before the plugin list loads; a plugin choice follows the app until then.

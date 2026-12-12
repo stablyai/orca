@@ -87,10 +87,20 @@ export type CssVariableReader = {
   getPropertyValue: (name: string) => string
 }
 
+/** True while any user background image is painted behind the app chrome. */
+export function hasActiveBackgroundImage(dataset: DOMStringMap): boolean {
+  return (
+    dataset.windowBackground !== undefined ||
+    dataset.sidebarBackground !== undefined ||
+    dataset.rightSidebarBackground !== undefined ||
+    dataset.workspaceBackground !== undefined
+  )
+}
+
 /** Resolves the titlebar surface (--tab-bar -> --card -> --background) and --foreground into opaque #rrggbb hex. */
 export function resolveTitleBarOverlayColorsFromStyle(
   style: CssVariableReader,
-  options?: { dark?: boolean; probe?: ColorProbe }
+  options?: { dark?: boolean; probe?: ColorProbe; backgroundImageActive?: boolean }
 ): TitleBarOverlayColors {
   const probe = options?.probe ?? browserColorProbe
   const fallbackBackdrop = options?.dark === false ? WHITE : BLACK
@@ -117,7 +127,9 @@ export function resolveTitleBarOverlayColorsFromStyle(
 
   return {
     ...(opaqueSurface ? { color: rgbaToHex(opaqueSurface) } : {}),
-    ...(opaqueForeground ? { symbolColor: rgbaToHex(opaqueForeground) } : {})
+    ...(opaqueForeground ? { symbolColor: rgbaToHex(opaqueForeground) } : {}),
+    // Why: the image runs behind the whole chrome, so the native caption strip must not repaint over it.
+    ...(options?.backgroundImageActive ? { color: '#00000000' } : {})
   }
 }
 
@@ -128,7 +140,8 @@ export function syncTitleBarOverlayColors(): void {
   }
   const root = document.documentElement
   const colors = resolveTitleBarOverlayColorsFromStyle(getComputedStyle(root), {
-    dark: root.classList.contains('dark')
+    dark: root.classList.contains('dark'),
+    backgroundImageActive: hasActiveBackgroundImage(root.dataset)
   })
   window.api.ui.syncWindowChrome(getUIZoomFactor(), colors)
 }
