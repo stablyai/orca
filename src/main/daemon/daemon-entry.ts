@@ -1,5 +1,6 @@
 import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -29,7 +30,7 @@ import {
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
-import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
+import { initializeTerminalScopesAsync } from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -39,6 +40,9 @@ import { isWindowsProcessTableAvailable } from '../windows/windows-process-table
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
+
+// Strip before any PTY/shell spawn so grandchildren do not inherit Orca's internal compile cache.
+stripInternalCompileCacheEnv()
 
 async function main(): Promise<void> {
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
@@ -62,11 +66,6 @@ async function main(): Promise<void> {
   configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
-  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
-  const [readyIdentity, bootId] = await Promise.all([
-    readCurrentDaemonReadyIdentity(startedAtMs),
-    readSystemBootId()
-  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
@@ -74,7 +73,13 @@ async function main(): Promise<void> {
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
-  const processCeiling = initializeTerminalScopes(daemonScope, log)
+  // Overlap async systemd slice/scope probes with identity reads and socket bind; awaited before PID publish.
+  const processCeilingPromise = initializeTerminalScopesAsync(daemonScope, log)
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId()
+  ])
   startDaemonScopeDeathWatch({ daemonScope, log })
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
@@ -205,7 +210,8 @@ async function main(): Promise<void> {
     ...(spawnerExecPath ? { spawnerExecPath } : {}),
     ...(launchNonce
       ? {
-          publishEndpointOwnership: (targetPidPath?: string) => {
+          publishEndpointOwnership: async (targetPidPath?: string) => {
+            const processCeiling = await processCeilingPromise
             const effectivePidPath = targetPidPath || pidPath
             if (!effectivePidPath) {
               return
@@ -257,6 +263,7 @@ async function main(): Promise<void> {
     },
     onShutdownRequested: beginShutdown
   })
+  await processCeilingPromise
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)

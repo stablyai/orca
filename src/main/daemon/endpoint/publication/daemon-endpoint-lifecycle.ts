@@ -18,7 +18,7 @@ type DaemonEndpointLifecycleOptions = {
   pidPath: string | null
   launchNonce: string | null
   token: string
-  publishEndpointOwnership: (targetPidPath?: string) => void
+  publishEndpointOwnership: (targetPidPath?: string) => void | Promise<void>
   log: DaemonFileLog
   isServing: () => boolean
   onOwnershipLost: () => void
@@ -101,7 +101,7 @@ export class DaemonEndpointLifecycle {
     this.ownedSocketIdentity = outcome.identity
     let publishedOwnership = false
     try {
-      this.options.publishEndpointOwnership(this.options.pidPath ?? undefined)
+      await this.options.publishEndpointOwnership(this.options.pidPath ?? undefined)
       publishedOwnership = true
       writeFileSync(this.options.tokenPath, this.options.token, { mode: 0o600 })
     } catch (error) {

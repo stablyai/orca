@@ -18,6 +18,7 @@ import {
 } from '../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
+import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import {
   appImageDaemonIdentityPath,
   buildAppImageDaemonCommand,
@@ -125,6 +126,7 @@ export function spawnDaemonChildProcess(
     ELECTRON_RUN_AS_NODE: '1',
     ...(isBunCompiledExecutable() && !internalChild ? { BUN_BE_BUN: '1' } : {}),
     ...hostMallocTunablesDaemonEnv(),
+    ...inheritedWorkerCompileCacheEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath
   }
