@@ -9,7 +9,10 @@ import type {
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import { resolveJournalWriterStoreMutation } from './journal-writer-store-mutation'
 import { commitAgentSessionPublicationFence } from '../../../runtime/agent-session/agent-session-publication-fence'
-import { markJournalChatForgotten } from '../maintenance/journal-forgotten-chats'
+import {
+  markJournalChatForgotten,
+  markJournalChatMoved
+} from '../maintenance/journal-forgotten-chats'
 import { absorbForgottenJournalLegacyChat } from '../database/journal-legacy-compare'
 import { forgetJournalConnectorReplies } from '../connector-replies/journal-connector-replies'
 
@@ -55,6 +58,14 @@ export function applyJournalWriterStoreEffect(
         typeof applied.toWorkspaceId === 'string'
       ) {
         rekeyChatState.run(applied.toWorkspaceId, applied.sessionId, applied.fromWorkspaceId)
+        const move = input.command.rekeys.find(
+          (entry) =>
+            entry.fromWorkspaceId === applied.fromWorkspaceId &&
+            entry.chatMove?.sessionIds.includes(applied.sessionId)
+        )?.chatMove
+        if (move) {
+          markJournalChatMoved(db, applied.sessionId, move.at)
+        }
       }
     }
   }

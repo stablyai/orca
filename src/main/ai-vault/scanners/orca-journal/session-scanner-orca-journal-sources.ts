@@ -138,6 +138,10 @@ export async function orcaJournalDiscoveries(
     ) {
       return false
     }
+    // A moved chat's native transcript sits under its old folder, outside this scope.
+    if (scoped && matchesScope && row.moved) {
+      return true
+    }
     return !historyAgents.some((agent) =>
       nativePathsCoverSession(indexByAgent.get(agent), row.nativeId)
     )
