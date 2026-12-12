@@ -45,6 +45,7 @@ import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-u
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useTranslate } from '@/i18n/use-translate'
 import { JsonSchemaProblems } from './JsonSchemaProblems'
+import { VimStatusBar } from './VimStatusBar'
 
 type MonacoEditorProps = {
   fileId: string
@@ -370,7 +371,11 @@ export default function MonacoEditor({
   return (
     <div
       ref={editorContainerRef}
-      className={autoHeight ? 'relative' : `relative h-full ${MONACO_CARD_INSET_CLASS}`}
+      className={
+        autoHeight
+          ? 'relative'
+          : `relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] ${MONACO_CARD_INSET_CLASS}`
+      }
       style={renderedEditorHeight === null ? undefined : { height: renderedEditorHeight }}
     >
       <MonacoMarkdownAnnotationOverlay
@@ -397,6 +402,9 @@ export default function MonacoEditor({
         saveViewState={false}
         keepCurrentModel
       />
+      {!readOnly && !autoHeight && mountedEditor && (
+        <VimStatusBar editor={mountedEditor} onSave={onSave} />
+      )}
 
       {toastNode}
       {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
