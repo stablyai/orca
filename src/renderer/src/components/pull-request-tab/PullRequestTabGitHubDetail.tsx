@@ -163,15 +163,15 @@ export function PullRequestTabDescription({
       })
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
+      setBodySaving(false)
       toast.success(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
     } catch (err) {
+      setBodySaving(false)
       toast.error(
         err instanceof Error
           ? err.message
           : translate('auto.components.PullRequestPage.d94810f652', 'Failed to update description.')
       )
-    } finally {
-      setBodySaving(false)
     }
   }, [
     bodyChanged,
