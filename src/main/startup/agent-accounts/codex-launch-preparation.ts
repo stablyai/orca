@@ -9,8 +9,16 @@ export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPrep
 
 /** Launch preparation and side-effect-free catalog reads must resolve one account-home key. */
 export const codexStructuredLaunchHomeResolvers = {
-  prepareCodexStructuredLaunch: ({ launchEnv, worktreeId }: StructuredCodexLaunchHomeInput) =>
-    prepareCodexRuntimeHomeForLaunch(worktreeId ? { worktreeId } : undefined, launchEnv),
+  prepareCodexStructuredLaunch: ({
+    launchEnv,
+    worktreeId,
+    pollWindowsSandboxMarker
+  }: StructuredCodexLaunchHomeInput) =>
+    prepareCodexRuntimeHomeForLaunch(
+      worktreeId ? { worktreeId } : undefined,
+      launchEnv,
+      pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
+    ),
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
   resolveCodexStructuredLaunchHome: ({ launchEnv, worktreeId }: StructuredCodexLaunchHomeInput) => {
     const runtimeHome = state.core.codexRuntimeHome

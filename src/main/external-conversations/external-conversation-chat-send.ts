@@ -17,6 +17,7 @@ import {
   type CarriedMessages
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
+import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
@@ -114,9 +115,12 @@ function sendConnectorTurn(
   admit: () => void
 ) {
   const { asker, note, signal } = delivery
-  const text = asker
+  const { text, quoted } = asker
     ? connectorAskerPrompt(link.source, asker, note, delivery)
-    : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
+    : { text: connectorPlainMessages([delivery, ...(delivery.later ?? [])], note), quoted: [] }
+  // Its text follows the carried messages' words, as the agent's escaping reads them.
+  const carriedWords = messageWords(carried)
+  const shift = carriedWords ? carriedWords.length + 1 : 0
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
@@ -143,6 +147,9 @@ function sendConnectorTurn(
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
         ...(asker || delivery.memorySource || link.bot ? { origin: 'connector' as const } : {}),
         ...(stored ? { asker: stored } : {}),
+        ...(quoted.length
+          ? { quoted: quoted.map(([start, end]) => [start + shift, end + shift] as const) }
+          : {}),
         // Whose delivery this is, kept with it: a prompt its turn raises is that conversation's.
         ...(link.bot
           ? { connectorConversation: { source: link.source, externalId: link.externalId } }

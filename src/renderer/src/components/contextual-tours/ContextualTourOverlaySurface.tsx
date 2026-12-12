@@ -30,6 +30,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { getMeasurableContextualTourTarget } from './contextual-tour-gate'
 
 const FOCUSABLE_SELECTOR =
@@ -311,7 +312,7 @@ export function handleContextualTourOverlayKeyDown(event: KeyboardEvent<HTMLDivE
 export function handleContextualTourGlobalKeyDown(event: globalThis.KeyboardEvent): void {
   const { activeContextualTourId: activeTourId, activeContextualTourStepIndex } =
     useAppStore.getState()
-  if (!activeTourId || event.key !== 'Escape') {
+  if (!activeTourId || event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
     return
   }
 

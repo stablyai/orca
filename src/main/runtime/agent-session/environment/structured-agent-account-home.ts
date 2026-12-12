@@ -59,7 +59,11 @@ export async function resolveStructuredClaudeAccountHomePath(
 }
 
 /** A Codex chat home lookup; the workspace lets it or its project pin an account. */
-export type StructuredCodexLaunchHomeInput = { launchEnv: NodeJS.ProcessEnv; worktreeId?: string }
+export type StructuredCodexLaunchHomeInput = {
+  launchEnv: NodeJS.ProcessEnv
+  worktreeId?: string
+  pollWindowsSandboxMarker?: boolean
+}
 
 export type StructuredCodexAccountHomeDeps = {
   launchEnv: NodeJS.ProcessEnv

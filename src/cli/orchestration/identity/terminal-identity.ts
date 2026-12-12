@@ -1,4 +1,4 @@
-import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { getTerminalHandle } from '../../terminals/terminal-selector'
@@ -22,7 +22,7 @@ export async function resolveOrchestrationTerminalHandle(
   options: { validateEnvHandle?: boolean } = {}
 ): Promise<string | undefined> {
   // CLI entry already fences caller flags using the command spec.
-  const explicit = getPresentStringFlag(flags, flagName)
+  const explicit = getPresentNonBlankStringFlag(flags, flagName)
   const sessionId = readInjectedAgentSessionId()
   if (sessionId) {
     return explicit ? sessionAddressForHost(explicit, sessionId) : undefined

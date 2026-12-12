@@ -11,6 +11,7 @@ import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
+import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
 import { BotConnectorRow } from '../BotConnectorRow'
 import { BotConnectorSection } from '../bot-connector-people'
 import type { BotConnectorTitle } from '../bot-connector-titles'
@@ -200,15 +201,17 @@ export function BotTelegramCard({
 
   const exportDiagnostics = (): void => {
     void runCardAction(setBusy, async () => {
-      const res = await botTelegramCalls(bot.hostId).exportDiagnostics({
-        telegramBotId: link.telegramBotId
-      })
-      if (!res.ok) {
-        toast.error(t('bots.telegram.card.diagnosticsFailed', 'Could not export diagnostics.'))
-        return
-      }
-      await navigator.clipboard.writeText(res.value.json)
-      toast.success(t('bots.telegram.card.diagnosticsCopied', 'Diagnostics copied to clipboard'))
+      await copyConnectorDiagnostics(
+        () => botTelegramCalls(bot.hostId).exportDiagnostics({ telegramBotId: link.telegramBotId }),
+        {
+          exportFailed: t('bots.telegram.card.diagnosticsFailed', 'Could not export diagnostics.'),
+          copied: t('bots.telegram.card.diagnosticsCopied', 'Diagnostics copied to clipboard'),
+          copyFailed: t(
+            'bots.telegram.card.diagnosticsCopyFailed',
+            'Could not copy diagnostics to clipboard'
+          )
+        }
+      )
     })
   }
 
