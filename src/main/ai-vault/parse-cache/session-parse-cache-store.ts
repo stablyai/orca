@@ -162,7 +162,6 @@ export function sessionParseCacheTranscriptPath(key: string): string {
 // Invalidate both tiers so later lookups cannot resurrect deleted or forcibly reparsed rows.
 export function invalidateSessionParseCacheEntry(path: string): void {
   for (const key of [path, ...[...SHARED_TRANSCRIPT_AGENTS].map((agent) => `${path}#${agent}`)]) {
-    listedPaths.delete(key)
     unlistedPaths.delete(key)
     resumePaths.delete(key)
     cache.delete(key)

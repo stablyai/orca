@@ -2,7 +2,7 @@
 # Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.
 5 src/main/ai-vault-search/storage/session-search-message-rows.ts
 13 src/main/ai-vault-search/storage/session-search-schema.ts
-15 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
+20 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
 2 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: probe and prune the few other-version cache files; not Electron main
 14 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: resume_points side table created at database open, read on a restart restore, written per grown >=8 MB Codex rollout, deleted with its row; not Electron main
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts

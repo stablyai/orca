@@ -28,7 +28,8 @@ export function readScopeCwdRows(
 ): Map<string, SessionScopeCwdLookup> {
   const found = new Map<string, SessionScopeCwdLookup>()
   for (let start = 0; start < paths.length; start += SCOPE_LOOKUP_CHUNK) {
-    const chunkJson = JSON.stringify(paths.slice(start, start + SCOPE_LOOKUP_CHUNK))
+    const chunk = paths.slice(start, start + SCOPE_LOOKUP_CHUNK)
+    const marks = chunk.map(() => '?').join(',')
     for (const [table, key, cwdColumn] of [
       ['rows', 'parsed', "json_extract(session, '$.cwd')"],
       ['scope_cwds', 'read', 'cwd']
@@ -36,12 +37,11 @@ export function readScopeCwdRows(
       if (key !== channel) {
         continue
       }
-      // Use json_each(?) so variable chunk sizes share a single cached prepared statement.
       const rows = db
         .prepare(
-          `SELECT path, mtime_ms, size_bytes, platform, sidecar, ${cwdColumn} AS cwd FROM ${table} WHERE path IN (SELECT value FROM json_each(?)) ${key === 'parsed' ? `AND (${VALID_SESSION})` : ''}`
+          `SELECT path, mtime_ms, size_bytes, platform, sidecar, ${cwdColumn} AS cwd FROM ${table} WHERE path IN (${marks}) ${key === 'parsed' ? `AND (${VALID_SESSION})` : ''}`
         )
-        .all(chunkJson)
+        .all(...chunk)
       for (const row of rows) {
         const stamp = parseScopeCwdStamp(row)
         if (stamp && typeof row.path === 'string') {

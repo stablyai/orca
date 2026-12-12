@@ -266,9 +266,6 @@ async function reuseCachedSession(
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)
-  // Avoid cloning entry, invalidating scopeKnowledge, and thrashing placeRow on unchanged warm cache hits.
-  if (session !== entry.session) {
-    storeSessionParseCacheEntry(key, { ...entry, session })
-  }
+  storeSessionParseCacheEntry(key, { ...entry, session })
   return session
 }

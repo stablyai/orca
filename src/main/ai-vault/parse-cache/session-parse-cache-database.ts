@@ -91,32 +91,48 @@ export class SessionParseCacheDatabase {
     seenAt: number,
     keepExisting = false
   ): void {
-    this.runInTransaction(rows.length, (db) => {
-      const insert = db.prepare(
-        `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      for (const [path, entry] of rows) {
-        insert.run(
-          path,
-          entry.mtimeMs,
-          entry.sizeBytes,
-          entry.platform,
-          entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
-          JSON.stringify(entry.session),
-          JSON.stringify(entry.skippedRecords ?? []),
-          seenAt
+    this.run(
+      (db) => {
+        const insert = db.prepare(
+          `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-      }
-    })
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          for (const [path, entry] of rows) {
+            insert.run(
+              path,
+              entry.mtimeMs,
+              entry.sizeBytes,
+              entry.platform,
+              entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
+              JSON.stringify(entry.session),
+              JSON.stringify(entry.skippedRecords ?? []),
+              seenAt
+            )
+          }
+          db.exec('COMMIT')
+        } catch (error) {
+          if (db.isTransaction) {
+            db.exec('ROLLBACK')
+          }
+          throw error
+        }
+      },
+      undefined,
+      rows.length
+    )
   }
 
-  delete = (path: string): void => this.deleteMany([path])
-
-  deleteMany = (paths: readonly string[]): void =>
-    this.runDualTablePathBatch(paths, [
-      'DELETE FROM rows WHERE path = ?',
-      'DELETE FROM scope_cwds WHERE path = ?'
-    ])
+  delete(path: string): void {
+    this.run(
+      (db) => {
+        db.prepare('DELETE FROM rows WHERE path = ?').run(path)
+        db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
+      },
+      undefined,
+      1
+    )
+  }
 
   /** Return stale paths oldest first so successive batches make progress. */
   pathsSeenBefore(cutoff: number, limit: number, excludeGlob: string): string[] {
@@ -155,70 +171,46 @@ export class SessionParseCacheDatabase {
     )
   }
 
-  markSeen = (path: string, seenAt: number): void => this.markSeenMany([path], seenAt)
-
-  markSeenMany = (paths: readonly string[], seenAt: number): void =>
-    this.runDualTablePathBatch(
-      paths,
-      [
-        'UPDATE rows SET seen_at = ? WHERE path = ?',
-        'UPDATE scope_cwds SET seen_at = ? WHERE path = ?'
-      ],
-      seenAt
-    )
-
-  private runDualTablePathBatch(
-    paths: readonly string[],
-    statements: readonly string[],
-    seenAt?: number
-  ): void {
-    for (let start = 0; start < paths.length; start += 500) {
-      const chunk = paths.slice(start, start + 500)
-      this.runInTransaction(chunk.length, (db) => {
-        for (const sql of statements) {
-          const stmt = db.prepare(sql)
-          for (const path of chunk) {
-            if (seenAt === undefined) {
-              stmt.run(path)
-            } else {
-              stmt.run(seenAt, path)
-            }
-          }
-        }
-      })
-    }
-  }
-
-  private runInTransaction(rows: number, apply: (db: SyncDatabase) => void): void {
+  // Recheck age in each statement so a concurrent refresh wins over old stat results.
+  applyTranscriptChecks(missing: string[], present: string[], cutoff: number): void {
+    const seenAt = Date.now()
     this.run(
       (db) => {
-        db.exec('BEGIN IMMEDIATE')
-        try {
-          apply(db)
-          db.exec('COMMIT')
-        } catch (error) {
-          if (db.isTransaction) {
-            db.exec('ROLLBACK')
+        for (const table of ['rows', 'scope_cwds']) {
+          if (missing.length) {
+            const keys = missing.map(() => '?').join(',')
+            db.prepare(`DELETE FROM ${table} WHERE path IN (${keys}) AND seen_at < ?`).run(
+              ...missing,
+              cutoff
+            )
           }
-          throw error
+          if (present.length) {
+            const keys = present.map(() => '?').join(',')
+            db.prepare(
+              `UPDATE ${table} SET seen_at = ? WHERE path IN (${keys}) AND seen_at < ?`
+            ).run(seenAt, ...present, cutoff)
+          }
         }
       },
       undefined,
-      rows
+      missing.length + present.length
     )
   }
 
-  reclaimSpace = (): void => {
+  reclaimSpace(): void {
     this.run((db) => db.pragma('incremental_vacuum'), undefined)
   }
+
   get isOpen(): boolean {
     return this.db !== null
   }
-  shrinkMemory = (): void => {
+
+  shrinkMemory(): void {
     if (this.db !== null) {
       this.idleShrink.schedule(() => this.db, 0)
     }
   }
+
   close(): void {
     this.idleShrink.clear()
     const db = this.db
@@ -227,7 +219,10 @@ export class SessionParseCacheDatabase {
       db?.close()
     } catch {}
   }
-  sql = <T>(operation: (db: SyncDatabase) => T, fallback: T): T => this.run(operation, fallback, 1)
+
+  sql<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+    return this.run(operation, fallback, 1)
+  }
   // Failures return misses; rebuild corruption once, then disable the database if corruption recurs.
   private run<T>(operation: (db: SyncDatabase) => T, fallback: T, rowAttempts = 0): T {
     const db = this.db
