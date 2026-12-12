@@ -30,16 +30,19 @@ import {
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
+import { useBotItemOtherDrafts } from './bot-item-other-drafts'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
 const NO_HELD_SCOPE = 'bot-item-answers:none'
+const NO_DRAFTS_SCOPE = 'bot-item-other:none'
 
 export function BotItemQuestionLines({
   shape,
   askId,
   heldScope,
   boxScope,
+  draftsScope,
   waiting,
   answers = NO_ANSWERS,
   byOrder,
@@ -54,6 +57,8 @@ export function BotItemQuestionLines({
   heldScope?: string
   /** The item's comment box draft scope, so held answers retain and release staged files. */
   boxScope?: string
+  /** Where this ask's Other… drafts live on this device, so a remount hands the words back. */
+  draftsScope?: string
   /** The item waits on this question now. */
   waiting: boolean
   /** Per line, the owner comment that answered it. */
@@ -76,6 +81,8 @@ export function BotItemQuestionLines({
     shape,
     heldScope ? boxScope : undefined
   )
+  // Its Other… words typed and not sent, per question line, kept by its draft store past a remount.
+  const typed = useBotItemOtherDrafts(draftsScope ?? NO_DRAFTS_SCOPE, shape)
   // Its sends on their way: shown on their lines until the host's read has them.
   const sent = actions?.sent?.get(askId) ?? null
   const lines = shape.decisions.map((_, index) => {
@@ -109,6 +116,8 @@ export function BotItemQuestionLines({
           answered={answered}
           steps={steps}
           actions={actions}
+          drafts={typed.drafts}
+          onDraftChange={typed.setDraft}
         />
       </div>
     )
@@ -116,6 +125,8 @@ export function BotItemQuestionLines({
   // A line answered meanwhile shows its answer; its held one is not put back in the box.
   const unsentHeld = botItemUnsentAnswers(stored.held, answered)
   const unsent = !waiting && heldScope && unsentHeld.some(Boolean) ? unsentHeld : null
+  // Typed words left on a line whose ask the agent no longer waits on: shown, never dropped silently.
+  const unsentTyped = !waiting ? botItemUnsentAnswers(typed.drafts, answered) : null
   const shownEnd = botItemShownAskEnd(ended, answered)
   return (
     <div data-bot-item-question={waiting ? 'waiting' : 'closed'} className={spacing}>
@@ -155,6 +166,23 @@ export function BotItemQuestionLines({
               </div>
             )
           }
+          const typedWords = unsentTyped?.[index] ?? ''
+          if (typedWords && actions) {
+            return (
+              <div key={decision.question}>
+                <BotItemAnswerLine
+                  question={decision.question}
+                  words={typedWords}
+                  // Not sent: into the box as a comment of its own, then its draft goes.
+                  onClick={() => {
+                    if (actions.restore({ words: typedWords, images: [], skills: [] }, true)) {
+                      typed.setDraft(index, '')
+                    }
+                  }}
+                />
+              </div>
+            )
+          }
           return (
             // A decision's question is unique within its ask.
             <div key={decision.question}>
@@ -180,12 +208,23 @@ export function BotItemQuestionLines({
                       const text = botItemQuickReplyText(shape, decision, reply)
                       if (edit) {
                         actions.edit(text)
-                      } else {
-                        sendQuick(text)
+                      } else if (sendQuick(text)) {
+                        typed.setDraft(index, '')
                       }
                     }}
-                    onOther={sendQuick}
-                    onAnswerInBox={(words) => actions.type(words)}
+                    onOther={(words) => {
+                      const sent = sendQuick(words)
+                      if (sent) {
+                        typed.setDraft(index, '')
+                      }
+                      return sent
+                    }}
+                    onAnswerInBox={(words) => {
+                      typed.setDraft(index, '')
+                      actions.type(words)
+                    }}
+                    other={typed.drafts[index] ?? ''}
+                    onOtherChange={(words) => typed.setDraft(index, words)}
                   />
                 </div>
               ) : null}
