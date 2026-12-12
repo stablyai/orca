@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -39,8 +38,8 @@ export function AskOtherInput({
   style,
   value,
   index,
-  questionKeys,
-  freeTextInputs,
+  questionKey,
+  freeTextInput,
   answerLines,
   autoFocus,
   submitting,
@@ -49,14 +48,15 @@ export function AskOtherInput({
   onFocus,
   onSubmitEditing,
   stripEdit,
-  setOther
+  setOther,
+  setOtherByKey
 }: {
   inputRef: RefObject<TextInputInstance | null>
   style: StyleProp<ViewStyle>
   value: string
   index: number
-  questionKeys: readonly string[] | undefined
-  freeTextInputs: readonly (AgentJournalFreeTextInput | undefined)[] | undefined
+  questionKey: string
+  freeTextInput: AgentJournalFreeTextInput | undefined
   answerLines: { min: number; max: number } | undefined
   autoFocus: boolean
   submitting: boolean
@@ -70,56 +70,32 @@ export function AskOtherInput({
     next: string | ((current: string) => string),
     draftOnly?: boolean
   ) => boolean
+  setOtherByKey: (key: string, next: (current: string) => string) => boolean
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const questionKey = questionKeys?.[index] ?? String(index)
-  const freeTextInput = freeTextInputs?.[index]
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
+  const singleLine = freeTextInput !== undefined && freeTextInput.multiline !== true
   const cancelRef = useRef<HostInstance>(null)
   const [pendingSelection, setPendingSelection] = useState<{ start: number; end: number } | null>(
     null
   )
-  const questionKeysRef = useRef(questionKeys)
-  const setOtherRef = useRef(setOther)
+  const setOtherByKeyRef = useRef(setOtherByKey)
   const stripEditRef = useRef(stripEdit)
-  const freeTextInputsRef = useRef(freeTextInputs)
   useLayoutEffect(() => {
-    questionKeysRef.current = questionKeys
-    setOtherRef.current = setOther
+    setOtherByKeyRef.current = setOtherByKey
     stripEditRef.current = stripEdit
-    freeTextInputsRef.current = freeTextInputs
   })
 
   const scope = dictation ? `${dictation.scopePrefix}:${questionKey}` : null
   const { fieldFocusProps } = useMobileComposerFocus(scope)
   const placeCaret = useCallback((at: number) => setPendingSelection({ start: at, end: at }), [])
   const insertDictation = useCallback(
-    (insert: (draft: string) => string) => {
-      const keys = questionKeysRef.current
-      const targetIndex = keys ? keys.indexOf(questionKey) : Number(questionKey)
-      if (targetIndex < 0 || Number.isNaN(targetIndex)) {
-        return false
-      }
-      const singleLine =
-        freeTextInputsRef.current?.[targetIndex] !== undefined &&
-        freeTextInputsRef.current[targetIndex]!.multiline !== true
-      return setOtherRef.current(
-        targetIndex,
-        (draft) => {
-          const inserted = insert(draft)
-          const normalized = singleLine ? inserted.replace(/[\r\n\u2028\u2029]/g, ' ') : inserted
-          return stripEditRef.current(draft, normalized)
-        },
-        !mountedRef.current
-      )
-    },
-    [questionKey]
+    (insert: (draft: string) => string) =>
+      setOtherByKeyRef.current(questionKey, (draft) => {
+        const inserted = insert(draft)
+        const normalized = singleLine ? inserted.replace(/[\r\n\u2028\u2029]/g, ' ') : inserted
+        return stripEditRef.current(draft, normalized)
+      }),
+    [questionKey, singleLine]
   )
   const { preview, readSelection } = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,

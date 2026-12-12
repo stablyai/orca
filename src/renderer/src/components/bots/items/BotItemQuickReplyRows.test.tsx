@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -98,7 +98,10 @@ it('renders a voice dictation button when enabled and inserts dictated text into
     expect(target?.kind).toBe('composer')
     // Even if focus moves to the Stop button before transcription finishes, insertion still lands cleanly.
     mic.focus()
-    const landed = await insertText('with visual\nproof', target!)
+    let landed = false
+    await act(async () => {
+      landed = await insertText('with visual\nproof', target!)
+    })
     expect(landed).toBe(true)
     expect(field.value).toBe('a long answer with visual proof')
   } finally {
@@ -119,4 +122,31 @@ it('refuses late dictation into Other… after unmount', async () => {
   expect(target?.kind).toBe('composer')
   unmount()
   expect(await insertText('late words', target!)).toBe(false)
+})
+
+it('keeps mid-string caret across consecutive blurred dictation inserts', async () => {
+  enableVoiceDictation()
+  render(
+    <TooltipProvider>
+      <Controlled onOther={() => {}} />
+    </TooltipProvider>
+  )
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox')
+  const mic = screen.getByRole('button', { name: 'Start dictation' })
+  field.focus()
+  field.setSelectionRange(1, 1)
+  fireEvent.select(field)
+
+  const target = captureInsertionTarget()
+  expect(target?.kind).toBe('composer')
+  // Clicking Stop/Finish blurs the textarea; consecutive finals should stay at the logical caret.
+  mic.focus()
+  await act(async () => {
+    expect(await insertText('very', target!)).toBe(true)
+  })
+  expect(field.value).toBe('a very long answer')
+  await act(async () => {
+    expect(await insertText('good', target!)).toBe(true)
+  })
+  expect(field.value).toBe('a very good long answer')
 })

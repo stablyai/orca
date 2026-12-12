@@ -107,7 +107,7 @@ export function MobileNativeChatAsk({
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
-  const [[selections, setSelections], [otherText, setOtherText], { setPicks, setOther, seeds }] =
+  const [[selections, setSelections], [otherText, setOtherText], answers] =
     useMobileNativeChatAskAnswers(prompt, freeTextInputs, questionKeys, drafts)
   // Pasted or dropped answer text loses hidden characters as the composer's does, with its warning.
   const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
@@ -133,8 +133,8 @@ export function MobileNativeChatAsk({
         return at === -1 ? fill(qi) : values[at]!
       })
     setShownKeys(questionKeys)
-    setSelections(carry(selections, (qi) => [...(seeds[qi]?.picks ?? [])]))
-    setOtherText(carry(otherText, (qi) => seeds[qi]?.other ?? ''))
+    setSelections(carry(selections, (qi) => [...(answers.seeds[qi]?.picks ?? [])]))
+    setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
     if (at === -1) {
@@ -172,7 +172,7 @@ export function MobileNativeChatAsk({
     const next = selections.map((s, i) =>
       i === qi ? toggleAskOption(cur, optIndex, multi, choosing) : s
     )
-    setPicks(qi, next)
+    answers.setPicks(qi, next)
   }
 
   // Pass the new selection explicitly because setState has not committed it yet.
@@ -376,8 +376,8 @@ export function MobileNativeChatAsk({
             style={styles.other}
             value={otherText[index] ?? ''}
             index={index}
-            questionKeys={questionKeys}
-            freeTextInputs={freeTextInputs}
+            questionKey={questionKeys?.[index] ?? String(index)}
+            freeTextInput={freeTextInputs?.[index]}
             answerLines={answerLines}
             autoFocus={autoFocus}
             submitting={submitting}
@@ -386,7 +386,8 @@ export function MobileNativeChatAsk({
             onFocus={revealReply}
             onSubmitEditing={confirm}
             stripEdit={hidden.stripEdit}
-            setOther={setOther}
+            setOther={answers.setOther}
+            setOtherByKey={answers.setOtherByKey}
           />
         ) : null}
         {askFiles?.strip(submitting)}

@@ -22,10 +22,22 @@ export function useBotItemOtherDictation({
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const selectionRef = useRef<TextSelection | null>(null)
+  const pendingCaretRef = useRef<{ caret: number; text: string } | null>(null)
   useLayoutEffect(() => {
     valueRef.current = value
     onChangeRef.current = onChange
   })
+  useLayoutEffect(() => {
+    const pending = pendingCaretRef.current
+    pendingCaretRef.current = null
+    if (!pending || pending.text !== value) {
+      return
+    }
+    const input = fieldRef.current
+    if (input && input.ownerDocument.activeElement === input) {
+      input.setSelectionRange(pending.caret, pending.caret)
+    }
+  }, [fieldRef, value])
   const dictation = useNativeChatDictation(fieldRef, false)
 
   useLayoutEffect(() => {
@@ -40,15 +52,21 @@ export function useBotItemOtherDictation({
       const text = raw.replace(/[\r\n\u2028\u2029]/g, ' ')
       const current = valueRef.current
       const input = fieldRef.current
-      const placed =
-        input &&
+      const hasDomSelection =
+        input !== null &&
         input.value === current &&
         input.selectionStart !== null &&
         input.selectionEnd !== null
+      const focused = input !== null && input.ownerDocument.activeElement === input
+      // When blurred, a controlled value update resets DOM selection to the end, so prefer selectionRef.
+      const placed =
+        focused && hasDomSelection
           ? { start: input.selectionStart, end: input.selectionEnd }
           : selectionRef.current?.text === current
             ? selectionRef.current
-            : null
+            : hasDomSelection
+              ? { start: input.selectionStart, end: input.selectionEnd }
+              : null
       const start = Math.min(placed?.start ?? current.length, current.length)
       const end = Math.max(start, Math.min(placed?.end ?? current.length, current.length))
       const before = current.slice(0, start)
@@ -58,14 +76,8 @@ export function useBotItemOtherDictation({
       const caret = start + leading.length + text.length
       valueRef.current = next
       selectionRef.current = { start: caret, end: caret, text: next }
+      pendingCaretRef.current = { caret, text: next }
       onChangeRef.current(next)
-      if (input && input.ownerDocument.activeElement === input) {
-        requestAnimationFrame(() => {
-          if (fieldRef.current === input && input.ownerDocument.activeElement === input) {
-            input.setSelectionRange(caret, caret)
-          }
-        })
-      }
       return true
     })
   }, [active, fieldRef, rowRef])
