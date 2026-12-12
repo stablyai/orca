@@ -1,5 +1,5 @@
 // An item's Needs you, posted once by Orca as a 2-line Slack card (with choice buttons when
-// eligible) in the Slack thread its chat answers, and edited in place if settled in Orca first.
+// eligible) in the Slack thread or DM its chat answers, and edited in place if settled in Orca first.
 import type { Bot } from '../../shared/bot-types'
 import { formatBotItemNumber } from '../../shared/bots/bot-items'
 import { hostNotSignedIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
@@ -191,7 +191,7 @@ async function post(
   askEventId: number
 ): Promise<void> {
   const link = await deps.linkOfChat(botId, record.chatId)
-  // Gate on the Slack channel thread before hitting SQLite for reportFact.
+  // Gate on the Slack thread or DM before hitting SQLite for reportFact.
   if (!botItemQuestionThread(link, record.ownerBotId, null)) {
     return
   }

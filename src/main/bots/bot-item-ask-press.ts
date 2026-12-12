@@ -174,7 +174,7 @@ async function postStaleNotice(
 /**
  * Records a Slack choice press on an item's Needs-you card directly via `ownerComment`, with no
  * chat turn started. Returns `null` when the press does not target an `item-ask:` card in a Slack
- * channel thread so regular choice presses fall through unchanged.
+ * thread or DM so regular choice presses fall through unchanged.
  */
 export async function handleBotItemAskPress(
   deps: BotItemAskPressDeps,

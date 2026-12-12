@@ -52,7 +52,7 @@ function askerOf(overrides: Partial<ConnectorAsker> = {}): ConnectorAsker {
   }
 }
 
-function makeFixture(botId = 'b1') {
+function makeFixture(botId = 'b1', link: ExternalConversationLink = THREAD_LINK) {
   const store = BotItemsStore.open(':memory:')
   stores.push(store)
   const { uid } = store.add(
@@ -87,7 +87,7 @@ function makeFixture(botId = 'b1') {
   const sendOwedMail = vi.fn()
   const deps: BotItemAskPressDeps = {
     linkOfChat: async (linkBotId, chatId) =>
-      linkBotId === botId && chatId === 'chat-1' ? THREAD_LINK : null,
+      linkBotId === botId && chatId === 'chat-1' ? link : null,
     viewRows: async (uids) => store.viewRows(uids),
     ownerCommentByRequest: async (itemUid, requestId) =>
       store.ownerCommentByRequest(itemUid, requestId),
@@ -314,6 +314,90 @@ describe('handleBotItemAskPress', () => {
       kind: 'owner',
       person: { accountId: 'slack:U_MEMBER', name: 'Sam' }
     })
+  })
+
+  it('records choice presses and posts stale notices in top-level Slack DMs and DM threads, while refusing bare channels and unauthorized DM pressers', async () => {
+    const dmLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:D7:D7:U5' }
+    const dmThreadLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:D7:1792.9:U5' }
+
+    for (const [link, expectedRef] of [
+      [dmLink, 'slack:T1:D7'],
+      [dmThreadLink, 'slack:T1:D7:1792.9']
+    ] as const) {
+      const { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps } = makeFixture(
+        'b1',
+        link
+      )
+      const askEventId = ask()
+      const choice = { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
+
+      // Unauthorized presser in DM is rejected without recording or posting.
+      const unauth = await handleBotItemAskPress(deps, {
+        botId: 'b1',
+        link,
+        deliveryId: 'del-dm-guest',
+        choice,
+        asker: askerOf({
+          userId: 'U_GUEST',
+          name: 'Guest',
+          role: 'member',
+          place: { kind: 'direct_message', id: 'D7' }
+        })
+      })
+      expect(unauth).toEqual({ outcome: 'accepted' })
+      expect(store.get(uid)?.status).toBe('needs_you')
+      expect(acts).toHaveLength(0)
+
+      // Authorized owner press records deterministically via ownerComment.
+      const pressed = await handleBotItemAskPress(deps, {
+        botId: 'b1',
+        link,
+        deliveryId: 'del-dm-ok',
+        choice,
+        asker: askerOf({ place: { kind: 'direct_message', id: 'D7' } })
+      })
+      expect(pressed).toEqual({ outcome: 'accepted' })
+      expect(store.get(uid)?.status).toBe('working')
+      expect(markedPressed).toEqual([{ uid, askEventId }])
+      expect(changed).toHaveBeenCalledTimes(1)
+      expect(sendOwedMail).toHaveBeenCalledTimes(1)
+
+      // Stale press posts notice to the DM or DM thread ref.
+      const stale = await handleBotItemAskPress(deps, {
+        botId: 'b1',
+        link,
+        deliveryId: 'del-dm-stale',
+        choice,
+        asker: askerOf({ place: { kind: 'direct_message', id: 'D7' } })
+      })
+      expect(stale).toEqual({ outcome: 'accepted' })
+      expect(acts).toEqual([
+        {
+          botId: 'b1',
+          verb: 'post',
+          ref: expectedRef,
+          turnFor: 'none',
+          args: {
+            postId: botItemAskStalePostId('del-dm-stale'),
+            text: botItemAskStaleText(store.get(uid)!.number)
+          }
+        }
+      ])
+    }
+
+    // Bare non-DM channel without threadTs is refused (returns null).
+    const bareLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:C9:C9:U5' }
+    const bare = makeFixture('b1', bareLink)
+    const bareAskId = bare.ask()
+    expect(
+      await handleBotItemAskPress(bare.deps, {
+        botId: 'b1',
+        link: bareLink,
+        deliveryId: 'del-bare',
+        choice: { postId: botItemQuestionPostId(bare.uid, bareAskId), index: 0 },
+        asker: askerOf()
+      })
+    ).toBeNull()
   })
 })
 
