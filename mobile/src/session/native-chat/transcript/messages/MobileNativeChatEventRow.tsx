@@ -85,7 +85,7 @@ export function MobileNativeChatEventRow({
   badge?: MobileNativeChatEventBadge | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
-  /** Muted words after the chevron, cut first and dropped at large text; given whether the details are open. */
+  /** Muted words after the chevron, cut first; large text moves them into the details; given whether the details are open. */
   preview?: string | null | ((open: boolean) => string | null)
   /** The words as plain text: the row button's name, with the time. */
   label: string
@@ -116,15 +116,14 @@ export function MobileNativeChatEventRow({
           : null
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   const time = useMobileNativeChatMessageTimeLabel(timestamp)
-  const toggles = details !== undefined && details !== null && details !== false
+  const previewWords = typeof preview === 'function' ? preview(open) : preview
+  const large = fontScale >= PREVIEW_MAX_SCALE
+  const after = large ? null : previewWords
+  // Large text has no room for the preview, so the opened row starts with it.
+  const moved = large && previewWords ? previewWords : null
+  const toggles = moved !== null || (details !== undefined && details !== null && details !== false)
   const type = chatRowType(fontScale)
   const line = { height: type.lineHeight }
-  const after =
-    fontScale >= PREVIEW_MAX_SCALE
-      ? null
-      : typeof preview === 'function'
-        ? preview(toggles && open)
-        : preview
   const chevron = toggles ? (
     <View
       pointerEvents="none"
@@ -182,7 +181,12 @@ export function MobileNativeChatEventRow({
           </Text>
         ) : null}
       </View>
-      {toggles && open ? <View style={styles.details}>{details}</View> : null}
+      {toggles && open ? (
+        <View style={styles.details}>
+          {moved ? <Text style={[styles.moved, type]}>{moved}</Text> : null}
+          {details}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -224,6 +228,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
   name: { color: colors.textPrimary, fontWeight: '500' },
   preview: { flex: 1, minWidth: 0, color: colors.textMuted },
+  moved: { color: colors.textMuted },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
