@@ -2,25 +2,27 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import type { NestedBotSidebarEntries } from '../../../../shared/bots/bot-sidebar-placement'
 import { BotFoldChevron } from './BotFoldChevron'
 
 /** A bot's row as the owner placed it: indented under its main bot, dimmed while hidden, and as a
  *  main bot followed by the toggle that folds its helpers. */
 export function BotSidebarPlacedEntry({
   id,
-  nested,
-  helpers,
+  nesting,
   children
 }: {
   id: string
-  nested: boolean
-  helpers: number
+  nesting: Pick<NestedBotSidebarEntries<unknown>, 'parentOf' | 'helpers'>
   children: React.ReactNode
 }): React.JSX.Element {
+  const nested = nesting.parentOf.has(id)
+  const helpers = nesting.helpers.get(id)?.length ?? 0
   const t = useTranslate()
   const hidden = useAppStore((s) => s.botSidebarPlacements[id]?.hidden === true)
   const helpersOpen = useAppStore((s) => s.botSidebarPlacements[id]?.helpersOpen === true)
-  const setPlacement = useAppStore((s) => s.setBotSidebarPlacement)
+  const setPlacement = appStoreActions.setBotSidebarPlacement
   return (
     <div
       className={cn('flex flex-col', nested && 'ml-4', hidden && 'opacity-60')}

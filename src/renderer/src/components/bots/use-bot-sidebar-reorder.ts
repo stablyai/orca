@@ -24,6 +24,7 @@ import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import type { BotSidebarEntryDrag } from './BotSidebarEntry'
 
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
 export function useBotSidebarReorder(
@@ -106,5 +107,25 @@ export function useBotSidebarReorder(
       : undefined,
     getScrollContainer: () => listRef.current
   })
-  return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }
+  const indexById = useMemo(
+    () =>
+      new Map(
+        (botIdsByBucket.get(ROOT_PROJECT_GROUP_HEADER_BUCKET) ?? []).map((id, index) => [id, index])
+      ),
+    [botIdsByBucket]
+  )
+  /** A row outside the dragged ids (a nested helper) takes no handle. */
+  const entryDrag = (id: string): BotSidebarEntryDrag | undefined => {
+    const index = indexById.get(id)
+    return index === undefined
+      ? undefined
+      : {
+          index,
+          dragging: drag.state.draggingGroupId === id,
+          settling: drag.state.draggingGroupId !== null,
+          offset: canReorder ? (drag.state.previewOffsetsById?.get(id) ?? 0) : 0,
+          onPointerDown: (event) => drag.onHandlePointerDown(event, id)
+        }
+  }
+  return { ...drag, entryDrag }
 }
