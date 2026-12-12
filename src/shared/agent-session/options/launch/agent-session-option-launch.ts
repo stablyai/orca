@@ -17,6 +17,7 @@ import type {
   CatalogModel,
   CatalogOption
 } from '../catalog-providers/agent-session-option-catalog-types'
+import { isAntigravityLeveledModel } from '../catalog-providers/agent-session-option-catalog-antigravity'
 import type { SessionOptionValue } from '../../../native-chat/input/native-chat-session-options'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { agentPermissionArgsForLaunch } from '../../../agent-launch/permissions/agent-permission-args'
@@ -54,9 +55,11 @@ export function removeOverriddenAgentSessionArgs(
   if (modelId) {
     result = catalog.modelApply.removeAgentArgs?.(result) ?? result
   }
+  const modelNamesEffort = modelId !== null && isAntigravityLeveledModel(agent, modelId)
   for (const option of launchOptionsFor(catalog, modelId, values).options) {
     const value = values[option.id]
-    if (value !== undefined && option.apply.removeAgentArgs) {
+    const overrides = value !== undefined || (option.id === 'effort' && modelNamesEffort)
+    if (overrides && option.apply.removeAgentArgs) {
       const settings = option.apply.cli?.find((form) => form.kind === 'settings')
       const decoded = decodeCatalogOptionValue(option.kind, value)
       result = settings

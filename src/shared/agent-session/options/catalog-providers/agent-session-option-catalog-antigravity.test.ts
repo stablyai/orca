@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeAgentChoiceArgs } from '../../../agent-launch/choices/agent-choice-args'
+import { checkAgentLaunchModelPreferences } from '../../../agent-launch/choices/agent-launch-model-preferences'
+import {
+  resolveAgentStartupPlanInputs,
+  type AgentStartupSettings
+} from '../../../agent-launch/startup/agent-startup-plan-inputs'
 import {
   getExtraAgentArgsPlaceholder,
   mergeExtraAgentArgs,
@@ -152,5 +157,59 @@ describe('Antigravity Go flags accept one dash like two', () => {
       agentArgs: '-model gemini-3-pro',
       unrecognized: false
     })
+  })
+})
+
+function terminalLaunch(
+  settings: AgentStartupSettings,
+  sessionOptions?: Record<string, string>,
+  extraAgentArgs?: string
+): string {
+  const resolved = resolveAgentLaunchCommand({
+    ...resolveAgentStartupPlanInputs({
+      agent: 'antigravity',
+      settings: { agentDefaultArgs: { antigravity: '' }, ...settings },
+      platform: 'linux',
+      isRemote: false,
+      shell: 'posix',
+      sessionOptions,
+      extraAgentArgs
+    }),
+    shell: 'posix'
+  })
+  expect(resolved.ok).toBe(true)
+  return resolved.ok ? resolved.command : ''
+}
+
+describe('Antigravity launch effort (#45701)', () => {
+  it('launches at xhigh and still refuses an unknown level', () => {
+    const check = (effort: string) =>
+      checkAgentLaunchModelPreferences({ agent: 'antigravity', model: 'gemini-4-neon', effort })
+    expect(check('xhigh')).toEqual({ preferences: { model: 'gemini-4-neon', effort: 'xhigh' } })
+    expect(check('bogus')).toMatchObject({ refusal: { code: 'invalid_argument' } })
+    expect(terminalLaunch({}, { model: 'gemini-4-neon', effort: 'xhigh' })).toBe(
+      "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'"
+    )
+  })
+
+  it('runs a requested leveled model at its own level over a saved effort', () => {
+    const requested = { model: 'gemini-4-neon-xhigh' }
+    const savedChoice = { model: 'gemini-4-neon-xhigh', options: { effort: 'high' } }
+    expect(terminalLaunch({ agentLaunchChoices: { antigravity: savedChoice } }, requested)).toBe(
+      "agy '--model' 'gemini-4-neon-xhigh'"
+    )
+    expect(terminalLaunch({ agentDefaultArgs: { antigravity: '--effort high' } }, requested)).toBe(
+      "agy '--model' 'gemini-4-neon-xhigh'"
+    )
+  })
+
+  it('lets an effort named for this launch replace the level in the model id (#39556)', () => {
+    expect(terminalLaunch({}, { model: 'gemini-4-neon-xhigh', effort: 'low' })).toBe(
+      "agy '--model' 'gemini-4-neon' '--effort' 'low'"
+    )
+    const saved = { agentLaunchChoices: { antigravity: { model: 'gemini-4-neon-xhigh' } } }
+    expect(terminalLaunch(saved, undefined, '--effort low')).toBe(
+      "agy '--effort' 'low' '--model' 'gemini-4-neon'"
+    )
   })
 })
