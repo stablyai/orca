@@ -32,6 +32,7 @@ import type {
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
+import { notifyRemovedImageReferences } from './native-chat-composer-image-references'
 import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
@@ -65,6 +66,7 @@ function NativePromptEditor({
   disabled,
   placeholder,
   sideChat = false,
+  onRemoveImageAttachment,
   onChange,
   onSelect,
   className,
@@ -176,10 +178,16 @@ function NativePromptEditor({
         )
       }
     },
-    onUpdate: () => {
+    onUpdate: ({ editor: current, transaction }) => {
       if (inputRef.current) {
         onChange(inputRef.current)
       }
+      notifyRemovedImageReferences(
+        transaction,
+        current.state.doc,
+        imageRow,
+        onRemoveImageAttachment
+      )
     },
     onSelectionUpdate: () => {
       if (inputRef.current) {
