@@ -49,7 +49,11 @@ export async function moveOrcaChatToWorkspace(
   /** Offered on the success toast as "Open Chat". */
   openChat?: () => void,
   /** `closeOpen`: the chat is open; the host stops it, if idle, and moves it. */
-  options: { closeOpen?: boolean } = {}
+  options: {
+    closeOpen?: boolean
+    /** The move was refused after it had closed the chat's tab: put the tab back where it was. */
+    reopenInPlace?: () => void
+  } = {}
 ): Promise<boolean> {
   const { closeOpen = false } = options
   const failed = (): false => {
@@ -95,6 +99,9 @@ export async function moveOrcaChatToWorkspace(
     )
     if (result.outcome === 'refused') {
       toast.error(orcaChatMoveRefusalText(translate, result.reason))
+      if (result.closed) {
+        options.reopenInPlace?.()
+      }
       return false
     }
     if (result.outcome === 'unchanged') {

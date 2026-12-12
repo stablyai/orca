@@ -4,11 +4,13 @@ export const AGENT_SESSION_MOVE_RUNTIME_CAPABILITY = 'agentSession.move.v1' as c
 /** The host can stop an idle open chat and move it (agentSession.move with `closeOpen`). */
 export const AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY = 'agentSession.move.open.v1' as const
 
-/** `busy`: the chat is replying or has messages waiting; `open`: the chat runs or shows a tab; `other-host`: the target lives on another machine or WSL
+/** `busy`: the chat is replying or has messages waiting; `not-loaded`: its tab is not loaded, so
+ *  idle can't be proven; `open`: the chat runs or shows a tab; `other-host`: the target lives on another machine or WSL
  *  distro; `floating`: the target is not a project; the rest as for delete. */
 export type OrcaChatMoveRefusal =
   | 'open'
   | 'busy'
+  | 'not-loaded'
   | 'other-host'
   | 'floating'
   | 'workers'
@@ -21,7 +23,8 @@ export type OrcaChatMoveRefusal =
 export type OrcaChatMoveResult =
   | { outcome: 'moved'; workspaceId: string; sessionIds: string[] }
   | { outcome: 'unchanged'; workspaceId: string }
-  | { outcome: 'refused'; reason: OrcaChatMoveRefusal }
+  // `closed`: the move had already stopped the chat's tab, so the caller reopens it where it was.
+  | { outcome: 'refused'; reason: OrcaChatMoveRefusal; closed?: true }
 
 type ChatMoveTranslate = (key: string, fallback: string) => string
 
@@ -32,6 +35,8 @@ export function orcaChatMoveRefusalText(t: ChatMoveTranslate, reason: OrcaChatMo
       return t('chats.move.open', 'Close the chat before moving it')
     case 'busy':
       return t('chats.move.busy', 'Stop the reply first, then move the chat')
+    case 'not-loaded':
+      return t('chats.move.notLoaded', 'Open the chat once, then move it')
     case 'other-host':
       return t('chats.move.otherHost', 'A chat can only move to a project on the same host')
     case 'floating':

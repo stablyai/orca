@@ -179,6 +179,7 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
+  // Stamped once; a chat move re-owns it with reownNativeChatComposerDraft.
   const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
   holdPendingCreationDraft(scopeKey)
   const launchMoveTarget = launchTargets.get(scopeKey)
@@ -211,6 +212,26 @@ export function updateNativeChatComposerDraft(
   if (!load.hydrated) {
     // Why: a window whose startup never started the load still gets its saved drafts.
     void hydrateNativeChatComposerDrafts()
+  }
+}
+
+/** A moved chat's draft is owned by its new workspace, so removing the old one keeps it. */
+export function reownNativeChatComposerDraft(
+  scopeKey: string,
+  owner: NativeChatComposerDraftOwner
+): void {
+  scopeKey = currentDraftScope(scopeKey)
+  const current = records.get(scopeKey)
+  if (
+    !current ||
+    (current.owner?.workspaceId === owner.workspaceId &&
+      current.owner.executionHostId === owner.executionHostId)
+  ) {
+    return
+  }
+  installNativeChatDraftRecord(scopeKey, { ...current, owner })
+  if (!isNativeChatMemoryOnlyDraft(scopeKey)) {
+    persistNativeChatComposerDraft(scopeKey, 'immediate')
   }
 }
 

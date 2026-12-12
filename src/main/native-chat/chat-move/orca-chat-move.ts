@@ -1,6 +1,4 @@
-// Move chat: the user puts a chat in another project on the same host. Its whole /clear lineage
-// moves in one store commit; the agent's own transcript stays, since it resumes by id. An open idle
-// chat (`closeOpen`) is stopped the way delete stops it, then moved; a working one is refused.
+// Move chat: a chat's whole /clear lineage moves to another project in one store commit; its transcript stays.
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type {
@@ -37,9 +35,10 @@ export type MoveChatOptions = {
   closeOpen?: boolean
 }
 
-const refused = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult => ({
+const refused = (reason: OrcaChatMoveRefusal, closed?: true): OrcaChatMoveResult => ({
   outcome: 'refused',
-  reason
+  reason,
+  ...(closed ? { closed } : {})
 })
 
 /** Moves the chat `sessionId` belongs to into the workspace `worktreeSelector` names. */
@@ -92,22 +91,45 @@ export async function moveOrcaChat(
   ) {
     return { outcome: 'unchanged', workspaceId: target.workspaceId }
   }
+  // The stop is the last step that can lose the user's tab, so every refusal that can be known first comes first.
+  if (closeOpen) {
+    if (ownsOpenDispatch(host, chat.records)) {
+      return refused('workers')
+    }
+    if (sessionIds.some((id) => runtime.chatTabPeople(id).length > 1)) {
+      return refused('open')
+    }
+    // A tab whose session isn't loaded can't be proven idle, so nothing is stopped.
+    if (sessionIds.some((id) => host.isSessionTabVisible(id) && !host.hasSession(id))) {
+      return refused('not-loaded')
+    }
+  }
+  const wasOpen = sessionIds.some((id) => host.hasSession(id) || host.isSessionTabVisible(id))
+  // A refusal after the stop says so, so the caller can put the chat's tab back.
+  const refusedAfterStop = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult =>
+    refused(
+      reason,
+      wasOpen && !sessionIds.some((id) => host.hasSession(id) || host.isSessionTabVisible(id))
+        ? true
+        : undefined
+    )
   for (let attempt = 0; attempt < (closeOpen ? STOP_ATTEMPTS : 1); attempt++) {
     if (closeOpen) {
       const stopped = await stopIdleChat(runtime, host, chat.records)
       if (stopped !== 'stopped') {
-        return refused(stopped)
+        return refusedAfterStop(stopped)
       }
     }
     const result = await inLanes(host, sessionIds, () =>
       moveInLanes(runtime, host, { sessionId, sessionIds, target, worktreeSelector, closeOpen })
     )
     // A send that reopened the chat between its stop and the commit is stopped again.
-    if (result !== 'reopened') {
-      return result
+    if (result === 'reopened') {
+      continue
     }
+    return result.outcome === 'refused' ? refusedAfterStop(result.reason) : result
   }
-  return refused('open')
+  return refusedAfterStop('open')
 }
 
 /** Stops the open sessions of an idle chat. 'busy': a reply runs or messages wait to be sent. */
@@ -115,10 +137,7 @@ async function stopIdleChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
   records: readonly AgentSessionRecord[]
-): Promise<'stopped' | 'busy' | 'unavailable' | 'open'> {
-  if (records.some(({ sessionId }) => runtime.chatTabPeople(sessionId).length > 1)) {
-    return 'open'
-  }
+): Promise<'stopped' | 'busy' | 'unavailable'> {
   for (const { sessionId } of records) {
     if (
       host.hasSession(sessionId) &&
@@ -131,9 +150,8 @@ async function stopIdleChat(
   const stopped = await stopChat(runtime, host, records, {
     // The lane's own read of the turn, so a reply that starts as the close begins is not cut.
     admitClose: (work) => {
-      const idle =
-        work.state === 'idle' ||
-        (work.state === 'unknown' && !(work.sessionId !== null && host.hasSession(work.sessionId)))
+      // Only a proven idle admits: 'unknown' means delivery work, a start or an unreleased claim.
+      const idle = work.state === 'idle'
       busy ||= !idle
       return idle
     }
@@ -156,7 +174,7 @@ async function moveInLanes(
   }
 ): Promise<OrcaChatMoveResult | 'reopened'> {
   const { sessionId, sessionIds, target, worktreeSelector, closeOpen } = chat
-  // A running chat's process and tab stay in the old folder; without `closeOpen` the user closes it.
+  // Without `closeOpen` a running chat's process and tab stay in the old folder.
   const stillOpen = (): OrcaChatMoveResult | 'reopened' =>
     closeOpen ? 'reopened' : refused('open')
   if (sessionIds.some((id) => runtime.chatTabPeople(id).length > 1)) {
