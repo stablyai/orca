@@ -13,7 +13,7 @@ async function supportsGoogleNewApp(target: RuntimeClientTarget): Promise<boolea
     runtimeEnvironmentSupportsCapability(
       target.environmentId,
       GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY
-    ).catch(() => false)
+    )
   )
 }
 
@@ -26,29 +26,45 @@ export function useGoogleNewApp(
 ): { newApp: () => void; updateNotice: React.ReactNode } {
   const t = useTranslate()
   const host = useGoogleHostLabel(target)
-  const [needsUpdate, setNeedsUpdate] = useState(false)
+  const [notice, setNotice] = useState<
+    { kind: 'update' } | { kind: 'error'; message: string } | null
+  >(null)
   const newApp = (): void => {
-    void supportsGoogleNewApp(target).then((supported) => {
-      if (!supported) {
-        setNeedsUpdate(true)
-        return
+    setNotice(null)
+    void supportsGoogleNewApp(target).then(
+      (supported) => {
+        if (!supported) {
+          setNotice({ kind: 'update' })
+          return
+        }
+        signIn.cancel()
+        start()
+      },
+      (error: unknown) => {
+        setNotice({
+          kind: 'error',
+          message: error instanceof Error ? error.message : String(error)
+        })
       }
-      signIn.cancel()
-      start()
-    })
+    )
   }
   return {
     newApp,
-    updateNotice: needsUpdate ? (
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'bots.google.updateToSetUpNewApp',
-          'Update Orca on {{host}} to set up a new Google app.',
-          {
-            host
-          }
-        )}
-      </p>
-    ) : null
+    updateNotice:
+      notice?.kind === 'update' ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'bots.google.updateToSetUpNewApp',
+            'Update Orca on {{host}} to set up a new Google app.',
+            {
+              host
+            }
+          )}
+        </p>
+      ) : notice?.kind === 'error' ? (
+        <p role="alert" className="text-xs text-destructive">
+          {notice.message}
+        </p>
+      ) : null
   }
 }

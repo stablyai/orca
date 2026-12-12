@@ -8,9 +8,17 @@ import { GoogleSignInWaiting } from './GoogleSignInWaiting'
 import { GoogleUseAnotherAccountMenu } from './GoogleUseAnotherAccountMenu'
 import { useGoogleNewApp } from './use-google-new-app'
 
-const capability = vi.hoisted(() => ({ supported: true }))
+const capability = vi.hoisted(() => ({
+  supported: true,
+  error: null as Error | null
+}))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
-  runtimeEnvironmentSupportsCapability: async () => capability.supported
+  runtimeEnvironmentSupportsCapability: async () => {
+    if (capability.error) {
+      throw capability.error
+    }
+    return capability.supported
+  }
 }))
 
 const LINE = 'Seeing ‘Access blocked’?'
@@ -95,6 +103,7 @@ describe('Set up a new Google app on a paired server', () => {
   }
 
   it('starts when the server can, and asks to update it when it can’t', async () => {
+    capability.error = null
     for (const supported of [true, false]) {
       capability.supported = supported
       const cancel = vi.fn()
@@ -108,5 +117,18 @@ describe('Set up a new Google app on a paired server', () => {
       )
       cleanup()
     }
+  })
+
+  it('shows the connection error instead of an update notice when the server is unreachable', async () => {
+    capability.error = new Error('Host is offline')
+    const cancel = vi.fn()
+    const start = vi.fn()
+    render(<NewApp cancel={cancel} start={start} />)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: NEW_APP })))
+    expect(start).not.toHaveBeenCalled()
+    expect(cancel).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('Host is offline')
+    expect(screen.queryByText(/^Update Orca on .+ to set up a new Google app\.$/)).toBeNull()
+    capability.error = null
   })
 })
