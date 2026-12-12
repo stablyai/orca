@@ -13,6 +13,7 @@ const EMPTY_MATCHED_GROUP_IDS: ReadonlySet<string> = new Set()
 export type ProjectGroupSearchScope = {
   matchedGroupIds: ReadonlySet<string>
   matchesRow: ((worktree: Worktree) => boolean) | undefined
+  matchesRepoName: (repo: SectionRepo) => boolean
 }
 
 export function buildProjectGroupSearchScope(
@@ -20,8 +21,10 @@ export function buildProjectGroupSearchScope(
   repos: readonly SectionRepo[],
   query: NameSearchQuery | null
 ): ProjectGroupSearchScope {
+  const matchesRepoName = (repo: SectionRepo): boolean =>
+    query !== null && nameSearchMatches(query, [repo.displayName])
   if (!query || projectGroups.length === 0) {
-    return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined }
+    return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined, matchesRepoName }
   }
   const matchedGroupIds = new Set<string>()
   let childIndex: ReturnType<typeof buildProjectGroupChildIndex> | undefined
@@ -40,7 +43,7 @@ export function buildProjectGroupSearchScope(
     }
   }
   if (matchedGroupIds.size === 0) {
-    return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined }
+    return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined, matchesRepoName }
   }
   const matchedRepoIds = new Set<string>()
   for (const repo of repos) {
@@ -50,6 +53,7 @@ export function buildProjectGroupSearchScope(
   }
   return {
     matchedGroupIds,
+    matchesRepoName,
     matchesRow: (worktree) => {
       if (worktree.workspaceKind === 'folder-workspace') {
         const groupId = projectGroupIdFromRepoId(worktree.repoId)

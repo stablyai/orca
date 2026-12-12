@@ -16,7 +16,10 @@ import {
   type AcpRequestSettlement
 } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import { CURSOR_CLI_MODEL_SUFFIX } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
+import {
+  CURSOR_CHAT_EFFORT_IDS,
+  CURSOR_CLI_MODEL_SUFFIX
+} from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 
 const ASK_QUESTION = 'cursor/ask_question'
 const CREATE_PLAN = 'cursor/create_plan'
@@ -224,9 +227,7 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   // The CLI's `--model auto` is the chat server's `default`.
   chatModelIds: new Map([['auto', 'default']]),
   unlistedChatModel,
-  // The CLI's gpt-5.3-codex-xhigh (likewise GPT-5.2 and 5.4) is the chat's gpt-5.3-codex at
-  // `extra-high`, the only spelling that model lists.
-  chatEffortIds: new Map([['xhigh', 'extra-high']]),
+  chatEffortIds: CURSOR_CHAT_EFFORT_IDS,
   sessionlessRequests: [ASK_QUESTION, CREATE_PLAN, ...REPORTS],
   request: (method, params) =>
     method === ASK_QUESTION

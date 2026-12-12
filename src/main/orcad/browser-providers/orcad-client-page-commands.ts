@@ -8,26 +8,15 @@ import type {
   BrowserTabSwitchResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { browserUnavailableError } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { browserTabCreateClientPageStartsActive } from '../../runtime/browser/tabs/browser-tab-create-publication'
 import {
   closeBrowserPageWithoutEngine,
   resolveClientPageToClose,
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
-import {
-  canPlacePairedPage,
-  createBrowserClientPage,
-  createBrowserPageOnPairedHost,
-  DEFAULT_BROWSER_PROFILE_ID,
-  hasPairedPageHost
-} from '../../runtime/browser/client-pages/browser-client-page-opening'
-import {
-  openBrowserUrlOnClient,
-  opensOnPairedDesktop,
-  pairedDesktopTabMismatch
-} from '../../runtime/browser/client-pages/server-agent-tab-placement'
-import { hiddenEngineTabRefusal } from './orcad-hidden-engine-refusal'
+import { canPlacePairedPage } from '../../runtime/browser/client-pages/browser-client-page-opening'
+import { openBrowserUrlOnClient } from '../../runtime/browser/client-pages/server-agent-tab-placement'
 import { cloneBrowserClientPage } from '../../runtime/browser/client-pages/browser-client-page-clone'
+import { createOrcadClientTab } from './orcad-client-page-create'
 import {
   orcadBrowserProfileId,
   orcadProfileLabel,
@@ -35,7 +24,6 @@ import {
 } from './orcad-client-page-profiles'
 import {
   BrowserClientPageQueries,
-  yieldClientPageSelection,
   type BrowserEngineTabs
 } from '../../runtime/browser/client-pages/browser-client-page-queries'
 
@@ -63,19 +51,22 @@ export function orcadClientPageCommand<
   host: RuntimeBrowserCommandHost,
   name: K,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream?: () => boolean
 ): RuntimeBrowserCommands[K] | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream?: () => boolean
 ): ((...args: never[]) => unknown) | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream: () => boolean = () => false
 ): ((...args: never[]) => unknown) | undefined {
   const logicalTabs = (): BrowserClientPageQueries =>
     new BrowserClientPageQueries(
@@ -94,7 +85,26 @@ export function orcadClientPageCommand(
   }
   if (name === 'browserTabCreate') {
     return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) =>
-      createTab(host, args, forward, engineAvailable)
+      createOrcadClientTab(
+        host,
+        args,
+        forward,
+        engineAvailable,
+        engineCanStream,
+        requireCreatedPage
+      )
+  }
+  if (name === 'browserScreencast') {
+    return async (...args: Parameters<RuntimeBrowserCommands['browserScreencast']>) => {
+      const page = await resolveTargetClientPage(host, args[0] ?? {})
+      if (page) {
+        throw new BrowserError(
+          'browser_error',
+          'Client-hosted browser pages do not support server screencast.'
+        )
+      }
+      return forward(args)
+    }
   }
   if (name === 'browserTabClose') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabClose']>) => {
@@ -189,62 +199,6 @@ export function orcadClientPageCommand(
     }
   }
   return undefined
-}
-
-function createTab(
-  host: RuntimeBrowserCommandHost,
-  [params, caller]: Parameters<RuntimeBrowserCommands['browserTabCreate']>,
-  forward: Forward,
-  engineAvailable: () => boolean
-): unknown {
-  if (params?.placement?.kind === 'client') {
-    const placement = params.placement
-    return (async () => {
-      const worktree = params.worktree
-        ? await host.resolveBrowserWorkspace(params.worktree)
-        : undefined
-      return createBrowserClientPage(
-        host,
-        { ...params, placement },
-        { worktree, browserProfileId: orcadBrowserProfileId(params.profileId), caller }
-      )
-    })()
-  }
-  const hasEngine = engineAvailable()
-  const createOnEngine = async (): Promise<unknown> => {
-    const created = await forward([params, caller])
-    if (
-      hasEngine &&
-      browserTabCreateClientPageStartsActive(params?.activate) &&
-      host.getRuntimeBrowserPageRegistry().pagesOf().length > 0
-    ) {
-      await yieldClientPageSelection(host, params?.worktree)
-    }
-    return created
-  }
-  // Engine tabs reach no client: this host's own agents get one only by asking (--headless).
-  const refuseEngine =
-    hasEngine && !(params?.placement || caller?.pairedDeviceId || caller?.opensPageLink)
-  const engineOr = (mismatch: string | null): (() => Promise<unknown>) =>
-    refuseEngine ? () => Promise.reject(hiddenEngineTabRefusal(mismatch)) : createOnEngine
-  // The engine keeps profiles orcad cannot describe to a desktop.
-  if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    return engineOr(`Browser profile ${params.profileId} exists only in this host's own browser.`)()
-  }
-  const mismatch = pairedDesktopTabMismatch(params)
-  // An older desktop can't be asked, but one already hosting here can still take the tab.
-  const asked = opensOnPairedDesktop(host, params, caller, hasEngine)
-  if (asked || (refuseEngine && mismatch === null && hasPairedPageHost(host))) {
-    const fallback = engineOr(null)
-    return createBrowserPageOnPairedHost(
-      host,
-      params ?? {},
-      orcadBrowserProfileId(params?.profileId),
-      hasEngine && asked ? async () => requireCreatedPage(await fallback()) : undefined,
-      caller?.signal
-    )
-  }
-  return engineOr(mismatch)()
 }
 
 function requireCreatedPage(value: unknown): { browserPageId: string } {

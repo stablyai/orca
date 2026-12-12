@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
+import { frameTextZoom } from '../web-document/frame-text-zoom'
 
 const COPIED_STYLES = [
   'fontFamily',
@@ -26,7 +27,8 @@ export function copyTextInputStyles(
   copy: HTMLElement,
   fixedWidth?: number
 ): void {
-  const zoom = textZoom(copy)
+  // Computed font-size and line-height include the frame's text zoom, so copied px values would be zoomed twice.
+  const zoom = frameTextZoom(copy)
   const computed = getComputedStyle(source)
   for (const property of COPIED_STYLES) {
     copy.style[property] =
@@ -35,17 +37,6 @@ export function copyTextInputStyles(
         : computed[property]
   }
   copy.style.width = `${fixedWidth ?? source.clientWidth}px`
-}
-
-// Blink's computed font-size and line-height include the frame's text zoom (Android WebView's
-// textZoom follows the system font size), so copied px values would be zoomed twice.
-function textZoom(copy: HTMLElement): number {
-  if (!copy.style.fontSize) {
-    copy.style.fontSize = '16px'
-  }
-  const zoom =
-    Number.parseFloat(getComputedStyle(copy).fontSize) / Number.parseFloat(copy.style.fontSize)
-  return zoom > 0 ? zoom : 1
 }
 
 // Rounded so each measure rewrites the same value: a changed font makes Blink reshape all the text.

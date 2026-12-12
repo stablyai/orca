@@ -4,6 +4,10 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
+import type {
   JournalStopAcceptance,
   JournalAppendResult,
   JournalLateDispatchInput,
@@ -17,6 +21,7 @@ import type {
   JournalStaleSettlementInput,
   JournalDeadGenerationSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalSubmissionConsume,
@@ -52,7 +57,7 @@ import type { JournalCurrentWorkAuthority } from './journal-observer-read'
  */
 export abstract class SqlJournalAppends {
   abstract readonly reads: JournalSqlReads
-  abstract reopenFloor(): AgentJournalCursor | null
+  abstract reopenFloor(): JournalReopenFloor | null
 
   abstract write(
     operation: JournalSqlStoreOperation,
@@ -150,6 +155,10 @@ export abstract class SqlJournalAppends {
     receipt?: JournalOperationReceipt
   ): Promise<JournalAppendResult> {
     return this.answerOf(this.write({ kind: 'prompt-mutate', input }, receipted(receipt)))
+  }
+
+  markPromptsDelivered(input: JournalPromptDeliveredInput): Promise<unknown> {
+    return this.answerOf(this.write({ kind: 'prompt-mutate', input }))
   }
 
   /** Capture the external handover decision on this chat's lane before writer admission. */
@@ -271,8 +280,12 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
   }
 
-  appendQueueReopen(fence: number, since?: number): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since }))
+  appendQueueReopen(
+    fence: number,
+    cause: JournalQueueReopenCause,
+    since?: number
+  ): Promise<AgentJournalCursor> {
+    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since, cause }))
   }
 
   /** The writer answers each command with the value its in-memory procedure returns. */

@@ -67,6 +67,7 @@ export function describeRelayHostListing(
         health: host.health,
         relay: relayVerdict(host.health, answer),
         ...(host.installationId ? { installationId: host.installationId } : {}),
+        ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
@@ -98,6 +99,7 @@ export function toMobileRelayHost({
   stoppedOnDesktop,
   unavailableOnDesktop,
   installationId,
+  runtimeId,
   rowChanges,
   managedOverSsh,
   wsl
@@ -110,6 +112,7 @@ export function toMobileRelayHost({
     ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
     ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
     ...(installationId ? { installationId } : {}),
+    ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
     ...(managedOverSsh ? { managedOverSsh } : {}),
     ...(wsl ? { wsl } : {})

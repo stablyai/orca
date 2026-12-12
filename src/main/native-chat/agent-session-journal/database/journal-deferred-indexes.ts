@@ -4,6 +4,7 @@ import {
   JOURNAL_QUEUE_CONSUMED_AS_INDEX,
   JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX,
   JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX,
+  JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX,
   QUEUE_CARD_SENDER_KIND_SQL
 } from './journal-submission-window-indexes'
 
@@ -22,7 +23,11 @@ const JOURNAL_DEFERRED_INDEX_SPECS = [
     sql: JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX
   },
   { name: 'journal_queue_consumed_as', sql: JOURNAL_QUEUE_CONSUMED_AS_INDEX },
-  { name: 'journal_submission_accepted_fence', sql: JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX }
+  { name: 'journal_submission_accepted_fence', sql: JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX },
+  {
+    name: 'journal_submission_unsettled_handed_over',
+    sql: JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX
+  }
 ] as const
 
 const FIRST_TRY_MS = 30_000

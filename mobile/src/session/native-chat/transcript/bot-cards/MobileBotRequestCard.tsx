@@ -20,6 +20,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
@@ -96,7 +97,7 @@ function useRequestReading(
 
 function SendIcon(): React.JSX.Element {
   const colors = useMobileColors()
-  return <Send size={14} color={colors.textMuted} strokeWidth={2} />
+  return <Send size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
 }
 
 const SEND_ICON = <SendIcon />

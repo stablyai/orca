@@ -1,3 +1,5 @@
+import { Platform, StyleSheet } from 'react-native'
+
 // Orca Mobile foundations, copied from the Paper file "Orca Mobile" (Foundations page).
 // Values are Paper's as drawn; the board each group comes from is named above it.
 
@@ -121,6 +123,8 @@ export const radius = {
 
 // Borders: hairline separators (StyleSheet.hairlineWidth), 1 pt input and floating rings, 2 pt brand focus.
 export const borderWidth = {
+  // react-native-web's hairlineWidth is 1 px; Paper's hairline is 0.5.
+  hairline: Platform.OS === 'web' ? 0.5 : StyleSheet.hairlineWidth,
   input: 1,
   focus: 2
 } as const

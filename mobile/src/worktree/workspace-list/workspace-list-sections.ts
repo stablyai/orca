@@ -47,7 +47,7 @@ import {
   isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
-import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
+import { filterWorktrees, phoneHiddenRowChecks } from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
@@ -147,14 +147,14 @@ export function buildMobileWorkspacePlan(
     childrenByParentIdentity,
     groupSearch.matchesRow
   )
-  const isHiddenRow = (w: Worktree) =>
-    isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
+  const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
   const sorted = keepHiddenRowsBelowFolders({
     rows: sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees)),
     folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
     childrenByParentIdentity,
     identityOf: getWorktreeRowIdentity,
-    isHidden: isHiddenRow
+    isHidden: hiddenRows.isHidden,
+    isFolderProjectAnchor: hiddenRows.isFolderProjectAnchor
   })
   const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees, t)
   const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
@@ -185,7 +185,7 @@ export function buildMobileWorkspacePlan(
           projectCatalog.projectGroups,
           (w) => displayRootByIdentity.get(getWorktreeRowIdentity(w)) ?? w,
           childrenByParentIdentity,
-          isHiddenRow
+          hiddenRows.isHidden
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
@@ -195,7 +195,7 @@ export function buildMobileWorkspacePlan(
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
               (!query ||
-                nameSearch.nameSearchMatches(query, [repo.displayName]) ||
+                groupSearch.matchesRepoName(repo) ||
                 (repo.projectGroupId != null &&
                   groupSearch.matchedGroupIds.has(repo.projectGroupId)))
           ),
