@@ -15,6 +15,7 @@ import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-a
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
 import {
   getSidebarEntries,
+  getExpandChildAgentsEntry,
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
@@ -72,6 +73,7 @@ export function AppearanceWindowSidebarSection({
   const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
+  const expandChildAgentsEntry = getExpandChildAgentsEntry()
   const sidebarEntries = getSidebarEntries()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
@@ -317,6 +319,19 @@ export function AppearanceWindowSidebarSection({
                   checked={settings.showMobileButton === true}
                   onChange={() =>
                     updateSettings({ showMobileButton: settings.showMobileButton !== true })
+                  }
+                />
+              </SearchableSetting>
+
+              <SearchableSetting {...expandChildAgentsEntry}>
+                <SettingsSwitchRow
+                  label={expandChildAgentsEntry.title}
+                  description={expandChildAgentsEntry.description}
+                  checked={settings.expandChildAgentsByDefault === true}
+                  onChange={() =>
+                    updateSettings({
+                      expandChildAgentsByDefault: !settings.expandChildAgentsByDefault
+                    })
                   }
                 />
               </SearchableSetting>

@@ -6,8 +6,8 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 
 export type WorktreeAgentExpansionState = {
-  // Child lists start collapsed so spawning subagents cannot grow the card and shift the sidebar.
-  expandedLineageParents: ReadonlySet<string>
+  // Untoggled rows follow expandChildAgentsByDefault, off by default so spawning subagents cannot grow the card and shift the sidebar.
+  lineageParentOverrides: ReadonlyMap<string, boolean>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
 }
@@ -15,7 +15,7 @@ export type WorktreeAgentExpansionState = {
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 
 const DEFAULT_EXPANSION_STATE: WorktreeAgentExpansionState = {
-  expandedLineageParents: EMPTY_PANE_KEYS,
+  lineageParentOverrides: new Map(),
   expandedIdleChildGroups: EMPTY_PANE_KEYS,
   compactRootListExpanded: false
 }
@@ -58,7 +58,7 @@ function persistExpansionState(
   expansionByKey.delete(key)
   if (
     state.compactRootListExpanded ||
-    state.expandedLineageParents.size > 0 ||
+    state.lineageParentOverrides.size > 0 ||
     state.expandedIdleChildGroups.size > 0
   ) {
     expansionByKey.set(key, state)
@@ -112,10 +112,10 @@ function toggleKey(keys: ReadonlySet<string>, key: string): ReadonlySet<string> 
 }
 
 export type WorktreeAgentExpansionControls = {
-  expandedLineageParents: ReadonlySet<string>
+  lineageParentOverrides: ReadonlyMap<string, boolean>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
-  toggleLineageParent: (paneKey: string) => void
+  setLineageParentExpanded: (paneKey: string, expanded: boolean) => void
   toggleIdleChildGroup: (parentPaneKey: string) => void
   toggleCompactRootList: () => void
 }
@@ -147,10 +147,13 @@ export function useWorktreeAgentExpansionState(
     [key]
   )
 
-  const toggleLineageParent = useCallback(
-    (paneKey: string) => {
+  const setLineageParentExpanded = useCallback(
+    (paneKey: string, expanded: boolean) => {
       const base = readExpansionState(key)
-      commit({ ...base, expandedLineageParents: toggleKey(base.expandedLineageParents, paneKey) })
+      commit({
+        ...base,
+        lineageParentOverrides: new Map(base.lineageParentOverrides).set(paneKey, expanded)
+      })
     },
     [commit, key]
   )
@@ -172,10 +175,10 @@ export function useWorktreeAgentExpansionState(
   }, [commit, key])
 
   return {
-    expandedLineageParents: current.expandedLineageParents,
+    lineageParentOverrides: current.lineageParentOverrides,
     expandedIdleChildGroups: current.expandedIdleChildGroups,
     compactRootListExpanded: current.compactRootListExpanded,
-    toggleLineageParent,
+    setLineageParentExpanded,
     toggleIdleChildGroup,
     toggleCompactRootList
   }

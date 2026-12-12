@@ -306,7 +306,7 @@ function worktreesFor(seeds: readonly WorkspaceSeed[], now: number): Map<string,
 
 function seedOpenCards(ids: readonly string[]): void {
   const state = {
-    expandedLineageParents: new Set<string>(),
+    lineageParentOverrides: new Map<string, boolean>(),
     expandedIdleChildGroups: new Set<string>(),
     compactRootListExpanded: true
   }
