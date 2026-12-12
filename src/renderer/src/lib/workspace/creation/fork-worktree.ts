@@ -1,5 +1,7 @@
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '@/store/index'
+import { translate } from '@/i18n/i18n'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
@@ -15,6 +17,21 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 /** A fork's name: its source's, marked as a fork. */
 export function forkWorkspaceName(sourceName: string): string {
   return slugifyForWorkspaceName(`${sourceName}-fork`) || 'session-fork'
+}
+
+function forkDisplayNameTemplate(name: string): string {
+  return translate(
+    'auto.components.terminal.pane.terminal.agent.session.fork.displayName',
+    'Fork of {{name}}',
+    { name }
+  )
+}
+
+/** A fork's default title: the source's, marked as a fork and capped at 120 code units. */
+export function forkDisplayName(sourceName: string): string {
+  return forkDisplayNameTemplate(
+    sliceAtCodeUnitLimit(sourceName, Math.max(1, 120 - forkDisplayNameTemplate('').length))
+  )
 }
 
 /** The source's branch when it is a git worktree a fork can branch from; null otherwise. */
@@ -97,7 +114,7 @@ export async function createForkWorktree(input: {
     confirmedSetup.setupDecision,
     undefined,
     input.source,
-    input.displayName || `Fork of ${input.sourceDisplayName || name}`,
+    input.displayName || forkDisplayName(input.sourceDisplayName || name),
     undefined,
     undefined,
     undefined,

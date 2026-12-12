@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
@@ -29,10 +30,12 @@ import { useStructuredSessionChildRowContext } from './use-structured-session-ch
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
 import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
 
-const WorkerDockProviderDetailsDialog = lazy(() =>
-  import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
-    default: module.WorkerDockProviderDetailsDialog
-  }))
+const WorkerDockProviderDetailsDialog = lazyWithRetry(
+  () =>
+    import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
+      default: module.WorkerDockProviderDetailsDialog
+    })),
+  { reloadKey: 'worker-dock-provider-details-dialog' }
 )
 
 /** An exited worker whose dispatch is still open is not settled: with the feed away it has no Stop. */

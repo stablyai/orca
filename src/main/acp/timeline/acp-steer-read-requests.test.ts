@@ -48,7 +48,7 @@ function lane() {
   return { translator, reads, permission, form }
 }
 
-describe('cards the read point is told about', () => {
+describe('what the read point is told about', () => {
   it('a permission card for a call of this agent, and a form question', () => {
     const { reads, permission, form } = lane()
     permission('call-1')
@@ -66,6 +66,22 @@ describe('cards the read point is told about', () => {
     const { reads, permission } = lane()
     permission('call-1', { _meta: { isReplay: true } })
     expect(reads).toEqual([])
+  })
+
+  it('not an update shown while history loads', () => {
+    const { translator } = lane()
+    const updates: unknown[] = []
+    translator.beforeUpdate = (update) => updates.push(update)
+    const chunk = {
+      sessionId: 's',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Old' } }
+    }
+    translator.beginLoad()
+    translator.notification('session/update', chunk, 1)
+    translator.finishLoad()
+    expect(updates).toEqual([])
+    translator.notification('session/update', chunk, 2)
+    expect(updates).toHaveLength(1)
   })
 
   it('not a card shown while history loads', () => {

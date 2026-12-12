@@ -7,6 +7,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -26,6 +28,7 @@ import {
   botPersonPickName,
   type BotPersonPickLabelled
 } from '../BotPersonPickItems'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope'
 import { isBotItemFilterOn, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 
 /** A chat's name as a group's rows say it: Home Chat, else its title. */
@@ -38,13 +41,19 @@ export function botItemChatName(
     : (chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
 
-/** What a group's menu adds: a Bot section, Clear filters, and a
+/** What a group's menu adds: a Show scope section, a Bot section, Clear filters, and a
  *  tooltip naming the filter. */
 export type BotItemsFilterGroup = {
   bots: readonly { bot: Bot; count: number }[]
-  /** The default Clear filters goes back to. */
-  cleared: BotItemFilter
-  /** What the filter shows ("Bo · Needs you only"); null at the default. */
+  scope?: {
+    value: BotGroupItemsScope
+    groupName: string
+    onChange: (s: BotGroupItemsScope) => void
+  }
+  needsYouCount?: number
+  /** Resets scope, bots, and Needs you only to the default. */
+  onClear: () => void
+  /** What the filter shows ("Everywhere · Bo · Needs you only"); null at the default. */
   named: string | null
 }
 
@@ -71,7 +80,8 @@ export function BotItemsFilterButton({
   people?: BotItemsPeople | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const needsYou = items.filter((item) => item.status === 'needs_you').length
+  const needsYou =
+    group?.needsYouCount ?? items.filter((item) => item.status === 'needs_you').length
   const label = t('bots.items.filter.label', 'Filter items')
   const person = people ? botPersonPickName(people.pick, people.entries) : null
   const named = group?.named ?? person
@@ -133,6 +143,30 @@ export function BotItemsFilterButton({
       <DropdownMenuContent align="end" className="min-w-52">
         {group ? (
           <>
+            {group.scope ? (
+              <>
+                <DropdownMenuLabel>
+                  {t('bots.groups.items.filterShow', 'Show items from')}
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  aria-label={t('bots.groups.items.filterShow', 'Show items from')}
+                  value={group.scope.value}
+                  onValueChange={(value) =>
+                    group.scope!.onChange(value === 'all' ? 'all' : 'group')
+                  }
+                >
+                  <DropdownMenuRadioItem value="group" indicator="check">
+                    <span className="min-w-0 flex-1 truncate">{group.scope.groupName}</span>
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="all" indicator="check">
+                    <span className="min-w-0 flex-1 truncate">
+                      {t('bots.groups.items.filterEverywhere', 'Everywhere')}
+                    </span>
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             <DropdownMenuLabel>{t('bots.groups.items.filterBot', 'Bot')}</DropdownMenuLabel>
             <div className="scrollbar-sleek max-h-[12.5rem] overflow-y-auto">
               {bots.map(({ bot, count }) => (
@@ -173,7 +207,7 @@ export function BotItemsFilterButton({
         {group && on ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onFilter(group.cleared)}>
+            <DropdownMenuItem onSelect={group.onClear}>
               <X />
               {t('bots.items.filter.clearAll', 'Clear filters')}
             </DropdownMenuItem>

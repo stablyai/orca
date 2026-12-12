@@ -9,6 +9,12 @@ import {
 } from '../../electron-installation/shared-dist-cache/shared-electron-dist-cache.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  formatError,
+  isWindowsNativeLockError,
+  resolveNativeProbeExecutable,
+  runNativeProbeScript
+} from './electron-start-probe.mjs'
+import {
   ensureWindowsProcessTreeCommandLinePatch,
   inspectWindowsProcessTreeAddon,
   stageWindowsProcessTreeNodeAddonApiHeaders,
@@ -239,7 +245,14 @@ function assertNodePtyConptySourceDeniesMsysBreakaway() {
 function buildSharedElectronModule(moduleName) {
   const target = { platform: rebuildPlatform, arch: rebuildArch }
   // An N-API build serves Electron and Node alike, so either can vouch for it on this host.
-  const executable = electronPackageIsUsable() ? getElectronExecutablePath() : process.execPath
+  const { executable, failure } = resolveNativeProbeExecutable(
+    getElectronExecutablePath(),
+    electronPackageIsUsable(),
+    { allowNodeFallback: true, label: moduleName }
+  )
+  if (!isCrossHostRebuild && !executable) {
+    throw new Error(failure ?? 'Electron binary cannot start')
+  }
   sharedNativeBuild.ensureSharedNativeBuild({
     moduleName,
     packageDir: resolveNativePackageDir(moduleName, projectDir),
@@ -536,10 +549,18 @@ function requiresPatchedNodePtySourceBuild() {
 }
 
 function probeElectronNativeModules(moduleNames) {
-  if (!electronPackageIsUsable()) {
-    return { ok: false, status: null, stderr: 'Electron package binary is unavailable.' }
+  const { executable: probeExecutable, failure } = resolveNativeProbeExecutable(
+    getElectronExecutablePath(),
+    electronPackageIsUsable(),
+    {
+      allowNodeFallback:
+        electronPackageIsUsable() && moduleNames.every((name) => sharedModules.has(name)),
+      label: moduleNames.join(', ')
+    }
+  )
+  if (!probeExecutable) {
+    return { ok: false, status: null, stderr: failure }
   }
-  const electronExecutable = getElectronExecutablePath()
 
   const probeSource = `
 const { createRequire } = require('node:module')
@@ -635,41 +656,9 @@ function formatError(error) {
 }
 `
 
-  const result = spawnSync(electronExecutable, ['-e', probeSource], {
-    cwd: projectDir,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1'
-    },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-
-  return {
-    ok: result.status === 0,
-    status: result.status,
-    stderr: [result.stderr, result.stdout, result.error ? formatError(result.error) : '']
-      .filter(Boolean)
-      .join('\n')
-  }
-}
-
-function isWindowsNativeLockError(error) {
-  if (process.platform !== 'win32') {
-    return false
-  }
-  const text = [error?.message, error?.stack, error?.stdout, error?.stderr]
-    .filter(Boolean)
-    .join('\n')
-  return /(?:EPERM|operation not permitted)[\s\S]*(?:unlink|\.node|conpty\.node|pty\.node)/i.test(
-    text
-  )
+  return runNativeProbeScript(probeExecutable, probeSource, projectDir)
 }
 
 function isPostinstall() {
   return process.env.npm_lifecycle_event === 'postinstall'
-}
-
-function formatError(error) {
-  return error instanceof Error ? error.message : String(error)
 }
