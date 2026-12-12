@@ -1,0 +1,117 @@
+import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
+import { readModuleExports } from './navigation-worker-client'
+import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
+
+const MAX_REEXPORT_HOPS = 2
+const MAX_TOTAL_VISITED_FILES = 16
+
+type ModuleTarget = { filePath: string; relativePath: string }
+
+export type ResolveBarrelReexportParams = {
+  startFilePath: string
+  startRelativePath: string
+  startContent: string
+  startGrammar: TreeSitterGrammarId
+  symbolName: string
+  resolveSpecifier: (fromRelativePath: string, specifier: string) => Promise<ModuleTarget | null>
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
+  signal?: AbortSignal
+  maxReads?: number
+  maxHops?: number
+}
+
+/**
+ * Resolves the start module's export, preferring public exports and following up to
+ * `maxHops` re-exports with global file budget and cycle protection.
+ */
+export async function resolveThroughBarrelReexports(
+  params: ResolveBarrelReexportParams
+): Promise<(ModuleTarget & SymbolDefinitionSite)[]> {
+  const maxReads = params.maxReads ?? MAX_TOTAL_VISITED_FILES
+  const maxHops = params.maxHops ?? MAX_REEXPORT_HOPS
+  const visitedMaxHops = new Map<string, number>([
+    [`${params.startFilePath}\0${params.symbolName}`, maxHops]
+  ])
+  let totalReads = 0
+
+  const walk = async (
+    currentTarget: ModuleTarget,
+    currentContent: string,
+    grammarId: TreeSitterGrammarId,
+    symbolName: string,
+    hopsLeft: number,
+    requireExport: boolean
+  ): Promise<(ModuleTarget & SymbolDefinitionSite)[]> => {
+    if (params.signal?.aborted) {
+      return []
+    }
+    const { links, localExport, sites, exportedSites } = await readModuleExports(
+      grammarId,
+      currentContent,
+      symbolName
+    )
+    if (params.signal?.aborted) {
+      return []
+    }
+    if (exportedSites.length > 0) {
+      return exportedSites.map((site) => ({ ...currentTarget, ...site }))
+    }
+    const explicitLinks = links.filter((link) => !link.isWildcard)
+    let fallback: SymbolDefinitionSite[] = []
+    if (explicitLinks.length === 0) {
+      if (localExport || (!requireExport && links.length === 0)) {
+        return sites.map((site) => ({ ...currentTarget, ...site }))
+      }
+      fallback = requireExport ? [] : sites
+    }
+
+    for (const link of explicitLinks.length > 0 ? explicitLinks : links) {
+      if (hopsLeft <= 0 || totalReads >= maxReads || params.signal?.aborted) {
+        break
+      }
+      const nextTarget = await params.resolveSpecifier(currentTarget.relativePath, link.specifier)
+      if (!nextTarget || params.signal?.aborted) {
+        continue
+      }
+      const visitKey = `${nextTarget.filePath}\0${link.exportedName}`
+      const nextHops = hopsLeft - 1
+      if ((visitedMaxHops.get(visitKey) ?? -1) >= nextHops) {
+        continue
+      }
+      const nextGrammar = resolveGrammarForFile(nextTarget.relativePath)
+      if (!nextGrammar || nextGrammar.family !== 'ecmascript') {
+        continue
+      }
+      visitedMaxHops.set(visitKey, nextHops)
+      if (link.isNamespace) {
+        return [{ ...nextTarget, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+      }
+      totalReads += 1
+      const fileData = await params.readFile(nextTarget.filePath).catch(() => null)
+      if (!fileData || fileData.isBinary || fileData.content.length > MAX_PARSE_BYTES) {
+        continue
+      }
+      const deeper = await walk(
+        nextTarget,
+        fileData.content,
+        nextGrammar.id,
+        link.exportedName,
+        nextHops,
+        link.isWildcard === true
+      )
+      if (deeper.length > 0) {
+        return deeper
+      }
+    }
+    return params.signal?.aborted ? [] : fallback.map((site) => ({ ...currentTarget, ...site }))
+  }
+
+  return walk(
+    { filePath: params.startFilePath, relativePath: params.startRelativePath },
+    params.startContent,
+    params.startGrammar,
+    params.symbolName,
+    maxHops,
+    false
+  )
+}

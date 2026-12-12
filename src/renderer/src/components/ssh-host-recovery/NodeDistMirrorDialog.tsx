@@ -20,6 +20,7 @@ import {
 } from '../ui/dialog'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
+import { appStoreActions } from '@/store/actions'
 
 const INPUT_ID = 'node-dist-mirror-dialog-url'
 const HINT_ID = 'node-dist-mirror-dialog-hint'
@@ -28,7 +29,7 @@ const HINT_ID = 'node-dist-mirror-dialog-hint'
 export default function NodeDistMirrorDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const targetId = useAppStore((s) => readNodeDistMirrorDialogTarget(s.modalData))
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const mountedRef = useMountedRef()
   const [text, setText] = useState(NODE_DIST_MIRROR_SUGGESTION)
   const [error, setError] = useState<string | null>(null)

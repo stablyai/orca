@@ -129,11 +129,7 @@ export function NavBar({
 export function NavBarRefreshLine() {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
-  const sweep = useWorkingSweep(reducedMotion === false)
-  // Draw nothing until the preference is known, so a reveal never swaps shapes.
-  if (reducedMotion === null) {
-    return null
-  }
+  const sweep = useWorkingSweep(!reducedMotion)
   return (
     <View
       pointerEvents="none"

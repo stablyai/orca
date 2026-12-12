@@ -16,7 +16,7 @@ export type PreambleParams = {
   coordinatedFrom?: string
   workerHandle: string
   devMode?: boolean
-  // Packaged WSL uses orca-ide; other hosts retain their existing launcher.
+  // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
   cliCommand?: OrchestrationCliCommand
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean

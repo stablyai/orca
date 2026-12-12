@@ -223,7 +223,15 @@ export default function PendingNativeChatCreation({
         <NativeChatPaneFileDropSurface className="relative flex min-h-0 w-full flex-1 flex-col">
           <div
             data-native-chat-root="true"
-            className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
+            className={cn(
+              NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+              appearanceStyle.colorScheme === 'dark'
+                ? 'nc-d'
+                : appearanceStyle.colorScheme === 'light'
+                  ? 'nc-l'
+                  : undefined,
+              'flex min-h-0 w-full flex-1 flex-col'
+            )}
             style={appearanceStyle}
             data-native-chat-scheme={appearanceStyle.colorScheme}
           >

@@ -211,7 +211,7 @@ export class TelegramPollerManager {
             break
           }
           if (error instanceof TelegramApiError) {
-            this.recordApiError(entry, error)
+            this.recordApiError(entry.target.telegramBotId, error)
             if (error.kind === 'conflict') {
               entry.lastError = 'Another app or computer is polling this Telegram bot.'
               this.transition(entry, 'conflict', 'http_409')
@@ -276,7 +276,11 @@ export class TelegramPollerManager {
     }
   }
 
-  private recordApiError(entry: ActivePoller, error: TelegramApiError): void {
+  recordApiError(telegramBotId: string, error: TelegramApiError): void {
+    const entry = this.pollers.get(telegramBotId)
+    if (!entry) {
+      return
+    }
     entry.apiErrors.push({
       at: new Date().toISOString(),
       method: error.method,

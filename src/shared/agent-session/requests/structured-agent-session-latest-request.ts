@@ -12,7 +12,6 @@ import {
   type AgentSessionFailureFact
 } from '../failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
-import { codexBrowserCompletionTitle } from '../journal/codex-browser-completion'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import {
@@ -20,7 +19,6 @@ import {
   readAgentJournalTurnOutcome
 } from '../lifecycle/records/agent-session-turn-record'
 import { classifyDispatchRejection } from './structured-agent-session-dispatch-rejection'
-import { withoutNativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-directive'
 import { isUnansweredStructuredAgentSessionDispatch } from './structured-agent-session-unanswered-dispatch'
 import {
   commandTurnsOf,
@@ -29,12 +27,13 @@ import {
   type AgentJournalBodyLookup
 } from './structured-agent-session-command-entry'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
-import { assistantProse } from './structured-agent-session-assistant-prose'
+import { isQuietAssistantRow, rootAssistantProse } from './structured-agent-session-assistant-prose'
 import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
-import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
-import { antigravityMailEchoDisplayText } from '../view/messages/antigravity-mail-echo-display-text'
+import { stripQuietBotMarker } from '../../bot-quiet-result'
 import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
+
+export { rootAssistantProse }
 
 export type StructuredAgentSessionLatestRequest = {
   kind: 'turn' | 'refused-send'
@@ -260,12 +259,10 @@ export function latestStructuredAgentSessionFailure(
   return undefined
 }
 
-/** Newest root-agent prose in the latest user turn; skip child/tool-only output and clear at the user boundary. */
-export function latestStructuredAgentSessionAssistantMessage(
+function latestRootAssistantRow(
   items: readonly AgentJournalRenderItem[],
-  bodyOf?: AgentJournalBodyLookup
-): string {
-  const commandTurns = commandTurnsOf(items, bodyOf)
+  commandTurns: Pick<ReadonlySet<string>, 'has'>
+): { item: AgentJournalRenderItem; prose: string } | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     const body = item?.body
@@ -273,14 +270,22 @@ export function latestStructuredAgentSessionAssistantMessage(
       continue
     }
     if (body?.kind === 'message' && body.role === 'user') {
-      return ''
+      return null
     }
     const prose = rootAssistantProse(item)
     if (prose.trim()) {
-      return prose
+      return { item, prose }
     }
   }
-  return ''
+  return null
+}
+
+/** Newest root-agent prose in the latest user turn; skip child/tool-only output and clear at the user boundary. */
+export function latestStructuredAgentSessionAssistantMessage(
+  items: readonly AgentJournalRenderItem[],
+  bodyOf?: AgentJournalBodyLookup
+): string {
+  return latestRootAssistantRow(items, commandTurnsOf(items, bodyOf))?.prose ?? ''
 }
 
 /** What a preview shows: the latest answer, or after a bot's quiet one, its newest answer that said something. */
@@ -290,41 +295,23 @@ export function latestStructuredAgentSessionReportedMessage(
   /** Only a bot's quiet marker is no answer; any other agent's is its words. */
   botSession: boolean
 ): string {
-  const latest = latestStructuredAgentSessionAssistantMessage(items, bodyOf)
-  if (!botSession) {
-    return latest
-  }
-  if (!isQuietBotResult(latest)) {
-    return stripQuietBotMarker(latest)
-  }
   const commandTurns = commandTurnsOf(items, bodyOf)
+  const latest = latestRootAssistantRow(items, commandTurns)
+  if (!botSession || !latest) {
+    return latest?.prose ?? ''
+  }
+  if (!isQuietAssistantRow(latest.item, latest.prose)) {
+    return stripQuietBotMarker(latest.prose)
+  }
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (!item || isStructuredAgentSessionCommandRow(item, commandTurns)) {
       continue
     }
     const prose = rootAssistantProse(item)
-    if (prose.trim() && !isQuietBotResult(prose)) {
+    if (prose.trim() && !isQuietAssistantRow(item, prose)) {
       return stripQuietBotMarker(prose)
     }
   }
   return ''
-}
-
-/** A root agent message's prose, without visual directives, which belong only in the transcript;
- *  empty for any other row. */
-export function rootAssistantProse(item: AgentJournalRenderItem): string {
-  const { body } = item
-  if (
-    !isRootAgentJournalItem(item) ||
-    body.kind !== 'message' ||
-    body.role !== 'assistant' ||
-    codexBrowserCompletionTitle(item) !== null
-  ) {
-    return ''
-  }
-  const mailEcho = antigravityMailEchoDisplayText(item)
-  return withoutNativeChatVisualDirectiveLines(
-    mailEcho !== undefined ? (mailEcho ?? '') : assistantProse(body.blocks)
-  )
 }

@@ -196,7 +196,7 @@ export class StructuredAgentSessionHost {
   supportsCreate = this.reads.supportsCreate
   knownAgentIds = this.reads.knownAgentIds
 
-  private readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
     this.startup.recover(ids)
   )
   listSessionTabs = this.tabs.listSessionTabs

@@ -276,6 +276,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.cursorRefresh = undefined
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
@@ -319,7 +320,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexCache,
           this.inactiveCodexFetching
         ),
-        antigravityAccounts: this.antigravityAccounts
+        antigravityAccounts: this.antigravityAccounts,
+        inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
       }
     }
   }

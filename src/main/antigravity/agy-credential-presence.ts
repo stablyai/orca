@@ -3,7 +3,7 @@
 
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { antigravityKeyringFallbackMarker } from './native-credential-backend'
+import { readAntigravityKeyringFallback } from './native-credential-backend'
 import {
   antigravityUsesFileStoreAsync,
   reconcileAbandonedAntigravityCredentialSwitch
@@ -52,8 +52,9 @@ export async function agyCredentialPresence(
   if (signal?.aborted) {
     return 'locked'
   }
+  const keyringFallback = await readAntigravityKeyringFallback(homePath)
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
+  if (trustKeyringFallbackMarker && keyringFallback) {
     return 'present'
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
@@ -87,8 +88,8 @@ export async function agyCredentialPresence(
           Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
         )
       : envInput
-  // The same store choice agy's credential backends make.
-  if (await antigravityUsesFileStoreAsync(env)) {
+  // The same store choice agy's credential backends make, including its hour after a keyring timeout.
+  if (keyringFallback === 'active' || (await antigravityUsesFileStoreAsync(env))) {
     return tokenFile()
   }
   if (process.platform === 'darwin') {

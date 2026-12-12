@@ -20,12 +20,12 @@ export type LarkCardFace = {
 }
 
 export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
-  const place = app.tenantName || app.botName || app.appId
+  const fallbackDesc = app.botName || app.tenantName || app.appId
   const installedBy = app.ownerName
     ? translate('bots.lark.connection.installedBy', 'installed by {{name}}', {
         name: app.ownerName
       })
-    : place
+    : fallbackDesc
 
   if (view.status === 'loading') {
     return {
@@ -61,11 +61,12 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live: null
     }
   }
-  const desc = live.ownerName
+  const ownerName = live.ownerName || app.ownerName
+  const desc = ownerName
     ? translate('bots.lark.connection.installedBy', 'installed by {{name}}', {
-        name: live.ownerName
+        name: ownerName
       })
-    : installedBy
+    : live.botName || app.botName || live.tenantName || app.tenantName || app.appId
   if (!live.ownerOpenId) {
     return {
       kind: 'pairing-needed',

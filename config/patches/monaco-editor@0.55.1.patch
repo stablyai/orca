@@ -18,3 +18,92 @@ index cbe9bb8e8bb97ca69e1026d2335857ec7ae32a16..86c4f393b76a4d433be297833188058c
          this._domNode.className = 'gutter monaco-editor';
          const scrollDecoration = this._domNode.appendChild(h('div.scroll-decoration', { role: 'presentation', ariaHidden: 'true', style: { width: '100%' } })
              .root);
+diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/goToSymbol.js b/esm/vs/editor/contrib/gotoSymbol/browser/goToSymbol.js
+--- a/esm/vs/editor/contrib/gotoSymbol/browser/goToSymbol.js
++++ b/esm/vs/editor/contrib/gotoSymbol/browser/goToSymbol.js
+@@ -33,9 +33,9 @@
+     const values = await Promise.all(promises);
+     return coalesce(values.flat()).filter(loc => shouldIncludeLocationLink(model, loc));
+ }
+-function getDefinitionsAtPosition(registry, model, position, recursive, token) {
++function getDefinitionsAtPosition(registry, model, position, recursive, token, context) {
+     return getLocationLinks(model, position, registry, recursive, (provider, model, position) => {
+-        return provider.provideDefinition(model, position, token);
++        return provider.provideDefinition(model, position, token, context);
+     });
+ }
+ function getDeclarationsAtPosition(registry, model, position, recursive, token) {
+diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js b/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js
+--- a/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js
++++ b/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js
+@@ -104,9 +104,10 @@
+             return;
+         }
+         const position = mouseEvent.target.position;
+-        this.startFindDefinition(position);
+-    }
+-    async startFindDefinition(position) {
++        // Orca: let providers avoid workspace searches on modifier keydown and mouse movement.
++        this.startFindDefinition(position, { isPreview: true });
++    }
++    async startFindDefinition(position, context) {
+         // Dispose listeners for updating decorations when using keyboard to show definition hover
+         this.toUnhookForKeyboard.clear();
+         // Find word at mouse position
+@@ -127,7 +128,7 @@
+             this.previousPromise.cancel();
+             this.previousPromise = null;
+         }
+-        this.previousPromise = createCancelablePromise(token => this.findDefinition(position, token));
++        this.previousPromise = createCancelablePromise(token => this.findDefinition(position, token, context));
+         let results;
+         try {
+             results = await this.previousPromise;
+@@ -233,12 +234,12 @@
+             && (mouseEvent.hasTriggerModifier || (withKey ? withKey.keyCodeIsTriggerKey : false))
+             && this.languageFeaturesService.definitionProvider.has(this.editor.getModel());
+     }
+-    findDefinition(position, token) {
++    findDefinition(position, token, context) {
+         const model = this.editor.getModel();
+         if (!model) {
+             return Promise.resolve(null);
+         }
+-        return getDefinitionsAtPosition(this.languageFeaturesService.definitionProvider, model, position, false, token);
++        return getDefinitionsAtPosition(this.languageFeaturesService.definitionProvider, model, position, false, token, context);
+     }
+     async gotoDefinition(position, openToSide) {
+         this.editor.setPosition(position);
+diff --git a/esm/vs/editor/common/model/textModelTokens.js b/esm/vs/editor/common/model/textModelTokens.js
+--- a/esm/vs/editor/common/model/textModelTokens.js
++++ b/esm/vs/editor/common/model/textModelTokens.js
+@@ -18,7 +18,7 @@ class TokenizerWithStateStore {
+     constructor(lineCount, tokenizationSupport) {
+         this.tokenizationSupport = tokenizationSupport;
+         this.initialState = this.tokenizationSupport.getInitialState();
+-        this.store = new TrackingTokenizationStateStore(lineCount);
++        this.store = new TrackingTokenizationStateStore(lineCount, this.initialState);
+     }
+     getStartState(lineNumber) {
+         return this.store.getStartState(lineNumber, this.initialState);
+@@ -163,7 +163,8 @@ class TokenizerWithStateStoreAndTextModel extends TokenizerWithStateStore {
+  * then the recomputed end state for line l will be equal to {@link getEndState}(l).
+  */
+ class TrackingTokenizationStateStore {
+-    constructor(lineCount) {
++    constructor(lineCount, initialState) {
++        this.initialState = initialState;
+         this.lineCount = lineCount;
+         this._tokenizationStateStore = new TokenizationStateStore();
+         this._invalidEndStatesLineNumbers = new RangePriorityQueueImpl();
+@@ -197,6 +198,10 @@ class TrackingTokenizationStateStore {
+     acceptChanges(changes) {
+         for (const c of changes) {
+             const [eolCount] = countEOL(c.text);
++            // Orca: let document-backed tokenizers mirror the same splice as TokenizationStateStore.
++            if (c.range.startLineNumber + eolCount !== c.range.endLineNumber) {
++                this.initialState?.orcaSpliceLines?.(c);
++            }
+             this.acceptChange(new LineRange(c.range.startLineNumber, c.range.endLineNumber + 1), eolCount + 1);
+         }
+     }

@@ -18,6 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { appStoreActions } from '@/store/actions'
 
 export function SlugDialogBody({
   projectOrigin,
@@ -30,7 +31,7 @@ export function SlugDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
-  const patchProjectIssueOrPr = useAppStore((s) => s.patchProjectIssueOrPr)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
   const table = useGitHubTaskProjectTable(
     useAppStore((s) => s.projectViewCache[cacheKey]?.data ?? null),
     sourceTarget

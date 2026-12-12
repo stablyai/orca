@@ -21,7 +21,8 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
+import { botSessionAgent } from './bot-preamble'
+import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -102,11 +103,7 @@ export function botStructuredSessionWiring(deps: {
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  /** Only a new bot's Chat runs first run; its automations and threads run in the same home without. */
-  const inFirstRun = (botId: string, sessionId: string): boolean => {
-    const bot = lookup.byId(botId)
-    return bot?.firstRun === true && bot.chatSessionId === sessionId
-  }
+  const botById = (botId: string): Bot | undefined => lookup.byId(botId)
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
   const launchScans = new Map<
     string,
@@ -117,40 +114,33 @@ export function botStructuredSessionWiring(deps: {
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string): string | undefined => {
-    const bot = lookup.byId(launchedBotIds.get(id) ?? '')
+    const bot = botById(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
-    {
-      rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
-      ownerTurnEnded: (botId, sessionId) => {
-        if (inFirstRun(botId, sessionId)) {
-          void deps.bots.endFirstRun(botId).catch(() => {})
-        }
-      }
-    },
+    botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
     {
       projects: (botId) => {
-        const bot = lookup.byId(botId)
+        const bot = botById(botId)
         const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
         return ids.length > 0 ? ids : null
       },
       launchScanned: (sessionId) => launchScans.get(sessionId)?.ids ?? null,
       disabledSkills: (id) => {
-        const bot = lookup.byId(id)
+        const bot = botById(id)
         return bot ? getBotProjectDisabledSkills(bot, deps.store()) : undefined
       },
       launchDisabledSkills: (sessionId) => launchScans.get(sessionId)?.disabled,
       listed: async (botId, projects, sessionId) => {
         const store = deps.store()
         const repos = store.getRepos()
-        const bot = lookup.byId(botId)
+        const bot = botById(botId)
         const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
         if (!liveSkills.has(sessionId)) {
           const linked = await linkedSkillListing(projects, repos, disabled)
@@ -168,7 +158,7 @@ export function botStructuredSessionWiring(deps: {
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => lookup.byId(botId)?.name ?? null
+    (botId) => botById(botId)?.name ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   const scrub = deps.scrubToolSecrets
@@ -200,7 +190,7 @@ export function botStructuredSessionWiring(deps: {
     return { linked, ids, disabled }
   }
   const mentions = createBotSessionMentions({
-    botById: lookup.byId,
+    botById,
     botChats: deps.botChats,
     pairedBotRosters: deps.pairedBotRosters,
     clientName: deps.clientName
@@ -317,7 +307,10 @@ export function botStructuredSessionWiring(deps: {
         deps.requestTurnEnded?.(sessionId, turnId, ended)
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
       },
-      turnReplied: deps.turnReplied
+      turnReplied: (sessionId, turnId, readItems) => {
+        turnContext.turnReplied?.(sessionId, turnId, readItems)
+        deps.turnReplied(sessionId, turnId)
+      }
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.
     readOnlySession: (sessionId) =>

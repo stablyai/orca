@@ -10,8 +10,24 @@ export type FakeLarkAppConfig = {
   groupMsgMissing?: boolean
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
+  reactionError?: { httpStatus: number; code: number; msg: string }
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
+
+/** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
+const VALID_LARK_EMOJI_TYPES = new Set([
+  'OK',
+  'THUMBSUP',
+  'DONE',
+  'SMILE',
+  'THINKING',
+  'GLANCE',
+  'Typing',
+  'Get',
+  'OnIt',
+  'CheckMark',
+  'HEART'
+])
 
 export type RecordedMessageOp = {
   kind: 'send' | 'reply' | 'patch' | 'delete'
@@ -182,12 +198,23 @@ export function handleFakeLarkHttp(
   }
   const reactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/.exec(path)
   if (reactionMatch && req.method === 'POST') {
+    if (app.reactionError) {
+      sendJson(res, app.reactionError.httpStatus, {
+        code: app.reactionError.code,
+        msg: app.reactionError.msg
+      })
+      return
+    }
     const data = readFakeRecord(body)
     const rt =
       typeof data.reaction_type === 'object' && data.reaction_type !== null
         ? data.reaction_type
         : {}
     const emojiType = 'emoji_type' in rt && typeof rt.emoji_type === 'string' ? rt.emoji_type : ''
+    if (!VALID_LARK_EMOJI_TYPES.has(emojiType)) {
+      sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
+      return
+    }
     state.reactions.push({ messageId: reactionMatch[1]!, emojiType })
     sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
     return

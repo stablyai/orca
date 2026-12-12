@@ -1,4 +1,4 @@
-import './assets/main.css'
+import './assets/renderer.css'
 import { StrictMode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toaster } from '@/components/ui/sonner'
