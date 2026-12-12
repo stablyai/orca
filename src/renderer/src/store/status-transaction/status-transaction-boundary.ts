@@ -155,7 +155,7 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (get() === stagingBase && agentDraft.isFresh()) {
+              if (agentDraft.isFresh() && get() === stagingBase) {
                 replaceNext = hasChangedEntry(rawReplace, replacePatch)
                   ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
                     ({ ...rawReplace, ...replacePatch } as AppState)
@@ -191,7 +191,7 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (get() === stagingBase && agentDraft.isFresh()) {
+              if (agentDraft.isFresh() && get() === stagingBase) {
                 mergePatch = patch
                 break
               }

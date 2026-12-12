@@ -40,9 +40,9 @@ export function createAgentStatusTransactionOwner() {
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const incoming = next.agentStatusByPaneKey
-      const incomingVersion = incoming.version
+      const isIncomingFresh = incoming.captureFreshnessCheck()
       const { statuses, fullResync } = normalizeAgentStatuses(current, next)
-      const preparedVersion = statuses.version
+      const isStagedFresh = statuses.captureFreshnessCheck()
       const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
       const preparedProjection = statuses.projection.prepare(
         next,
@@ -53,7 +53,7 @@ export function createAgentStatusTransactionOwner() {
       return {
         statuses,
         projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
-        isFresh: () => incoming.version === incomingVersion && statuses.version === preparedVersion,
+        isFresh: () => isIncomingFresh() && isStagedFresh(),
         commit: () => {
           preparedProjection()
           preparedStatuses()

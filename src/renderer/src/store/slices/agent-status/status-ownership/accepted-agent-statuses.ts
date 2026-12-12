@@ -4,45 +4,56 @@ import type { AgentStatusEntry } from '../../../../../../shared/agent-status/con
 import {
   AcceptedAgentStatusSessionTabIndex,
   collectSessionRevisionChanges,
-  sessionTabIdOf
+  createAcceptedAgentStatusInternalState,
+  EMPTY_AGENT_STATUS_REFRESHES,
+  initDraftInternalState,
+  sessionTabIdOf,
+  type AcceptedAgentStatusInternalState
 } from './accepted-agent-status-session-tab-index'
 
 export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
 const EMPTY_PENDING_MAP = new Map<string, AgentStatusEntry | null>()
 const EMPTY_CHANGES: AgentStatusChange[] = []
-const EMPTY_REFRESHES: readonly string[] = []
 const EMPTY_TAB_CHANGES: ReadonlySet<string> = new Set()
 const NOOP_COMMIT = (): void => {}
 
 /** Live read handle; capture() is the explicit historical-snapshot boundary. Records are immutable. */
 export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEntry> {
   readonly [Symbol.toStringTag] = 'AcceptedAgentStatuses'
-  titleRevision = 0
+  // Internal mutable state keeps finalization immune to frozen handles or caller Proxy traps.
+  private readonly internal: AcceptedAgentStatusInternalState
+
+  get titleRevision(): number {
+    return this.internal.titleRevision
+  }
   /** Like titleRevision, but over every agent's session identity (the saved terminal names read it). */
-  sessionRevision = 0
-  commitSeq = 0
-  private draftVersion = 0
-  private sessionTabCursor: number
-  private pending: Map<string, AgentStatusEntry | null> | null = null
-  private operations: AgentStatusReplacement[] = []
-  private moved = new Set<string>()
-  private refreshes: readonly string[] = EMPTY_REFRESHES
+  get sessionRevision(): number {
+    return this.internal.sessionRevision
+  }
+  get commitSeq(): number {
+    return this.internal.commitSeq
+  }
   get refreshKeys(): readonly string[] {
-    return this.refreshes
+    return this.internal.refreshes
   }
-  get version(): number {
-    return this.draftVersion
-  }
-  private count: number
+
   constructor(
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
     private readonly sessionTabIndex = new AcceptedAgentStatusSessionTabIndex(),
     private readonly ownerHead = { titleRevision: 0, sessionRevision: 0, commitSeq: 0 }
   ) {
-    this.count = rows.size
-    this.sessionTabCursor = sessionTabIndex.journal.cursor()
+    this.internal = createAcceptedAgentStatusInternalState(
+      rows.size,
+      sessionTabIndex.journal.cursor()
+    )
+  }
+  /** Returns a getter-free closure checking whether this handle's pending state changed since capture. */
+  captureFreshnessCheck(): () => boolean {
+    const internal = this.internal
+    const version = internal.draftVersion
+    return () => internal.draftVersion === version
   }
   subscribe(key: string, listener: () => void): () => void {
     return this.projection.subscribe(`status\0${key}`, listener)
@@ -54,17 +65,18 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return this.rows === other.rows
   }
   get size(): number {
-    return this.pending ? this.count : this.rows.size
+    return this.internal.pending ? this.internal.count : this.rows.size
   }
-
   get(key: string): AgentStatusEntry | undefined {
-    return this.pending?.has(key) ? (this.pending.get(key) ?? undefined) : this.rows.get(key)
+    const { pending } = this.internal
+    return pending?.has(key) ? (pending.get(key) ?? undefined) : this.rows.get(key)
   }
   has(key: string): boolean {
     return this.get(key) !== undefined
   }
   private forkDraft(): AcceptedAgentStatuses {
-    if (this.pending) {
+    const src = this.internal
+    if (src.pending) {
       return this
     }
     const draft = new AcceptedAgentStatuses(
@@ -73,72 +85,72 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       this.sessionTabIndex,
       this.ownerHead
     )
-    draft.titleRevision = this.titleRevision
-    draft.sessionRevision = this.sessionRevision
-    draft.commitSeq = this.commitSeq
-    draft.sessionTabCursor = this.sessionTabCursor
-    draft.pending = new Map()
+    initDraftInternalState(draft.internal, src)
     return draft
   }
   replace(replacements: Iterable<AgentStatusReplacement>): AcceptedAgentStatuses {
     const draft = this.forkDraft()
+    const state = draft.internal
     for (const [key, value] of replacements) {
       const prior = draft.get(key)
       if (prior === (value ?? undefined)) {
         continue
       }
       if (value === null && prior) {
-        draft.count--
+        state.count--
       } else if (value !== null && !prior) {
-        draft.count++
-        if (draft.rows.has(key) && draft.pending!.has(key)) {
-          draft.moved.add(key)
+        state.count++
+        if (draft.rows.has(key) && state.pending!.has(key)) {
+          state.moved.add(key)
         }
-        draft.pending!.delete(key)
+        state.pending!.delete(key)
       }
-      draft.pending!.set(key, value)
-      draft.operations.push([key, value])
-      draft.draftVersion += 1
+      state.pending!.set(key, value)
+      state.operations.push([key, value])
+      state.draftVersion += 1
     }
-    return draft.operations.length ? draft : this
+    return state.operations.length ? draft : this
   }
-
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
+    // Materialize caller keys before forking so a getter committing this draft still yields a fresh pending handle.
+    const ownedKeys = keys.length > 0 ? Array.from(keys) : EMPTY_AGENT_STATUS_REFRESHES
     const draft = this.forkDraft()
-    draft.refreshes = keys.length > 0 ? Array.from(keys) : EMPTY_REFRESHES
-    draft.draftVersion += 1
+    draft.internal.refreshes = ownedKeys
+    draft.internal.draftVersion += 1
     return draft
   }
-
   wasMoved(key: string): boolean {
-    return this.moved.has(key)
+    return this.internal.moved.has(key)
   }
-
   hasSessionTab(tabId: string): boolean {
-    return this.sessionTabIndex.hasTab(this.rows, this.pending, this.moved, tabId)
+    const { pending, moved } = this.internal
+    return this.sessionTabIndex.hasTab(this.rows, pending, moved, tabId)
   }
   sessionKeysForTab(tabId: string): Iterable<string> {
-    return this.sessionTabIndex.keysForTab(this.rows, this.pending, this.moved, tabId)
+    const { pending, moved } = this.internal
+    return this.sessionTabIndex.keysForTab(this.rows, pending, moved, tabId)
   }
   sessionTabIds(): Iterable<string> {
-    return this.sessionTabIndex.tabIds(this.rows, this.pending)
+    return this.sessionTabIndex.tabIds(this.rows, this.internal.pending)
   }
   /** Tabs whose live session identity or iteration order changed since `previous`; null means resync. */
   sessionTabChangesSince(previous: AcceptedAgentStatuses): ReadonlySet<string> | null {
-    if (!this.sharesOwner(previous) || this.pending !== null || previous.pending !== null) {
+    const cur = this.internal
+    const prev = previous.internal
+    if (!this.sharesOwner(previous) || cur.pending !== null || prev.pending !== null) {
       return null
     }
     if (
-      this.sessionRevision === previous.sessionRevision &&
-      this.sessionTabCursor === previous.sessionTabCursor
+      cur.sessionRevision === prev.sessionRevision &&
+      cur.sessionTabCursor === prev.sessionTabCursor
     ) {
       return EMPTY_TAB_CHANGES
     }
-    return this.sessionTabIndex.journal.since(previous.sessionTabCursor)
+    return this.sessionTabIndex.journal.since(prev.sessionTabCursor)
   }
-
   *keysForTab(tabId: string): IterableIterator<string> {
-    if (!this.pending || this.pending.size === 0) {
+    const { pending } = this.internal
+    if (!pending || pending.size === 0) {
       for (const key of this.projection.tabKeys(tabId)) {
         if (this.rows.has(key)) {
           yield key
@@ -154,113 +166,114 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       }
     }
     const prefix = `${tabId}:`
-    for (const key of this.pending.keys()) {
+    for (const key of pending.keys()) {
       if (!yielded.has(key) && key.startsWith(prefix) && this.has(key)) {
         yield key
       }
     }
   }
-
   pendingKey(key: string): boolean {
-    return this.pending?.has(key) ?? false
+    return this.internal.pending?.has(key) ?? false
   }
   get replacementCount(): number {
-    return this.operations.length
+    return this.internal.operations.length
   }
   *replacementsSince(offset: number): IterableIterator<AgentStatusReplacement> {
-    for (let index = offset; index < this.operations.length; index++) {
-      yield this.operations[index]
+    const { operations } = this.internal
+    for (let index = offset; index < operations.length; index++) {
+      yield operations[index]
     }
   }
   stagedKeys(): IterableIterator<string> {
-    return (this.pending ?? EMPTY_PENDING_MAP).keys()
+    return (this.internal.pending ?? EMPTY_PENDING_MAP).keys()
   }
-
   changes(): AgentStatusChange[] {
-    if (!this.pending || this.pending.size === 0) {
+    const { pending, moved } = this.internal
+    if (!pending || pending.size === 0) {
       return EMPTY_CHANGES
     }
     const changes: AgentStatusChange[] = []
-    for (const key of this.pending.keys()) {
+    for (const key of pending.keys()) {
       const previous = this.rows.get(key),
         current = this.get(key)
-      if (previous !== current || this.moved.has(key)) {
+      if (previous !== current || moved.has(key)) {
         changes.push({ paneKey: key, previous, current })
       }
     }
     return changes
   }
-
   hasPendingChanges(): boolean {
-    return Boolean(
-      this.pending || this.operations.length > 0 || this.moved.size > 0 || this.refreshes.length > 0
-    )
+    const { pending, operations, moved, refreshes } = this.internal
+    return Boolean(pending || operations.length > 0 || moved.size > 0 || refreshes.length > 0)
   }
   /** Materialize fallible facts before either owner or presentation is published. */
   prepare(base?: AcceptedAgentStatuses): () => void {
     if (!this.hasPendingChanges()) {
       return NOOP_COMMIT
     }
+    const internal = this.internal
+    const rows = this.rows
+    const sessionTabIndex = this.sessionTabIndex
+    const ownerHead = this.ownerHead
     const changes = this.changes()
-    const operations = this.operations.slice()
+    const operations = internal.operations.slice()
     const opTabIds = operations.map(([, v]) => (v?.providerSession?.id ? sessionTabIdOf(v) : null))
     const revisionDelta =
       changes.length > 0
-        ? collectSessionRevisionChanges(changes, this.moved)
+        ? collectSessionRevisionChanges(changes, internal.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
     const titleRevision =
-      Math.max(this.titleRevision, this.ownerHead.titleRevision, base?.titleRevision ?? 0) +
+      Math.max(this.titleRevision, ownerHead.titleRevision, base?.titleRevision ?? 0) +
       Number(revisionDelta.titleChanged)
     const sessionRevision =
-      Math.max(this.sessionRevision, this.ownerHead.sessionRevision, base?.sessionRevision ?? 0) +
+      Math.max(this.sessionRevision, ownerHead.sessionRevision, base?.sessionRevision ?? 0) +
       Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
     return () => {
       for (let i = 0; i < operations.length; i += 1) {
         const [key, value] = operations[i]
-        this.sessionTabIndex.applyOperation(key, value, opTabIds[i])
+        sessionTabIndex.applyOperation(key, value, opTabIds[i])
         if (value === null) {
-          this.rows.delete(key)
+          rows.delete(key)
         } else {
-          this.rows.set(key, value)
+          rows.set(key, value)
         }
       }
-      this.titleRevision = titleRevision
-      this.sessionRevision = sessionRevision
-      this.ownerHead.titleRevision = titleRevision
-      this.ownerHead.sessionRevision = sessionRevision
-      this.commitSeq = ++this.ownerHead.commitSeq
+      internal.titleRevision = titleRevision
+      internal.sessionRevision = sessionRevision
+      ownerHead.titleRevision = titleRevision
+      ownerHead.sessionRevision = sessionRevision
+      internal.commitSeq = ++ownerHead.commitSeq
       if (changedSessionTabs?.size) {
-        this.sessionTabIndex.journal.publish(changedSessionTabs)
+        sessionTabIndex.journal.publish(changedSessionTabs)
       }
-      this.sessionTabCursor = this.sessionTabIndex.journal.cursor()
-      this.pending = null
-      this.operations = this.operations.length > 0 ? [] : this.operations
-      this.moved.clear()
-      this.refreshes = EMPTY_REFRESHES
+      internal.sessionTabCursor = sessionTabIndex.journal.cursor()
+      internal.pending = null
+      internal.operations = internal.operations.length > 0 ? [] : internal.operations
+      internal.moved.clear()
+      internal.refreshes = EMPTY_AGENT_STATUS_REFRESHES
     }
   }
-
   capture(): AcceptedAgentStatuses {
     const captured = new AcceptedAgentStatuses(new Map(this), this.projection.capture())
-    captured.titleRevision = this.titleRevision
-    captured.sessionRevision = this.sessionRevision
+    captured.internal.titleRevision = this.internal.titleRevision
+    captured.internal.sessionRevision = this.internal.sessionRevision
     return captured
   }
-
   *entries(): MapIterator<[string, AgentStatusEntry]> {
+    const { pending, moved } = this.internal
     for (const [key, value] of this.rows) {
-      if (this.moved.has(key)) {
+      if (moved.has(key)) {
         continue
       }
-      const next = this.pending?.has(key) ? this.pending.get(key) : value
+      const next = pending?.has(key) ? pending.get(key) : value
       if (next) {
         yield [key, next]
       }
     }
-    if (this.pending) {
-      for (const [key, value] of this.pending) {
-        if (value && (!this.rows.has(key) || this.moved.has(key))) {
+    if (pending) {
+      for (const [key, value] of pending) {
+        if (value && (!this.rows.has(key) || moved.has(key))) {
           yield [key, value]
         }
       }
