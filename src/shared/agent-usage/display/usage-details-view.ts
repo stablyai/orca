@@ -60,7 +60,8 @@ export type UsageWindowTrend = {
   paceBuckets: UsagePaceBucket[]
   evenPacePerBucket: number
   nextRefill: UsageRefillInfo | null
-  accountOrder: { id: string; label: string }[]
+  /** hasHistory: readings span min(3h, window/5), so a per-account line is worth drawing. */
+  accountOrder: { id: string; label: string; hasHistory: boolean }[]
 }
 
 export function computeUsageNextRefill(
