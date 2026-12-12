@@ -80,7 +80,7 @@ export class PluginContentPackRegistry {
   ): Promise<void> {
     const floatingWorkspaceShortcutsActive = this.floatingWorkspaceShortcutsActive()
     const workspaceBoardAvailable = this.workspaceBoardAvailable()
-    this.appearance?.reconcile(discovered)
+    await this.appearance?.reconcile(discovered)
     const approvedKeys = new Set(
       discovered
         .filter((plugin): plugin is ValidDiscoveredPlugin => !isInvalidDiscoveredPlugin(plugin))

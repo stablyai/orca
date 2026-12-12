@@ -6,6 +6,7 @@ import type { PluginThemeRegistration } from '../../../../shared/plugins/artifac
 import { useAppStore } from '../../store'
 import { usePluginThemeStore, usePluginThemes } from '../../store/plugins/appearance/plugin-themes'
 import { useDocumentDarkTheme, useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useContextualAppTheme } from './use-contextual-app-theme'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import {
   applyCachedPluginAppTheme,
@@ -77,8 +78,9 @@ export function useAppThemePaint(): AppThemePaintState {
   const matchTerminal = selected === MATCH_TERMINAL_APP_THEME
   const terminalTheme = useTerminalAppTheme(matchTerminal)
   // Why find by id: a disabled or removed plugin drops out of the list, which restores built-in colors.
-  const pluginTheme =
+  const anchor =
     pluginThemes.find((entry) => entry.id === selected && (entry.base === 'dark') === dark) ?? null
+  const pluginTheme = useContextualAppTheme(anchor, pluginThemes)
   const appTheme = matchTerminal ? terminalTheme : pluginTheme
   // Why Match Terminal needn't wait: it derives from settings alone, not the plugin list.
   const pluginThemesLoaded = usePluginThemeStore((s) => s.loaded)
@@ -97,10 +99,13 @@ export function useAppThemePaint(): AppThemePaintState {
     // Why wait for the list: until it loads, the startup cache is still the right paint.
     // Why theme too: contrast is checked against the built-ins of the current mode.
     if (ready && theme) {
-      appPainted.current = applyPluginAppTheme(appTheme)
+      appPainted.current = applyPluginAppTheme(
+        appTheme,
+        anchor && pluginTheme !== anchor ? { storage: null } : {}
+      )
       syncTitleBarOverlayColors()
     }
-  }, [appTheme, ready, theme, dark])
+  }, [anchor, appTheme, pluginTheme, ready, theme, dark])
 
   return {
     theme,

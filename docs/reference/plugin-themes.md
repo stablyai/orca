@@ -159,6 +159,27 @@ An app theme may add one image painted behind the window's translucent surfaces:
   in one tab stays opaque.
 - Orca releases without background images ignore the field (`validate:plugin` on them reports it).
 
+### Contextual app themes
+
+An approved worker with `appearance:write` can register rules with
+`appearance.setAppThemeRules` (host API 1.11). All theme IDs are contribution
+IDs from the same plugin. The user opts in by selecting the anchor in the
+corresponding light or dark Theme picker. Choosing a different theme stops
+the rules immediately. The configured fallback or the anchor paints when no
+rule matches.
+
+Each rule names a `bot` or native `chat` by its Orca ID and execution host ID
+(`local` for this computer). When both match, the focused native chat takes
+precedence. The rule is evaluated in the desktop window without sending
+focus events or chat data to the plugin. Missing variants and variants in the
+wrong light/dark mode are skipped. A missing image keeps the theme palette.
+
+The rules survive restart and apply only while the plugin is enabled and
+approved. They leave the user's saved theme selection in place. Pass
+`{ configuration: null }` to clear them. For older Orca versions guard the
+call with `orca.host.has('appearance.setAppThemeRules')` and offer the same
+contributed themes in the regular theme picker.
+
 ## Terminal themes
 
 ```json

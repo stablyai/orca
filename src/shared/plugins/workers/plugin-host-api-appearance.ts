@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { pluginAppThemeRulesSchema } from '../appearance/plugin-app-theme-rules'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** First release with the appearance methods (v1.4.251), the floor for `appearance:write`. */
 export const PLUGIN_APPEARANCE_SINCE = '1.4.251'
+export const PLUGIN_APP_THEME_RULES_SINCE = '1.4.308'
 const revision = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/))
 const artifact = lazyZodSchema(() =>
   z
@@ -23,6 +25,19 @@ export const pluginAppearanceApplyParams = lazyZodSchema(() =>
 
 /** Worker-only appearance methods; spread into the host API table. */
 export const PLUGIN_APPEARANCE_API = {
+  'appearance.setAppThemeRules': spec({
+    summary:
+      'Replaces this plugin’s automatic app theme rules, active only while their own anchor theme is selected. Pass null to clear the rules.',
+    since: 11,
+    scope: 'desktop',
+    capability: 'appearance:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: lazyZodSchema(() =>
+      z.strictObject({ configuration: pluginAppThemeRulesSchema.nullable() })
+    ),
+    result: lazyZodSchema(() => z.strictObject({ ok: z.literal(true) }))
+  }),
   'appearance.read': spec({
     summary: 'Reads the current desktop appearance revision for a conditional update.',
     since: 4,
