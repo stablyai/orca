@@ -13,11 +13,17 @@ import {
 const ascending = (values: Set<number>): number[] => [...values].sort((left, right) => left - right)
 const DTSTART = Date.parse('2027-01-01T00:00:00Z')
 
-function runsBetween(schedule: string, from: string, to: string, timezone?: string): string[] {
+function runsBetween(
+  schedule: string,
+  from: string,
+  to: string,
+  timezone?: string,
+  dtstart = DTSTART
+): string[] {
   const runs: string[] = []
   let after = Date.parse(from)
   for (;;) {
-    after = nextAutomationOccurrenceAfter(schedule, DTSTART, after, timezone)
+    after = nextAutomationOccurrenceAfter(schedule, dtstart, after, timezone)
     if (after > Date.parse(to)) {
       return runs
     }
@@ -134,5 +140,91 @@ describe('cron fixed times across DST in a named zone', () => {
     expect(runsBetween('FREQ=DAILY;BYHOUR=1;BYMINUTE=30', ...fallBack, zone)).toEqual(
       runsBetween('30 1 * * *', ...fallBack, zone)
     )
+  })
+})
+
+describe('cron minute steps with a fixed hour across DST (#59253)', () => {
+  const dtstart = Date.parse('2026-01-01T00:00:00Z')
+  const newYork = 'America/New_York'
+  const berlin = 'Europe/Berlin'
+  const newYorkSpring = ['2026-03-07T12:00:00-05:00', '2026-03-09T12:00:00-04:00'] as const
+  const newYorkFall = ['2026-10-31T12:00:00-04:00', '2026-11-02T12:00:00-05:00'] as const
+  const berlinSpring = ['2026-03-28T12:00:00+01:00', '2026-03-30T12:00:00+02:00'] as const
+  const berlinFall = ['2026-10-24T12:00:00+02:00', '2026-10-26T12:00:00+01:00'] as const
+
+  const nySpringGapRuns = [
+    '2026-03-08T07:00:00.000Z',
+    '2026-03-08T07:30:00.000Z',
+    '2026-03-09T06:00:00.000Z',
+    '2026-03-09T06:30:00.000Z'
+  ]
+  const nyFallRuns = [
+    '2026-11-01T05:00:00.000Z',
+    '2026-11-01T05:30:00.000Z',
+    '2026-11-02T06:00:00.000Z',
+    '2026-11-02T06:30:00.000Z'
+  ]
+
+  it.each([
+    ['*/30 2 * * *', newYork, newYorkSpring, nySpringGapRuns],
+    ['0-59/30 2 * * *', newYork, newYorkSpring, nySpringGapRuns],
+    ['0,30 2 * * *', newYork, newYorkSpring, nySpringGapRuns],
+    [
+      '30 2 * * *',
+      newYork,
+      newYorkSpring,
+      ['2026-03-08T07:30:00.000Z', '2026-03-09T06:30:00.000Z']
+    ],
+    ['*/30 1 * * *', newYork, newYorkFall, nyFallRuns],
+    ['0-59/30 1 * * *', newYork, newYorkFall, nyFallRuns],
+    ['0,30 1 * * *', newYork, newYorkFall, nyFallRuns],
+    ['30 1 * * *', newYork, newYorkFall, ['2026-11-01T05:30:00.000Z', '2026-11-02T06:30:00.000Z']],
+    [
+      '*/30 2 * * *',
+      berlin,
+      berlinSpring,
+      [
+        '2026-03-29T01:00:00.000Z',
+        '2026-03-29T01:30:00.000Z',
+        '2026-03-30T00:00:00.000Z',
+        '2026-03-30T00:30:00.000Z'
+      ]
+    ],
+    [
+      '*/30 2 * * *',
+      berlin,
+      berlinFall,
+      [
+        '2026-10-25T00:00:00.000Z',
+        '2026-10-25T00:30:00.000Z',
+        '2026-10-26T01:00:00.000Z',
+        '2026-10-26T01:30:00.000Z'
+      ]
+    ]
+  ])('%s in %s fires each wall time once, like the list form', (schedule, zone, window, runs) => {
+    expect(runsBetween(schedule, window[0], window[1], zone, dtstart)).toEqual(runs)
+  })
+
+  it('keeps interval schedules on real elapsed time through the same transitions', () => {
+    expect(
+      runsBetween('*/15 * * * *', '2026-11-01T05:40:00Z', '2026-11-01T06:20:00Z', newYork, dtstart)
+    ).toEqual(['2026-11-01T05:45:00.000Z', '2026-11-01T06:00:00.000Z', '2026-11-01T06:15:00.000Z'])
+    expect(
+      runsBetween('0 */2 * * *', '2026-10-24T23:00:00Z', '2026-10-25T03:00:00Z', berlin, dtstart)
+    ).toEqual(['2026-10-25T00:00:00.000Z', '2026-10-25T01:00:00.000Z', '2026-10-25T03:00:00.000Z'])
+  })
+
+  it.each([
+    ['*/30 2 * * *', true],
+    ['0-59/30 2 * * *', true],
+    ['0,30 2 * * *', true],
+    ['30 2 * * *', true],
+    ['*/30 2,14 * * *', true],
+    ['*/15 * * * *', false],
+    ['0 */2 * * *', false],
+    ['* 2 * * *', false],
+    ['*/1 2 * * *', false]
+  ])('classifies %s as fixed time: %s', (schedule, fixedTime) => {
+    expect(parseCronExpression(schedule).fixedTime).toBe(fixedTime)
   })
 })
