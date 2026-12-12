@@ -1,5 +1,6 @@
 // CLI entry for the real packaged Windows signing-bridge E2E update test suite.
 
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startControlledFeedProxy } from './cert-and-proxy.mjs'
@@ -26,6 +27,70 @@ function parseArgs(argv) {
     }
   }
   return args
+}
+
+/**
+ * GitHub's windows-11-arm runner image prepends `C:\\Modules\az_*` (100+ Azure PowerShell modules)
+ * ahead of `C:\Windows\system32\WindowsPowerShell\v1.0\Modules` in HKLM PSModulePath. When
+ * electron-updater 6.8.12 runs `set "PSModulePath=" & chcp 65001 >NUL & powershell.exe`, PowerShell
+ * 5.1 rebuilds PSModulePath from HKLM and takes 22-31s scanning az_*, exceeding both electron-updater
+ * timeouts (20s/10s) and triggering its fail-open skip. Normalize HKLM PSModulePath on disposable
+ * GitHub Actions runners so System32 comes first (standard desktop order), and assert the exact
+ * electron-updater verifier probe completes in <8s before running any test case.
+ */
+function prepareCiRunnerVerifierEnvironment() {
+  const notes = []
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'win32') {
+    return notes
+  }
+  const orig = execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-Command', '[Environment]::GetEnvironmentVariable("PSModulePath","Machine")'],
+    { encoding: 'utf8', timeout: 10_000 }
+  ).trim()
+  const entries = orig
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const sysIdx = entries.findIndex((e) => /WindowsPowerShell\\v1\.0\\Modules$/i.test(e))
+  const azBeforeSys = entries.some(
+    (e, idx) => /\\Modules\\az_/i.test(e) && (sysIdx === -1 || idx < sysIdx)
+  )
+  if (azBeforeSys) {
+    const standard = [
+      'C:\\Windows\\system32\\WindowsPowerShell\\v1.0\\Modules',
+      'C:\\Program Files\\WindowsPowerShell\\Modules'
+    ].join(';')
+    execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        `[Environment]::SetEnvironmentVariable('PSModulePath', '${standard}', 'Machine')`
+      ],
+      { encoding: 'utf8', timeout: 10_000 }
+    )
+    const msg = `Normalized disposable CI runner HKLM PSModulePath from '${orig}' to '${standard}' (avoids GitHub windows-11-arm C:\\Modules\\az_* scan triggering electron-updater 6.8.12 20s/10s fail-open timeout).`
+    console.log(`[run-suite] ${msg}`)
+    notes.push(msg)
+  }
+
+  const t0 = Date.now()
+  const out = execFileSync(
+    'set "PSModulePath=" & chcp 65001 >NUL & powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-Command', 'ConvertTo-Json test'],
+    { encoding: 'utf8', shell: true, timeout: 8_000, windowsHide: true }
+  ).trim()
+  const elapsedMs = Date.now() - t0
+  if (out !== '"test"') {
+    throw new Error(
+      `electron-updater PowerShell verifier preflight returned unexpected output '${out}' (${elapsedMs}ms)`
+    )
+  }
+  const probeMsg = `electron-updater PowerShell verifier preflight OK in ${elapsedMs}ms (output=${out}).`
+  console.log(`[run-suite] ${probeMsg}`)
+  notes.push(probeMsg)
+  return notes
 }
 
 async function main() {
@@ -57,6 +122,7 @@ async function main() {
     throw new Error(`Catalog arch '${catalog.arch}' does not match requested --arch '${arch}'`)
   }
 
+  const runnerNotes = prepareCiRunnerVerifierEnvironment()
   const proxy = await startControlledFeedProxy({ installCa: true })
   const results = []
 
@@ -89,10 +155,10 @@ async function main() {
 
   writeFileSync(
     path.join(outDir, 'results.json'),
-    `${JSON.stringify({ arch, suite, expectedCount, results }, null, 2)}\n`,
+    `${JSON.stringify({ arch, suite, expectedCount, runnerNotes, results }, null, 2)}\n`,
     'utf8'
   )
-  const md = renderMarkdownReport({ arch, suite, catalog, results })
+  const md = renderMarkdownReport({ arch, suite, catalog, results, runnerNotes })
   writeFileSync(path.join(outDir, 'report.md'), md, 'utf8')
   console.log(`\n${md}`)
 

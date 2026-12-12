@@ -260,8 +260,14 @@ export async function waitForAutoRelaunchedRuntime({
     }
   }
 
+  const liveAtTimeout = listOrcaProcesses().map((p) => ({
+    pid: p.ProcessId,
+    name: p.Name,
+    exe: p.ExecutablePath
+  }))
+  const metaExists = existsSync(path.join(userDataDir, 'orca-runtime.json'))
   throw new Error(
-    `Timed out waiting for automatically relaunched Orca (${expectedVersion}): ${lastReason}`
+    `Timed out waiting for automatically relaunched Orca (${expectedVersion}): ${lastReason} [userDataDir=${userDataDir}, runtimeFileExists=${metaExists}, liveProcs=${JSON.stringify(liveAtTimeout)}]`
   )
 }
 

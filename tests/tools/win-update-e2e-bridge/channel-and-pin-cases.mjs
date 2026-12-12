@@ -10,12 +10,14 @@ import {
   driveUpdaterCheck,
   driveUpdaterDownload,
   launchOrcaForUpdater,
+  resolveCaseUserDataDir,
   writeLogExcerpt
 } from './app-updater-driver.mjs'
 import {
   assert,
   assertHopDownloadedExe,
   assertHopFetchedManifest,
+  assertSignatureVerificationRan,
   extractUpdaterLogs,
   loadManifestText,
   makeReleaseEntry,
@@ -52,7 +54,7 @@ export function runTest5aDelayed({ arch, builds, outDir, proxy, decoyLegacy }) {
         ]
       })
 
-      const userDataDir = path.join(caseDir, 'user-data')
+      const userDataDir = resolveCaseUserDataDir(caseDir)
       const session = await launchOrcaForUpdater({
         userDataDir,
         proxyUrl: proxy.proxyUrl,
@@ -94,6 +96,7 @@ export function runTest5aDelayed({ arch, builds, outDir, proxy, decoyLegacy }) {
           `Expected downloaded after delay cleared, got ${JSON.stringify(dlRes)}`
         )
         const preLogs = extractUpdaterLogs(session.logLines)
+        assertSignatureVerificationRan(preLogs, 'test-5a-delayed-update')
         const verified = await driveQuitAndInstallAndVerify({
           session,
           expectedVersion: toBuild.version,
@@ -158,7 +161,7 @@ export function runTest5bRc({ arch, builds, outDir, proxy, decoyLegacy }) {
           makeReleaseEntry(fromBuild, arch, { prerelease: false })
         ]
       })
-      const userDataDir = path.join(caseDir, 'user-data')
+      const userDataDir = resolveCaseUserDataDir(caseDir)
       const session = await launchOrcaForUpdater({
         userDataDir,
         proxyUrl: proxy.proxyUrl,
@@ -184,6 +187,7 @@ export function runTest5bRc({ arch, builds, outDir, proxy, decoyLegacy }) {
           `RC download failed: ${JSON.stringify(dlRes)}`
         )
         const preLogs = extractUpdaterLogs(session.logLines)
+        assertSignatureVerificationRan(preLogs, 'test-5b-rc-channel')
         const verified = await driveQuitAndInstallAndVerify({
           session,
           expectedVersion: rcBuild.version,
@@ -257,7 +261,7 @@ export function runTest5cPickerBridgeDowngrade({ arch, builds, outDir, proxy }) 
         ]
       })
 
-      const userDataDir = path.join(caseDir, 'user-data')
+      const userDataDir = resolveCaseUserDataDir(caseDir)
       const session = await launchOrcaForUpdater({
         userDataDir,
         proxyUrl: proxy.proxyUrl,
@@ -291,6 +295,7 @@ export function runTest5cPickerBridgeDowngrade({ arch, builds, outDir, proxy }) 
           `Pinned downgrade download failed: ${JSON.stringify(pinDl)}`
         )
         const preLogs = extractUpdaterLogs(session.logLines)
+        assertSignatureVerificationRan(preLogs, 'test-5c-picker-downgrade-bridge')
         const verified = await driveQuitAndInstallAndVerify({
           session,
           expectedVersion: olderBridge.version,
@@ -368,7 +373,7 @@ export function runTest5dPickerHistoricalPreBridge({ arch, builds, outDir, proxy
         ]
       })
 
-      const userDataDir = path.join(caseDir, 'user-data')
+      const userDataDir = resolveCaseUserDataDir(caseDir)
       const session = await launchOrcaForUpdater({
         userDataDir,
         proxyUrl: proxy.proxyUrl,
@@ -392,6 +397,7 @@ export function runTest5dPickerHistoricalPreBridge({ arch, builds, outDir, proxy
           `Historical pre-bridge picker download failed: ${JSON.stringify(pinDl)}`
         )
         const preLogs = extractUpdaterLogs(session.logLines)
+        assertSignatureVerificationRan(preLogs, 'test-5d-picker-historical-pre-bridge')
         const verified = await driveQuitAndInstallAndVerify({
           session,
           expectedVersion: preBridgeReal.version,

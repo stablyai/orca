@@ -575,8 +575,6 @@ async function runSelfTest() {
         `New blockmap provider-to-proxy check failed: ${newBmRes.status} ${newBmRes.body}`
       )
     }
-    const { runPowerShellVerifierProbe } = await import('./ps-probe.mjs')
-    runPowerShellVerifierProbe(proxy.proxyUrl)
     console.log(
       `cert-and-proxy selftest + Provider.getBlockMapFiles URL check PASSED (${proxy.getRequests().length} requests recorded)`
     )

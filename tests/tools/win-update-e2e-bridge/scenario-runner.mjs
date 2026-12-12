@@ -15,6 +15,7 @@ import {
   driveUpdaterDownload,
   launchOrcaForUpdater,
   readAppLogsFromUserData,
+  resolveCaseUserDataDir,
   seedWarmExeWithoutBlockmap,
   seedWarmUpdaterCache,
   writeLogExcerpt
@@ -285,6 +286,33 @@ export function extractUpdaterLogs(logLines) {
   )
 }
 
+/**
+ * Fail closed if electron-updater silently skipped Authenticode verification (e.g. PowerShell
+ * ETIMEDOUT -> "Ignoring signature validation due to unsupported powershell version").
+ */
+export function assertSignatureVerificationRan(logLines, contextLabel = 'update') {
+  const joined = logLines.join('\n')
+  if (
+    /Ignoring signature validation|Cannot execute ConvertTo-Json|Cannot execute Get-AuthenticodeSignature/i.test(
+      joined
+    )
+  ) {
+    throw new Error(
+      `Signature verification failed open during ${contextLabel}: electron-updater skipped signature validation! Logs:\n${logLines.slice(-15).join('\n')}`
+    )
+  }
+  if (!/Verifying signature /i.test(joined)) {
+    throw new Error(
+      `Missing 'Verifying signature' log during ${contextLabel}; cannot prove Authenticode check ran. Logs:\n${logLines.slice(-15).join('\n')}`
+    )
+  }
+  if (!/LiteralPath:|Signature validated using only CN/i.test(joined)) {
+    throw new Error(
+      `Missing active signature validation confirmation ('LiteralPath:' / 'Signature validated using only CN') during ${contextLabel}. Logs:\n${logLines.slice(-15).join('\n')}`
+    )
+  }
+}
+
 export function assert(condition, message) {
   if (!condition) {
     throw new Error(`Assertion failed: ${message}`)
@@ -360,7 +388,7 @@ export async function runStandardUpdateFlow({
   }
 
   proxy.setScenario({ releases: feedReleases })
-  const userDataDir = path.join(caseDir, 'user-data')
+  const userDataDir = resolveCaseUserDataDir(caseDir)
   const session = await launchOrcaForUpdater({
     userDataDir,
     proxyUrl: proxy.proxyUrl,
@@ -391,6 +419,7 @@ export async function runStandardUpdateFlow({
       `Expected downloaded status for ${toBuild.version}, got ${JSON.stringify(dlRes)}`
     )
     const preInstallLogs = extractUpdaterLogs(session.logLines)
+    assertSignatureVerificationRan(preInstallLogs, `${fromBuild.version} -> ${toBuild.version}`)
     const verified = await driveQuitAndInstallAndVerify({
       session,
       expectedVersion: toBuild.version,
@@ -426,7 +455,7 @@ export async function runStandardUpdateFlow({
   }
 }
 
-export function renderMarkdownReport({ arch, suite, catalog, results }) {
+export function renderMarkdownReport({ arch, suite, catalog, results, runnerNotes = [] }) {
   const passed = results.filter((r) => r.status === 'PASS')
   const failed = results.filter((r) => r.status === 'FAIL')
   const lines = [
@@ -436,6 +465,7 @@ export function renderMarkdownReport({ arch, suite, catalog, results }) {
     `- **Failed**: ${failed.length}/${results.length}`,
     `- **Runner arch**: \`${catalog.runnerArch ?? process.arch}\``,
     `- **Generated (UTC)**: ${new Date().toISOString()}`,
+    ...runnerNotes.map((n) => `- **Runner note**: ${n}`),
     '',
     '## Summary',
     '',

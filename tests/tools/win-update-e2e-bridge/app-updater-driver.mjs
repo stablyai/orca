@@ -2,20 +2,9 @@
 // and verifies real NSIS quitAndInstall automatic relaunch directly over Orca's named-pipe RPC.
 
 import { _electron as electron } from '@stablyai/playwright-test'
-import { execFileSync, spawn } from 'node:child_process'
-import {
-  copyFileSync,
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { spawn } from 'node:child_process'
+import { createWriteStream, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { parse as parseYaml } from 'yaml'
 import {
   buildFreshProfile,
   createSeededRepo,
@@ -26,176 +15,57 @@ import {
   readRuntimeMetadata,
   waitForAutoRelaunchedRuntime
 } from './runtime-rpc-client.mjs'
+import {
+  assertInstalledPublisherNames,
+  clearUpdaterCache,
+  getDefaultInstallPaths,
+  isCanonicalCiUserDataDir,
+  isPidAlive,
+  killPidTree,
+  listOrcaProcesses,
+  listPendingUpdaterFiles,
+  readAppLogsFromUserData,
+  readInstalledAppUpdateYml,
+  readInstalledVersion,
+  removeDirWithRetrySync,
+  resolveCaseUserDataDir,
+  resolveUpdaterCacheDir,
+  seedWarmExeWithoutBlockmap,
+  seedWarmUpdaterCache,
+  sleep,
+  stopProcessesStartedAfter
+} from './win-install-utils.mjs'
 
-const DEFAULT_INSTALL_DIR = path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Orca')
-const DEFAULT_EXE_PATH = path.join(DEFAULT_INSTALL_DIR, 'Orca.exe')
-const DEFAULT_UNINSTALLER_PATH = path.join(DEFAULT_INSTALL_DIR, 'Uninstall Orca.exe')
-
-export function getDefaultInstallPaths() {
-  return {
-    installDir: DEFAULT_INSTALL_DIR,
-    exePath: DEFAULT_EXE_PATH,
-    uninstallerPath: DEFAULT_UNINSTALLER_PATH
-  }
+export {
+  assertInstalledPublisherNames,
+  clearUpdaterCache,
+  getDefaultInstallPaths,
+  isPidAlive,
+  killPidTree,
+  listOrcaProcesses,
+  listPendingUpdaterFiles,
+  readAppLogsFromUserData,
+  readInstalledAppUpdateYml,
+  readInstalledVersion,
+  resolveCaseUserDataDir,
+  resolveUpdaterCacheDir,
+  seedWarmExeWithoutBlockmap,
+  seedWarmUpdaterCache,
+  sleep,
+  stopProcessesStartedAfter
 }
 
-export function readInstalledVersion(installDir = DEFAULT_INSTALL_DIR) {
-  const pkgPath = path.join(installDir, 'resources', 'app.asar.unpacked', 'out', 'package.json')
-  if (!existsSync(pkgPath)) {
-    return null
-  }
-  try {
-    return JSON.parse(readFileSync(pkgPath, 'utf8')).version ?? null
-  } catch {
-    return null
-  }
-}
-
-export function readInstalledAppUpdateYml(installDir = DEFAULT_INSTALL_DIR) {
-  const ymlPath = path.join(installDir, 'resources', 'app-update.yml')
-  if (!existsSync(ymlPath)) {
-    return null
-  }
-  const raw = readFileSync(ymlPath, 'utf8')
-  return { raw, parsed: parseYaml(raw) }
-}
-
-/** Assert the installed resources/app-update.yml publisherName list matches expectedPublishers exactly. */
-export function assertInstalledPublisherNames(
-  expectedPublishers,
-  installDir = DEFAULT_INSTALL_DIR
-) {
-  const info = readInstalledAppUpdateYml(installDir)
-  if (!info || !info.parsed) {
-    throw new Error(`Missing or unreadable installed app-update.yml under ${installDir}`)
-  }
-  const rawPub = info.parsed.publisherName
-  const actual = Array.isArray(rawPub) ? rawPub : rawPub ? [rawPub] : []
-  if (JSON.stringify(actual) !== JSON.stringify(expectedPublishers)) {
-    throw new Error(
-      `Installed app-update.yml publisherName mismatch: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expectedPublishers)}`
-    )
-  }
-  return actual
-}
-
-export function resolveUpdaterCacheDir(installDir = DEFAULT_INSTALL_DIR) {
-  const appUpdate = readInstalledAppUpdateYml(installDir)
-  const dirName = appUpdate?.parsed?.updaterCacheDirName || 'orca-updater'
-  return path.join(process.env.LOCALAPPDATA ?? '', dirName)
-}
-
-export function listPendingUpdaterFiles(installDir = DEFAULT_INSTALL_DIR) {
-  const pendingDir = path.join(resolveUpdaterCacheDir(installDir), 'pending')
-  if (!existsSync(pendingDir)) {
-    return []
-  }
-  return readdirSync(pendingDir).filter((name) => !name.startsWith('temp-'))
-}
-
-export function clearUpdaterCache(installDir = DEFAULT_INSTALL_DIR) {
-  const cacheDir = resolveUpdaterCacheDir(installDir)
-  rmSync(cacheDir, { recursive: true, force: true })
-  return cacheDir
-}
-
-export function seedWarmUpdaterCache(build, installDir = DEFAULT_INSTALL_DIR) {
-  const cacheDir = resolveUpdaterCacheDir(installDir)
-  rmSync(cacheDir, { recursive: true, force: true })
-  mkdirSync(cacheDir, { recursive: true })
-  copyFileSync(build.installerPath, path.join(cacheDir, 'installer.exe'))
-  if (build.blockmapPath && existsSync(build.blockmapPath)) {
-    copyFileSync(build.blockmapPath, path.join(cacheDir, 'current.blockmap'))
-  }
-  return cacheDir
-}
-
-/** Seed warm installer.exe WITHOUT current.blockmap so electron-updater must fetch old+new blockmaps over HTTP. */
-export function seedWarmExeWithoutBlockmap(build, installDir = DEFAULT_INSTALL_DIR) {
-  const cacheDir = resolveUpdaterCacheDir(installDir)
-  rmSync(cacheDir, { recursive: true, force: true })
-  mkdirSync(cacheDir, { recursive: true })
-  copyFileSync(build.installerPath, path.join(cacheDir, 'installer.exe'))
-  return cacheDir
-}
-
-export function listOrcaProcesses() {
-  const ps = [
-    "$ErrorActionPreference = 'SilentlyContinue'",
-    'Get-CimInstance Win32_Process | Where-Object { $_.Name -in @("Orca.exe", "orca-windows-setup.exe", "orca-windows-setup-arm64.exe", "Uninstall Orca.exe") } | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress'
-  ].join('; ')
-  try {
-    const raw = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-      encoding: 'utf8',
-      env: { ...process.env, PSModulePath: '' }
-    }).trim()
-    if (!raw) {
-      return []
-    }
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : [parsed]
-  } catch {
-    return []
-  }
-}
-
-export function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false
-  }
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function killPidTree(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return
-  }
-  try {
-    execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  } catch {
-    // Already exited.
-  }
-}
-
-export function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-export async function stopProcessesStartedAfter(baselinePids, { includeNames = null } = {}) {
-  const current = listOrcaProcesses()
-  for (const proc of current) {
-    if (baselinePids.has(proc.ProcessId)) {
-      continue
-    }
-    if (includeNames && !includeNames.includes(proc.Name)) {
-      continue
-    }
-    killPidTree(proc.ProcessId)
-  }
-}
-
-export function readAppLogsFromUserData(userDataDir) {
-  const logFile = path.join(userDataDir, 'logs', 'main.log')
-  if (!existsSync(logFile)) {
-    return []
-  }
-  try {
-    return readFileSync(logFile, 'utf8')
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-  } catch {
-    return []
-  }
-}
+const DEFAULT_EXE_PATH = getDefaultInstallPaths().exePath
 
 /** Cleanly remove any prior test install and install the target NSIS installer silently. */
 export async function cleanInstallBuild(build, { timeoutMs = 180_000 } = {}) {
   const { installDir, exePath, uninstallerPath } = getDefaultInstallPaths()
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    for (const proc of listOrcaProcesses()) {
+      killPidTree(proc.ProcessId)
+    }
+    await sleep(500)
+  }
   const baselinePids = new Set(listOrcaProcesses().map((p) => p.ProcessId))
 
   if (existsSync(uninstallerPath)) {
@@ -220,7 +90,7 @@ export async function cleanInstallBuild(build, { timeoutMs = 180_000 } = {}) {
     }
   }
 
-  rmSync(resolveUpdaterCacheDir(installDir), { recursive: true, force: true })
+  removeDirWithRetrySync(resolveUpdaterCacheDir(installDir))
 
   await new Promise((resolve, reject) => {
     const child = spawn(build.installerPath, ['/S'], { stdio: 'ignore', windowsHide: true })
@@ -287,9 +157,12 @@ export async function launchOrcaForUpdater({
   settingsOverrides = {},
   uiOverrides = {}
 }) {
+  const useCanonicalCiProfile = isCanonicalCiUserDataDir(userDataDir)
+  if (seedProfile && useCanonicalCiProfile && existsSync(userDataDir)) {
+    removeDirWithRetrySync(userDataDir)
+  }
   mkdirSync(userDataDir, { recursive: true })
-  const resolvedMarkerName =
-    markerRepoName ?? `e2e-marker-${path.basename(path.dirname(userDataDir))}`
+  const resolvedMarkerName = markerRepoName ?? `e2e-marker-${path.basename(path.dirname(logPath))}`
   if (seedProfile) {
     const repoDir = path.join(userDataDir, 'marker-repo')
     const seededRepo = {
@@ -311,30 +184,40 @@ export async function launchOrcaForUpdater({
     seedFreshProfile(userDataDir, merged)
   }
 
-  const requestedHome = path.join(userDataDir, 'home')
-  mkdirSync(requestedHome, { recursive: true })
-  const isolatedHome = realpathSync.native(requestedHome)
-
   const {
     ELECTRON_RUN_AS_NODE: _dropRunAsNode,
     CODEX_HOME: _dropCodexHome,
     ORCA_CODEX_HOME: _dropOrcaCodexHome,
+    ORCA_E2E_USER_DATA_DIR: _dropE2eUserData,
+    ORCA_E2E_HOME_DIR: _dropE2eHome,
     ...cleanEnv
   } = process.env
   void _dropRunAsNode
   void _dropCodexHome
   void _dropOrcaCodexHome
+  void _dropE2eUserData
+  void _dropE2eHome
+
+  let isolationEnv = {}
+  if (!useCanonicalCiProfile) {
+    const requestedHome = path.join(userDataDir, 'home')
+    mkdirSync(requestedHome, { recursive: true })
+    const isolatedHome = realpathSync.native(requestedHome)
+    isolationEnv = {
+      ORCA_E2E_USER_DATA_DIR: userDataDir,
+      HOME: isolatedHome,
+      USERPROFILE: isolatedHome,
+      ORCA_E2E_HOME_DIR: isolatedHome
+    }
+  }
 
   const app = await electron.launch({
     executablePath: exePath,
     args: [],
     env: {
       ...cleanEnv,
-      ORCA_E2E_USER_DATA_DIR: userDataDir,
+      ...isolationEnv,
       ORCA_BACKGROUND_LAUNCH: '1',
-      HOME: isolatedHome,
-      USERPROFILE: isolatedHome,
-      ORCA_E2E_HOME_DIR: isolatedHome,
       HTTP_PROXY: proxyUrl,
       HTTPS_PROXY: proxyUrl,
       NO_PROXY: 'localhost,127.0.0.1'
@@ -390,11 +273,16 @@ export async function launchOrcaForUpdater({
   }
 }
 
-export async function closeOrcaSession(session) {
+export async function closeOrcaSession(session, { forceKill = false } = {}) {
   if (!session) {
     return
   }
   try {
+    if (forceKill) {
+      killPidTree(session.mainPid)
+      await sleep(500)
+      return
+    }
     await Promise.race([
       session.app.close(),
       sleep(10_000).then(() => {

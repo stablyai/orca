@@ -17,6 +17,7 @@ import {
   driveUpdaterDownload,
   launchOrcaForUpdater,
   readAppLogsFromUserData,
+  resolveCaseUserDataDir,
   seedWarmUpdaterCache,
   writeLogExcerpt
 } from './app-updater-driver.mjs'
@@ -26,6 +27,7 @@ import {
   assert,
   assertHopDownloadedExe,
   assertHopFetchedManifest,
+  assertSignatureVerificationRan,
   buildFrozenLegacyManifest,
   extractUpdaterLogs,
   loadManifestText,
@@ -89,7 +91,7 @@ async function runFullChainCase({
         ]
       })
 
-      const userDataDir = path.join(caseDir, 'user-data')
+      const userDataDir = resolveCaseUserDataDir(caseDir)
       const hop1Session = await launchOrcaForUpdater({
         userDataDir,
         proxyUrl: proxy.proxyUrl,
@@ -116,6 +118,7 @@ async function runFullChainCase({
           `Hop 1 download failed: ${JSON.stringify(h1Dl)}`
         )
         const h1Logs = extractUpdaterLogs(hop1Session.logLines)
+        assertSignatureVerificationRan(h1Logs, `${id} hop 1`)
         const h1Requests = proxy.getRequests()
         hop1Verified = await driveQuitAndInstallAndVerify({
           session: hop1Session,
@@ -298,7 +301,7 @@ export async function runPartBCases({
           ]
         })
 
-        const userDataDir = path.join(caseDir, 'user-data')
+        const userDataDir = resolveCaseUserDataDir(caseDir)
         const session = await launchOrcaForUpdater({
           userDataDir,
           proxyUrl: proxy.proxyUrl,
@@ -320,6 +323,7 @@ export async function runPartBCases({
             `Hop 1 download failed: ${JSON.stringify(d1)}`
           )
           const h1Logs = extractUpdaterLogs(session.logLines)
+          assertSignatureVerificationRan(h1Logs, 'test-6b hop 1')
           const h1ReqEnd = proxy.getRequests().length
           hop1 = await driveQuitAndInstallAndVerify({
             session,

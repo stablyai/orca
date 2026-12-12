@@ -15,6 +15,7 @@ import {
   launchOrcaForUpdater,
   listPendingUpdaterFiles,
   readInstalledVersion,
+  resolveCaseUserDataDir,
   writeLogExcerpt
 } from './app-updater-driver.mjs'
 import { signWithWrongPublisherCert } from './ephemeral-ca.mjs'
@@ -66,7 +67,7 @@ async function runRefusalCase({
   proxy.setScenario({ releases: feedReleases })
 
   const session = await launchOrcaForUpdater({
-    userDataDir: path.join(caseDir, 'user-data'),
+    userDataDir: resolveCaseUserDataDir(caseDir),
     proxyUrl: proxy.proxyUrl,
     logPath: path.join(caseDir, 'main.log'),
     seedProfile: true
@@ -140,7 +141,7 @@ async function runRefusalCase({
       updaterLogExcerpt: logs.slice(-25)
     }
   } finally {
-    await closeOrcaSession(session)
+    await closeOrcaSession(session, { forceKill: true })
   }
 }
 
