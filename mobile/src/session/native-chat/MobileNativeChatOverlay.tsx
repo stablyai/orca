@@ -120,10 +120,8 @@ export function MobileNativeChatOverlayContent({
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
   const agentNotice = useMobileNativeChatAgentNotice(controller, activeSessionTabId, sessionId)
-  const fullContent = useMobileNativeChatMessageDetail(
-    session.messages,
-    controller.nativeChatItemSource
-  )
+  const itemSource = controller.nativeChatItemSource
+  const fullContent = useMobileNativeChatMessageDetail(session.messages, itemSource)
   const slackPeople = useMemo(() => slackPeopleOf(session.messages), [session.messages])
   const folded = useMobileNativeChatProjection(
     fullContent.messages,
@@ -169,7 +167,6 @@ export function MobileNativeChatOverlayContent({
   })
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
-  const itemSource = controller.nativeChatItemSource
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
   const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
     controller,
