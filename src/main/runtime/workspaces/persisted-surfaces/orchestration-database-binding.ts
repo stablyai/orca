@@ -1,3 +1,5 @@
+import { bindWorkerAutoReleaseDelay } from '../../orchestration/db/worker-terminal/worker-terminal-auto-release'
+import { resolveWorkerAutoCloseMinutes } from '../../../../shared/orchestration/workers/worker-auto-close'
 import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-file'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-client-state'
@@ -79,6 +81,13 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     }
     db.workerAutoReleaseEnabled = () =>
       this.store?.getSettings?.()?.orchestrationWorkerAutoReleaseEnabled !== false
+    bindWorkerAutoReleaseDelay(
+      db,
+      () =>
+        resolveWorkerAutoCloseMinutes(
+          this.store?.getSettings?.()?.orchestrationWorkerAutoReleaseMinutes
+        ) * 60_000
+    )
     if (this.store?.onSettingsChanged && !runtimesWatchingAutoReleaseSetting.has(this)) {
       runtimesWatchingAutoReleaseSetting.add(this)
       // Turning the setting off drops the timer; turning it on finds the deadlines still due.

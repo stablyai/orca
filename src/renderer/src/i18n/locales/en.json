@@ -11257,7 +11257,6 @@
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
           "workerAutoReleaseTitle": "Auto-close finished workers",
-          "workerAutoReleaseDescription": "Orca closes an orchestration worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes.",
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
@@ -11266,7 +11265,10 @@
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
-          "8a94078d05": "Agent orchestration"
+          "8a94078d05": "Agent orchestration",
+          "workerAutoReleaseBehavior": "Orca closes a finished worker's terminal or chat unless you choose Keep open. If the worker starts again, the countdown restarts when it finishes.",
+          "workerAutoReleaseDelayTitle": "Worker auto-close delay (minutes)",
+          "workerAutoReleaseDelayDescription": "Applies to new countdowns on this host. Countdowns already running keep their deadline."
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Enables agents to hand off context and coordinate work through Orca.",
@@ -26417,14 +26419,14 @@
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
-        "bannerRunning": "Closes {{minutes}} min after finishing",
         "bannerFinished": "Finished · closes in {{countdown}}",
         "bannerFinishedShort": "Closes in {{countdown}}",
         "bannerFinishedStatus": "Worker finished · closes soon",
         "boundRunning": "Closes with {{worker}}",
         "boundFinished": "{{worker}} finished · closes in {{countdown}}",
         "boundFinishedShort": "{{worker}} · closes in {{countdown}}",
-        "boundFallbackName": "its worker"
+        "boundFallbackName": "its worker",
+        "bannerAutoCloseOnFinish": "Closes automatically after finishing"
       }
     },
     "bots": {
