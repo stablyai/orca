@@ -61,6 +61,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       if (agent === 'pi' && held.baseline.status === 'working') {
         return Promise.resolve(0)
       }
+      // Why: OMP leaves Enter unanswered only until its interactive mode is up, so one in a turn or past one takes it.
+      if (
+        agent === 'omp' &&
+        (held.baseline.status === 'working' || held.baseline.workingSequence > 0)
+      ) {
+        return Promise.resolve(0)
+      }
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
     if (armsOpenCodePasteRetry(held)) {

@@ -220,29 +220,27 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     const submits = withheldFor
       ? 0
-      : submitWithPaste
-        ? 1
-        : 1 +
-          (await this.resubmitHeldAgentPromptForSend(
-            ptyId,
-            generation,
-            {
-              ...options,
-              signal: admissionSignal,
-              beforeWrite: () => beforeWrite(admissionSignal)
-            },
-            {
-              baseline,
-              readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-              assertWritable: () => assertWritable(admissionSignal),
-              prompt: activeWrite.prompt,
-              heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
-                writeHostPlatform,
-                this.getPtyAgent(ptyId),
-                activeWrite.pastePayload
-              )
-            }
-          ))
+      : 1 +
+        (await this.resubmitHeldAgentPromptForSend(
+          ptyId,
+          generation,
+          {
+            ...options,
+            signal: admissionSignal,
+            beforeWrite: () => beforeWrite(admissionSignal)
+          },
+          {
+            baseline,
+            readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+            assertWritable: () => assertWritable(admissionSignal),
+            prompt: activeWrite.prompt,
+            heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
+              writeHostPlatform,
+              this.getPtyAgent(ptyId),
+              activeWrite.pastePayload
+            )
+          }
+        ))
     const bytesWritten = activeWrite.pasteByteLength * pasteWrites + submits
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
     if (!options.acceptQueued || !options.requestId) {
