@@ -1,8 +1,8 @@
 {
-  "action": "dry-run",
+  "action": "run-part-a",
   "bridge_ref": "42bb9f59971460778e3d1dd2da29ee1393993bb5",
-  "azure_signing_run_id": "",
-  "azure_signing_artifact_name": "",
+  "azure_signing_run_id": "48908701367",
+  "azure_signing_artifact_name": "azure-signed-e2etest-48908701367",
   "signpath_rehearsal_run_id": "",
   "signpath_rehearsal_artifact_name": "",
   "real_stable_tag": "v1.4.306",
