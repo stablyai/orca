@@ -402,6 +402,20 @@ describe('empty selector flags', () => {
       [['title', 'Follow-up']],
       MIXED_LABELS
     ],
+    // A blank search filter widened the search; a blank --cursor restarted at page one.
+    ['search', 'agent', ['search'], [['query', 'retry']]],
+    ['search', 'path', ['search'], [['query', 'retry']]],
+    [
+      'search (blank among paths)',
+      'path',
+      ['search'],
+      [['query', 'retry']],
+      `/repo${REPEATED_FLAG_SEPARATOR}`
+    ],
+    ['search', 'since', ['search'], [['query', 'retry']], '   '],
+    ['search', 'cursor', ['search'], [['query', 'retry']]],
+    ['search', 'scope', ['search'], [['query', 'retry']]],
+    ['search', 'sort', ['search'], [['query', 'retry']]],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
