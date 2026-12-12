@@ -1,9 +1,6 @@
 import type { StateCreator } from 'zustand'
-import type {
-  UsageApi,
-  ProviderUsageSlice,
-  UsageProviderConfig
-} from './usage-provider-slice-contract'
+import { createUsageProjection, type UsageProjection } from './usage-provider-projection'
+import type { ProviderUsageSlice, UsageProviderConfig } from './usage-provider-slice-contract'
 import type { AppState } from '../../types'
 
 import type { UsageSnapshot, UsageProviderTypes } from './usage-provider-types'
@@ -19,66 +16,40 @@ export function createUsageProviderSlice<
   config: UsageProviderConfig<Prefix, Name, T>
 ): StateCreator<AppState, [], [], ProviderUsageSlice<Prefix, Name, T>> {
   return (set, get) => {
-    const { shownView, read, update, updateFailure, stopLoading, markLoading } =
-      createUsageProviderHostWrites<T>(config.prefix, set, get)
+    const host = createUsageProviderHostWrites<T>(config.prefix, set, get)
+    const { shownView, read, update, updateFailure, stopLoading, markLoading } = host
 
-    type Intent = 0 | 1 | 2
-    type Operation = {
-      /** The Stats host view this operation serves; once it is no longer shown, the operation neither writes nor runs queued intents. */
-      view: number
-      intent: Intent
+    type Intent = UsageProjection['intent']
+    type Operation = UsageProjection & {
       phase: 'reading' | 'refreshing' | 'projecting'
       disconnected: boolean
       readOnFailure: boolean
       promise: Promise<void>
     }
-    // A lost connection or a view no longer shown ends the operation at its next step.
-    const ended = (op: Operation): boolean => op.disconnected || op.view !== shownView()
     let operation: Operation | null = null
     let pending: Intent | null = null
+    const ended = (op: Operation): boolean =>
+      operation !== op || op.disconnected || op.view !== shownView()
+    const clearUsage = (view: number, scanState: T['snapshot']['scanState']) => {
+      if (operation?.view === view) {
+        operation = null
+        pending = null
+      }
+      updateFailure(view, { read: false })
+      update(view, {
+        scanState: { ...scanState, isScanning: scanState.enabled },
+        summary: null,
+        daily: [],
+        modelBreakdown: [],
+        projectBreakdown: [],
+        recentSessions: []
+      })
+    }
     const queueIntent = (intent: Intent): void => {
       pending = pending === null || intent > pending ? intent : pending
     }
-    const project = async (
-      api: UsageApi<T>,
-      current: Operation,
-      beforeRefresh: boolean
-    ): Promise<T['snapshot']['scanState'] | undefined> => {
-      while (!ended(current)) {
-        const { scope, range } = read()
-        const snapshot = await api.getSnapshot(
-          { scope, range, limit: 10 },
-          current.intent === 0 ? 'recovery' : undefined
-        )
-        if (ended(current)) {
-          return
-        }
-        if (scope !== read().scope || range !== read().range) {
-          continue
-        }
-        const loading = pending === 2 || (beforeRefresh && current.intent === 2)
-        if (
-          beforeRefresh &&
-          current.intent > 0 &&
-          snapshot.scanState.lastScanCompletedAt === null &&
-          !config.hasCachedData(snapshot.scanState)
-        ) {
-          update(current.view, {
-            scanState: { ...snapshot.scanState, isScanning: true, lastScanError: null }
-          })
-        } else {
-          update(current.view, {
-            ...snapshot,
-            scanState: loading ? { ...snapshot.scanState, isScanning: true } : snapshot.scanState
-          })
-        }
-        return snapshot.scanState
-      }
-      return undefined
-    }
     const request = (intent: Intent, recovery = false): Promise<void> => {
-      const target = get().statsHost
-      const view = get().statsHostEpoch
+      const { statsHost: target, statsHostEpoch: view } = get()
       if (intent === 2) {
         markLoading(view)
       }
@@ -112,6 +83,17 @@ export function createUsageProviderSlice<
       }
       operation = current
       const api = config.getApi(target)
+      const { projectBeforeRefresh, projectUntilIdle } = createUsageProjection<T>(
+        api,
+        config,
+        host,
+        current,
+        {
+          ended: () => ended(current),
+          forcePending: () => pending === 2,
+          clearUsage
+        }
+      )
       const unsubscribe = api.onConnectionChanged?.((connected, detail) => {
         if (detail?.initial || detail?.unavailable) {
           return
@@ -130,7 +112,7 @@ export function createUsageProviderSlice<
       current.promise = Promise.resolve()
         .then(async () => {
           let next: Intent | null = intent
-          while (next !== null && view === shownView()) {
+          while (next !== null && operation === current && view === shownView()) {
             current.intent = next
             current.phase = 'reading'
             current.disconnected = false
@@ -142,52 +124,52 @@ export function createUsageProviderSlice<
                 throw new Error('Usage disconnected.')
               }
               if (state) {
+                if (!state.enabled) {
+                  clearUsage(view, state)
+                  break
+                }
                 update(view, {
-                  scanState:
-                    (next === 2 || pending === 2) && state.enabled
-                      ? { ...state, isScanning: true }
-                      : state
+                  scanState: next === 2 || pending === 2 ? { ...state, isScanning: true } : state
                 })
-                if (state.enabled) {
-                  const baseline = await project(api, current, next > 0)
+                const baseline =
+                  next === 0 ? await projectUntilIdle() : await projectBeforeRefresh()
+                if (ended(current)) {
+                  throw new Error('Usage disconnected.')
+                }
+                if (next > 0) {
+                  current.phase = 'refreshing'
+                  const olderFailure = read().failure
+                  const refreshed = await api.refresh({ force: next === 2 })
                   if (ended(current)) {
                     throw new Error('Usage disconnected.')
                   }
-                  if (next > 0) {
-                    current.phase = 'refreshing'
-                    const olderFailure = read().failure
-                    const refreshed = await api.refresh({ force: next === 2 })
-                    if (ended(current)) {
-                      throw new Error('Usage disconnected.')
-                    }
-                    current.phase = 'projecting'
-                    const completed = await project(api, current, false)
-                    if (ended(current)) {
-                      throw new Error('Usage disconnected.')
-                    }
-                    if (
-                      completed?.enabled &&
-                      !completed.isScanning &&
-                      !completed.lastScanError &&
-                      ((next === 2 &&
-                        refreshed &&
-                        !refreshed.isScanning &&
-                        !refreshed.lastScanError) ||
-                        (next === 1 &&
-                          olderFailure === read().failure &&
-                          baseline &&
-                          completed.lastScanCompletedAt !== null &&
-                          (baseline.lastScanCompletedAt === null ||
-                            completed.lastScanCompletedAt > baseline.lastScanCompletedAt)))
-                    ) {
-                      updateFailure(view, { refresh: false })
-                    }
+                  current.phase = 'projecting'
+                  const completed = await projectUntilIdle()
+                  if (ended(current)) {
+                    throw new Error('Usage disconnected.')
+                  }
+                  if (
+                    completed?.enabled &&
+                    !completed.isScanning &&
+                    !completed.lastScanError &&
+                    ((next === 2 &&
+                      refreshed &&
+                      !refreshed.isScanning &&
+                      !refreshed.lastScanError) ||
+                      ((next === 1 || refreshed?.isScanning) &&
+                        olderFailure === read().failure &&
+                        baseline &&
+                        completed.lastScanCompletedAt !== null &&
+                        (baseline.lastScanCompletedAt === null ||
+                          completed.lastScanCompletedAt > baseline.lastScanCompletedAt)))
+                  ) {
+                    updateFailure(view, { refresh: false })
                   }
                 }
                 updateFailure(view, { read: false })
               }
             } catch (error) {
-              if (view !== shownView()) {
+              if (operation !== current || view !== shownView()) {
                 break
               }
               updateFailure(view, { read: true, ...(next === 2 ? { refresh: true } : {}) })
@@ -215,16 +197,20 @@ export function createUsageProviderSlice<
     }
     const fetchUsage = (opts?: { forceRefresh?: boolean }): Promise<void> =>
       request(opts?.forceRefresh ? 2 : 1)
+    const applySelection = async () => {
+      const current = operation
+      if (current?.projectSelection && !ended(current)) {
+        queueIntent(1)
+        await current.projectSelection()
+        return
+      }
+      await fetchUsage()
+    }
     const observeUsage = (): (() => void) => {
-      const target = get().statsHost
-      const view = get().statsHostEpoch
+      const { statsHost: target, statsHostEpoch: view } = get()
       const unsubscribe = config.getApi(target).onConnectionChanged?.((connected, detail) => {
-        if (detail?.initial) {
+        if (detail?.initial || detail?.unavailable) {
           updateFailure(view, { terminal: detail.unavailable === true })
-          return
-        }
-        if (detail?.unavailable) {
-          updateFailure(view, { terminal: true })
           return
         }
         if (connected) {
@@ -241,8 +227,7 @@ export function createUsageProviderSlice<
     }
 
     const setEnabled = async (enabled: boolean): Promise<void> => {
-      const target = get().statsHost
-      const view = get().statsHostEpoch
+      const { statsHost: target, statsHostEpoch: view } = get()
       try {
         const nextScanState: T['snapshot']['scanState'] | undefined = await config
           .getApi(target)
@@ -256,21 +241,16 @@ export function createUsageProviderSlice<
             ? { setting: false, read: false, terminal: false }
             : { setting: false, read: false, terminal: false, refresh: false }
         )
-        update(view, {
-          scanState: enabled
+        clearUsage(
+          view,
+          enabled
             ? {
                 ...nextScanState,
-                isScanning: true,
                 lastScanCompletedAt: null,
                 lastScanError: null
               }
-            : nextScanState,
-          summary: null,
-          daily: [],
-          modelBreakdown: [],
-          projectBreakdown: [],
-          recentSessions: []
-        })
+            : nextScanState
+        )
         if (enabled && view === shownView()) {
           await fetchUsage({ forceRefresh: true })
         }
@@ -290,11 +270,11 @@ export function createUsageProviderSlice<
       [`set${config.name}UsageEnabled`]: setEnabled,
       [`set${config.name}UsageScope`]: async (scope: T['scope']) => {
         update(shownView(), { scope })
-        await fetchUsage()
+        await applySelection()
       },
       [`set${config.name}UsageRange`]: async (range: T['range']) => {
         update(shownView(), { range })
-        await fetchUsage()
+        await applySelection()
       },
       [`fetch${config.name}Usage`]: fetchUsage,
       [`observe${config.name}Usage`]: observeUsage,

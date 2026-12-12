@@ -29,6 +29,7 @@ import {
   createClaudeUsageSlice,
   createCodexUsageSlice,
   createMuseUsageSlice,
+  createAntigravityUsageSlice,
   createOpenCodeUsageSlice
 } from './slices/usage/usage-provider-slices'
 import { createBrowserSlice } from './slices/browser/create-browser-slice'
@@ -135,6 +136,7 @@ export const useAppStore = create<AppState>()(
               ...createCodexUsageSlice(...a),
               ...createOpenCodeUsageSlice(...a),
               ...createMuseUsageSlice(...a),
+              ...createAntigravityUsageSlice(...a),
               ...createBrowserSlice(...a),
               ...createRateLimitSlice(...a),
               ...createSshSlice(...a),

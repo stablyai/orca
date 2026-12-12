@@ -6,7 +6,7 @@ import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
-import { MuseUsagePane } from './MuseUsagePane'
+import { TokenUsagePane } from './TokenUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -68,7 +68,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'antigravity' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -99,6 +99,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'antigravity',
+    get label() {
+      return translate('accounts.antigravity.title', 'Antigravity')
     }
   },
   {
@@ -151,6 +157,7 @@ function StatsPaneContent({
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
+  const supportsAntigravity = useAppStore((state) => state.statsHostSupportsAntigravity)
   const usageOptions = hostName
     ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
     : USAGE_ANALYTICS_OPTIONS
@@ -256,10 +263,14 @@ function StatsPaneContent({
           {usageSupport === 'checking' ? (
             // Panes would start reads before the host says whether it can answer them.
             <ClaudeUsageLoadingState title={activeUsageOption.label} />
-          ) : usageSupport === 'unsupported' && hostName ? (
+          ) : (usageSupport === 'unsupported' ||
+              (usageSupport === 'supported' &&
+                activeUsageTab === 'antigravity' &&
+                !supportsAntigravity)) &&
+            hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
-            <UsageOverviewPane />
+            <UsageOverviewPane supportsAntigravity={supportsAntigravity} />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (
@@ -267,7 +278,9 @@ function StatsPaneContent({
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (
-            <MuseUsagePane />
+            <TokenUsagePane provider="Muse" />
+          ) : activeUsageTab === 'antigravity' ? (
+            <TokenUsagePane provider="Antigravity" />
           ) : (
             <GrokUsagePane />
           )}

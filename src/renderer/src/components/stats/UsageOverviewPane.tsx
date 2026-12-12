@@ -1,3 +1,4 @@
+import type { UsageProviderId } from './usage-overview-types'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
@@ -36,9 +37,15 @@ function formatUpdatedAt(
   })
 }
 
-export function UsageOverviewPane(): React.JSX.Element {
+export function UsageOverviewPane({
+  supportsAntigravity
+}: {
+  supportsAntigravity: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const supportUnknown = useAppStore((state) => state.statsHostUsageSupport === 'unknown')
+  const renewStatsHostView = appStoreActions.renewStatsHostView
   const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
   const claudeScanState = useAppStore((state) => state.claudeUsageScanState)
   const claudeSummary = useAppStore((state) => state.claudeUsageSummary)
@@ -52,27 +59,35 @@ export function UsageOverviewPane(): React.JSX.Element {
   const openCodeSummary = useAppStore((state) => state.openCodeUsageSummary)
   const openCodeDaily = useAppStore((state) => state.openCodeUsageDaily)
   const museFailure = useAppStore((state) => state.museUsageFailure)
+  const antigravityFailure = useAppStore((state) => state.antigravityUsageFailure)
   const museScanState = useAppStore((state) => state.museUsageScanState)
+  const antigravityScanState = useAppStore((state) => state.antigravityUsageScanState)
   const museSummary = useAppStore((state) => state.museUsageSummary)
+  const antigravitySummary = useAppStore((state) => state.antigravityUsageSummary)
   const museDaily = useAppStore((state) => state.museUsageDaily)
+  const antigravityDaily = useAppStore((state) => state.antigravityUsageDaily)
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
   const observeMuseUsage = appStoreActions.observeMuseUsage
+  const observeAntigravityUsage = appStoreActions.observeAntigravityUsage
   const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
   const refreshCodexUsage = appStoreActions.refreshCodexUsage
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
   const refreshMuseUsage = appStoreActions.refreshMuseUsage
+  const refreshAntigravityUsage = appStoreActions.refreshAntigravityUsage
   const enableClaudeUsage = appStoreActions.enableClaudeUsage
   const enableCodexUsage = appStoreActions.enableCodexUsage
   const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
   const enableMuseUsage = appStoreActions.enableMuseUsage
+  const enableAntigravityUsage = appStoreActions.enableAntigravityUsage
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
+  useUsageObservation(observeAntigravityUsage, supportsAntigravity)
 
   const overview = useMemo(
     () =>
@@ -96,7 +111,16 @@ export function UsageOverviewPane(): React.JSX.Element {
           scanState: museScanState,
           summary: museSummary,
           daily: museDaily
-        }
+        },
+        ...(supportsAntigravity
+          ? {
+              antigravity: {
+                scanState: antigravityScanState,
+                summary: antigravitySummary,
+                daily: antigravityDaily
+              }
+            }
+          : {})
       }),
     [
       claudeDaily,
@@ -105,6 +129,10 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      supportsAntigravity,
+      antigravityDaily,
+      antigravitySummary,
+      antigravityScanState,
       museDaily,
       museScanState,
       museSummary,
@@ -123,7 +151,11 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
-    { name: 'Muse', message: usageFailureMessage(museFailure, t) }
+    { name: 'Muse', message: usageFailureMessage(museFailure, t) },
+    {
+      name: 'Antigravity',
+      message: supportsAntigravity && usageFailureMessage(antigravityFailure, t)
+    }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -135,15 +167,28 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
+    ...(supportsAntigravity ? { antigravity: antigravityScanState } : {}),
     muse: museScanState
+  }
+  function enableProvider(id: UsageProviderId): void {
+    recordFeatureInteraction('usage-tracking')
+    const enable = {
+      claude: enableClaudeUsage,
+      codex: enableCodexUsage,
+      opencode: enableOpenCodeUsage,
+      muse: enableMuseUsage,
+      antigravity: enableAntigravityUsage
+    }
+    void enable[id]()
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const canRefresh =
+    supportUnknown ||
     overview.hasAnyEnabledProvider ||
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
-  const handleRefresh = (): void => {
+  const refreshProviders = (includeAntigravity: boolean): void => {
     void Promise.all([
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
@@ -154,10 +199,22 @@ export function UsageOverviewPane(): React.JSX.Element {
       openCodeScanState?.enabled || openCodeFailure || !openCodeScanState
         ? refreshOpenCodeUsage()
         : Promise.resolve(),
+      includeAntigravity &&
+      (antigravityScanState?.enabled || antigravityFailure || !antigravityScanState)
+        ? refreshAntigravityUsage()
+        : Promise.resolve(),
       museScanState?.enabled || museFailure || !museScanState
         ? refreshMuseUsage()
         : Promise.resolve()
     ])
+  }
+
+  const handleRefresh = (): void => {
+    if (supportUnknown) {
+      renewStatsHostView(refreshProviders)
+    } else {
+      refreshProviders(supportsAntigravity)
+    }
   }
 
   return (
@@ -219,49 +276,25 @@ export function UsageOverviewPane(): React.JSX.Element {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
-                  }}
-                  disabled={!claudeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
-                  }}
-                  disabled={!codexScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
-                  }}
-                  disabled={!openCodeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
-                  }}
-                  disabled={!museScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
-                </Button>
+                {overview.providers.map((provider) => (
+                  <Button
+                    key={provider.id}
+                    size="sm"
+                    variant={
+                      provider.id === 'claude'
+                        ? 'default'
+                        : provider.id === 'codex'
+                          ? 'secondary'
+                          : 'outline'
+                    }
+                    onClick={() => enableProvider(provider.id)}
+                    disabled={!knownProviders[provider.id]}
+                  >
+                    {t('usage.measured.enableProvider', 'Enable {{provider}}', {
+                      provider: provider.label
+                    })}
+                  </Button>
+                ))}
               </div>
             </div>
           </div>
@@ -294,7 +327,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'No local Antigravity, Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -339,18 +372,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               provider={provider}
               totalTokens={overview.totalTokens}
               stateKnown={!!knownProviders[provider.id]}
-              onEnable={() => {
-                recordFeatureInteraction('usage-tracking')
-                if (provider.id === 'claude') {
-                  void enableClaudeUsage()
-                } else if (provider.id === 'codex') {
-                  void enableCodexUsage()
-                } else if (provider.id === 'opencode') {
-                  void enableOpenCodeUsage()
-                } else {
-                  void enableMuseUsage()
-                }
-              }}
+              onEnable={() => enableProvider(provider.id)}
             />
           ))}
         </div>

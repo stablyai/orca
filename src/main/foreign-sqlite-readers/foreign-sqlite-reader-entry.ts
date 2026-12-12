@@ -39,6 +39,7 @@ const OPENCODE_REQUEST_KINDS: Record<OpenCodeSqliteWorkerRequest['kind'], true> 
   'hermes-exists': true,
   'fork-coverage': true,
   'stored-session-ids': true,
+  'antigravity-usage': true,
   'antigravity-summary-workspaces': true,
   'antigravity-summary-workspaces-close': true,
   'antigravity-summary-titles': true

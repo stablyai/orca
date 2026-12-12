@@ -1,3 +1,4 @@
+import type { ConversationReadings } from '../../../../antigravity-usage/measured-calls'
 import type { WorkerThreadFactory } from '../../../../worker-threads/worker-thread-transport'
 import { aiVaultScanIssueText } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
@@ -227,6 +228,17 @@ export class OpenCodeSqliteWorkerClient {
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private ID list.
     return value as string[]
+  }
+
+  async readAntigravityUsage(dbPath: string): Promise<ConversationReadings> {
+    const value = await this.dispatch(
+      (id) => ({ id, kind: 'antigravity-usage', dbPath }),
+      PARSE_TIMEOUT_MS,
+      undefined,
+      'antigravity'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader returns the measured calls from readConversationDatabase.
+    return value as ConversationReadings
   }
 
   async readAntigravitySummaryWorkspaces(

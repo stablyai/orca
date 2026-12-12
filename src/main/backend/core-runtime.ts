@@ -4,6 +4,7 @@ import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-sta
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { StatsCollector } from '../stats/collector'
 import { activateBackendServices } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -18,6 +19,7 @@ export type BackendCoreHost = {
   userDataPath: string
   supervised: boolean
   options: OrcadOptions
+  antigravityWslSources?: UsageStoreHost['antigravityWslSources']
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   runQuitHandlers(): void

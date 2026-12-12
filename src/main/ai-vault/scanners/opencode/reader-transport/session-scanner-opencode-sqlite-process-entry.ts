@@ -10,6 +10,8 @@ import {
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
 
+import { sendUsagePages } from './session-scanner-opencode-sqlite-usage-pages'
+
 function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   if (
     typeof value !== 'object' ||
@@ -69,7 +71,7 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       value.conversationIds.every((id) => typeof id === 'string')
     )
   }
-  if (value.kind === 'antigravity-summary-workspaces-close') {
+  if (value.kind === 'antigravity-summary-workspaces-close' || value.kind === 'antigravity-usage') {
     return 'dbPath' in value && typeof value.dbPath === 'string'
   }
   if (value.kind === 'antigravity-summary-titles') {
@@ -124,6 +126,11 @@ if (!isMainThread) {
   port.on('message', (request: OpenCodeSqliteWorkerRequest) => {
     void handleOpenCodeSqliteRequest(request).then((response) => {
       try {
+        if (request.kind === 'antigravity-usage' && response.ok) {
+          response.value = sendUsagePages(request.id, response.value, (line) =>
+            port.postMessage({ line })
+          )
+        }
         port.postMessage(encodeOpenCodeSqliteFrame(response, OPENCODE_SQLITE_RESPONSE_MAX_BYTES))
       } catch {
         port.postMessage(
@@ -144,7 +151,11 @@ if (!isMainThread) {
   const stop = (code: number): never => process.exit(code)
   worker.on('error', () => stop(1))
   worker.on('exit', () => stop(1))
-  worker.on('message', (line: string) => {
+  worker.on('message', (line: string | { line: string }) => {
+    if (typeof line !== 'string') {
+      process.stdout.write(line.line)
+      return
+    }
     clearTimeout(deadline)
     activeId = null
     process.stdout.write(line)
