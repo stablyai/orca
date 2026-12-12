@@ -19,11 +19,17 @@ import {
 import type { RuntimeFileCommandHost } from './file-command-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
+import { stat } from 'node:fs/promises'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isPathOutsideAllowedDirectoriesError } from '../../../shared/file-access/local-file-access'
+import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
+import { resolveUserNamedLocalPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
-  resolveFileExplorerPaths
+  resolveFileExplorerPaths,
+  type ResolvedRuntimeFileTarget
 } from './file-target'
 import {
   parseExecutionHostId,
@@ -61,16 +67,45 @@ export class RuntimeFileAccess {
     // File kind does not limit the desktop editor: binaries such as PDFs can open too.
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
     // Reject missing paths/directories before clients treat opened:true as success.
-    await this.assertOpenTargetIsFile(filePath, target)
+    const tabRelativePath = await this.resolveOpenTabRelativePath(filePath, relativePath, target)
     await this.host.openFile(
       worktree.id,
       filePath,
-      relativePath,
+      tabRelativePath,
       runtimeOwnerForTarget(target),
       navigation,
       ...(position ? [position] : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  /**
+   * A path the user named may cross a worktree symlink that resolves outside; the app's clicked links
+   * then keep the absolute path so the tab is user-named. Mirror that instead of refusing the open.
+   */
+  private async resolveOpenTabRelativePath(
+    filePath: string,
+    relativePath: string,
+    target: ResolvedRuntimeFileTarget
+  ): Promise<string> {
+    try {
+      await this.assertOpenTargetIsFile(filePath, target)
+      return relativePath
+    } catch (error) {
+      if (!isPathOutsideAllowedDirectoriesError(error)) {
+        throw error
+      }
+    }
+    await this.assertUserNamedRegularFile(filePath)
+    return filePath
+  }
+
+  /** The user-named checks alone, then an async regular-file stat: the root guard already refused this path. */
+  private async assertUserNamedRegularFile(filePath: string): Promise<void> {
+    const userNamedPath = resolveUserNamedLocalPath(filePath, this.host.requireStore())
+    if (!(await stat(windowsFsPath(userNamedPath))).isFile()) {
+      throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
+    }
   }
 
   private async assertOpenTargetIsFile(
