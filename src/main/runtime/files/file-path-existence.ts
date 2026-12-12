@@ -1,13 +1,108 @@
+import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import {
   capturePathExistence,
   type PathExistenceResult
 } from '../../../shared/file-access/path-existence-batch'
+import {
+  isRuntimePathAbsolute,
+  resolveRuntimePath
+} from '../../../shared/file-access/cross-platform-path'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { isPathAbsentError } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { canonicalPathForArtifactComparison } from '../terminal/artifacts/artifact-integrity'
+import { normalizeLeadingSlashDrivePath } from '../terminal/terminal-file-path'
 import {
   requireRuntimeFileProvider,
   type RuntimeFileExplorerPath,
   type RuntimeLocalFileHost
 } from './file-target'
+
+const HOST_PATH_EXISTENCE_CONCURRENCY = 16
+const NON_RETRYABLE_STAT_ERROR_CODES = new Set([
+  'EACCES',
+  'EPERM',
+  'ELOOP',
+  'ENAMETOOLONG',
+  'EINVAL'
+])
+
+function isNonRetryableStatError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    NON_RETRYABLE_STAT_ERROR_CODES.has(error.code)
+  )
+}
+
+function resolveHostExistencePath(
+  pathText: string,
+  worktreePath: string,
+  wslDistro: string | null
+): string | null {
+  if (pathText.length === 0) {
+    return null
+  }
+  const isTilde = pathText.startsWith('~/') || pathText.startsWith('~\\')
+  if (isTilde) {
+    // Never expand WSL home-relative paths using the Windows host's home.
+    return wslDistro ? null : resolveRuntimePath(homedir(), pathText.slice(2))
+  }
+  // Never stat network shares unprompted; doing so can send credentials over SMB.
+  if (/^[\\/]{2}/.test(pathText)) {
+    return null
+  }
+  const normalized = normalizeLeadingSlashDrivePath(pathText, worktreePath)
+  if (!isRuntimePathAbsolute(normalized)) {
+    return null
+  }
+  if (wslDistro && normalized.startsWith('/') && !normalized.startsWith('//')) {
+    return toWindowsWslPath(normalized, wslDistro)
+  }
+  return normalized
+}
+
+export async function readHostFilePathsExistence(
+  paths: readonly string[],
+  options: { worktreePath: string; wslDistro: string | null; filesOnly: boolean }
+): Promise<PathExistenceResult[]> {
+  if (paths.length === 0) {
+    return []
+  }
+  const results = Array.from<PathExistenceResult>({ length: paths.length })
+  let nextIndex = 0
+
+  const checkOne = async (pathText: string): Promise<PathExistenceResult> => {
+    const resolvedPath = resolveHostExistencePath(pathText, options.worktreePath, options.wslDistro)
+    if (!resolvedPath) {
+      return { exists: false }
+    }
+    try {
+      const canonicalPath = await canonicalPathForArtifactComparison(resolvedPath)
+      const stats = await stat(canonicalPath)
+      const exists = options.filesOnly ? stats.isFile() : stats.isFile() || stats.isDirectory()
+      return { exists }
+    } catch (error) {
+      if (isPathAbsentError(error) || isNonRetryableStatError(error)) {
+        return { exists: false }
+      }
+      return { error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  const worker = async (): Promise<void> => {
+    while (nextIndex < paths.length) {
+      const index = nextIndex
+      nextIndex += 1
+      results[index] = await checkOne(paths[index]!)
+    }
+  }
+
+  const workerCount = Math.min(HOST_PATH_EXISTENCE_CONCURRENCY, paths.length)
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  return results
+}
 
 export async function readRuntimeFilePathExistence(
   targets: readonly RuntimeFileExplorerPath[],

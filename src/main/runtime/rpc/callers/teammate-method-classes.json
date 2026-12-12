@@ -914,6 +914,7 @@
     "diagnostics.memory",
     "environment.doctor",
     "files.browseServerDir",
+    "files.hostPathsExist",
     "folderWorkspace.create",
     "folderWorkspace.delete",
     "folderWorkspace.getPathStatus",

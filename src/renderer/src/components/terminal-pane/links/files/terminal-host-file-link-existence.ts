@@ -1,4 +1,8 @@
 import { hasRemoteRuntimeOwner } from '@/runtime/files/runtime-file-routing'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { runtimeHostPathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { createPathExistenceBatch } from '../../../../../../shared/file-access/path-existence-batch'
 import type { FileLinkTarget } from './terminal-file-link-target'
 import { HostFileRefusal } from '../../host-files/host-file-refusal'
 import {
@@ -15,6 +19,49 @@ import {
 /** A paired-server path outside the terminal's workspace: only its host can say whether it opens. */
 export function isHostPathOutsideWorkspace(target: FileLinkTarget): boolean {
   return !target.isRemoteRuntimePath && hasRemoteRuntimeOwner(target.fileContext)
+}
+
+type HostPathGroup = {
+  context: RuntimeFileOperationArgs
+  pairingRevision?: number
+  filesOnly: boolean
+}
+
+const sharedHostPathExistenceBatch = createPathExistenceBatch<HostPathGroup>({
+  groupKey: ({ context, pairingRevision, filesOnly }) =>
+    JSON.stringify([
+      context.target.kind === 'environment' ? context.target.environmentId : null,
+      context.worktreeId,
+      pairingRevision,
+      filesOnly
+    ]),
+  run: (group, paths) =>
+    runtimeHostPathsExist(group.context, paths, group.pairingRevision, {
+      filesOnly: group.filesOnly
+    })
+})
+
+/** Batched stat-only check for paired-host paths outside the workspace (microtask-coalesced, <= 128/RPC). */
+export function checkHostFileLinkTargetExistsBatched(
+  target: FileLinkTarget,
+  options: { filesOnly?: boolean } = {}
+): Promise<boolean> {
+  // Why: an unprompted stat of a network share can send the user's credentials to its server.
+  if (/^[\\/]{2}/.test(target.absolutePath)) {
+    return Promise.resolve(false)
+  }
+  const pairingRevision =
+    target.fileContext.target.kind === 'environment'
+      ? captureRuntimeEnvironmentRequestRevision(target.fileContext.target.environmentId)
+      : undefined
+  return sharedHostPathExistenceBatch(
+    {
+      context: target.fileContext,
+      pairingRevision,
+      filesOnly: options.filesOnly === true
+    },
+    target.absolutePath
+  )
 }
 
 /** Ask the host directly using click eligibility; reject uncertainty so an outage never masquerades as absence. */

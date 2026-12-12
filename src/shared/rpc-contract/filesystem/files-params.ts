@@ -12,6 +12,13 @@ export const FilePathsExist = lazyZodSchema(() =>
   })
 )
 
+export const HostPathsExist = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    paths: z.array(z.string().max(4096)).max(PATH_EXISTENCE_BATCH_MAX),
+    filesOnly: z.boolean().optional()
+  })
+)
+
 export const FilePathSearch = lazyZodSchema(() =>
   WorktreeSelector.extend({
     allowLegacyIncludeIgnored: z.boolean().optional(),

@@ -1,5 +1,6 @@
 import {
   capturePathExistence,
+  HOST_PATH_EXISTENCE_BATCH_CAPABILITY,
   PATH_EXISTENCE_BATCH_CAPABILITY,
   requirePathExistenceResults,
   type PathExistenceResult
@@ -9,8 +10,14 @@ import { assertLocalFilesystemFallbackAllowed, getRemoteFileArgs } from '../runt
 import { isMissingRuntimePathError, runtimePathExists } from './runtime-file-metadata-client'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import {
+  runtimeEnvironmentSupportsCapabilities,
+  runtimeEnvironmentSupportsCapability
+} from '../../rpc/compatibility/runtime-capability-proof'
+import { observedRuntimeEnvironmentRuntimeId } from '../../rpc/compatibility/runtime-compatibility-cache'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { runtimeTargetEnvironmentId } from '../../rpc/targets/runtime-client-target'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 // Machine token, not UI copy: callers treat any error row as "cannot tell".
 const UNVERIFIABLE_PATH_EXISTENCE = 'unverifiable'
@@ -88,6 +95,113 @@ export async function runtimePathsExist(
     }
     if (!options.codedAbsenceOnly && isMissingRuntimePathError(error)) {
       return paths.map(() => ({ exists: false }))
+    }
+    throw error
+  }
+}
+
+const UNSUPPORTED_HOST_PATHS_EXIST_MAX = 32
+const unsupportedHostPathsExistByEnvironment = new Map<
+  string,
+  { revision: number | undefined; runtimeId: string | undefined }
+>()
+
+function rememberUnsupportedHostPathsExist(
+  environmentId: string,
+  revision: number | undefined,
+  runtimeId: string | undefined
+): void {
+  unsupportedHostPathsExistByEnvironment.delete(environmentId)
+  unsupportedHostPathsExistByEnvironment.set(environmentId, { revision, runtimeId })
+  while (unsupportedHostPathsExistByEnvironment.size > UNSUPPORTED_HOST_PATHS_EXIST_MAX) {
+    const oldest = unsupportedHostPathsExistByEnvironment.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    unsupportedHostPathsExistByEnvironment.delete(oldest)
+  }
+}
+
+/**
+ * Batched stat-only check for paired-host paths outside the workspace.
+ * Older hosts lacking `files.hostPathsExist` return `false` with 0 grant-minting fallbacks.
+ */
+export async function runtimeHostPathsExist(
+  context: RuntimeFileOperationArgs,
+  paths: string[],
+  expectedPairingRevision?: number,
+  options: { filesOnly?: boolean } = {}
+): Promise<PathExistenceResult[]> {
+  const environmentId = runtimeTargetEnvironmentId(context.target)
+  if (!environmentId || !context.worktreeId || context.connectionId || paths.length === 0) {
+    return paths.map(() => ({ exists: false }))
+  }
+  const queryIndexes: number[] = []
+  const queryPaths: string[] = []
+  const results: PathExistenceResult[] = paths.map(() => ({ exists: false }))
+  for (let i = 0; i < paths.length; i += 1) {
+    const path = paths[i]!
+    // Why: an unprompted stat of a network share can send the user's credentials to its server.
+    if (path.length > 0 && !/^[\\/]{2}/.test(path)) {
+      queryIndexes.push(i)
+      queryPaths.push(path)
+    }
+  }
+  if (queryPaths.length === 0) {
+    return results
+  }
+
+  const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
+    environmentId,
+    expectedPairingRevision
+  )
+  const runtimeId = observedRuntimeEnvironmentRuntimeId(environmentId)
+  const cachedUnsupported = unsupportedHostPathsExistByEnvironment.get(environmentId)
+  if (
+    cachedUnsupported &&
+    cachedUnsupported.revision === expectedEnvironmentPairingRevision &&
+    cachedUnsupported.runtimeId === runtimeId
+  ) {
+    return results
+  }
+
+  // Why optional: keep the cached status on older hosts so passive link checks do not re-probe status.get every turn.
+  const [supported] = await runtimeEnvironmentSupportsCapabilities(
+    environmentId,
+    [HOST_PATH_EXISTENCE_BATCH_CAPABILITY],
+    15_000,
+    [HOST_PATH_EXISTENCE_BATCH_CAPABILITY]
+  )
+  if (!supported) {
+    return results
+  }
+
+  try {
+    const answered = requirePathExistenceResults(
+      await callRuntimeRpc(
+        context.target,
+        'files.hostPathsExist',
+        {
+          worktree: toRuntimeWorktreeSelector(context.worktreeId),
+          paths: queryPaths,
+          ...(options.filesOnly ? { filesOnly: true } : {})
+        },
+        { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
+      ),
+      queryPaths.length
+    )
+    for (let i = 0; i < queryIndexes.length; i += 1) {
+      results[queryIndexes[i]!] = answered[i]!
+    }
+    return results
+  } catch (error) {
+    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+      rememberUnsupportedHostPathsExist(
+        environmentId,
+        expectedEnvironmentPairingRevision,
+        observedRuntimeEnvironmentRuntimeId(environmentId)
+      )
+      return results
     }
     throw error
   }

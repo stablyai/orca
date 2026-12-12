@@ -9,7 +9,7 @@ import {
   type FileLinkTarget
 } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import {
-  checkHostFileLinkTargetExists,
+  checkHostFileLinkTargetExistsBatched,
   isHostPathOutsideWorkspace
 } from '@/components/terminal-pane/links/files/terminal-host-file-link-existence'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
@@ -69,7 +69,7 @@ export function createNativeChatFileLinkExistence(
       }
       if (isHostPathOutsideWorkspace(target)) {
         // Why: a paired-host path outside the workspace must ask its host, never stat this machine.
-        return checkHostFileLinkTargetExists(target, { hostFileOnly: true })
+        return checkHostFileLinkTargetExistsBatched(target, { filesOnly: true })
       }
       return pathExists(target.fileContext, target.absolutePath, target.isRemoteRuntimePath)
     }
