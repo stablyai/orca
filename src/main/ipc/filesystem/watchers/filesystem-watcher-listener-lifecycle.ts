@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { isWatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import type { WatchedRoot } from './filesystem-watched-root'
 import {
   type CancelledInstallWaiter,
   type CancelledInstallWaiters,

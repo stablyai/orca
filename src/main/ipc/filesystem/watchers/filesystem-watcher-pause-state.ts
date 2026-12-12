@@ -1,5 +1,4 @@
 import type { WebContents } from 'electron'
-import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import type { FsWatchPausedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 
@@ -18,8 +17,8 @@ function isLocalWatchPaused(rootKey: string): boolean {
   if (!root && erroredRoots.has(rootKey)) {
     return true
   }
-  // Only Parcel roots share the stalled child; WSL roots poll inside the distro.
-  return localDeliveryStalled && root !== undefined && !isWslPath(root.rootPath)
+  // Every local root is a Parcel root on the shared child.
+  return localDeliveryStalled && root !== undefined
 }
 
 function rootListeners(rootKey: string): Map<number, WebContents> {
