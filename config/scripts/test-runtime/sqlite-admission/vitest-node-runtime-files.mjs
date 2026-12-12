@@ -3,6 +3,7 @@ import { findSqliteRuntimeTests } from './vitest-sqlite-runtime-scan.mjs'
 // SQLite publication, native bindings, worker IPC, socket liveness, and V8 retention use Node.
 const NODE_RUNTIME_INCLUDE = [
   // Exercise Electron/Node's history reader, snapshot errors and streamed directory iterator.
+  'src/main/mistral-vibe-analytics/native-reading-recovery.test.ts',
   'src/main/mistral-vibe-analytics/session-readings.performance.test.ts',
   'src/main/mistral-vibe-analytics/session-source-enumeration.performance.test.ts',
   'src/main/mistral-vibe/vibe-history-snapshot.test.ts',
