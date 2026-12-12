@@ -4,6 +4,7 @@ import {
 } from '../../../agent-status/contracts/agent-status-types'
 import { foldAgentLeadStatus } from '../../../agent-status/lifecycle/agent-lead-status-fold'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
+import { readPathFromKeys } from '../../../agent-session/lifecycle/agent-session-resume'
 import type { AgentHookEventPayload } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import {
@@ -186,7 +187,11 @@ export function normalizeVibeTerminalEvent(
       ? previous.payload
       : undefined
   // A startup hook can arrive after pre_agent; it must not finish that turn.
-  if (event === 'session_start' && same) {
+  if (
+    event === 'session_start' &&
+    same &&
+    previous?.providerSession?.cwd === readPathFromKeys(hook, ['cwd'])
+  ) {
     return null
   }
   // A denied tool runs no post_tool: the main agent's next model call ends the wait.

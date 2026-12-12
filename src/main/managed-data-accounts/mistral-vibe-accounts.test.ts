@@ -118,6 +118,7 @@ it('rejects symlinked credentials and never includes malformed tokens in errors'
     await expect(captureMistralVibeCredentials(source, join(root, 'copy'))).rejects.toThrow(
       'Vibe login did not save supported credentials'
     )
+    rmSync(join(source, '.env'))
   }
   writeFileSync(join(source, 'auth_mechanism.json'), '{"mechanism":"oidc"}')
   writeFileSync(join(source, 'oidc_tokens.json'), '{"secret":"never-print-this"}')

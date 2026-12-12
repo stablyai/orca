@@ -143,6 +143,14 @@ export function buildAgentResumeStartupPlan(args: {
   }
   if (args.agent === 'mistral-vibe') {
     // Only a direct native launch guarantees the recorded host, account and directory.
+    const originalCommand = resolvedAgentCommand
+      ? recorded.agentCommand
+      : args.cmdOverrides[args.agent]
+    if (
+      [originalCommand, baseCommand.command].some((command) => command && /[\0\r\n]/.test(command))
+    ) {
+      return null
+    }
     const parsed = tokenizeStartupCommand(baseCommand.command, shell, { rejectExpansions: true })
     if (
       shell !== 'posix' ||

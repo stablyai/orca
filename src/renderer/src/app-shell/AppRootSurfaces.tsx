@@ -25,6 +25,7 @@ import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/A
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
+import { useUnsentFolderPrompts } from '../components/sidebar/workspace-creation/folder/unsent-folder-prompts'
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
@@ -81,6 +82,10 @@ function preloadWorkspaceShortcuts(): void {
   NewWorkspaceComposerModal.preload()
 }
 
+const UnsentFolderPromptDialog = lazyWithRetry(
+  () => import('../components/sidebar/workspace-creation/folder/UnsentFolderPromptDialog')
+)
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   floatingWorkspace: FloatingWorkspacePanelState
@@ -95,6 +100,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
+  const unsentFolderPrompt = useUnsentFolderPrompts((s) => s.prompts[0])
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
@@ -142,6 +148,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           >
             <StatusBar floatingTerminalOpen={floatingWorkspace.open} />
           </OverlayBoundary>
+        </Suspense>
+      ) : null}
+      {activeModal === 'none' && unsentFolderPrompt ? (
+        <Suspense fallback={null}>
+          <UnsentFolderPromptDialog
+            prompt={unsentFolderPrompt}
+            onClose={useUnsentFolderPrompts.getState().discardFirst}
+          />
         </Suspense>
       ) : null}
       {activeModal === 'new-workspace-composer' ? (

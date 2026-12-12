@@ -190,14 +190,12 @@ export async function listDataAccounts(ctx: HandlerContext, provider: unknown): 
     await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
       'accounts.listData'
     )
-  printResult(result, ctx.json, (snapshot) => {
-    const state = snapshot[provider]
-    if (!state) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Managed accounts are unavailable on this host.'
-      )
-    }
-    return formatDataAccounts(provider, state)
-  })
+  const state = result.result[provider]
+  if (!state) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Managed accounts are unavailable on this host.'
+    )
+  }
+  printResult(result, ctx.json, () => formatDataAccounts(provider, state))
 }

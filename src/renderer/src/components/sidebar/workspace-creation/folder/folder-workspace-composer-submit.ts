@@ -1,3 +1,4 @@
+import { useUnsentFolderPrompts } from './unsent-folder-prompts'
 import { revealFolderAfterStartupRefusal } from './reveal-folder-after-startup-refusal'
 import { toast } from 'sonner'
 import {
@@ -215,8 +216,14 @@ export async function submitFolderWorkspaceCreate({
   }
   reviewFolderSetupTrustMismatch(useAppStore.getState, projectGroup, result, runtimeEnvironmentId)
   if ('createdFolderWorkspaceId' in result) {
-    onOpenChange(false)
-    return revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
+    if (note.trim()) {
+      useUnsentFolderPrompts.getState().retain(note)
+    }
+    const outcome = revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
+    if (!isCancelled()) {
+      onOpenChange(false, { preserveDraft: true })
+    }
+    return outcome
   }
   const launchFailed = isCancelled()
 

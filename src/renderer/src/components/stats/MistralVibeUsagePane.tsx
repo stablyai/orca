@@ -10,12 +10,14 @@ import { formatUpdatedAt } from './usage-formatters'
 
 export function MistralVibeUsageView({
   reading,
+  configured,
   pending,
   error,
   onRefresh,
   onAccounts
 }: {
   reading: ProviderRateLimits | null
+  configured: boolean | undefined
   pending: boolean
   error: string | null
   onRefresh: () => void
@@ -73,10 +75,15 @@ export function MistralVibeUsageView({
             ? t('auto.components.stats.MistralVibeUsagePane.loading', 'Reading Mistral Vibe usage…')
             : (error ??
               reading?.error ??
-              t(
-                'auto.components.stats.MistralVibeUsagePane.empty',
-                'Set up Mistral Vibe in AI provider accounts to read your allowance.'
-              ))}
+              (configured !== false
+                ? t(
+                    'auto.components.stats.MistralVibeUsagePane.unavailable',
+                    'No usage reading is available.'
+                  )
+                : t(
+                    'auto.components.stats.MistralVibeUsagePane.empty',
+                    'Set up Mistral Vibe in AI provider accounts to read your allowance.'
+                  )))}
         </p>
       )}
       {monthly && (error || reading?.error) ? (
@@ -98,6 +105,7 @@ export function MistralVibeUsagePane(): React.JSX.Element {
     <div className="space-y-4">
       <MistralVibeUsageView
         reading={usage.reading}
+        configured={usage.known ? usage.configured : undefined}
         pending={usage.pending}
         error={usage.error}
         onRefresh={() => void usage.refresh()}

@@ -26,6 +26,7 @@ export const monthlyAllowance = defineFixture({
   render: () => (
     <div className="space-y-5 bg-background p-8">
       <MistralVibeUsageView
+        configured
         reading={reading}
         pending={false}
         error={null}
@@ -48,6 +49,7 @@ export const apiBilling = defineFixture({
   render: () => (
     <div className="bg-background p-8">
       <MistralVibeUsageView
+        configured
         reading={{
           ...reading,
           monthly: null,
@@ -62,5 +64,19 @@ export const apiBilling = defineFixture({
         onAccounts={noop}
       />
     </div>
+  )
+})
+
+export const configuredWithoutReading = defineFixture({
+  width: 720,
+  render: () => (
+    <MistralVibeUsageView
+      configured
+      reading={null}
+      pending={false}
+      error={null}
+      onRefresh={noop}
+      onAccounts={noop}
+    />
   )
 })
