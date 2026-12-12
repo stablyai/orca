@@ -16,6 +16,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tsx': 'typescript',
   '.cts': 'typescript',
   '.mts': 'typescript',
+  '.ets': 'ets',
   '.js': 'javascript',
   '.jsx': 'javascript',
   '.mjs': 'javascript',
@@ -40,6 +41,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.scss': 'scss',
   '.less': 'less',
   '.html': 'html',
+  '.hml': 'html',
   '.htm': 'html',
   // Why: stopgap until a real JSP grammar — 'html' colors the markup; <% %> and ${} stay plain.
   '.jsp': 'html',
@@ -56,6 +58,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.py': 'python',
   '.pyi': 'python',
   '.smk': 'python',
+  '.j2': 'jinja',
+  '.jinja': 'jinja',
+  '.jinja2': 'jinja',
   '.rs': 'rust',
   '.zig': 'zig',
   '.odin': 'odin',
@@ -229,21 +234,24 @@ export function detectLanguage(filePath: string, content?: string): string {
     return FILENAME_LOWER_TO_LANGUAGE[lowerFilename]
   }
 
-  const ext = extname(filename).toLowerCase()
-  const lowerName = filename.toLowerCase()
+  const ext = extname(lowerFilename)
+  if (EXT_TO_LANGUAGE[ext] === 'jinja') {
+    const inner = extname(lowerFilename.slice(0, -ext.length))
+    return !inner || ['.htm', '.html', '.xhtml'].includes(inner) ? 'jinja' : 'jinja-plain'
+  }
   // Scoped dotenv names fall back to dotenv only when no specific extension matches.
   const language =
     EXT_TO_LANGUAGE[ext] ??
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
-    (lowerName.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
+    (lowerFilename.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
     // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
-    (/^(docker|container)file\./.test(lowerName) &&
+    (/^(docker|container)file\./.test(lowerFilename) &&
     ext !== '.dockerignore' &&
     ext !== '.containerignore'
       ? 'dockerfile'
       : undefined) ??
-    (lowerName === '.env' || lowerName.startsWith('.env.') ? 'dotenv' : 'plaintext')
+    (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && ext === '' && content !== undefined) {
     return detectShebangLanguage(content) ?? 'plaintext'

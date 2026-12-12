@@ -2,6 +2,7 @@ import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
 import darkPlus from '@pierre/highlights/themes/dark-plus'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
+import { arkTsLexerInput, isArkTs } from '../syntax-highlighting/arkts'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
 import {
@@ -67,7 +68,7 @@ function normalizeLanguage(language: string | null | undefined): string | null {
     // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
     normalized === 'ansi' ||
     isMarkdownCarouselLanguage(normalized) ||
-    !isSupportedLanguage(normalized)
+    (!isArkTs(normalized) && !isSupportedLanguage(normalized))
   ) {
     return null
   }
@@ -98,7 +99,9 @@ export function highlightMarkdownCodeSpans(
   let spans: MarkdownCodeSpan[]
   try {
     const sanitized = code.replace(/\r(?!\n)/g, ' ')
-    const { tokens } = codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
+    const { tokens } = isArkTs(lang)
+      ? codeToTokens(arkTsLexerInput(sanitized), { lang: 'typescript', themes: DUAL_THEMES })
+      : codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
     // Pierre reuses theme style objects across tokens in a block.
     const styles = new Map<Record<string, string>, string>()
     spans = []
