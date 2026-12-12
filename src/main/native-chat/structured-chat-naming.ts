@@ -202,10 +202,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       }
       return null
     }
-    const prompt = await (automatic
+    let firstPrompt = await (automatic
       ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
       : deps.readJournalFirstPrompt(record.sessionId))
-    const firstPrompt = ownRetainedString(clampConversationNameFirstPrompt(prompt))
+    firstPrompt = ownRetainedString(clampConversationNameFirstPrompt(firstPrompt))
     if (!hasStructuredChatPromptText(firstPrompt) || !applicable(request)) {
       return null
     }
