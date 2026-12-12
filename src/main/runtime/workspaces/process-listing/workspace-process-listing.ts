@@ -125,7 +125,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
-      readStructuredSummary
+      readStructuredSummary,
+      screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
     })
     attachRuntimeWorktreeAgentRows({
       summaries,
@@ -314,9 +315,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
             Date.now()
           )
-          return async (now: number) => {
-            await sweep(now)
-          }
+          return (now: number) => void sweep(now)
         })(),
         botIdleShutdown: () => this.botIdleShutdown(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()

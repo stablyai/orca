@@ -11,6 +11,41 @@ export async function provenGone(identity: AgentSessionProcessIdentity, readToke
   return probe?.outcome === 'pid-absent' || probe?.outcome === 'identity-mismatch'
 }
 
+/** One process's start-time-only exit proof: 2 s while in-flight/negative, 5 min once proven gone. */
+const PROCESS_PROOF_FRESH_MS = 2_000
+const PROCESS_PROOF_KEPT_MS = 5 * 60_000
+const processProofs = new Map<string, { expiresAt: number; gone: Promise<boolean> }>()
+
+function pruneProcessProofs(now: number): void {
+  processProofs.forEach((old, k) => now >= old.expiresAt && processProofs.delete(k))
+}
+
+export function processProvenGone(
+  key: string,
+  identity: AgentSessionProcessIdentity
+): Promise<boolean> {
+  if (identity.processStartTimeMs === null) {
+    return provenGone(identity, false)
+  }
+  const now = Date.now()
+  const cached = processProofs.get(key)
+  if (cached && now < cached.expiresAt) {
+    return cached.gone
+  }
+  const gone = provenGone(identity, false)
+  pruneProcessProofs(now)
+  processProofs.set(key, { expiresAt: now + PROCESS_PROOF_FRESH_MS, gone })
+  void gone.then((isGone) => {
+    if (!isGone) {
+      return
+    }
+    const settledAt = Date.now()
+    pruneProcessProofs(settledAt)
+    processProofs.set(key, { expiresAt: settledAt + PROCESS_PROOF_KEPT_MS, gone })
+  })
+  return gone
+}
+
 /**
  * Agents outliving a dead daemon are probed four at a time in arrival order, at most one probe per
  * agent. At most 256 wait in the queue; past that a probe waits in the overflow, which moves into

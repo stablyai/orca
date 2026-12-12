@@ -139,16 +139,60 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const CODEX_PROBLEM_VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?![\s\S])/
+
 export const codexSharedServerProblemSchema = lazyZodSchema(() =>
   z
     .object({
       reason: z.enum([
         'join_failed',
         'crashed',
+        'protocol_failure',
         'hang_retired',
         'stop_unproven',
         'system_home_refused'
-      ])
+      ]),
+      stage: z
+        .enum([
+          'spawn',
+          'initialize',
+          'exited_before_join',
+          'announce',
+          'fresh_start',
+          'other_join',
+          'open_unanswered',
+          'turn_start_unanswered',
+          'request_silent',
+          'running',
+          'stop'
+        ])
+        .optional(),
+      error_class: z
+        .enum([
+          'timeout',
+          'executable_missing',
+          'spawn_other',
+          'exit_code',
+          'signal',
+          'protocol',
+          'stdin_closed',
+          'relay_lost',
+          'journal',
+          'other'
+        ])
+        .optional(),
+      exit_signal: z
+        .enum(['SIGKILL', 'SIGTERM', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'other', 'none'])
+        .optional(),
+      codex_version: z
+        .union([z.string().regex(CODEX_PROBLEM_VERSION_PATTERN), z.literal('unknown')])
+        .optional(),
+      auth_mode: z.enum(['chatgpt', 'api_key', 'other', 'unknown']).optional(),
+      relayed: z.boolean().optional(),
+      server_age: z.enum(['lt_15s', 'lt_1m', 'lt_10m', 'lt_1h', 'ge_1h']).optional(),
+      chats_on_server: z.enum(['1', '2', '3_5', '6_plus']).optional(),
+      reader_paused: z.boolean().optional(),
+      fallback: z.enum(['none', 'succeeded', 'failed']).optional()
     })
     .strict()
 )

@@ -42,8 +42,8 @@ export const NO_HOST_LIST_INPUT = {}
 
 // A visible list polls rows the host sends no notice for: all of them on older hosts (host-worktree-catalog).
 export const HOST_LIST_POLL_MS = 3000
-// With worktreeRowsChanged, the poll only catches what agent row notices miss (terminal counts, unread, PR badge).
-export const HOST_LIST_BACKSTOP_POLL_MS = 10_000
+// With push notices live on the event stream, the poll only catches rare missed updates (terminal counts, unread).
+export const HOST_LIST_BACKSTOP_POLL_MS = 30_000
 
 // The fields every row the list draws carries; the rest are checked where they are read.
 const storedWorktreeRowSchema = z.looseObject({
@@ -97,7 +97,15 @@ export const hostWorktreeCatalogQuery = defineHostQuery<
   refetchOnWindowFocus: true,
   // Folder workspace changes publish reposChanged, and worktree.ps carries their rows.
   signal: {
-    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
+    events: [
+      'worktreesChanged',
+      'reposChanged',
+      'worktreeRowsChanged',
+      'agentListChanged',
+      'pullRequestChanged',
+      'worktreeTerminalSleepState',
+      'workspaceMetadataSet'
+    ],
     floorMs: HOST_LIST_POLL_MS
   },
   persist: {
@@ -153,6 +161,8 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
+    // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
+    await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
@@ -161,7 +171,10 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   refetchOnWindowFocus: true,
-  signal: { events: ['worktreesChanged', 'reposChanged'], floorMs: HOST_LIST_POLL_MS },
+  signal: {
+    events: ['worktreesChanged', 'reposChanged', 'relayHostRowsChanged', 'relayHostsChanged'],
+    floorMs: HOST_LIST_POLL_MS
+  },
   persist: {
     version: 1,
     dataSchema: z.object({

@@ -327,7 +327,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
     this.teardown.close(sessionId, observeClose)
-  forceCloseSession = (sessionId: string): Promise<boolean> => this.teardown.forceClose(sessionId)
+  forceCloseSession: NonNullable<SessionAdapter['forceCloseSession']> = (sessionId, observeClose) =>
+    this.teardown.forceClose(sessionId, observeClose)
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession
   closeAll = (): Promise<void> => this.teardown.closeAll()
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>

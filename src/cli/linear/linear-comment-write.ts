@@ -7,7 +7,11 @@ import type {
 } from '../../shared/linear/agent-access'
 import type { LinearCommentAddResult } from '../../shared/linear/agent-result-types'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { callerChat } from '../automations/automation-caller-chat'
 import {
@@ -30,7 +34,8 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const request: LinearCommentAddRequest = {
       ...buildWriteTargetRequest(flags, cwd, client.isRemote),
       body,
-      replyTo: getOptionalStringFlag(flags, 'reply-to'),
+      // Why: an empty --reply-to dropped here would post the answer as a top-level comment.
+      replyTo: getPresentStringFlag(flags, 'reply-to'),
       writeId: getOptionalWriteId(flags),
       ...(client.isRemote ? {} : callerChat())
     }

@@ -209,6 +209,9 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   usageEndsModelStep: true,
   // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
   inTurnBackgroundExecute: true,
+  // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
+  // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
+  canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,

@@ -24,7 +24,7 @@ export function BotToolSecretRows({
   rows: SecretDraft[]
   kind: 'header' | 'variable'
   onChange: (rows: SecretDraft[]) => void
-  /** Settings' form: a lock on saved values, and no note unless saved rows are present. */
+  /** Settings' form: a lock on saved values. */
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
@@ -43,8 +43,7 @@ export function BotToolSecretRows({
       }
       return next
     })
-  const hasSaved = rows.some(hasSavedValue)
-  const showHint = !locked || hasSaved
+  const showHint = rows.some(hasSavedValue)
 
   return (
     <div className="space-y-2">

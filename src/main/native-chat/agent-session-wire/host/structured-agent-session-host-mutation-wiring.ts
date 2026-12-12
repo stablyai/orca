@@ -14,6 +14,7 @@ import type {
   StructuredAgentSessionConversationLifetime
 } from './structured-agent-session-host-types'
 import { readStructuredAgentSessionOptions } from '../options/structured-agent-session-options-read'
+import { applyStructuredAgentSessionLaunchOptionsBatch } from '../options/structured-agent-session-launch-options'
 
 import type { StructuredAgentSessionOptionsReader } from '../options/structured-agent-session-resting-options'
 import { IN_PROCESS_OPTIONS_READER } from '../options/structured-agent-session-option-observation'
@@ -57,7 +58,10 @@ type Inputs = {
 
 /** What mutation operations read, plus the host-only status removal the delegates expose. */
 type HostMutationContext = StructuredAgentSessionMutationContext &
-  Pick<StructuredAgentSessionClientDelivery, 'removeStatus' | 'publishStatus'> & {
+  Pick<
+    StructuredAgentSessionClientDelivery,
+    'removeStatus' | 'publishStatus' | 'publishRecordNotes'
+  > & {
     reconcileLeases: (sessionId?: string) => Promise<unknown>
   }
 
@@ -88,6 +92,7 @@ export function createStructuredAgentSessionHostMutationContext(
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
     publishStatus: input.clientDelivery.publishStatus,
+    publishRecordNotes: input.clientDelivery.publishRecordNotes,
     reconcileLeases: (sessionId?: string) => input.runtimeState.reconcileLeases(sessionId),
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
@@ -157,6 +162,10 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
+    applyLaunchOptionsBatch: (
+      sessionIds: readonly string[],
+      input: Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[2]
+    ) => applyStructuredAgentSessionLaunchOptionsBatch(context(), sessionIds, input),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]

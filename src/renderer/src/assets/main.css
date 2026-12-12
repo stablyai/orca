@@ -117,9 +117,12 @@
   --color-ring: var(--ring);
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
+  --color-panel-surface: var(--panel-surface);
   --color-dialog-surface: var(--dialog-surface);
   --color-floating-border: var(--floating-border, var(--floating-border-default));
   --color-menu-border: var(--floating-border, var(--menu-border-default));
+  /* Why not --floating-border: a theme may set it near 5%, which loses this opaque panel's edge on a same-color sidebar. */
+  --color-panel-border: var(--panel-border-default);
   --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
@@ -362,8 +365,11 @@
   /* Glass tints for menus and dialogs; a plugin theme replaces both with its --popover. */
   --floating-surface: rgba(255, 255, 255, 0.82);
   --dialog-surface: color-mix(in srgb, var(--background) 96%, transparent);
+  /* Opaque rich-content popovers (Popover tone="panel"); an app theme replaces it with its --popover. */
+  --panel-surface: #fff;
   /* Built-in floating outlines and menu separators; app themes override via --floating-border / --menu-separator. */
   --floating-border-default: rgb(0 0 0 / 0.14);
+  --panel-border-default: rgb(0 0 0 / 0.22);
   --menu-border-default: rgb(0 0 0 / 0.07);
   --menu-separator-default: rgb(0 0 0 / 0.07);
   --primary: #171717;
@@ -552,7 +558,9 @@
   --popover-foreground: #f0f0f0;
   --floating-surface: rgba(0, 0, 0, 0.72);
   --dialog-surface: rgba(23, 23, 23, 0.96);
+  --panel-surface: rgb(31 31 35);
   --floating-border-default: rgb(255 255 255 / 0.14);
+  --panel-border-default: rgb(255 255 255 / 0.22);
   --menu-border-default: rgb(255 255 255 / 0.09);
   --menu-separator-default: rgb(255 255 255 / 0.1);
   --primary: #e5e5e5;
@@ -2467,6 +2475,33 @@ html.native-shell .app-layout {
   )
   > .panel-drag-handle-band::before {
   opacity: 0;
+}
+
+/* Keyboard focus on a resize handle (role=separator) shows a 2px line on the seam, sidebar edges included. Muted
+   foreground, not --ring: it keeps 3:1 against the surface in both themes (about 5.5:1 light, 8.5:1 dark). */
+.panel-drag-handle:focus-visible,
+.tab-group-split-resize-handle:focus-visible {
+  outline: none;
+}
+
+.panel-drag-handle:is(.is-vertical, .is-horizontal, .is-edge-left):focus-visible
+  > .panel-drag-handle-band::before {
+  background-color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* A plain split handle already shows a line at rest; focus outlines the handle instead. */
+.tab-group-split-resize-handle:not(.is-gutter):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
+
+/* Forced colors drop the themed line; keep a system focus outline. */
+@media (forced-colors: active) {
+  .panel-drag-handle:focus-visible,
+  .tab-group-split-resize-handle:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */

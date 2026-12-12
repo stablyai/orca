@@ -18,7 +18,8 @@ const rowHashesByServer = new Map<string, WorktreeCatalogRowHashes>()
 function serverRowHashes(hostId: string): WorktreeCatalogRowHashes {
   let rowHashes = rowHashesByServer.get(hostId)
   if (!rowHashes) {
-    rowHashes = new WorktreeCatalogRowHashes()
+    // Relayed rows are never mutated once cached, so a row the desktop hands back as the same object is unchanged.
+    rowHashes = new WorktreeCatalogRowHashes({ trustRowIdentity: true })
     rowHashesByServer.set(hostId, rowHashes)
   }
   return rowHashes

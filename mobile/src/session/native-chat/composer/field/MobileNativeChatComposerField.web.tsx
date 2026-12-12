@@ -10,6 +10,7 @@ import {
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../../../platform/text-input/text-input-fit-height'
 import { useTextInputSelectionReveal } from '../../../../platform/text-input/text-input-selection-reveal.web'
 import {
   composerInputStylesSheet,
@@ -103,12 +104,9 @@ export function MobileNativeChatComposerField({
     allocation?.fieldMaxHeight ?? shareMaxHeight,
     maxHeight ?? shareMaxHeight
   )
+  const fitHeight = Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
   const sizing = {
-    height:
-      Math.min(
-        resolvedMaxHeight,
-        Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
-      ) || undefined,
+    ...(fitHeight > 0 ? fitTextInputHeight(fitHeight, resolvedMaxHeight) : undefined),
     maxHeight: resolvedMaxHeight
   }
   const copied = Boolean(skillToken || dictationPreview)

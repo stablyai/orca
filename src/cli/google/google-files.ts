@@ -18,6 +18,7 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -203,7 +204,8 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       with: people,
-      role: getOptionalStringFlag(flags, 'role') ?? 'reader',
+      // Why: `--role ""` must fail instead of silently sharing as reader.
+      role: getPresentStringFlag(flags, 'role') ?? 'reader',
       ...(flags.get('no-notify') === true ? { notify: false } : {})
     })
     printResult(result, json, formatDriveWrite)

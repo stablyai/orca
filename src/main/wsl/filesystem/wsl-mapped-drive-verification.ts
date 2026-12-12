@@ -22,6 +22,20 @@ function noWslDistros(installation = peekWslInstallation()): boolean {
   return installation === 'absent' || getCachedWslDistros()?.length === 0
 }
 
+/**
+ * Cached reads only, never a spawn: true when no drive here can map into a distro. Either WSL is
+ * absent, or its verdict is still pending while the registry shows no WSL service. A cached empty
+ * distro list doesn't count: a distro added since would be ignored until something re-lists.
+ */
+export function noWslForMappedDrives(): boolean {
+  return !mayHaveWsl(peekWslInstallation())
+}
+
+// An unreadable registry can't rule WSL out: an unanswered drive may map there.
+function mayHaveWsl(installation: ReturnType<typeof peekWslInstallation>): boolean {
+  return installation === 'present' || (installation !== 'absent' && !wslServiceRegistryReadable())
+}
+
 function classifyLetters(letters: readonly string[]): Promise<void> {
   return classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS).then(
     () => undefined,
@@ -107,11 +121,8 @@ export async function classifyProjectDriveLetters(
     const known = wslMappedDriveLastKnownShare(letter)
     return !known || known.lookup === 'failed'
   }
-  const installation = peekWslInstallation()
   // An unreadable registry can't rule WSL out: ask the services, as an unanswered drive may map there.
-  const mayHaveWsl =
-    installation === 'present' || (installation !== 'absent' && !wslServiceRegistryReadable())
-  if (mayHaveWsl && lettersOf(projectPaths).some(unsettled)) {
+  if (mayHaveWsl(peekWslInstallation()) && lettersOf(projectPaths).some(unsettled)) {
     if (!noWslDistros(await readWslInstallation())) {
       await classifyLetters(letters)
     }

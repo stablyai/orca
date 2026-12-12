@@ -53,6 +53,17 @@ function describeErrorCause(error: unknown): string | undefined {
   return cause === undefined ? undefined : String(cause)
 }
 
+// Node fetch sends `Accept-Language: *`, which Jira Cloud can answer in any language for accounts without a saved locale.
+function withJiraAcceptLanguage(init: RequestInit, usesNodeFetch: boolean): RequestInit {
+  const language = process.env.ORCA_JIRA_ACCEPT_LANGUAGE?.trim() || (usesNodeFetch ? 'en' : '')
+  const headers = new Headers(init.headers)
+  if (!language || headers.has('Accept-Language')) {
+    return init
+  }
+  headers.set('Accept-Language', language)
+  return { ...init, headers }
+}
+
 export async function jiraFetch(url: string, init: RequestInit): Promise<Response> {
   return withSpan(
     'jira.request',
@@ -71,7 +82,7 @@ export async function jiraFetch(url: string, init: RequestInit): Promise<Respons
       })
       try {
         // Desktop Chromium follows proxy/session state and VPN changes; headless hosts supply Node fetch.
-        return await httpClient.fetch(url, init)
+        return await httpClient.fetch(url, withJiraAcceptLanguage(init, proxySession === null))
       } catch (error) {
         span.setAttribute(
           'jira.transportErrorName',

@@ -71,6 +71,7 @@ type RelayedCall = {
   method: string
   params?: unknown
   timeoutMs?: number
+  responseTimeoutMs?: number
   /** The paired machine's pairing the window read the host through; a re-pair since refuses. */
   expectedEnvironmentPairingRevision?: number
   /** Refused unless it names the runtime this host last answered with. */
@@ -122,7 +123,7 @@ export async function callRelayedWslHost<TResult = unknown>(
       ...(orchestrationRequestId ? { orchestrationRequestId } : {})
     },
     call.signal,
-    { idlePassive: call.background }
+    { idlePassive: call.background, responseTimeoutMs: call.responseTimeoutMs }
   )
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
   return machineRefusalForThisClient(response, environment)

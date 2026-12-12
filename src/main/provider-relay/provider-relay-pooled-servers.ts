@@ -69,12 +69,10 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       if (!server || server.exited) {
         try {
           server = await this.attachOnce(sessionId, spec, relay, run)
-        } catch (error) {
-          if (error instanceof KeptProviderRelayEndedError) {
-            const current = await pooledRelayRunGate(sessionId)
-            if (!current) {
-              return null
-            }
+        } catch {
+          const current = await pooledRelayRunGate(sessionId)
+          if (!current) {
+            return null
           }
           throw new KeptProviderRelayUnreachableError(sessionId)
         }
@@ -85,12 +83,13 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
     }
     try {
       await server.ready
-    } catch (error) {
-      if (error instanceof KeptProviderRelayEndedError) {
-        const current = await pooledRelayRunGate(sessionId)
-        if (!current) {
-          return null
-        }
+    } catch {
+      if (this.byRelay.get(run.relayId) === server) {
+        this.byRelay.delete(run.relayId)
+      }
+      const current = await pooledRelayRunGate(sessionId)
+      if (!current) {
+        return null
       }
       throw new KeptProviderRelayUnreachableError(sessionId)
     }

@@ -160,7 +160,8 @@ describe('handleBotUsageLimitFallback with per-entry effort', () => {
     expect(switchChatProvider).toHaveBeenCalledWith('orca_session_id:chat-1', {
       provider: 'antigravity',
       model: 'gemini-4-carbon',
-      options: { effort: 'medium' }
+      options: { effort: 'medium' },
+      keepPermissionMode: true
     })
   })
 })

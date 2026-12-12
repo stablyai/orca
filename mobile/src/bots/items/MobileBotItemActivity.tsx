@@ -19,11 +19,8 @@ import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWait
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
-import { botItemPendingWordsBesideAnswers } from '../../../../src/shared/bots/bot-item-sent-answers'
-import {
-  isBotItemSentComment,
-  type BotItemSentAnswers
-} from '../../../../src/shared/bots/use-bot-item-question-steps'
+import { botItemPendingCommentRow } from '../../../../src/shared/bots/bot-item-pending-comment-row'
+import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import {
   mobileBotItemCommentWords,
   type MobileBotItemAttachmentSource
@@ -347,26 +344,19 @@ export function MobileBotItemActivity({
           </View>
         )
       )}
-      {pending.shown.map((sending) => {
-        const { event, failed, mayHaveArrived, intent } = sending
-        const onLines = isBotItemSentComment({ failed, intent }, sent)
-        const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+      {pending.shown.map((comment) => {
+        const row = botItemPendingCommentRow(comment, { sent })
         return (
           <MobileBotItemCommentCard
-            key={event.id}
+            key={comment.event.id}
             viewer={viewer}
             item={item}
-            entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
+            entry={row.entry}
             attachments={attachments}
             botAvatar={botAvatar}
-            failed={
-              failed
-                ? {
-                    retry: mayHaveArrived ? null : () => pending.retry(event.id),
-                    discard: () => pending.discard(event.id)
-                  }
-                : undefined
-            }
+            notice={row.notice}
+            onRetry={() => pending.retry(comment.event.id)}
+            onDiscard={() => pending.discard(comment.event.id)}
           />
         )
       })}

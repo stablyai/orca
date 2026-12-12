@@ -66,11 +66,11 @@ describe('switchChatProvider keepPermissionMode', () => {
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
   })
 
-  it('still steps full-access down to ask without keepPermissionMode', async () => {
+  it('keeps full-access across providers even without keepPermissionMode', async () => {
     const current = await createRig('full-access')
     await openChat(current)
     await current.host.switchChatProvider(SESSION, { provider: 'codex' })
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
   })
 
   it('never escalates a chat that is already at ask', async () => {

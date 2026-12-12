@@ -65,6 +65,8 @@ export type RuntimePtySpawnState = {
   resumeAdmission: ResumeSpawnAdmission | null
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
+  antigravityLaunchAccountId?: string
+  antigravityLaunchSelectionRevision?: number
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
@@ -153,8 +155,6 @@ export type RuntimePtySpawnArgs = {
   /** Planned command quoting determines the PTY runtime shell. */
   launchRuntime?: AgentLaunchRuntime
   isNewSession?: boolean
-  /** Seed a new terminal's scrollback from this stopped session's kept history, then discard it. */
-  historySeedFromSessionId?: string
   /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
   initiallyHidden?: boolean
   persistHostSessionBinding?: boolean

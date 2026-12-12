@@ -9,7 +9,7 @@ import type {
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult
 } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import { relaunchApp } from '../../startup/quit/app-relaunch'
+import { relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
@@ -81,7 +81,7 @@ export function registerWslDriveUncConversionHandlers(
             }
             // Quit, not exit: the window and the store flush the slept panes on the way out.
             setTimeout(() => {
-              relaunchApp('wsl-drive-conversion')
+              relaunchAppIfPossible('wsl-drive-conversion')
               quitProcess()
             }, 150)
           },

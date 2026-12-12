@@ -1,4 +1,5 @@
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { PATHSPEC_MODE_RESET_GIT_ENV } from '../../git/command-runner/git-environment/git-process-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
@@ -23,13 +24,6 @@ export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = {
   GIT_AUTHOR_EMAIL: 'orca@users.noreply.github.com',
   GIT_COMMITTER_NAME: 'Orca',
   GIT_COMMITTER_EMAIL: 'orca@users.noreply.github.com'
-}
-
-const CHECKPOINT_PATHSPEC_ENV: NodeJS.ProcessEnv = {
-  GIT_LITERAL_PATHSPECS: '0',
-  GIT_GLOB_PATHSPECS: '0',
-  GIT_NOGLOB_PATHSPECS: '0',
-  GIT_ICASE_PATHSPECS: '0'
 }
 
 export type CheckpointGitTarget = {
@@ -132,5 +126,5 @@ export function gitConfigEnv(
 }
 
 export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  return { ...process.env, ...CHECKPOINT_PATHSPEC_ENV, ...overrides }
+  return { ...process.env, ...PATHSPEC_MODE_RESET_GIT_ENV, ...overrides }
 }

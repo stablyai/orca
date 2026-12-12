@@ -20,6 +20,7 @@ import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-pri
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
+export * from './bots-chat-agent-params'
 
 /** The bot's Activity rows, as its host builds them. */
 export const BotActivityRead = lazyZodSchema(() =>
@@ -126,33 +127,6 @@ export const BotChatOpen = lazyZodSchema(() =>
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
-  })
-)
-
-/** Switch an existing bot chat's agent (and optional model/effort/options) immediately when idle. */
-export const BotChatSetAgent = lazyZodSchema(() =>
-  z.object({
-    botId: OptionalString,
-    /** The bot by id or name, resolved by the host. */
-    bot: OptionalString,
-    callerSessionId: OptionalString,
-    chatId: requiredString('Missing chat id'),
-    agent: z.enum(BOT_AGENTS),
-    model: OptionalString,
-    effort: OptionalString,
-    options: z.record(z.string().min(1).max(64), z.string().min(1).max(512)).optional()
-  })
-)
-
-/** Propose changing a bot's default agent (for new chats) via an owner-confirmation card in chat. */
-export const BotAgentSetOffer = lazyZodSchema(() =>
-  z.object({
-    botId: OptionalString,
-    bot: OptionalString,
-    callerSessionId: requiredString("Run this from a bot's chat."),
-    agent: z.enum(BOT_AGENTS),
-    model: OptionalString,
-    effort: OptionalString
   })
 )
 
@@ -321,6 +295,26 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         botMemberSource(member) !== 'discord' ||
         member.workspaceId === undefined ||
         guilds.has(member.workspaceId)
+    )
+  }
+  if (rest.telegramBots) {
+    // Drop Telegram access entries for bots removed from this record.
+    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'telegram' ||
+        member.workspaceId === undefined ||
+        telegramBotIds.has(member.workspaceId)
+    )
+  }
+  if (rest.larkApps) {
+    // Drop Lark access entries for apps removed from this record.
+    const appIds = new Set(rest.larkApps.map((app) => app.appId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'lark' ||
+        member.workspaceId === undefined ||
+        appIds.has(member.workspaceId)
     )
   }
   if (permissionMode === null) {

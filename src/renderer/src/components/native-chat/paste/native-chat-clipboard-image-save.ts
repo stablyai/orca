@@ -79,6 +79,8 @@ export async function saveNativeChatClipboardImage(
     eventImage?: Blob
     /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
     png?: Uint8Array
+    /** The name those bytes are saved under, where the message box's store keeps names. */
+    fileName?: string
   }
 ): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
@@ -96,7 +98,11 @@ export async function saveNativeChatClipboardImage(
     const eventImage = report.eventImage
     let args = target.args
     if (report.png) {
-      args = { ...args, png: report.png }
+      args = {
+        ...args,
+        png: report.png,
+        ...(report.fileName ? { fileName: report.fileName } : {})
+      }
     } else if (web && eventImage) {
       args = { ...args, eventImage }
     } else if (eventImage?.type === 'image/png') {
@@ -151,12 +157,15 @@ export function saveNativeChatPastedClipboardImage(
     ready?: () => void
     eventImage?: Blob
     png?: Uint8Array
+    fileName?: string
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
-    ...(paste.png ? { png: paste.png } : {}),
+    ...(paste.png
+      ? { png: paste.png, ...(paste.fileName ? { fileName: paste.fileName } : {}) }
+      : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return

@@ -9,6 +9,12 @@ vi.mock('node:child_process', async (importOriginal) => ({
   spawn: spawnMock
 }))
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }))
+vi.mock('../windows/windows-native-registry', () => ({
+  loadWindowsNativeRegistry: () => ({
+    HK: { CU: 1, LM: 2 },
+    getRegistryKey: () => ({ OEMCP: { value: '936' } })
+  })
+}))
 
 import { runHook } from './hooks'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
@@ -73,5 +79,73 @@ describe('runHook on Windows', () => {
     expect(result).toMatchObject({ success: false, exitCode: 3 })
     expect(runner.path).toMatch(/\.cmd$/)
     await vi.waitFor(() => expect(existsSync(runner.path ?? '')).toBe(false))
+  })
+})
+
+function runHookWithOutput(
+  platform: NodeJS.Platform,
+  output: { stdout?: number[][]; stderr?: number[][] }
+): Promise<{ success: boolean; output: string }> {
+  Object.defineProperty(process, 'platform', { value: platform })
+  spawnMock.mockImplementation(() => {
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      stdin: null
+    })
+    queueMicrotask(() => {
+      for (const chunk of output.stdout ?? []) {
+        child.stdout.emit('data', Buffer.from(chunk))
+      }
+      for (const chunk of output.stderr ?? []) {
+        child.stderr.emit('data', Buffer.from(chunk))
+      }
+      child.emit('close', 0, null)
+    })
+    return child
+  })
+  const repo = makeHookTestRepo({ scripts: { setup: '', archive: '' } })
+  const hooks = parseOrcaYaml('scripts:\n  archive: cd\n')
+  return runHook('archive', '/test/worktree', repo, undefined, undefined, {
+    hooks: hooks ?? undefined
+  })
+}
+
+const gbkProject = [...Buffer.from('d6d0cec4', 'hex')]
+
+describe('runHook output on a Windows OEM code page', () => {
+  it.each([
+    {
+      name: 'cmd.exe stdout in GBK',
+      platform: 'win32' as const,
+      stdout: [[0x43, 0x3a, 0x5c, ...gbkProject, 0x0d, 0x0a]],
+      stderr: [],
+      expected: 'C:\\中文'
+    },
+    {
+      name: 'cmd.exe stderr in GBK',
+      platform: 'win32' as const,
+      stdout: [],
+      stderr: [[...gbkProject, 0x0d, 0x0a]],
+      expected: '中文'
+    },
+    {
+      name: 'UTF-8 output as it is',
+      platform: 'win32' as const,
+      stdout: [[...Buffer.from('中文')]],
+      stderr: [],
+      expected: '中文'
+    },
+    {
+      name: 'the same GBK bytes off Windows as UTF-8 text',
+      platform: 'linux' as const,
+      stdout: [gbkProject],
+      stderr: [],
+      expected: Buffer.from(gbkProject).toString('utf8')
+    }
+  ])('reads $name', async ({ platform, stdout, stderr, expected }) => {
+    const result = await runHookWithOutput(platform, { stdout, stderr })
+
+    expect(result).toEqual({ success: true, output: expected })
   })
 })

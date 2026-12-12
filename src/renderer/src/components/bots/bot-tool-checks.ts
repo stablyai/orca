@@ -22,7 +22,13 @@ type CheckScope = 'all' | 'remote'
 const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
 
 /** One check of the bot's servers, kept while some reader shows it; the last to go stops it. */
-type Check = { problems: Promise<Problems>; settled: Problems | null; users: number; done: boolean }
+type Check = {
+  problems: Promise<Problems>
+  settled: Problems | null
+  users: number
+  done: boolean
+  request: AbortController
+}
 
 type BotToolReads = {
   bot: BotRef
@@ -160,9 +166,9 @@ function stopUnfinishedChecks(read: BotToolReads): void {
     return
   }
   for (const scope of unfinished) {
+    read.checks[scope]?.request.abort()
     delete read.checks[scope]
   }
-  void callBotRpc(read.bot, 'bots.tools.cancelProblems', { botId: read.bot.id }).catch(() => {})
   checksChanged()
 }
 
@@ -170,14 +176,19 @@ function stopUnfinishedChecks(read: BotToolReads): void {
 function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
   let check = read.checks[scope]
   if (!check) {
+    const request = new AbortController()
     const started: Check = {
-      problems: callBotRpc<{ problems: Problems }>(read.bot, 'bots.tools.problems', {
-        botId: read.bot.id,
-        scope
-      }).then((answer) => answer.problems),
+      problems: callBotRpc<{ problems: Problems }>(
+        read.bot,
+        'bots.tools.problems',
+        { botId: read.bot.id, scope },
+        // A paired host's reply keeps the bound a one-shot call has; the subscription has none.
+        { signal: request.signal, abortableLocal: true, responseTimeoutMs: 15_000 }
+      ).then((answer) => answer.problems),
       settled: null,
       users: 0,
-      done: false
+      done: false,
+      request
     }
     void started.problems
       .then(

@@ -35,6 +35,7 @@ type TargetChangeActionsInput = Pick<
   | 'setSparseSelectedPresetId'
   | 'setStartFromResetHint'
   | 'smartSourceSelectionRef'
+  | 'userSelectedHostRef'
 >
 
 import { useCallback } from 'react'
@@ -85,7 +86,8 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
     setSparseEnabled,
     setSparseSelectedPresetId,
     setStartFromResetHint,
-    smartSourceSelectionRef
+    smartSourceSelectionRef,
+    userSelectedHostRef
   } = input
   const { retargetGitHubPrStartPointSelection } = decisions
 
@@ -258,6 +260,7 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
         return
       }
       // Why: switching run host for the same project must not erase the task/PR source the user is starting from.
+      userSelectedHostRef.current = true
       setSelectedProjectHostSetupOverrideId(target.id)
       setSelectedProjectHostSetupOverrideHostId(target.hostId)
       handleRepoChange(target.repoId, {
@@ -271,7 +274,8 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
       projectHostSetupOptions,
       selectedRepoProjectId,
       setSelectedProjectHostSetupOverrideId,
-      setSelectedProjectHostSetupOverrideHostId
+      setSelectedProjectHostSetupOverrideHostId,
+      userSelectedHostRef
     ]
   )
 

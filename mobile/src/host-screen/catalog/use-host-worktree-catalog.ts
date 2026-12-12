@@ -1,5 +1,4 @@
 import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { readWorktreeFirstPage } from '../../worktree/catalog/worktree-catalog-first-page'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -34,10 +33,9 @@ import { hostReadClient } from '../../query/host-read-client'
 import { hostScopeKey } from '../../query/host-query-key'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
+import { useHostCatalogPollIntervals } from './host-list-poll-interval'
 import {
   isHostListQuery,
-  HOST_LIST_BACKSTOP_POLL_MS,
-  HOST_LIST_POLL_MS,
   HOST_LIST_TARGET,
   hostServerWorkspacesInput,
   hostServerWorkspacesQuery,
@@ -51,10 +49,11 @@ function catalogErrorCode(error: unknown): string | null {
   if (isHostNotConnectedError(error)) {
     return null
   }
-  if (error instanceof WorktreeCatalogReadError) {
-    return error.code
-  }
-  return error instanceof RpcIncompatibleReplyError ? 'invalid_response' : 'network_error'
+  return error instanceof WorktreeCatalogReadError
+    ? error.code
+    : error instanceof RpcIncompatibleReplyError
+      ? 'invalid_response'
+      : 'network_error'
 }
 
 export function useHostWorktreeCatalog(args: {
@@ -64,6 +63,7 @@ export function useHostWorktreeCatalog(args: {
   hostCapabilities: readonly string[]
   // Whether the host answered its status: capabilities are unknown, not absent, until it has.
   hostStatusReadable: boolean
+  hostStatusPending?: boolean
   hostId: string | undefined
   sidebarFeed: HostSidebarFeedTriggers | null
   state: HostScreenState
@@ -76,6 +76,7 @@ export function useHostWorktreeCatalog(args: {
     embedded,
     hostCapabilities,
     hostStatusReadable,
+    hostStatusPending = false,
     hostId,
     sidebarFeed,
     state,
@@ -112,21 +113,21 @@ export function useHostWorktreeCatalog(args: {
   const subscribed = embedded || focused
 
   const host = { hostId: hostId ?? '', client }
-  // The host's sidebar feed replaces the poll: its notices say when a row changed.
-  const pollMs = sidebarFeed ? false : HOST_LIST_POLL_MS
+  const { catalogPollMs, serversPollMs } = useHostCatalogPollIntervals({
+    hostId,
+    client,
+    connected: connState === 'connected',
+    paused: Boolean(sidebarFeed) || showNewWorktree || !subscribed,
+    hostStatusReadable,
+    hostStatusPending,
+    hostCapabilities
+  })
   const catalog = useHostQuery(
     hostWorktreeCatalogQuery,
     host,
     HOST_LIST_TARGET,
     NO_HOST_LIST_INPUT,
-    {
-      enabled: !!hostId,
-      subscribed,
-      refetchInterval:
-        pollMs && hostCapabilities.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY)
-          ? HOST_LIST_BACKSTOP_POLL_MS
-          : pollMs
-    }
+    { enabled: !!hostId, subscribed, refetchInterval: catalogPollMs }
   )
   // An older desktop or shell lists no server rows, rather than rows that could not open.
   const relays = client !== null && relaysToServers(client, hostCapabilities)
@@ -146,8 +147,7 @@ export function useHostWorktreeCatalog(args: {
     host,
     HOST_LIST_TARGET,
     hostServerWorkspacesInput(hostStatusReadable ? hostCapabilities : null),
-    // Execution hosts' notices are not relayed, so server rows keep the full poll.
-    { enabled: !!hostId && relays, subscribed, refetchInterval: pollMs }
+    { enabled: !!hostId && relays, subscribed, refetchInterval: serversPollMs }
   )
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.

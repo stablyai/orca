@@ -177,6 +177,8 @@ export type BotItemLinkView =
       active: boolean
       /** Its triggers while it exists, for its label; absent from older hosts. */
       on?: AutomationLabelTrigger[]
+      /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
+      wakesAt?: number
     }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the

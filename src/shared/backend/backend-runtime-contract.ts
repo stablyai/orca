@@ -6,6 +6,7 @@ import {
   type RuntimeRpcResponse
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { BackendChannelLimits } from './backend-port-rpc-limits'
+import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
 
 /** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
@@ -82,7 +83,8 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'aiVault:searchStatus',
   'aiVault:setSearchEnabled',
   'aiVault:clearSearchIndex',
-  'aiVault:getScanProgress'
+  'aiVault:getScanProgress',
+  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS
 ] as const
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
@@ -90,7 +92,9 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'aiVault:scanProgress',
-  'aiVault:scanPartialSessions'
+  'aiVault:scanPartialSessions',
+  'gh:prRefreshEvent',
+  'gh:workItemMutated'
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]

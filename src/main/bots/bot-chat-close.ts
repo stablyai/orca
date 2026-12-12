@@ -60,6 +60,7 @@ export async function closeBotChat(
   let refusedState: StructuredAgentSessionCloseWork['state'] | undefined
   const outcome = await closeStructuredAgentSessionChild(reach.sessionId, {
     runtime,
+    closesHeldTab: true,
     ...(options.force
       ? {}
       : {

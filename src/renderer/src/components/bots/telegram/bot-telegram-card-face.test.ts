@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import type { BotTelegramLink } from '../../../../../shared/bot-types'
+import { telegramCardFace } from './bot-telegram-card-face'
+
+const LINK: BotTelegramLink = {
+  telegramBotId: '777001',
+  botUsername: 'scout_a8f29c10fe_bot',
+  botName: 'Scout',
+  ownerTelegramUserId: '5001',
+  ownerName: 'Maya Lin',
+  ownerUsername: 'mayalin'
+}
+
+const LIVE_BASE = {
+  telegramBotId: '777001',
+  botId: 'bot-scout',
+  botUsername: 'scout_a8f29c10fe_bot',
+  botName: 'Scout',
+  ownerTelegramUserId: '5001',
+  ownerName: 'Maya Lin',
+  ownerUsername: 'mayalin',
+  canReadAllGroupMessages: true,
+  pollState: 'connected' as const
+}
+
+describe('telegramCardFace', () => {
+  it('returns connected with no status badge when connected and privacy is off', () => {
+    const face = telegramCardFace(LINK, { status: 'ready', telegram: { bots: [LIVE_BASE] } })
+    expect(face.kind).toBe('connected')
+    expect(face.status).toBeNull()
+    expect(face.description).toContain('Maya Lin (@mayalin)')
+  })
+
+  it('surfaces privacy-on only when canReadAllGroupMessages is false', () => {
+    const face = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, canReadAllGroupMessages: false }] }
+    })
+    expect(face.kind).toBe('privacy-on')
+    expect(face.status?.tone).toBe('warning')
+  })
+
+  it('surfaces conflict and auth_error as attention states', () => {
+    const conflict = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, pollState: 'conflict' }] }
+    })
+    expect(conflict.kind).toBe('conflict')
+    expect(conflict.status?.tone).toBe('attention')
+
+    const auth = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, pollState: 'auth_error' }] }
+    })
+    expect(auth.kind).toBe('auth-error')
+    expect(auth.status?.tone).toBe('attention')
+  })
+})

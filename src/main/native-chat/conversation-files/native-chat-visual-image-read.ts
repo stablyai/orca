@@ -9,7 +9,11 @@ import type {
   AgentSessionReadVisualImageResult,
   AgentSessionVisualImageReadError
 } from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from '../../../shared/native-chat/visuals/native-chat-visual-images'
+import {
+  isLocalNativeChatVisualImagePath,
+  NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
+  stripNativeChatVisualImageQuery
+} from '../../../shared/native-chat/visuals/native-chat-visual-images'
 import { detectBrowserImageMimeType } from '../../../shared/file-content/image-file-signature'
 import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
 import {
@@ -42,6 +46,9 @@ function pathFor(folder: string, src: string): string | null {
       return null
     }
   }
+  if (src.length === 0) {
+    return null
+  }
   if (/^[A-Za-z]:[\\/]/.test(src)) {
     // Inside a script string a Windows path's backslashes arrive escaped.
     return process.platform === 'win32' ? src.replaceAll('\\\\', '\\') : null
@@ -52,15 +59,26 @@ function pathFor(folder: string, src: string): string | null {
   return join(folder, src)
 }
 
-/** Paths the page's text may mean, most literal first: as an attribute it may escape `&`, as a URL percent-encode. */
-function candidatePaths(folder: string, src: string): string[] {
-  const spellings = [src, src.replaceAll('&amp;', '&')]
-  try {
-    spellings.push(decodeURIComponent(src))
-  } catch {
-    // Not percent-encoded.
+/** Literal-first spellings for an image attribute value (`&amp;`, percent-decoded, then query/fragment stripped). */
+export function nativeChatVisualImageSpellings(src: string): string[] {
+  const bare = stripNativeChatVisualImageQuery(src)
+  const out: string[] = []
+  for (const item of bare && bare !== src ? [src, bare] : [src]) {
+    out.push(item, item.replaceAll('&amp;', '&'))
+    try {
+      out.push(decodeURIComponent(item))
+    } catch {
+      // Not percent-encoded.
+    }
   }
-  const paths = spellings.map((spelling) => pathFor(folder, spelling))
+  return [...new Set(out)].filter(
+    (value) => !value.includes('\0') && isLocalNativeChatVisualImagePath(value)
+  )
+}
+
+/** Paths the page's text may mean, most literal first: literal, `&amp;`, percent-decoded, then query/fragment stripped. */
+function candidatePaths(folder: string, src: string): string[] {
+  const paths = nativeChatVisualImageSpellings(src).map((spelling) => pathFor(folder, spelling))
   return [...new Set(paths)].filter((path): path is string => path !== null && !path.includes('\0'))
 }
 
@@ -72,16 +90,14 @@ async function authorizedPath(
   scratchOnly: boolean
 ): Promise<string> {
   // A folder swapped for a link could lead anywhere, a network share included.
-  const inFolder =
-    isDescendantOrEqualExact(resolve(path), folder) &&
-    (await Promise.all([lstat(folder), lstat(dirname(folder))]).then(
-      (owned) => !owned.some((stats) => stats.isSymbolicLink()),
-      () => false
-    ))
-  if (inFolder) {
-    const real = await realpath(path)
-    if (isDescendantOrEqualExact(real, await realpath(folder))) {
-      return real
+  if (isDescendantOrEqualExact(resolve(path), resolve(folder))) {
+    // Let missing scratch folders surface ENOENT as not_found rather than a scratchOnly denial.
+    const owned = await Promise.all([lstat(folder), lstat(dirname(folder))])
+    if (!owned.some((stats) => stats.isSymbolicLink())) {
+      const real = await realpath(path)
+      if (isDescendantOrEqualExact(real, await realpath(folder))) {
+        return real
+      }
     }
   }
   if (scratchOnly) {

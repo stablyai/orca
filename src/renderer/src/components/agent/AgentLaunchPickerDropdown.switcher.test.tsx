@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
+import { agentLaunchSetupModelFilter } from './agent-launch-setup-option-rows'
 import { TooltipProvider } from '../ui/tooltip'
 
 afterEach(cleanup)
@@ -96,7 +97,14 @@ it('keeps the launch picker identical to main when variant is omitted', async ()
   await act(async () => fireEvent.change(input, { target: { value: 'GPT' } }))
   expect(rail?.classList).toContain('hidden')
   expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
-  expect(document.querySelector('[data-legacy-tag]')).toBeNull()
+  expect(document.querySelector('[data-legacy-tag]')).not.toBeNull()
+})
+
+it('keeps cmdk fuzzy subsequence matching with constant score in local setup search', () => {
+  expect(agentLaunchSetupModelFilter('claude-opus-5-5', 'o55', ['Opus 5.5'])).toBe(1)
+  expect(agentLaunchSetupModelFilter('gpt-6-sol', 'gpt-6-sol', ['GPT-6-Sol'])).toBe(1)
+  expect(agentLaunchSetupModelFilter('gpt-6.2-sol', 'gpt-6-sol', ['GPT-6.2-Sol'])).toBe(1)
+  expect(agentLaunchSetupModelFilter('claude-haiku-5-5', 'o55', ['Haiku 5.5'])).toBe(0)
 })
 
 it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant', () => {
