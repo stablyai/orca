@@ -1,5 +1,5 @@
 import React from 'react'
-import type { Virtualizer } from '@tanstack/react-virtual'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import {
   combinedDiffRowAttributes,
@@ -12,7 +12,9 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type PRFilesCombinedDiffSectionListProps = {
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
-  virtualizer: Virtualizer<HTMLDivElement, Element>
+  virtualItems: VirtualItem[]
+  totalSize: number
+  measureElement: Virtualizer<HTMLDivElement, Element>['measureElement']
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   sideBySide: boolean
@@ -36,7 +38,9 @@ type PRFilesCombinedDiffSectionListProps = {
 
 export function PRFilesCombinedDiffSectionList({
   scrollContainerRef,
-  virtualizer,
+  virtualItems,
+  totalSize,
+  measureElement,
   sections,
   sectionHeights,
   sideBySide,
@@ -74,8 +78,8 @@ export function PRFilesCombinedDiffSectionList({
       ref={scrollContainerRef}
       className="min-w-0 flex-1 overflow-auto scrollbar-editor"
     >
-      <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-        {virtualizer.getVirtualItems().map((virtualItem) => {
+      <div className="relative w-full" style={{ height: `${totalSize}px` }}>
+        {virtualItems.map((virtualItem) => {
           const section = sections[virtualItem.index]
           if (!section) {
             return null
@@ -85,7 +89,7 @@ export function PRFilesCombinedDiffSectionList({
               key={virtualItem.key}
               {...combinedDiffRowAttributes}
               data-index={virtualItem.index}
-              ref={virtualizer.measureElement}
+              ref={measureElement}
               className="absolute left-0 top-0 w-full"
               style={{ top: `${virtualItem.start}px` }}
             >

@@ -356,7 +356,9 @@ export function PRFilesCombinedDiffViewer({
         </div>
         <PRFilesCombinedDiffSectionList
           scrollContainerRef={scrollContainerRef}
-          virtualizer={virtualizer}
+          virtualItems={virtualizer.getVirtualItems()}
+          totalSize={virtualizer.getTotalSize()}
+          measureElement={virtualizer.measureElement}
           sections={sections}
           sectionHeights={sectionHeights}
           sideBySide={sideBySide}
