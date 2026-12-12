@@ -1,14 +1,16 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { connect, scan } from './chat-db-reader'
+import { attemptReply, readSelfChat } from './selfchat-engine'
+import { sendSelfChat } from './messages-sender'
+import { connect } from './chat-db-reader'
 import { retryRead } from './imessage-retry'
 import { disconnect, openIMessageState, type SelfChat } from './imessage-state'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 
 type Request =
   | { kind: 'connect'; target: SelfChat }
-  | { kind: 'scan'; target: SelfChat; connection: IMessageConnection }
+  | { kind: 'scan'; armOnceTag?: string; target: SelfChat; connection: IMessageConnection }
   | { kind: 'disconnect'; target: SelfChat; connection: IMessageConnection }
   | { kind: 'stop' }
 
@@ -36,15 +38,26 @@ try {
         disconnect(state, command.connection, command.target)
         port.postMessage({ disconnected: true })
       } else if (command.kind === 'scan') {
-        port.postMessage(
-          retryRead(() => {
-            const keys: string[] = []
-            const result = scan({ ...command, state, path }, Date.now(), (row) => {
-              keys.push(row.key)
-            })
-            return { ...result, keys }
-          })
-        )
+        const reader = { ...command, state, path }
+        const { requests, ...result } = retryRead(() => readSelfChat(reader, Date.now(), '[Scout]'))
+        const keys = requests.map((row) => row.key)
+        const tag = command.armOnceTag
+        const trigger =
+          tag &&
+          /^QA-[A-Za-z0-9_-]{4,32}$/.test(tag) &&
+          requests.length === 1 &&
+          requests[0].text === tag
+            ? requests[0]
+            : null
+        if (trigger) {
+          const reply = { request: trigger.key, id: trigger.key, text: `[Scout] QA reply ${tag}` }
+          void attemptReply(reader, reply, sendSelfChat, Date.now(), 1).then(
+            (outcome) => port.postMessage({ ...result, keys, outcome }),
+            () => port.postMessage({ error: 'unavailable' })
+          )
+        } else {
+          port.postMessage({ ...result, keys })
+        }
       }
     } catch (error) {
       port.postMessage({
