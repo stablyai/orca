@@ -373,7 +373,7 @@ function attachRuntimeAndPorts(
         }
         return mode === 'authoritative-reattach' ? { id, isReattach: true } : { id }
       }
-      runtime.onPtyData(id, FRESH_PROMPT, Date.now(), FRESH_PROMPT.length)
+      runtime.onPtyData(id, FRESH_PROMPT, 1_000, FRESH_PROMPT.length)
       if (args.historySeed) {
         args.onHistorySeeded?.({ seeded: false, hasAuthoritativeHistory: false })
       }
