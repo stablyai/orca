@@ -21,13 +21,18 @@ function unexpiredPendingNativePastes(
   return undefined
 }
 
-/** Ask the renderer to route a user paste, and let it answer with one native paste. */
-export function sendAppMenuPasteRequest(webContents: PasteRequestTarget): void {
+/** Record one authorized pending native paste without sending a duplicate app-menu event. */
+export function authorizePendingNativePaste(webContents: PasteRequestTarget): void {
   const count = (unexpiredPendingNativePastes(webContents)?.count ?? 0) + 1
   pendingNativePastes.set(webContents, {
     count,
     expiresAtMs: performance.now() + PENDING_NATIVE_PASTE_TTL_MS
   })
+}
+
+/** Ask the renderer to route a user paste, and let it answer with one native paste. */
+export function sendAppMenuPasteRequest(webContents: PasteRequestTarget): void {
+  authorizePendingNativePaste(webContents)
   webContents.send('ui:appMenuPaste')
 }
 

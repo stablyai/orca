@@ -12,8 +12,8 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import type { TabPopoutTarget } from '../../shared/app-lifecycle/windows/tab-popout-types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
-import { isMacAppPasteInput } from './editing/mac-app-paste-input'
-import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
+import { isMacAppPasteInput, isMacAppPlainTextPasteInput } from './editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest, authorizePendingNativePaste } from './editing/app-menu-paste-request'
 import { buildEditableContextMenuTemplate } from './editing/editable-context-menu'
 import { createEditableContextMenuPopup } from './editing/editable-context-menu-popup'
 
@@ -152,6 +152,8 @@ export function createOrFocusTabPopoutWindow(
     if (isMacAppPasteInput(input)) {
       event.preventDefault()
       sendAppMenuPasteRequest(window.webContents)
+    } else if (isMacAppPlainTextPasteInput(input)) {
+      authorizePendingNativePaste(window.webContents)
     }
   })
 
