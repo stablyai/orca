@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import type { BotItemLinkRow } from '../../../../../shared/bots/bot-item-link-rows'
 
 /** How many chips, from the first, sit wholly inside the list's box; null until measured. Read on mount
@@ -34,15 +35,7 @@ export function useChipsThatFit(
       setFit((fit) => (fit?.keys === keys && fit.shown === shown ? fit : { keys, shown }))
     }
     measure()
-    if (typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(root)
-    for (const chip of Array.from(root.children)) {
-      observer.observe(chip)
-    }
-    return () => observer.disconnect()
+    return observeElementsResize([root, ...Array.from(root.children)], measure)
   }, [list, keys])
   return fit?.keys === keys ? Math.min(fit.shown, count) : null
 }
