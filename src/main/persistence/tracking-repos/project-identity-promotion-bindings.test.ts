@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -13,6 +13,9 @@ import {
 } from '../persistence-test-harness'
 import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import { resolveBotProjectContext } from '../../../shared/bots/bot-project-context'
+import { resolveBotProjectRuntimeEnv } from '../../bots/bot-project-runtime-env'
+import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Project } from '../../../shared/project/project-types'
 import type { Bot } from '../../../shared/bot-types'
@@ -26,17 +29,45 @@ vi.mock('electron', () => ({
 const PRIOR_ID = 'repo:repo-1'
 const PROMOTED_ID = 'github:acme/api'
 const UPSTREAM = { owner: 'acme', repo: 'api' }
+const SECRET_ENV_NAME = 'ORCA_TEST_PROMOTED_PROJECT_SECRET'
 
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-project-promotion-'))
+  // Host secret bindings live in this profile's user data folder.
+  installFakeAppEnvironment({ getPath: () => testState.dir })
+  initOrcaProfilePaths()
+  vi.stubEnv(SECRET_ENV_NAME, 'granted-value')
+  writeFileSync(
+    join(testState.dir, 'project-secret-bindings.json'),
+    JSON.stringify({
+      version: 1,
+      bindings: [
+        {
+          projectId: PRIOR_ID,
+          hostId: 'local',
+          name: 'API_KEY',
+          value: { kind: 'host-env', envVarName: SECRET_ENV_NAME },
+          updatedAt: 1
+        }
+      ],
+      sealedBlobs: {}
+    })
+  )
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-const priorProject = makeProject({ id: PRIOR_ID, displayName: 'api', sourceRepoIds: ['repo-1'] })
+const config = { secretDeclarations: [{ name: 'API_KEY', required: true }] }
+const priorProject = makeProject({
+  id: PRIOR_ID,
+  displayName: 'api',
+  sourceRepoIds: ['repo-1'],
+  config
+})
 
 function writeProfileBoundTo(
   repos: Repo[],
@@ -58,7 +89,7 @@ function writeProfileBoundTo(
     workspaceSession: {},
     botsPermissionDefaultMigrated: true,
     bots: [
-      makeTestBot({ id: 'bound', projectId: PRIOR_ID }),
+      makeTestBot({ id: 'bound', projectId: PRIOR_ID, projectSecretGrants: ['API_KEY'] }),
       makeTestBot({ id: 'standalone', folder: 'standalone' }),
       ...extraBots
     ]
@@ -77,6 +108,9 @@ async function expectBindingsPromoted(store: Store): Promise<void> {
       .mode
   ).toBe('project')
   expect(store.getFolderWorkspace('task-1')?.projectId).toBe(PROMOTED_ID)
+  // The granted secret binding moves with the bot, so an owner turn still runs.
+  const runtimeEnv = await resolveBotProjectRuntimeEnv({ bot: bots[0]!, store, isOwnerTurn: true })
+  expect(runtimeEnv.env.API_KEY).toBe('granted-value')
 
   await store.flushAsync()
   const saved = readPersistedState()
@@ -110,7 +144,7 @@ it('moves Project bindings when a profile loads with a promoted repo', async () 
 it('repairs bindings left on the repo: ID of an already promoted Project when the profile loads', async () => {
   writeProfileBoundTo(
     [makeRepo({ id: 'repo-1', path: '/workspace/api', upstream: UPSTREAM })],
-    [makeProject({ id: PROMOTED_ID, displayName: 'api', sourceRepoIds: ['repo-1'] })]
+    [makeProject({ id: PROMOTED_ID, displayName: 'api', sourceRepoIds: ['repo-1'], config })]
   )
 
   await expectBindingsPromoted(createStore())

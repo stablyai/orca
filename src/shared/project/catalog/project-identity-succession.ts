@@ -9,21 +9,24 @@ export type ProjectIdentitySuccession = {
   remappedProjectIds: ReadonlyMap<string, string>
 }
 
-/** Saved records bound to a Project by its ID. Worktree metadata re-derives its ID from the host
- *  setup on discovery, and automations target a setup and repo rather than a Project ID, so neither is listed.
- *  Host secret bindings live in a per-host file outside this state and do not follow. */
+/** Saved state bound by Project ID; worktree metadata and automations re-derive or skip it. */
 export type ProjectIdBindings = Partial<
   Pick<PersistedState, 'bots' | 'botsNewerAgents' | 'botOfferDrafts' | 'folderWorkspaces'>
 >
 
-/** The bindings whose Project was renamed, rewritten to its new ID; unchanged domains are omitted.
- *  A binding on a gone `repo:<id>` follows that repo's Project too: succession claims one predecessor
- *  per Project, and older builds promoted Projects without their bindings. */
+export type FollowedProjectIdBindings = {
+  /** Only the domains a rename rewrote. */
+  bindings: ProjectIdBindings
+  /** Every old Project ID -> new ID, for bindings stored outside this state (host secrets). */
+  remappedProjectIds: ReadonlyMap<string, string>
+}
+
+/** Rewrites bindings to renamed Projects, including ones older builds left on a gone `repo:<id>`. */
 export function followProjectIdentitySuccession(
   state: ProjectIdBindings,
   succession: ProjectIdentitySuccession,
   liveProjects: readonly Project[]
-): ProjectIdBindings {
+): FollowedProjectIdBindings {
   const liveProjectIds = new Set(liveProjects.map((project) => project.id))
   const remappedProjectIds = new Map(succession.remappedProjectIds)
   for (const project of succession.projects) {
@@ -35,7 +38,7 @@ export function followProjectIdentitySuccession(
     }
   }
   if (remappedProjectIds.size === 0) {
-    return {}
+    return { bindings: {}, remappedProjectIds }
   }
   const follow = <T extends { projectId?: string }>(row: T): T => {
     const projectId = row.projectId && remappedProjectIds.get(row.projectId)
@@ -53,10 +56,13 @@ export function followProjectIdentitySuccession(
     ? Object.fromEntries(drafts.map(([id, draft]) => [id, follow(draft)]))
     : undefined
   return {
-    ...(bots ? { bots } : {}),
-    ...(botsNewerAgents ? { botsNewerAgents } : {}),
-    ...(botOfferDrafts ? { botOfferDrafts } : {}),
-    ...(folderWorkspaces ? { folderWorkspaces } : {})
+    bindings: {
+      ...(bots ? { bots } : {}),
+      ...(botsNewerAgents ? { botsNewerAgents } : {}),
+      ...(botOfferDrafts ? { botOfferDrafts } : {}),
+      ...(folderWorkspaces ? { folderWorkspaces } : {})
+    },
+    remappedProjectIds
   }
 }
 
@@ -102,7 +108,7 @@ export function carryProjectStateThroughIdentityChange(
 ): ProjectIdentitySuccession {
   const previousById = new Map(previousProjects.map((project) => [project.id, project]))
   const projectedIds = new Set(projectedProjects.map((project) => project.id))
-  // Why: a prior row that still exists under its own id, or a standalone row (it survives projection), is live, not a predecessor.
+  // Why: a row still projected under its own id, or a standalone row, is live, not a predecessor.
   const orphanedPrevious = previousProjects.filter(
     (project) => !projectedIds.has(project.id) && project.isStandalone !== true
   )

@@ -9,8 +9,14 @@ import {
   type ProjectIdBindings
 } from '../../../shared/project/catalog/project-identity-succession'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
+import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
 
 type ProjectCatalogState = Pick<PersistedState, 'projects' | 'projectHostSetups'>
+
+type ProjectHostSetupCompatibilityMerge = {
+  state: ProjectCatalogState & ProjectIdBindings
+  remappedProjectIds: ReadonlyMap<string, string>
+}
 
 /** True when the merge changed neither the catalog nor any Project ID binding. */
 export function projectHostSetupCompatibilityStateEqual(
@@ -61,7 +67,7 @@ function projectHostKey(
 export function mergeProjectHostSetupCompatibilityState(
   state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
-): ProjectCatalogState & ProjectIdBindings {
+): ProjectHostSetupCompatibilityMerge {
   const projection = projectHostSetupProjectionFromRepos(repos)
   const succession = carryProjectStateThroughIdentityChange(
     projection.projects,
@@ -98,11 +104,37 @@ export function mergeProjectHostSetupCompatibilityState(
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
   const projects = [...succession.projects, ...independentProjects]
+  const followed = followProjectIdentitySuccession(state, succession, projects)
   return {
-    projects,
-    projectHostSetups: [...projection.setups, ...independentSetups],
-    ...followProjectIdentitySuccession(state, succession, projects)
+    state: {
+      projects,
+      projectHostSetups: [...projection.setups, ...independentSetups],
+      ...followed.bindings
+    },
+    remappedProjectIds: followed.remappedProjectIds
   }
+}
+
+/** Host secret bindings live outside profile state, so they follow a Project ID succession here. */
+function moveProjectSecretBindings(remappedProjectIds: ReadonlyMap<string, string>): void {
+  if (remappedProjectIds.size === 0) {
+    return
+  }
+  getHostProjectSecretBindingStore()
+    .followRenamedProjects(remappedProjectIds)
+    .catch((error: unknown) => {
+      console.warn('[projects] Failed to move secret bindings to a renamed Project:', error)
+    })
+}
+
+/** Merge for a profile load; also moves host secret bindings to renamed Projects. */
+export function mergeLoadedProjectHostSetupState(
+  state: ProjectCatalogState & ProjectIdBindings,
+  repos: readonly Repo[]
+): ProjectCatalogState & ProjectIdBindings {
+  const merged = mergeProjectHostSetupCompatibilityState(state, repos)
+  moveProjectSecretBindings(merged.remappedProjectIds)
+  return merged.state
 }
 
 export function makeProjectHostSetupId(
@@ -130,11 +162,13 @@ export function applyProjectHostSetupCompatibilityState(
   state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
 ): string[] {
-  const { projects, projectHostSetups, ...bindings } = mergeProjectHostSetupCompatibilityState(
-    state,
-    repos
-  )
+  const previousProjectIds = new Set((state.projects ?? []).map((project) => project.id))
+  const merged = mergeProjectHostSetupCompatibilityState(state, repos)
+  const { projects, projectHostSetups, ...bindings } = merged.state
   Object.assign(state, { projects, projectHostSetups }, bindings)
   markWorktreeRouteInputsChanged()
+  // Why: load already moved secrets older builds stranded; only Projects renamed now touch the file.
+  const renamedNow = [...merged.remappedProjectIds].filter(([id]) => previousProjectIds.has(id))
+  moveProjectSecretBindings(new Map(renamedNow))
   return Object.keys(bindings)
 }

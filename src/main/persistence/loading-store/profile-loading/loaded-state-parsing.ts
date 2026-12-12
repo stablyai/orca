@@ -31,7 +31,7 @@ import {
   normalizeSshPtyConsumerRecovery
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import {
-  mergeProjectHostSetupCompatibilityState,
+  mergeLoadedProjectHostSetupState,
   projectHostSetupCompatibilityStateEqual
 } from '../../tracking-repos/project-host-compatibility'
 import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folder-scope-migration'
@@ -225,7 +225,7 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
     const repos = clearMissingProjectGroupMemberships(result.repos, result.projectGroups ?? [])
-    const projectHostSetupCompatibility = mergeProjectHostSetupCompatibilityState(result, repos)
+    const projectHostSetupCompatibility = mergeLoadedProjectHostSetupState(result, repos)
     if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
       this.runtime.loadNeedsSave = true
     }

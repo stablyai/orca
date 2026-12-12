@@ -290,6 +290,6 @@ export function rebuildRepoBackedProjectState(state: PersistedState): PersistedS
     ...state,
     projects,
     projectHostSetups: [...projection.setups, ...independentSetups],
-    ...followProjectIdentitySuccession(state, succession, projects)
+    ...followProjectIdentitySuccession(state, succession, projects).bindings
   }
 }

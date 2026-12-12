@@ -7,16 +7,19 @@ function foldProjectId(projectId: unknown): unknown {
   return typeof projectId === 'string' ? foldBitbucketSshProjectId(projectId) : projectId
 }
 
-/** Secret bindings saved under a git:ssh.bitbucket.org project follow it to git:bitbucket.org. A
- * binding already saved there under the same name wins; the older one is left as saved. */
-export function foldBitbucketSshBindings<T extends BindingKey>(bindings: T[]): T[] {
-  const folded = bindings.map((entry) => foldProjectId(entry.projectId))
-  if (folded.every((projectId, index) => projectId === bindings[index].projectId)) {
+/** Moves bindings to `nextProjectId`. A binding already saved there under the same name wins; the
+ * older one is left as saved. */
+function rekeyBindings<T extends BindingKey>(
+  bindings: T[],
+  nextProjectId: (projectId: unknown) => unknown
+): T[] {
+  const nextIds = bindings.map((entry) => nextProjectId(entry.projectId))
+  if (nextIds.every((projectId, index) => projectId === bindings[index].projectId)) {
     return bindings
   }
   const taken = new Set(bindings.map((entry) => `${entry.projectId}\0${entry.name}`))
   return bindings.map((entry, index) => {
-    const projectId = folded[index]
+    const projectId = nextIds[index]
     const key = `${String(projectId)}\0${entry.name}`
     if (projectId === entry.projectId || typeof projectId !== 'string' || taken.has(key)) {
       return entry
@@ -24,6 +27,21 @@ export function foldBitbucketSshBindings<T extends BindingKey>(bindings: T[]): T
     taken.add(key)
     return { ...entry, projectId }
   })
+}
+
+/** Secret bindings saved under a git:ssh.bitbucket.org project follow it to git:bitbucket.org. */
+export function foldBitbucketSshBindings<T extends BindingKey>(bindings: T[]): T[] {
+  return rekeyBindings(bindings, foldProjectId)
+}
+
+/** Secret bindings follow their Project to its new ID after a Project ID succession. */
+export function followRenamedProjectBindings<T extends BindingKey>(
+  bindings: T[],
+  remappedProjectIds: ReadonlyMap<string, string>
+): T[] {
+  return rekeyBindings(bindings, (projectId) =>
+    typeof projectId === 'string' ? (remappedProjectIds.get(projectId) ?? projectId) : projectId
+  )
 }
 
 /** Split off what deleting `name` from `projectId` removes. That includes a git:ssh.bitbucket.org

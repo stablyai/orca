@@ -8,9 +8,9 @@ import type { ProjectSecretBindingSummary } from '../../../shared/project/secret
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
 import {
   getHostProjectSecretBindingStore,
-  type ProjectSecretsReadinessSummary,
-  type SetProjectSecretBindingInput
+  type ProjectSecretsReadinessSummary
 } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import type { SetProjectSecretBindingInput } from '../../credentials/project-secrets/project-secret-binding-input'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity

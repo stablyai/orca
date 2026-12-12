@@ -289,7 +289,7 @@ export function syncProjectHostSetupCompatibilityState(owner: RepoLifecycleOpera
   const { runtime, scheduling } = owner[repoLifecycleOperationsContext]
   const movedBindings = applyProjectHostSetupCompatibilityState(runtime.state, runtime.state.repos)
   if (movedBindings.length > 0) {
-    // One write: a renamed Project saved without its bindings would orphan them for good.
+    // Why: the bot-view listener republishes bots only when 'projects' and a bot domain share a write.
     scheduleSave(scheduling, [...REPO_CATALOG_DOMAINS, ...movedBindings])
   }
 }
